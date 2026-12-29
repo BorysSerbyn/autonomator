@@ -78,7 +78,7 @@ ifeq ($(origin GOTOOLCHAIN)$(shell go env GOTOOLCHAIN 2>/dev/null),undefinedloca
 export GOTOOLCHAIN := auto
 endif
 
-.PHONY: contracts coupling writes perf perf-reads help package-linux package-relay package-windows test test-core test-tray test-windows test-relay lint fmt uninstall release release-in-vm publish-macos ci version clean
+.PHONY: contracts coupling writes in-container perf perf-reads help package-linux package-relay package-windows test test-core test-tray test-windows test-relay lint fmt uninstall release release-in-vm publish-macos ci version clean
 
 help: ## Show targets
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -225,6 +225,10 @@ ci-package-linux:
 	  tar -tzf "$(BUILD)"/ci/*-linux-$(LINUX_ARCH).tar.gz | grep -Eq '^[^/]+/bin/autonomator-windows$$' && \
 	  tar -tzf "$(BUILD)"/ci/*-linux-$(LINUX_ARCH).tar.gz | grep -Eq '^[^/]+/share/[^/]+/tray/status-green-dim\.png$$' || \
 	  { echo "the Linux package lacks the tray, the windows app or the tray's icons"; exit 1; }
+
+RUN ?= make ci
+in-container: ## Run RUN (make ci, unless it says something else) in a container that has this checkout and nothing else of this computer (scripts/in-container.sh takes any command, and opens a shell without one)
+	scripts/in-container.sh $(RUN)
 
 perf: ## Whether the daemon got more expensive to run (CPU, memory and disk: starting, idle, under load and as files change): CANDIDATE (this checkout) against BASE (where it left origin/main), in a container; what each used over time goes to build/perf
 	@BASE="$(BASE)" CANDIDATE="$(CANDIDATE)" scripts/perf.sh cost

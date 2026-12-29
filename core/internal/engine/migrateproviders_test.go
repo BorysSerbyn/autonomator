@@ -79,7 +79,7 @@ func TestTheModelAPISetInTheConfigBecomesAProvider(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			a := testApp(t)
+			a := emptyApp(t)
 			if tc.config != "" {
 				writeFile(t, a.Layout.Config(), tc.config)
 			}
@@ -131,7 +131,7 @@ func (l *lockable) Get(key string) (string, error) {
 }
 
 func TestAKeyThatCantBeReadIsMovedToItsProviderLater(t *testing.T) {
-	a := testApp(t)
+	a := emptyApp(t)
 	const server = "https://api.deepseek.com/v1"
 	writeFile(t, a.Layout.Config(), "settings:\n    llm.backend: api\n    llm.api.url: "+server+"\n    llm.api.model: deepseek-chat\n")
 	worked(t, a.Plugins.Secrets.Set("local-api-key", "sk-deep"))
@@ -206,7 +206,7 @@ func TestApfelLeavesOllamasPort(t *testing.T) {
 }
 
 func TestANewFolderLeavesTheKeysOfAnotherInstallAlone(t *testing.T) {
-	a := testApp(t)
+	a := emptyApp(t)
 	worked(t, a.Plugins.Secrets.Set("anthropic-api-key", "sk-ant"))
 	if exists(a.Layout.Config()) {
 		t.Fatal("it has a config file")

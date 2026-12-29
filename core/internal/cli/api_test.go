@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/providers"
@@ -150,39 +149,40 @@ func TestProviders(t *testing.T) {
 	cliFails(t, cfg, "can't be named api", "providers", "add", "api", "http://localhost:2/v1")
 	mustCLI(t, cfg, "settings", "set", "llm.backend", "desk")
 	mustCLI(t, cfg, "settings", "set", "providers.desk.model", "llama3.2:3b")
-	rows := cliJSON[[]engine.Provider](t, cfg, "providers", "list")
+	rows := cliJSON[[]views.ProviderView](t, cfg, "providers", "list")
 	if len(rows) != 1 || rows[0].Name != "desk" || !rows[0].InUse || rows[0].URL != "http://localhost:1/v1" || rows[0].Model != "llama3.2:3b" || rows[0].Context != 4096 {
 		t.Fatalf("%+v", rows)
 	}
 	cliFails(t, cfg, "desk", "providers", "remove", "desk")
 	cliFails(t, cfg, "want one of claude-code, desk, ", "settings", "set", "llm.backend", "nothere")
 	mustCLI(t, cfg, "providers", "disable", "desk")
-	if rows := cliJSON[[]engine.Provider](t, cfg, "providers", "list"); rows[0].Enabled {
+	if rows := cliJSON[[]views.ProviderView](t, cfg, "providers", "list"); rows[0].Enabled {
 		t.Fatalf("disabled: %+v", rows)
 	}
-	if p := setupAbout(t, cfg, "the provider desk is disabled"); !hasAction(p, "enable", "providers", "enable", "desk") {
-		t.Errorf("what prompts run on is disabled, and setup doesn't offer to enable it: %+v", cliJSON[views.SetupOutput](t, cfg, "setup"))
-	}
+	a := enginetest.Load(t, cfg)
+	enginetest.WritePrompt(t, a.Layout.Automations(), "r", "---\nautonomator.schedule: \"0 0 1 1 *\"\n---\nGo. {{> memories}}\n")
+	enginetest.FilesChanged(t, a)
+	cliSays(t, cfg, "providers enable desk", "automations", "show", "r")
 	stop()
 	enginetest.Daemon(t, cfg)
-	if rows := cliJSON[[]engine.Provider](t, cfg, "providers", "list"); rows[0].Enabled {
+	if rows := cliJSON[[]views.ProviderView](t, cfg, "providers", "list"); rows[0].Enabled {
 		t.Fatalf("a restart enabled it: %+v", rows)
 	}
 	mustCLI(t, cfg, "providers", "enable", "desk")
-	if p := setupAbout(t, cfg, "desk is disabled"); p != nil {
-		t.Errorf("enabled again: %+v", p)
+	if out := mustCLI(t, cfg, "automations", "show", "r"); strings.Contains(out, "disabled") {
+		t.Errorf("enabled again: %s", out)
 	}
 	mustCLI(t, cfg, "settings", "set", "llm.backend", "claude-code")
 	mustCLI(t, cfg, "providers", "disable", "desk")
 	mustCLI(t, cfg, "providers", "remove", "desk")
 	mustCLI(t, cfg, "providers", "add", "desk", "http://localhost:1/v1")
-	if rows := cliJSON[[]engine.Provider](t, cfg, "providers", "list"); !rows[1].Enabled {
+	if rows := cliJSON[[]views.ProviderView](t, cfg, "providers", "list"); !rows[1].Enabled {
 		t.Errorf("one added again is disabled, as the one removed was: %+v", rows)
 	}
 	mustCLI(t, cfg, "providers", "remove", "desk")
 	mustCLI(t, cfg, "settings", "reset", "llm.backend")
 	mustCLI(t, cfg, "providers", "remove", "claude-code")
-	if rows := cliJSON[[]engine.Provider](t, cfg, "providers", "list"); len(rows) != 0 {
+	if rows := cliJSON[[]views.ProviderView](t, cfg, "providers", "list"); len(rows) != 0 {
 		t.Fatalf("%+v", rows)
 	}
 }
@@ -217,11 +217,14 @@ func TestCodexBackend(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	_ = os.WriteFile(a.Layout.LoginPath(), []byte(t.TempDir()), 0o600)
 	enginetest.Daemon(t, cfg)
-	if p := backendSetup(t, cfg); p == nil || !strings.Contains(p.Text, "Codex isn't installed") || setupAbout(t, cfg, "usage") != nil {
+	if p := setupAbout(t, cfg, "Codex isn't installed"); p == nil || setupAbout(t, cfg, "usage") != nil {
 		t.Errorf("setup on codex: %+v", cliJSON[views.SetupOutput](t, cfg, "setup"))
+	}
+	if is := cliJSON[[]views.ProviderView](t, cfg, "providers", "list")[0]; is.SignIn.State != "Not known" || len(is.SignIn.Actions) != 0 {
+		t.Errorf("Codex isn't there to sign in to: %+v", is.SignIn)
 	}
 	if out, _ := cli(t, cfg, "usage"); !strings.Contains(out, "No usage limit") {
 		t.Errorf("usage: %s", out)
 	}
-	cliFails(t, cfg, "codex login", "auth", "login", "codex")
+	cliFails(t, cfg, "isn't on PATH", "auth", "login", "codex")
 }

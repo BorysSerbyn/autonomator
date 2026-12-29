@@ -141,7 +141,12 @@ func (d *daemon) whatsLocal() (checks []Hook) {
 	for s := range all[*SignIn](d.live) {
 		checks = append(checks, s.checker)
 	}
-	return append(checks, d.live.permissionSystem().checker, d.live.backend().checker, d.live.dataFolder().checker, d.live.appUpdate().checker)
+	for n := range d.live.providersSetUp() {
+		if n.enabled() {
+			checks = append(checks, n.checker)
+		}
+	}
+	return append(checks, d.live.permissionSystem().checker, d.live.dataFolder().checker, d.live.appUpdate().checker)
 }
 
 func lockAlone(ctx context.Context, path string) (func(), error) {

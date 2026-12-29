@@ -77,17 +77,21 @@ commands:
     jsonOutput: cli/apps-update.schema.json
   - command: auth login
     usage: autono auth login <server|provider|claude-code|automation|stream> [flags]
-    summary: 'Sign in to a server (browser for remote servers; paste credentials for local ones; a provider''s name stores its API''s key, optional unless it''s Anthropic''s; `claude-code` stores a `claude setup-token` token, optional; an automation''s (a program''s) or stream''s name stores its secrets; codex keeps its own sign-in: `codex login`)'
+    summary: Sign in to a server (browser for remote servers; paste credentials for local ones; a provider's name stores its API's key, optional unless it's Anthropic's; `claude-code` stores a `claude setup-token` token, optional, and with --browser signs in to Claude Code itself; `codex` signs in to Codex itself; an automation's (a program's) or stream's name stores its secrets)
     flags:
       - name: --browser
         type: bool
         usage: enter keys and tokens on a local page in the browser instead of the terminal
+      - name: --json
+        type: bool
+        usage: machine-readable output
       - name: --kind
         type: string
         usage: 'the kind of sign-in the name names (program or stream for their own secrets): checked against it'
       - name: --no-browser
         type: bool
         usage: print the sign-in address instead of opening it, and paste back where the browser ended up
+    jsonOutput: cli/auth-login.schema.json
   - command: auth logout
     usage: autono auth logout <server|provider|claude-code|automation|stream>
     summary: Forget a server's stored credentials
@@ -676,23 +680,67 @@ commands:
         type: bool
         usage: replace the provider of that name
     jsonOutput: cli/providers-add.schema.json
+  - command: providers check
+    usage: autono providers check [<name>] [flags]
+    summary: 'Check every enabled provider (or the one named) now: its sign-in or key, whether its server answers, its models and its usage'
+    flags:
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/providers-check.schema.json
   - command: providers disable
     usage: autono providers disable <name>
     summary: 'Disable a provider: nothing can run on it, and its file and key stay'
   - command: providers enable
     usage: autono providers enable <name>
     summary: Enable a disabled provider again
-  - command: providers list
-    usage: autono providers list [flags]
-    summary: List the providers, and which of them prompts run on
+  - command: providers install
+    usage: autono providers install <name> [flags]
+    summary: Install the app that serves a provider's models on this computer, open it, and add the provider
     flags:
       - name: --json
         type: bool
         usage: machine-readable output
+      - name: --watch
+        type: bool
+        usage: print it again, as one JSON line, each time it changes (until stopped)
+      - name: --yes
+        type: bool
+        usage: 'go ahead: install the app and trust its scripts'
+    jsonOutput: cli/providers-install.schema.json
+  - command: providers list
+    usage: autono providers list [flags]
+    summary: 'List the providers: how each does, what runs on it, how much of it is used, and its settings'
+    flags:
+      - name: --json
+        type: bool
+        usage: machine-readable output
+      - name: --watch
+        type: bool
+        usage: print it again, as one JSON line, each time it changes (until stopped)
     jsonOutput: cli/providers-list.schema.json
+  - command: providers offers
+    usage: autono providers offers [flags]
+    summary: 'What can be added as a provider on this computer: what was found of each, and the command that adds it'
+    flags:
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/providers-offers.schema.json
   - command: providers remove
     usage: autono providers remove <name>
     summary: Remove a provider and its key
+  - command: providers try
+    usage: autono providers try <url> [flags]
+    summary: 'Look at a model API before adding it: whether it answers, whether it wants a key, its models, and a name for it'
+    flags:
+      - name: --json
+        type: bool
+        usage: machine-readable output
+      - name: --name
+        type: string
+        usage: 'the name to add it under: says whether it can have it'
+    jsonOutput: cli/providers-try.schema.json
   - command: remotes add
     usage: autono remotes add <name> <destination> [flags]
     summary: 'Add a remote: another core ssh can reach at destination (user@host, or a host from your SSH config)'

@@ -5,6 +5,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -25,7 +26,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
@@ -183,7 +183,7 @@ func TestAServerThatRejectedASignInIsAskedAgainOnlyOnceItHasANewOne(t *testing.T
 	command := func() int64 {
 		t.Helper()
 		before := asked.Load()
-		ownOf(a).asksToCheck(&backendNode{}, &SignIn{name: "cal"})
+		ownOf(a).asksToCheck(Providers.node(testProvider), &SignIn{name: "cal"})
 		p.disp.Wait()
 		return asked.Load() - before
 	}
@@ -213,8 +213,8 @@ func TestOverTheUsageLimitIsAttentionOnTheApp(t *testing.T) {
 	a := testApp(t)
 	live := newGraph()
 	judgedOn(t, a, live, time.Now())
-	_ = live.run(t.Context(), live.backend().checker)
-	_ = live.run(t.Context(), live.backend().counter)
+	_ = live.run(t.Context(), live.chosenProvider().checker)
+	_ = live.run(t.Context(), live.chosenProvider().counter)
 	s := judgedOn(t, a, live, time.Now())
 	if !slices.ContainsFunc(s.Reaching(), func(r runstatus.Reason) bool {
 		return r.Health == runstatus.HealthAttention && r.Text == "scheduled runs don't start: the plan's 5-hour usage is at 95%"
@@ -465,47 +465,34 @@ func TestEachSettingTheUsageIsMeasuredByHasItMeasuredAgain(t *testing.T) {
 	measureUsage = func(context.Context, *App, usageAsked) (usage.Report, error) { measured++; return usage.Report{}, nil }
 	t.Cleanup(func() { measureUsage = was })
 	a := testApp(t)
+	addProvider(t, a, "mine", map[string]string{"url": "http://localhost:1/v1"})
+	mine := a.graph.provider("mine")
 	read := func() int {
 		t.Helper()
 		before := measured
-		told(t, a)
-		change, err := readUsage(t.Context(), a, dispatch.Job{})
-		if err != nil {
+		if err := sensedNow(a, mine, mine.readsItsUsage); err != nil {
 			t.Fatal(err)
-		}
-		if change != nil {
-			if err := change(a.graph.backend()); err != nil {
-				t.Fatal(err)
-			}
 		}
 		return measured - before
 	}
 	if first, again := read(), read(); first != 1 || again != 0 {
 		t.Fatalf("measured %d times, then %d with nothing changed", first, again)
 	}
-	for key, value := range map[string]string{"llm.backend": "claude-code", "llm.usage-limit": "50", "llm.budget.window": "2h", "llm.budget.window-usd": "1", "llm.budget.weekly-usd": "3"} {
-		if err := (settings.Store{Path: a.Layout.Config()}).Set(key, value); err != nil {
-			t.Fatal(err)
-		}
-		if n := read(); n != 1 {
-			t.Errorf("%s changed, and it's measured %d times", key, n)
-		}
+	set := func(field, value string) func() error {
+		return func() error { _, err := asked(a).SetSetting("providers.mine."+field, value); return err }
 	}
-	addProvider(t, a, "mine", map[string]string{"url": "http://localhost:1/v1"})
-	set := func(key, value string) error { _, err := asked(a).SetSetting(key, value); return err }
-	turned := func(on bool) error { return asked(a).EnableProvider("mine", on) }
-	worked(t, set("llm.backend", "mine"))
-	for _, c := range []struct {
-		what   string
-		change func() error
-	}{
-		{"it moved to Anthropic's API", func() error { return set("providers.mine.url", "https://api.anthropic.com") }},
-		{"it was disabled", func() error { return turned(false) }},
-		{"it was enabled", func() error { return turned(true) }},
+	for what, change := range map[string]func() error{
+		"it moved to Anthropic's API": set("url", "https://api.anthropic.com"),
+		"its short budget changed":    set("budget-window-usd", "1"),
+		"its weekly budget changed":   set("budget-weekly-usd", "3"),
+		"its short budget's length":   set("budget-window", "2h"),
+		"it was enabled again": func() error {
+			return errors.Join(asked(a).EnableProvider("mine", false), set("budget-window-usd", "9")(), asked(a).EnableProvider("mine", true))
+		},
 	} {
 		before := measured
-		if worked(t, c.change()); measured == before {
-			t.Errorf("%s, and a scheduled run could start by what was measured before", c.what)
+		if worked(t, change()); measured == before {
+			t.Errorf("%s, and a scheduled run could start by what was measured before", what)
 		}
 	}
 }

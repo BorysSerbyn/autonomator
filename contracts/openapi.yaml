@@ -59,6 +59,10 @@ components:
             - install
             - connect
             - enable
+            - disable
+            - check
+            - remove
+            - sign-out
             - show
             - set
           type: string
@@ -2188,9 +2192,261 @@ components:
         - writesText
         - secrets
       type: object
-    Provider:
+    ProviderInstall:
       additionalProperties: false
+      description: 'ProviderInstall is `providers install --json`: each step, and why one failed. With --watch it''s printed as each step starts and ends.'
       properties:
+        done:
+          description: Done is true once every step is; Failed once one couldn't be, with why in it.
+          type: boolean
+        failed:
+          type: boolean
+        name:
+          type: string
+        steps:
+          items:
+            $ref: '#/components/schemas/ProviderStep'
+          type: array
+        text:
+          description: Text says how it went, in a line.
+          type: string
+      required:
+        - name
+        - done
+        - failed
+        - text
+        - steps
+      type: object
+    ProviderOfferView:
+      additionalProperties: false
+      description: ProviderOfferView is something that can be added as a provider on this computer (one row of `providers offers --json`).
+      properties:
+        about:
+          description: About says what it is in a line, and State what was found of it here ("Installed, signed in", "Running, 3 models").
+          type: string
+        add:
+          description: Add is the command that adds it; with Steps, it runs programs on this computer, so show the steps and scripts and ask first.
+          items:
+            type: string
+          type: array
+        added:
+          description: Added are the providers it was already added as.
+          items:
+            type: string
+          type: array
+        asksURL:
+          description: AsksURL is true when adding it takes a URL first.
+          type: boolean
+        canAdd:
+          description: 'CanAdd is false while adding it (again) makes no sense: State says why. Anthropic''s API can be added more than once, each with a name, key and budgets of its own.'
+          type: boolean
+        experimental:
+          type: boolean
+        kind:
+          type: string
+        models:
+          items:
+            type: string
+          type: array
+        name:
+          description: Name is what adding it would call it; absent for a server of one's own, which is named after its URL ("providers try").
+          type: string
+        needsKey:
+          type: boolean
+        scripts:
+          description: Scripts are what adding it trusts to run here.
+          items:
+            $ref: '#/components/schemas/ProviderScript'
+          type: array
+        state:
+          type: string
+        steps:
+          items:
+            $ref: '#/components/schemas/ProviderStep'
+          type: array
+        title:
+          type: string
+        url:
+          type: string
+      required:
+        - kind
+        - title
+        - about
+        - added
+        - canAdd
+      type: object
+    ProviderScript:
+      additionalProperties: false
+      description: ProviderScript is a script that adding a provider trusts, as it comes with the app.
+      properties:
+        name:
+          type: string
+        text:
+          type: string
+      required:
+        - name
+        - text
+      type: object
+    ProviderSetting:
+      additionalProperties: false
+      description: ProviderSetting is one of a provider's settings, with its words.
+      properties:
+        choices:
+          description: 'Choices are values to offer: the models its server has. Another can be typed.'
+          items:
+            type: string
+          type: array
+        default: {}
+        defaultText:
+          type: string
+        description:
+          type: string
+        enum:
+          items:
+            type: string
+          type: array
+        enumHelp:
+          additionalProperties:
+            type: string
+          description: |-
+            EnumHelp says in a line what each enum value means, for choosing one:
+            setup lists them, the Settings window shows the selected one's.
+          type: object
+        help:
+          type: string
+        isDefault:
+          type: boolean
+        key:
+          type: string
+        label:
+          description: Label names it, and Help says what it does, in words to show; Placeholder is what to show while it's empty.
+          type: string
+        max:
+          type: number
+        min:
+          type: number
+        notImplemented:
+          description: |-
+            NotImplemented marks a setting declared ahead of the feature that uses it:
+            it can be set, but has no effect yet.
+          type: boolean
+        placeholder:
+          type: string
+        type:
+          enum:
+            - bool
+            - int
+            - number
+            - percent
+            - duration
+            - cron
+            - enum
+            - string
+            - path
+            - list
+          type: string
+        unit:
+          type: string
+        unlisted:
+          description: 'Unlisted is a setting that settings list leaves out: it''s set by its name.'
+          type: boolean
+        value: {}
+        valueText:
+          description: |-
+            ValueText and DefaultText are the values written the way `settings set`
+            takes them ("" when unset), for frontends to show and send back as is.
+          type: string
+      required:
+        - key
+        - type
+        - default
+        - description
+        - value
+        - isDefault
+        - valueText
+        - defaultText
+        - label
+        - help
+      type: object
+    ProviderSignInView:
+      additionalProperties: false
+      description: ProviderSignInView is a provider's sign-in or key, as a row to show.
+      properties:
+        actions:
+          description: Actions sign in while it isn't, or store the key (sign-in), and delete a stored one (sign-out).
+          items:
+            $ref: '#/components/schemas/Action'
+          type: array
+        keyStored:
+          description: KeyStored is whether a key or token of it is stored here; removing the provider deletes it.
+          type: boolean
+        note:
+          type: string
+        state:
+          type: string
+        title:
+          description: Title names the row ("Sign-in", "Key"), State says where it stands ("Signed in", "Stored"), Note whose it is and where it's kept.
+          type: string
+      required:
+        - title
+        - state
+        - note
+        - keyStored
+        - actions
+      type: object
+    ProviderStep:
+      additionalProperties: false
+      description: ProviderStep is a step of installing a provider's app, and how far it got.
+      properties:
+        detail:
+          type: string
+        fix:
+          type: string
+        state:
+          description: State is how far it got; Why says why it failed, and Fix what to do about it.
+          enum:
+            - waiting
+            - running
+            - done
+            - failed
+          type: string
+        title:
+          type: string
+        why:
+          type: string
+      required:
+        - title
+        - state
+      type: object
+    ProviderUsage:
+      additionalProperties: false
+      description: ProviderUsage is how much of a provider is used, against its limit or budgets.
+      properties:
+        limitPercent:
+          type: number
+        over:
+          description: 'Over is true past the limit: scheduled runs on it don''t start.'
+          type: boolean
+        percent:
+          description: Percent is how full that window is, 0 to 100, for a bar; absent with no limit to measure against. LimitPercent is where on the bar the limit is.
+          type: number
+        report:
+          $ref: '#/components/schemas/UsageReport'
+        text:
+          description: 'Text says it in a line: the fullest window ("61% of the week", "$0.84 of $2.00 in 5h"), or why there''s nothing to say.'
+          type: string
+      required:
+        - text
+        - over
+        - report
+      type: object
+    ProviderView:
+      additionalProperties: false
+      description: 'ProviderView is a provider, what prompts can run on: how it does, what uses it, how much of it is used, its sign-in or key and its settings (one row of `providers list --json` and `providers check --json`, and what `providers add --json` gives).'
+      properties:
+        actions:
+          $ref: '#/components/schemas/Actions'
+          description: 'Actions are what can be done to it now: check, enable or disable, and remove.'
         app:
           type: string
         context:
@@ -2198,36 +2454,87 @@ components:
         description:
           type: string
         enabled:
-          description: 'Enabled is false while it''s disabled: nothing can run on it, and its file stays.'
+          description: 'Enabled is false while it''s disabled: nothing can run on it, and its file and key stay.'
           type: boolean
+        experimental:
+          type: boolean
+        health:
+          description: 'Health is its colour: error for a problem that an automation that''s on runs into, attention for one nothing runs into yet (or its usage limit), ok, or none while it''s disabled or not checked yet. HealthText says it in words.'
+          enum:
+            - ok
+            - error
+            - attention
+            - none
+          type: string
+        healthText:
+          type: string
         inUse:
           description: InUse is whether prompts run on it (it's llm.backend).
           type: boolean
         keepAlive:
           type: string
         kind:
-          description: 'Kind is what runs prompts on it: claude-code, codex, or api, a model API.'
+          description: 'Kind is what runs prompts on it: claude-code, codex, or api, a model API. RunsOn says it in words ("qwen3:8b at desk:11434").'
           type: string
         model:
           type: string
+        models:
+          description: Models are the ones its server says it has, when last asked.
+          items:
+            type: string
+          type: array
         name:
           type: string
         path:
           description: Path is its file.
           type: string
         problems:
-          description: Problems are why its file doesn't load.
+          description: Problems are what's wrong with it and with the app that serves it, each with its fix and the actions that take it.
           items:
-            $ref: '#/components/schemas/RunStatusReason'
+            $ref: '#/components/schemas/SetupProblem'
           type: array
+        runsOn:
+          type: string
+        settings:
+          description: Settings are the ones that matter for it, in the order to show them. The settings command lists them all.
+          items:
+            $ref: '#/components/schemas/ProviderSetting'
+          type: array
+        signIn:
+          $ref: '#/components/schemas/ProviderSignInView'
+        subtitle:
+          description: Subtitle says what it is and what uses it ("Your Claude plan · 2 automations use it").
+          type: string
+        title:
+          description: 'Title is what to call it: Claude Code, Codex, or its name.'
+          type: string
         url:
+          type: string
+        usage:
+          $ref: '#/components/schemas/ProviderUsage'
+          description: Usage is how much of it is used, once it was read.
+        usedBy:
+          description: UsedBy are the automations that are on and run on it. UsedByText counts them.
+          items:
+            type: string
+          type: array
+        usedByText:
           type: string
       required:
         - name
+        - title
+        - subtitle
         - path
-        - inUse
         - kind
+        - inUse
         - enabled
+        - health
+        - healthText
+        - usedBy
+        - usedByText
+        - signIn
+        - settings
+        - actions
       type: object
     RemoteAdded:
       additionalProperties: false
@@ -4512,13 +4819,47 @@ components:
         - emptyTitle
         - empty
       type: object
+    ServerTriedView:
+      additionalProperties: false
+      description: 'ServerTriedView is `providers try --json`: what a URL answered before it''s added.'
+      properties:
+        added:
+          description: Added are the providers that have this URL already.
+          items:
+            type: string
+          type: array
+        answers:
+          description: Answers is whether a model API answers there; Text says what was found in a line.
+          type: boolean
+        models:
+          description: Models are the ones it has, as far as it says so without a key.
+          items:
+            type: string
+          type: array
+        name:
+          description: 'Name is what it would be called: the one given, or one suggested from its URL. NameProblem says why it can''t be.'
+          type: string
+        nameProblem:
+          type: string
+        needsKey:
+          type: boolean
+        text:
+          type: string
+        url:
+          type: string
+      required:
+        - url
+        - name
+        - answers
+        - needsKey
+        - models
+        - added
+        - text
+      type: object
     SettingState:
       additionalProperties: false
       description: State is a setting with its effective value.
       properties:
-        backend:
-          description: 'Backend is the kind of llm.backend it applies to (api: any provider); empty: every backend.'
-          type: string
         default: {}
         defaultText:
           type: string
@@ -4535,11 +4876,6 @@ components:
             EnumHelp says in a line what each enum value means, for choosing one:
             setup lists them, the Settings window shows the selected one's.
           type: object
-        inactive:
-          description: |-
-            Inactive says why the setting has no effect now: it's for another
-            llm.backend than the one in use.
-          type: string
         isDefault:
           type: boolean
         key:
@@ -4766,6 +5102,16 @@ components:
         - name
         - signedIn
         - fix
+      type: object
+    SignedInOutput:
+      additionalProperties: false
+      description: SignedInOutput is `auth login --json`.
+      properties:
+        name:
+          description: Name is what was signed in to, or whose key was stored (else the command fails).
+          type: string
+      required:
+        - name
       type: object
     SkipOutput:
       additionalProperties: false
@@ -5515,7 +5861,7 @@ components:
       type: object
     UsageReport:
       additionalProperties: false
-      description: Report is usage against the limit, for the backend in use.
+      description: Report is usage against the limit, for the provider in use.
       properties:
         fetchedAt:
           description: |-
@@ -5527,15 +5873,15 @@ components:
         kind:
           description: |-
             Kind is "plan" (claude-code: the Claude plan's usage against
-            llm.usage-limit), "budget" (api on Anthropic's API: spend against llm.budget.*) or "none"
-            (a backend with no usage limit in the app, e.g. codex: no windows, never over).
+            its usage-limit), "budget" (Anthropic's API: spend against its budgets) or "none"
+            (a provider with no usage limit in the app, e.g. codex: no windows, never over).
           enum:
             - plan
             - budget
             - none
           type: string
         limitPercent:
-          description: LimitPercent is llm.usage-limit (plan).
+          description: LimitPercent is the provider's usage-limit (plan).
           type: number
         models:
           description: Models are single models' weekly limits (plan; shown, not applied).
@@ -5562,11 +5908,11 @@ components:
         title:
           description: |-
             Title says what's measured, in words, to show above Windows (or alone,
-            for a backend with no usage limit); Notes are lines to show below them.
+            for a provider with no usage limit); Notes are lines to show below them.
           type: string
         titleInBody:
           description: |-
-            TitleInBody is true when Title is all there is to say (a backend with no
+            TitleInBody is true when Title is all there is to say (a provider with no
             usage limit): show it in the card's body, not its header.
           type: boolean
         windows:

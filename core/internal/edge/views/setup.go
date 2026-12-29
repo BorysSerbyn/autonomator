@@ -22,7 +22,7 @@ func Setup(ps []engine.SetupProblem) SetupOutput {
 
 var fixVerbs = map[string]string{
 	"auth login": "sign-in", "permissions request": "allow", "settings set": "set", "mcp connect": "connect",
-	"usage statusline": "install", "templates install": "install", "apps open": "open", "providers enable": "enable",
+	"usage statusline": "install", "templates install": "install", "apps open": "open", "providers enable": "enable", "providers check": "check",
 }
 
 func fixActions(fix said.Text) []Action {

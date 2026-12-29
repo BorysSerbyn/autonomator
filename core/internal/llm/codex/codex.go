@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -36,7 +37,7 @@ func (*Codex) Name() string { return "codex" }
 
 func (*Codex) PicksSessionID() bool { return true }
 
-var ErrNoCodex = errors.New("codex backend: the `codex` CLI isn't on PATH (https://developers.openai.com/codex/cli)")
+var ErrNoCodex error = &llm.NotInstalledError{Text: "codex backend: the `codex` CLI isn't on PATH (https://developers.openai.com/codex/cli)"}
 
 func FindCodex() (string, error) {
 	p, err := exec.LookPath("codex")
@@ -184,7 +185,9 @@ func (b *backend) New() (llm.Runner, error) {
 }
 
 func (*backend) Info() llm.Info {
-	return llm.Info{Experimental: true, ModelProviders: []string{llm.OpenAIProvider}, DefaultModel: "Codex's default", Builtins: Protocols.Newest().Builtins()}
+	return llm.Info{Title: "Codex", RunsOn: "Codex's own sign-in", About: "OpenAI's Codex CLI, on its own sign-in.",
+		NoLimit:      "The app can't read Codex's usage, so it sets no limit. A run that hits Codex's own fails, and says so.",
+		Experimental: true, ModelProviders: []string{llm.OpenAIProvider}, DefaultModel: "Codex's default", Builtins: Protocols.Newest().Builtins()}
 }
 func (*backend) Able() llm.Able { return able{} }
 
@@ -199,6 +202,9 @@ func (b *backend) Ready() (said.Text, string) {
 	if err != nil {
 		return llm.CLIProblem("Codex", err, ErrNoCodex, "codex", "https://developers.openai.com/codex/cli", Protocols.Newest().LoginCommand()), ""
 	}
+	if b.env.Anew {
+		login.Forget()
+	}
 	problem, _ := login.Get(path, func() (string, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
@@ -209,14 +215,21 @@ func (b *backend) Ready() (said.Text, string) {
 		return problem, nil
 	})
 	if problem != "" {
-		return said.T("Codex isn't signed in (" + problem + "): run `" + protocol.LoginCommand() + "` in a terminal"), ""
+		return said.T("Codex isn't signed in (" + problem + ")"), Name
 	}
 	return said.Text{}, ""
 }
 
+func (b *backend) SignsIn(ctx context.Context, says io.Writer) error {
+	path, protocol, err := b.find()
+	if err != nil {
+		return err
+	}
+	return llm.SignsInWith(ctx, says, &login, path, os.Environ(), protocol.LoginArgs()...)
+}
+
 func (*backend) Keys() []llm.Key {
-	return []llm.Key{{Name: Name,
-		Elsewhere: "the codex backend uses Codex's own sign-in: run `" + Protocols.Newest().LoginCommand() + "` in a terminal"}}
+	return []llm.Key{{Name: Name, Elsewhere: "nothing of Codex's own sign-in is stored here: `codex logout` ends it"}}
 }
 
 func (b *backend) MCP() (llm.MCPConfig, bool) {

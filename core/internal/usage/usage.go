@@ -20,7 +20,7 @@ type Report struct {
 	Models       []ModelUsage `json:"models,omitempty"`
 	Over         bool         `json:"over"`
 	Reason       string       `json:"reason,omitempty"`
-	Fix          string       `json:"-"`
+	Raise        string       `json:"-"`
 	CantRead     bool         `json:"-"`
 }
 

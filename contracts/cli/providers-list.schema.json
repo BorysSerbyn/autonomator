@@ -2,10 +2,300 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "providers-list.schema.json",
   "$defs": {
-    "Provider": {
+    "Action": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "enum": [
+            "run",
+            "dry-run",
+            "stop",
+            "review",
+            "turn-on",
+            "pause",
+            "resume",
+            "logs",
+            "report",
+            "fire",
+            "fire-dry-run",
+            "sign-in",
+            "catch-up",
+            "dismiss",
+            "edit",
+            "delete",
+            "memories",
+            "allow",
+            "open",
+            "trust",
+            "install",
+            "connect",
+            "enable",
+            "disable",
+            "check",
+            "remove",
+            "sign-out",
+            "show",
+            "set"
+          ]
+        },
+        "label": {
+          "type": "string",
+          "description": "Label is what a button or menu item for it says."
+        },
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Command takes it: the CLI's arguments after its executable, to run as\nthey are (with --json, but sign-in, which asks in a browser: --browser),\nplus what the action asks for: fire's --event-json, dismiss's occurrence\nor --all, edit's --from, report's --title and --description."
+        },
+        "confirm": {
+          "$ref": "#/$defs/Confirm",
+          "description": "Confirm, when set, is what to ask before taking it."
+        },
+        "review": {
+          "type": "boolean",
+          "description": "Review is true when taking it trusts something not yet reviewed: show\nits review (the review action's output) first, and take it from there."
+        },
+        "help": {
+          "type": "string",
+          "description": "Help is its button's tooltip, when it has one."
+        },
+        "setting": {
+          "type": "string",
+          "description": "Setting, for set, is the setting it sets: show that setting's row, which\nsets it with `settings set`, rather than a button."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "label",
+        "command"
+      ],
+      "description": "Action is something that can be done to an automation or stream now, with the command that does it."
+    },
+    "Actions": {
+      "items": {
+        "$ref": "#/$defs/Action"
+      },
+      "type": "array"
+    },
+    "Confirm": {
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "title",
+        "text"
+      ],
+      "description": "Confirm is what to ask before taking an action."
+    },
+    "ModelUsage": {
+      "properties": {
+        "model": {
+          "type": "string"
+        },
+        "usedPercent": {
+          "type": "number"
+        },
+        "resetsAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "model",
+        "usedPercent",
+        "resetsAt"
+      ],
+      "description": "ModelUsage is one model's weekly limit."
+    },
+    "ProviderSetting": {
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "bool",
+            "int",
+            "number",
+            "percent",
+            "duration",
+            "cron",
+            "enum",
+            "string",
+            "path",
+            "list"
+          ]
+        },
+        "default": true,
+        "description": {
+          "type": "string"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "enum": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "enumHelp": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object",
+          "description": "EnumHelp says in a line what each enum value means, for choosing one:\nsetup lists them, the Settings window shows the selected one's."
+        },
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "notImplemented": {
+          "type": "boolean",
+          "description": "NotImplemented marks a setting declared ahead of the feature that uses it:\nit can be set, but has no effect yet."
+        },
+        "unlisted": {
+          "type": "boolean",
+          "description": "Unlisted is a setting that settings list leaves out: it's set by its name."
+        },
+        "value": true,
+        "isDefault": {
+          "type": "boolean"
+        },
+        "valueText": {
+          "type": "string",
+          "description": "ValueText and DefaultText are the values written the way `settings set`\ntakes them (\"\" when unset), for frontends to show and send back as is."
+        },
+        "defaultText": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string",
+          "description": "Label names it, and Help says what it does, in words to show; Placeholder is what to show while it's empty."
+        },
+        "help": {
+          "type": "string"
+        },
+        "placeholder": {
+          "type": "string"
+        },
+        "choices": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Choices are values to offer: the models its server has. Another can be typed."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "key",
+        "type",
+        "default",
+        "description",
+        "value",
+        "isDefault",
+        "valueText",
+        "defaultText",
+        "label",
+        "help"
+      ],
+      "description": "ProviderSetting is one of a provider's settings, with its words."
+    },
+    "ProviderSignInView": {
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Title names the row (\"Sign-in\", \"Key\"), State says where it stands (\"Signed in\", \"Stored\"), Note whose it is and where it's kept."
+        },
+        "state": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "keyStored": {
+          "type": "boolean",
+          "description": "KeyStored is whether a key or token of it is stored here; removing the provider deletes it."
+        },
+        "actions": {
+          "items": {
+            "$ref": "#/$defs/Action"
+          },
+          "type": "array",
+          "description": "Actions sign in while it isn't, or store the key (sign-in), and delete a stored one (sign-out)."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "title",
+        "state",
+        "note",
+        "keyStored",
+        "actions"
+      ],
+      "description": "ProviderSignInView is a provider's sign-in or key, as a row to show."
+    },
+    "ProviderUsage": {
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "Text says it in a line: the fullest window (\"61% of the week\", \"$0.84 of $2.00 in 5h\"), or why there's nothing to say."
+        },
+        "percent": {
+          "type": "number",
+          "description": "Percent is how full that window is, 0 to 100, for a bar; absent with no limit to measure against. LimitPercent is where on the bar the limit is."
+        },
+        "limitPercent": {
+          "type": "number"
+        },
+        "over": {
+          "type": "boolean",
+          "description": "Over is true past the limit: scheduled runs on it don't start."
+        },
+        "report": {
+          "$ref": "#/$defs/UsageReport"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "text",
+        "over",
+        "report"
+      ],
+      "description": "ProviderUsage is how much of a provider is used, against its limit or budgets."
+    },
+    "ProviderView": {
       "properties": {
         "name": {
           "type": "string"
+        },
+        "title": {
+          "type": "string",
+          "description": "Title is what to call it: Claude Code, Codex, or its name."
+        },
+        "subtitle": {
+          "type": "string",
+          "description": "Subtitle says what it is and what uses it (\"Your Claude plan · 2 automations use it\")."
         },
         "path": {
           "type": "string",
@@ -14,23 +304,84 @@
         "description": {
           "type": "string"
         },
+        "kind": {
+          "type": "string",
+          "description": "Kind is what runs prompts on it: claude-code, codex, or api, a model API. RunsOn says it in words (\"qwen3:8b at desk:11434\")."
+        },
+        "runsOn": {
+          "type": "string"
+        },
+        "experimental": {
+          "type": "boolean"
+        },
         "inUse": {
           "type": "boolean",
           "description": "InUse is whether prompts run on it (it's llm.backend)."
         },
-        "kind": {
-          "type": "string",
-          "description": "Kind is what runs prompts on it: claude-code, codex, or api, a model API."
-        },
         "enabled": {
           "type": "boolean",
-          "description": "Enabled is false while it's disabled: nothing can run on it, and its file stays."
+          "description": "Enabled is false while it's disabled: nothing can run on it, and its file and key stay."
+        },
+        "health": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "error",
+            "attention",
+            "none"
+          ],
+          "description": "Health is its colour: error for a problem that an automation that's on runs into, attention for one nothing runs into yet (or its usage limit), ok, or none while it's disabled or not checked yet. HealthText says it in words."
+        },
+        "healthText": {
+          "type": "string"
+        },
+        "problems": {
+          "items": {
+            "$ref": "#/$defs/SetupProblem"
+          },
+          "type": "array",
+          "description": "Problems are what's wrong with it and with the app that serves it, each with its fix and the actions that take it."
+        },
+        "usedBy": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "UsedBy are the automations that are on and run on it. UsedByText counts them."
+        },
+        "usedByText": {
+          "type": "string"
+        },
+        "usage": {
+          "$ref": "#/$defs/ProviderUsage",
+          "description": "Usage is how much of it is used, once it was read."
+        },
+        "signIn": {
+          "$ref": "#/$defs/ProviderSignInView"
+        },
+        "settings": {
+          "items": {
+            "$ref": "#/$defs/ProviderSetting"
+          },
+          "type": "array",
+          "description": "Settings are the ones that matter for it, in the order to show them. The settings command lists them all."
+        },
+        "actions": {
+          "$ref": "#/$defs/Actions",
+          "description": "Actions are what can be done to it now: check, enable or disable, and remove."
         },
         "url": {
           "type": "string"
         },
         "model": {
           "type": "string"
+        },
+        "models": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Models are the ones its server says it has, when last asked."
         },
         "context": {
           "type": "integer"
@@ -40,26 +391,29 @@
         },
         "keepAlive": {
           "type": "string"
-        },
-        "problems": {
-          "items": {
-            "$ref": "#/$defs/RunStatusReason"
-          },
-          "type": "array",
-          "description": "Problems are why its file doesn't load."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "name",
+        "title",
+        "subtitle",
         "path",
-        "inUse",
         "kind",
-        "enabled"
-      ]
+        "inUse",
+        "enabled",
+        "health",
+        "healthText",
+        "usedBy",
+        "usedByText",
+        "signIn",
+        "settings",
+        "actions"
+      ],
+      "description": "ProviderView is a provider, what prompts can run on: how it does, what uses it, how much of it is used, its sign-in or key and its settings (one row of `providers list --json` and `providers check --json`, and what `providers add --json` gives)."
     },
-    "RunStatusReason": {
+    "SetupProblem": {
       "properties": {
         "action": {
           "type": "string",
@@ -140,6 +494,13 @@
         "stoppedBy": {
           "type": "string",
           "description": "StoppedBy is the key of the node whose problem stopped what this one is\nof, when that's why: it's told there, once for everything it stopped."
+        },
+        "actions": {
+          "items": {
+            "$ref": "#/$defs/Action"
+          },
+          "type": "array",
+          "description": "Actions are the commands in Fix that a frontend can take: a button\neach, but one with Setting, which is that setting's row. One with\nReview trusts something: show its review first, on its Target."
         }
       },
       "additionalProperties": false,
@@ -147,13 +508,138 @@
       "required": [
         "action",
         "text",
-        "health"
+        "health",
+        "actions"
       ],
-      "description": "Reason is one problem, the one shape every problem has: what's wrong, its fix, its severity and where choosing it leads."
+      "description": "SetupProblem is one setup problem: a status reason marked setup, with the actions its fix offers."
+    },
+    "UsageReport": {
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "plan",
+            "budget",
+            "none"
+          ],
+          "description": "Kind is \"plan\" (claude-code: the Claude plan's usage against\nits usage-limit), \"budget\" (Anthropic's API: spend against its budgets) or \"none\"\n(a provider with no usage limit in the app, e.g. codex: no windows, never over)."
+        },
+        "limitPercent": {
+          "type": "number",
+          "description": "LimitPercent is the provider's usage-limit (plan)."
+        },
+        "windows": {
+          "items": {
+            "$ref": "#/$defs/UsageWindow"
+          },
+          "type": "array"
+        },
+        "fetchedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "FetchedAt is when the plan's usage was last read from Claude Code\n(plan); ReadError why the last try failed, when it did (the last\nreading still stands; with none, runs go ahead)."
+        },
+        "readError": {
+          "type": "string"
+        },
+        "recordedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "RecordedAt is when Claude Code's status line last recorded the plan's\nusage (plan; the fallback while /usage can't be read)."
+        },
+        "models": {
+          "items": {
+            "$ref": "#/$defs/ModelUsage"
+          },
+          "type": "array",
+          "description": "Models are single models' weekly limits (plan; shown, not applied)."
+        },
+        "over": {
+          "type": "boolean",
+          "description": "Over is true when either window is past its limit; Reason says which."
+        },
+        "reason": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string",
+          "description": "Title says what's measured, in words, to show above Windows (or alone,\nfor a provider with no usage limit); Notes are lines to show below them."
+        },
+        "notes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "titleInBody": {
+          "type": "boolean",
+          "description": "TitleInBody is true when Title is all there is to say (a provider with no\nusage limit): show it in the card's body, not its header."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "kind",
+        "windows",
+        "over",
+        "title"
+      ],
+      "description": "Report is usage against the limit, for the provider in use."
+    },
+    "UsageWindow": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Name is \"session\" or \"weekly\" (plan), \"window\" or \"week\" (budget)."
+        },
+        "length": {
+          "type": "string",
+          "description": "Length is the window's length (\"5h\", \"7d\")."
+        },
+        "usedPercent": {
+          "type": "number",
+          "description": "UsedPercent is how much of the plan's limit is used, and ResetsAt when\nit resets (plan; absent: not known)."
+        },
+        "resetsAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "spentUsd": {
+          "type": "number",
+          "description": "SpentUSD is what runs spent in it, and BudgetUSD its budget (budget;\na budget of 0 is none)."
+        },
+        "budgetUsd": {
+          "type": "number"
+        },
+        "over": {
+          "type": "boolean"
+        },
+        "label": {
+          "type": "string",
+          "description": "Label names it in words (\"5h\", \"last 7d\"), and Text says where it\nstands (\"42%, resets Mon 15:04\", \"$1.20 of $5.00\")."
+        },
+        "text": {
+          "type": "string"
+        },
+        "caption": {
+          "type": "string",
+          "description": "Caption is a line to show under it (\"Resets Today at 15:04.\")."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "length",
+        "over",
+        "label",
+        "text"
+      ],
+      "description": "Window is usage in one window."
     }
   },
   "items": {
-    "$ref": "#/$defs/Provider"
+    "$ref": "#/$defs/ProviderView"
   },
   "type": "array",
   "title": "autono providers list --json"

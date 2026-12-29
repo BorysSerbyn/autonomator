@@ -84,11 +84,11 @@
         "budget",
         "none"
       ],
-      "description": "Kind is \"plan\" (claude-code: the Claude plan's usage against\nllm.usage-limit), \"budget\" (api on Anthropic's API: spend against llm.budget.*) or \"none\"\n(a backend with no usage limit in the app, e.g. codex: no windows, never over)."
+      "description": "Kind is \"plan\" (claude-code: the Claude plan's usage against\nits usage-limit), \"budget\" (Anthropic's API: spend against its budgets) or \"none\"\n(a provider with no usage limit in the app, e.g. codex: no windows, never over)."
     },
     "limitPercent": {
       "type": "number",
-      "description": "LimitPercent is llm.usage-limit (plan)."
+      "description": "LimitPercent is the provider's usage-limit (plan)."
     },
     "windows": {
       "items": {
@@ -125,7 +125,7 @@
     },
     "title": {
       "type": "string",
-      "description": "Title says what's measured, in words, to show above Windows (or alone,\nfor a backend with no usage limit); Notes are lines to show below them."
+      "description": "Title says what's measured, in words, to show above Windows (or alone,\nfor a provider with no usage limit); Notes are lines to show below them."
     },
     "notes": {
       "items": {
@@ -135,7 +135,7 @@
     },
     "titleInBody": {
       "type": "boolean",
-      "description": "TitleInBody is true when Title is all there is to say (a backend with no\nusage limit): show it in the card's body, not its header."
+      "description": "TitleInBody is true when Title is all there is to say (a provider with no\nusage limit): show it in the card's body, not its header."
     }
   },
   "additionalProperties": false,
@@ -147,5 +147,5 @@
     "title"
   ],
   "title": "autono usage --json",
-  "description": "Report is usage against the limit, for the backend in use."
+  "description": "Report is usage against the limit, for the provider in use."
 }

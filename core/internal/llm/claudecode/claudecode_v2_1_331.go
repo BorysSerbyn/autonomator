@@ -177,6 +177,20 @@ func (claudeCode2_1_331) SignInHint(msg string) string {
 	return " (sign in by running `claude` once, or store a `claude setup-token` token with `" + product.Command + " auth login claude-code`)"
 }
 
+func (claudeCode2_1_331) SignInArgs() []string { return []string{"auth", "login"} }
+
+func (claudeCode2_1_331) SignedInArgs() []string { return []string{"auth", "status", "--json"} }
+
+func (claudeCode2_1_331) SignedIn(stdout []byte) (bool, error) {
+	var is struct {
+		LoggedIn *bool `json:"loggedIn"`
+	}
+	if err := json.Unmarshal(stdout, &is); err != nil || is.LoggedIn == nil {
+		return false, errors.New("claude auth status: no loggedIn in its answer")
+	}
+	return *is.LoggedIn, nil
+}
+
 func (claudeCode2_1_331) StatusLine() (statusline.Format, error) {
 	path := ""
 	if dir := os.Getenv("CLAUDE_CONFIG_DIR"); dir != "" {

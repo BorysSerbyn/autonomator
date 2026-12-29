@@ -30,6 +30,10 @@
             "install",
             "connect",
             "enable",
+            "disable",
+            "check",
+            "remove",
+            "sign-out",
             "show",
             "set"
           ]

@@ -8,8 +8,9 @@ import (
 	"path/filepath"
 	"regexp"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"go.yaml.in/yaml/v3"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
 const (

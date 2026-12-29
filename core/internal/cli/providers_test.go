@@ -1,0 +1,213 @@
+//go:build unix
+
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/codex"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+)
+
+func modelServer(t *testing.T, key string) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if key != "" && r.Header.Get("Authorization") != "Bearer "+key {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		_, _ = io.WriteString(w, `{"data":[{"id":"qwen3:8b"},{"id":"llama3.2:3b"}]}`)
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL + "/v1"
+}
+
+func TestProvidersSayWhatsWrongAndWhoNeedsIt(t *testing.T) {
+	cfg := filepath.Join(t.TempDir(), "config.yaml")
+	open, locked := modelServer(t, ""), modelServer(t, "sk-right")
+	t.Cleanup(func() { _ = testSecrets.Delete(api.SecretKey("locked", locked)) })
+	enginetest.AddProvider(t, cfg, "open", map[string]string{"url": open, "model": "qwen3:8b"})
+	enginetest.RunOn(t, cfg, "locked", map[string]string{"url": locked, "model": "qwen3:8b"})
+	enginetest.Daemon(t, cfg)
+	provider := func(name string, args ...string) views.ProviderView {
+		t.Helper()
+		root := NewRoot()
+		var out strings.Builder
+		root.SetOut(&out)
+		root.SetErr(io.Discard)
+		root.SetArgs(slices.Concat([]string{"--config", cfg, "providers"}, args, []string{"--json"}))
+		_ = root.Execute()
+		var all []views.ProviderView
+		if err := json.Unmarshal([]byte(out.String()), &all); err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out.String())
+		}
+		i := slices.IndexFunc(all, func(p views.ProviderView) bool { return p.Name == name })
+		if i < 0 {
+			t.Fatalf("%s isn't among %+v", name, all)
+		}
+		return all[i]
+	}
+	if p := provider("open", "check"); p.HealthText != "Working" || p.Subtitle != "qwen3:8b at "+strings.TrimSuffix(strings.TrimPrefix(open, "http://"), "/v1")+" · No automation uses it" ||
+		!slices.Equal(p.Models, []string{"qwen3:8b", "llama3.2:3b"}) || !p.Actions.Has("disable") || p.SignIn.State != "None stored" {
+		t.Errorf("one that works: %+v", p)
+	}
+	unused := provider("locked", "check", "locked")
+	if unused.Health != runstatus.HealthAttention || unused.HealthText != "Has a problem" || len(unused.Problems) != 1 || len(unused.Problems[0].Actions) != 1 ||
+		unused.Problems[0].Actions[0].Label != "Add Key…" {
+		t.Errorf("a key is missing, and nothing uses it: %+v", unused)
+	}
+	a := enginetest.Load(t, cfg)
+	enginetest.WritePrompt(t, a.Layout.Automations(), "r", "---\nautonomator.schedule: \"0 0 1 1 *\"\n---\nGo. {{> memories}}\n")
+	enginetest.FilesChanged(t, a)
+	mustCLI(t, cfg, "automations", "trust", "r", "--resume", "--yes")
+	used := provider("locked", "list")
+	if used.Health != runstatus.HealthError || used.HealthText != "Has a problem an automation needs fixed" || !slices.Equal(used.UsedBy, []string{"r"}) || used.UsedByText != "1 automation uses it" {
+		t.Errorf("a key is missing, and an automation that's on needs it: %+v", used)
+	}
+	if out, err := cliIn(t, cfg, "sk-right\n", "auth", "login", "locked"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if p := provider("locked", "check", "locked"); p.Health != runstatus.HealthOK || !p.SignIn.KeyStored || p.SignIn.State != "Stored" ||
+		!slices.ContainsFunc(p.Actions, func(a views.Action) bool {
+			return a.Name == "remove" && a.Confirm != nil && a.Confirm.Text == "1 automation uses it. Its settings and its key are deleted."
+		}) {
+		t.Errorf("with its key: %+v", p)
+	}
+	mustCLI(t, cfg, "automations", "pause", "r")
+	if p := provider("locked", "list"); len(p.UsedBy) != 0 {
+		t.Errorf("a paused automation still uses it: %+v", p.UsedBy)
+	}
+}
+
+func TestProvidersTry(t *testing.T) {
+	cfg := filepath.Join(t.TempDir(), "config.yaml")
+	enginetest.Daemon(t, cfg)
+	open, locked := modelServer(t, ""), modelServer(t, "sk-right")
+	if v := cliJSON[views.ServerTriedView](t, cfg, "providers", "try", open); !v.Answers || v.NeedsKey || v.Text != "It answers, with 2 models." || v.Name == "" || v.NameProblem != "" {
+		t.Errorf("one that answers: %+v", v)
+	}
+	if v := cliJSON[views.ServerTriedView](t, cfg, "providers", "try", locked); !v.Answers || !v.NeedsKey || v.Text != "It answers, and asks for a key." {
+		t.Errorf("one that asks for a key: %+v", v)
+	}
+	if v := cliJSON[views.ServerTriedView](t, cfg, "providers", "try", "http://localhost:1/v1"); v.Answers || v.Text != "Nothing answers at http://localhost:1/v1." {
+		t.Errorf("one that's down: %+v", v)
+	}
+	cliFails(t, cfg, "isn't an http(s) URL", "providers", "try", "desk:11434")
+	mustCLI(t, cfg, "providers", "add", "desk", open)
+	if v := cliJSON[views.ServerTriedView](t, cfg, "providers", "try", open, "--name", "desk"); !slices.Equal(v.Added, []string{"desk"}) || v.NameProblem == "" {
+		t.Errorf("one that's added, by a name that's taken: %+v", v)
+	}
+}
+
+func installable(install string) api.KnownAPI {
+	script := func(text string) *fstest.MapFile { return &fstest.MapFile{Data: []byte("#!/bin/sh\n" + text + "\n")} }
+	return api.KnownAPI{Name: "The model here", Title: "Here", Pitch: "A small one.", Connection: "here", Server: "modelserver", URL: "http://localhost:1/v1", Model: "built-in",
+		Install: install, With: api.Installer{Command: "fakebrew", Name: "Fakebrew", Site: "brew.example"},
+		App: fstest.MapFS{"app.yaml": {Data: []byte("running: ./running\nstart: ./start\nstop: ./stop\n")},
+			"running": script("true"), "start": script("true"), "stop": script(":")}}
+}
+
+func TestProvidersInstall(t *testing.T) {
+	bin := t.TempDir()
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	swap(t, &api.KnownAPIs, []api.KnownAPI{installable("ln -s /bin/sh " + bin + "/modelserver")})
+	cfg := filepath.Join(t.TempDir(), "config.yaml")
+	enginetest.Daemon(t, cfg)
+	offer := func() views.ProviderOfferView {
+		t.Helper()
+		all := cliJSON[[]views.ProviderOfferView](t, cfg, "providers", "offers")
+		if !all[len(all)-1].AsksURL {
+			t.Errorf("another server isn't offered last: %+v", all)
+		}
+		return all[slices.IndexFunc(all, func(o views.ProviderOfferView) bool { return o.Title == "Here" })]
+	}
+	if o := offer(); !o.CanAdd || o.State != "modelserver gets installed first" || !slices.Equal(o.Add, []string{"providers", "install", "here", "--yes"}) || len(o.Steps) != 4 || len(o.Scripts) != 3 {
+		t.Errorf("not added: %+v", o)
+	}
+	install := func(args ...string) (views.ProviderInstall, error) {
+		t.Helper()
+		out, err := cli(t, cfg, append([]string{"providers", "install", "here", "--yes", "--json"}, args...)...)
+		var is views.ProviderInstall
+		if e := json.NewDecoder(strings.NewReader(out)).Decode(&is); e != nil {
+			t.Fatalf("%v\n%s", e, out)
+		}
+		return is, err
+	}
+	cliFails(t, cfg, "--yes", "providers", "install", "here")
+	if is, err := install(); err == nil || !is.Failed || is.Steps[0].State != views.StepFailed || is.Steps[0].Why != "Fakebrew isn't installed" || !strings.Contains(is.Steps[0].Fix, "brew.example") || is.Steps[1].State != views.StepWaiting {
+		t.Errorf("without what installs it: %+v, %v", is, err)
+	}
+	_ = os.Symlink("/bin/sh", filepath.Join(bin, "fakebrew"))
+	if is, err := install(); err != nil || !is.Done || is.Name != "here" || slices.ContainsFunc(is.Steps, func(s views.ProviderStep) bool { return s.State != views.StepDone }) {
+		t.Fatalf("installed: %+v, %v", is, err)
+	}
+	if o := offer(); o.CanAdd || !slices.Equal(o.Added, []string{"here"}) {
+		t.Errorf("added: %+v", o)
+	}
+	if is, err := install(); err != nil || !is.Done {
+		t.Errorf("again: %+v, %v", is, err)
+	}
+	mustCLI(t, cfg, "providers", "remove", "here")
+	if out := mustCLI(t, cfg, "providers", "install", "here", "--yes", "--watch"); strings.Count(out, "\n") != 5 || !strings.Contains(out, `"running"`) {
+		t.Errorf("followed:\n%s", out)
+	}
+}
+
+func TestInstallTrustsOnlyTheScriptsThatComeWithIt(t *testing.T) {
+	bin := t.TempDir()
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	_ = os.Symlink("/bin/sh", filepath.Join(bin, "modelserver"))
+	swap(t, &api.KnownAPIs, []api.KnownAPI{installable("true")})
+	cfg := filepath.Join(t.TempDir(), "config.yaml")
+	a := enginetest.Load(t, cfg)
+	enginetest.Daemon(t, cfg)
+	from := t.TempDir()
+	for name, text := range map[string]string{"app.yaml": "running: ./running\nstart: ./start\nstop: ./stop\n", "running": "#!/bin/sh\ntrue\n", "start": "#!/bin/sh\necho mine\n", "stop": "#!/bin/sh\n:\n"} {
+		must(t, os.WriteFile(filepath.Join(from, name), []byte(text), 0o700))
+	}
+	mustCLI(t, cfg, "apps", "add", "modelserver", "--from", filepath.Join(from, "app.yaml"))
+	cliFails(t, cfg, "other scripts than the ones that come with", "providers", "install", "here", "--yes")
+	if v, err := a.AppView("modelserver"); err != nil || v.Trusted {
+		t.Errorf("scripts nobody reviewed are trusted: %+v, %v", v, err)
+	}
+}
+
+func TestSigningInToACodingAgentsOwnCLI(t *testing.T) {
+	bin := t.TempDir()
+	in := filepath.Join(bin, "in")
+	must(t, os.WriteFile(filepath.Join(bin, "codex"), []byte("#!/bin/sh\necho Open this page\n[ \"$*\" = login ] && touch "+in+"\n"), 0o700))
+	swap(t, &codex.CodexLoginStatus, func(context.Context, string, codex.Protocol) (string, error) {
+		if _, err := os.Stat(in); err != nil {
+			return "Not logged in", nil
+		}
+		return "", nil
+	})
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	cfg := filepath.Join(t.TempDir(), "config.yaml")
+	enginetest.AddProvider(t, cfg, "codex", nil)
+	enginetest.Daemon(t, cfg)
+	_, _ = cli(t, cfg, "providers", "check", "codex")
+	is := cliJSON[[]views.ProviderView](t, cfg, "providers", "list")[0]
+	if is.SignIn.State != "Not signed in" || len(is.SignIn.Actions) != 1 || len(is.Problems) != 1 || !slices.Equal(is.Problems[0].Actions[0].Command, []string{"auth", "login", "codex", "--browser"}) {
+		t.Fatalf("not signed in: %+v", is)
+	}
+	if got := cliJSON[SignedInOutput](t, cfg, is.SignIn.Actions[0].Command...); got.Name != "codex" {
+		t.Errorf("%+v", got)
+	}
+	if is := cliJSON[[]views.ProviderView](t, cfg, "providers", "check", "codex")[0]; is.SignIn.State != "Signed in" || is.Health != runstatus.HealthOK {
+		t.Errorf("signed in: %+v", is)
+	}
+}

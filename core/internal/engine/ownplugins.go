@@ -2,9 +2,12 @@ package engine
 
 import (
 	"context"
+	"io"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 )
@@ -37,14 +40,26 @@ func (o *CommandsOwn) ConnectPlugin(ctx context.Context, name string) (*mcp.Sess
 	return set.Connect(ctx, name)
 }
 
+func (o *CommandsOwn) SignsItselfIn(name string) (signsIn func(ctx context.Context, says io.Writer) error, itself bool) {
+	b, there := registry.Get(name, o.Layout.agentCLIs())
+	own, itself := b.(llm.SignsItselfIn)
+	if !there || !itself {
+		return nil, false
+	}
+	return func(ctx context.Context, says io.Writer) error {
+		defer o.asksToCheck(Providers.node(name))
+		return own.SignsIn(ctx, says)
+	}, true
+}
+
 func (o *CommandsOwn) SignIns() (*signin.Set, error) {
 	list, err := answered[[]signin.SignIn](o.Client, &signInsToStore{})
 	if err != nil {
 		return nil, err
 	}
-	readsSecrets := []statustree.Node{&backendNode{}}
+	var readsSecrets []statustree.Node
 	for _, x := range list {
-		readsSecrets = append(readsSecrets, &SignIn{name: x.Name})
+		readsSecrets = append(readsSecrets, &SignIn{name: x.Name}, Providers.node(x.Name))
 	}
 	set, err := o.plugins()
 	if err != nil {

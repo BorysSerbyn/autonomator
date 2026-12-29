@@ -14,10 +14,8 @@ func TestParse(t *testing.T) {
 		want    any
 		wantErr bool
 	}{
-		{"llm.usage-limit", "50%", 50.0, false},
-		{"llm.usage-limit", "150%", nil, true},
+		{"history.max-runs", "150", 150, false},
 		{"history.retention-days", "0", nil, true},
-		{"llm.budget.window", "soon", nil, true},
 	}
 	for _, c := range cases {
 		def, ok := Lookup(c.key)
@@ -51,25 +49,25 @@ func TestStorePreservesRestOfConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := Store{Path: path}
-	for key, value := range map[string]string{"llm.usage-limit": "40%", "history.retention-days": "7"} {
+	for key, value := range map[string]string{"history.max-runs": "400", "history.retention-days": "7"} {
 		if err := s.Set(key, value); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if st, err := read(t, s).Get("llm.usage-limit"); err != nil || st.Value != 40.0 || st.IsDefault {
+	if st, err := read(t, s).Get("history.max-runs"); err != nil || st.Value != 400 || st.IsDefault {
 		t.Fatalf("Get = %+v, %v", st, err)
 	}
 	raw, _ := os.ReadFile(path)
-	for _, want := range []string{"# my machines", "# keep me", "destination: me@extra", "llm.usage-limit: 40"} {
+	for _, want := range []string{"# my machines", "# keep me", "destination: me@extra", "history.max-runs: 400"} {
 		if !strings.Contains(string(raw), want) {
 			t.Fatalf("config lost %q:\n%s", want, raw)
 		}
 	}
 
-	if err := s.Reset("llm.usage-limit"); err != nil {
+	if err := s.Reset("history.max-runs"); err != nil {
 		t.Fatal(err)
 	}
-	if st, _ := read(t, s).Get("llm.usage-limit"); !st.IsDefault || st.Value != 90.0 {
+	if st, _ := read(t, s).Get("history.max-runs"); !st.IsDefault || st.Value != 10000 {
 		t.Fatalf("after reset: %+v", st)
 	}
 	if st, _ := read(t, s).Get("history.retention-days"); st.Value != 7 {

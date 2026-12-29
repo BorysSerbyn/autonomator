@@ -33,7 +33,7 @@ func TestThePluginsOfTheConfigFileBecomeFolders(t *testing.T) {
 	folder("dropped", "command: ./server\n")
 	writeFile(t, a.Layout.Config(), `# mine
 settings:
-  llm.usage-limit: 40
+  history.retention-days: 40
 mcpServers:
   # what I plan with
   cal:
@@ -94,7 +94,7 @@ accounts:
 		t.Error("notes said the same, and was replaced")
 	}
 	config := mustRead(t, a.Layout.Config())
-	for text, stays := range map[string]bool{"# mine": true, "llm.usage-limit: 40": true, "comand": true, "# not a permission": true, "keys/server": true, "chat-work": false, "cal:": false, "notes: {of: chat}": true} {
+	for text, stays := range map[string]bool{"# mine": true, "history.retention-days: 40": true, "comand": true, "# not a permission": true, "keys/server": true, "chat-work": false, "cal:": false, "notes: {of: chat}": true} {
 		if strings.Contains(config, text) != stays {
 			t.Errorf("%q in the config file: %v, want %v:\n%s", text, !stays, stays, config)
 		}

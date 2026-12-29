@@ -1,12 +1,11 @@
 package engine
 
 import (
+	"context"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
-	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 func (a *App) Backend() (llm.Backend, error) {
@@ -50,15 +49,26 @@ func problemOf(p *llm.Problem) *problem.Problem {
 	return &problem.Problem{What: p.Text, Fix: p.Fix, Severity: problem.Error}
 }
 
-func (a *App) statusLineMissing() (bool, error) {
-	b, err := a.Backend()
-	if err != nil || b.Usage().Kind() != usage.KindPlan {
-		return false, err
+func (n *configFile) heedsWhatsSetUp(_ context.Context, a *App, _ tryAgain) (ownChange[*configFile], error) {
+	why := a.nothingToRunOn()
+	if sameValue(n.noProvider.Load(), why) {
+		return nil, nil
 	}
-	format, err := claudecode.StatusLine(a.Layout.agentCLIs())
-	if err != nil {
-		return false, nil
+	return func(n *configFile) error {
+		n.noProvider.Store(why)
+		return nil
+	}, nil
+}
+
+func (a *App) nothingToRunOn() *llm.Problem {
+	enabled, _ := a.settingsRead()
+	switch {
+	case !enabled.Bool(settings.NeedsProvider):
+		return nil
+	case !anyOf(a.graph.providersSetUp(), (*providerNode).present):
+		return &llm.NoneSetUp
+	case enabled.String(settings.BackendSetting) == "":
+		return &llm.NotChosen
 	}
-	installed, err := statusline.Installed(format)
-	return err == nil && !installed, err
+	return nil
 }

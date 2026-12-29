@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"time"
 
@@ -56,6 +57,8 @@ func (AbleToRunAll) ModelProblem(string) *Problem { return nil }
 func (AbleToRunAll) CheckBuiltins([]string) error { return nil }
 
 type Info struct {
+	Title, RunsOn  string
+	About, NoLimit string
 	Experimental   bool
 	Settings       []string
 	ModelProviders []string
@@ -67,6 +70,7 @@ type Env struct {
 	Secrets                            secrets.Store
 	CLIVersions, LoginPath, StatusLine string
 	SaveLoginPath                      func(path string) error
+	Anew                               bool
 }
 
 type ServesModels interface {
@@ -76,8 +80,13 @@ type ServesModels interface {
 type Served struct {
 	Models               []string
 	Listed               bool
+	Unreachable          bool
 	NeedsKey, KeyRefused bool
 	Problem              string
+}
+
+type SignsItselfIn interface {
+	SignsIn(ctx context.Context, says io.Writer) error
 }
 
 type Problem struct{ Text, Fix said.Text }
@@ -183,6 +192,7 @@ func choose() said.Text {
 
 var (
 	NoModel   = Problem{Text: said.T("this install has no provider enabled, and is set to need none (" + settings.NeedsProvider + ")"), Fix: choose()}
+	NoneSetUp = Problem{Text: said.T("No provider is set up"), Fix: choose()}
 	NotChosen = Problem{Text: said.T("no model backend is chosen yet"), Fix: choose()}
 )
 

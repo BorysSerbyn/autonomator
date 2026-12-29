@@ -266,7 +266,7 @@ func setupProvider(cmd *cobra.Command, client *engine.Client, p *prompt, is engi
 			return err
 		}
 	}
-	if len(is.Problems) > 0 || is.URL == "" || api.Protocol(is.URL) == api.AnthropicProtocol {
+	if is.URL == "" || api.Protocol(is.URL) == api.AnthropicProtocol {
 		return nil
 	}
 	served, err := client.ModelsServed(ctx, is.Name)
@@ -320,8 +320,8 @@ func prepareApp(cmd *cobra.Command, client *engine.Client, p *prompt, known api.
 		if !p.Confirm("  "+name+" isn't installed. Run `"+known.Install+"` now?", true) {
 			return false, nil
 		}
-		if err := runShell(known.Install, cmd.InOrStdin(), w, cmd.ErrOrStderr()); err != nil {
-			fmt.Fprintf(w, "  `%s` failed: %v\n", known.Install, err)
+		if err := installsApp(known, cmd.InOrStdin(), w, cmd.ErrOrStderr()); err != nil {
+			fmt.Fprintf(w, "  %v\n", err)
 			return false, nil
 		}
 	}

@@ -10,10 +10,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	"golang.org/x/term"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 type jsonValue struct {

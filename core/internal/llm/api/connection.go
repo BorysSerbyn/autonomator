@@ -25,7 +25,7 @@ var Fields = []settings.Field{
 	{
 		Name: URLField, Type: settings.TypeString, Default: "",
 		Description: "The URL of its API. Anthropic's (" + AnthropicURL + ") speaks its own protocol and its runs count toward " +
-			"the llm.budget.* budgets at list prices; any other URL speaks the OpenAI-compatible one: OpenAI's " +
+			"its budgets at list prices; any other URL speaks the OpenAI-compatible one: OpenAI's " +
 			"(https://api.openai.com/v1), DeepSeek, Kimi, or your own server such as Ollama (" + OllamaURL + "), " +
 			"llama.cpp's llama-server, vLLM or LM Studio (experimental, untested); those runs have no list price. Its key: " +
 			"`auth login <name>` (Ollama needs none), which goes to this server only.",
@@ -45,8 +45,8 @@ var Fields = []settings.Field{
 	},
 	{
 		Name: AppField, Type: settings.TypeString, Default: "",
-		Description: "The app that serves its URL on this machine (`apps list` names them): it's kept open, and the backend " +
-			"is red while it's closed. Empty: none, the server is looked after elsewhere.",
+		Description: "The app that serves its URL on this machine (`apps list` names them): it's kept open while an automation " +
+			"that's on runs on this provider. Empty: none, the server is looked after elsewhere.",
 	},
 	{
 		Name: KeepAliveField, Type: settings.TypeString, Default: "1m",

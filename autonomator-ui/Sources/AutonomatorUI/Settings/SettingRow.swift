@@ -12,7 +12,6 @@ struct SettingRow: View {
     @FocusState private var editing: Bool
 
     private var notImplemented: Bool { setting.notImplemented == true }
-    private var inactive: String? { setting.inactive.flatMap { $0.isEmpty ? nil : $0 } }
 
     var body: some View {
         HStack(alignment: .center, spacing: 16) {
@@ -20,7 +19,6 @@ struct SettingRow: View {
                 HStack(spacing: 6) {
                     Text(label).help(setting.key)
                     if notImplemented { NotImplementedTag() }
-                    if let inactive { Tag(text: inactive).help("It has no effect with the backend in use.") }
                 }
                 if !setting.description.isEmpty {
                     Text(setting.description)
@@ -37,7 +35,6 @@ struct SettingRow: View {
                 if let error { RowError(message: error) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .opacity(inactive == nil ? 1 : 0.55)
             HStack(spacing: 8) {
                 if !setting.isDefault {
                     Button("Reset", action: reset)
@@ -51,7 +48,7 @@ struct SettingRow: View {
                 }
             }
             .fixedSize()
-            .disabled(notImplemented || inactive != nil)
+            .disabled(notImplemented)
         }
         .padding(.horizontal, SettingsMetrics.rowInset)
         .padding(.vertical, 10)

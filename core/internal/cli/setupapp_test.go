@@ -10,7 +10,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 )
@@ -31,7 +31,7 @@ func TestSetupAddsModelAPIsSideBySide(t *testing.T) {
 		t.Helper()
 		out := setupWith(t, cfg, answers, true)
 		var there []string
-		for _, p := range cliJSON[[]engine.Provider](t, cfg, "providers", "list") {
+		for _, p := range cliJSON[[]views.ProviderView](t, cfg, "providers", "list") {
 			there = append(there, p.Name)
 		}
 		if got := cliJSON[settingOut](t, cfg, "settings", "get", "llm.backend"); !strings.Contains(out, says) || got.Value != backend || !slices.Equal(there, added) {

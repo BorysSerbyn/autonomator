@@ -22,17 +22,36 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 func testApp(t testing.TB) *App {
 	t.Helper()
+	a := emptyApp(t)
+	hasAProvider(t, a)
+	return a
+}
+
+func emptyApp(t testing.TB) *App {
+	t.Helper()
 	a := withGraph(NewApp(LayoutOf(filepath.Join(t.TempDir(), "config.yaml")), secrets.NewMemory()))
 	endsBeforeItsFolder(t, a.graph)
 	return a
+}
+
+const testProvider = "test"
+
+func hasAProvider(t testing.TB, a *App) {
+	t.Helper()
+	if err := errors.Join(providers.Write(a.Layout.Providers(), testProvider, map[string]string{"url": "http://localhost:1/v1", "model": "small"}),
+		settings.Store{Path: a.Layout.Config()}.Set(settings.BackendSetting, testProvider), a.graph.settle(context.Background())); err != nil {
+		t.Fatal(err)
+	}
+	providersRead(a.graph)
 }
 
 func endsBeforeItsFolder(t testing.TB, g *graph) {
@@ -54,7 +73,7 @@ func withGraph(a *App) *App {
 	a.convertsWhatWasLeft()
 	g := a.hold(newGraph())
 	_ = g.settle(context.Background())
-	backendWorks(g)
+	providersRead(g)
 	g.afterEachChange(g.holdingAfter)
 	for n := range all[statustree.Node](g) {
 		g.holdingAfter([]string{n.Key()}, true)
@@ -62,9 +81,21 @@ func withGraph(a *App) *App {
 	return a
 }
 
-func backendWorks(g *graph) {
-	r := backendReading{able: llm.AbleToRunAll{}, readFor: g.app.backendAsked()}
-	_ = g.writer.apply(&changeOf[*backendNode]{g.backend(), func(n *backendNode) error { return n.reading.holds(r) }})
+func providerChecked(t testing.TB, a *App) {
+	t.Helper()
+	told(t, a)
+	if n := a.graph.chosenProvider(); n != nil {
+		if err := a.graph.run(t.Context(), n.checker); err != nil {
+			t.Fatal(err)
+		}
+	}
+	told(t, a)
+}
+
+func providersRead(g *graph) {
+	for n := range g.providersSetUp() {
+		_ = g.run(context.Background(), n.checker)
+	}
 }
 
 type inProcess struct{ daemon *daemon }

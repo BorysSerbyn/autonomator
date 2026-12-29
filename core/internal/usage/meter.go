@@ -11,13 +11,12 @@ type Meter interface {
 }
 
 type Inputs struct {
-	Now          time.Time
-	PlanPath     string
-	MaxAge       time.Duration
-	LimitPercent float64
-	Budgets      Budgets
-	Runs         func(since time.Time) ([]Run, error)
-	Fetch        func(ctx context.Context) ([]Limit, error)
+	Now      time.Time
+	PlanPath string
+	MaxAge   time.Duration
+	Limits   Limits
+	Runs     func(since time.Time) ([]Run, error)
+	Fetch    func(ctx context.Context) ([]Limit, error)
 }
 
 type PlanMeter struct{}
@@ -29,7 +28,7 @@ func (PlanMeter) Measure(ctx context.Context, in Inputs) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	return AssessPlan(plan, in.LimitPercent, in.Now), nil
+	return AssessPlan(plan, in.Limits, in.Now), nil
 }
 
 type BudgetMeter struct{}
@@ -41,8 +40,7 @@ func (BudgetMeter) Measure(_ context.Context, in Inputs) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	in.Budgets.Window = min(in.Budgets.Window, Week)
-	return AssessBudget(runs, in.Budgets, in.Now), nil
+	return AssessBudget(runs, in.Limits, in.Now), nil
 }
 
 type NoMeter struct{}

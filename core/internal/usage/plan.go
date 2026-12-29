@@ -132,8 +132,9 @@ func RecordLimitHit(path, window string, resetsAt, now time.Time) error {
 	})
 }
 
-func AssessPlan(p *Plan, limitPercent float64, now time.Time) Report {
-	r := Report{Kind: KindPlan, Fix: "wait for the plan's usage to reset, or raise llm.usage-limit", LimitPercent: limitPercent, FetchedAt: p.FetchedAt, ReadError: p.TryError, RecordedAt: p.RecordedAt, CantRead: p.CantRead()}
+func AssessPlan(p *Plan, l Limits, now time.Time) Report {
+	limitPercent := l.Percent
+	r := Report{Kind: KindPlan, Raise: l.Of + LimitField, LimitPercent: limitPercent, FetchedAt: p.FetchedAt, ReadError: p.TryError, RecordedAt: p.RecordedAt, CantRead: p.CantRead()}
 	for _, w := range []struct {
 		name, length, words string
 		known               *PlanWindow
@@ -148,7 +149,7 @@ func AssessPlan(p *Plan, limitPercent float64, now time.Time) Report {
 			win.Over = used >= 100 || used > limitPercent
 			if win.Over && !r.Over {
 				r.Over = true
-				r.Reason = fmt.Sprintf("the Claude plan's %s usage is at %.0f%%, past llm.usage-limit (%g%%); it resets %s",
+				r.Reason = fmt.Sprintf("the Claude plan's %s usage is at %.0f%%, past its limit (%g%%); it resets %s",
 					w.words, used, limitPercent, resets.Local().Format("Mon 15:04"))
 				if used >= 100 {
 					r.Reason = fmt.Sprintf("the Claude plan's %s limit is reached; it resets %s", w.words, resets.Local().Format("Mon 15:04"))

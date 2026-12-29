@@ -101,9 +101,9 @@ func llmConfigFrom(a *App, d automations.Definition, vals settings.Values) (LLMC
 	return c, nil
 }
 
-func (a *App) WriteBuiltins(names []string) []string {
+func (a *App) writeBuiltins(of string, names []string) []string {
 	var set *llm.BuiltinSet
-	if b, err := a.Backend(); err == nil {
+	if b, err := a.backendFor(of); err == nil {
 		set = b.Info().Builtins
 	}
 	var out []string
@@ -133,7 +133,7 @@ func describePrompt(d *automationDefinition, v *HookFacts, offered []any) {
 		}
 	}
 	for _, o := range offered {
-		if b, is := o.(backendOffer); is {
+		if b, is := o.(providerOffer); is {
 			var err error
 			if v.AgentModel, err = b.able.AgentModel(r.Model); err != nil {
 				v.Warnings = append(v.Warnings, err.Error())
@@ -164,7 +164,7 @@ func reachOf(ctx context.Context, a *App, d *automationDefinition) (r reached) {
 	if toolsErr != nil {
 		r.ToolsError = toolsErr.Error()
 	}
-	if w := writeWarning(d.Definition, a.writesOf(*d.Prompt, d.Config.LLM.BuiltinTools, r.CheckedTools, toolsErr)); w != "" {
+	if w := writeWarning(d.Definition, a.writesOf(d.Name(), *d.Prompt, d.Config.LLM.BuiltinTools, r.CheckedTools, toolsErr)); w != "" {
 		r.Warnings = append(r.Warnings, w)
 	}
 	return r
@@ -248,14 +248,14 @@ func (n *automation) dueChecks() (checks []Hook) {
 func cantRunOn(d automations.Definition, c RunConfig, offered []any) []problem.Problem {
 	var out []problem.Problem
 	for _, o := range offered {
-		b, ok := o.(backendOffer)
+		b, ok := o.(providerOffer)
 		if !ok {
 			continue
 		}
 		if err := b.able.CheckBuiltins(c.LLM.BuiltinTools); len(c.LLM.BuiltinTools) > 0 && err != nil {
 			out = append(out, problem.Problem{
 				Severity: problem.Error,
-				What:     said.T(d.Name() + ": on the " + b.name + " backend, " + err.Error()),
+				What:     said.T(d.Name() + ": on " + b.name + ", " + err.Error()),
 				Fix:      said.T("`", said.Cmd("settings", "set", d.Key("builtinTools"), "<tools>"), "`, or another llm.backend"),
 			})
 		}
@@ -272,7 +272,7 @@ func cantRunOn(d automations.Definition, c RunConfig, offered []any) []problem.P
 }
 
 func checkPrompt(ctx context.Context, a *App, r prompts.Prompt, rd *readiness) {
-	if a.NoModel() != nil {
+	if rd.node.provider() == nil {
 		return
 	}
 	c, _ := rd.node.allowlist(offeredIn(statustree.Offered(rd.is.Below)))
@@ -364,7 +364,7 @@ func matchTools(servers, tools []string, offered offeredTools) ToolsChecked {
 }
 
 func (rd *readiness) CheckModel(ctx context.Context, a *App, r prompts.Prompt) {
-	b, err := a.Backend()
+	b, err := a.backendFor(rd.node.name)
 	if rd.broken() || err != nil || b.Able().ModelProblem(r.Model) != nil {
 		return
 	}
@@ -386,7 +386,7 @@ func runPrompt(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 		source, input = withExtraInstructions(source, input, rc.extra)
 	}
 	cfg := d.Config.LLM
-	b, err := a.Backend()
+	b, err := a.backendFor(d.Name())
 	if err != nil {
 		return res, err
 	}
@@ -563,7 +563,7 @@ func newSessionID() string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
 }
 
-func (a *App) writesOf(r prompts.Prompt, builtinTools []string, tools []mcp.Tool, toolsErr error) []string {
+func (a *App) writesOf(name string, r prompts.Prompt, builtinTools []string, tools []mcp.Tool, toolsErr error) []string {
 	var writes []string
 	for _, t := range tools {
 		if !t.Reads() {
@@ -573,5 +573,5 @@ func (a *App) writesOf(r prompts.Prompt, builtinTools []string, tools []mcp.Tool
 	if toolsErr != nil {
 		writes = append(writes, r.Tools...)
 	}
-	return append(writes, a.WriteBuiltins(builtinTools)...)
+	return append(writes, a.writeBuiltins(name, builtinTools)...)
 }

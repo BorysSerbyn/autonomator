@@ -480,19 +480,95 @@ type ProgramView struct {
 	Secrets    []ProgramSecretView `json:"secrets"`
 }
 
-type Provider struct {
-	Name        string            `json:"name"`
-	Path        string            `json:"path"`
-	Description string            `json:"description,omitempty"`
-	InUse       bool              `json:"inUse"`
-	Kind        string            `json:"kind"`
-	Enabled     bool              `json:"enabled"`
-	URL         string            `json:"url,omitempty"`
-	Model       string            `json:"model,omitempty"`
-	Context     int               `json:"context,omitempty"`
-	App         string            `json:"app,omitempty"`
-	KeepAlive   string            `json:"keepAlive,omitempty"`
-	Problems    []RunStatusReason `json:"problems,omitempty"`
+type ProviderInstall struct {
+	Name   string         `json:"name"`
+	Done   bool           `json:"done"`
+	Failed bool           `json:"failed"`
+	Text   string         `json:"text"`
+	Steps  []ProviderStep `json:"steps"`
+}
+
+type ProviderOfferView struct {
+	Name         string           `json:"name,omitempty"`
+	Kind         string           `json:"kind"`
+	Title        string           `json:"title"`
+	About        string           `json:"about"`
+	State        string           `json:"state,omitempty"`
+	Experimental bool             `json:"experimental,omitempty"`
+	URL          string           `json:"url,omitempty"`
+	Models       []string         `json:"models,omitempty"`
+	Added        []string         `json:"added"`
+	CanAdd       bool             `json:"canAdd"`
+	AsksURL      bool             `json:"asksURL,omitempty"`
+	NeedsKey     bool             `json:"needsKey,omitempty"`
+	Add          []string         `json:"add,omitempty"`
+	Steps        []ProviderStep   `json:"steps,omitempty"`
+	Scripts      []ProviderScript `json:"scripts,omitempty"`
+}
+
+type ProviderScript struct {
+	Name string `json:"name"`
+	Text string `json:"text"`
+}
+
+type ProviderSetting struct {
+	SettingState
+	Label       string   `json:"label"`
+	Help        string   `json:"help"`
+	Placeholder string   `json:"placeholder,omitempty"`
+	Choices     []string `json:"choices,omitempty"`
+}
+
+type ProviderSignInView struct {
+	Title     string   `json:"title"`
+	State     string   `json:"state"`
+	Note      string   `json:"note"`
+	KeyStored bool     `json:"keyStored"`
+	Actions   []Action `json:"actions"`
+}
+
+type ProviderStep struct {
+	Title  string `json:"title"`
+	Detail string `json:"detail,omitempty"`
+	State  string `json:"state"`
+	Why    string `json:"why,omitempty"`
+	Fix    string `json:"fix,omitempty"`
+}
+
+type ProviderUsage struct {
+	Text         string      `json:"text"`
+	Percent      *float64    `json:"percent,omitempty"`
+	LimitPercent *float64    `json:"limitPercent,omitempty"`
+	Over         bool        `json:"over"`
+	Report       UsageReport `json:"report"`
+}
+
+type ProviderView struct {
+	Name         string             `json:"name"`
+	Title        string             `json:"title"`
+	Subtitle     string             `json:"subtitle"`
+	Path         string             `json:"path"`
+	Description  string             `json:"description,omitempty"`
+	Kind         string             `json:"kind"`
+	RunsOn       string             `json:"runsOn,omitempty"`
+	Experimental bool               `json:"experimental,omitempty"`
+	InUse        bool               `json:"inUse"`
+	Enabled      bool               `json:"enabled"`
+	Health       string             `json:"health"`
+	HealthText   string             `json:"healthText"`
+	Problems     []SetupProblem     `json:"problems,omitempty"`
+	UsedBy       []string           `json:"usedBy"`
+	UsedByText   string             `json:"usedByText"`
+	Usage        *ProviderUsage     `json:"usage,omitempty"`
+	SignIn       ProviderSignInView `json:"signIn"`
+	Settings     []ProviderSetting  `json:"settings"`
+	Actions      []Action           `json:"actions"`
+	URL          string             `json:"url,omitempty"`
+	Model        string             `json:"model,omitempty"`
+	Models       []string           `json:"models,omitempty"`
+	Context      int                `json:"context,omitempty"`
+	App          string             `json:"app,omitempty"`
+	KeepAlive    string             `json:"keepAlive,omitempty"`
 }
 
 type RemoteAdded struct {
@@ -1005,6 +1081,17 @@ type SectionFilter struct {
 	Empty      string `json:"empty"`
 }
 
+type ServerTriedView struct {
+	URL         string   `json:"url"`
+	Name        string   `json:"name"`
+	NameProblem string   `json:"nameProblem,omitempty"`
+	Answers     bool     `json:"answers"`
+	NeedsKey    bool     `json:"needsKey"`
+	Models      []string `json:"models"`
+	Added       []string `json:"added"`
+	Text        string   `json:"text"`
+}
+
 type Setting struct {
 	Key            string            `json:"key"`
 	Type           string            `json:"type"`
@@ -1017,7 +1104,6 @@ type Setting struct {
 	Max            *float64          `json:"max,omitempty"`
 	NotImplemented bool              `json:"notImplemented,omitempty"`
 	Unlisted       bool              `json:"unlisted,omitempty"`
-	Backend        string            `json:"backend,omitempty"`
 }
 
 type SettingState struct {
@@ -1026,7 +1112,6 @@ type SettingState struct {
 	IsDefault   bool   `json:"isDefault"`
 	ValueText   string `json:"valueText"`
 	DefaultText string `json:"defaultText"`
-	Inactive    string `json:"inactive,omitempty"`
 }
 
 type SetupOutput struct {
@@ -1067,6 +1152,10 @@ type SignInView struct {
 	Problems   []RunStatusReason `json:"problems,omitempty"`
 	Actions    []Action          `json:"actions,omitempty"`
 	Dependents []DependentRow    `json:"dependents,omitempty"`
+}
+
+type SignedInOutput struct {
+	Name string `json:"name"`
 }
 
 type SkipOutput struct {

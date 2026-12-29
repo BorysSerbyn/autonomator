@@ -3,12 +3,13 @@ package engine
 import (
 	"iter"
 	"slices"
+	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
@@ -69,11 +70,25 @@ type providerNode struct {
 	fromFileWith[providerDefinition, *providerDefinition]
 	paused value[pause]
 	former value[[]string]
+
+	reading value[providerReading]
+	served  value[servedRead]
+	usage   value[stamped[measured]]
+	usedBy  value[pointers[string]]
+	shown   evaluating.Input[*Provider]
+	asker   *Sensor
+	counter *Sensor
 }
+
+type servedRead = stamped[llm.Served]
 
 const providerKey = "provider:"
 
 func (n *providerNode) Key() string { return providerKey + n.name }
+
+func (n *providerNode) belowTheApp() placeBelowTheApp { return amongItsParts.onlyIf(n.present()) }
+
+func isAProvider(part string) bool { return strings.HasPrefix(part, providerKey) }
 
 func (n *providerNode) pausing() *value[pause] { return &n.paused }
 
@@ -187,18 +202,19 @@ func (n *providerNode) keysNow() (keys []string) {
 	return keys
 }
 
-func (n *providerNode) Implies() (says desired.Says) {
+func (n *providerNode) needs() (out Dependencies) {
+	if def := n.definition.Load(); def != nil {
+		if app := backendOver(n.name, def.API, n.g.app.LLMEnv()).App(); app != "" {
+			out.Add(appKey+app, false)
+		}
+	}
+	return out
+}
+
+func (n *providerNode) Implies() desired.Says {
+	says := desired.Says{}.Needing(n.needs()...)
 	for _, is := range n.signIns() {
 		says.Implies = append(says.Implies, signInKey+is.Name)
 	}
 	return says
-}
-
-func (n *providerNode) judged(why *unloaded, taken *fileTaken, hooks hooksGo) statustree.Verdict {
-	v := statustree.Verdict{NotTakenIn: taken == nil}
-	if p := n.notLoadingAs(why, true); p != nil && taken != nil {
-		p.What = said.T("the provider "+n.name+" ", p.What)
-		v.Problems = []problem.Problem{*p}
-	}
-	return hooks.shownIn(v)
 }

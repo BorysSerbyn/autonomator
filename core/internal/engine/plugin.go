@@ -11,6 +11,8 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -23,7 +25,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type Plugin struct {
@@ -241,7 +242,6 @@ func promptDependencies(r prompts.Prompt) Dependencies {
 	for _, s := range r.Servers {
 		ds.Add(Plugins.key(s), false)
 	}
-	ds.Add((&backendNode{}).Key(), false)
 	return append(ds, theAppsOwnTools.needs(r.Tools)...)
 }
 

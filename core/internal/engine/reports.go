@@ -252,7 +252,7 @@ func (c *collected) read(g *graph) {
 	}
 	c.Kind, c.sourceName, c.source = kindText(d.Definition), filepath.Base(d.Path()), d.Source()
 	if d.Prompt != nil {
-		if b, err := g.app.Backend(); err == nil {
+		if b, err := g.app.backendFor(c.Name); err == nil {
 			c.Backend = b.Name()
 		}
 	}

@@ -126,7 +126,7 @@ func (r *automationRun) run(ctx context.Context) error {
 		return errors.New("missed: " + reason)
 	}
 	if !r.dryRun && r.def.Config.UsesModel {
-		if skip := r.g.overBudget(occ, r.log); skip != "" {
+		if skip := r.n.overBudget(occ, r.log); skip != "" {
 			r.finish(runstatus.Run{StartedAt: started, FinishedAt: &started, Outcome: runstatus.OutcomeSkipped, Reason: skip})
 			return errors.New("skipped: " + skip)
 		}
@@ -157,7 +157,7 @@ func (r *automationRun) turn(ctx context.Context, called time.Time) (release fun
 			return nil, refusal{err}
 		}
 		r.entry.Folder, r.entry.Extra = r.def.Config.WorkFolder, r.extra
-		needed := actionDependencies(r.def.Definition)
+		needed := r.n.actionNeeds(r.def.Definition)
 		r.checksWhatStops(ctx, needed)
 		if err := needsAre(r.n, needed, isChecked); err != nil {
 			return nil, refusal{err}
@@ -183,6 +183,10 @@ func (r *automationRun) turn(ctx context.Context, called time.Time) (release fun
 			release()
 			return nil, err
 		case evaluating.Same(r.n.runnable(), r.def):
+			if err := r.n.providerWorks(ctx, r.def); err != nil {
+				release()
+				return nil, err
+			}
 			return release, nil
 		}
 		release()
@@ -419,8 +423,8 @@ func runOutcome(started, finished time.Time, runErr error) runstatus.Run {
 	return run
 }
 
-func (g *graph) overBudget(occ occurrence.Actual, log io.Writer) string {
-	over := g.backend().overBudget()
+func (n *automation) overBudget(occ occurrence.Actual, log io.Writer) string {
+	over := n.overLimit()
 	if over == "" {
 		return ""
 	}

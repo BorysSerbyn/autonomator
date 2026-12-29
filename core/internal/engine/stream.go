@@ -417,7 +417,7 @@ func (a *App) openProgram(parsed *streamDefinition) func() (streams.Lines, error
 	}
 }
 
-func (s *Stream) needsRunning(e *ExternalApp) bool { return s.hasLine(line{e, false}) }
+func (s *Stream) needsRunning(app line) bool { return s.hasLine(app) }
 
 type streamOffer struct {
 	name   string

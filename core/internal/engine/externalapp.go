@@ -272,8 +272,6 @@ func (e *ExternalApp) read(ctx context.Context, _ *App, j dispatch.Job) (ownChan
 
 func (*ExternalApp) called() string { return "app" }
 
-const appKey = "app:"
-
 func (e *ExternalApp) Key() string { return appKey + e.Name() }
 
 type savedExternalApp struct {
@@ -303,17 +301,6 @@ func (e *ExternalApp) judged(file fileSays[appDefinition], running *bool, claims
 	}
 	v.Outcome, v.Offers = runstatus.OutcomeFailed, &statustree.Offer{Of: appOffer{e.Key(), e.name, running != nil && !*running, len(holdersIn(claims)) > 0}}
 	return hooks.shownIn(v)
-}
-
-type appOffer struct {
-	key, name    string
-	closed, held bool
-}
-
-func (o appOffer) missing() bool { return o.closed && !o.held }
-
-func (o appOffer) neededBy(what string) problem.Problem {
-	return problem.Problem{What: said.T(what + " needs the app " + o.name + " running, and it isn't"), Fix: said.T(said.Cmd("apps", "open", o.name)), Severity: problem.Error}
 }
 
 func (e *ExternalApp) watched() bool {
@@ -363,11 +350,6 @@ type keepsOpen interface {
 	keepsOpen(e *ExternalApp) bool
 }
 
-type runsWithApps interface {
-	statustree.Node
-	needsRunning(e *ExternalApp) bool
-}
-
 func (g *graph) neededRunning(e *ExternalApp) bool {
-	return anyOf(installed[runsWithApps](g), func(n runsWithApps) bool { return n.needsRunning(e) })
+	return anyOf(installed[runsWithApps](g), func(n runsWithApps) bool { return n.needsRunning(line{e, false}) })
 }
