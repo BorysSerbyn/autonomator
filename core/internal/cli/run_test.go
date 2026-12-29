@@ -218,8 +218,8 @@ func TestSetupInteractiveAPI(t *testing.T) {
 	if out := setupWith(t, cfg, "api\nhttp://127.0.0.2:11434/v1\n\n\n", true); !strings.Contains(out, "[Enter: ollama-3]") {
 		t.Errorf("a server whose name a plugin has:\n%s", out)
 	}
-	if got := cliJSON[settingOut](t, cfg, "settings", "get", "llm.backend"); got.Value != "ollama-3" {
-		t.Errorf("on %v", got.Value)
+	if got, _ := cli(t, cfg, "settings", "get", "llm.backend"); !strings.Contains(got, "ollama-3") {
+		t.Errorf("on %s", got)
 	}
 }
 

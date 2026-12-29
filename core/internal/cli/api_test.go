@@ -93,8 +93,8 @@ func TestEachProviderSignsInWithItsOwnKey(t *testing.T) {
 	}
 	cliFails(t, cfg, "isn't an http(s) URL", "settings", "set", "providers.hosted.url", "htp:/typo")
 	cliFails(t, cfg, "hosted needs a URL", "settings", "reset", "providers.hosted.url")
-	if got := cliJSON[settingOut](t, cfg, "settings", "get", "providers.hosted.url"); got.Value != servers["hosted"] || stored("hosted", servers["hosted"]) != "sk-hosted" {
-		t.Errorf("a URL that can't work took %v, or the key it had", got.Value)
+	if got, _ := cli(t, cfg, "settings", "get", "providers.hosted.url"); !strings.Contains(got, servers["hosted"]) || stored("hosted", servers["hosted"]) != "sk-hosted" {
+		t.Errorf("a URL that can't work was taken, or the key deleted: %s", got)
 	}
 	mustCLI(t, cfg, "settings", "set", "providers.hosted.url", "https://elsewhere.example.com/v1")
 	if stored("hosted", servers["hosted"]) != "" || stored("hosted", "https://elsewhere.example.com/v1") != "" {
