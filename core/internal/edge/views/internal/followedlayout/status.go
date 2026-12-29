@@ -239,7 +239,7 @@ func (l *statusLayout) columns(w float64) {
 		}
 		return roomy
 	}
-	l.steps = pick(min(262, w-95), w-44, w-184-wide)
+	l.steps = pick(min(262, w-99), w-44, w-184-wide)
 	l.toSteps = l.steps - pick(82, 38, 80)
 	l.toApp = l.toSteps - pick(4, 4, 7)
 	l.needing = l.toApp - pick(8, 11, 13)
@@ -580,7 +580,7 @@ func (l *statusLayout) theLastSteps(w float64) {
 			return route{points: staying(plain(at{X: x, Y: shows.Y - 10}, at{X: x, Y: home.Y + radius}), 2)}
 		})
 	}
-	l.write(runstatus.FollowedText{Text: product.Name, X: x + 34, Y: home.Y - 8, Size: 13, Bold: true, Of: theCircle, Stays: true})
+	l.write(runstatus.FollowedText{Text: lettering.Cut(product.Name, 13*lettering.Bold, w-x-38), X: x + 34, Y: home.Y - 8, Size: 13, Bold: true, Of: theCircle, Stays: true})
 	l.write(runstatus.FollowedText{Key: "status", Text: lettering.Cut(l.Status, 11.5, w-x-38), X: x + 34, Y: home.Y + 9, Size: 11.5, Tone: second, Of: theCircle, Stays: true})
 }
 

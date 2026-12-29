@@ -102,7 +102,9 @@ type followedPaint struct {
 	moves func(contract.RunStatusFollowedMark, followedLook) bool
 }
 
-func within[N int | float64](since float64, lasts N) bool { return since >= 0 && since < float64(lasts) }
+func within[N int | float64](since float64, lasts N) bool {
+	return since >= 0 && since < float64(lasts)
+}
 
 func never(contract.RunStatusFollowedMark, followedLook) bool { return false }
 
@@ -115,8 +117,12 @@ var followedPaints = map[string]followedPaint{
 		f, runs := l.fill(m.Key)
 		return runs && (within(l.at-float64(f.From), float64(f.To-f.From)) || l.quiet() && within(l.at-float64(f.To), float64(f.Fades-f.To)))
 	}},
-	"status": {paintStatus, func(m contract.RunStatusFollowedMark, l followedLook) bool { return within(l.since(m.Key), l.now.Pace.Turns) }},
-	"app":    {paintApp, func(m contract.RunStatusFollowedMark, l followedLook) bool { return within(l.since(m.Key), l.now.Pace.Rings) }},
+	"status": {paintStatus, func(m contract.RunStatusFollowedMark, l followedLook) bool {
+		return within(l.since(m.Key), l.now.Pace.Turns)
+	}},
+	"app": {paintApp, func(m contract.RunStatusFollowedMark, l followedLook) bool {
+		return within(l.since(m.Key), l.now.Pace.Rings)
+	}},
 	"end": {paintEnd, func(m contract.RunStatusFollowedMark, l followedLook) bool {
 		return !l.quiet() && within(l.since(m.Key), l.now.Pace.Glows)
 	}},

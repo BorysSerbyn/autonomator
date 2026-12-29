@@ -181,14 +181,11 @@ func (l *layout) theAppsStatus(name, says string, radius, shift, height float64,
 }
 
 func (l *layout) aDotForEach(w inWords, inputs []input) heard {
-	per := 6
+	per, left := 6, 78.0
 	if l.tall {
-		per = 7
+		per, left = 7, 90
 	}
-	lines, left := (len(inputs)+per-1)/per, 78.0
-	if l.tall {
-		left = 90
-	}
+	lines := (len(inputs) + per - 1) / per
 	return heard{name: w.name, says: w.says, height: max(46, float64(lines)*dotStep+26), left: left, draw: func(x, y float64) {
 		wide, high := float64(min(per, len(inputs)))*dotStep+8, float64(lines)*dotStep+8
 		m := mark{FollowedMark: runstatus.FollowedMark{Key: w.like, Kind: box, X: x - wide/2 + 6, Y: y, Width: wide, Height: high, Radius: rounded(6), Colour: "paper", Hint: w.hint}, many: true}
