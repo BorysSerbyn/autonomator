@@ -424,6 +424,7 @@ struct Under: Layout {
 struct LatestChanges: View {
     private struct Shown: Equatable {
         let key: String?
+        let place: Int?
         let height: CGFloat
     }
 
@@ -457,7 +458,7 @@ struct LatestChanges: View {
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { all = $0 }
                     }
                     .frame(height: min(all, shown + (roomy ? Self.more : Self.peek)))
-                    .onChange(of: Shown(key: player.shown, height: shown)) { _, now in
+                    .onChange(of: Shown(key: player.shown, place: place, height: shown)) { _, now in
                         if let key = now.key { list.scrollTo(key) }
                     }
                 }
@@ -469,7 +470,9 @@ struct LatestChanges: View {
 
     private var rows: [EvaluatorsChange] { player.now?.changes.filter { !$0.quiet } ?? [] }
 
-    private var first: String? { rows.contains { $0.key == player.shown } ? player.shown : rows.first?.key }
+    private var place: Int? { rows.firstIndex { $0.key == player.shown } }
+
+    private var first: String? { place == nil ? rows.first?.key : player.shown }
 }
 
 private struct LatestChange: View {

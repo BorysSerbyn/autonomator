@@ -7,7 +7,7 @@ const evaluatorsDrawing = () => {
   let playing = null, waiting = [], played = [], marked = null;
   let frame = 0, timer = 0, beating = 0;
   let pointed = null, pressed = null;
-  let brought = null, scrolled = 0;
+  let brought = {}, scrolled = 0;
   let colours = null, ctx = null;
 
   const indexed = (drawn) => {
@@ -516,8 +516,9 @@ const evaluatorsDrawing = () => {
     }
     const shown = buttons.find((button) => button.dataset.change === key) ?? buttons[0];
     list.style.setProperty("--shown", shown.offsetHeight + "px");
-    if (key !== brought) scrolled = Math.max(shown.offsetTop + shown.offsetHeight - list.clientHeight, Math.min(shown.offsetTop, scrolled));
-    brought = key;
+    const place = buttons.indexOf(shown);
+    if (key !== brought.key || place !== brought.place) scrolled = Math.max(shown.offsetTop + shown.offsetHeight - list.clientHeight, Math.min(shown.offsetTop, scrolled));
+    brought = { key, place };
     list.scrollTop = scrolled;
     list.onscroll = () => scrolled = list.scrollTop;
   };

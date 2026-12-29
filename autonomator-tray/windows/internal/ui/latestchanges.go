@@ -33,6 +33,7 @@ func unlaid(objects ...fyne.CanvasObject) *fyne.Container { return &fyne.Contain
 type latestList struct {
 	scroll *container.Scroll
 	shown  string
+	at     float32
 }
 
 func newLatestList() *latestList { return &latestList{scroll: container.NewVScroll(unlaid())} }
@@ -49,13 +50,14 @@ func (l *latestList) lists(rows []*latestRow, beyond float32) {
 	}
 	all, tall := each.MinSize(), on.MinSize().Height
 	size := fyne.NewSize(all.Width, min(all.Height, tall+beyond))
+	each.Resize(all)
 	l.scroll.Content = each
 	l.scroll.SetMinSize(size)
 	l.scroll.Resize(size)
-	if on.change.Key != l.shown {
+	if on.change.Key != l.shown || from != l.at {
 		l.scroll.Offset.Y = max(from+tall-size.Height, min(from, l.scroll.Offset.Y))
 	}
-	l.shown = on.change.Key
+	l.shown, l.at = on.change.Key, from
 	l.scroll.Refresh()
 }
 

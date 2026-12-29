@@ -127,6 +127,23 @@ func TestAnyOfTheLatestChangesCanBeScrolledToAndPlayedAgain(t *testing.T) {
 	if view.playing.Key != oldest || !on.shown || on.Position().Y+on.MinSize().Height > list.Offset.Y+list.Size().Height {
 		t.Fatalf("pressing the oldest plays %s, and it's at %v of a list scrolled to %v", view.playing.Key, on.Position(), list.Offset)
 	}
+	s.w.Resize(fyne.NewSize(1100, 600))
+	first, second := changes[0], changes[0]
+	first.Key, second.Key = "first", "second"
+	for _, c := range []contract.RunStatusChange{first, second} {
+		s.each.Graph.Evaluators.Changes = slices.Insert(slices.Clone(s.each.Graph.Evaluators.Changes), 0, c)
+		s.tell(s.each)
+	}
+	on = list.Content.(*fyne.Container).Objects[1].(*latestRow)
+	if !on.shown || on.Position().Y+on.MinSize().Height > list.Offset.Y+list.Size().Height {
+		t.Fatalf("another came while one played, which is at %v of a list scrolled to %v", on.Position(), list.Offset)
+	}
+	list.ScrollToBottom()
+	scrolled := list.Offset
+	s.tell(s.each)
+	if scrolled.Y == 0 || list.Offset != scrolled {
+		t.Fatalf("a status with nothing new moved the list from %v to %v", scrolled, list.Offset)
+	}
 }
 
 func TestWithoutDevModeOnlyTheFirstViewIsLeft(t *testing.T) {
