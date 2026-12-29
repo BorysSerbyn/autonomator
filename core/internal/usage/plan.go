@@ -41,20 +41,13 @@ func (w Windows) OrLater(as Windows) Windows {
 }
 
 func (w Windows) Latest() (at time.Time) {
-	if latest := w.latest(); latest != nil {
-		at = *latest
+	if latest := w.Session.orLater(w.Weekly); latest != nil {
+		at = latest.KnownAt
 	}
 	return at
 }
 
-func (w Windows) latest() *time.Time {
-	if latest := w.Session.orLater(w.Weekly); latest != nil {
-		return &latest.KnownAt
-	}
-	return nil
-}
-
-func (w Windows) KnownAt(now time.Time) Windows {
+func (w Windows) SeenAt(now time.Time) Windows {
 	for _, is := range []**PlanWindow{&w.Session, &w.Weekly} {
 		if *is != nil {
 			*is = &PlanWindow{(*is).UsedPercent, (*is).ResetsAt, now}
@@ -139,7 +132,10 @@ func (w Windows) notReset(now time.Time) Windows {
 
 func AssessPlan(p Plan, statusLine, limitsHit Windows, limitPercent float64, now time.Time) Report {
 	is := p.OrLater(statusLine).OrLater(limitsHit.notReset(now))
-	r := Report{Kind: KindPlan, Fix: "wait for the plan's usage to reset, or raise llm.usage-limit", LimitPercent: limitPercent, FetchedAt: p.FetchedAt, ReadError: p.tryError, RecordedAt: statusLine.latest(), CantRead: p.CantRead()}
+	r := Report{Kind: KindPlan, Fix: "wait for the plan's usage to reset, or raise llm.usage-limit", LimitPercent: limitPercent, FetchedAt: p.FetchedAt, ReadError: p.tryError, CantRead: p.CantRead()}
+	if at := statusLine.Latest(); !at.IsZero() {
+		r.RecordedAt = &at
+	}
 	for _, w := range []struct {
 		name, length, words string
 		known               *PlanWindow

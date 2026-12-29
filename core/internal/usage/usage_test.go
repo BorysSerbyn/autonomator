@@ -68,7 +68,7 @@ func TestTheLatestWordOnAPlansWindowStands(t *testing.T) {
 	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.Local)
 	tomorrow := now.Add(24 * time.Hour)
 	at := func(percent float64) *PlanWindow { return &PlanWindow{UsedPercent: percent, ResetsAt: tomorrow} }
-	plan := Plan{Windows: Windows{at(10), at(20)}.KnownAt(now), FetchedAt: &now}
+	plan := Plan{Windows: Windows{at(10), at(20)}.SeenAt(now), FetchedAt: &now}
 	hit := (&LimitHit{Window: "weekly", ResetsAt: &tomorrow}).Windows(now.Add(2 * time.Minute))
 	var saw Windows
 	used := func(p Plan, hit Windows, after time.Duration) (session, weekly float64) {
@@ -79,7 +79,7 @@ func TestTheLatestWordOnAPlansWindowStands(t *testing.T) {
 	if s, w := used(plan, Windows{}, 0); s != 10 || w != 20 {
 		t.Fatalf("as read: %v, %v", s, w)
 	}
-	saw = Windows{Weekly: at(25)}.KnownAt(now.Add(-time.Minute)).OrLater(Windows{Session: at(33)}.KnownAt(now.Add(time.Minute)))
+	saw = Windows{Weekly: at(25)}.SeenAt(now.Add(-time.Minute)).OrLater(Windows{Session: at(33)}.SeenAt(now.Add(time.Minute)))
 	if s, w := used(plan, Windows{}, time.Minute); s != 33 || w != 20 {
 		t.Fatalf("what the status line saw since: %v, %v", s, w)
 	}

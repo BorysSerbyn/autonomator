@@ -47,7 +47,7 @@ func (s *appStore) inUse(g *graph, name string) error {
 	if !there {
 		return nil
 	}
-	if g.backend().needsRunning(e) {
+	if g.backend().hasLine(line{e, false}) {
 		return said.Errorf("%s is needed by the model backend: change that first (`%s`)", name, said.Cmd("setup", "--backend"))
 	}
 	users := g.dependents().on(e)

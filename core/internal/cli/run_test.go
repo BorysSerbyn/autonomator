@@ -239,13 +239,16 @@ func TestPlanLimitHit(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	resets := time.Now().Add(2 * time.Hour).Truncate(time.Minute)
 	enginetest.UseBackend(t, limitBackend{&llm.PlanLimitError{Window: "weekly", ResetsAt: resets, Message: "You've hit your weekly limit"}})
-	enginetest.Daemon(t, a.Layout.Config())
-	if _, err := a.RunByDaemon(context.Background(), engine.RunAsked{Name: "r"}, io.Discard); err == nil || !strings.Contains(err.Error(), "weekly limit") {
-		t.Fatalf("the run hit the limit, yet: %v", err)
-	}
-	rep, err := a.Usage(context.Background())
-	if err != nil || !rep.Over || !strings.Contains(rep.Reason, "weekly limit is reached") {
-		t.Errorf("after a limit hit: %+v %v", rep, err)
+	for _, dry := range []bool{true, false} {
+		stop := enginetest.Daemon(t, a.Layout.Config())
+		if _, err := a.RunByDaemon(context.Background(), engine.RunAsked{Name: "r", DryRun: dry}, io.Discard); err == nil || !strings.Contains(err.Error(), "weekly limit") {
+			t.Fatalf("the run (dry %t) hit the limit, yet: %v", dry, err)
+		}
+		rep, err := a.Usage(context.Background())
+		if err != nil || !rep.Over || !strings.Contains(rep.Reason, "weekly limit is reached") {
+			t.Errorf("after a limit hit (dry %t): %+v %v", dry, rep, err)
+		}
+		stop()
 	}
 }
 

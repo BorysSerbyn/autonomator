@@ -25,15 +25,16 @@ import (
 type backendNode struct {
 	leafOfTheApp
 	tending
-	reading  value[backendReading]
-	outdated value[bool]
-	cli      value[stamped[backendCLI]]
-	usage    value[stamped[measured]]
-	seen     namedValue[usage.Windows]
-	spent    value[archive.Archive[spend]]
-	unspent  unsaved
-	counter  *Sensor
-	used     *evaluating.Output[*AsOf[usage.Report]]
+	reading       value[backendReading]
+	outdated      value[bool]
+	cli           value[stamped[backendCLI]]
+	usage         value[stamped[measured]]
+	seen          namedValue[usage.Windows]
+	hitUnrecorded namedValue[usage.Windows]
+	spent         value[archive.Archive[spend]]
+	unspent       unsaved
+	counter       *Sensor
+	used          *evaluating.Output[*AsOf[usage.Report]]
 }
 
 func (g *graph) backend() *backendNode { return known(g, &backendNode{}) }
@@ -160,8 +161,6 @@ func (n *backendNode) Implies() (says desired.Says) {
 }
 
 func (n *backendNode) Named() said.Text { return said.T("the model backend") }
-
-func (n *backendNode) needsRunning(e *ExternalApp) bool { return n.hasLine(line{e, false}) }
 
 func (n *backendNode) keepsOpen(e *ExternalApp) bool { return hasBelow(n, line{e, false}) }
 
@@ -352,7 +351,8 @@ func (n *backendNode) plan() (p usage.Plan) {
 	return p
 }
 
-func (n *backendNode) limitsHit() (hit usage.Windows) {
+func (n *backendNode) limitsHit() usage.Windows {
+	hit := orNone(n.hitUnrecorded.Load())
 	n.eachRun(func(e *history.Entry) {
 		if e.PlanLimit != nil && e.FinishedAt != nil {
 			hit = hit.OrLater(e.PlanLimit.Windows(*e.FinishedAt))

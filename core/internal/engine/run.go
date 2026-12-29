@@ -275,6 +275,9 @@ func (r *automationRun) record(run runstatus.Run) error {
 
 func (r *automationRun) finish(run runstatus.Run) {
 	if r.dryRun {
+		if hit := r.entry.PlanLimit; hit != nil {
+			_ = r.g.writer.apply(&hitInADryRun{hit.Windows(*run.FinishedAt)})
+		}
 		return
 	}
 	if recorded := ends(r.g.app, r.live(run)); r.ask != nil {
