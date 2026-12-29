@@ -521,7 +521,7 @@ const evaluatorsDrawing = () => {
   };
 
   const fit = (opening) => {
-    const g = stage(), { width, height } = size(), tall = narrow.matches, side = Math.min(20, Math.max(8, (g.clientWidth - width * now.wordsFrom) / 2)), across = (g.clientWidth - 2 * side) / width;
+    const g = stage(), { width, height } = size(), tall = narrow.matches, side = Math.min(20, Math.max(8, (g.clientWidth - width * now.wordsFrom - 1) / 2)), across = (g.clientWidth - 2 * side) / width;
     const top = across < now.wordsFrom ? 14 : header + 4, below = tall ? (g.querySelector(".latest")?.offsetHeight ?? 0) + 8 : 14;
     const whole = Math.min(across, (g.clientHeight - top - below) / height);
     const zoom = clamp(Math.min(roomiest, opening ? Math.max(whole, Math.min(tall ? 1 : 0.74, across)) : whole));

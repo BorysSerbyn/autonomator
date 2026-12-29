@@ -186,7 +186,7 @@ func (v *evaluatorsView) fit(opening bool) {
 	if v.now == nil || v.size.Width <= 0 || v.size.Height <= 0 || v.now.width == 0 || v.now.height == 0 {
 		return
 	}
-	side := min(20, max(8, (v.size.Width-float32(v.now.width*v.now.WordsFrom))/2))
+	side := min(20, max(8, (v.size.Width-float32(v.now.width*v.now.WordsFrom)-1)/2))
 	top, below, smallest := float32(headerHeight+4), float32(14), float32(openingZoom)
 	if v.narrow {
 		below, smallest = 8+v.below, narrowZoom
