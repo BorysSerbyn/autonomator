@@ -14,7 +14,7 @@ import (
 
 func TestWhatAnEarlierVersionLeftOpenOnRecordIsAnItemAndOnlyWhatBeganStays(t *testing.T) {
 	a := testApp(t)
-	due := hoursAgo(1)
+	due := time.Now().Truncate(time.Hour).Add(-time.Hour)
 	came := occurrence.Observed{ID: "1", Type: "meeting.started", Stream: "cal", At: due}
 	if _, err := ok(waits.Open(a.Layout.Waiting("sheet")))(t).Add(came, due); err != nil {
 		t.Fatal(err)
