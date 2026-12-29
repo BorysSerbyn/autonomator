@@ -74,13 +74,9 @@ public final class Following: @unchecked Sendable {
         process.standardError = FileHandle.nullDevice
         out.fileHandleForReading.readabilityHandler = { [weak self] handle in
             let data = handle.availableData
+            if data.isEmpty { handle.readabilityHandler = nil }
             guard let self else { return }
-            self.queue.async { self.consume(data) }
-        }
-        process.terminationHandler = { [weak self] _ in
-            out.fileHandleForReading.readabilityHandler = nil
-            guard let self else { return }
-            self.queue.asyncAfter(deadline: .now() + 5) { self.launch() }
+            self.queue.async { data.isEmpty ? self.launchLater() : self.consume(data) }
         }
         do {
             try process.run()
@@ -88,12 +84,15 @@ public final class Following: @unchecked Sendable {
         } catch {
             out.fileHandleForReading.readabilityHandler = nil
             onLine(nil)
-            queue.asyncAfter(deadline: .now() + 5) { [weak self] in self?.launch() }
+            launchLater()
         }
     }
 
+    private func launchLater() {
+        queue.asyncAfter(deadline: .now() + 5) { [weak self] in self?.launch() }
+    }
+
     private func consume(_ data: Data) {
-        guard !data.isEmpty else { return }
         buffer.append(data)
         for line in Self.lines(from: &buffer) {
             onLine(line)
