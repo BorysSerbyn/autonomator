@@ -60,6 +60,7 @@ type Job struct {
 	way        Way
 	awaited    []awaiting
 	waitsUntil time.Time
+	heldAt     place
 	again      *time.Duration
 }
 

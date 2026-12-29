@@ -3,6 +3,7 @@ package dispatch
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -68,6 +69,64 @@ func TestAHookDroppedWhileItWaitsForItsTurnNeverRunsWhereverItsTurnMovedTo(t *te
 	if ran, _ := r.got(); !slices.Equal(ran, []string{"settles", "shows"}) {
 		t.Fatalf("ran %q", ran)
 	}
+}
+
+func TestWhatJustCameStillWaitsWhenSomethingBesideItHasWaitedEnough(t *testing.T) {
+	r := newRecorder()
+	r.d.WaitsAtMost = time.Minute
+	shows, settles := r.gate("shows"), r.gate("settles")
+	r.d.Take(inTurn("shows", "shows", Showing))
+	r.d.Take(inTurn("one", "settles", Settling))
+	long := inTurn("long", "waited long", Acting)
+	long.waitsUntil = time.Now().Add(-time.Second)
+	r.d.Take(long, inTurn("fresh", "just came", Acting))
+	close(shows)
+	waitFor(t, func() bool { ran, _ := r.got(); return slices.Contains(ran, "waited long") })
+	if ran, _ := r.got(); !slices.Equal(ran, []string{"shows", "waited long"}) {
+		t.Fatalf("ran %q while a controller hadn't finished", ran)
+	}
+	close(settles)
+	r.d.Wait()
+	if ran, _ := r.got(); !slices.Equal(ran, []string{"shows", "waited long", "settles", "just came"}) {
+		t.Fatalf("ran %q", ran)
+	}
+}
+
+func TestAHookNothingGoesOnWithIsForgottenHoweverItEnded(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		finishes := make(chan struct{})
+		var gone atomic.Bool
+		d := &Dispatcher{}
+		d.Hook = func(name string) *Hook {
+			if gone.Load() {
+				return nil
+			}
+			return NewHook(name, wayIn, func(_ context.Context, j Job) error {
+				switch label(j) {
+				case "again":
+					j.Again(time.Second)
+				case "settles":
+					<-finishes
+				}
+				return nil
+			})
+		}
+		d.Take(inTurn("dropped before its next try", "again", Anytime), inTurn("gone before its next try", "again", Anytime))
+		d.Take(inTurn("one", "settles", Settling))
+		d.Take(inTurn("dropped before its turn", "shows", Showing))
+		synctest.Wait()
+		d.Drop("dropped before its next try")
+		d.Drop("dropped before its turn")
+		gone.Store(true)
+		time.Sleep(2 * time.Second)
+		close(finishes)
+		d.Wait()
+		d.Close()
+		d.Take(inTurn("came after the last", "shows", Showing))
+		if len(d.targets) > 0 {
+			t.Fatalf("still kept: %v", slices.Collect(maps.Keys(d.targets)))
+		}
+	})
 }
 
 func TestAHookThatHangsHoldsTheLaterTurnsBackOnce(t *testing.T) {

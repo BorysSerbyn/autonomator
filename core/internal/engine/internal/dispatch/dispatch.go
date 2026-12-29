@@ -33,7 +33,7 @@ type Dispatcher struct {
 	working bool
 	closing bool
 	going   map[position]int
-	held    map[position]*heldTogether
+	held    map[place]map[*Job]bool
 	limit   *time.Timer
 	limitAt time.Time
 	round   int
@@ -72,6 +72,12 @@ func (d *Dispatcher) target(name string) *target {
 		d.targets[name] = t
 	}
 	return t
+}
+
+func (d *Dispatcher) forgetsIfDone(hook string) {
+	if t := d.targets[hook]; t != nil && !t.busy && t.held == nil && t.later == nil {
+		delete(d.targets, hook)
+	}
 }
 
 func (d *Dispatcher) RunsUnder(ctx context.Context) {
@@ -116,6 +122,7 @@ func (d *Dispatcher) Take(jobs ...Job) {
 		t.letsGoOf(j)
 		if j.way.OnlyIdle && t.busy || d.closed() {
 			j.ended(ErrDropped)
+			d.forgetsIfDone(j.Hook())
 			continue
 		}
 		t.noLater()
@@ -284,9 +291,7 @@ func (d *Dispatcher) finished(j *Job, err error, byWorker bool) {
 	}
 	d.letGoWhatCan()
 	d.saysWhenBuilt()
-	if !t.busy && t.held == nil && t.later == nil {
-		delete(d.targets, hook)
-	}
+	d.forgetsIfDone(hook)
 	d.mu.Unlock()
 	announce(queued)
 	if wasStuck {
@@ -307,6 +312,7 @@ func (d *Dispatcher) later(t *target, j Job, after time.Duration) {
 			still := t.later == cancelled
 			if still {
 				t.later = nil
+				d.forgetsIfDone(j.Hook())
 			}
 			d.mu.Unlock()
 			if still {
@@ -348,6 +354,7 @@ func (d *Dispatcher) Drop(name string) (dropped []Job) {
 	if h := d.letsGo(t); h != nil {
 		drop(h)
 	}
+	d.forgetsIfDone(name)
 	return dropped
 }
 
