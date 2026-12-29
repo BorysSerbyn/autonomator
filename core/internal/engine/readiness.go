@@ -80,7 +80,11 @@ func (rd readiness) off() (why string) {
 	return ""
 }
 
-func (n *automation) itsHooks() []Hook { return append([]Hook{n.automator}, n.tending.itsHooks()...) }
+func (n *automation) itsHooks(yield func(Hook) bool) {
+	if yield(n.automator) {
+		n.tending.itsHooks(yield)
+	}
+}
 
 func (n *automation) standing() occurrence.Standing {
 	if !n.enabled() || n.streamPaused() {

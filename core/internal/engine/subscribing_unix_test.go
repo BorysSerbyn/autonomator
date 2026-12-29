@@ -41,19 +41,18 @@ func evaluatorsDiffer(g *graph) (differ []string) {
 }
 
 func listsDiffer(g *graph) (differ []string) {
-	on := map[string][]trigger{}
-	for h := range g.hooks {
-		for _, t := range h.on() {
-			on[t.stream] = append(on[t.stream], t)
-		}
-	}
 	differ = evaluatorsDiffer(g)
+	each := []string{string(stateChanges), whatsAskedFor}
 	for _, n := range all[thing](g) {
 		for _, s := range n.tendedBy().streams {
-			on[s.Name] = append(on[s.Name], []trigger{}...)
+			each = append(each, s.Name)
 		}
 	}
-	for stream, want := range on {
+	for _, stream := range each {
+		var want []*trigger
+		for h := range g.hooks {
+			want = append(want, h.on(stream)...)
+		}
 		list := g.subscribedTo(stream).list.Load()
 		if list == nil {
 			if len(want) > 0 {
@@ -61,7 +60,7 @@ func listsDiffer(g *graph) (differ []string) {
 			}
 			continue
 		}
-		var have []trigger
+		var have []*trigger
 		for _, ts := range list.to {
 			have = append(have, ts...)
 		}

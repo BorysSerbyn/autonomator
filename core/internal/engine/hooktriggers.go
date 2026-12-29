@@ -138,16 +138,16 @@ type trigger struct {
 
 type wanted struct{ stream, part, event string }
 
-func (t trigger) is(as trigger) bool { return t.hook == as.hook && t.wanted == as.wanted }
+func (t *trigger) is(as *trigger) bool { return t.hook == as.hook && t.wanted == as.wanted }
 
-func (t trigger) given(ev occurrence.Observed) (j dispatch.Job, wanted bool) {
+func (t *trigger) given(ev occurrence.Observed) (j dispatch.Job, wanted bool) {
 	if !t.hears(ev) {
 		return j, false
 	}
 	return t.hook.comesDue(ev)
 }
 
-func given(ts []trigger, ev occurrence.Observed) (jobs []dispatch.Job) {
+func given(ts []*trigger, ev occurrence.Observed) (jobs []dispatch.Job) {
 	for _, t := range ts {
 		if j, wanted := t.given(ev); wanted {
 			jobs = append(jobs, j)
@@ -159,8 +159,8 @@ func given(ts []trigger, ev occurrence.Observed) (jobs []dispatch.Job) {
 const anyPart = ""
 
 type subscribers struct {
-	of map[statustree.Node][]trigger
-	to map[string][]trigger
+	of map[statustree.Node][]*trigger
+	to map[string][]*trigger
 }
 
 type subscribedTo struct {
@@ -168,27 +168,27 @@ type subscribedTo struct {
 	keeper Hook
 }
 
-func (s *subscribedTo) hearing(part string) []trigger {
+func (s *subscribedTo) hearing(part string) []*trigger {
 	if l := s.list.Load(); l != nil {
 		return l.to[part]
 	}
 	return nil
 }
 
-func (s *subscribedTo) triggersOf(n statustree.Node) []trigger {
+func (s *subscribedTo) triggersOf(n statustree.Node) []*trigger {
 	if l := s.list.Load(); l != nil {
 		return l.of[n]
 	}
 	return nil
 }
 
-func sameTriggers(a, b []trigger) bool { return slices.EqualFunc(a, b, trigger.is) }
+func sameTriggers(a, b []*trigger) bool { return slices.EqualFunc(a, b, (*trigger).is) }
 
 func (l subscribers) Same(as subscribers) bool {
 	return maps.EqualFunc(l.of, as.of, sameTriggers)
 }
 
-func (l *subscribers) without(was *subscribers) (added []trigger) {
+func (l *subscribers) without(was *subscribers) (added []*trigger) {
 	for n, on := range l.of {
 		for _, t := range on {
 			if was == nil || !slices.ContainsFunc(was.of[n], t.is) {

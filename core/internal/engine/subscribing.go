@@ -37,23 +37,18 @@ func (s *subscribedTo) hasLost(g *graph) bool {
 	return false
 }
 
-func (g *graph) triggersOn(of thing, stream string) (on []trigger) {
+func (g *graph) triggersOn(of thing, stream string) (on []*trigger) {
 	stillBuilding := stream == string(stateChanges) && !g.theApp().begun()
-	for _, h := range of.itsHooks() {
-		if stillBuilding && !h.builds() {
-			continue
-		}
-		for _, t := range h.on() {
-			if t.stream == stream {
-				on = append(on, t)
-			}
+	for h := range of.itsHooks {
+		if !stillBuilding || h.builds() {
+			on = append(on, h.on(stream)...)
 		}
 	}
 	return on
 }
 
 func (g *graph) subscribersOf(stream string) *subscribers {
-	l := &subscribers{of: map[statustree.Node][]trigger{}, to: map[string][]trigger{}}
+	l := &subscribers{of: map[statustree.Node][]*trigger{}, to: map[string][]*trigger{}}
 	for _, n := range all[thing](g) {
 		if on := g.triggersOn(n, stream); len(on) > 0 {
 			l.of[n] = on
@@ -120,7 +115,7 @@ func (g *graph) wantedOf(stream string) streams.Wanted {
 }
 
 func (g *graph) givenOnceBuilt(ctx context.Context, stream string, evs []occurrence.Observed) (each [][]dispatch.Job) {
-	var to []trigger
+	var to []*trigger
 	if g.disp.OnceBuilt(ctx) != nil {
 		to = g.subscribersOf(stream).to[anyPart]
 	} else {

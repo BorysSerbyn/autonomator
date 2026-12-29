@@ -26,7 +26,7 @@ type (
 type Hook interface {
 	Name() string
 	inForce() bool
-	on() []trigger
+	on(stream string) []*trigger
 	listensTo() []evaluating.Heard
 	comesDue(ev occurrence.Observed) (j dispatch.Job, due bool)
 	forTheDispatcher() *dispatch.Hook
@@ -68,10 +68,10 @@ func (f *flow[In, Out]) builds() bool { return f.turn == dispatch.Building }
 
 func (f *flow[In, Out]) forTheDispatcher() *dispatch.Hook { return f.sealed }
 
-func (f *flow[In, Out]) on() (all []trigger) {
+func (f *flow[In, Out]) on(stream string) (all []*trigger) {
 	for _, t := range evaluating.Now(f.triggers) {
-		if t.listensTo() == nil {
-			all = append(all, trigger{t.wants(), f, func(ev occurrence.Observed) bool { return t.inForce() && t.hears(f.Name(), ev) }})
+		if t.listensTo() == nil && t.wants().stream == stream {
+			all = append(all, &trigger{t.wants(), f, func(ev occurrence.Observed) bool { return t.inForce() && t.hears(f.Name(), ev) }})
 		}
 	}
 	return all

@@ -238,7 +238,7 @@ func TestATickThatComesWhileAPlaceIsKeptIsKeptToo(t *testing.T) {
 		}
 		return a.graph.named(name)
 	}
-	for _, h := range n.toDo().itsHooks() {
+	for h := range n.toDo().itsHooks {
 		if strings.HasPrefix(h.Name(), "take in what") {
 			p.disp.Take(byHandNow(h)...)
 		}

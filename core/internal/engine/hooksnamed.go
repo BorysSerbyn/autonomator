@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 )
@@ -23,7 +22,7 @@ func (g *graph) named(name string) *dispatch.Hook {
 
 func (g *graph) hooks(yield func(Hook) bool) {
 	for _, n := range all[thing](g) {
-		for _, h := range n.itsHooks() {
+		for h := range n.itsHooks {
 			if !yield(h) {
 				return
 			}
@@ -35,8 +34,10 @@ type stuckOrNot struct{ hook string }
 
 func (c *stuckOrNot) apply(g *graph) error {
 	for _, n := range all[thing](g) {
-		if slices.ContainsFunc(n.itsHooks(), func(h Hook) bool { return h.Name() == c.hook }) {
-			n.tendedBy().seesWhatsStuck()
+		for h := range n.itsHooks {
+			if h.Name() == c.hook {
+				n.tendedBy().seesWhatsStuck()
+			}
 		}
 	}
 	return nil
