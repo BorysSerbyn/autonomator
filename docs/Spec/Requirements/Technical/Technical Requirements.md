@@ -50,6 +50,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 - **A prompt** is a Dotprompt file, with the app's own fields as `autonomator.<field>`. An unknown field, invalid YAML or an empty file is refused
 - **A program** is a folder with `automation.yaml`, read strictly
 - **What sets it off** is `schedule` (cron, local time) or `on` (a stream, and one of its event types); with neither it runs only by hand
+- **What it relies on** is `relies-on`, a list of automations' names
 - **Names** are lowercase letters, digits and dashes
 - **Tools**: each tool a prompt lists must be offered by exactly one of its servers, or be named `server/tool`. The model sees the second kind as `server__tool`, the same on every backend
 - **Inputs of every prompt**: `today`, `now`, `since` (the start of the previous workday) and `trigger`, worked out from the time the run is for, and its parameters; on events, `event` and `events` too
