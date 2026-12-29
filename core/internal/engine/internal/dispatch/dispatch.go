@@ -283,6 +283,9 @@ func (d *Dispatcher) finished(j *Job, err error, byWorker bool) {
 	}
 	d.letGoWhatCan()
 	d.saysWhenBuilt()
+	if !t.busy && t.later == nil {
+		delete(d.targets, hook)
+	}
 	d.mu.Unlock()
 	announce(queued)
 	if wasStuck {

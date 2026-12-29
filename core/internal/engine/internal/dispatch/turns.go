@@ -244,7 +244,7 @@ func (d *Dispatcher) runsOut(left time.Duration, hook string, j *Job) (stuck boo
 	defer d.mu.Unlock()
 	t := d.targets[hook]
 	switch {
-	case t.running != j:
+	case t == nil || t.running != j:
 		return false
 	case left > 0:
 		d.countsDown(left, hook, j)
