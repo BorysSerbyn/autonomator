@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
@@ -35,6 +36,9 @@ func (n *automation) prune(_ context.Context, a *App, _ tryAgain) (ownChange[*au
 		from = now.Add(-def.Config.gapWindow())
 	}
 	aged, unread := a.agedRuns(n.name, now, from)
+	aged = slices.DeleteFunc(aged, func(id string) bool {
+		return slices.ContainsFunc(n.automator.runs.Kept(), func(e history.Entry) bool { return stillOpen(e.Run) && e.ID == n.name+"/"+id })
+	})
 	stale, unlisted := n.staleGaps(now)
 	err := errors.Join(unread, unlisted)
 	if len(aged)+len(stale) == 0 {

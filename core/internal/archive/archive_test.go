@@ -84,6 +84,20 @@ func TestAnEntryMovedLaterIsStillTheNewestAfterReopening(t *testing.T) {
 	}
 }
 
+func TestAnEntryKeptUntilItsClosedOutlastsNewerOnes(t *testing.T) {
+	a := archive.InMemory(archive.Keep[note]{Newest: 1, Until: func(n note) bool { return !n.Open }})
+	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
+	open, _ := a.Append(note{At: at, Open: true})
+	later, _ := a.Append(note{At: at.Add(time.Hour)})
+	if got := ids(a.Kept()); len(got) != 2 || got[0] != open.ID {
+		t.Fatalf("while it's open, it keeps %v", got)
+	}
+	open.Open = false
+	if err := a.Change(open); err != nil || len(a.Kept()) != 1 || a.Kept()[0] != later {
+		t.Fatalf("once it's closed, it keeps %v: %v", ids(a.Kept()), err)
+	}
+}
+
 func TestAFolderItCantWriteFailsAnAppendRatherThanHangingIt(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "notes")
 	if err := os.WriteFile(file, nil, 0o600); err != nil {

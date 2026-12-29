@@ -15,6 +15,7 @@ type listening struct {
 	stood  Standing
 	filed  []Observed
 	passed []time.Time
+	held   []time.Time
 }
 
 func listeningTo(t *testing.T, trigger Trigger, resumes time.Time) *listening {
@@ -26,25 +27,26 @@ func listeningTo(t *testing.T, trigger Trigger, resumes time.Time) *listening {
 	return x
 }
 
-func (x *listening) hears(now time.Time) (due Actual) {
+func (x *listening) hears(now time.Time) Actual {
 	x.t.Helper()
-	x.place, due = x.l.Hears(Tick{Since: x.last, At: now}, x.place)
-	if again, _ := x.l.Hears(Tick{Since: now, At: now}, x.place); again != x.place {
-		x.t.Fatalf("at %s, a tick that brought nothing changed %+v to %+v", now, x.place, again)
+	is := x.l.Hears(Tick{Since: x.last, At: now}, x.place)
+	x.place, x.held = is.Place, is.Passed
+	if again := x.l.Hears(Tick{Since: now, At: now}, x.place); again.Place != x.place {
+		x.t.Fatalf("at %s, a tick that brought nothing changed %+v to %+v", now, x.place, again.Place)
 	}
 	x.last = now
-	return due
+	return is.Due
 }
 
 func (x *listening) files(occ Actual) Actual {
 	x.t.Helper()
-	x.passed = nil
+	x.passed = x.held
 	if evs := occ.Observed(); len(evs) > 0 {
 		x.filed, x.place = append(x.filed, evs...), x.place.FiledEvents(evs)
 	} else if !occ.Empty() {
 		x.place, x.passed = x.l.FiledTime(occ.At(), x.place)
 	}
-	if _, again := x.l.Hears(Tick{Since: x.last, At: x.last}, x.place); !occ.Empty() && !again.Empty() {
+	if again := x.l.Hears(Tick{Since: x.last, At: x.last}, x.place).Due; !occ.Empty() && !again.Empty() {
 		x.t.Fatalf("at %s, what's filed already comes due again: %v", x.last, again)
 	}
 	return occ
@@ -124,14 +126,18 @@ func TestEveryTimeItPassesIsTold(t *testing.T) {
 	x.gives("2026-11-26 09:21", "Thu 09:20")
 }
 
-func TestWhatComesWhileItsOffOrHeldIsPassedOver(t *testing.T) {
-	for _, stood := range []Standing{Off, Held} {
-		x := listeningTo(t, Trigger{Schedule: weekdays}, at(t, "2026-11-18 08:00"))
-		x.stood = stood
-		x.gives("2026-11-18 09:00", "")
-		x.gives("2026-11-18 09:21", "")
-		if kept := x.place.Listening != nil; kept != (stood == Held) {
-			t.Fatalf("standing %d, it keeps its place: %v", stood, kept)
+func TestWhatComesWhileItsHeldIsPassedAndWhatComesWhileItsOffIsNot(t *testing.T) {
+	for _, c := range []struct {
+		stood Standing
+		keeps int
+		gives string
+	}{{Off, 10, ""}, {Held, 10, "not Wed 09:20; not Tue 09:20"}, {Held, 0, ""}} {
+		x := listeningTo(t, Trigger{Schedule: weekdays}, at(t, "2026-11-17 08:00"))
+		x.stood, x.l.Keeps = c.stood, c.keeps
+		x.gives("2026-11-17 09:00", "")
+		x.gives("2026-11-18 09:21", c.gives)
+		if kept := x.place.Listening != nil; kept != (c.stood == Held) {
+			t.Fatalf("standing %d, it keeps its place: %v", c.stood, kept)
 		}
 		x.stood = Ready
 		x.gives("2026-11-18 09:22", "")

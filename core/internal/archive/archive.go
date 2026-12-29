@@ -26,6 +26,7 @@ type Keep[E any] struct {
 	Newest int
 	Within time.Duration
 	While  func(E) bool
+	Until  func(E) bool
 	As     func(E) E
 }
 
@@ -88,16 +89,28 @@ func (a *Archive[E]) Append(e E) (E, error) {
 	defer a.changed()
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	_, at := e.Filed()
+	e = a.named(e)
+	return e, a.file(e)
+}
+
+func (a *Archive[E]) Named(e E) E {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.named(e)
+}
+
+func (a *Archive[E]) named(e E) E {
+	id, at := e.Filed()
+	if taken, _ := a.has(id); id != "" && !taken {
+		return e
+	}
 	at = at.Truncate(time.Second)
 	for {
 		if taken, _ := a.has(stamp(at)); !taken {
-			break
+			return e.FiledAs(stamp(at))
 		}
 		at = at.Add(1)
 	}
-	e = e.FiledAs(stamp(at))
-	return e, a.file(e)
 }
 
 func (a *Archive[E]) Refile(e E) error {
@@ -165,7 +178,7 @@ func (a *Archive[E]) forget(now time.Time) {
 	kept := a.kept[:0]
 	for i, e := range a.kept {
 		_, at := e.Filed()
-		if a.recent(len(a.kept)-1-i, at, now) || a.keep.While != nil && a.keep.While(e) {
+		if a.recent(len(a.kept)-1-i, at, now) || a.keep.While != nil && a.keep.While(e) || a.keep.Until != nil && !a.keep.Until(e) {
 			kept = append(kept, e)
 		}
 	}

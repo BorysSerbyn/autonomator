@@ -19,7 +19,7 @@ What the app does for me. Its words are in the [[Glossary]]. Commands, their fla
 - **Stop**: a run in progress, or waiting its turn, can be stopped; it's recorded as stopped, not failed
 - **Deleting** one removes its settings, trust, secrets, memories and the notifications waiting on it, and keeps its run history and, for a program, its data folder. One with a run going or waiting, or catching up, isn't deleted until it's stopped; nor is one whose secrets the keychain won't let go, which stays as it was
 - **Its schedule** can be changed in settings, without editing the file
-- **Missed while asleep or off**: a routine runs when the computer is next fully awake, unless that's past its staleness; then it's recorded as missed. A Mac waking for maintenance doesn't count as awake
+- **Missed while asleep or off**: a routine runs when the computer is next fully awake, unless that's past its staleness; then it's recorded as missed. A run that was waiting for its turn when the daemon stopped goes the same way, and one that can't run any more says why. A Mac waking for maintenance doesn't count as awake
 - **Sleep during a run**: a prompt's run cut off by sleep runs again from the start, once, if it changed nothing. A program that doesn't write does the same; one that writes never does
 - **Turns**: prompts run one at a time unless one says it may run alongside others. A run waiting its turn shows as queued. Nothing ever overlaps itself
 - **Awake**: the computer is kept from sleeping on its own while something runs
@@ -44,7 +44,7 @@ Each left out keeps the default.
 ## Hooks
 - **What it hears**: one stream, and one of the event types that stream declares, or all of them. It's said in words everywhere: "When End key pressed (from nav-keys)"
 - **What its action gets**: a prompt gets the event, or every event that waited when it takes them in batches; a program gets the event
-- **An event is acted on once**, even when its stream prints it again or the app restarts. One already older than the hook's staleness when it comes is dropped; one taken on and never run is recorded as missed. One still waiting for its turn when the daemon crashes runs after the restart, or is recorded as missed if it's too old by then
+- **An event is acted on once**, even when its stream prints it again or the app restarts. One already older than the hook's staleness when it comes is dropped; one taken on and never run is recorded as missed. One still waiting for its turn when the daemon stops, however it stops, runs after the restart, or is recorded as missed if it's too old by then
 - **Floods and loops**: a hook starts at most its rate of runs an hour, and events past it are recorded as missed. One due more than three times its rate is paused, stays red, and says why, until I resume or pause it
 - **Expecting events**: a hook can say when its events should come and how long to wait. If none came, it gets a `missed` event, once, so silence can turn it red. After the computer slept or the daemon started, it gets its wait again
 
