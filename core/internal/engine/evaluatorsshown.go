@@ -23,8 +23,12 @@ func listenerFacts(name string, to []evaluating.Trigger) ListenerFacts {
 }
 
 func (g *graph) evaluatorsFacts() *EvaluatorsFacts {
-	facts := &EvaluatorsFacts{}
+	tree := evaluating.TreeOf(g.theApp().watched)
+	facts := &EvaluatorsFacts{Shows: tree.Top, LastTick: theLastTick}
 	for n, e := range g.evaluated {
+		if !tree.Has[e.puts.Name()] {
+			continue
+		}
 		w := e.puts.Wired()
 		facts.Each = append(facts.Each, EvaluatorFacts{listenerFacts(e.puts.Name(), w.Hears), n.Key(), w.Step, e.health()})
 	}
@@ -35,9 +39,13 @@ func (g *graph) evaluatorsFacts() *EvaluatorsFacts {
 		for _, r := range n.tendedBy().reporters {
 			var to []evaluating.Trigger
 			for _, out := range r.listensTo() {
-				to = append(to, evaluating.Trigger{Output: out})
+				if tree.Has[out.Name()] {
+					to = append(to, evaluating.Trigger{Output: out})
+				}
 			}
-			facts.Reporters = append(facts.Reporters, listenerFacts(r.Name(), to))
+			if len(to) > 0 {
+				facts.Reporters = append(facts.Reporters, listenerFacts(r.Name(), to))
+			}
 		}
 	}
 	for _, c := range slices.Backward(g.theApp().lastChanges.Load().each()) {
@@ -47,7 +55,7 @@ func (g *graph) evaluatorsFacts() *EvaluatorsFacts {
 }
 
 func changeFacts(c *passing.Change) ChangeFacts {
-	is := ChangeFacts{Began: c.Began, State: c.Of, Told: c.Told}
+	is := ChangeFacts{Began: c.Began, Quiet: c.Quiet, State: c.Of, Told: c.Told}
 	for _, r := range c.Ran {
 		is.Ran = append(is.Ran, RanFacts{Evaluator: r.Evaluator, After: r.At.Sub(c.Began), New: r.Moved, Health: r.Health})
 	}

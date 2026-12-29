@@ -21,13 +21,13 @@ type evaluatorPlace struct {
 }
 
 var evaluatorsInOrder = []evaluatorPlace{
-	{"how it's set", evaluatorlayout.First},
-	{"what its file says", evaluatorlayout.First},
-	{"how its runs go", evaluatorlayout.Second},
-	{"what else it knows", evaluatorlayout.Second},
-	{"verdict", evaluatorlayout.Verdict},
-	{"how its hooks go", evaluatorlayout.First},
-	{"status", evaluatorlayout.Status},
+	{engine.HowItsSet, evaluatorlayout.First},
+	{engine.WhatItsFileSays, evaluatorlayout.First},
+	{engine.HowItsRunsGo, evaluatorlayout.Second},
+	{engine.WhatElseItKnows, evaluatorlayout.Second},
+	{engine.TheVerdict, evaluatorlayout.Verdict},
+	{engine.HowItsHooksGo, evaluatorlayout.First},
+	{engine.TheStatus, evaluatorlayout.Status},
 }
 
 var evaluatorHeadings = evaluatorlayout.Headings{
@@ -40,11 +40,9 @@ var evaluatorHeadings = evaluatorlayout.Headings{
 type toldBy struct{ name, says string }
 
 var reporterEnds = map[string]toldBy{
-	"log status changes":       {"the log", "Hears of every change, and gets a line when a colour or a problem is different"},
-	"notify of status changes": {"notifications", "Hears of every change, and sends one when something turns red, and when it's well again"},
+	engine.LogsTheStatus:       {"the log", "Hears of every change, and gets a line when a colour or a problem is different"},
+	engine.NotifiesOfTheStatus: {"notifications", "Hears of every change, and sends one when something turns red, and when it's well again"},
 }
-
-const watchReporter = "show the watch"
 
 var ranWords = runstatus.RanWords{
 	New:  "Ran in the last change shown: a new output",
@@ -67,7 +65,6 @@ type evaluatorsDrawn struct {
 	listened map[string][]string
 	said     map[string]string
 	health   map[string]runstatus.Health
-	shows    string
 	laid     *evaluatorlayout.Laid
 }
 
@@ -79,7 +76,7 @@ func drawEvaluators(s *runstatus.Status, facts *engine.EvaluatorsFacts, h HowDra
 		s.Graph = &runstatus.Graph{Legend: []runstatus.LegendGroup{}, Nothing: "There's nothing to draw until the daemon responds."}
 		return
 	}
-	d := &evaluatorsDrawn{facts: facts, nodes: byKey(s.Nodes), groups: groupsBelowHead(s.Nodes), each: map[string]*evaluatorlayout.Evaluator{}, listened: map[string][]string{}, said: stateWordsOf(facts.Each), health: map[string]runstatus.Health{}}
+	d := &evaluatorsDrawn{facts: facts, nodes: byKey(s.Nodes), groups: groupsBelowHead(s.Nodes), each: map[string]*evaluatorlayout.Evaluator{}, listened: map[string][]string{}, said: stateWordsOf(facts), health: map[string]runstatus.Health{}}
 	closed := h.of(runstatus.DetailEvaluators)
 	d.laid = evaluatorlayout.Draw(d.drawing(s.Nodes, closed, h))
 	d.laid.Ran = ranWords
@@ -101,9 +98,8 @@ func (d *evaluatorsDrawn) drawing(nodes []runstatus.Node, closed hiddenGroups, h
 	for _, n := range nodes {
 		things[n.Key] = &evaluatorlayout.Thing{Key: n.Key, Name: nameOf(n), Icon: drawnKind(n).Icon, Rank: rankOf(n.Key)}
 	}
-	leads := d.leadingTo(watchReporter)
 	for _, e := range d.facts.Each {
-		if t := things[e.Of]; t != nil && leads[e.Name] {
+		if t := things[e.Of]; t != nil {
 			_, name := thingAndPart(e.Name)
 			drawn := &evaluatorlayout.Evaluator{Key: e.Name, Name: name, Of: e.Of, Step: e.Step}
 			if at := inOrder(name); at < len(evaluatorsInOrder) {
@@ -136,14 +132,13 @@ func (d *evaluatorsDrawn) drawing(nodes []runstatus.Node, closed hiddenGroups, h
 	head := nodes[0]
 	drawing := &evaluatorlayout.Drawing{Open: h.Open, Tall: h.Tall, Headings: evaluatorHeadings,
 		App:   evaluatorlayout.App{Thing: *things[head.Key], Summary: head.Summary},
-		Clock: evaluatorlayout.Clock{Tick: theLastTick, Name: "The clock's last tick", Icon: edge.IconClock}}
+		Clock: evaluatorlayout.Clock{Tick: d.facts.LastTick, Name: "The clock's last tick", Icon: edge.IconClock}}
 	drawing.App.Name = product.Name
+	drawing.App.Shows = d.each[d.facts.Shows]
 	for _, r := range d.facts.Reporters {
-		for _, out := range r.Outputs {
-			if end, told := reporterEnds[r.Name]; told && leads[out] {
+		if end, told := reporterEnds[r.Name]; told {
+			for _, out := range r.Outputs {
 				drawing.App.Ends = append(drawing.App.Ends, evaluatorlayout.End{Key: r.Name, Name: end.name, Hears: d.each[out]})
-			} else if r.Name == watchReporter {
-				drawing.App.Shows, d.shows = d.each[out], out
 			}
 		}
 	}
@@ -165,29 +160,6 @@ func (d *evaluatorsDrawn) drawing(nodes []runstatus.Node, closed hiddenGroups, h
 		drawing.Groups = append(drawing.Groups, group)
 	}
 	return drawing
-}
-
-func (d *evaluatorsDrawn) leadingTo(reporter string) map[string]bool {
-	hears := map[string][]string{}
-	for _, e := range d.facts.Each {
-		hears[e.Name] = e.Outputs
-	}
-	leads := map[string]bool{}
-	var down func(names []string)
-	down = func(names []string) {
-		for _, name := range names {
-			if !leads[name] {
-				leads[name] = true
-				down(hears[name])
-			}
-		}
-	}
-	for _, r := range d.facts.Reporters {
-		if r.Name == reporter {
-			down(r.Outputs)
-		}
-	}
-	return leads
 }
 
 func inOrder(name string) int {
@@ -348,7 +320,7 @@ func (d *evaluatorsDrawn) describePiece(m *runstatus.Mark) {
 		heard = counted(n, "evaluator")
 	}
 	of := "State of " + nameOf(d.nodes[thing])
-	if piece == theLastTick {
+	if piece == d.facts.LastTick {
 		of = "State"
 	}
 	m.Label = d.said[piece]
@@ -376,23 +348,16 @@ func (d *evaluatorsDrawn) coloured() {
 
 func (d *evaluatorsDrawn) changes() {
 	for _, went := range d.facts.Changes {
-		c := evaluatorlayout.Change{State: d.drawnOf(went.State), Told: went.Told, Ran: map[string]evaluatorlayout.Run{}}
-		fresh, quiet, took := 0, true, time.Duration(0)
+		c := evaluatorlayout.Change{State: went.State, Told: went.Told, Ran: map[string]evaluatorlayout.Run{}}
+		fresh, took := 0, time.Duration(0)
 		for _, r := range went.Ran {
-			if d.each[r.Evaluator] != nil {
-				c.Ran[r.Evaluator] = evaluatorlayout.Run{New: r.New, Health: r.Health}
-				took = max(took, r.After)
-				if r.New {
-					fresh++
-					quiet = quiet && r.Evaluator == d.shows
-				}
+			c.Ran[r.Evaluator] = evaluatorlayout.Run{New: r.New, Health: r.Health}
+			if took = max(took, r.After); r.New {
+				fresh++
 			}
 		}
-		if len(c.Ran) == 0 {
-			continue
-		}
 		name, what := d.whatChanged(c.State)
-		is := runstatus.Change{Key: went.Began.UTC().Format(time.RFC3339Nano), At: went.Began.Local().Format(time.TimeOnly), Quiet: quiet,
+		is := runstatus.Change{Key: went.Began.UTC().Format(time.RFC3339Nano), At: went.Began.Local().Format(time.TimeOnly), Quiet: went.Quiet,
 			Name: name, What: what, Changed: "Changed: " + what, Took: fmt.Sprintf("%d of %d evaluators ran, in %s", len(c.Ran), len(d.each), milliseconds(took)), Play: d.laid.Play(c)}
 		if fresh > 0 {
 			is.New = fmt.Sprintf("%d worked out something new and passed it on", fresh)
@@ -402,15 +367,6 @@ func (d *evaluatorsDrawn) changes() {
 		}
 		d.laid.Changes = append(d.laid.Changes, is)
 	}
-}
-
-func (d *evaluatorsDrawn) drawnOf(state []string) (drawn []string) {
-	for _, piece := range state {
-		if len(d.listened[piece]) > 0 {
-			drawn = append(drawn, piece)
-		}
-	}
-	return drawn
 }
 
 func milliseconds(took time.Duration) string {
@@ -439,7 +395,7 @@ func (d *evaluatorsDrawn) whatChanged(state []string) (name, what string) {
 	if most == "" {
 		return "the app", "what it's made of"
 	}
-	if slices.Contains(state, theLastTick) && len(parts[most]) == 1 {
+	if slices.Contains(state, d.facts.LastTick) && len(parts[most]) == 1 {
 		return "the clock", theTickSaid
 	}
 	inOrder := slices.SortedStableFunc(slices.Values(parts[most]), func(a, b string) int { return cmp.Compare(saidRank(a), saidRank(b)) })

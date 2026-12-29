@@ -6,7 +6,22 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
+const (
+	HowItsSet       = "how it's set"
+	WhatItsFileSays = "what its file says"
+	HowItsRunsGo    = "how its runs go"
+	WhatElseItKnows = "what else it knows"
+	HowItsHooksGo   = "how its hooks go"
+	TheVerdict      = "verdict"
+	TheStatus       = "status"
+
+	LogsTheStatus       = "log status changes"
+	NotifiesOfTheStatus = "notify of status changes"
+)
+
 type EvaluatorsFacts struct {
+	Shows     string           `json:"shows"`
+	LastTick  string           `json:"lastTick"`
 	Each      []EvaluatorFacts `json:"each"`
 	Reporters []ListenerFacts  `json:"reporters"`
 	Changes   []ChangeFacts    `json:"changes"`
@@ -27,6 +42,7 @@ type EvaluatorFacts struct {
 
 type ChangeFacts struct {
 	Began time.Time  `json:"began"`
+	Quiet bool       `json:"quiet,omitempty"`
 	State []string   `json:"state,omitempty"`
 	Ran   []RanFacts `json:"ran,omitempty"`
 	Told  []string   `json:"told,omitempty"`

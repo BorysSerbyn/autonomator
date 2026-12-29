@@ -27,6 +27,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -539,13 +540,11 @@ func TestAWatchHearsEachTickWhateverItShows(t *testing.T) {
 	}
 }
 
-func TestTicksDontPushOutWhatChanged(t *testing.T) {
+func TestOnlyWhatChangesTheStatusTakesAPlaceAmongTheLastChanges(t *testing.T) {
 	a := testApp(t)
 	tick := ticksOn(t, pipelineOf(t, a))
 	now := time.Now().Truncate(time.Second)
-	changes := func() (began []time.Time, quiet int) {
-		now = now.Add(30 * time.Second)
-		tick(now)
+	remembered := func() (began []time.Time, quiet int) {
 		a.graph.disp.Wait()
 		for _, c := range a.graph.theApp().lastChanges.Load().each() {
 			if c.Quiet {
@@ -556,13 +555,31 @@ func TestTicksDontPushOutWhatChanged(t *testing.T) {
 		}
 		return began, quiet
 	}
-	changes()
-	before, _ := changes()
-	for range 2 * passing.Remembered {
-		changes()
+	ticks := func() { now = now.Add(30 * time.Second); tick(now) }
+	ticks()
+	remembered()
+	ticks()
+	before, _ := remembered()
+	if len(before) == 0 {
+		t.Fatal("it remembers nothing of the start")
 	}
-	if after, quiet := changes(); len(before) == 0 || !reflect.DeepEqual(after, before) || quiet != 1 {
-		t.Errorf("it remembered %d changes, and after many ticks %d and %d of the ticks, not just the last", len(before), len(after), quiet)
+	unused := a.graph.permission("camera")
+	for name, changes := range map[string]func(){
+		"a tick": ticks,
+		"an unused permission": func() {
+			now = now.Add(time.Second)
+			worked(t, a.graph.writer.apply(&changeOf[*Permission]{unused, func(p *Permission) error {
+				return p.state.holds(permissionState{permissions.Status(now.String()), now})
+			}}))
+		},
+	} {
+		for range passing.Remembered + 1 {
+			changes()
+			remembered()
+		}
+		if after, quiet := remembered(); !reflect.DeepEqual(after, before) || quiet > 1 {
+			t.Errorf("%s: of %d changes to the status it remembers %d, and %d that did nothing to it", name, len(before), len(after), quiet)
+		}
 	}
 }
 

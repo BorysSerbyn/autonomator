@@ -4,6 +4,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -60,28 +61,44 @@ func (o *OnTheirWay) Reached(reporter string, at time.Time) {
 	}
 }
 
-func (o *OnTheirWay) Leave(allThrough bool, watch string) []*Change {
+func (o *OnTheirWay) Leave(allThrough bool) []*Change {
 	through := len(o.each)
 	if through > 0 && !allThrough {
 		through--
 	}
 	left := o.each[:through]
 	o.each = slices.Clone(o.each[through:])
-	for _, c := range left {
-		c.Quiet = !slices.ContainsFunc(c.Ran, func(r Ran) bool { return r.Moved && r.Evaluator != watch })
-	}
 	return left
 }
 
 const Remembered = 20
 
-func Last(were, through []*Change) []*Change {
-	last := slices.Clone(were)
-	for _, c := range through {
+func (c *Change) in(t evaluating.Tree) *Change {
+	part := &Change{Began: c.Began, Told: c.Told, Quiet: true}
+	for _, piece := range c.Of {
+		if t.Has[piece] {
+			part.Of = append(part.Of, piece)
+		}
+	}
+	for _, r := range c.Ran {
+		if t.Has[r.Evaluator] {
+			part.Ran = append(part.Ran, r)
+			part.Quiet = part.Quiet && (!r.Moved || r.Evaluator == t.Top)
+		}
+	}
+	return part
+}
+
+func Last(of evaluating.Tree, were, through []*Change) (last []*Change) {
+	for _, c := range slices.Concat(were, through) {
+		part := c.in(of)
+		if len(part.Ran) == 0 {
+			continue
+		}
 		if newest := len(last) - 1; newest >= 0 && last[newest].Quiet {
 			last = last[:newest]
 		}
-		last = append(last, c)
+		last = append(last, part)
 	}
 	return slices.Clone(last[max(0, len(last)-Remembered):])
 }

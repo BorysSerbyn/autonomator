@@ -29,9 +29,9 @@ const (
 )
 
 func (g *graph) judgesAutomation(n *automation) {
-	set := g.evaluator(n, "how it's set", evaluating.Of5(&n.definition, &n.unloaded, &n.inFlight, &n.trusted, &n.paused, n.howItsSet))
-	n.runsGo = g.evaluator(n, "how its runs go", evaluating.Of5(set, n.runsRead(), n.gapsRead(), &n.clockPlace, g.theTime(), n.howItsRunsGo))
-	facts := g.evaluator(n, "what else it knows", evaluating.Of5(set, &n.folderIs, &n.ping, &n.waiting.held, &n.unfiled.why, n.whatElseItKnows))
+	set := g.evaluator(n, HowItsSet, evaluating.Of5(&n.definition, &n.unloaded, &n.inFlight, &n.trusted, &n.paused, n.howItsSet))
+	n.runsGo = g.evaluator(n, HowItsRunsGo, evaluating.Of5(set, n.runsRead(), n.gapsRead(), &n.clockPlace, g.theTime(), n.howItsRunsGo))
+	facts := g.evaluator(n, WhatElseItKnows, evaluating.Of5(set, &n.folderIs, &n.ping, &n.waiting.held, &n.unfiled.why, n.whatElseItKnows))
 	g.judges(n, evaluating.Of5(set, n.runsGo, facts, &n.taken, g.hooksGoing(n), n.judged))
 	n.row = g.evaluator(n, "its row", evaluating.Of4(n.status, &n.unloaded, needsOfIts(n), g.theApp().grey(), n.asRow))
 }

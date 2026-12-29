@@ -8,7 +8,6 @@ import (
 )
 
 const (
-	theLastTick  = "stream:the clock: ticked"
 	theTickSaid  = "the clock's last tick"
 	theLogOf     = "the log of "
 	itsStream    = "its stream"
@@ -70,9 +69,6 @@ func thingAndPart(name string) (thing, part string) {
 }
 
 func stateWord(piece string, heardWith []string) string {
-	if piece == theLastTick {
-		return theTickSaid
-	}
 	thing, part := thingAndPart(piece)
 	kind, _, _ := strings.Cut(thing, ":")
 	switch said, known := stateWords[part]; {
@@ -88,9 +84,9 @@ func stateWord(piece string, heardWith []string) string {
 	return part
 }
 
-func stateWordsOf(facts []engine.EvaluatorFacts) map[string]string {
-	said := map[string]string{}
-	for _, e := range facts {
+func stateWordsOf(facts *engine.EvaluatorsFacts) map[string]string {
+	said := map[string]string{facts.LastTick: theTickSaid}
+	for _, e := range facts.Each {
 		for _, piece := range e.State {
 			if said[piece] == "" {
 				said[piece] = stateWord(piece, e.State)

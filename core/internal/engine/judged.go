@@ -32,7 +32,7 @@ func (g *graph) hooksGoing(of thing) *evaluating.Output[hooksGo] {
 		}
 		return each
 	})
-	return g.evaluator(of, "how its hooks go", evaluating.Of2(hooks, streams, howHooksGo))
+	return g.evaluator(of, HowItsHooksGo, evaluating.Of2(hooks, streams, howHooksGo))
 }
 
 func (n *stateAndLog) failing(of thing, stream string) evaluating.Input[*streams.Failure] {
@@ -65,8 +65,8 @@ func howHooksGo(hooks []hookGoes, streams []*problem.Problem) hooksGo {
 
 func (g *graph) judges(of thing, verdict evaluating.Function[statustree.Verdict], but ...func(line) bool) {
 	t := of.tendedBy()
-	t.verdict = g.evaluator(of, "verdict", verdict)
-	t.status = g.evaluator(of, "status", evaluating.Of2(t.verdict, statusesAlong(&t.lines, but...), func(is statustree.Verdict, below []*statustree.Status) *statustree.Status {
+	t.verdict = g.evaluator(of, TheVerdict, verdict)
+	t.status = g.evaluator(of, TheStatus, evaluating.Of2(t.verdict, statusesAlong(&t.lines, but...), func(is statustree.Verdict, below []*statustree.Status) *statustree.Status {
 		return statustree.StatusOf(of, is, below)
 	}))
 }
