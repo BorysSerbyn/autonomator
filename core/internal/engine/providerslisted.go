@@ -10,7 +10,7 @@ import (
 )
 
 func (n *appNode) listsProviders(g *graph) {
-	rows := evaluating.Of1(alongWhatExists(g, func(x *providerNode) evaluating.Input[*Provider] { return x.shown }), func(all []*Provider) []Provider {
+	rows := evaluating.Of1(alongWhatExists(g, func(x *providerNode) evaluating.Input[*Provider] { return x.row }), func(all []*Provider) []Provider {
 		out := []Provider{}
 		for _, p := range all {
 			if p != nil {

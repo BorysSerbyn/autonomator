@@ -358,7 +358,7 @@ func offerState(o engine.ProviderOffer) string {
 	case o.Kind == settings.ModelAPI && api.Protocol(o.URL) == api.AnthropicProtocol:
 		return "Needs a key"
 	case o.Kind == settings.ModelAPI && o.Served.Problem == "":
-		return "Running, " + counted(len(o.Served.Models), "model")
+		return "Running, " + words.Counted(len(o.Served.Models), "model")
 	case o.Kind == settings.ModelAPI:
 		return "Not running"
 	case o.NotInstalled:
@@ -374,7 +374,7 @@ func offerState(o engine.ProviderOffer) string {
 func InstallSteps(known api.KnownAPI) []ProviderStep {
 	return []ProviderStep{
 		{Title: "Install " + known.Server, Detail: "With " + cmp.Or(known.With.Name, "its installer") + ": `" + known.Install + "`", State: StepWaiting},
-		{Title: "Trust its " + counted(len(known.Scripts()), "script"), Detail: "They open it, quit it and say whether it's running", State: StepWaiting},
+		{Title: "Trust its " + words.Counted(len(known.Scripts()), "script"), Detail: "They open it, quit it and say whether it's running", State: StepWaiting},
 		{Title: "Open it", State: StepWaiting},
 		{Title: "Add it as a provider", State: StepWaiting},
 	}
@@ -420,7 +420,7 @@ func ServerTried(t engine.ServerTried) ServerTriedView {
 	case !is.Listed:
 		v.Text = "It answers, and doesn't say which models it has."
 	default:
-		v.Text = "It answers, with " + counted(len(is.Models), "model") + "."
+		v.Text = "It answers, with " + words.Counted(len(is.Models), "model") + "."
 	}
 	return v
 }

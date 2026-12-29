@@ -28,12 +28,13 @@ func now(work func() func()) { work()() }
 
 func never(time.Duration, func()) {}
 
-func empty(_ context.Context, on func([]byte), args ...string) {
+func empty(_ context.Context, on func([]byte), args ...string) func([]byte) {
 	if slices.Contains(args, "list") {
 		on([]byte("[]"))
 	} else {
 		on([]byte("{}"))
 	}
+	return nil
 }
 
 const appWords = `{"sections":[{"name":"automations","title":"Automations","subtitle":"What runs.","staleTitle":"Not responding"},{"name":"streams","title":"Streams"}]}`
@@ -167,13 +168,13 @@ func TestTheGraphOpensFromTheAutomationsBar(t *testing.T) {
 	s.UpdateRows([]contract.HookView{})
 	var asked []string
 	var follows []context.Context
-	s.follow = func(ctx context.Context, on func([]byte), args ...string) {
+	s.follow = func(ctx context.Context, on func([]byte), args ...string) func([]byte) {
 		if args[0] != "status" {
-			empty(ctx, on, args...)
-			return
+			return empty(ctx, on, args...)
 		}
 		asked, follows = append(asked, strings.Join(args, " ")), append(follows, ctx)
 		on([]byte(`{"schemaVersion":5,"nodes":[{"key":"core","status":{"health":"ok"}}],"graph":{"views":[{"detail":"graph","title":"Relies on"},{"detail":"loops","title":"Control loops"}]}}`))
+		return nil
 	}
 	s.Show(tray.Window{Kind: tray.AutomationWindow, Name: "standup"})
 	if len(s.bar.Objects) != 2 {
@@ -386,10 +387,11 @@ func labels(o fyne.CanvasObject) []string {
 func TestTheAutomationsPageOpensTitledAndFollowsItsStreamsWhileItShows(t *testing.T) {
 	s, _, _ := newShell(t)
 	var followed []context.Context
-	s.follow = func(ctx context.Context, _ func([]byte), args ...string) {
+	s.follow = func(ctx context.Context, _ func([]byte), args ...string) func([]byte) {
 		if args[0] == "streams" {
 			followed = append(followed, ctx)
 		}
+		return nil
 	}
 	following := func() bool { return followed[len(followed)-1].Err() == nil }
 	s.Show(tray.Window{Kind: tray.AutomationsWindow})
@@ -449,8 +451,9 @@ type slow struct {
 
 func (w *slow) async(work func() func()) { w.answers = append(w.answers, work()) }
 
-func (w *slow) follow(ctx context.Context, on func([]byte), args ...string) {
+func (w *slow) follow(ctx context.Context, on func([]byte), args ...string) func([]byte) {
 	w.answers = append(w.answers, func() { empty(ctx, on, args...) })
+	return nil
 }
 
 func (w *slow) after(_ time.Duration, do func()) { w.timers = append(w.timers, do) }

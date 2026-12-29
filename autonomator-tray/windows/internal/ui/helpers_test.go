@@ -61,10 +61,11 @@ type fakeCLI struct {
 	followers map[string]func([]byte)
 }
 
-func (f *fakeCLI) follow(_ context.Context, on func([]byte), args ...string) {
+func (f *fakeCLI) follow(_ context.Context, on func([]byte), args ...string) func([]byte) {
 	asks := strings.Replace(strings.Join(args, " "), "--watch", "--json", 1)
 	f.followers[asks] = on
 	f.push(asks)
+	return nil
 }
 
 func (f *fakeCLI) push(asks string) {

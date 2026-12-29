@@ -75,7 +75,7 @@ type providerNode struct {
 	served  value[servedRead]
 	usage   value[stamped[measured]]
 	usedBy  value[pointers[string]]
-	shown   evaluating.Input[*Provider]
+	row     *evaluating.Output[*Provider]
 	asker   *Sensor
 	counter *Sensor
 }

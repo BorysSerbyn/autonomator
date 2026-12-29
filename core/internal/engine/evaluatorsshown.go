@@ -2,63 +2,67 @@ package engine
 
 import (
 	"cmp"
+	"encoding/json"
 	"slices"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func listenerFacts(name string, to []evaluating.Trigger) ListenerFacts {
-	l := ListenerFacts{Name: name}
-	for _, t := range to {
-		if t.Output != nil {
-			l.Outputs = append(l.Outputs, t.Name())
-		} else if !slices.Contains(l.State, t.Piece) {
-			l.State = append(l.State, t.Piece)
-		}
-	}
-	return l
-}
-
 func (g *graph) evaluatorsFacts() *EvaluatorsFacts {
-	tree := g.theApp().leadsToTheStatus()
-	facts := &EvaluatorsFacts{Shows: tree.Top, LastTick: theLastTick}
-	for n, e := range g.evaluated {
-		if !tree.Has[e.puts.Name()] {
-			continue
+	facts := &EvaluatorsFacts{LastTick: theLastTick}
+	for _, e := range g.ends {
+		is := EndFacts{Word: e.word, Shows: e.shows.Name(), Reached: e.reached.Name()}
+		if e.shown != nil {
+			is.Shown, _ = json.Marshal(e.shown())
 		}
+		facts.Ends = append(facts.Ends, is)
+	}
+	for n, e := range g.evaluated {
 		w := e.puts.Wired()
-		facts.Each = append(facts.Each, EvaluatorFacts{listenerFacts(e.puts.Name(), w.Hears), n.Key(), w.Step, e.health()})
+		is := EvaluatorFacts{Name: e.puts.Name(), Of: n.Key(), Step: w.Step, Health: e.health()}
+		for _, t := range w.Hears {
+			if t.Output != nil {
+				is.Outputs = append(is.Outputs, t.Name())
+			} else if !slices.Contains(is.State, t.Piece) {
+				is.State = append(is.State, t.Piece)
+			}
+		}
+		for _, l := range w.HeardBy {
+			if _, evaluates := l.(*Evaluator); !evaluates {
+				is.Tells = append(is.Tells, l.Name())
+			}
+		}
+		facts.Each = append(facts.Each, is)
 	}
 	slices.SortFunc(facts.Each, func(a, b EvaluatorFacts) int {
 		return cmp.Or(cmp.Compare(a.Step, b.Step), cmp.Compare(a.Name, b.Name))
 	})
-	for n := range all[thing](g) {
-		for _, r := range n.tendedBy().reporters {
-			var to []evaluating.Trigger
-			for _, out := range r.listensTo() {
-				if tree.Has[out.Name()] {
-					to = append(to, evaluating.Trigger{Output: out})
-				}
-			}
-			if len(to) > 0 {
-				facts.Reporters = append(facts.Reporters, listenerFacts(r.Name(), to))
-			}
-		}
-	}
-	for _, c := range slices.Backward(passing.Last(tree, g.theApp().lastChanges.Load().All())) {
-		facts.Changes = append(facts.Changes, changeFacts(c.In(tree)))
+	for _, c := range slices.Backward(g.theApp().lastChanges.Load().All()) {
+		facts.Changes = append(facts.Changes, changeFacts(c, g.ends))
 	}
 	return facts
 }
 
-func changeFacts(c passing.Change) ChangeFacts {
-	is := ChangeFacts{Began: c.Began, Quiet: c.Quiet, State: c.Of, Told: c.Told}
-	for _, r := range c.Ran {
-		is.Ran = append(is.Ran, RanFacts{Evaluator: r.Evaluator, After: r.At.Sub(c.Began), New: r.Moved, Health: r.Health})
+func changeFacts(c *passing.Change, ends []end) ChangeFacts {
+	is := ChangeFacts{Began: c.Began, State: c.Of}
+	if !c.Because.IsZero() {
+		is.Because = &c.Because
 	}
+	for _, e := range ends {
+		if c.Reaches(e.reached.Name()) {
+			is.Reached = append(is.Reached, e.word)
+		}
+	}
+	ranLater := map[string]bool{}
+	for _, r := range slices.Backward(c.Ran) {
+		if !ranLater[r.Evaluator] {
+			ranLater[r.Evaluator] = true
+			is.Ran = append(is.Ran, RanFacts{Evaluator: r.Evaluator, After: r.At.Sub(c.Began), New: r.Moved, Health: r.Health})
+		}
+	}
+	slices.Reverse(is.Ran)
 	return is
 }
 

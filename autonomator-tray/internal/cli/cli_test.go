@@ -210,3 +210,29 @@ echo 'garbage'
 		t.Fatalf("got %+v", got)
 	}
 }
+
+func TestAWatchThatStartsAgainIsAskedTheLastQuestionAgain(t *testing.T) {
+	saved := RestartDelay
+	RestartDelay = 10 * time.Millisecond
+	t.Cleanup(func() { RestartDelay = saved })
+	w := fake(t, `while read question; do
+  echo "$question"
+  [ "$question" = second ] && exit
+done
+`).Watch("status")
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	var answers []string
+	w.Ask([]byte("first"))
+	w.Follow(ctx, func(line []byte) {
+		switch answers = append(answers, string(line)); len(answers) {
+		case 1:
+			w.Ask([]byte("second"))
+		case 3:
+			cancel()
+		}
+	})
+	if !slices.Equal(answers, []string{"first", "second", "second"}) {
+		t.Fatalf("it answered %q", answers)
+	}
+}

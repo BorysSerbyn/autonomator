@@ -1,6 +1,11 @@
 package engine
 
-import "github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
+import (
+	"context"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
+)
 
 type Notification struct{ reporters.Notice }
 
@@ -8,6 +13,7 @@ type news struct {
 	notices []reporters.Notice
 	lines   []string
 	noting  Mutation
+	because []*passing.Change
 }
 
 func (g *graph) tell(n news) error {
@@ -23,7 +29,7 @@ func (g *graph) tell(n news) error {
 		ms = append(ms, n.noting)
 	}
 	if len(ms) > 0 {
-		if err := g.writer.apply(ms...); err != nil {
+		if err := g.writer.applyFor(passing.Because(context.Background(), n.because), ms...); err != nil {
 			return err
 		}
 	}

@@ -26,7 +26,10 @@ func fromTestdata(t *testing.T) []byte {
 
 func following(t *testing.T, f *fakeCLI, show func(contract.ClickOutput)) (n *Notifications, push func(line []byte)) {
 	t.Helper()
-	n = NewNotifications(f.CLI, func(_ context.Context, on func([]byte), _ ...string) { push = on }, now, show)
+	n = NewNotifications(f.CLI, func(_ context.Context, on func([]byte), _ ...string) func([]byte) {
+		push = on
+		return nil
+	}, now, show)
 	n.now = noon
 	n.UpdateWords(appWords(t))
 	n.Load()

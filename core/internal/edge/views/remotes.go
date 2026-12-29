@@ -5,12 +5,13 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 func Remotes(rows []runstatus.Remote, now time.Time) RemotesView {
 	v := RemotesView{Remotes: make([]runstatus.Remote, len(rows)), Count: "None"}
 	if len(rows) > 0 {
-		v.Count = counted(len(rows), "remote")
+		v.Count = words.Counted(len(rows), "remote")
 	}
 	wrong := 0
 	for i, r := range rows {

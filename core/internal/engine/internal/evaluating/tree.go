@@ -6,27 +6,32 @@ type Tree struct {
 }
 
 func TreeOf(top Heard) Tree {
-	return Tree{top.Name(), WhatLeadsTo(top)}
+	met := map[string]Heard{top.Name(): top}
+	return Tree{top.Name(), WhatLeadsTo(top.Name(), func(name string) (hears []string) {
+		if is := met[name]; is != nil {
+			for _, in := range is.Wired().Hears {
+				met[in.Name()] = in.Output
+				hears = append(hears, in.Name())
+			}
+		}
+		return hears
+	})}
 }
 
 type Led map[string]bool
 
-func WhatLeadsTo(tops ...Heard) Led {
+func WhatLeadsTo(top string, hears func(name string) []string) Led {
 	led := Led{}
-	for _, top := range tops {
-		led.takesIn(Trigger{Output: top})
-	}
-	return led
-}
-
-func (l Led) takesIn(is Trigger) {
-	if l[is.Name()] {
-		return
-	}
-	l[is.Name()] = true
-	if is.Output != nil {
-		for _, below := range is.Output.Wired().Hears {
-			l.takesIn(below)
+	var takesIn func(name string)
+	takesIn = func(name string) {
+		if led[name] {
+			return
+		}
+		led[name] = true
+		for _, below := range hears(name) {
+			takesIn(below)
 		}
 	}
+	takesIn(top)
+	return led
 }

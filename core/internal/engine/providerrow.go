@@ -11,7 +11,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
-func (n *providerNode) row(set evaluating.Input[setProvider]) evaluating.Input[*Provider] {
+func (n *providerNode) asRow(set evaluating.Input[setProvider]) evaluating.Function[*Provider] {
 	read := evaluating.Of4(&n.reading, &n.served, &n.usage, &n.usedBy, func(r *providerReading, served *servedRead, used *stamped[measured], by *pointers[string]) Provider {
 		p := Provider{UsedBy: slices.Clone(by.each())}
 		if r != nil {
