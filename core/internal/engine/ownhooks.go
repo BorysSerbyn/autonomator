@@ -43,6 +43,7 @@ type tending struct {
 	stuck     namedValue[[]string]
 	failed    whichFailed
 	lines     value[pointers[line]]
+	circles   value[[][]string]
 	evaluators
 	judged
 }
@@ -64,6 +65,19 @@ func (t *tending) goTo(is []line) (moved bool) {
 }
 
 func (t *tending) goesTo() []line { return t.lines.Load().each() }
+
+func (t *tending) goesInCircles(is [][]string) {
+	if !evaluating.Same(t.itsCircles(), is) {
+		t.circles.Store(&is)
+	}
+}
+
+func (t *tending) itsCircles() [][]string {
+	if is := t.circles.Load(); is != nil {
+		return *is
+	}
+	return nil
+}
 
 func (t *tending) hasLine(l line) bool { return slices.Contains(t.goesTo(), l) }
 

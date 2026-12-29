@@ -63,7 +63,8 @@ func dependencyRows(needs []dependsOn, untrusted ...problem.Problem) []Dependenc
 		for _, d := range n.users {
 			row.By = append(row.By, who(d))
 		}
-		row.TrustedToo = slices.ContainsFunc(untrusted, func(p problem.Problem) bool { return p.On == problem.Thing(n.of) })
+		row.TrustedToo = slices.ContainsFunc(untrusted, func(p problem.Problem) bool { return p.On == problem.Thing(n.of) }) ||
+			row.Automation != nil && !row.Automation.Trusted
 		rows = append(rows, row)
 	}
 	return rows
@@ -94,7 +95,7 @@ type dependents map[Dependency][]dependent
 func (g *graph) dependents() dependents {
 	out := dependents{}
 	for x := range installed[pausable](g) {
-		for _, n := range needsBelow(x) {
+		for _, n := range itsOwnNeeds(x) {
 			if row := (dependent{x, n.off}); !slices.Contains(out[n.to], row) {
 				out[n.to] = append(out[n.to], row)
 			}

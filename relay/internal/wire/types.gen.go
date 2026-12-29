@@ -78,6 +78,7 @@ type DependencyRow struct {
 	SignIn         *SignInView     `json:"signIn,omitempty"`
 	Stream         *StreamView     `json:"stream,omitempty"`
 	Plugin         *PluginView     `json:"plugin,omitempty"`
+	Automation     *HookView       `json:"automation,omitempty"`
 }
 
 type DependentRow struct {

@@ -71,6 +71,7 @@ type DependencyFacts struct {
 	SignIn     *SignInFacts     `json:"signIn,omitempty"`
 	Stream     *StreamFacts     `json:"stream,omitempty"`
 	Plugin     *PluginFacts     `json:"plugin,omitempty"`
+	Automation *HookFacts       `json:"automation,omitempty"`
 }
 
 type AppFacts struct {

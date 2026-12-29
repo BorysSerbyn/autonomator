@@ -50,7 +50,7 @@ type Combiner interface {
 }
 
 type Shower interface {
-	Shown(is *Status) (runstatus.Entry, said.Text)
+	Shown(is *Status) (row *runstatus.Entry, says said.Text)
 }
 
 type Judgement struct {
@@ -105,8 +105,7 @@ func StatusOf(of Node, v Verdict, below []*Status) *Status {
 	}
 	s.workOut()
 	if v.Shows != nil {
-		row, says := v.Shows.Shown(s)
-		s.Row, s.Says = &row, says
+		s.Row, s.Says = v.Shows.Shown(s)
 	}
 	return s
 }

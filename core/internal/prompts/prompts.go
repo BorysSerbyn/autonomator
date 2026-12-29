@@ -64,11 +64,17 @@ type Field struct {
 	Description string
 }
 
+const ReliesOnKey = "relies-on"
+
+const ReliesOnMeans = "The other prompts and programs it relies on, by name. While one of them is red, paused or not installed, " +
+	"it's red too and doesn't run, by hand or otherwise, until they're all well. Trusting it trusts them too, and doesn't turn them on."
+
 var Fields = []Field{
 	{Name: "servers", Type: "list", Description: "The plugins its tools come from, the MCP servers added with `plugins add`. " +
 		"Needed for every tool it lists but the app's own."},
 	{Name: "parameters", Type: "list of parameters", Description: "Values that differ per person or project, each a " +
 		"setting of its own (its params.<name>); see Parameters."},
+	{Name: ReliesOnKey, Type: "list", Description: ReliesOnMeans},
 	{Name: "platforms", Type: "list", Description: "The platforms it runs on (" + strings.Join(Platforms, ", ") + "); left out, all."},
 	{Name: "backends", Type: "list", Description: "The llm.backend values it works with; left out, all. A template " +
 		"that doesn't list the selected backend won't install."},

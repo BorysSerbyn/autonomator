@@ -16,6 +16,11 @@ type Dependency interface {
 	called() string
 }
 
+type runs interface {
+	Dependency
+	heldBack() error
+}
+
 type Named interface{ Named() said.Text }
 
 func who(d Named) said.Text {
@@ -90,9 +95,21 @@ func needsAlong(heads []edge, needs func(edge) []edge) []need {
 
 func needsBelow(n statustree.Node) []need { return needsOf(edgesOf(n)) }
 
+func itsOwnNeeds(n statustree.Node) []need {
+	return needsAlong(edgesOf(n), func(e edge) []edge {
+		if _, runs := e.to.(runs); runs {
+			return nil
+		}
+		return edgesOf(e.to)
+	})
+}
+
 func hasBelow(n statustree.Node, needed line) bool {
 	of, tended := n.(thing)
-	return tended && slices.ContainsFunc(of.tendedBy().goesTo(), func(l line) bool { return l == needed || hasBelow(l.to, needed) })
+	return tended && slices.ContainsFunc(of.tendedBy().goesTo(), func(l line) bool {
+		_, runs := l.to.(runs)
+		return l == needed || !runs && hasBelow(l.to, needed)
+	})
 }
 
 func blocks(d Dependency, p problem.Problem) problem.Problem {
@@ -124,10 +141,32 @@ type unmetError struct {
 
 func (e unmetError) Error() string { return e.Err().Error() }
 
-func unmetWhats(unmet []*statustree.Status) []said.Text {
+type pausedOffer struct {
+	name   string
+	resume said.Text
+}
+
+func whatHoldsBack(below []*statustree.Status) []problem.Problem {
+	red, off := statustree.WhatRunsBelow(below...)
+	for _, o := range statustree.Offered(off) {
+		if p, paused := o.(pausedOffer); paused {
+			red = append(red, problem.Problem{What: said.T(p.name + " is paused"), Fix: p.resume, Severity: problem.Error})
+		}
+	}
+	return red
+}
+
+func whatStopsAbove(below []*statustree.Status) (stops []problem.Problem) {
+	for _, s := range statustree.Unmet(below...) {
+		stops = append(stops, *s.Blocking())
+	}
+	return append(stops, whatHoldsBack(below)...)
+}
+
+func unmetWhats(below []*statustree.Status) []said.Text {
 	var out []said.Text
-	for _, s := range unmet {
-		out = append(out, s.Blocking().What)
+	for _, p := range whatStopsAbove(below) {
+		out = append(out, p.What)
 	}
 	return out
 }

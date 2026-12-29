@@ -33,7 +33,8 @@ func newTrustCmd(g group) *cobra.Command {
 			"dry runs included. " +
 			"One on events shows what it acts on too (its stream and event type) and, while its stream or an app it needs " +
 			"isn't trusted, what those run: the same yes trusts them too. A prompt on events that can write is flagged: it " +
-			"acts on outside data. With --resume it also turns it on (as `" + edge.Tree + " resume` does), in the same yes: turning " +
+			"acts on outside data. One that relies on other " + edge.Nouns + " shows each that isn't trusted, whole, and the same yes trusts them " +
+			"and what they need, without turning them on: the review names those that are paused. With --resume it also turns it on (as `" + edge.Tree + " resume` does), in the same yes: turning " +
 			"an " + edge.Noun + " on is one step.",
 		Example: "  " + product.Command + " " + edge.Tree + " trust digest --check --json   # review only\n" +
 			"  " + product.Command + " " + edge.Tree + " trust digest --yes --resume    # trust it and turn it on",
@@ -52,6 +53,9 @@ func newTrustCmd(g group) *cobra.Command {
 				return err
 			}
 			view := func() (any, error) {
+				if check {
+					return views.Hook(reviewed, time.Now()), nil
+				}
 				v, err := client.ReviewView(name, r)
 				v.CheckedTools, v.ToolsError, v.Warnings = reviewed.CheckedTools, reviewed.ToolsError, reviewed.Warnings
 				v.Resumed = resume && r.TurnOn.Resumes && v.Enabled
@@ -59,7 +63,7 @@ func newTrustCmd(g group) *cobra.Command {
 			}
 			return trustFlow(cmd, client, engine.Hooks, name, r, trusting{yes: yes, check: check, resume: resume, what: " to run for real with this", view: view,
 				describe: func() error {
-					if err := client.InspectTrust(cmd.Context(), name, &reviewed); err != nil {
+					if err := inspectTrust(cmd, client, &reviewed); err != nil {
 						return err
 					}
 					if !wantsJSON(cmd) {
@@ -76,6 +80,16 @@ func newTrustCmd(g group) *cobra.Command {
 	cmd.MarkFlagsMutuallyExclusive("check", "resume")
 	jsonFlag(cmd.Flags(), views.HookView{})
 	return cmd
+}
+
+func inspectTrust(cmd *cobra.Command, client *engine.Client, v *engine.HookFacts) error {
+	err := client.InspectTrust(cmd.Context(), v.Name, v)
+	for _, d := range v.Dependencies {
+		if d.Automation != nil && d.TrustedToo {
+			err = errors.Join(err, inspectTrust(cmd, client, d.Automation))
+		}
+	}
+	return err
 }
 
 type trusting struct {
@@ -167,6 +181,27 @@ func showTrust(cmd *cobra.Command, out views.HookView) {
 	}
 	describeHolds(cmd.OutOrStdout(), held)
 	describePermissions(cmd.OutOrStdout(), out.Dependencies)
+	describeReliedOn(cmd, out)
+}
+
+func describeReliedOn(cmd *cobra.Command, out views.HookView) {
+	w := cmd.OutOrStdout()
+	for _, row := range out.Dependencies {
+		on := row.Automation
+		if on == nil {
+			continue
+		}
+		fmt.Fprintf(w, "\n%s relies on the "+edge.Noun+" %s.\n", out.Name, on.Name)
+		if !on.Enabled && on.Path != "" {
+			fmt.Fprintf(w, "%s is paused, and this doesn't turn it on: %s doesn't run until it is.\n", on.Name, out.Name)
+		}
+		if row.TrustedToo {
+			fmt.Fprintf(w, "%s, with all it needs, is trusted with it.\n", on.Name)
+			showTrust(cmd, *on)
+		} else {
+			describeReliedOn(cmd, *on)
+		}
+	}
 }
 
 func describeHolds(w io.Writer, held []views.DependencyRow) {

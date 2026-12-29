@@ -59,6 +59,9 @@ func (s *Status) PassedUp() []problem.Problem { return problemsOf(s.up, nil) }
 func Unmet(heads ...*Status) []*Status {
 	var out []*Status
 	walk(heads, func(s *Status) bool {
+		if s.Runs != nil {
+			return false
+		}
 		if s.Blocking() == nil {
 			return true
 		}
@@ -68,13 +71,29 @@ func Unmet(heads ...*Status) []*Status {
 	return out
 }
 
+func WhatRunsBelow(heads ...*Status) (red []problem.Problem, off []*Status) {
+	var up []*Status
+	seen := map[string]bool{}
+	walk(heads, func(s *Status) bool {
+		if s.Runs == nil {
+			return false
+		}
+		up = addTo(up, seen, s.up...)
+		if s.off() {
+			off = append(off, s)
+		}
+		return s.off()
+	})
+	return problem.Errors(problemsOf(up, nil)), off
+}
+
 func (s *Status) Blocking() *problem.Problem { return problem.Blocking(s.Problems) }
 
 func Untrusted(heads ...*Status) []problem.Problem {
 	var out []problem.Problem
 	walk(heads, func(s *Status) bool {
-		if p := s.Blocking(); s.Untrusted && p != nil {
-			out = append(out, *p)
+		if i := slices.IndexFunc(s.Problems, func(p problem.Problem) bool { return p.Setup }); s.Untrusted && i >= 0 {
+			out = append(out, s.Problems[i])
 		}
 		return true
 	})
