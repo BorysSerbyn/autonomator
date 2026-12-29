@@ -557,7 +557,7 @@ extension CLI {
         return call(Components.Schemas.StartOutput.self, arguments, trailing: trailing)
     }
 
-    public func status(_ name: String? = nil, change: String? = nil, check: Bool = false, detail: String? = nil, graph: String? = nil, height: Int? = nil, hide: [String] = [], local: Bool = false, `open`: [String] = [], questions: Bool = false, show: [String] = [], tall: Bool = false, width: Int? = nil) -> Result<Components.Schemas.RunStatus, Failure> {
+    public func status(_ name: String? = nil, change: String? = nil, check: Bool = false, detail: String? = nil, graph: String? = nil, height: Int? = nil, hide: [String] = [], local: Bool = false, `open`: [String] = [], questions: Bool = false, show: [String] = [], width: Int? = nil) -> Result<Components.Schemas.RunStatus, Failure> {
         var arguments: [String] = ["status"]
         if let value = change { arguments += ["--change", value] }
         if check { arguments.append("--check") }
@@ -569,7 +569,6 @@ extension CLI {
         for value in `open` { arguments += ["--open", value] }
         if questions { arguments.append("--questions") }
         for value in show { arguments += ["--show", value] }
-        if tall { arguments.append("--tall") }
         if let value = width { arguments += ["--width", String(value)] }
         var trailing: [String] = []
         if let value = name { trailing.append(value) }

@@ -1007,7 +1007,6 @@ type StatusFlags struct {
 	Open      []string
 	Questions bool
 	Show      []string
-	Tall      bool
 	Width     *int
 }
 
@@ -1042,9 +1041,6 @@ func (c CLI) Status(name string, f StatusFlags) (contract.RunStatus, error) {
 	}
 	for _, v := range f.Show {
 		args = append(args, "--show", v)
-	}
-	if f.Tall {
-		args = append(args, "--tall")
 	}
 	if f.Width != nil {
 		args = append(args, "--width", strconv.Itoa(*f.Width))

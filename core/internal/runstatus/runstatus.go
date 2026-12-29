@@ -81,15 +81,14 @@ type Status struct {
 }
 
 type Graph struct {
-	Width      float64       `json:"width" desc:"Width and Height are the drawing's size, in points at zoom 1, from 0,0:\nevery node's icon and every edge lies inside them."`
-	Height     float64       `json:"height"`
-	IconSize   float64       `json:"iconSize" desc:"IconSize is the width and height of each node's icon, centred on its X\nand Y: its edges start and end on the circle that size around it."`
-	Views      []GraphView   `json:"views" desc:"Views are the drawings there are, to switch between: this one, and what\nelse the same nodes can be drawn as. Only the first while dev mode (app.dev-mode)\nis off: no switch then, and one that shows another goes back to it. None\nwhile the daemon doesn't say, so whatever is shown stays."`
-	Legend     []LegendGroup `json:"legend" desc:"Legend is each group a node below the head is in, once, in the graph's\norder of groups, hidden ones included. With detail evaluators the groups\nare Rows of the drawing, and nothing else shows the legend. Of a remote's tree, only the\nremote and its automations are in one. With detail loops, only the groups\nof things that would be drawn."`
-	Loops      *Loops        `json:"loops,omitempty" desc:"Loops is the rest of the drawing, with detail loops: what tends the\nnodes and closes their loops, drawn around them."`
-	Evaluators *Evaluators   `json:"evaluators,omitempty" desc:"Evaluators is the rest of the drawing, with detail evaluators: how the\nnodes' statuses are worked out, and what changed them last."`
-	Followed   *Followed     `json:"followed,omitempty" desc:"Followed is the whole drawing, with detail evaluators and the room there is\nfor it: how one of the things that's followed is worked out, or all of\nthem. Nodes then has only the first."`
-	Nothing    string        `json:"nothing,omitempty" desc:"Nothing says why there's nothing in the drawing, when there isn't, to\nshow in its place."`
+	Width    float64       `json:"width" desc:"Width and Height are the drawing's size, in points at zoom 1, from 0,0:\nevery node's icon and every edge lies inside them."`
+	Height   float64       `json:"height"`
+	IconSize float64       `json:"iconSize" desc:"IconSize is the width and height of each node's icon, centred on its X\nand Y: its edges start and end on the circle that size around it."`
+	Views    []GraphView   `json:"views" desc:"Views are the drawings there are, to switch between: this one, and what\nelse the same nodes can be drawn as. Only the first while dev mode (app.dev-mode)\nis off: no switch then, and one that shows another goes back to it. None\nwhile the daemon doesn't say, so whatever is shown stays."`
+	Legend   []LegendGroup `json:"legend" desc:"Legend is each group a node below the head is in, once, in the graph's\norder of groups, hidden ones included. None with detail evaluators. Of a remote's tree, only the\nremote and its automations are in one. With detail loops, only the groups\nof things that would be drawn."`
+	Loops    *Loops        `json:"loops,omitempty" desc:"Loops is the rest of the drawing, with detail loops: what tends the\nnodes and closes their loops, drawn around them."`
+	Followed *Followed     `json:"followed,omitempty" desc:"Followed is the whole drawing, with detail evaluators: how one of the things that's followed is worked out, or all of\nthem. Nodes then has only the first."`
+	Nothing  string        `json:"nothing,omitempty" desc:"Nothing says why there's nothing in the drawing, when there isn't, to\nshow in its place."`
 }
 
 type GraphView struct {
@@ -172,7 +171,7 @@ type LinePoint struct {
 type LegendGroup struct {
 	GraphKind
 	Word  string `json:"word" desc:"Word names the group as status takes it in --hide and --show."`
-	Shown bool   `json:"shown" desc:"Shown is false while the group is hidden: its nodes aren't drawn\n(with evaluators they're on one line), and\non the graph what they lead to hangs from what leads to them; a hidden remote takes\nits automations with it."`
+	Shown bool   `json:"shown" desc:"Shown is false while the group is hidden: its nodes aren't drawn, and\non the graph what they lead to hangs from what leads to them; a hidden remote takes\nits automations with it."`
 }
 
 type GraphKind struct {
@@ -183,18 +182,15 @@ type GraphKind struct {
 type Drawn struct {
 	Key string `json:"key" desc:"Key names it among all that's drawn: a node's is the node's own."`
 	GraphKind
-	X       float64  `json:"x" desc:"X and Y are its icon's centre."`
-	Y       float64  `json:"y"`
-	Label   string   `json:"label" desc:"Label and Summary identify it where it's pointed at: a node by its kind\nand name (\"Sign-in · google\"), and its Summary; an element of a loop by\nits kind and what it does (\"Sensor · check it\"), and what wakes it\n(\"Woken every 1 min\")."`
-	Summary string   `json:"summary"`
-	Name    *Words   `json:"name,omitempty" desc:"Name is what's written by it, with detail loops: a node's name, or what\nan element does, shortened to the room it has there."`
-	Wake    *Words   `json:"wake,omitempty" desc:"Wake is what wakes an element, written under its Name; absent when a line\nsays it."`
-	Group   string   `json:"group,omitempty" desc:"Group is the Word of a node's legend entry; absent for the head, which\nhas none."`
-	Size    float64  `json:"size,omitempty" desc:"Size is the width of the circle it is, with detail evaluators; absent\nwhere every node is the graph's IconSize."`
-	Says    []string `json:"says,omitempty" desc:"Says is what to add to Label and Summary where it's pointed at, with\ndetail evaluators, a paragraph each."`
-	Joined  []int    `json:"joined,omitempty" desc:"Joined are the lines to light where it's pointed at, with detail\nevaluators, as a Mark's are."`
-	Opens   *Target  `json:"opens,omitempty" desc:"Opens is what clicking it opens: its target, when that's something other\nthan the app's window the graph is drawn in; absent when it opens nothing."`
-	Edges   []Edge   `json:"edges,omitempty" desc:"Edges are the lines down to the drawn nodes below it: one to each of\nBelow that's drawn, and for each that isn't (its group hidden), one to\neach drawn node it leads to."`
+	X       float64 `json:"x" desc:"X and Y are its icon's centre."`
+	Y       float64 `json:"y"`
+	Label   string  `json:"label" desc:"Label and Summary identify it where it's pointed at: a node by its kind\nand name (\"Sign-in · google\"), and its Summary; an element of a loop by\nits kind and what it does (\"Sensor · check it\"), and what wakes it\n(\"Woken every 1 min\")."`
+	Summary string  `json:"summary"`
+	Name    *Words  `json:"name,omitempty" desc:"Name is what's written by it, with detail loops: a node's name, or what\nan element does, shortened to the room it has there."`
+	Wake    *Words  `json:"wake,omitempty" desc:"Wake is what wakes an element, written under its Name; absent when a line\nsays it."`
+	Group   string  `json:"group,omitempty" desc:"Group is the Word of a node's legend entry; absent for the head, which\nhas none."`
+	Opens   *Target `json:"opens,omitempty" desc:"Opens is what clicking it opens: its target, when that's something other\nthan the app's window the graph is drawn in; absent when it opens nothing."`
+	Edges   []Edge  `json:"edges,omitempty" desc:"Edges are the lines down to the drawn nodes below it: one to each of\nBelow that's drawn, and for each that isn't (its group hidden), one to\neach drawn node it leads to."`
 }
 
 type Edge struct {

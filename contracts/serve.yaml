@@ -246,7 +246,7 @@ commands:
           description: with --detail evaluators, how high the room for it is (default 0)
           type: integer
         hide:
-          description: with --detail graph or loops, a group not to draw, by its word in the legend, or with evaluators one to draw as a single line (repeatable)
+          description: with --detail graph or loops, a group not to draw, by its word in the legend (repeatable)
           items:
             type: string
           type: array
@@ -256,13 +256,10 @@ commands:
             type: string
           type: array
         show:
-          description: with --detail graph, loops or evaluators, a group hidden by default to draw, by its word in the legend (repeatable)
+          description: with --detail graph or loops, a group hidden by default to draw, by its word in the legend (repeatable)
           items:
             type: string
           type: array
-        tall:
-          description: 'with --detail evaluators, draw it for a narrow window, such as a phone''s: its lines further apart, with larger names above them'
-          type: boolean
         width:
           description: with --detail evaluators, how wide the room for it is (default 0)
           type: integer

@@ -314,3 +314,36 @@ func usageSeen(u UsageReport) followedlayout.Usage {
 	}
 	return is
 }
+
+func nameOf(n runstatus.Node) string { return cmp.Or(n.Name, drawnKind(n).Title) }
+
+func listed(all []string) string {
+	switch n := len(all); {
+	case n < 2:
+		return strings.Join(all, "")
+	case n > 5:
+		return strings.Join(all[:4], ", ") + fmt.Sprintf(" and %d more", n-4)
+	default:
+		return strings.Join(all[:n-1], ", ") + " and " + all[n-1]
+	}
+}
+
+const evenMilliseconds = 10
+
+func milliseconds(took time.Duration) string {
+	ms := float64(took) / float64(time.Millisecond)
+	if ms < 0.1 {
+		return "less than 0.1 ms"
+	}
+	if ms < evenMilliseconds {
+		return fmt.Sprintf("%.1f ms", ms)
+	}
+	return fmt.Sprintf("%.0f ms", ms)
+}
+
+func saidRank(part string) int {
+	if at := slices.Index(firstSaid, part); at >= 0 {
+		return at
+	}
+	return len(firstSaid)
+}
