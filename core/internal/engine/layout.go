@@ -104,7 +104,6 @@ func (l Layout) UpdateProgress() string { return l.in("update-progress.json") }
 
 func (l Layout) Locks() string { return l.in("locks") }
 
-func (l Layout) ReleaseNotes() string { return l.in("release-notes") }
 
 func (l Layout) UpdateLock() string { return filepath.Join(l.Locks(), "update.lock") }
 
