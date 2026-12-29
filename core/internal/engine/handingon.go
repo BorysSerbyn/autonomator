@@ -54,7 +54,7 @@ func (c *handedOn) apply(g *graph) error {
 type ownLogsOpened struct{}
 
 func (ownLogsOpened) apply(g *graph) error {
-	for _, n := range all[thing](g) {
+	for n := range all[thing](g) {
 		for _, s := range n.tendedBy().streams {
 			if !s.inMemory && s.opened.Load() == nil {
 				s.openLog(g, n, s.Name)
@@ -83,7 +83,7 @@ func (g *graph) streamsToHandOn() (takeUp func(context.Context)) {
 }
 
 func (g *graph) loggedStreams() (names []string) {
-	for _, n := range all[thing](g) {
+	for n := range all[thing](g) {
 		if s, is := n.(*Stream); is {
 			names = append(names, s.name)
 		}

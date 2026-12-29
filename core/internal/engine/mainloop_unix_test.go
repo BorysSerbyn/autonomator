@@ -314,7 +314,7 @@ func TestNothingBeginsOnAThingThatsToGo(t *testing.T) {
 
 func pointersIn(g *graph) (to []statustree.Node) {
 	kept := []*subscribedTo{&g.theApp().told}
-	for _, n := range all[thing](g) {
+	for n := range all[thing](g) {
 		for _, l := range n.tendedBy().goesTo() {
 			to = append(to, l.to)
 		}

@@ -24,7 +24,7 @@ func (g *graph) remembering(name string) (*automation, error) {
 }
 
 func (g *graph) memoryWith(id string) (n *automation, at int, err error) {
-	for _, n := range installed[*automation](g) {
+	for n := range installed[*automation](g) {
 		if at := slices.IndexFunc(n.remembered(), func(text string) bool { return memory.Of(n.name, text).ID == id }); at >= 0 {
 			return n, at, nil
 		}
@@ -57,7 +57,7 @@ func (q *memoriesAsked) answer(_ context.Context, g *graph) (any, error) {
 		return n.remembered().For(q.Hook), nil
 	}
 	all := []memory.Memory{}
-	for _, n := range installed[*automation](g) {
+	for n := range installed[*automation](g) {
 		all = append(all, n.remembered().For(n.name)...)
 	}
 	return all, nil

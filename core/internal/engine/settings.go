@@ -73,7 +73,7 @@ func (q *settingsAsked) answer(_ context.Context, g *graph) (any, error) {
 		add(g.app.settingsRead())
 	}
 	if q.Scope != AppSettings {
-		for _, n := range installed[configurable](g) {
+		for n := range installed[configurable](g) {
 			if b := brokenOf(n); b != nil {
 				out.Broken = append(out.Broken, *b)
 			}

@@ -32,7 +32,7 @@ func (c *Client) ListExternalApps() (Listed[AppFacts], error) {
 
 func (*appsListed) answer(_ context.Context, g *graph) (any, error) {
 	users, out := g.dependents(), Listed[AppFacts]{Rows: []AppFacts{}}
-	for _, e := range installed[*ExternalApp](g) {
+	for e := range installed[*ExternalApp](g) {
 		if e.defined() != nil {
 			out.Rows = append(out.Rows, e.view(users))
 		} else {

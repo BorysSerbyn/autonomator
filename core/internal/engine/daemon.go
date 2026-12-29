@@ -126,12 +126,12 @@ func (d *daemon) readEverything(ctx context.Context, settled func(context.Contex
 }
 
 func (d *daemon) readLocally(ctx context.Context, also ...Hook) {
-	for _, n := range all[*automation](d.live) {
+	for n := range all[*automation](d.live) {
 		if n.folder() != "" {
 			also = append(also, n.checker)
 		}
 	}
-	for _, s := range all[*SignIn](d.live) {
+	for s := range all[*SignIn](d.live) {
 		also = append(also, s.checker)
 	}
 	_ = d.live.run(ctx, append(also, d.live.backend().checker, d.live.dataFolder().checker, d.live.appUpdate().checker)...)

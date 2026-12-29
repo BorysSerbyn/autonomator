@@ -48,7 +48,7 @@ func (g *graph) stopStreamsOfWhatsGone(*App) task {
 func (g *graph) runStreams(ctx context.Context, r *streams.Runner) error {
 	g.runner.Store(r)
 	var starters []Hook
-	for _, n := range all[thing](g) {
+	for n := range all[thing](g) {
 		starters = append(starters, n.tendedBy().starters...)
 	}
 	return g.run(ctx, starters...)

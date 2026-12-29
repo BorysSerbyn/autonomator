@@ -49,7 +49,7 @@ func (g *graph) triggersOn(of thing, stream string) (on []*trigger) {
 
 func (g *graph) subscribersOf(stream string) *subscribers {
 	l := &subscribers{of: map[statustree.Node][]*trigger{}, to: map[string][]*trigger{}}
-	for _, n := range all[thing](g) {
+	for n := range all[thing](g) {
 		if on := g.triggersOn(n, stream); len(on) > 0 {
 			l.of[n] = on
 			for _, t := range on {
@@ -63,7 +63,7 @@ func (g *graph) subscribersOf(stream string) *subscribers {
 func (g *graph) keepsSubscribers[T thing](of T, name string, called deed, to func(T) *subscribedTo, also ...fromStateChange) {
 	listensAnew := func(n thing) bool { return !sameTriggers(g.triggersOn(n, name), to(of).triggersOf(n)) }
 	to(of).keeper = g.builder(of, called, func(context.Context, *App, tryAgain) (ownChange[T], error) {
-		if to(of).list.Load() != nil && !slices.ContainsFunc(all[thing](g), listensAnew) && !to(of).hasLost(g) {
+		if to(of).list.Load() != nil && !anyOf(all[thing](g), listensAnew) && !to(of).hasLost(g) {
 			return nil, nil
 		}
 		return func(of T) error {

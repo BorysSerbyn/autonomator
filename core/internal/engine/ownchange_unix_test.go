@@ -50,7 +50,7 @@ func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 	}
 	moved := 0
 	for range 2 {
-		for _, n := range all[thing](g) {
+		for n := range all[thing](g) {
 			for _, h := range n.tendedBy().hooks {
 				e := elementNamed(n, h.Name())
 				if e == nil || e.Kind == runstatus.Actuator {
@@ -87,7 +87,7 @@ func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 
 func heldByEach(g *graph) map[string]string {
 	out := map[string]string{}
-	for _, n := range all[statustree.Node](g) {
+	for n := range all[statustree.Node](g) {
 		var b strings.Builder
 		holding{of: n, into: &b, seen: map[unsafe.Pointer]bool{}}.write(reflect.ValueOf(n))
 		out[n.Key()] = b.String()

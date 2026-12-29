@@ -43,7 +43,7 @@ func evaluatorsDiffer(g *graph) (differ []string) {
 func listsDiffer(g *graph) (differ []string) {
 	differ = evaluatorsDiffer(g)
 	each := []string{string(stateChanges), whatsAskedFor}
-	for _, n := range all[thing](g) {
+	for n := range all[thing](g) {
 		for _, s := range n.tendedBy().streams {
 			each = append(each, s.Name)
 		}

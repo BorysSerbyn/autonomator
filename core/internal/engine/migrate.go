@@ -373,7 +373,7 @@ func (a *App) formerRecords() (map[string]installs.Record, error) {
 		return nil, err
 	}
 	if a.graph != nil {
-		for _, o := range all[needsTrust](a.graph) {
+		for o := range all[needsTrust](a.graph) {
 			if rec := o.installed().template.Load(); rec != nil {
 				f.Installs[o.Name()] = *rec
 			}

@@ -56,7 +56,7 @@ func withGraph(a *App) *App {
 	_ = g.settle(context.Background())
 	backendWorks(g)
 	g.afterEachChange(g.holdingAfter)
-	for _, n := range all[statustree.Node](g) {
+	for n := range all[statustree.Node](g) {
 		g.holdingAfter([]string{n.Key()}, true)
 	}
 	return a

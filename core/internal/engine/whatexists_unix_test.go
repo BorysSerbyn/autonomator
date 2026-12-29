@@ -287,7 +287,7 @@ func TestWhatChangesTogetherIsShownOnceAllTakenIn(t *testing.T) {
 	shown := 0
 	g.eachStatus(func(*wholeStatus) {
 		shown++
-		for _, n := range all[*automation](g) {
+		for n := range all[*automation](g) {
 			if _, there := n.toTakeIn(); there && n.name != "torn" {
 				t.Errorf("shown with %s still to be taken in", n.name)
 			}

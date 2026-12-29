@@ -227,7 +227,7 @@ type pluginsCheckAct struct{ Names []string }
 func (x *pluginsCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 	out, names := []PluginChecked{}, x.Names
 	if len(names) == 0 {
-		for _, p := range installed[*Plugin](d.live) {
+		for p := range installed[*Plugin](d.live) {
 			names = append(names, p.name)
 		}
 	}
@@ -248,7 +248,7 @@ type hooksCheckAct struct{ Names []string }
 
 func (x *hooksCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 	var servers []string
-	for _, n := range installed[*automation](d.live) {
+	for n := range installed[*automation](d.live) {
 		if r := n.promptOf(); r != nil && slices.Contains(x.Names, n.name) {
 			servers = append(servers, r.Servers...)
 		}

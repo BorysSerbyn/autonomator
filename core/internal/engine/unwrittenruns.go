@@ -41,7 +41,7 @@ func (n *automation) runsNow() (now []*history.Entry) {
 }
 
 func (g *graph) runsNow() (now []history.Entry) {
-	for _, n := range all[*automation](g) {
+	for n := range all[*automation](g) {
 		for _, e := range n.runsNow() {
 			now = append(now, *e)
 		}

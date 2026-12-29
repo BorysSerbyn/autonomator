@@ -94,7 +94,7 @@ func (g *graph) notifyTool() *notifyTool { return known(g, &notifyTool{}) }
 
 func (g *graph) waiting() map[string]bool {
 	out := map[string]bool{}
-	for _, n := range all[keepsWaitingNotices](g) {
+	for n := range all[keepsWaitingNotices](g) {
 		for _, id := range n.waitingNotices().ids() {
 			out[id] = true
 		}
@@ -122,7 +122,7 @@ func (c *notified) asker(g *graph) (keepsWaitingNotices, error) {
 	if !c.Acknowledge {
 		return nil, nil
 	}
-	for _, asker := range all[keepsWaitingNotices](g) {
+	for asker := range all[keepsWaitingNotices](g) {
 		if asker.Name() == c.Hook {
 			return asker, nil
 		}
@@ -190,7 +190,7 @@ func (c *acknowledged) apply(g *graph) error {
 	sent := g.notifyTool().notices()
 	c.done = []notifications.Notification{}
 	var errs []error
-	for _, n := range all[keepsWaitingNotices](g) {
+	for n := range all[keepsWaitingNotices](g) {
 		done := n.waitingNotices().acknowledge(c.IDs, c.All)
 		if len(done) == 0 {
 			continue

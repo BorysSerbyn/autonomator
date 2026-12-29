@@ -355,7 +355,7 @@ func promptsOnCal(t *testing.T, config string, names ...string) (listening, *Plu
 	for _, name := range names {
 		setEnabled(t, a, name, true)
 	}
-	return listening{t, a}, all[*Plugin](loaded(a))[0]
+	return listening{t, a}, slices.Collect(all[*Plugin](loaded(a)))[0]
 }
 
 func TestASignInSeveralShareIsToldOnce(t *testing.T) {

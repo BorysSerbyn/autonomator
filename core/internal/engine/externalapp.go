@@ -323,7 +323,7 @@ func (e *ExternalApp) watched() bool {
 }
 
 func (e *ExternalApp) mayBeKeptOpenFor() (by []statustree.Node) {
-	for _, n := range installed[keepsOpen](e.g) {
+	for n := range installed[keepsOpen](e.g) {
 		if hasBelow(n, line{e, false}) {
 			by = append(by, n)
 		}
@@ -335,7 +335,7 @@ func (e *ExternalApp) keptOpenFor() (by []statustree.Node) {
 	if !e.g.app.Settings().Bool("apps.keep-open") {
 		return nil
 	}
-	for _, n := range installed[keepsOpen](e.g) {
+	for n := range installed[keepsOpen](e.g) {
 		if n.keepsOpen(e) {
 			by = append(by, n)
 		}
@@ -371,5 +371,5 @@ type runsWithApps interface {
 }
 
 func (g *graph) neededRunning(e *ExternalApp) bool {
-	return slices.ContainsFunc(installed[runsWithApps](g), func(n runsWithApps) bool { return n.needsRunning(e) })
+	return anyOf(installed[runsWithApps](g), func(n runsWithApps) bool { return n.needsRunning(e) })
 }

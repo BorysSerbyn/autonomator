@@ -126,7 +126,7 @@ func TestAServerThatAsksForASignInIsRedOnceUntilItHasOne(t *testing.T) {
 	a := testApp(t)
 	addPlugin(t, a, "cal", "command: /bin/false\nenv: {KEY: \"{cal-key}\"}\n")
 	writePrompt(t, a, "agenda", "autonomator.servers: [cal]\nautonomator.schedule: \"0 9 * * *\"\n")
-	cal := all[*Plugin](loaded(a))[0]
+	cal := slices.Collect(all[*Plugin](loaded(a)))[0]
 	asked := func() []string {
 		t.Helper()
 		gather[*SignIn](a.graph)
@@ -179,7 +179,7 @@ func TestAServerThatRejectedASignInIsAskedAgainOnlyOnceItHasANewOne(t *testing.T
 	signIn("old")
 	p := pipelineOf(t, a)
 	loaded(a)
-	cal := all[*Plugin](a.graph)[0]
+	cal := slices.Collect(all[*Plugin](a.graph))[0]
 	command := func() int64 {
 		t.Helper()
 		before := asked.Load()
@@ -377,7 +377,7 @@ func TestANeverStartedAutomationsRowAndTrustAreItsSetup(t *testing.T) {
 }
 
 func gather[T thing](g *graph) {
-	for _, n := range all[T](g) {
+	for n := range all[T](g) {
 		for _, h := range n.tendedBy().sensors {
 			_ = g.run(context.Background(), h)
 		}

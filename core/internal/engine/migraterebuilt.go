@@ -31,7 +31,7 @@ func (g *graph) listeningSince(raw json.RawMessage) error {
 	if former.Ticked == nil {
 		return nil
 	}
-	for _, n := range installed[*automation](g) {
+	for n := range installed[*automation](g) {
 		def := n.runnable()
 		if def == nil || def.Config.Schedule == "" || !n.enabled() {
 			continue

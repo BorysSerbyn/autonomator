@@ -61,8 +61,20 @@ func (c *Change) Tells(reporter string) {
 
 const Remembered = 20
 
-func (c *Change) in(t evaluating.Tree) (part *Change, shows bool) {
-	part = &Change{Began: c.Began, Told: slices.Clone(c.Told), Quiet: true}
+func (c *Change) showsIn(t evaluating.Tree) (shows, quiet bool) {
+	quiet = true
+	for _, r := range c.Ran {
+		if t.Has[r.Evaluator] {
+			shows, quiet = true, quiet && (!r.Moved || r.Evaluator == t.Top)
+		}
+	}
+	whatChangedIsGone := len(c.Of) > 0 && !slices.ContainsFunc(c.Of, func(piece string) bool { return t.Has[piece] })
+	return shows && !whatChangedIsGone, quiet
+}
+
+func (c *Change) In(t evaluating.Tree) (part Change) {
+	_, quiet := c.showsIn(t)
+	part = Change{Began: c.Began, Told: c.Told, Quiet: quiet}
 	for _, piece := range c.Of {
 		if t.Has[piece] {
 			part.Of = append(part.Of, piece)
@@ -73,24 +85,21 @@ func (c *Change) in(t evaluating.Tree) (part *Change, shows bool) {
 		if t.Has[r.Evaluator] && !ranLater[r.Evaluator] {
 			ranLater[r.Evaluator] = true
 			part.Ran = append(part.Ran, r)
-			part.Quiet = part.Quiet && (!r.Moved || r.Evaluator == t.Top)
 		}
 	}
 	slices.Reverse(part.Ran)
-	whatChangedIsGone := len(c.Of) > 0 && len(part.Of) == 0
-	return part, len(part.Ran) > 0 && !whatChangedIsGone
+	return part
 }
 
-func Last(t evaluating.Tree, changes []*Change) (last, parts []*Change) {
+func Last(t evaluating.Tree, changes []*Change) (last []*Change) {
 	changes = slices.SortedStableFunc(slices.Values(changes), func(a, b *Change) int { return a.Began.Compare(b.Began) })
 	for _, c := range slices.Backward(changes) {
-		if part, shows := c.in(t); shows && (len(last) == 0 || !part.Quiet) && len(last) < Remembered {
-			last, parts = append(last, c), append(parts, part)
+		if shows, quiet := c.showsIn(t); shows && (len(last) == 0 || !quiet) && len(last) < Remembered {
+			last = append(last, c)
 		}
 	}
 	slices.Reverse(last)
-	slices.Reverse(parts)
-	return last, parts
+	return last
 }
 
 type Kept struct {

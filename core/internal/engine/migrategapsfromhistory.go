@@ -64,7 +64,7 @@ func gapsAndSpendFromHistory(a *App, _ secrets.Store) error {
 	if clock.Ticked != nil {
 		ticked = *clock.Ticked
 	}
-	for _, n := range installed[*automation](g) {
+	for n := range installed[*automation](g) {
 		if err := a.gapsFromHistory(g, n, clock.On[n.name], ticked, now); err != nil {
 			left = append(left, leftAsIs(fmt.Errorf("%s's gaps, read from the run history: %w", n.name, err)))
 		}
