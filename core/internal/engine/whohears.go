@@ -62,9 +62,11 @@ func (g *graph) wiring() []wiredAs {
 	return wired
 }
 
-func inputsNow(e *Evaluator) (inputs []evaluating.Trigger) {
-	for _, in := range evaluating.Now(e.triggers) {
-		inputs = append(inputs, in.Trigger)
+func inputsNow(e *Evaluator) []evaluating.Trigger {
+	are := evaluating.Now(e.triggers)
+	inputs := make([]evaluating.Trigger, len(are))
+	for i, in := range are {
+		inputs[i] = in.Trigger
 	}
 	return inputs
 }

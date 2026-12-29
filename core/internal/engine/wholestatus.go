@@ -42,7 +42,11 @@ func whole(all, own *statustree.Status, grey bool) *wholeStatus {
 	drawnOnce := func(s *statustree.Status) drawable {
 		return drawable{s, sync.OnceValue(func() *drawnStatus { return drawn(s, grey) })}
 	}
-	return &wholeStatus{drawnOnce(all), drawnOnce(own), grey}
+	is := &wholeStatus{all: drawnOnce(all), grey: grey}
+	if is.own = is.all; own != all {
+		is.own = drawnOnce(own)
+	}
+	return is
 }
 
 func (w *wholeStatus) Health() runstatus.Health {
