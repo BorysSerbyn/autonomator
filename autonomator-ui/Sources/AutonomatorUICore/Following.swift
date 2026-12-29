@@ -6,6 +6,8 @@ public final class Following: @unchecked Sendable {
     private let onLine: @Sendable (Data?) -> Void
     private let queue = DispatchQueue(label: "following")
     private var process: Process?
+    private var asked = Data()
+    private var hears: FileHandle?
     private var buffer = Data()
     private var stopped = false
 
@@ -54,6 +56,15 @@ public final class Following: @unchecked Sendable {
         return following
     }
 
+    public func ask(_ question: Data) {
+        queue.async {
+            self.asked = question + Data([0x0A])
+            self.tell()
+        }
+    }
+
+    private func tell() { try? hears?.write(contentsOf: asked) }
+
     public func start() { queue.async { self.launch() } }
 
     public func stop() {
@@ -69,7 +80,8 @@ public final class Following: @unchecked Sendable {
         let process = Process()
         process.executableURL = cli.executable
         process.arguments = arguments
-        let out = Pipe()
+        let (questions, out) = (Pipe(), Pipe())
+        process.standardInput = questions
         process.standardOutput = out
         process.standardError = FileHandle.nullDevice
         out.fileHandleForReading.readabilityHandler = { [weak self] handle in
@@ -81,6 +93,9 @@ public final class Following: @unchecked Sendable {
         do {
             try process.run()
             self.process = process
+            hears = questions.fileHandleForWriting
+            _ = fcntl(questions.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+            tell()
         } catch {
             out.fileHandleForReading.readabilityHandler = nil
             onLine(nil)

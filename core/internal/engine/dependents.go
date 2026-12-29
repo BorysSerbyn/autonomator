@@ -23,7 +23,7 @@ func needsOfIts(n thing) evaluating.Input[[]dependsOn] {
 
 func (g *graph) describes(d Dependency, says evaluating.Input[DependencyFacts]) {
 	n := d.(thing)
-	n.tendedBy().description = g.evaluator(n, "what it says of itself", evaluating.Of2(says, needsOfIts(n), func(is DependencyFacts, needs []dependsOn) *described {
+	n.tendedBy().description = g.evaluator(n, WhatItSays, evaluating.Of2(says, needsOfIts(n), func(is DependencyFacts, needs []dependsOn) *described {
 		is.Name, is.Called = cmp.Or(is.Name, d.Name()), cmp.Or(is.Called, d.called())
 		return &described{d, is, needs}
 	}))

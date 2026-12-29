@@ -405,39 +405,38 @@ func TestControlLoops(t *testing.T) {
 
 func TestEvaluators(t *testing.T) {
 	c := newCores(t)
-	var earlier strings.Builder
-	for i := range 19 {
-		fmt.Fprintf(&earlier, `, {"key": "earlier-%d", "at": "14:00:00", "name": "standup", "what": "its runs", "changed": "", "took": "", "play": {"took": 1}}`, i)
-	}
 	c.fake.Set(func(s *fakeserve.Serve) {
-		s.Answers["status"] = json.RawMessage(`{"nodes": [{"key": "core", "status": {"health": "ok", "idling": true}, "drawn": {"key": "core", "icon": "home", "x": 90, "y": 30, "size": 54, "joined": [3, 5], "label": "Autonomator", "summary": "All good"}},
-			{"key": "automation:standup", "name": "standup", "status": {"health": "ok", "idling": false}, "drawn": {"key": "automation:standup", "icon": "clock", "title": "Routine", "x": 80, "y": 50, "size": 10,
-				"label": "Routine · standup", "summary": "Running", "opens": {"action": "show-run", "routine": "standup"}}}],
-			"graph": {"width": 200, "height": 180, "iconSize": 54, "views": [{"icon": "graph", "title": "Relies on", "detail": "graph"}, {"icon": "loop", "title": "Control loops", "detail": "loops"}, {"icon": "sliders", "title": "Evaluators", "detail": "evaluators"}],
-			"legend": [{"icon": "gear", "title": "Internal", "word": "internal", "shown": false}],
-			"evaluators": {"wordsFrom": 0.5, "columns": [], "head": {}, "state": [], "each": [], "ends": [], "lines": [], "joints": [], "ran": {"new": "", "same": "", "not": ""},
-				"rows": [{"key": "group:internal", "x": 0, "y": 0, "width": 9, "height": 9, "title": {"words": [{"text": "Internal", "x": 1, "y": 1, "size": 12}]}, "press": {"flag": "show", "word": "internal"}},
-					{"key": "automation:standup", "x": 0, "y": 9, "width": 9, "height": 9, "title": {"arrow": {"x": 1, "y": 1, "size": 7, "open": true}, "words": [{"text": "standup", "x": 1, "y": 9, "size": 12}]}, "press": {"flag": "open"}}],
-				"changes": [{"key": "b", "quiet": true, "at": "14:02:00", "name": "the clock", "what": "its last tick", "changed": "", "took": "", "play": {"took": 900}},
-					{"key": "a", "at": "14:01:36", "name": "standup", "what": "its runs", "changed": "Changed: its runs", "new": "2 worked out something new", "took": "2 of 9 evaluators ran", "play": {"took": 3000, "turns": [300], "steps": [300]}}` + earlier.String() + `]}}}`)
+		s.Answers["status"] = json.RawMessage(`{"nodes": [], "graph": {"width": 200, "height": 180, "legend": [], "views": [{"icon": "graph", "title": "Relies on", "detail": "graph"}, {"icon": "sliders", "title": "Evaluators", "detail": "evaluators"}],
+			"followed": {"asked": {"graph": "status", "width": 800, "height": 600}, "title": "What's followed", "graphs": [], "lines": [], "changes": {"title": "", "latest": "", "each": []}, "marks": [
+				{"key": "automation:standup: status", "kind": "status", "x": 1, "y": 1, "width": 9, "height": 9, "opens": {"action": "show-run", "routine": "standup"}, "does": "Click for its page"},
+				{"key": "end of setup", "kind": "end", "x": 1, "y": 1, "width": 9, "height": 9, "opens": {"action": "show-setup"}, "does": "Only in the app"}]}}}`)
 	})
-	page := body(c.do("GET", "/cores/homelab/evaluators?graph=hide%3Dremote&open=automation:standup&tall=1", "", c.cookie))
-	if last := c.fake.Asked()[len(c.fake.Asked())-1]; !reflect.DeepEqual(last.Args, map[string]any{"detail": "evaluators", "open": "automation:standup", "tall": true}) {
-		t.Fatalf("%+v", last)
+	asked := func() map[string]any { return c.fake.Asked()[len(c.fake.Asked())-1].Args }
+	page := body(c.do("GET", "/cores/homelab/evaluators?graph=hide%3Dremote&of=status&open=group+shared&open=status+automation:standup", "", nil, "Cookie", "room=800x600; "+c.cookie.Name+"="+c.cookie.Value))
+	if want := (map[string]any{"detail": "evaluators", "graph": "status", "open": []any{"group shared", "status automation:standup"}, "width": 800.0, "height": 600.0}); !reflect.DeepEqual(asked(), want) {
+		t.Errorf("the page asks for %+v", asked())
 	}
 	for _, want := range []string{
-		`href="/cores/homelab/evaluators?graph=hide%3Dremote&amp;open=automation%3Astandup&amp;show=internal&amp;tall=1" data-row="group:internal"`,
-		`href="/cores/homelab/evaluators?graph=hide%3Dremote&amp;tall=1" data-row="automation:standup" data-in-place aria-expanded="true"`,
-		`href="/cores/homelab/graph?evaluators=open%3Dautomation%253Astandup%26tall%3D1&amp;hide=remote"`,
-		`<a href="/cores/homelab/automations/standup" data-key="automation:standup">Routine · standup: Running</a>`, `data-change="a"`, `<span>2 worked out something new</span>`, `"idling":false`, `"joined":[3,5]`, `data-change="earlier-18"`,
+		`data-from="/cores/homelab/evaluators"`, `"hrefs":{"automation:standup: status":"/cores/homelab/automations/standup"}`,
+		`href="/cores/homelab/graph?evaluators=of%3Dstatus%26open%3Dgroup%2Bshared%26open%3Dstatus%2Bautomation%253Astandup&amp;hide=remote"`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("no %s in %s", want, page)
 		}
 	}
-	if strings.Contains(page, `data-change="b"`) {
-		t.Error("a quiet change is listed")
+	if strings.Contains(page, "Only in the app") {
+		t.Error("what only opens in the app can be pressed")
 	}
+	drawing := body(c.do("GET", "/cores/homelab/evaluators/drawing?of=status&change=b&width=390&height=690", "", c.cookie))
+	if want := (map[string]any{"detail": "evaluators", "graph": "status", "change": "b", "width": 390.0, "height": 690.0}); !reflect.DeepEqual(asked(), want) || !strings.Contains(drawing, `"key":"automation:standup: status"`) {
+		t.Errorf("a drawing asks for %+v and gets %s", asked(), drawing)
+	}
+	if res := c.do("GET", "/cores/homelab/evaluators/drawing?width=wide&height=1", "", c.cookie); res.StatusCode != http.StatusBadRequest {
+		t.Errorf("no room at all is answered with %d", res.StatusCode)
+	}
+	c.fake.Set(func(s *fakeserve.Serve) { s.Failures["status"] = `unknown argument "width"` })
+	c.has(t, "/cores/homelab/evaluators", 200, "homelab runs Autonomator 6.1.0, which can't draw this yet.")
+	c.fake.Set(func(s *fakeserve.Serve) { delete(s.Failures, "status") })
 	c.fake.Set(func(s *fakeserve.Serve) {
 		s.Answers["status"] = json.RawMessage(`{"nodes": [], "graph": {"width": 0, "height": 0, "iconSize": 0, "views": [], "legend": [], "nothing": "There's nothing to draw."}}`)
 	})

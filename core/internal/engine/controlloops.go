@@ -19,7 +19,7 @@ func (n *Stream) tend(g *graph) {
 	g.prunes(n, does("prune the log of stream "+n.name).shortly("prune its log"), pruneLog(n, func(n *Stream) *stateAndLog { return &n.stateAndLog }))
 	g.judges(n, evaluating.Of5(n.readsItsFile(g, n), &n.unmoved, &n.paused, n.failing(n, n.name), g.hooksGoing(n), n.judged))
 	g.describes(n, evaluating.Of5(n.status, n.file, &n.paused, n.reads(), needsOfIts(n), n.described))
-	n.row = g.evaluator(n, "its row", evaluating.Of5(n.status, n.file, &n.unloaded, n.description, g.theApp().grey(), n.asRow))
+	n.row = g.evaluator(n, ItsRow, evaluating.Of5(n.status, n.file, &n.unloaded, n.description, g.theApp().grey(), n.asRow))
 }
 
 func (n *appStream) tend(g *graph) {

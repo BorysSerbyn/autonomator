@@ -24,6 +24,11 @@ const refresh = async () => {
   if (!res.ok || res.redirected) return location.reload();
   await show(res, asked);
 };
+const renew = () => {
+  if (document.hidden) return;
+  if (document.dispatchEvent(new Event("relay:changed", { cancelable: true }))) return refresh();
+  stale = false;
+};
 const bytes = (key) => Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 const same = (a, b) => a && b && a.byteLength === b.byteLength && new Uint8Array(a).every((v, i) => v === b[i]);
 const notifyMe = () => {
@@ -56,13 +61,13 @@ document.addEventListener("click", (e) => {
   history.replaceState(history.state, "", a.href);
   refresh();
 });
-document.addEventListener("visibilitychange", () => stale && refresh());
-addEventListener("pageshow", (e) => e.persisted && refresh());
+document.addEventListener("visibilitychange", () => stale && renew());
+addEventListener("pageshow", (e) => e.persisted && renew());
 const events = new EventSource("/events");
 const refreshOn = (event, concerns) => events.addEventListener(event, (e) => {
   if (stale || (core && e.data !== core) || !concerns()) return;
   stale = true;
-  setTimeout(refresh, 1000);
+  setTimeout(renew, 1000);
 });
 refreshOn("changed", () => true);
-refreshOn("evaluated", () => document.querySelector('.graph[data-view="evaluators"]'));
+refreshOn("evaluated", () => document.querySelector(".followed"));

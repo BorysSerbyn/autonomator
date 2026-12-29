@@ -39,6 +39,10 @@ var (
 	windowIcon         = svgIcon("window", "M19 4H5c-1.11 0-2 .9-2 2v12c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.89-2-2-2zm0 14H5V8h14v10z")
 	databaseIcon       = svgIcon("database", "M12 3C7.58 3 4 4.79 4 7s3.58 4 8 4 8-1.79 8-4-3.58-4-8-4zM4 9v3c0 2.21 3.58 4 8 4s8-1.79 8-4V9c0 2.21-3.58 4-8 4s-8-1.79-8-4zm0 5v3c0 2.21 3.58 4 8 4s8-1.79 8-4v-3c0 2.21-3.58 4-8 4s-8-1.79-8-4z")
 	circleIcon         = svgIcon("circle", "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8z")
+	historyIcon        = svgIcon("history", "M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42C8.27 19.99 10.51 21 13 21c4.97 0 9-4.03 9-9s-4.03-9-9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z")
+	getIcon            = svgIcon("get", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 1.800a7.200 7.200 0 1 1 0 14.400 7.200 7.200 0 0 1 0-14.400zM11.100 7.500v5.800L8.700 11l-1.200 1.300L12 16.700l4.500-4.400-1.200-1.300-2.400 2.300V7.500z")
+	gaugeIcon          = svgIcon("gauge", "M12 4a9 9 0 0 0-6.500 15.200l1.400-1.400a7 7 0 1 1 10.200 0l1.400 1.400A9 9 0 0 0 12 4zm4.500 4.800L11.200 12a1.600 1.600 0 1 0 2 2z")
+	doneIcon           = svgIcon("done", "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1.2 14.6-4.4-4.4 1.5-1.5 2.9 2.9 5.9-5.9 1.5 1.5z")
 	chevronDown        = svg("chevron-down", "M6.71 9.29a1 1 0 0 1 1.41 0L12 13.17l3.88-3.88a1 1 0 1 1 1.41 1.41l-4.59 4.59a1 1 0 0 1-1.41 0L6.7 10.7a1 1 0 0 1 .01-1.41z")
 )
 
@@ -94,6 +98,18 @@ func graphIcon(name string) fyne.Resource {
 		return loopIcon
 	case "arrow":
 		return arrowIcon
+	case "history":
+		return historyIcon
+	case "bell":
+		return BellIcon
+	case "checklist":
+		return ChecklistIcon
+	case "get":
+		return getIcon
+	case "gauge":
+		return gaugeIcon
+	case "done":
+		return doneIcon
 	}
 	return circleIcon
 }

@@ -3,6 +3,7 @@ package views
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -24,23 +25,27 @@ var (
 )
 
 var hiddenAtFirst = map[runstatus.Detail][]legendGroup{
-	runstatus.DetailGraph:      {internalGroup, sharedGroup},
-	runstatus.DetailLoops:      {automationGroup, remoteGroup},
-	runstatus.DetailEvaluators: {internalGroup, sharedGroup},
+	runstatus.DetailGraph: {internalGroup, sharedGroup},
+	runstatus.DetailLoops: {automationGroup, remoteGroup},
 }
 
 type HowDrawn struct {
 	Hide, Show []string
-	Open       string
-	Tall       bool
+	Followed   runstatus.FollowedAsked
 }
 
 func (h HowDrawn) Check(detail runstatus.Detail) error {
-	if !detail.Drawn() && len(h.Hide)+len(h.Show) > 0 {
-		return errors.New("--hide and --show go with --detail graph, loops or evaluators")
+	if detail == runstatus.DetailEvaluators {
+		if len(h.Hide)+len(h.Show) > 0 {
+			return errors.New("--hide and --show go with --detail graph or loops")
+		}
+		return CheckFollowed(h.Followed)
 	}
-	if detail != runstatus.DetailEvaluators && (h.Open != "" || h.Tall) {
-		return errors.New("--open and --tall go with --detail evaluators")
+	if !reflect.DeepEqual(h.Followed, runstatus.FollowedAsked{}) {
+		return errors.New("--graph, --open, --change, --width and --height go with --detail evaluators")
+	}
+	if !detail.Drawn() && len(h.Hide)+len(h.Show) > 0 {
+		return errors.New("--hide and --show go with --detail graph or loops")
 	}
 	var words []string
 	for _, g := range legendGroups {

@@ -45,7 +45,10 @@ func rowsFrom(t *testing.T, file string) []contract.HookView {
 }
 
 func shows(line string) Follow {
-	return func(_ context.Context, on func([]byte), _ ...string) { on([]byte(line)) }
+	return func(_ context.Context, on func([]byte), _ ...string) func([]byte) {
+		on([]byte(line))
+		return nil
+	}
 }
 
 func streamsFrom(t *testing.T, file string) Follow {

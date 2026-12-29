@@ -91,13 +91,26 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         go { $0.select(section) }
     }
 
+    private var stepped: (any Stepped)? { drawn == .page(nav.shown) ? pages[nav.shown] as? any Stepped : nil }
+
+    var backTitle: String? { stepped?.title(back: true) ?? nav.backTitle }
+    var forwardTitle: String? { stepped?.title(back: false) ?? nav.forwardTitle }
+
+    private func steps(back: Bool) -> Bool {
+        guard let stepped, stepped.title(back: back) != nil else { return false }
+        stepped.step(back: back)
+        return true
+    }
+
     func back() {
+        guard !steps(back: true) else { return }
         var next = nav
         next.back()
         apply(next)
     }
 
     func forward() {
+        guard !steps(back: false) else { return }
         var next = nav
         next.forward()
         apply(next)
@@ -178,7 +191,9 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         case .templateUpdates:
             return TemplateUpdates(cli: cli)
         case .graph:
-            return GraphModel(cli: cli)
+            let model = GraphModel(cli: cli)
+            model.turned = { [weak self] in self?.objectWillChange.send() }
+            return model
         case .automation(let name):
             let model = RoutineModel(name: name, cli: cli, rows: rows)
             model.onDeleted = { [weak self] in self?.deleted(destination) }
@@ -371,8 +386,8 @@ struct MainView: View {
 
     private var bar: some View {
         HStack(spacing: 4) {
-            arrow("chevron.left", to: main.nav.backTitle, verb: "Back", key: "[", action: main.back)
-            arrow("chevron.right", to: main.nav.forwardTitle, verb: "Forward", key: "]", action: main.forward)
+            arrow("chevron.left", to: main.backTitle, verb: "Back", key: "[", action: main.back)
+            arrow("chevron.right", to: main.forwardTitle, verb: "Forward", key: "]", action: main.forward)
             Spacer()
             HStack(spacing: 4) { main.pageBar }.allowsHitTesting(main.settled)
         }
@@ -430,6 +445,13 @@ func iconSymbol(_ icon: String) -> String {
     case "person": "person.fill"
     case "arrow": "arrow.right"
     case "database": "cylinder.split.1x2"
+    case "loop": "arrow.triangle.2.circlepath"
+    case "history": "clock.arrow.circlepath"
+    case "bell": "bell"
+    case "checklist": "checklist"
+    case "get": "arrow.down.circle"
+    case "gauge": "gauge.with.needle"
+    case "done": "checkmark.circle.fill"
     case "graph": "point.3.connected.trianglepath.dotted"
     default: "circle"
     }
