@@ -37,6 +37,8 @@ type resolver interface{ Resolve() }
 
 type runShower interface{ ShowRun(id string) }
 
+type remotesShower interface{ ShowRemotes() }
+
 type closer interface{ Closed() }
 
 type barred interface{ Bar() fyne.CanvasObject }
@@ -327,6 +329,9 @@ func (p *page) load(w tray.Window) {
 	p.Load()
 	if r, ok := p.View.(runShower); ok && w.Run != "" {
 		r.ShowRun(w.Run)
+	}
+	if r, ok := p.View.(remotesShower); ok && w.Remotes {
+		r.ShowRemotes()
 	}
 	if r, ok := p.View.(reviewer); ok && w.Review {
 		p.reveal.Then(r.Review)

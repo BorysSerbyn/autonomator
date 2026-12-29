@@ -21,6 +21,7 @@ final class SettingsModel: ObservableObject, Page {
     private var following: Following?
     private var generation = 0
     private var openedDefaults = false
+    static let remotesID = "the remotes"
 
     init(cli: CLI, openGroups: Set<String>? = nil) {
         self.cli = cli
@@ -84,8 +85,10 @@ final class SettingsModel: ObservableObject, Page {
     private func openDefaults() {
         guard !openedDefaults, !settings.isEmpty else { return }
         openedDefaults = true
-        if expanded.isEmpty { expanded = Set(KeyTree.build(settings) { $0.key }.map(\.id)) }
+        expanded.formUnion(KeyTree.build(settings) { $0.key }.map(\.id))
     }
+
+    func showRemotes() { expanded.insert(Self.remotesID) }
 
     func isOpen(_ id: String) -> Bool { expanded.contains(id) }
 
@@ -144,7 +147,9 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 14) {
                         SettingsCard { startAtLogin }
                         SettingsCard { UsageView(report: model.usage, error: model.usageError) }
-                        RemotesCard(model: model.remotes)
+                        RemotesCard(model: model.remotes, open: model.isOpen(SettingsModel.remotesID)) {
+                            model.toggle(SettingsModel.remotesID)
+                        }
                         ForEach(KeyTree.build(model.settings) { $0.key }) { group in
                             SettingsGroupView(group: group, model: model)
                         }

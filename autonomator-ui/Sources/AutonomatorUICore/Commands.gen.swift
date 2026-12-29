@@ -441,17 +441,17 @@ extension CLI {
         return call(Components.Schemas.RemoteAdded.self, arguments, trailing: trailing)
     }
 
-    public func remotesCheck(_ name: String? = nil) -> Result<Components.Schemas.RemotesCheck, Failure> {
+    public func remotesCheck(_ name: String? = nil) -> Result<Components.Schemas.RemotesView, Failure> {
         var arguments: [String] = ["remotes", "check"]
         var trailing: [String] = []
         if let value = name { trailing.append(value) }
-        return call(Components.Schemas.RemotesCheck.self, arguments, trailing: trailing)
+        return call(Components.Schemas.RemotesView.self, arguments, trailing: trailing)
     }
 
-    public func remotesList() -> Result<[Components.Schemas.RunStatusRemote], Failure> {
+    public func remotesList() -> Result<Components.Schemas.RemotesView, Failure> {
         var arguments: [String] = ["remotes", "list"]
         var trailing: [String] = []
-        return callEach(Components.Schemas.RunStatusRemote.self, arguments, trailing: trailing)
+        return call(Components.Schemas.RemotesView.self, arguments, trailing: trailing)
     }
 
     public func remotesRemove(_ name: String) -> Failure? {

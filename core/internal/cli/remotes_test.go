@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
@@ -60,8 +60,8 @@ func TestRemotes(t *testing.T) {
 	}
 	useTransport(t, []string{foreignEnv + "=windows"})
 	cliFails(t, cfg, "Windows", "remotes", "add", "homelab", "me@homelab")
-	if rows := cliJSON[[]runstatus.Remote](t, cfg, "remotes", "list"); len(rows) != 0 {
-		t.Fatalf("saved a remote that failed its check: %+v", rows)
+	if list := cliJSON[views.RemotesView](t, cfg, "remotes", "list"); len(list.Remotes) != 0 || list.Count != "None" {
+		t.Fatalf("saved a remote that failed its check: %+v", list)
 	}
 	useTransport(t, []string{cliEnv + "=1"}, "--config", there.Layout.Config(), "serve")
 	added := cliJSON[engine.RemoteAdded](t, cfg, "remotes", "add", "homelab", "me@homelab")
@@ -71,11 +71,11 @@ func TestRemotes(t *testing.T) {
 	}
 	cliFails(t, cfg, "already a remote", "remotes", "add", "homelab", "me@elsewhere")
 	cliJSON[engine.RemoteAdded](t, cfg, "remotes", "add", "homelab", "me@elsewhere", "--replace")
-	if r := cliJSON[[]runstatus.Remote](t, cfg, "remotes", "list"); len(r) != 1 || r[0].Destination != "me@elsewhere" {
+	if r := cliJSON[views.RemotesView](t, cfg, "remotes", "list"); r.Count != "1 remote" || len(r.Remotes) != 1 || r.Remotes[0].Destination != "me@elsewhere" {
 		t.Fatalf("re-added: %+v", r)
 	}
 	enginetest.Daemon(t, there.Layout.Config())
-	if check := cliJSON[engine.RemotesCheck](t, cfg, "remotes", "check"); check.Remotes[0].State != "connected" || len(check.Remotes[0].Problems) != 1 || !strings.HasPrefix(check.Remotes[0].Problems[0].Text, "homelab: the plan's usage can't be read") || !strings.HasPrefix(check.Remotes[0].StateText, "connected · ") {
+	if check := cliJSON[views.RemotesView](t, cfg, "remotes", "check"); check.Remotes[0].State != "connected" || len(check.Remotes[0].Problems) != 1 || !strings.HasPrefix(check.Remotes[0].Problems[0].Text, "homelab: the plan's usage can't be read") || !strings.HasPrefix(check.Remotes[0].StateText, "connected · ") {
 		t.Fatalf("%+v", check)
 	}
 	useTransport(t, []string{foreignEnv + "=windows"})

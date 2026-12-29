@@ -485,8 +485,11 @@ type RemoteAdded struct {
 	AuthorizedKeys string `json:"authorizedKeys"`
 }
 
-type RemotesCheck struct {
+type RemotesView struct {
 	Remotes []RunStatusRemote `json:"remotes"`
+	Count   string            `json:"count"`
+	Health  string            `json:"health,omitempty"`
+	Summary string            `json:"summary,omitempty"`
 }
 
 type ReportOutput struct {

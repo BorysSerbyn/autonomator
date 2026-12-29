@@ -282,6 +282,24 @@ func (l *widthLayout) MinSize(objects []fyne.CanvasObject) fyne.Size {
 	return fyne.NewSize(l.width, h)
 }
 
+func trailing(o fyne.CanvasObject, widest float32) fyne.CanvasObject {
+	return container.New(&trailingLayout{widest: widest}, o)
+}
+
+type trailingLayout struct{ widest float32 }
+
+func (l *trailingLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
+	width := min(l.widest, size.Width)
+	for _, o := range objects {
+		o.Move(fyne.NewPos(size.Width-width, 0))
+		o.Resize(fyne.NewSize(width, size.Height))
+	}
+}
+
+func (l *trailingLayout) MinSize(objects []fyne.CanvasObject) fyne.Size {
+	return (&stackLayout{}).MinSize(objects)
+}
+
 func right(o ...fyne.CanvasObject) fyne.CanvasObject {
 	return container.NewHBox(append([]fyne.CanvasObject{layout.NewSpacer()}, o...)...)
 }
