@@ -51,12 +51,13 @@ func (e Expect) Expectation(key string) (occurrence.Expectation, error) {
 
 type Definition struct {
 	installation.File
-	On      *On
-	Expect  *Expect
-	Batch   bool
-	Prompt  *prompts.Prompt
-	Program *programs.Program
-	Values  map[string]any
+	On       *On
+	Expect   *Expect
+	Batch    bool
+	ReliesOn []string
+	Prompt   *prompts.Prompt
+	Program  *programs.Program
+	Values   map[string]any
 }
 
 const (

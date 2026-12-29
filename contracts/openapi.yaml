@@ -408,6 +408,11 @@ components:
       properties:
         app:
           $ref: '#/components/schemas/AppView'
+        automation:
+          $ref: '#/components/schemas/HookView'
+          description: |-
+            Automation is one it relies on, whole: what that one depends on is in its
+            own dependencies, and not in this list.
         by:
           description: |-
             By is what declares it, each named as a sentence would name it ("its
@@ -418,7 +423,7 @@ components:
         called:
           description: |-
             Called is what it is, in a word (app, permission, sign-in, stream,
-            plugin), for saying it: its view is the one field of the row set.
+            plugin, automation), for saying it: its view is the one field of the row set.
           type: string
         name:
           type: string
@@ -757,7 +762,8 @@ components:
           description: |-
             Dependencies are everything it depends on, its own and those of what it
             depends on (its plugins, its stream), each once, as its graph is walked:
-            the stream it listens to, its plugins, apps, permissions and sign-ins.
+            the stream it listens to, its plugins, apps, permissions and sign-ins, and
+            the automations it relies on, each with its own.
           items:
             $ref: '#/components/schemas/DependencyRow'
           type: array
@@ -1018,7 +1024,7 @@ components:
         trusted:
           description: |-
             Trusted is whether it may run for real: what it can reach is what I
-            trusted, and so is each app or stream it depends on; its problems say
+            trusted, and so is everything it depends on; its problems say
             why not.
           type: boolean
         warnings:
@@ -1037,7 +1043,8 @@ components:
         wontRun:
           description: |-
             WontRun says, while something it needs keeps it from running (a
-            permission, a sign-in, an app, a stream), that it won't run, and why.
+            permission, a sign-in, an app, a stream, an automation it relies on),
+            that it won't run, and why.
           type: string
       required:
         - name

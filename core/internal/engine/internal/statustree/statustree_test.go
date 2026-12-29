@@ -33,7 +33,7 @@ var (
 
 type row struct{ entry runstatus.Entry }
 
-func (r row) Shown(*status) (runstatus.Entry, said.Text) { return r.entry, said.Text{} }
+func (r row) Shown(*status) (*runstatus.Entry, said.Text) { return &r.entry, said.Text{} }
 
 func wrong(what string, s problem.Severity) problem.Problem {
 	return problem.Problem{What: said.T(what), Severity: s}
@@ -75,6 +75,23 @@ func TestWhatPassesUp(t *testing.T) {
 	}
 	if got := statustree.Unmet(runs); len(got) != 1 || got[0] != unmet {
 		t.Fatalf("unmet: %+v", got)
+	}
+}
+
+func TestWhatRunsBelowHoldsBackOnlyWhileItsRedOrOff(t *testing.T) {
+	missing := is("missing", has(problem.Problem{What: said.T("missing isn't there"), Severity: problem.Error, Blocks: true}))
+	failed := is("failed", turned(on, wrong("failed failed", problem.Error)))
+	yellow := is("yellow", turned(on, wrong("yellow is slow", problem.Attention)))
+	stopped := is("stopped", turned(on), missing)
+	belowIt := is("below it", turned(off))
+	paused := is("paused", turned(off, wrong("paused failed", problem.Error)), belowIt)
+
+	red, off := statustree.WhatRunsBelow(failed, yellow, stopped, paused, missing)
+	if got := whats(red); !slices.Equal(got, []string{"failed failed", "missing isn't there"}) || !slices.Equal(off, []*status{paused, belowIt}) {
+		t.Fatalf("red: %q; off: %+v", got, off)
+	}
+	if got := statustree.Unmet(failed, stopped); len(got) != 0 {
+		t.Fatalf("what something that runs needs is its own to need: %+v", got)
 	}
 }
 

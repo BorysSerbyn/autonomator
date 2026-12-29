@@ -91,6 +91,13 @@ The trigger is a stream and an event; the action is a prompt or a program, neith
 - **Routines and hooks as two things**: every command, list and screen existed twice for one machinery
 - **Programs as an add-on to prompts**: whether a model does the work is a detail of a routine, not a lesser category
 
+## Decision: an automation can rely on automations
+When one automation works on what another supplies, only the supplier knows whether the supply is broken: where the data is kept can't tell that from nothing having happened. So an automation names the ones it relies on, and they're below it on the graph like anything else it needs. Red or paused below means red above, and it doesn't run until that's put right. A paused supply is no supply, as with a stream. Lines can't go round in a circle, since nothing in one could ever recover.
+
+### Rejected
+- **Leaving it to what they share**: a report would quietly be built on missing data
+- **A line that shows data flowing**: the graph has one kind of line, what a thing needs
+
 ## Decision: a stream is what produces events
 A stream produces events and does nothing else: it isn't the file that describes it. One I install is a program with a description file, polled or live; the ones built into the app are its own code: the clock, the app's own events, and pings from my jobs. The clock is dumb: it ticks, and that's all. Whatever hears a tick works out for itself what came due. A hook hears either sort the same way, so a new source of events is always a stream.
 

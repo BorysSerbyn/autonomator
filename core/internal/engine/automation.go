@@ -113,8 +113,12 @@ func actionDependencies(d automations.Definition) Dependencies {
 	return programDependencies(d.Name(), *d.Program)
 }
 
+func runDependencies(d automations.Definition) Dependencies {
+	return append(actionDependencies(d), whatItReliesOn(d)...)
+}
+
 func dependenciesOf(a *App, d automations.Definition) Dependencies {
-	return append(actionDependencies(d), triggerDependencies(a, d)...)
+	return append(runDependencies(d), triggerDependencies(a, d)...)
 }
 
 func (n *automation) fileProblems(def *automationDefinition, folder *folderRead) []problem.Problem {
@@ -202,7 +206,7 @@ func (rd readiness) view(needs []dependsOn) *HookFacts {
 	def, offered := rd.def, statustree.Offered(rd.is.Below)
 	d := def.Definition
 	v := HookFacts{Entry: rd.entry(), Node: rd.is.Describe(), FileFacts: fileFacts(d.File), Called: calledOf(d), Tools: []string{}, BuiltinTools: []string{}}
-	v.Dependencies, v.Trusted, v.Unmet = dependencyRows(needs, rd.untrusted...), len(rd.untrusted) == 0, unmetWhats(statustree.Unmet(rd.is.Below...))
+	v.Dependencies, v.Trusted, v.Unmet = dependencyRows(needs, rd.untrusted...), len(rd.untrusted) == 0, unmetWhats(rd.is.Below)
 	c := rd.Config
 	v.Timeout, v.Folder = settings.DurationText(c.Timeout), c.WorkFolder
 	v.EachRun = settings.EachRunSupersedes
@@ -356,6 +360,9 @@ func (c *Client) CreatePrompt(ctx context.Context, name, file, source string, re
 
 func (a *App) writeHook(ctx context.Context, parsed automations.Definition, staged string, replace bool) (warning said.Text, err error) {
 	name := parsed.Name()
+	if err := a.checkCircle(parsed); err != nil {
+		return warning, err
+	}
 	if p := parsed.Prompt; p != nil {
 		if p := a.NoModel(); p != nil {
 			return warning, p.Err()

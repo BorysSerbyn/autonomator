@@ -28,6 +28,7 @@ var stateWords = map[string]string{
 	"what's due":      "what's due of it",
 	placeOnClock:      "how far it got on its schedule",
 	"folderIs":        "whether its folder is there",
+	"circles":         "whether it relies on itself",
 	"ping":            "its ping address",
 	"waiting":         "what I haven't acknowledged",
 	"unfiled":         "what of it couldn't be saved",

@@ -13,11 +13,12 @@ What the app does for me. Its words are in the [[Glossary]]. Commands, their fla
 - **A file I take out of the folder** takes its automation off the list, and what the app holds for it (my trust, a pause, its settings and memories) is kept for 90 days: put back in that time, it's as it was. Added again by a command, it starts paused; one I deleted by command starts again paused and untrusted
 - **A folder that can't be read** is a problem on the app, and what was in it stays as it was until it can be read again
 - **Names are unique** across automations, streams and apps, so a command finds a thing by its name alone
+- **Relying on others**: an automation can name the automations it relies on. While one of them is red, paused or not installed, it's red too and doesn't run, by hand and as a dry run included; yellow doesn't stop it, nor does its own red. A time that passes meanwhile is a gap if each of its runs counts, and is forgotten otherwise. Automations that rely on each other in a circle are red until I break it
 - **Run now**: any routine can be run by hand, in the terminal or the background, as a dry run or for real. A hook is given a sample event instead
 - **Something extra for one run** (`--extra`): a run by hand can be given instructions (a prompt) or arguments (a program) for that run alone. A prompt's come after it, under a line saying I added them and that they win where the two conflict. The run's record keeps them
-- **Pause and resume**: one that's paused runs only by hand
+- **Pause and resume**: one that's paused runs only by hand, and holds back what relies on it
 - **Stop**: a run in progress, or waiting its turn, can be stopped; it's recorded as stopped, not failed
-- **Deleting** one removes its settings, trust, secrets, memories and the notifications waiting on it, and keeps its run history and, for a program, its data folder. One with a run going or waiting, or catching up, isn't deleted until it's stopped; nor is one whose secrets the keychain won't let go, which stays as it was
+- **Deleting** one removes its settings, trust, secrets, memories and the notifications waiting on it, and keeps its run history and, for a program, its data folder. One with a run going or waiting, or catching up, isn't deleted until it's stopped; nor is one that others rely on, or whose secrets the keychain won't let go, which stays as it was
 - **Its schedule** can be changed in settings, without editing the file
 - **Missed while asleep or off**: a routine runs when the computer is next fully awake, unless that's past its staleness; then it's recorded as missed. A run that was waiting for its turn when the daemon stopped goes the same way, and one that can't run any more says why. A Mac waking for maintenance doesn't count as awake
 - **Sleep during a run**: a prompt's run cut off by sleep runs again from the start, once, if it changed nothing. A program that doesn't write does the same; one that writes never does
@@ -58,7 +59,7 @@ Each left out keeps the default.
 ## Trust
 - **Nothing runs for real that I haven't trusted**: a prompt with its servers, its tools, the built-in ones included, and its folder; a program or a stream with its exact files, checked each time it starts; a plugin with its file and the code that names; a hook with what it acts on too. A change to any of these takes the trust away until I review it again. A change to a prompt's words, schedule, model or other settings doesn't
 - **Dry runs**: a prompt's needs no trust; a program's does, since it runs the program
-- **One review, one yes**: it says what the thing can do, with its write tools apart from its read tools, and covers the streams and apps it depends on, and its plugins not yet trusted, each shown with what it runs. It warns when a hook that can write acts on outside data
+- **One review, one yes**: it says what the thing can do, with its write tools apart from its read tools, and covers the streams, apps and automations it depends on, and its plugins not yet trusted, each shown with what it runs. It turns on only the one I chose, and names each automation below that's still paused. It warns when a hook that can write acts on outside data
 - **A plugin I add by command is trusted as it's added**, since adding it runs it. One I put there by hand waits for my yes, and until then nothing of it runs, its check included. A change to a plugin takes the trust from its accounts too
 - **Permissions are shown in the review but aren't part of trust**: the OS grants those
 

@@ -120,6 +120,13 @@ struct TrustedTooRows: View {
         if let plugin = row.plugin {
             PluginReviewRows(plugin: plugin)
         }
+        if let automation = row.automation {
+            TrustReviewView(routine: automation)
+            ForEach(automation.dependencies.trustedToo, id: \.identity) { its in
+                CardTitle(its.title, systemImage: its.symbol)
+                AnyView(TrustedTooRows(row: its))
+            }
+        }
     }
 }
 
@@ -358,7 +365,7 @@ struct DependencyRowView: View {
     }
 
     private var state: String? {
-        row.app?.runningText ?? row.stream?.summary ?? row.signIn.map {
+        row.app?.runningText ?? row.stream?.summary ?? row.automation?.summary ?? row.signIn.map {
             $0.unreadable ?? ($0.signedIn ? "Signed in" : "Not signed in")
         }
             ?? row.plugin?.description
@@ -370,6 +377,7 @@ extension DependencyRow {
         if stream != nil { return "antenna.radiowaves.left.and.right" }
         if app != nil { return "app.badge" }
         if plugin != nil { return "puzzlepiece.extension" }
+        if automation != nil { return "clock" }
         return "checkmark.shield"
     }
 }

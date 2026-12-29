@@ -200,7 +200,7 @@
         },
         "called": {
           "type": "string",
-          "description": "Called is what it is, in a word (app, permission, sign-in, stream,\nplugin), for saying it: its view is the one field of the row set."
+          "description": "Called is what it is, in a word (app, permission, sign-in, stream,\nplugin, automation), for saying it: its view is the one field of the row set."
         },
         "off": {
           "type": "boolean",
@@ -240,6 +240,10 @@
         },
         "plugin": {
           "$ref": "#/$defs/PluginView"
+        },
+        "automation": {
+          "$ref": "#/$defs/HookView",
+          "description": "Automation is one it relies on, whole: what that one depends on is in its\nown dependencies, and not in this list."
         }
       },
       "additionalProperties": false,
@@ -554,7 +558,7 @@
         },
         "wontRun": {
           "type": "string",
-          "description": "WontRun says, while something it needs keeps it from running (a\npermission, a sign-in, an app, a stream), that it won't run, and why."
+          "description": "WontRun says, while something it needs keeps it from running (a\npermission, a sign-in, an app, a stream, an automation it relies on),\nthat it won't run, and why."
         },
         "batch": {
           "type": "boolean",
@@ -635,7 +639,7 @@
         },
         "trusted": {
           "type": "boolean",
-          "description": "Trusted is whether it may run for real: what it can reach is what I\ntrusted, and so is each app or stream it depends on; its problems say\nwhy not."
+          "description": "Trusted is whether it may run for real: what it can reach is what I\ntrusted, and so is everything it depends on; its problems say\nwhy not."
         },
         "changes": {
           "items": {
@@ -672,7 +676,7 @@
             "$ref": "#/$defs/DependencyRow"
           },
           "type": "array",
-          "description": "Dependencies are everything it depends on, its own and those of what it\ndepends on (its plugins, its stream), each once, as its graph is walked:\nthe stream it listens to, its plugins, apps, permissions and sign-ins."
+          "description": "Dependencies are everything it depends on, its own and those of what it\ndepends on (its plugins, its stream), each once, as its graph is walked:\nthe stream it listens to, its plugins, apps, permissions and sign-ins, and\nthe automations it relies on, each with its own."
         },
         "warnings": {
           "items": {
