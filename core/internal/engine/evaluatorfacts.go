@@ -15,6 +15,11 @@ const (
 	HowItsHooksGo   = "how its hooks go"
 	TheVerdict      = "verdict"
 	TheStatus       = "status"
+	WhatItSays      = "what it says of itself"
+	ItsRow          = "its row"
+	WhatDayItIs     = "what day it is"
+	WithTheRemotes  = "status with the remotes"
+	ShowsTheWatch   = "what the watch shows"
 
 	LogsTheStatus       = "log status changes"
 	NotifiesOfTheStatus = "notify of status changes"

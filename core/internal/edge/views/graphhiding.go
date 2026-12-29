@@ -31,16 +31,28 @@ var hiddenAtFirst = map[runstatus.Detail][]legendGroup{
 
 type HowDrawn struct {
 	Hide, Show []string
-	Open       string
 	Tall       bool
+	Followed   runstatus.FollowedAsked
+}
+
+func (h HowDrawn) InRoom() bool { return h.Followed.Width != 0 || h.Followed.Height != 0 }
+
+func (h HowDrawn) open() string {
+	if len(h.Followed.Open) > 0 {
+		return h.Followed.Open[0]
+	}
+	return ""
 }
 
 func (h HowDrawn) Check(detail runstatus.Detail) error {
 	if !detail.Drawn() && len(h.Hide)+len(h.Show) > 0 {
 		return errors.New("--hide and --show go with --detail graph, loops or evaluators")
 	}
-	if detail != runstatus.DetailEvaluators && (h.Open != "" || h.Tall) {
-		return errors.New("--open and --tall go with --detail evaluators")
+	if detail != runstatus.DetailEvaluators && (len(h.Followed.Open) > 0 || h.Tall || h.InRoom()) {
+		return errors.New("--graph, --open, --change, --width, --height and --tall go with --detail evaluators")
+	}
+	if h.InRoom() {
+		return CheckFollowed(h.Followed)
 	}
 	var words []string
 	for _, g := range legendGroups {

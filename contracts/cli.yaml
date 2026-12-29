@@ -846,6 +846,9 @@ commands:
     usage: autono status [<name>] [flags]
     summary: Show the status of the app, or of one thing in it, and of what's below it
     flags:
+      - name: --change
+        type: string
+        usage: 'with --detail evaluators, the change to show, by its key (default: the last one that got to what the graph is of)'
       - name: --check
         type: bool
         usage: check everything again first, and fail if a problem is an error
@@ -853,6 +856,13 @@ commands:
         type: string
         default: tree
         usage: 'how much to show: minimum, tree, all, graph, loops or evaluators'
+      - name: --graph
+        type: string
+        usage: 'with --detail evaluators, which of the things that are followed to draw the graph of, by its word in the legend (default: all of them in one)'
+      - name: --height
+        type: float64
+        default: "0"
+        usage: with --detail evaluators, how high the room for it is
       - name: --hide
         type: stringSlice
         usage: with --detail graph or loops, a group not to draw, by its word in the legend, or with evaluators one to draw as a single line (repeatable)
@@ -863,8 +873,11 @@ commands:
         type: bool
         usage: only this core's own tree, not its remotes'
       - name: --open
-        type: string
-        usage: with --detail evaluators, the thing to draw with each of its pieces of state and evaluators by name, by its key in nodes
+        type: stringArray
+        usage: with --detail evaluators, what to draw opened, by the words the drawing gives (repeatable)
+      - name: --questions
+        type: bool
+        usage: with --watch and --detail evaluators, read what to draw from stdin, a JSON line each time it's something else
       - name: --show
         type: stringSlice
         usage: with --detail graph, loops or evaluators, a group hidden by default to draw, by its word in the legend (repeatable)
@@ -874,6 +887,10 @@ commands:
       - name: --watch
         type: bool
         usage: print it again, as one JSON line, each time it changes (until stopped)
+      - name: --width
+        type: float64
+        default: "0"
+        usage: with --detail evaluators, how wide the room for it is
     jsonOutput: cli/status.schema.json
   - command: stop
     usage: autono stop <routine> [flags]

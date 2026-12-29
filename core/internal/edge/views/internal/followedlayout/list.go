@@ -1,0 +1,608 @@
+package followedlayout
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/lettering"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
+)
+
+const (
+	listStarts     = 30.0
+	mostOfARemote  = 2
+	workedOutThere = "Worked out in Status"
+	seeHowThere    = "Click to see how"
+)
+
+type listColumns struct {
+	listX, listWide, bar, toRow, state, statuses, itself, name, lanes float64
+}
+
+type listItem struct {
+	key, name, says string
+	health          runstatus.Health
+	dot             bool
+	y, height       float64
+	by              []*Evaluator
+	pieces          []string
+}
+
+type listLayout struct {
+	*layout
+	listColumns
+	word        string
+	title       string
+	automations bool
+	seen        []Row
+	high        float64
+	scale       float64
+	y           float64
+	starting    []string
+	items       []listItem
+	bars        *mark
+}
+
+func (l *layout) list(word, title, which string, seen []Row) {
+	(&listLayout{layout: l, word: word, title: title, automations: word == engine.EndAutomations, seen: seen, y: listStarts}).draw(which)
+}
+
+func (l *listLayout) draw(which string) {
+	word, seen := l.word, l.seen
+	l.starting = []string{l.core.Key + ": that it started", l.core.Key + ": heardAll"}
+	var listed, helpers []*Thing
+	for _, r := range seen {
+		if r.By != nil && r.Remote == "" {
+			listed = append(listed, r.By.Of)
+		}
+	}
+	if led := l.end(word).Led; l.automations {
+		for _, t := range slices.SortedFunc(slices.Values(l.Things), byKind) {
+			if e := t.its(engine.WhatItSays); e != nil && led[e.Name] && !isAutomation(t) {
+				helpers = append(helpers, t)
+			}
+		}
+	}
+	remotes := l.ofRemotes()
+	fixed := 3
+	if l.automations && len(helpers) > 0 || !l.automations {
+		fixed++
+	}
+	for _, r := range remotes {
+		fixed += len(r)
+	}
+	open, taken, opened := l.opened.row(), 0.0, 0.0
+	if l.tall {
+		open = ""
+	}
+	if t := l.things[open]; t != nil && t.its(engine.ItsRow) != nil {
+		opened = l.openHeight(t)
+		taken = opened - l.least()
+	}
+	room := l.height - 40
+	slots, forHelpers := max(4, int((room-taken)/l.least())-fixed), 0
+	if l.automations {
+		slots, forHelpers = shared(slots, len(listed), len(helpers))
+	}
+	rows, rest := l.picked(listed, slots, which, open)
+	own, ownRest := l.picked(helpers, forHelpers, needs, "")
+	lines, most := len(rows)+len(own)+fixed, 34.0
+	for _, more := range []bool{len(rest) > 0, len(ownRest) > 0, l.fewerIn(which, listed, slots)} {
+		if more {
+			lines++
+		}
+	}
+	if l.automations {
+		most = 32
+	}
+	l.high = max(l.least(), min(most, (room-taken)/float64(max(1, lines))))
+	each := l.high
+	if !l.automations {
+		each = min(62, max(l.high, (room-float64(fixed)*l.high)/float64(max(1, len(rows)))))
+	}
+	if l.scale = 1.1; l.high <= 23 {
+		l.scale = .9
+	}
+	lanes := len(own)
+	if len(ownRest) > 0 {
+		lanes++
+	}
+	l.columns(lanes)
+
+	for _, t := range rows {
+		if t.Key == open {
+			l.itsLine(t, opened, true)
+		} else {
+			l.itsLine(t, each, false)
+		}
+	}
+	press := l.opened.turned(allOf + which)
+	switch {
+	case len(rest) > 0:
+		l.theRest(rest, press)
+	case l.fewerIn(which, listed, slots):
+		l.label(row{key: "fewer " + which, name: "Show fewer", open: true, press: &press})
+		if l.tall {
+			l.write(runstatus.FollowedText{Text: "Show fewer", X: l.width - 12, Y: l.y + l.high/2, Align: "right", Tone: accent, Of: "fewer " + which})
+		}
+		l.y += l.high
+	}
+	if !l.automations {
+		l.rowsOfAutomations()
+	}
+	for _, r := range remotes {
+		l.ofARemote(r)
+	}
+	listEnd := l.y + 4
+	l.fromTheApp()
+	l.bars = l.put(mark{FollowedMark: runstatus.FollowedMark{Key: l.end(word).Shows.Name, Kind: evaluator, Down: true, X: l.bar, Y: (listStarts - 3 + l.y) / 2, Width: 20, Height: l.y - listStarts + 5, Radius: rounded(9),
+		Hint: runstatus.Hint{Label: l.end(word).Shows.Part, Says: []string{"Puts all the rows together in one list"}}}, evaluators: []*Evaluator{l.end(word).Shows}})
+	barText := textSize
+	if l.tall {
+		l.bars.Width, barText = 15, smallTextSize
+	}
+	if l.bars.Height > 90 {
+		l.write(runstatus.FollowedText{Text: l.bars.evaluators[0].Part, X: l.bar, Y: l.bars.Y, Size: barText, Align: "center", Upright: true, Of: l.bars.Key})
+	}
+	if len(helpers) > 0 {
+		l.whatTheyNeed(own, ownRest)
+	}
+	l.whetherItStarted()
+	l.wire(l.wayInAList)
+	l.theList(listEnd)
+	l.listHeadings()
+	l.drawnWide, l.drawnTo = min(l.width, widest), l.y+4
+}
+
+func (l *listLayout) ofRemotes() (remotes [][]Row) {
+	for _, t := range l.Things {
+		if t.Kind != "remote" {
+			continue
+		}
+		var its []Row
+		for _, r := range l.seen {
+			if r.Remote == t.Name {
+				its = append(its, r)
+			}
+		}
+		if len(its) == 0 {
+			its = []Row{{Name: t.Name + "'s", Says: "None", Remote: t.Name}}
+		}
+		if len(its) > mostOfARemote {
+			more := Row{Name: fmt.Sprintf("%s: %d more", t.Name, len(its)-1), Says: "All good", Remote: t.Name, Health: runstatus.HealthOK}
+			bad := 0
+			for _, r := range its[1:] {
+				if isBad(r.Health) {
+					bad++
+				}
+				if slices.Index(healthsByWorst, r.Health) > slices.Index(healthsByWorst, more.Health) {
+					more.Health = r.Health
+				}
+			}
+			if bad > 0 {
+				more.Says = words.Capitalize(needMe(bad))
+			}
+			its = []Row{its[0], more}
+		}
+		remotes = append(remotes, its)
+	}
+	return remotes
+}
+
+func (l *listLayout) columns(lanes int) {
+	w := min(l.width, widest)
+	each, x := float64(lanes), &l.listColumns
+	if l.tall {
+		x.lanes = 4
+		x.listWide = w - 8 - 122
+		if l.automations {
+			x.listWide = w - 8 - (90 + each*x.lanes)
+		}
+		x.listX = w - 8 - x.listWide
+		x.bar, x.state, x.statuses, x.itself = x.listX-17, 9, 23, 49
+		x.toRow = x.bar - 21
+		if l.automations {
+			x.itself = 45
+		}
+	} else {
+		x.lanes, x.listWide, x.state, x.statuses = 5.5, min(380, 300+(w-759)*.3), 138, 168
+		x.listX = w - 8 - x.listWide
+		x.bar = x.listX - 30
+		x.toRow, x.itself = x.bar-34, x.statuses+92
+		if l.automations {
+			x.toRow, x.statuses = x.bar-38, 172
+			x.itself = max(x.statuses+58, x.toRow-16-each*x.lanes-26)
+		}
+	}
+	x.name = x.state - 12
+}
+
+func (l *listLayout) label(r row) {
+	if l.tall {
+		return
+	}
+	r.x, r.y = 8, l.y
+	if r.height == 0 {
+		r.height = l.high
+	}
+	if r.width == 0 {
+		r.width = l.name + 6
+	}
+	if r.nameTo == 0 {
+		r.nameTo = l.name + 4
+	}
+	l.row(r)
+}
+
+func (l *listLayout) stateHeard(evaluators ...*Evaluator) []string {
+	return slices.DeleteFunc(ofState(evaluators...), func(p string) bool { return slices.Contains(l.starting, p) })
+}
+
+func (l *listLayout) stateIn(key, label string, y float64, pieces []string, says string, press *runstatus.FollowedAsked) {
+	if len(pieces) == 0 {
+		return
+	}
+	hint := runstatus.Hint{Label: label, Says: []string{says}}
+	if press != nil {
+		hint.Does = "Click to see each"
+	}
+	x := l.state
+	if l.tall {
+		x = l.statuses
+	}
+	l.port(mark{FollowedMark: runstatus.FollowedMark{Key: stateOf + key, Row: key, Press: press, Hint: hint}}, x, y, l.high*.5, pieces)
+}
+
+func (l *layout) statusElsewhere(t *Thing, x, y, radius float64) {
+	e, press := t.its(engine.TheStatus), l.opened.toStatusOf(t)
+	l.disc(mark{FollowedMark: runstatus.FollowedMark{Kind: status, Row: t.Key, Dashed: true, Health: e.Health, Press: &press,
+		Hint: runstatus.Hint{Label: t.Name + ": status", Says: []string{workedOutThere}, Does: seeHowThere}}, evaluators: []*Evaluator{e}, thing: t, inFull: engine.EndStatus}, x, y, radius)
+}
+
+func (l *listLayout) stateOf(t *Thing) []string {
+	if l.automations {
+		return l.stateHeard(t.its(engine.ItsRow))
+	}
+	return l.stateHeard(t.its(engine.ItsRow), t.its(engine.WhatItSays))
+}
+
+func (l *listLayout) openHeight(t *Thing) float64 {
+	return 72 + float64(len(l.stateOf(t)))*pieceHeight
+}
+
+func (l *listLayout) itsLine(t *Thing, height float64, open bool) {
+	middle, itsRow, itself, file := l.y+height/2, t.its(engine.ItsRow), t.its(engine.WhatItSays), t.its(engine.WhatItsFileSays)
+	press, pieces := l.opened.withRow(t.Key), l.stateOf(t)
+	line := row{key: t.Key, name: t.Name, icon: t.Icon, height: height, width: l.toRow, press: &press, textY: middle}
+	if open {
+		middle, press = l.y+46, l.opened.withRow("")
+		line.textY, line.open, line.bold, line.size, line.head = l.y+14, true, true, 12.5, 28
+		line.nameTo = l.toRow
+		l.reveal = &runstatus.FollowedSpan{Y: l.y, Height: height}
+	}
+	l.label(line)
+	radius := 5.0
+	if l.tall {
+		radius = 4.6
+	}
+	l.statusElsewhere(t, l.statuses, middle, radius)
+	if open && !l.tall {
+		for i, p := range pieces {
+			l.piece(p, nil, t.Key, l.state+20, middle+20+float64(i)*pieceHeight, 2.6, true)
+		}
+		l.write(runstatus.FollowedText{Text: "its status ↗", X: l.statuses - 12, Y: middle, Size: smallTextSize, Align: "right", Tone: second, Of: t.Key})
+	} else if !l.tall {
+		l.stateIn(t.Key, t.Name, middle, pieces, counted(len(pieces), "piece")+" of state", &press)
+	}
+	if !l.automations {
+		l.whatAStreamSays(t, file, itself, middle, min(14, height*.27))
+	}
+	m := mark{FollowedMark: runstatus.FollowedMark{Row: t.Key}, evaluators: []*Evaluator{itsRow}}
+	switch {
+	case open && !l.tall:
+		l.pill(m, l.toRow, middle, itsRow.Part, sized{})
+	case l.tall:
+		l.mini(m, l.toRow, middle, 1)
+	default:
+		l.mini(m, l.toRow, middle, l.scale)
+	}
+	seen := l.seen[slices.IndexFunc(l.seen, func(r Row) bool { return r.By == itsRow })]
+	if open {
+		height = 32
+	}
+	l.items = append(l.items, listItem{key: t.Key, name: seen.Name, says: seen.Says, health: seen.Health, dot: true, y: middle, height: min(height, 32), by: []*Evaluator{itsRow}})
+	if open {
+		height = line.height
+	}
+	l.y += height
+}
+
+func (l *listLayout) whatAStreamSays(t *Thing, file, itself *Evaluator, y, apart float64) {
+	press := l.opened.toStatusOf(t)
+	there := mark{FollowedMark: runstatus.FollowedMark{Row: t.Key, Press: &press, Hint: runstatus.Hint{Says: []string{workedOutThere}, Does: seeHowThere}}, evaluators: []*Evaluator{file}, inFull: engine.EndStatus}
+	own := mark{FollowedMark: runstatus.FollowedMark{Row: t.Key}, evaluators: []*Evaluator{itself}}
+	if l.tall {
+		if file != nil {
+			there.Kind, there.Dashed, there.X, there.Y, there.Width, there.Height = evaluator, true, l.itself-3, y-8, 13, 7
+			l.put(there)
+		}
+		l.mini(own, l.itself+12, y+8, 1)
+		return
+	}
+	if file != nil {
+		l.pill(there, l.itself-12, y-apart, file.Part, sized{height: 18, size: smallTextSize, inFull: engine.EndStatus})
+	}
+	l.pill(own, l.itself, y+apart, itself.Part, sized{height: 18, size: smallTextSize})
+}
+
+func (l *layout) statusesElsewhere(key, row string, of []*Thing, x, y, wide, high float64, per int) {
+	var statuses []*Evaluator
+	for _, t := range of {
+		statuses = append(statuses, t.its(engine.TheStatus))
+	}
+	press := l.opened.to(engine.EndStatus)
+	m := mark{FollowedMark: runstatus.FollowedMark{Key: key, Row: row, Dashed: true, Press: &press,
+		Hint: runstatus.Hint{Label: fmt.Sprintf("The status of %d more", len(of)), Says: []string{workedOutThere}, Does: "Click to go there"}}, evaluators: statuses, inFull: engine.EndStatus, many: true}
+	if l.tall {
+		m.Kind, m.Health = status, worst(of)
+		l.disc(m, x, y, 5.2)
+		return
+	}
+	step := (wide - 6) / float64(per)
+	m.Kind, m.X, m.Y, m.Width, m.Height, m.Radius, m.Colour = box, x, y, wide, high, rounded(5), "paper"
+	l.put(m)
+	lines := (len(of) + per - 1) / per
+	down := min(7, (high-4)/float64(lines))
+	for i, e := range statuses {
+		l.disc(mark{FollowedMark: runstatus.FollowedMark{Kind: status, Of: key, Row: row, Health: e.Health}, evaluators: []*Evaluator{e}, inside: true},
+			x+(float64(i%per)-float64(per-1)/2)*step, y+(float64(i/per)-float64(lines-1)/2)*down, min(2.4, step*.4, down*.42))
+	}
+}
+
+func (l *listLayout) theRest(rest []*Thing, press runstatus.FollowedAsked) {
+	y, key, name := l.y+l.high/2, "rows folded", fmt.Sprintf("%d more", len(rest))
+	l.label(row{key: key, name: name, width: l.toRow, press: &press, says: []string{words.Capitalize(theRestSays(rest))}})
+	var rows []*Evaluator
+	for _, t := range rest {
+		rows = append(rows, t.its(engine.ItsRow))
+	}
+	x, scale := l.statuses+24, l.scale
+	if l.tall {
+		x, scale = l.statuses, 1
+	}
+	l.statusesElsewhere("statuses of "+key, key, rest, x, y, 66, l.high-4, (len(rest)+1)/2)
+	if !l.tall {
+		l.stateIn(key, name, y, l.stateHeard(rows...), "State of all of them", &press)
+	}
+	l.put(mark{FollowedMark: runstatus.FollowedMark{Key: "evaluators of " + key, Kind: evaluator, Row: key, X: l.toRow, Y: y, Width: 16 * scale, Height: 9, Press: &press,
+		Hint: runstatus.Hint{Label: fmt.Sprintf("%d rows", len(rest)), Says: []string{"One evaluator for each"}, Does: "Click to see them"}}, evaluators: rows, many: true})
+	health := worst(rest)
+	if health == "" || health == runstatus.HealthNone {
+		health = runstatus.HealthOK
+	}
+	l.items = append(l.items, listItem{key: key, name: name, says: words.Capitalize(theRestSays(rest)), health: health, dot: true, y: y, height: l.high, by: rows})
+	l.y += l.high
+}
+
+func (l *listLayout) rowsOfAutomations() {
+	var rows []*Evaluator
+	for _, t := range l.Things {
+		if e := t.its(engine.ItsRow); isAutomation(t) && e != nil {
+			rows = append(rows, e)
+		}
+	}
+	if len(rows) == 0 {
+		return
+	}
+	press := l.opened.to(engine.EndAutomations)
+	l.label(row{key: "their rows", name: edge.Nouns, icon: edge.IconClock})
+	x, says := l.itself-14, fmt.Sprintf("the %d rows", len(rows))
+	if l.tall {
+		x, says = l.itself, "rows"
+	}
+	l.pill(mark{FollowedMark: runstatus.FollowedMark{Key: "rows of all " + edge.Nouns, Row: "their rows", Press: &press,
+		Hint: runstatus.Hint{Label: counted(len(rows), "row"), Says: []string{"So a stream's row can say which " + edge.Nouns + " listen. Worked out in Automations"}, Does: "Click to go there"}}, evaluators: rows, many: true},
+		x, l.y+l.high/2, says, sized{height: 18, size: smallTextSize, inFull: engine.EndAutomations})
+	l.y += l.high
+}
+
+func (l *listLayout) ofARemote(rows []Row) {
+	t := l.things["remote:"+rows[0].Remote]
+	pieces := []string{t.Key + ": definition", t.Key + ": state"}
+	l.label(row{key: t.Key, name: t.Name, icon: t.Icon})
+	l.stateIn(t.Key, t.Name, l.y+l.high/2, pieces, "What was last heard of it, with its own rows", nil)
+	for i, r := range rows {
+		name := r.Name
+		if i == 0 || len(rows) <= mostOfARemote {
+			name = strings.TrimPrefix(name, t.Name+":")
+		}
+		key := t.Key
+		if i > 0 {
+			key += fmt.Sprint(" ", i)
+		}
+		if r.Name != t.Name+"'s" && !strings.HasPrefix(r.Name, t.Name+": ") {
+			name = t.Name + ": " + name
+		}
+		l.items = append(l.items, listItem{key: key, name: name, says: r.Says, health: r.Health, dot: true, y: l.y + l.high/2, height: l.high, pieces: pieces})
+		l.y += l.high
+	}
+}
+
+func (l *listLayout) fromTheApp() {
+	y, x := l.y+l.high/2, l.state
+	if l.tall {
+		x = l.statuses
+	}
+	l.label(row{key: "the clock", name: "The clock", icon: edge.IconClock})
+	l.disc(mark{FollowedMark: runstatus.FollowedMark{Key: l.Tick, Kind: state, Row: "the clock"}, pieces: []string{l.Tick}}, x, y, 3)
+	dayX, says := l.statuses+52, l.day.Part
+	if l.tall {
+		dayX, says = l.itself+13, "day"
+	}
+	l.pill(mark{FollowedMark: runstatus.FollowedMark{Row: "the clock"}, evaluators: []*Evaluator{l.day}}, dayX, y, says, sized{height: 18, size: smallTextSize})
+	l.y += l.high
+	l.label(row{key: "what exists", name: "The app", icon: edge.IconGear})
+	l.stateIn("what exists", "What exists", l.y+l.high/2, l.stateHeard(l.end(l.word).Shows), "What there is a row for, and which remotes there are", nil)
+	l.y += l.high
+}
+
+func (l *listLayout) whatTheyNeed(own, rest []*Thing) {
+	x := 23.0
+	if l.tall {
+		x = 8
+	}
+	l.write(runstatus.FollowedText{Text: "What they need", X: x, Y: l.y + l.high/2 + 2, Bold: true})
+	l.y += l.high
+	count := len(own)
+	if len(rest) > 0 {
+		count++
+	}
+	lane := func(i int) float64 {
+		return l.toRow - 16 - float64(i+1)*l.lanes
+	}
+	for i, t := range own {
+		y, itself := l.y+l.high/2, t.its(engine.WhatItSays)
+		l.label(row{key: t.Key, name: t.Name, icon: t.Icon})
+		if s := t.its(engine.TheStatus); s != nil && slices.Contains(itself.Hears, s) {
+			radius := 4.6
+			if l.tall {
+				radius = 4.2
+			}
+			l.statusElsewhere(t, l.statuses, y, radius)
+		}
+		pieces := l.stateHeard(itself)
+		if !l.tall {
+			l.stateIn(t.Key, t.Name, y, pieces, counted(len(pieces), "piece")+" of state", nil)
+		}
+		x, scale := l.itself, l.scale
+		if l.tall {
+			scale = .8
+		}
+		if t.Kind == "sign-in" {
+			if x -= 24; l.tall {
+				x += 15
+			}
+		}
+		l.mini(mark{FollowedMark: runstatus.FollowedMark{Row: t.Key}, evaluators: []*Evaluator{itself}, lane: lane(count - 1 - i)}, x, y, scale)
+		if l.tall {
+			l.icon(t.Icon, l.toRow+6, y, 14, t.Key)
+			l.write(runstatus.FollowedText{Text: t.Name, X: l.toRow + 16, Y: y, Tone: second, Of: t.Key})
+		}
+		l.y += l.high
+	}
+	if len(rest) > 0 {
+		l.theOthersNeeded(rest, lane(0))
+	}
+}
+
+func (l *listLayout) theOthersNeeded(rest []*Thing, lane float64) {
+	y, key, name := l.y+l.high/2, "needs folded", fmt.Sprintf("%d more", len(rest))
+	press := l.opened.turned(allOf + needs)
+	l.label(row{key: key, name: name, width: l.toRow - 16, press: &press, says: []string{words.Capitalize(theRestSays(rest))}})
+	var itself []*Evaluator
+	var heard []*Thing
+	for _, t := range rest {
+		e := t.its(engine.WhatItSays)
+		if itself = append(itself, e); slices.Contains(e.Hears, t.its(engine.TheStatus)) {
+			heard = append(heard, t)
+		}
+	}
+	if len(heard) > 0 {
+		x := l.statuses + 12
+		if l.tall {
+			x = l.statuses
+		}
+		l.statusesElsewhere("statuses of "+key, key, heard, x, y, 46, min(18, l.high-4), max(3, (len(heard)+1)/2))
+	}
+	if !l.tall {
+		l.stateIn(key, name, y, l.stateHeard(itself...), "State of all of them", &press)
+	}
+	l.put(mark{FollowedMark: runstatus.FollowedMark{Key: "evaluators of " + key, Kind: evaluator, Row: key, X: l.itself, Y: y, Width: 16, Height: 9, Press: &press,
+		Hint: runstatus.Hint{Label: "What they say of themselves", Says: []string{"One evaluator for each"}, Does: "Click to see them"}}, evaluators: itself, many: true, fold: needs, lane: lane})
+	if l.tall {
+		l.write(runstatus.FollowedText{Text: name, X: l.toRow + 16, Y: y, Tone: second, Of: key})
+	}
+	l.y += l.high
+}
+
+func (l *listLayout) whetherItStarted() {
+	x, y := l.state, l.y+l.high/2
+	if l.tall {
+		x = l.statuses
+		l.write(runstatus.FollowedText{Text: "whether it started", X: x + 10, Y: y, Size: 11.5, Tone: second, Of: "its start"})
+	}
+	l.disc(mark{FollowedMark: runstatus.FollowedMark{Key: "its start", Kind: state, Row: "its start", Hint: runstatus.Hint{Label: "Whether it started, and all was heard once", Says: []string{"Until then, every row is grey"}}}, pieces: l.starting}, x, y, 3)
+	l.label(row{key: "its start", name: "Its start", icon: edge.IconHome})
+	l.y += l.high
+}
+
+func (l *listLayout) wayInAList(from, to *mark, _, _ *Evaluator) route {
+	out, in := from.right(), to.left()
+	under, isARow := at{X: in.X, Y: in.Y + 3}, l.isARow(to)
+	switch {
+	case to == l.bars:
+		return route{points: plain(out, at{X: in.X, Y: out.Y}), faint: from.Kind == state}
+	case from.Key == "its start":
+		return route{points: along(4, out, l.toRow-12, under), faint: true, unseen: true}
+	case from.lane > 0 && isARow && from.fold == "":
+		l.joint(from.lane, under.Y)
+		return route{points: along(4, out, from.lane, under)}
+	case from.lane > 0 && isARow, from.Kind == box && to.Row != from.Row, from.fold != "" || to.fold != "" && from.Row != to.Row:
+		return route{points: curve(out, in), unseen: true}
+	}
+	return route{points: straight(out, in), faint: from.Kind == state}
+}
+
+func (l *listLayout) isARow(m *mark) bool {
+	return len(m.evaluators) > 0 && m.evaluators[0].Part == engine.ItsRow
+}
+
+const inTheList = " in the list"
+
+func (l *listLayout) theList(to float64) {
+	x, right, pad := l.listX, l.listX+l.listWide, 14.0
+	if l.tall {
+		pad = 10
+	}
+	l.card(l.word, x+l.listWide/2, to/2+1, l.listWide, to-2, l.title, "The list as you see it in the app", nil)
+	radius, nameSize := 4.6, textSize
+	if l.high < 26 {
+		radius = 3.6
+	}
+	for _, item := range l.items {
+		key := item.key + inTheList
+		is := l.put(mark{FollowedMark: runstatus.FollowedMark{Key: key, Kind: reached, Row: item.key, X: x + l.listWide/2, Y: item.y, Width: l.listWide - 8, Height: item.height - 1, Radius: rounded(5)}})
+		points := plain(at{X: l.bars.X + l.bars.Width/2, Y: item.y}, at{X: x, Y: item.y})
+		l.lines = append(l.lines, &line{FollowedLine: runstatus.FollowedLine{From: l.bars.Key, To: is.Key, Points: points}, forOnly: item.by, forPieces: item.pieces})
+		l.disc(mark{FollowedMark: runstatus.FollowedMark{Key: "health of " + key, Of: key, Kind: status, Health: item.health}, with: is}, x+pad+4, item.y, radius)
+		name, says := lettering.Cut(item.name, nameSize, l.listWide*.56), item.says
+		if l.tall {
+			says = words.Capitalize(strings.TrimPrefix(says, "Next: "))
+		}
+		l.write(runstatus.FollowedText{Text: name, X: x + pad + 15, Y: item.y, Size: nameSize, Of: key})
+		room := l.listWide - lettering.Width(name, nameSize) - 15 - pad*2 - 6
+		l.write(runstatus.FollowedText{Key: "says of " + key, Text: lettering.Cut(says, nameSize-.5, room), X: right - pad, Y: item.y, Size: nameSize - .5, Align: "right", Tone: second, Of: key})
+	}
+}
+
+func (l *listLayout) listHeadings() {
+	middle, toStatus := l.listX+l.listWide/2, l.opened.to(engine.EndStatus)
+	if l.tall {
+		l.heading("Status ↗", "", l.statuses+10, &toStatus)
+		l.heading("What you see", "", middle, nil)
+		return
+	}
+	l.heading("State", "what the app knows", l.state-66, nil)
+	l.heading("Status ↗", "from its graph", l.statuses, &toStatus)
+	if l.automations {
+		l.heading("Its row", "", l.toRow, nil)
+		l.heading("What you see", "each line ends in its row", middle, nil)
+		return
+	}
+	l.heading("What it says", "of itself", l.itself, nil)
+	l.heading("What you see", "", middle, nil)
+}

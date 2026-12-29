@@ -88,6 +88,7 @@ type Graph struct {
 	Legend     []LegendGroup `json:"legend" desc:"Legend is each group a node below the head is in, once, in the graph's\norder of groups, hidden ones included. With detail evaluators the groups\nare Rows of the drawing, and nothing else shows the legend. Of a remote's tree, only the\nremote and its automations are in one. With detail loops, only the groups\nof things that would be drawn."`
 	Loops      *Loops        `json:"loops,omitempty" desc:"Loops is the rest of the drawing, with detail loops: what tends the\nnodes and closes their loops, drawn around them."`
 	Evaluators *Evaluators   `json:"evaluators,omitempty" desc:"Evaluators is the rest of the drawing, with detail evaluators: how the\nnodes' statuses are worked out, and what changed them last."`
+	Followed   *Followed     `json:"followed,omitempty" desc:"Followed is the whole drawing, with detail evaluators and the room there is\nfor it: how one of the things that's followed is worked out, or all of\nthem. Nodes then has only the first."`
 	Nothing    string        `json:"nothing,omitempty" desc:"Nothing says why there's nothing in the drawing, when there isn't, to\nshow in its place."`
 }
 

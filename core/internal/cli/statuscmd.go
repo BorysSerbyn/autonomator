@@ -2,11 +2,13 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
@@ -19,7 +21,7 @@ import (
 )
 
 func newStatusCmd() *cobra.Command {
-	var watch, check, local bool
+	var watch, check, local, questions bool
 	var detail string
 	var how views.HowDrawn
 	cmd := &cobra.Command{
@@ -68,6 +70,12 @@ func newStatusCmd() *cobra.Command {
 			if watch && v.Check {
 				return errors.New("--check and --watch don't go together")
 			}
+			if questions && (!watch || v.Detail != runstatus.DetailEvaluators) {
+				return errors.New("--questions goes with --watch and --detail evaluators")
+			}
+			if questions {
+				return answerQuestions(cmd.Context(), client, v, cmd.InOrStdin(), cmd.OutOrStdout())
+			}
 			if watch {
 				return watchStatus(cmd.Context(), client, v, how, cmd.OutOrStdout())
 			}
@@ -92,23 +100,68 @@ func newStatusCmd() *cobra.Command {
 	cmd.Flags().StringVar(&detail, "detail", string(runstatus.DetailTree), "how much to show: minimum, tree, all, graph, loops or evaluators")
 	cmd.Flags().StringSliceVar(&how.Hide, "hide", nil, "with --detail graph or loops, a group not to draw, by its word in the legend, or with evaluators one to draw as a single line (repeatable)")
 	cmd.Flags().StringSliceVar(&how.Show, "show", nil, "with --detail graph, loops or evaluators, a group hidden by default to draw, by its word in the legend (repeatable)")
-	cmd.Flags().StringVar(&how.Open, "open", "", "with --detail evaluators, the thing to draw with each of its pieces of state and evaluators by name, by its key in nodes")
+	asked := &how.Followed
+	cmd.Flags().StringArrayVar(&asked.Open, "open", nil, "with --detail evaluators, what to draw opened, by the words the drawing gives (repeatable)")
+	cmd.Flags().StringVar(&asked.Graph, "graph", "", "with --detail evaluators, which of the things that are followed to draw the graph of, by its word in the legend (default: all of them in one)")
+	cmd.Flags().StringVar(&asked.Change, "change", "", "with --detail evaluators, the change to show, by its key (default: the last one that got to what the graph is of)")
+	cmd.Flags().Float64Var(&asked.Width, "width", 0, "with --detail evaluators, how wide the room for it is")
+	cmd.Flags().Float64Var(&asked.Height, "height", 0, "with --detail evaluators, how high the room for it is")
+	cmd.Flags().BoolVar(&questions, "questions", false, "with --watch and --detail evaluators, read what to draw from stdin, a JSON line each time it's something else")
 	cmd.Flags().BoolVar(&how.Tall, "tall", false, "with --detail evaluators, draw it for a narrow window, such as a phone's: its lines further apart, with larger names above them")
 	cmd.Flags().BoolVar(&local, "local", false, "only this core's own tree, not its remotes'")
 	keepFromMCP(cmd, "hide")
 	keepFromMCP(cmd, "show")
 	keepFromMCP(cmd, "local")
-	keepFromMCP(cmd, "open")
+	for _, flag := range []string{"open", "graph", "change", "width", "height", "questions"} {
+		keepFromMCP(cmd, flag)
+	}
 	keepFromMCP(cmd, "tall")
 	offerToMCP(cmd, "detail", string(runstatus.DetailMinimum), string(runstatus.DetailTree), string(runstatus.DetailAll))
 	jsonFlag(cmd.Flags(), runstatus.Status{})
-	return mcpTool(served(cmd, true, "detail", "hide", "show", "open", "tall"))
+	return mcpTool(served(cmd, true, "detail", "hide", "show", "tall", "open", "graph", "change", "width", "height"))
 }
 
 func watchStatus(ctx context.Context, client *engine.Client, v engine.StatusQuery, h views.HowDrawn, w io.Writer) error {
 	shown := views.StatusesAt(v.Detail, h)
 	ctx, say := eachOnALine(ctx, w)
 	return client.WatchStatus(ctx, v, func(s *engine.StatusFacts) { say(shown(s)) })
+}
+
+func answerQuestions(ctx context.Context, client *engine.Client, v engine.StatusQuery, r io.Reader, w io.Writer) error {
+	ctx, say := eachOnALine(ctx, w)
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	var mu sync.Mutex
+	var draw func(runstatus.FollowedAsked) *runstatus.Status
+	var asked *runstatus.FollowedAsked
+	answer := func(with func()) {
+		mu.Lock()
+		defer mu.Unlock()
+		if with(); draw != nil && asked != nil {
+			say(draw(*asked))
+		}
+	}
+	go func() {
+		for questions := json.NewDecoder(r); ; {
+			var next runstatus.FollowedAsked
+			err := questions.Decode(&next)
+			if err == nil {
+				err = views.CheckFollowed(next)
+			}
+			if errors.Is(err, io.EOF) {
+				stop(context.Canceled)
+				return
+			}
+			if err != nil {
+				stop(fmt.Errorf("what to draw: %w", err))
+				return
+			}
+			answer(func() { asked = &next })
+		}
+	}()
+	return client.WatchStatus(ctx, v, func(s *engine.StatusFacts) {
+		answer(func() { draw = views.Following(s) })
+	})
 }
 
 func failedCheck(s *runstatus.Status) error {

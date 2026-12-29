@@ -35,6 +35,9 @@ func StatusesAt(detail runstatus.Detail, h HowDrawn) func(*engine.StatusFacts) *
 		if s == nil {
 			return nil
 		}
+		if h.InRoom() {
+			return Following(s)(h.Followed)
+		}
 		worded := s.Status
 		worded.Nodes = slices.Clone(s.Nodes)
 		for i := range worded.Nodes {

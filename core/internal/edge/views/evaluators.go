@@ -145,7 +145,7 @@ func (d *evaluatorsDrawn) drawing(nodes []runstatus.Node, closed hiddenGroups, h
 		slices.SortStableFunc(t.Evaluators, func(a, b *evaluatorlayout.Evaluator) int { return cmp.Compare(inOrder(a.Name), inOrder(b.Name)) })
 	}
 	head := nodes[0]
-	drawing := &evaluatorlayout.Drawing{Open: h.Open, Tall: h.Tall, Headings: evaluatorHeadings,
+	drawing := &evaluatorlayout.Drawing{Open: h.open(), Tall: h.Tall, Headings: evaluatorHeadings,
 		App:   evaluatorlayout.App{Thing: *things[head.Key], Summary: head.Summary},
 		Clock: evaluatorlayout.Clock{Tick: d.facts.LastTick, Name: "The clock's last tick", Icon: edge.IconClock}}
 	drawing.App.Name = product.Name

@@ -2959,6 +2959,843 @@ components:
       required:
         - points
       type: object
+    RunStatusFollowed:
+      additionalProperties: false
+      properties:
+        asked:
+          $ref: '#/components/schemas/RunStatusFollowedAsked'
+          description: Asked is what this answers.
+        changes:
+          $ref: '#/components/schemas/RunStatusFollowedChanges'
+        frames:
+          items:
+            $ref: '#/components/schemas/RunStatusFrame'
+          type: array
+        graphs:
+          description: 'Graphs are the legend: everything first, then each thing that''s followed.'
+          items:
+            $ref: '#/components/schemas/RunStatusFollowedGraph'
+          type: array
+        headings:
+          description: |-
+            Headings are written across the top, in a band Page.Headings high that
+            stays there.
+          items:
+            $ref: '#/components/schemas/RunStatusFollowedHeading'
+          type: array
+        height:
+          type: number
+        icons:
+          items:
+            $ref: '#/components/schemas/RunStatusFollowedIcon'
+          type: array
+        joints:
+          description: Joints are where lines meet, each a small dot.
+          items:
+            $ref: '#/components/schemas/RunStatusFollowedPoint'
+          type: array
+        lines:
+          description: Lines go from what's heard to what hears it, drawn under the Marks.
+          items:
+            $ref: '#/components/schemas/RunStatusFollowedLine'
+          type: array
+        marks:
+          description: Marks are drawn in this order, then the Icons, then the Texts.
+          items:
+            $ref: '#/components/schemas/RunStatusFollowedMark'
+          type: array
+        page:
+          $ref: '#/components/schemas/RunStatusFollowedPage'
+        quiet:
+          $ref: '#/components/schemas/RunStatusFollowedShown'
+          description: |-
+            Quiet is the newest change of all, when it did nothing to what's shown,
+            such as a tick of the clock: played paler, over the same drawing, and
+            leaving no mark.
+        reveal:
+          $ref: '#/components/schemas/RunStatusFollowedSpan'
+          description: 'Reveal is the open row: scrolled to once it''s opened, if it''s out of view.'
+        rows:
+          description: Rows can be pointed at and pressed as a whole, wherever no mark is.
+          items:
+            $ref: '#/components/schemas/RunStatusFollowedRow'
+          type: array
+        shown:
+          $ref: '#/components/schemas/RunStatusFollowedShown'
+          description: Shown is the change it's drawn for; absent while there's none.
+        stays:
+          description: |-
+            Stays is how far whatever Stays goes along as the rest is scrolled: by as
+            much as that, up to this.
+          type: number
+        texts:
+          items:
+            $ref: '#/components/schemas/RunStatusFollowedText'
+          type: array
+        title:
+          description: Title heads the legend, where it's a column.
+          type: string
+        width:
+          description: |-
+            Width and Height are the drawing's own size. It's drawn as it is, in the
+            middle of Page.Drawing where it's narrower, and scrolled down where
+            it's higher.
+          type: number
+      required:
+        - asked
+        - page
+        - title
+        - graphs
+        - width
+        - height
+        - lines
+        - marks
+        - changes
+      type: object
+    RunStatusFollowedArrival:
+      additionalProperties: false
+      properties:
+        at:
+          type: integer
+        key:
+          type: string
+        same:
+          description: Same is true for a graph it came into and changed nothing of.
+          type: boolean
+      required:
+        - key
+        - at
+      type: object
+    RunStatusFollowedAsked:
+      additionalProperties: false
+      properties:
+        change:
+          description: |-
+            Change is the Key of the change to show; absent for the last one that
+            reached the graph's end, as is one that never came into it.
+          type: string
+        graph:
+          description: |-
+            Graph is which one to draw, by the Word in the legend; absent for all of
+            them folded up in one.
+          type: string
+        height:
+          type: number
+        open:
+          description: Open are what's opened in any of them, by the words a press gives.
+          items:
+            type: string
+          type: array
+        width:
+          description: |-
+            Width and Height are the room there is for all of the page, the legend
+            and the changes included. Absent from what's given to ask next: the
+            page adds its own.
+          type: number
+      type: object
+    RunStatusFollowedChange:
+      additionalProperties: false
+      properties:
+        at:
+          type: string
+        graphs:
+          description: Graphs are those it came into, as in Play.
+          items:
+            $ref: '#/components/schemas/RunStatusFollowedArrival'
+          type: array
+        here:
+          description: |-
+            Here is what it did in this graph: it reached its end, or came in and left
+            it the same. Absent when it never came in.
+          enum:
+            - reached
+            - same
+          type: string
+        key:
+          type: string
+        name:
+          type: string
+        press:
+          $ref: '#/components/schemas/RunStatusFollowedAsked'
+        what:
+          type: string
+      required:
+        - key
+        - at
+        - name
+        - what
+        - press
+      type: object
+    RunStatusFollowedChanges:
+      additionalProperties: false
+      properties:
+        each:
+          description: |-
+            Each is a change there's to list, the newest first. To show what happens,
+            play each whose Key wasn't in the drawing before, the oldest first: ask
+            for it with its Press, and only for the newest when they come faster than
+            they can be played. One that never came into this graph (no Here) isn't
+            played: only its Graphs are shown in the legend for a moment.
+          items:
+            $ref: '#/components/schemas/RunStatusFollowedChange'
+          type: array
+        fewer:
+          type: string
+        latest:
+          type: string
+        none:
+          description: None is what to say while there's nothing to list.
+          type: string
+        others:
+          description: |-
+            Others says how many of Each came in here and changed nothing: they're
+            listed once it's pressed, and Fewer is said instead.
+          type: string
+        title:
+          description: |-
+            Title heads the list, and Latest is the button that opens it where it isn't
+            always open.
+          type: string
+      required:
+        - title
+        - latest
+        - each
+      type: object
+    RunStatusFollowedFill:
+      additionalProperties: false
+      properties:
+        fades:
+          description: Fades is when nothing of it is seen any more; absent when it stays.
+          type: integer
+        from:
+          description: |-
+            From and To are when it starts to fill, as the first light arrives, and
+            when it's done.
+          type: integer
+        mark:
+          description: Mark is the Key of the evaluator that ran.
+          type: string
+        new:
+          description: |-
+            New is true when its output was new: it stays filled. Otherwise it
+            empties, and has a "=" beside it.
+          type: boolean
+        to:
+          type: integer
+      required:
+        - mark
+        - from
+        - to
+      type: object
+    RunStatusFollowedGraph:
+      additionalProperties: false
+      properties:
+        health:
+          description: Health is the status's own; nothing else that's followed has one.
+          type: string
+        here:
+          description: Here is true for the one that's drawn.
+          type: boolean
+        icon:
+          description: |-
+            Icon names the symbol it's drawn as; each frontend maps it, one to
+            one, to a symbol of its own.
+          enum:
+            - home
+            - clock
+            - bolt
+            - wave
+            - gear
+            - key
+            - plug
+            - lock
+            - window
+            - server
+            - wrench
+            - circle
+            - eye
+            - sliders
+            - hand
+            - person
+            - arrow
+            - graph
+            - loop
+          type: string
+        press:
+          $ref: '#/components/schemas/RunStatusFollowedAsked'
+          description: Press is what to ask to draw it.
+        says:
+          description: Says is what's shown at its end now, in a few words.
+          type: string
+        title:
+          description: |-
+            Title names it: a node's kind ("Routine", "Sign-in"), a legend's
+            group ("Automation", "Shared"), an element's ("Sensor"), or a view of
+            the graph.
+          type: string
+        word:
+          type: string
+      required:
+        - icon
+        - title
+        - word
+        - says
+        - press
+      type: object
+    RunStatusFollowedHeading:
+      additionalProperties: false
+      properties:
+        press:
+          $ref: '#/components/schemas/RunStatusFollowedAsked'
+          description: Press is what pressing it asks for; absent when that's nothing.
+        says:
+          description: Says is written smaller under it.
+          type: string
+        title:
+          type: string
+        x:
+          description: X is its middle, in the drawing.
+          type: number
+      required:
+        - title
+        - x
+      type: object
+    RunStatusFollowedIcon:
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+        of:
+          description: 'Of is the mark or the row it''s part of: it moves and dims with it.'
+          type: string
+        size:
+          type: number
+        stays:
+          type: boolean
+        tone:
+          enum:
+            - second
+            - third
+            - accent
+            - ok
+            - paper
+          type: string
+        x:
+          description: X and Y are its middle.
+          type: number
+        "y":
+          type: number
+      required:
+        - name
+        - x
+        - "y"
+        - size
+      type: object
+    RunStatusFollowedLight:
+      additionalProperties: false
+      properties:
+        fades:
+          description: Fades is when the line is unmarked again; absent when it stays marked.
+          type: integer
+        from:
+          description: From and To are when it leaves and arrives.
+          type: integer
+        health:
+          description: |-
+            Health is its colour when it brings a status; absent when it brings
+            anything else.
+          enum:
+            - ok
+            - error
+            - attention
+            - none
+          type: string
+        line:
+          description: |-
+            Line is the one it runs along, by its place in Lines, from 0. The line
+            stays marked in its colour until another change is shown.
+          type: integer
+        to:
+          type: integer
+      required:
+        - line
+        - from
+        - to
+      type: object
+    RunStatusFollowedLine:
+      additionalProperties: false
+      properties:
+        dashed:
+          description: |-
+            Dashed is true for one that isn't heard: what's at its start caused what's
+            at its end. It ends in an arrowhead.
+          type: boolean
+        faint:
+          description: Faint is true for one paler than the rest.
+          type: boolean
+        from:
+          description: From and To are the Keys of the marks it goes between.
+          type: string
+        health:
+          description: |-
+            Health is the colour it's drawn in when it brings a status that's red or
+            yellow.
+          enum:
+            - error
+            - attention
+          type: string
+        points:
+          description: 'Points are its route: where it starts, and where each stretch of it ends.'
+          items:
+            $ref: '#/components/schemas/RunStatusFollowedPoint'
+          type: array
+        to:
+          type: string
+        unseen:
+          description: |-
+            Unseen is true for one that's drawn only where something it joins is
+            pointed at, and as a light runs along it.
+          type: boolean
+        width:
+          type: number
+      required:
+        - from
+        - to
+        - points
+        - width
+      type: object
+    RunStatusFollowedMark:
+      additionalProperties: false
+      properties:
+        colour:
+          description: Colour is a box's.
+          enum:
+            - page
+            - paper
+            - faint
+            - accent
+            - attention
+            - ok
+            - none
+          type: string
+        dashed:
+          description: |-
+            Dashed is true for what's drawn in full in another graph: its outline is
+            dashed, and a status has one around it.
+          type: boolean
+        does:
+          description: Does is the last paragraph, on what pressing it does.
+          type: string
+        down:
+          description: Down is true for an evaluator that fills from the top, not from the left.
+          type: boolean
+        health:
+          type: string
+        height:
+          type: number
+        joined:
+          description: |-
+            Joined are the Lines to light where it's pointed at, with what they go
+            between, by their places from 0: all that lead to it, and all it leads
+            to. The rest dims.
+          items:
+            type: integer
+          type: array
+        key:
+          description: |-
+            Key names it in every drawing: a mark that's in two of them is the same
+            thing.
+          type: string
+        kind:
+          description: |-
+            Kind is what it looks like, at first and as a change comes through.
+            state: grey, and blue once it has changed.
+            told: a small empty circle, filled once it's reached.
+            evaluator: an outline that fills while it runs, and stays filled if what
+            it worked out was new; it has a "=" beside it if it wasn't.
+            status: a disc in the colour of its Health.
+            app: a ring in that colour, with its Icon in it.
+            end: a card, outlined once it's reached.
+            reached: not there until it's reached, then a pale blue over what's under
+            it.
+            box: only a box in its Colour.
+          enum:
+            - state
+            - told
+            - evaluator
+            - status
+            - app
+            - end
+            - reached
+            - box
+          type: string
+        label:
+          description: |-
+            Label and Says are what to show where it's pointed at, Says a paragraph
+            each.
+          type: string
+        leads:
+          description: |-
+            Leads are the Words of the graphs it leads to: the rest of the legend
+            dims. Absent when it's all of them.
+          items:
+            type: string
+          type: array
+        of:
+          description: 'Of is the mark it''s part of: it dims with that one.'
+          type: string
+        opens:
+          $ref: '#/components/schemas/RunStatusTarget'
+          description: Opens is the page pressing it goes to, when it's one of the app's.
+        pale:
+          description: Pale is true for a Colour that lets most of what's under it through.
+          type: boolean
+        press:
+          $ref: '#/components/schemas/RunStatusFollowedAsked'
+        radius:
+          description: Radius is its corners'; absent for half its shorter side.
+          type: number
+        ran:
+          description: |-
+            Ran is one more paragraph, on what the change shown did there: said once
+            it's been played.
+          type: string
+        row:
+          description: Row is the Key of the row it's in.
+          type: string
+        says:
+          items:
+            type: string
+          type: array
+        stays:
+          type: boolean
+        was:
+          description: |-
+            Was are the Keys of what may have stood for it in the drawing before, when
+            it wasn't there itself: it slides from the first that was.
+          items:
+            type: string
+          type: array
+        width:
+          type: number
+        x:
+          description: X and Y are its centre.
+          type: number
+        "y":
+          type: number
+      required:
+        - key
+        - kind
+        - x
+        - "y"
+        - width
+        - height
+      type: object
+    RunStatusFollowedPage:
+      additionalProperties: false
+      properties:
+        as:
+          description: |-
+            As is what the legend is: names, on one line; icons, on one line, with
+            the name of the graph that's drawn; or a column, of an icon, a name and
+            what it Says each.
+          enum:
+            - names
+            - icons
+            - column
+          type: string
+        changes:
+          $ref: '#/components/schemas/RunStatusFrame'
+        drawing:
+          $ref: '#/components/schemas/RunStatusFrame'
+          description: Drawing is where the drawing goes on the page, its headings included.
+        headings:
+          description: Headings is how high the band of them is; what's below it scrolls.
+          type: number
+        legend:
+          $ref: '#/components/schemas/RunStatusFrame'
+        listed:
+          description: |-
+            Listed is true when the changes are a list that's always open; otherwise
+            they're one line, and the list opens over the drawing.
+          type: boolean
+      required:
+        - drawing
+        - headings
+        - legend
+        - as
+        - changes
+      type: object
+    RunStatusFollowedPlay:
+      additionalProperties: false
+      properties:
+        fills:
+          items:
+            $ref: '#/components/schemas/RunStatusFollowedFill'
+          type: array
+        graphs:
+          description: |-
+            Graphs are those it came into, by their Words: a dot in the legend for
+            one whose end it reached, and a "=" for one where it changed nothing.
+          items:
+            $ref: '#/components/schemas/RunStatusFollowedArrival'
+          type: array
+        lights:
+          items:
+            $ref: '#/components/schemas/RunStatusFollowedLight'
+          type: array
+        reach:
+          description: |-
+            Reach are the other marks it got to, and when: until then each looks as it
+            did in the drawing before.
+          items:
+            $ref: '#/components/schemas/RunStatusFollowedArrival'
+          type: array
+        state:
+          description: 'State are the Keys of the state that changed: it lights up first.'
+          items:
+            type: string
+          type: array
+        steps:
+          description: |-
+            Steps are the moments to show in place of all that moves, where less
+            motion is asked for, each once and in order: at each, a line is marked
+            from when its light leaves.
+          items:
+            type: integer
+          type: array
+        took:
+          description: |-
+            Took is how long it plays, slowed down to be seen. All its times are in
+            milliseconds from its start.
+          type: integer
+        turns:
+          description: |-
+            Turns are when what stays in place looks different, each once and in
+            order: between two of them only what moves has to be drawn again.
+          items:
+            type: integer
+          type: array
+      required:
+        - took
+      type: object
+    RunStatusFollowedPoint:
+      additionalProperties: false
+      properties:
+        bend:
+          description: |-
+            Bend are the two control points of the cubic Bézier curve that ends here;
+            absent where the line comes straight.
+          items:
+            $ref: '#/components/schemas/RunStatusPoint'
+          type: array
+        stays:
+          description: Stays is true for what comes along as the drawing is scrolled.
+          type: boolean
+        turn:
+          description: |-
+            Turn is the radius to round the corner here with, or half the shorter of
+            its two sides if that's less.
+          type: number
+        x:
+          type: number
+        "y":
+          type: number
+      required:
+        - x
+        - "y"
+      type: object
+    RunStatusFollowedReached:
+      additionalProperties: false
+      properties:
+        here:
+          type: boolean
+        press:
+          $ref: '#/components/schemas/RunStatusFollowedAsked'
+          description: Press is what to ask to see the same change there.
+        title:
+          type: string
+      required:
+        - title
+        - press
+      type: object
+    RunStatusFollowedRow:
+      additionalProperties: false
+      properties:
+        arrow:
+          $ref: '#/components/schemas/RunStatusPoint'
+          description: |-
+            Arrow is the middle of a small arrowhead: to the right, or down when it's
+            Open.
+        does:
+          description: Does is the last paragraph, on what pressing it does.
+          type: string
+        head:
+          description: |-
+            Head is how much of an open one's height is its own line; absent when
+            it's all of it.
+          type: number
+        height:
+          type: number
+        joined:
+          description: |-
+            Joined are the Lines to light where it's pointed at, with what they go
+            between, by their places from 0: all that lead to it, and all it leads
+            to. The rest dims.
+          items:
+            type: integer
+          type: array
+        key:
+          type: string
+        label:
+          description: |-
+            Label and Says are what to show where it's pointed at, Says a paragraph
+            each.
+          type: string
+        leads:
+          description: |-
+            Leads are the Words of the graphs it leads to: the rest of the legend
+            dims. Absent when it's all of them.
+          items:
+            type: string
+          type: array
+        open:
+          type: boolean
+        press:
+          $ref: '#/components/schemas/RunStatusFollowedAsked'
+        ran:
+          description: |-
+            Ran is one more paragraph, on what the change shown did there: said once
+            it's been played.
+          type: string
+        says:
+          items:
+            type: string
+          type: array
+        width:
+          type: number
+        x:
+          description: X and Y are its top left corner.
+          type: number
+        "y":
+          type: number
+      required:
+        - key
+        - x
+        - "y"
+        - width
+        - height
+      type: object
+    RunStatusFollowedShown:
+      additionalProperties: false
+      properties:
+        at:
+          description: At is the time it began, in words ("14:01:36").
+          type: string
+        changed:
+          description: |-
+            Changed, New and Same say what it did, each beside the mark it explains:
+            a piece of state, an evaluator that's filled, and one with a "=". New and
+            Same are absent when no evaluator did that.
+          type: string
+        ends:
+          description: Ends are what it changed of all that's followed.
+          items:
+            $ref: '#/components/schemas/RunStatusFollowedReached'
+          type: array
+        key:
+          type: string
+        name:
+          description: |-
+            Name is the thing that changed, and What the part of it ("whether it's
+            paused").
+          type: string
+        new:
+          type: string
+        play:
+          $ref: '#/components/schemas/RunStatusFollowedPlay'
+        reached:
+          description: |-
+            Reached is what to say before Ends ("It changed"), or instead of them when
+            there are none.
+          type: string
+        same:
+          type: string
+        took:
+          description: Took says how many evaluators ran, and how long it really took.
+          type: string
+        what:
+          type: string
+      required:
+        - key
+        - at
+        - name
+        - what
+        - changed
+        - took
+        - reached
+        - play
+      type: object
+    RunStatusFollowedSpan:
+      additionalProperties: false
+      properties:
+        height:
+          type: number
+        "y":
+          type: number
+      required:
+        - "y"
+        - height
+      type: object
+    RunStatusFollowedText:
+      additionalProperties: false
+      properties:
+        align:
+          description: |-
+            Align is what of it is at X: its center or its right end; absent for its
+            left.
+          enum:
+            - center
+            - right
+          type: string
+        bold:
+          type: boolean
+        key:
+          description: |-
+            Key names it in every drawing, when it can say something else in the next:
+            until what it's Of is reached, it says what it said in the one before.
+          type: string
+        of:
+          description: 'Of is the mark or the row it''s part of: it moves and dims with it.'
+          type: string
+        size:
+          type: number
+        stays:
+          type: boolean
+        text:
+          type: string
+        tone:
+          description: Tone is its colour, when it isn't that of plain text.
+          enum:
+            - second
+            - third
+            - accent
+            - onAccent
+          type: string
+        upright:
+          description: Upright is true for one that's read from the bottom to the top.
+          type: boolean
+        x:
+          description: X is its left end, or what Align says, and Y its middle.
+          type: number
+        "y":
+          type: number
+      required:
+        - text
+        - x
+        - "y"
+        - size
+      type: object
     RunStatusFrame:
       additionalProperties: false
       properties:
@@ -3040,6 +3877,12 @@ components:
           description: |-
             Evaluators is the rest of the drawing, with detail evaluators: how the
             nodes' statuses are worked out, and what changed them last.
+        followed:
+          $ref: '#/components/schemas/RunStatusFollowed'
+          description: |-
+            Followed is the whole drawing, with detail evaluators and the room there is
+            for it: how one of the things that's followed is worked out, or all of
+            them. Nodes then has only the first.
         height:
           type: number
         iconSize:

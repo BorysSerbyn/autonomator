@@ -233,8 +233,17 @@ commands:
     args:
       additionalProperties: false
       properties:
+        change:
+          description: 'with --detail evaluators, the change to show, by its key (default: the last one that got to what the graph is of)'
+          type: string
         detail:
           description: 'how much to show: minimum, tree, all, graph, loops or evaluators (default tree)'
+          type: string
+        graph:
+          description: 'with --detail evaluators, which of the things that are followed to draw the graph of, by its word in the legend (default: all of them in one)'
+          type: string
+        height:
+          description: with --detail evaluators, how high the room for it is (default 0)
           type: string
         hide:
           description: with --detail graph or loops, a group not to draw, by its word in the legend, or with evaluators one to draw as a single line (repeatable)
@@ -242,8 +251,10 @@ commands:
             type: string
           type: array
         open:
-          description: with --detail evaluators, the thing to draw with each of its pieces of state and evaluators by name, by its key in nodes
-          type: string
+          description: with --detail evaluators, what to draw opened, by the words the drawing gives (repeatable)
+          items:
+            type: string
+          type: array
         show:
           description: with --detail graph, loops or evaluators, a group hidden by default to draw, by its word in the legend (repeatable)
           items:
@@ -252,6 +263,9 @@ commands:
         tall:
           description: 'with --detail evaluators, draw it for a narrow window, such as a phone''s: its lines further apart, with larger names above them'
           type: boolean
+        width:
+          description: with --detail evaluators, how wide the room for it is (default 0)
+          type: string
       type: object
     output: cli/status.schema.json
   - command: stop
