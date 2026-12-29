@@ -32,11 +32,16 @@ func (f Folder) DeleteOverdue(is Found) error {
 	return f.stillAsFound(is, func(root *os.Root) error { return root.Remove(is.Path) })
 }
 
-func (f Folder) SetAside(is Unfit) error { return f.setAside(is.Found) }
+func (f Folder) SetAside(is Unfit) error {
+	if is.Over {
+		return f.DeleteOverdue(is.Found)
+	}
+	return f.setAside(is.Found)
+}
 
 func (f Folder) setAside(is Found) error {
 	return f.stillAsFound(is, func(root *os.Root) error {
-		to, err := freeName(root, path.Join(setAside, is.Path))
+		to, err := freeToSetAside(root, is.Path)
 		if err != nil {
 			return err
 		}
@@ -60,19 +65,26 @@ func (f Folder) PutAway(ctx context.Context, version int) error {
 	})
 }
 
-func freeName(root *os.Root, file string) (string, error) {
-	ext := path.Ext(file)
-	name := file
+func freeToSetAside(root *os.Root, from string) (string, error) {
+	version, file, _ := strings.Cut(from, "/")
+	to := path.Join(setAside, version, file)
 	for i := 2; ; i++ {
-		_, err := root.Lstat(name)
+		_, err := root.Lstat(to)
 		if errors.Is(err, fs.ErrNotExist) {
-			return name, nil
+			return to, nil
 		}
 		if err != nil {
 			return "", err
 		}
-		name = strings.TrimSuffix(file, ext) + "-" + strconv.Itoa(i) + ext
+		to = path.Join(setAside, version+"-"+strconv.Itoa(i), file)
 	}
+}
+
+func asideFrom(at string) (version int, file string) {
+	in, file, _ := strings.Cut(at, "/")
+	in, _, _ = strings.Cut(in, "-")
+	version, _ = strconv.Atoi(strings.TrimPrefix(in, "v"))
+	return version, file
 }
 
 type Aside struct {
@@ -93,11 +105,11 @@ func (f Folder) WhatsSetAside(ctx context.Context, by *Definition) (Aside, error
 }
 
 func (f Folder) whySetAside(by *Definition, is Found, from string, e fs.DirEntry) string {
-	version, file, _ := strings.Cut(from, "/")
+	version, file := asideFrom(from)
 	switch {
 	case !e.Type().IsRegular():
 		return notAFile(from)
-	case by == nil || version != versionFolder(by.Version):
+	case by == nil || version != by.Version:
 		return from + " is of another version"
 	}
 	why, err := f.whyUnfit(by.rules(), is, file)

@@ -45,7 +45,8 @@ type Found struct {
 
 type Unfit struct {
 	Found
-	Why string
+	Why  string
+	Over bool
 }
 
 func (l *Look) Same(as *Look) bool {
@@ -87,7 +88,7 @@ func (f Folder) LookThrough(ctx context.Context, by Definition, last *Look) (*Lo
 		l.fit, err = append(l.fit, known...), nil
 	}
 	if err == nil {
-		err = errors.Join(f.looksForLeftovers(ctx, l), f.looksThroughCopies(ctx, l))
+		err = errors.Join(f.looksForLeftovers(ctx, l), f.looksThroughCopies(ctx, l), f.looksThroughSetAside(ctx, l))
 	}
 	if err != nil {
 		return last, err
@@ -103,18 +104,22 @@ func (l *Look) overdue(file Found) {
 	}
 }
 
+func (l *Look) isOver(kept time.Duration, file Found) bool {
+	return kept > 0 && l.At.Sub(file.ModifiedAt) >= kept
+}
+
 func (l *Look) overdueBy(kept time.Duration, file Found) {
-	if kept > 0 && l.At.Sub(file.ModifiedAt) >= kept {
+	if l.isOver(kept, file) {
 		l.overdue(file)
 	}
 }
 
-func (l *Look) doesntFit(file Found, why string) error {
+func (l *Look) doesntFit(file Found, kept time.Duration, why string) error {
 	if age := l.At.Sub(file.ModifiedAt); age >= 0 && age < stillWritten {
 		l.Unsure = true
 		return nil
 	}
-	if l.Unfit = append(l.Unfit, Unfit{file, why}); len(l.Unfit) >= AtOnce {
+	if l.Unfit = append(l.Unfit, Unfit{file, why, l.isOver(kept, file)}); len(l.Unfit) >= AtOnce {
 		return errEnough
 	}
 	return nil
@@ -131,9 +136,9 @@ func (f Folder) looksForUnfit(ctx context.Context, l *Look, known []uint64) (unr
 		k, why := l.By.kindOfFile(file)
 		switch mark := is.mark(); {
 		case !e.Type().IsRegular():
-			return l.doesntFit(is, notAFile(file))
+			return l.doesntFit(is, k.Keep, notAFile(file))
 		case why != nil:
-			return l.doesntFit(is, why.Error())
+			return l.doesntFit(is, k.Keep, why.Error())
 		default:
 			if _, fits := slices.BinarySearch(known, mark); !fits {
 				why, err := f.whyUnfit(rules, is, file)
@@ -144,7 +149,7 @@ func (f Folder) looksForUnfit(ctx context.Context, l *Look, known []uint64) (unr
 					return nil
 				}
 				if why != "" {
-					return l.doesntFit(is, why)
+					return l.doesntFit(is, k.Keep, why)
 				}
 			}
 			l.fit = append(l.fit, mark)
@@ -237,10 +242,7 @@ func (f Folder) looksThroughCopies(ctx context.Context, l *Look) error {
 			continue
 		}
 		in, over := path.Join(copies, e.Name()), l.At.Sub(madeAt) >= CopyKept
-		var by Definition
-		if raw, unread := os.ReadFile(f.at(path.Join(in, File))); unread == nil {
-			by, _ = Parse(l.By.Name(), File, string(raw))
-		}
+		by := f.rulesOfCopy(in, l.By.Name())
 		if err := f.eachIn(ctx, in, func(is Found, file string, _ fs.DirEntry) error {
 			if over {
 				l.overdue(is)
@@ -255,4 +257,32 @@ func (f Folder) looksThroughCopies(ctx context.Context, l *Look) error {
 		}
 	}
 	return err
+}
+
+func (f Folder) rulesOfCopy(in, name string) Definition {
+	raw, _ := os.ReadFile(f.at(path.Join(in, File)))
+	by, _ := Parse(name, File, string(raw))
+	return by
+}
+
+func (f Folder) looksThroughSetAside(ctx context.Context, l *Look) error {
+	known := map[int]Definition{l.By.Version: l.By}
+	return f.eachIn(ctx, setAside, func(is Found, file string, _ fs.DirEntry) error {
+		version, file := asideFrom(file)
+		by, looked := known[version]
+		if !looked {
+			made, err := f.copiesOf(version)
+			if err != nil {
+				return err
+			}
+			if len(made) > 0 {
+				by = f.rulesOfCopy(slices.Max(made), l.By.Name())
+			}
+			known[version] = by
+		}
+		if k, stranger := by.kindOfFile(file); stranger == nil {
+			l.overdueBy(k.Keep, is)
+		}
+		return nil
+	})
 }

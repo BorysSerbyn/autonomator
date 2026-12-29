@@ -8,6 +8,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/datasets"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
@@ -34,7 +35,7 @@ func (*Dataset) dropLogs() error         { return nil }
 
 func (n *Dataset) folder() datasets.Folder { return n.g.app.Layout.DatasetFiles(n.name) }
 
-func (n *Dataset) judged(file fileSays[datasetDefinition], files *datasetFiles, letInBy *datasets.Definition, hooks hooksGo) statustree.Verdict {
+func (n *Dataset) whatItHolds(file fileSays[datasetDefinition], files *datasetFiles, letInBy *datasets.Definition, hooks hooksGo) statustree.Verdict {
 	v := file.judgedOf(n)
 	v.DueACheck = files == nil
 	if file.unusable == nil && files != nil {
@@ -43,6 +44,13 @@ func (n *Dataset) judged(file fileSays[datasetDefinition], files *datasetFiles, 
 		if p := is.inTheWay; p != nil && (p.Severity == problem.Error || problem.Blocking(hooks.problems) == nil) {
 			v.Problems = append(v.Problems, blocks(n, *p))
 		}
+	}
+	return v
+}
+
+func (n *Dataset) judged(file fileSays[datasetDefinition], files *datasetFiles, letInBy *datasets.Definition, hooks hooksGo) statustree.Verdict {
+	v := n.whatItHolds(file, files, letInBy, hooks)
+	if file.unusable == nil && files != nil {
 		if p := files.cantBeWritten(); p != nil {
 			v.Problems = append(v.Problems, blocks(n, *p))
 		}
@@ -65,6 +73,14 @@ func (n *Dataset) usable() (*datasetDefinition, error) {
 		return nil, errors.New("the dataset " + n.name + " hasn't been looked through yet: try again")
 	}
 	return def, nil
+}
+
+func (n *Dataset) readable() (*datasetDefinition, error) {
+	file := evaluating.Now(n.file)
+	if v := n.whatItHolds(file, n.files.Load(), n.letInBy.Load(), hooksGo{}); v.Checked() && problem.Blocking(v.Problems) == nil {
+		return file.def, nil
+	}
+	return n.usable()
 }
 
 func (n *Dataset) described(is *statustree.Status, file fileSays[datasetDefinition], files *datasetFiles) DependencyFacts {

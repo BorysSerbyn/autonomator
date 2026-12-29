@@ -88,9 +88,10 @@ func TestOnlyWhatFitsIsDeletedAndTheRestIsSetAside(t *testing.T) {
 	put(t, f, "v2/captures/old.json", fits, 3*day)
 	put(t, f, "v2/captures/new.json", fits, day)
 	put(t, f, "v2/notes/old.json", fits, 900*day)
-	put(t, f, "v2/captures/broken.json", `{"text"`, 3*day)
+	put(t, f, "v2/captures/broken.json", `{"text"`, day)
 	put(t, f, "v2/notes/huge.json", `{"text": "`+strings.Repeat("a", MaxSize)+`"}`, day)
 	put(t, f, "v2/stray.txt", "a", 3*day)
+	put(t, f, "v2/captures/broken-and-over.json", `{"text"`, 3*day)
 	put(t, f, "v2/notes/half-copied.json", `{"te`, 0)
 	put(t, f, "v2/.stfolder/marker", "", 3*day)
 	put(t, f, "v1/captures/restored.json", fits, 3*day)
@@ -101,7 +102,7 @@ func TestOnlyWhatFitsIsDeletedAndTheRestIsSetAside(t *testing.T) {
 	if last.AllFits(by) {
 		t.Error("it's said to fit, all of it")
 	}
-	left := []string{".writing-now", "set-aside/v1/captures/restored.json", "set-aside/v2/captures/broken.json", "set-aside/v2/notes/huge.json", "set-aside/v2/stray-2.txt", "set-aside/v2/stray.txt",
+	left := []string{".writing-now", "set-aside/v1/captures/restored.json", "set-aside/v2/captures/broken.json", "set-aside/v2/notes/huge.json", "set-aside/v2/stray.txt", "set-aside/v2-2/stray.txt",
 		"v2/.stfolder/marker", "v2/captures/new.json", "v2/notes/half-copied.json", "v2/notes/old.json"}
 	if is := inFolder(t, f); !slices.Equal(is, left) {
 		t.Fatalf("left:\n%s\nwant:\n%s", strings.Join(is, "\n"), strings.Join(left, "\n"))
@@ -155,5 +156,35 @@ func TestACopyIsKeptByTheRulesItWasWrittenByAndNotForever(t *testing.T) {
 	}
 	if _, err := os.Stat(f.at(old)); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("the old copy's folder: %v", err)
+	}
+}
+
+func TestWhatsSetAsideGoesOnceTheTimeOfItsKindIsOver(t *testing.T) {
+	f, by := Folder(t.TempDir()), parsed(t, captures)
+	was := "copies/" + copyOf(1, time.Now().Add(-day))
+	put(t, f, was+"/dataset.yaml", strings.NewReplacer("version: 2", "version: 1", "captures/*.json", "screens/*.json").Replace(captures), day)
+	stays := []string{"set-aside/v1/captures/no-such-kind-then.json", "set-aside/v1/screens/new.json", "set-aside/v2/captures/new.json", "set-aside/v2/notes/forever.json", "set-aside/v2/stray.txt", "set-aside/v3/captures/unknown-rules.json"}
+	for _, file := range stays {
+		age := 900 * day
+		if strings.HasSuffix(file, "new.json") {
+			age = day
+		}
+		put(t, f, file, "{}", age)
+	}
+	for _, file := range []string{"set-aside/v1/screens/old.json", "set-aside/v2/captures/old.json", "set-aside/v2-2/captures/old.json"} {
+		put(t, f, file, "{}", 3*day)
+	}
+	tidied(t, f, by, nil)
+	if is := inFolder(t, f); !slices.Equal(is, append([]string{was + "/dataset.yaml"}, stays...)) {
+		t.Fatalf("left: %v", is)
+	}
+}
+
+func TestAFilePastItsTimeStaysWhileTheRulesThatItDoesntFitAreNew(t *testing.T) {
+	f, by := Folder(t.TempDir()), parsed(t, captures)
+	put(t, f, "v2/captures/old.json", `{}`, 3*day)
+	l, err := f.LookThrough(t.Context(), by, nil)
+	if err != nil || len(l.Overdue) != 0 || len(l.Unfit) != 1 {
+		t.Fatalf("%+v, %v", l, err)
 	}
 }

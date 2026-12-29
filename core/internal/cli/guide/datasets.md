@@ -66,7 +66,7 @@ A **prompt** has no tools for a dataset: it uses one through a plugin you write 
 
 A stream can't use one: it only says what happened, and what acts on that writes it down.
 
-While a dataset something names is missing, doesn't load, isn't trusted, can't be written to, or holds files its `dataset.yaml` doesn't fit, it's red, and what uses it doesn't run.
+While a dataset something names is missing, doesn't load, isn't trusted, can't be written to, or holds files its `dataset.yaml` doesn't fit, it's red, and what uses it doesn't run. Its files can't be listed, read, written or deleted meanwhile, except that one that only can't be written to can still be listed and read.
 
 ## Another version
 A change that lets less in, or renames something, leaves files that don't fit any more. Give the dataset the next `version` then, and a script that converts what's there:
@@ -92,4 +92,4 @@ done
 Rules that change with no new version are taken if everything there fits them. If something doesn't, the dataset is red and moves nothing: put the rules back, or make it a new version. How long files are kept, or a description, can change at any time.
 
 ## What got around it
-Something can still write to the dataset's folder without the commands. Every few minutes the dataset looks through what's new there, and moves a file that doesn't fit, or that's in another version's folder, to `set-aside/`. It never deletes one, whatever its age. It's red until that folder is empty, saying what's there and why, but it goes on working, as what's left fits. An automation that relies on one that uses it waits (`relies-on`). Names that begin with a dot are left alone.
+Something can still write to the dataset's folder without the commands. Every few minutes the dataset looks through what's new there, and moves a file that doesn't fit, or that's in another version's folder, to `set-aside/`. It's red until that folder is empty, saying what's there and why, but it goes on working, as what's left fits. A file there is still deleted when the time of its kind is over. One whose kind can't be told, as no kind has its path or the rules of its version aren't known any more, stays until you empty the folder. An automation that relies on one that uses it waits (`relies-on`). Names that begin with a dot are left alone.

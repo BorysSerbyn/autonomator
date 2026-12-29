@@ -10,15 +10,15 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 )
 
-func (g *graph) usableDataset(ctx context.Context, name string) (*Dataset, *datasetDefinition, error) {
+func (g *graph) datasetThatIs(ctx context.Context, name string, fit func(*Dataset) (*datasetDefinition, error)) (*Dataset, *datasetDefinition, error) {
 	n, is := g.at(Datasets, name).(*Dataset)
 	if !is {
 		return nil, nil, g.missing(Datasets, name)
 	}
-	if _, err := n.usable(); err != nil {
+	if _, err := fit(n); err != nil {
 		_ = g.run(ctx, n.check())
 	}
-	def, err := n.usable()
+	def, err := fit(n)
 	return n, def, err
 }
 
@@ -29,7 +29,7 @@ func (c *Client) ListDatasetFiles(dataset, like string) ([]datasets.Entry, error
 }
 
 func (q *datasetFilesListed) answer(ctx context.Context, g *graph) (any, error) {
-	n, def, err := g.usableDataset(ctx, q.Dataset)
+	n, def, err := g.datasetThatIs(ctx, q.Dataset, (*Dataset).readable)
 	if err != nil {
 		return nil, err
 	}
@@ -43,7 +43,7 @@ func (c *Client) ReadDatasetFile(dataset, file string) ([]byte, error) {
 }
 
 func (q *datasetFileRead) answer(ctx context.Context, g *graph) (any, error) {
-	n, def, err := g.usableDataset(ctx, q.Dataset)
+	n, def, err := g.datasetThatIs(ctx, q.Dataset, (*Dataset).readable)
 	if err != nil {
 		return nil, err
 	}
@@ -66,7 +66,7 @@ func (c *Client) WriteDatasetFile(ctx context.Context, dataset, file string, con
 func (x *datasetWriteAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 	g := d.live
 	_ = g.settle(ctx)
-	n, def, err := g.usableDataset(ctx, x.Dataset)
+	n, def, err := g.datasetThatIs(ctx, x.Dataset, (*Dataset).usable)
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +93,7 @@ func (c *Client) DeleteDatasetFile(ctx context.Context, dataset, file string) er
 func (x *datasetDeleteAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 	g := d.live
 	_ = g.settle(ctx)
-	n, def, err := g.usableDataset(ctx, x.Dataset)
+	n, def, err := g.datasetThatIs(ctx, x.Dataset, (*Dataset).usable)
 	if err != nil {
 		return nil, err
 	}

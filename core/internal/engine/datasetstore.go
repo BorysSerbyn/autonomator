@@ -75,7 +75,7 @@ func (s *datasetStore) parse(name, from string, raw []byte) (Installation, error
 func (s *datasetStore) remove(l Layout, name string) error { return datasets.Delete(s.dir(l), name) }
 
 func (s *datasetStore) deleted(a *App, o definedByFile) said.Text {
-	return said.T("Removed the dataset " + o.Name() + ". What's in it stays in " + string(a.Layout.DatasetFiles(o.Name())) + ".")
+	return said.T("Removed the dataset " + o.Name() + ". What's in it stays in " + string(a.Layout.DatasetFiles(o.Name())) + ", and nothing deletes it any more when its time is over: delete that folder if you don't need it.")
 }
 
 func (s *datasetStore) inUse(g *graph, name string) error {

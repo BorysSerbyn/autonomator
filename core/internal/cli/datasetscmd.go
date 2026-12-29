@@ -145,7 +145,7 @@ func newDatasetsAddCmd(update bool) *cobra.Command {
 func newDatasetsRemoveCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "remove <dataset>",
-		Short: "Remove a dataset: its dataset.yaml and trust; its files stay",
+		Short: "Remove a dataset: its dataset.yaml and trust; its files stay, and nothing deletes them any more",
 		Args:  cobra.ExactArgs(1),
 		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
 			d, err := client.Delete(engine.Datasets, args[0])

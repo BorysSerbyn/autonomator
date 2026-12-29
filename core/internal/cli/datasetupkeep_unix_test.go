@@ -217,7 +217,7 @@ func TestWhatGotAroundADatasetIsSetAsideAndWhatsOverIsDeleted(t *testing.T) {
 	d.becomes(strings.Replace(daysDataset, "keep: forever", "keep: 2d", 1), "")
 	d.whileStopped(func() {
 		d.puts("v1/days/old.json", `{"text": "a"}`, 72*time.Hour)
-		d.puts("v1/days/stray.json", `{"text": 1}`, 72*time.Hour)
+		d.puts("v1/days/stray.json", `{"text": 1}`, time.Hour)
 	})
 	aside := filepath.Join(d.folder, "set-aside", "v1", "days", "stray.json")
 	waitFor(t, func() string { health, _ := d.is(); return string(health) }, string(runstatus.HealthError))
@@ -228,8 +228,12 @@ func TestWhatGotAroundADatasetIsSetAsideAndWhatsOverIsDeleted(t *testing.T) {
 		t.Fatalf("it holds %s", is)
 	}
 	mustCLI(t, d.cfg, "run", "diary")
-	must(t, os.Remove(aside))
-	enginetest.FilesChanged(t, d.a)
+	over := time.Now().Add(-72 * time.Hour)
+	must(t, os.Chtimes(aside, over, over))
+	d.whileStopped(func() {})
+	if is := waitFor(t, func() string { health, _ := d.is(); return string(health) }, string(runstatus.HealthOK)); is != string(runstatus.HealthOK) {
+		t.Fatalf("once its time is over it's %s", is)
+	}
 	if health, is := d.is(); health != runstatus.HealthOK {
 		t.Fatalf("once it's gone: %s, %s", health, is)
 	}
