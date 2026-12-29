@@ -64,7 +64,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
 
     func symbol(of section: SidebarSection) -> String {
         switch section {
-        case .automations: "clock"
+        case .automations: "bolt"
         case .notifications: "bell"
         case .setup: "checklist"
         case .settings: "gearshape"

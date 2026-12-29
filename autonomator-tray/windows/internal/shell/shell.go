@@ -521,7 +521,7 @@ func (s *Shell) sidebarGroups() [][]sidebarItem {
 func icon(section tray.WindowKind) fyne.Resource {
 	switch section {
 	case tray.AutomationsWindow:
-		return ui.ClockIcon
+		return ui.BoltIcon
 	case tray.NotificationsWindow:
 		return ui.BellIcon
 	case tray.SetupWindow:
