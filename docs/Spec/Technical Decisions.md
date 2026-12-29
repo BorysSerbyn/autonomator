@@ -92,7 +92,7 @@ The trigger is a stream and an event; the action is a prompt or a program, neith
 - **Programs as an add-on to prompts**: whether a model does the work is a detail of a routine, not a lesser category
 
 ## Decision: an automation can rely on automations
-When one automation works on what another supplies, only the supplier knows whether the supply is broken: where the data is kept can't tell that from nothing having happened. So an automation names the ones it relies on, and they're below it on the graph like anything else it needs. Red or paused below means red above, and it doesn't run until that's put right. A paused supply is no supply, as with a stream. Lines can't go round in a circle, since nothing in one could ever recover.
+When one automation works on what another supplies, only the supplier knows whether the supply is broken: where the data is kept can't tell that from nothing having happened. So an automation names the ones it relies on, and they're below it on the graph like anything else it needs. Red or paused below means red above, and it doesn't run until that's put right. A paused supply is no supply, as with a stream, and one that failed is none until a run of it succeeds: that it's trying again supplies nothing yet. Lines can't go round in a circle, since nothing in one could ever recover.
 
 ### Rejected
 - **Leaving it to what they share**: a report would quietly be built on missing data
