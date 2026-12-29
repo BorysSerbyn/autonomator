@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -87,11 +88,22 @@ func (c *Client) ReviewView(name string, r *TrustReview) (HookFacts, error) {
 	return v, err
 }
 
+func appsAmong(approved map[string]trust.Approval) (apps []statustree.Node) {
+	for key := range approved {
+		if name, is := strings.CutPrefix(key, appKey); is {
+			apps = append(apps, newExternalApp(name))
+		}
+	}
+	return apps
+}
+
 func (c *Client) ApplyTrust(s Store, name string, r *TrustReview, resume bool) (said.Text, error) {
 	if err := c.asks(&trusted{Approvals: r.Approvals, At: time.Now()}); err != nil {
 		return said.Text{}, err
 	}
-	c.asksToCheck()
+	if apps := appsAmong(r.Approvals); len(apps) > 0 {
+		c.asksToCheck(apps...)
+	}
 	var done []said.Text
 	if _, self := r.Approvals[s.key(name)]; self {
 		done = append(done, said.T("Trusted "+name))
