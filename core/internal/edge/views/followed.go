@@ -125,7 +125,10 @@ func (f *followed) thing(key string) *followedlayout.Thing {
 	if inTheTree {
 		t.Opens = nodeOpens(n)
 	}
-	if t.Group == "" {
+	switch {
+	case kind == remotePrefix:
+		t.Group = followedlayout.Remotes
+	case t.Group == "":
 		t.Group = followedlayout.Internal
 	}
 	return t

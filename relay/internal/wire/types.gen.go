@@ -433,8 +433,8 @@ type RunStatusFollowedAsked struct {
 	Graph  string   `json:"graph,omitempty"`
 	Open   []string `json:"open,omitempty"`
 	Change string   `json:"change,omitempty"`
-	Width  float64  `json:"width,omitempty"`
-	Height float64  `json:"height,omitempty"`
+	Width  int      `json:"width,omitempty"`
+	Height int      `json:"height,omitempty"`
 }
 
 type RunStatusFollowedChange struct {

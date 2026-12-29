@@ -12,7 +12,7 @@ import (
 )
 
 func Draw(m *Model, asked runstatus.FollowedAsked) *runstatus.Followed {
-	d, page := m.indexed(), pageOf(asked.Width, asked.Height)
+	d, page := m.indexed(), pageOf(float64(asked.Width), float64(asked.Height))
 	l := &layout{drawn: d, word: asked.Graph, width: page.Drawing.Width, tall: page.Drawing.Width < tallBelow, shown: d.toShow(asked),
 		opened: openings{graph: asked.Graph, each: asked.Open, change: asked.Change},
 		named:  map[string]*mark{}, holds: map[*Evaluator]*mark{}, pieceAt: map[string]*mark{}, between: map[[2]string]*line{}, rowNames: map[string]string{}, ends: map[string]string{}}

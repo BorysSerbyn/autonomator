@@ -752,11 +752,11 @@
           "description": "Change is the Key of the change to show; absent for the last one that\nreached the graph's end, as is one that never came into it."
         },
         "width": {
-          "type": "number",
+          "type": "integer",
           "description": "Width and Height are the room there is for all of the page, the legend\nand the changes included. Absent from what's given to ask next: the\npage adds its own."
         },
         "height": {
-          "type": "number"
+          "type": "integer"
         }
       },
       "additionalProperties": false,

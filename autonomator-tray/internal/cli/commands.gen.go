@@ -1001,14 +1001,14 @@ type StatusFlags struct {
 	Check     bool
 	Detail    string
 	Graph     string
-	Height    string
+	Height    *int
 	Hide      []string
 	Local     bool
 	Open      []string
 	Questions bool
 	Show      []string
 	Tall      bool
-	Width     string
+	Width     *int
 }
 
 func (c CLI) Status(name string, f StatusFlags) (contract.RunStatus, error) {
@@ -1025,8 +1025,8 @@ func (c CLI) Status(name string, f StatusFlags) (contract.RunStatus, error) {
 	if f.Graph != "" {
 		args = append(args, "--graph", f.Graph)
 	}
-	if f.Height != "" {
-		args = append(args, "--height", f.Height)
+	if f.Height != nil {
+		args = append(args, "--height", strconv.Itoa(*f.Height))
 	}
 	for _, v := range f.Hide {
 		args = append(args, "--hide", v)
@@ -1046,8 +1046,8 @@ func (c CLI) Status(name string, f StatusFlags) (contract.RunStatus, error) {
 	if f.Tall {
 		args = append(args, "--tall")
 	}
-	if f.Width != "" {
-		args = append(args, "--width", f.Width)
+	if f.Width != nil {
+		args = append(args, "--width", strconv.Itoa(*f.Width))
 	}
 	var trailing []string
 	if name != "" {

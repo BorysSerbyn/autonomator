@@ -3080,7 +3080,7 @@ components:
             them folded up in one.
           type: string
         height:
-          type: number
+          type: integer
         open:
           description: Open are what's opened in any of them, by the words a press gives.
           items:
@@ -3091,7 +3091,7 @@ components:
             Width and Height are the room there is for all of the page, the legend
             and the changes included. Absent from what's given to ask next: the
             page adds its own.
-          type: number
+          type: integer
       type: object
     RunStatusFollowedChange:
       additionalProperties: false

@@ -143,7 +143,7 @@ func TestEveryGraphOfWhatsFollowedIsDrawnForItsRoom(t *testing.T) {
 				enginetest.AddStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n", true)
 			}
 			ask := asking(t, a)
-			for _, room := range [][2]float64{{340, 300}, {390, 690}, {759, 723}, {1439, 930}} {
+			for _, room := range [][2]int{{340, 300}, {390, 690}, {759, 723}, {1439, 930}} {
 				everything := ask(runstatus.FollowedAsked{Width: room[0], Height: room[1]})
 				if len(everything.Graphs) != 9 {
 					t.Fatalf("the legend holds %d graphs", len(everything.Graphs))
@@ -215,7 +215,7 @@ func TestAChangeIsFollowedToWhatItReaches(t *testing.T) {
 	ask(room)
 	mustCLI(t, cfg, "routines", "pause", "standup")
 	var paused runstatus.FollowedChange
-	for size := 760.0; paused.Key == ""; size++ {
+	for size := 760; paused.Key == ""; size++ {
 		room.Width = size
 		for _, c := range ask(room).Changes.Each {
 			if c.Name == "standup" && c.What == "whether it's paused" {

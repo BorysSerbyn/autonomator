@@ -4,8 +4,8 @@ type FollowedAsked struct {
 	Graph  string   `json:"graph,omitempty" desc:"Graph is which one to draw, by the Word in the legend; absent for all of\nthem folded up in one."`
 	Open   []string `json:"open,omitempty" desc:"Open are what's opened in any of them, by the words a press gives."`
 	Change string   `json:"change,omitempty" desc:"Change is the Key of the change to show; absent for the last one that\nreached the graph's end, as is one that never came into it."`
-	Width  float64  `json:"width,omitempty" desc:"Width and Height are the room there is for all of the page, the legend\nand the changes included. Absent from what's given to ask next: the\npage adds its own."`
-	Height float64  `json:"height,omitempty"`
+	Width  int      `json:"width,omitempty" desc:"Width and Height are the room there is for all of the page, the legend\nand the changes included. Absent from what's given to ask next: the\npage adds its own."`
+	Height int      `json:"height,omitempty"`
 }
 
 type Followed struct {

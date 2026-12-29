@@ -244,7 +244,7 @@ commands:
           type: string
         height:
           description: with --detail evaluators, how high the room for it is (default 0)
-          type: string
+          type: integer
         hide:
           description: with --detail graph or loops, a group not to draw, by its word in the legend, or with evaluators one to draw as a single line (repeatable)
           items:
@@ -265,7 +265,7 @@ commands:
           type: boolean
         width:
           description: with --detail evaluators, how wide the room for it is (default 0)
-          type: string
+          type: integer
       type: object
     output: cli/status.schema.json
   - command: stop

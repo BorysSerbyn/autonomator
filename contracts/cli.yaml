@@ -860,7 +860,7 @@ commands:
         type: string
         usage: 'with --detail evaluators, which of the things that are followed to draw the graph of, by its word in the legend (default: all of them in one)'
       - name: --height
-        type: float64
+        type: int
         default: "0"
         usage: with --detail evaluators, how high the room for it is
       - name: --hide
@@ -888,7 +888,7 @@ commands:
         type: bool
         usage: print it again, as one JSON line, each time it changes (until stopped)
       - name: --width
-        type: float64
+        type: int
         default: "0"
         usage: with --detail evaluators, how wide the room for it is
     jsonOutput: cli/status.schema.json
