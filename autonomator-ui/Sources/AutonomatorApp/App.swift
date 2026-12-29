@@ -5,6 +5,7 @@ import SwiftUI
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let cli = CLI.bundled
+    private let drawnPages: [String: AppPage]
     private var indicator: Indicator!
     private var updates: Updates!
     private let notifier = Notifier()
@@ -17,6 +18,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var window: MainWindow?
 
+    init(drawnPages: [String: AppPage]) {
+        self.drawnPages = drawnPages
+        super.init()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         if anotherCopyIsRunning() {
             NSApp.terminate(nil)
@@ -24,7 +30,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         updates = Updates(cli: cli)
         if let cli {
-            window = MainWindow(cli: cli, updates: updates, changed: { [weak self] in self?.reload() })
+            window = MainWindow(
+                cli: cli, updates: updates, drawnPages: drawnPages, changed: { [weak self] in self?.reload() })
         }
         updates.open = { [weak self] in self?.window?.show(.updates) }
         indicator = Indicator(
@@ -32,11 +39,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             openSettings: { [weak self] in self?.window?.show(.settings) },
             openAutomations: { [weak self] in self?.window?.show(.automations) },
             openNotifications: { [weak self] in self?.window?.show(.notifications) },
-            open: { [weak self] target in self?.window?.open(target) })
+            open: { [weak self] target in self?.window?.open(target) },
+            pages: { [weak self] in self?.window?.listedPages ?? [] })
         notifier.setUp(cli: cli) { [weak self] click in self?.window?.open(click.target) }
         followStatus()
         updates.start()
-        startDaemon()
+        Task { await startDaemon() }
         window?.offerTemplateUpdates()
     }
 
@@ -51,19 +59,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func startDaemon() {
+    private func startDaemon() async {
         guard let cli else { return }
-        Task {
-            if let failure = await Lifecycle.opened(cli) {
-                NSLog("Couldn't start the daemon: %@", failure.message)
-            }
+        if let failure = await Lifecycle.opened(cli) {
+            NSLog("Couldn't start the daemon: %@", failure.message)
         }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        startDaemon()
-        if reopenedByNotificationClick() { return false }
+        let clicked = reopenedByNotificationClick()
         Task {
+            await startDaemon()
+            if clicked { return }
             let setup = await cli?.background { $0.setup() }
             if case .success(let output) = setup {
                 window?.open(output.open.opens)

@@ -1,17 +1,8 @@
 import Foundation
 
-public enum SidebarSection: String, CaseIterable, Hashable, Sendable {
+public enum SidebarSection: Hashable, Sendable {
     case automations, notifications, setup, settings, updates
-
-    public var title: String {
-        switch self {
-        case .automations: "Automations"
-        case .notifications: "Notifications"
-        case .setup: "Setup"
-        case .settings: "Settings"
-        case .updates: "Updates"
-        }
-    }
+    case page(String)
 
     public var root: Destination {
         switch self {
@@ -20,6 +11,7 @@ public enum SidebarSection: String, CaseIterable, Hashable, Sendable {
         case .setup: .setup
         case .settings: .settings
         case .updates: .updates
+        case .page(let id): .page(id)
         }
     }
 
@@ -33,6 +25,7 @@ public enum Destination: Hashable, Sendable {
     case templateUpdates, graph
     case automation(String)
     case stream(String)
+    case page(String)
 
     public var home: SidebarSection {
         switch self {
@@ -41,17 +34,23 @@ public enum Destination: Hashable, Sendable {
         case .setup: .setup
         case .settings: .settings
         case .updates, .templateUpdates: .updates
+        case .page(let id): .page(id)
         }
     }
 
     public var isRoot: Bool { home.root == self }
 
-    public var title: String {
+    public func title(among listedPages: [Components.Schemas.Page] = []) -> String {
         switch self {
+        case .automations: "Automations"
+        case .notifications: "Notifications"
+        case .setup: "Setup"
+        case .settings: "Settings"
+        case .updates: "Updates"
         case .automation(let name), .stream(let name): name
         case .templateUpdates: "Template Updates"
         case .graph: "Graph"
-        default: home.title
+        case .page(let id): listedPages.first { $0.id == id }?.title ?? id
         }
     }
 }
@@ -100,9 +99,9 @@ public struct NavigationState: Equatable, Sendable {
     public var canGoBack: Bool { at > 0 }
     public var canGoForward: Bool { at < history.count - 1 }
 
-    public var backTitle: String? { canGoBack ? history[at - 1].shown.title : nil }
+    public var previous: Destination? { canGoBack ? history[at - 1].shown : nil }
 
-    public var forwardTitle: String? { canGoForward ? history[at + 1].shown.title : nil }
+    public var next: Destination? { canGoForward ? history[at + 1].shown : nil }
 
     public mutating func show(_ destination: Destination) {
         let place = Place(section: destination.home, path: destination.isRoot ? [] : [destination])

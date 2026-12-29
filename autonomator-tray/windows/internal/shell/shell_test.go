@@ -61,7 +61,7 @@ func newShell(t *testing.T) (*Shell, fyne.Window, func() []string) {
 	t.Helper()
 	c, ran := fakeCLI(t)
 	w := test.NewTempApp(t).NewWindow("Acme")
-	s := New(c, w, now, never, empty, "Acme")
+	s := New(c, w, now, never, empty, "Acme", nil)
 	w.SetContent(s.Content())
 	w.Resize(fyne.NewSize(960, 760))
 	return s, w, ran
@@ -125,7 +125,7 @@ func TestEachScreenShowsInItsSection(t *testing.T) {
 		{tray.Window{Kind: tray.TemplateUpdatesWindow}, tray.TemplateUpdatesWindow, &ui.TemplateUpdates{}, "Acme"},
 	} {
 		s.Show(c.w)
-		if fmt.Sprintf("%T", s.Shown()) != fmt.Sprintf("%T", c.view) || s.State().Section() != c.section || w.Title() != c.title {
+		if fmt.Sprintf("%T", s.Shown()) != fmt.Sprintf("%T", c.view) || s.State().Section().Kind != c.section || w.Title() != c.title {
 			t.Errorf("%+v: %T in %s titled %q", c.w, s.Shown(), s.State().Section(), w.Title())
 		}
 	}
@@ -180,13 +180,13 @@ func TestTheGraphOpensFromTheAutomationsBar(t *testing.T) {
 	if len(s.bar.Objects) != 2 {
 		t.Fatalf("an automation's bar has %d objects", len(s.bar.Objects))
 	}
-	s.Select(tray.AutomationsWindow)
+	s.Select(nav.Destination{Kind: tray.AutomationsWindow})
 	graph, ok := s.bar.Objects[len(s.bar.Objects)-1].(*widget.Button)
 	if !ok || graph.Icon != ui.GraphIcon {
 		t.Fatalf("no graph button at the end of the automations' bar: %+v", s.bar.Objects)
 	}
 	test.Tap(graph)
-	if _, ok := s.Shown().(*ui.Graph); !ok || s.State().Section() != tray.AutomationsWindow || w.Title() != "Graph — Acme" {
+	if _, ok := s.Shown().(*ui.Graph); !ok || s.State().Section().Kind != tray.AutomationsWindow || w.Title() != "Graph — Acme" {
 		t.Fatalf("showing %T in %s titled %q", s.Shown(), s.State().Section(), w.Title())
 	}
 	if buttons(s.bar)["Control loops"] == nil {
@@ -253,7 +253,7 @@ func TestTemplateUpdatesClosesBackToWhereTheWindowWas(t *testing.T) {
 	s, w, _ := newShell(t)
 	s.Show(tray.Window{Kind: tray.AutomationWindow, Name: "open-meet"})
 	s.Show(tray.Window{Kind: tray.TemplateUpdatesWindow})
-	if slices.Contains(nav.Sections, tray.TemplateUpdatesWindow) {
+	if slices.Contains(nav.Sections, nav.Destination{Kind: tray.TemplateUpdatesWindow}) {
 		t.Error("Template Updates is a sidebar section")
 	}
 	if _, ok := buttons(s.sidebar)["Template Updates"]; ok {
@@ -282,7 +282,7 @@ func TestNotificationClicksOpenTheirScreens(t *testing.T) {
 	s, _, _ := newShell(t)
 	s.Show(tray.Window{Kind: tray.NotificationsWindow})
 	s.Push(clicked(contract.ClickOutput{RunStatusTarget: contract.RunStatusTarget{Action: "show-run", Hook: "standup", Run: "standup/r1"}}))
-	if _, ok := s.Shown().(*ui.Hook); !ok || s.State().Section() != tray.NotificationsWindow || backTitle(s.State()) != "Notifications" {
+	if _, ok := s.Shown().(*ui.Hook); !ok || s.State().Section().Kind != tray.NotificationsWindow || backTitle(s.State()) != "Notifications" {
 		t.Fatalf("%T in %s, back to %q", s.Shown(), s.State().Section(), backTitle(s.State()))
 	}
 }
@@ -315,7 +315,7 @@ esac
 		t.Fatal(err)
 	}
 	w := test.NewTempApp(t).NewWindow("Acme")
-	s := New(cli.CLI{Path: path, Command: "acme-auto"}, w, now, never, empty, "Acme")
+	s := New(cli.CLI{Path: path, Command: "acme-auto"}, w, now, never, empty, "Acme", nil)
 	w.SetContent(s.Content())
 	shown := func(text string) *widget.Button {
 		for _, o := range test.LaidOutObjects(s.Shown().Content()) {
@@ -389,11 +389,11 @@ func TestTheAutomationsPageOpensTitledAndFollowsItsStreamsWhileItShows(t *testin
 	if len(followed) != 1 || !following() {
 		t.Fatalf("the streams were followed %d times as the window opened", len(followed))
 	}
-	s.Select(tray.SetupWindow)
+	s.Select(nav.Destination{Kind: tray.SetupWindow})
 	if following() {
 		t.Fatal("the streams are followed under another page")
 	}
-	s.Select(tray.AutomationsWindow)
+	s.Select(nav.Destination{Kind: tray.AutomationsWindow})
 	if len(followed) != 2 || !following() {
 		t.Fatalf("the streams were followed %d times once the page was opened again", len(followed))
 	}
@@ -404,11 +404,11 @@ func TestEveryAutomationsPageSaysTheStatusIsMissed(t *testing.T) {
 	s.Show(tray.Window{Kind: tray.NotificationsWindow})
 	s.Update(nil)
 	for range 2 {
-		s.Select(tray.AutomationsWindow)
+		s.Select(nav.Destination{Kind: tray.AutomationsWindow})
 		if got := labels(s.Shown().Content()); !slices.Contains(got, "Not responding") {
 			t.Fatalf("with no status, the page says %q", got)
 		}
-		s.Select(tray.NotificationsWindow)
+		s.Select(nav.Destination{Kind: tray.NotificationsWindow})
 	}
 }
 
@@ -419,7 +419,7 @@ func TestWordsThatCouldntBeReadComeLater(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := test.NewTempApp(t).NewWindow("Acme")
-	s := New(c, w, now, never, empty, "Acme")
+	s := New(c, w, now, never, empty, "Acme", nil)
 	w.SetContent(s.Content())
 	s.Show(tray.Window{Kind: tray.AutomationsWindow})
 	if err := os.Rename(away, words); err != nil {
@@ -484,7 +484,7 @@ func TestThePageBeforeStaysUntilTheNextHasAllItsAnswers(t *testing.T) {
 	for _, section := range []tray.WindowKind{tray.SetupWindow, tray.SettingsWindow, tray.UpdatesWindow, tray.NotificationsWindow} {
 		s, slowly, body := slowShell(t)
 		before := body()
-		s.Select(section)
+		s.Select(nav.Destination{Kind: section})
 		if b := buttons(s.sidebar)[nav.Title(section)]; b.Importance != widget.HighImportance {
 			t.Errorf("%s: a click isn't marked in the sidebar at once", section)
 		}
@@ -507,7 +507,7 @@ func TestThePageBeforeStaysUntilTheNextHasAllItsAnswers(t *testing.T) {
 
 func TestASlowPageIsASpinnerUntilItIsWholeAndNeverForAMoment(t *testing.T) {
 	s, slowly, body := slowShell(t)
-	s.Select(tray.SetupWindow)
+	s.Select(nav.Destination{Kind: tray.SetupWindow})
 	slowly.wait()
 	reading := body()
 	if reading != ", 1 spinning" {
@@ -525,7 +525,7 @@ func TestASlowPageIsASpinnerUntilItIsWholeAndNeverForAMoment(t *testing.T) {
 
 func TestWhatIsSlowerThanItsPageSaysItsBeingRead(t *testing.T) {
 	s, slowly, body := slowShell(t)
-	s.Select(tray.SettingsWindow)
+	s.Select(nav.Destination{Kind: tray.SettingsWindow})
 	usage := slices.Delete(slices.Clone(slowly.answers), 0, 1)[0]
 	slowly.answers = slices.Delete(slowly.answers, 1, 2)
 	slowly.answer(2)
@@ -546,10 +546,10 @@ func TestWhatIsSlowerThanItsPageSaysItsBeingRead(t *testing.T) {
 func TestAPageLeftBeforeItIsWholeNeverShows(t *testing.T) {
 	s, slowly, body := slowShell(t)
 	before := body()
-	s.Select(tray.SetupWindow)
+	s.Select(nav.Destination{Kind: tray.SetupWindow})
 	setup := slowly.answers
 	slowly.answers = nil
-	s.Select(tray.AutomationsWindow)
+	s.Select(nav.Destination{Kind: tray.AutomationsWindow})
 	for _, apply := range setup {
 		apply()
 	}
@@ -588,7 +588,7 @@ func TestThePageBeforeTakesNoMoreClicks(t *testing.T) {
 	}
 	graph := at(buttons(s.bar)[""])
 	graph.X = c.Size().Width - 20
-	s.Select(tray.SettingsWindow)
+	s.Select(nav.Destination{Kind: tray.SettingsWindow})
 	test.TapCanvas(c, row)
 	test.TapCanvas(c, graph)
 	if len(s.State().Path()) > 0 {

@@ -57,7 +57,7 @@ var hookIcons = map[string]fyne.Resource{"clock": ClockIcon, "bolt": BoltIcon}
 
 func hookIcon(icon string) fyne.Resource { return hookIcons[icon] }
 
-func graphIcon(name string) fyne.Resource {
+func NamedIcon(name string) fyne.Resource {
 	switch name {
 	case "home":
 		return theme.HomeIcon()

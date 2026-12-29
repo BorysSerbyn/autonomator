@@ -68,6 +68,8 @@ type Shell struct {
 	after   ui.After
 	appName string
 
+	drawnPages DrawnPages
+
 	state   nav.State
 	shown   bool
 	before  *nav.State
@@ -77,6 +79,8 @@ type Shell struct {
 	rows    []contract.HookView
 	words   []contract.Section
 	updates *contract.UpdateStatus
+
+	listedPages []contract.Page
 
 	unheard []func()
 
@@ -92,10 +96,10 @@ type Shell struct {
 	root         *fyne.Container
 }
 
-func New(c cli.CLI, win fyne.Window, async ui.Async, after ui.After, follow ui.Follow, appName string) *Shell {
+func New(c cli.CLI, win fyne.Window, async ui.Async, after ui.After, follow ui.Follow, appName string, drawnPages DrawnPages) *Shell {
 	s := &Shell{
-		cli: c, win: win, async: async, after: after, follow: follow, appName: appName,
-		state: nav.New(tray.AutomationsWindow), pages: map[nav.Destination]*page{},
+		cli: c, win: win, async: async, after: after, follow: follow, appName: appName, drawnPages: drawnPages,
+		state: nav.New(nav.Destination{Kind: tray.AutomationsWindow}), pages: map[nav.Destination]*page{},
 		sidebar: container.NewVBox(), bar: container.NewHBox(), body: container.NewStack(),
 	}
 	width := canvas.NewRectangle(sidebarShade())
@@ -146,11 +150,11 @@ func (s *Shell) Push(w tray.Window) {
 	s.navigate(w, func(st *nav.State) { st.Push(nav.Of(w)) })
 }
 
-func (s *Shell) Select(section tray.WindowKind) {
+func (s *Shell) Select(section nav.Destination) {
 	if section == s.state.Section() && len(s.state.Path()) == 0 {
 		return
 	}
-	s.navigate(tray.Window{Kind: section}, func(st *nav.State) { st.Select(section) })
+	s.navigate(tray.Window{}, func(st *nav.State) { st.Select(section) })
 }
 
 func (s *Shell) canStep(back bool) (stepped, bool) {
@@ -236,7 +240,9 @@ func (s *Shell) readWords(c cli.CLI, async ui.Async) {
 			if err != nil {
 				return
 			}
-			s.words = paths.Sections
+			s.words, s.listedPages = paths.Sections, paths.Pages
+			s.drawnPages.logUnlisted(paths.Pages)
+			s.drawSidebar()
 			for _, p := range s.pages {
 				if f, ok := p.View.(wordsFollower); ok {
 					f.UpdateWords(s.words)
@@ -406,6 +412,8 @@ func (s *Shell) makeView(d nav.Destination, reveal *ui.Reveal) View {
 		return ui.NewTemplateUpdates(c, async, s.closeTemplateUpdates)
 	case tray.GraphWindow:
 		return ui.NewGraph(follow, s.Push, s.drawBar)
+	case tray.PageWindow:
+		return s.drawnPages.view(d.Name)
 	}
 	return ui.NewUpdates(c, follow, async, aside)
 }
@@ -446,22 +454,23 @@ func (s *Shell) pageBar() fyne.CanvasObject {
 }
 
 func (s *Shell) drawSidebar() {
-	badges := map[tray.WindowKind]string{tray.SetupWindow: s.setupBadge}
+	badges := map[nav.Destination]string{{Kind: tray.SetupWindow}: s.setupBadge}
 	if s.updates != nil {
-		badges[tray.UpdatesWindow] = s.updates.Badge
+		badges[nav.Destination{Kind: tray.UpdatesWindow}] = s.updates.Badge
 	}
-	shown := fmt.Sprint(s.state.Section(), badges)
+	shown := fmt.Sprint(s.state.Section(), badges, s.listedPages)
 	if shown == s.sidebarShown {
 		return
 	}
 	s.sidebarShown = shown
 	var objects []fyne.CanvasObject
-	for i, group := range nav.Groups {
+	for i, group := range s.sidebarGroups() {
 		if i > 0 {
 			objects = append(objects, container.New(layout.NewCustomPaddedLayout(6, 6, 8, 8), widget.NewSeparator()))
 		}
-		for _, section := range group {
-			b := widget.NewButtonWithIcon(nav.Title(section), icon(section), func() { s.Select(section) })
+		for _, item := range group {
+			section := item.opens
+			b := widget.NewButtonWithIcon(item.title, item.icon, func() { s.Select(section) })
 			b.Alignment = widget.ButtonAlignLeading
 			b.Importance = widget.LowImportance
 			badgeColor := theme.ColorNamePlaceHolder
@@ -484,10 +493,35 @@ func (s *Shell) drawSidebar() {
 	s.sidebar.Refresh()
 }
 
+type sidebarItem struct {
+	opens nav.Destination
+	title string
+	icon  fyne.Resource
+}
+
+func (s *Shell) sidebarGroups() [][]sidebarItem {
+	var groups [][]sidebarItem
+	if len(s.listedPages) > 0 {
+		var own []sidebarItem
+		for _, p := range s.listedPages {
+			own = append(own, sidebarItem{nav.Destination{Kind: tray.PageWindow, Name: p.ID}, p.Title, ui.NamedIcon(p.Icon)})
+		}
+		groups = append(groups, own)
+	}
+	for _, sections := range nav.Groups {
+		var group []sidebarItem
+		for _, section := range sections {
+			group = append(group, sidebarItem{section, section.Title(), icon(section.Kind)})
+		}
+		groups = append(groups, group)
+	}
+	return groups
+}
+
 func icon(section tray.WindowKind) fyne.Resource {
 	switch section {
 	case tray.AutomationsWindow:
-		return ui.ClockIcon
+		return ui.BoltIcon
 	case tray.NotificationsWindow:
 		return ui.BellIcon
 	case tray.SetupWindow:

@@ -6,7 +6,8 @@ typealias SetupProblem = Components.Schemas.SetupProblem
 extension SetupProblem {
     var target: Target {
         Target(
-            action: action.rawValue, url: url, routine: routine, run: run, gaps: gaps, review: review, stream: stream)
+            action: action.rawValue, url: url, routine: routine, run: run, gaps: gaps, review: review, stream: stream,
+            page: page)
     }
 }
 

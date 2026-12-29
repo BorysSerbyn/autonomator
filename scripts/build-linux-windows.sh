@@ -3,9 +3,9 @@ set -euo pipefail
 scripts="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=scripts/host.sh
 . "$scripts/host.sh"
-tray=${1:?usage: build-linux-windows.sh <tray-dir> <amd64|arm64|windows-amd64> <output-binary>}
-arch=${2:?usage: build-linux-windows.sh <tray-dir> <amd64|arm64|windows-amd64> <output-binary>}
-out=${3:?usage: build-linux-windows.sh <tray-dir> <amd64|arm64|windows-amd64> <output-binary>}
+tray=${1:?usage: build-linux-windows.sh <tray-dir> <amd64|arm64|windows-amd64> <output-binary> [window-dir]}
+arch=${2:?usage: build-linux-windows.sh <tray-dir> <amd64|arm64|windows-amd64> <output-binary> [window-dir]}
+out=${3:?usage: build-linux-windows.sh <tray-dir> <amd64|arm64|windows-amd64> <output-binary> [window-dir]}
 die() { echo "build-linux-windows.sh: $*" >&2; exit 1; }
 
 goos=linux goarch=$arch ldflags='-s -w'
@@ -15,16 +15,22 @@ case $arch in
   windows-amd64) triplet=x86_64-w64-mingw32 goos=windows goarch=amd64 ldflags='-s -w -H windowsgui' ;;
   *) die "unknown architecture $arch (amd64, arm64, windows-amd64)" ;;
 esac
-tray=$(cd "$tray" && pwd)
+tray=$(cd "$tray" && pwd) window=$(cd "${4:-$tray/windows}" && pwd)
 go_version=$(sed -n 's/^go //p' "$tray/windows/go.mod")
 [ -n "$go_version" ] || die "no go version in $tray/windows/go.mod"
 mkdir -p "$(dirname "$out")"
 
 sha() { sha256 | cut -d' ' -f1; }
-files=()
-while IFS= read -r -d '' f; do files+=("$f"); done < <(cd "$tray" && find . -type f ! -path './.git/*' -print0 | LC_ALL=C sort -z)
-sources=$(cd "$tray" && sha256 "${files[@]}" | sha)
-key=$(printf '%s\n' "$sources" "$arch" "$go_version" "$(sha < "$scripts/linux-windows.Dockerfile")" | sha)
+sources_of() {
+  local files=() f
+  while IFS= read -r -d '' f; do files+=("$f"); done < <(cd "$1" && find . -type f ! -path './.git/*' -print0 | LC_ALL=C sort -z)
+  (cd "$1" && sha256 "${files[@]}" | sha)
+}
+sources=$(sources_of "$tray") own=/src/windows mounts=()
+if [[ $window != "$tray/windows" ]]; then
+  sources+=" $(sources_of "$window")" own=/window mounts=(-v "$window:/window:ro")
+fi
+key=$(printf '%s\n' "$sources" "$arch" "$go_version" "$(sha < "$scripts/linux-windows.Dockerfile")" "$(sha < "$scripts/build-window.sh")" | sha)
 cache="${PA_BUILD_CACHE:-$(user_cache_dir)/autonomator-build}/linux-windows"
 if [[ -z ${NO_BUILD_CACHE:-} && -f $cache/$key/autonomator-windows ]]; then
   cp "$cache/$key/autonomator-windows" "$out"
@@ -58,12 +64,11 @@ docker build -q -t "$image" --build-arg "GO_IMAGE=golang:$go_version-bookworm" -
 out_dir=$(cd "$(dirname "$out")" && pwd)
 name=$(basename "$out")
 docker run --rm \
-  -v "$tray:/src:ro" -v "$out_dir:/out" \
+  -v "$tray:/src:ro" ${mounts[@]+"${mounts[@]}"} -v "$scripts/build-window.sh:/build-window.sh:ro" -v "$out_dir:/out" \
   -v "$gomod:/go/pkg/mod" -v "$gocache:/root/.cache/go-build" \
-  -w /src/windows \
-  -e CGO_ENABLED=1 -e GOOS="$goos" -e GOARCH="$goarch" -e CC="$triplet-gcc" \
+  -e GOOS="$goos" -e GOARCH="$goarch" -e CC="$triplet-gcc" \
   -e PKG_CONFIG_PATH= -e PKG_CONFIG_LIBDIR="/usr/lib/$triplet/pkgconfig:/usr/share/pkgconfig" \
-  "$image" sh -c "go build -trimpath -ldflags '$ldflags' -o '/out/$name' . && chown $(id -u):$(id -g) '/out/$name'"
+  "$image" sh -c "/build-window.sh /src $own '/out/$name' -ldflags '$ldflags' && chown $(id -u):$(id -g) '/out/$name'"
 
 mkdir -p "$cache/$key.tmp"
 cp "$out" "$cache/$key.tmp/autonomator-windows"

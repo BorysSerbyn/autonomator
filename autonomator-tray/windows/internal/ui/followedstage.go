@@ -529,7 +529,7 @@ func (r *followedStageRenderer) build(d *followedDrawn) {
 	r.built, r.texts, r.icons, r.words.Objects, r.headings = d, nil, nil, nil, nil
 	for _, i := range d.Icons {
 		tone := tones[i.Tone]
-		object := canvas.NewImageFromResource(theme.NewColoredResource(graphIcon(i.Name), tone))
+		object := canvas.NewImageFromResource(theme.NewColoredResource(NamedIcon(i.Name), tone))
 		object.FillMode = canvas.ImageFillContain
 		r.icons = append(r.icons, drawnIcon{i, object})
 		r.words.Objects = append(r.words.Objects, object)

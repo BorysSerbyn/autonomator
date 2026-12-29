@@ -4,8 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/icons"
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/cli"
@@ -22,7 +24,11 @@ type App struct {
 	PublicReleases bool
 	BugReports     string
 	TeamID         string
+	Pages          []Page
+	Landing        string
 }
+
+type Page = product.Page
 
 var (
 	version      string
@@ -50,6 +56,7 @@ func (a App) apply() {
 	product.BundlePrefix = a.BundlePrefix
 	product.ReleaseRepo, product.PublicReleases, product.TeamID = a.ReleaseRepo, a.PublicReleases, a.TeamID
 	product.BugReports = a.BugReports
+	product.Pages, product.Landing = a.Pages, a.Landing
 	for dst, v := range map[*string]string{
 		&product.BundlePrefix: bundlePrefix, &product.Version: version, &product.SourceDir: sourceDir,
 		&product.TemplatesDir: templatesDir, &product.ReleaseAPI: releaseAPI, &product.ReleaseWeb: releaseWeb,
@@ -79,7 +86,30 @@ func (a App) Validate() error {
 	if owner, name, ok := strings.Cut(a.BugReports, "/"); a.BugReports != "" && (!ok || owner == "" || name == "" || strings.Contains(name, "/")) {
 		errs = append(errs, fmt.Errorf("BugReports %q: expected owner/name", a.BugReports))
 	}
-	return errors.Join(errs...)
+	return errors.Join(append(errs, a.validatePages()...)...)
+}
+
+func (a App) validatePages() (errs []error) {
+	var listed []string
+	for _, p := range a.Pages {
+		switch {
+		case !names.Valid(p.ID):
+			errs = append(errs, fmt.Errorf("page %q: use lowercase letters, digits and dashes for its ID", p.ID))
+		case slices.Contains(listed, p.ID):
+			errs = append(errs, fmt.Errorf("page %q: there's already one with that ID", p.ID))
+		}
+		if strings.TrimSpace(p.Title) == "" {
+			errs = append(errs, fmt.Errorf("page %q: no Title", p.ID))
+		}
+		if !slices.Contains(icons.Names, p.Icon) {
+			errs = append(errs, fmt.Errorf("page %q: Icon %q isn't one of %s", p.ID, p.Icon, strings.Join(icons.Names, ", ")))
+		}
+		listed = append(listed, p.ID)
+	}
+	if a.Landing != "" && !slices.Contains(listed, a.Landing) {
+		errs = append(errs, fmt.Errorf("no page %q to land on: Landing is one of Pages", a.Landing))
+	}
+	return errs
 }
 
 func CheckTemplates(dir string) error { return engine.CheckTemplates(dir) }

@@ -23,7 +23,7 @@ case $1 in
     esac ;;
   run)
     for a in "$@"; do case $a in *:/out) dir=${a%:/out} ;; esac; done
-    name=$(sed -E "s#.* -o '/out/([^']+)'.*#\1#" <<<"${*: -1}")
+    name=$(sed -E "s#.* '/out/([^']+)' -ldflags.*#\1#" <<<"${*: -1}")
     echo "built $(date +%s%N)" > "$dir/$name" ;;
 esac
 FAKE
@@ -56,4 +56,13 @@ build
 [[ $(runs) == 4 ]] || fail "another architecture reused amd64's"
 LINUX_WINDOWS_GO_CACHE="$tmp/go" NO_BUILD_CACHE=1 build
 grep -q -- "-v $tmp/go/build:/root/.cache/go-build" "$tmp/docker.log" || fail "LINUX_WINDOWS_GO_CACHE's folder isn't Go's build cache"
+mkdir "$tmp/window" && echo 'package main' > "$tmp/window/main.go"
+own() { "$repo/scripts/build-linux-windows.sh" "$tmp/tray" amd64 "$tmp/out/autonomator-windows" "$tmp/window" >/dev/null; }
+ran=$(runs)
+own && own
+[[ $(runs) == $((ran + 1)) ]] || fail "another app's window reused autonomator's, or was built twice"
+grep -q -- "-v $tmp/window:/window:ro" "$tmp/docker.log" || fail "the container didn't get the other app's window"
+echo '// changed' >> "$tmp/window/main.go"
+own
+[[ $(runs) == $((ran + 2)) ]] || fail "another app's changed window wasn't built"
 echo "test-build-linux-windows: ok"

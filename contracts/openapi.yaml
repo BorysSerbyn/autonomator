@@ -292,8 +292,8 @@ components:
             (Stream's window), show-updates (the app's updates), show-setup
             (setup), show-notifications (the notifications waiting for me to
             acknowledge them), show-remotes (Remote, among the remotes, with
-            its problems) or show-app (the app). show-updates, show-setup and show-app are
-            this app's own pages: a problem or a thing on a remote gives show-remotes
+            its problems), show-page (Page) or show-app (the
+            app). show-updates, show-setup, show-page and show-app are this app's own pages: a problem or a thing on a remote gives show-remotes
             instead. Frontends map it one to one.
           enum:
             - open-url
@@ -303,6 +303,7 @@ components:
             - show-setup
             - show-notifications
             - show-remotes
+            - show-page
             - show-app
           type: string
         gaps:
@@ -311,6 +312,11 @@ components:
             on them.
           type: boolean
         notification:
+          type: string
+        page:
+          description: |-
+            Page is, with show-page, the ID of the page to show, one of those that
+            paths lists: a page this app adds.
           type: string
         remote:
           description: Remote is the remote it's about, or the one it comes from.
@@ -1113,8 +1119,8 @@ components:
             (Stream's window), show-updates (the app's updates), show-setup
             (setup), show-notifications (the notifications waiting for me to
             acknowledge them), show-remotes (Remote, among the remotes, with
-            its problems) or show-app (the app). show-updates, show-setup and show-app are
-            this app's own pages: a problem or a thing on a remote gives show-remotes
+            its problems), show-page (Page) or show-app (the
+            app). show-updates, show-setup, show-page and show-app are this app's own pages: a problem or a thing on a remote gives show-remotes
             instead. Frontends map it one to one.
           enum:
             - open-url
@@ -1124,6 +1130,7 @@ components:
             - show-setup
             - show-notifications
             - show-remotes
+            - show-page
             - show-app
           type: string
         at:
@@ -1151,6 +1158,11 @@ components:
             - bolt
           type: string
         id:
+          type: string
+        page:
+          description: |-
+            Page is, with show-page, the ID of the page to show, one of those that
+            paths lists: a page this app adds.
           type: string
         remote:
           description: 'Remote is the remote that made it ("": this core''s own).'
@@ -1398,8 +1410,8 @@ components:
             (Stream's window), show-updates (the app's updates), show-setup
             (setup), show-notifications (the notifications waiting for me to
             acknowledge them), show-remotes (Remote, among the remotes, with
-            its problems) or show-app (the app). show-updates, show-setup and show-app are
-            this app's own pages: a problem or a thing on a remote gives show-remotes
+            its problems), show-page (Page) or show-app (the
+            app). show-updates, show-setup, show-page and show-app are this app's own pages: a problem or a thing on a remote gives show-remotes
             instead. Frontends map it one to one.
           enum:
             - open-url
@@ -1409,6 +1421,7 @@ components:
             - show-setup
             - show-notifications
             - show-remotes
+            - show-page
             - show-app
           type: string
         at:
@@ -1426,6 +1439,11 @@ components:
             on them.
           type: boolean
         id:
+          type: string
+        page:
+          description: |-
+            Page is, with show-page, the ID of the page to show, one of those that
+            paths lists: a page this app adds.
           type: string
         remote:
           description: Remote is the remote it's about, or the one it comes from.
@@ -1548,6 +1566,52 @@ components:
       required:
         - overridden
       type: object
+    Page:
+      additionalProperties: false
+      properties:
+        icon:
+          description: |-
+            Icon names the symbol it's shown with, one the graph draws its nodes
+            as; each frontend maps it, one to one, to a symbol of its own.
+          enum:
+            - home
+            - clock
+            - bolt
+            - wave
+            - gear
+            - key
+            - plug
+            - lock
+            - window
+            - server
+            - wrench
+            - circle
+            - eye
+            - sliders
+            - hand
+            - person
+            - arrow
+            - graph
+            - loop
+            - history
+            - bell
+            - checklist
+            - get
+            - gauge
+            - done
+          type: string
+        id:
+          type: string
+        menu:
+          description: Menu is true when it has a row of its own in the menu, above Automations.
+          type: boolean
+        title:
+          type: string
+      required:
+        - id
+        - title
+        - icon
+      type: object
     Parameter:
       additionalProperties: false
       description: Param is one automation parameter.
@@ -1611,6 +1675,13 @@ components:
         mcpChanges:
           description: MCPChanges logs every side-effecting call made through the MCP server.
           type: string
+        pages:
+          description: |-
+            Pages are the ones this app adds to the window, in the sidebar's order:
+            a group of their own, above the others.
+          items:
+            $ref: '#/components/schemas/Page'
+          type: array
         sections:
           description: Sections are the app's lists' fixed words, one per section.
           items:
@@ -4242,8 +4313,8 @@ components:
             (Stream's window), show-updates (the app's updates), show-setup
             (setup), show-notifications (the notifications waiting for me to
             acknowledge them), show-remotes (Remote, among the remotes, with
-            its problems) or show-app (the app). show-updates, show-setup and show-app are
-            this app's own pages: a problem or a thing on a remote gives show-remotes
+            its problems), show-page (Page) or show-app (the
+            app). show-updates, show-setup, show-page and show-app are this app's own pages: a problem or a thing on a remote gives show-remotes
             instead. Frontends map it one to one.
           enum:
             - open-url
@@ -4253,6 +4324,7 @@ components:
             - show-setup
             - show-notifications
             - show-remotes
+            - show-page
             - show-app
           type: string
         fix:
@@ -4272,6 +4344,11 @@ components:
           type: string
         node:
           description: Node is the key of the node in the status tree it's a problem of.
+          type: string
+        page:
+          description: |-
+            Page is, with show-page, the ID of the page to show, one of those that
+            paths lists: a page this app adds.
           type: string
         quiet:
           description: 'Quiet is true for a problem that''s only shown: no notification tells of it.'
@@ -4497,8 +4574,8 @@ components:
             (Stream's window), show-updates (the app's updates), show-setup
             (setup), show-notifications (the notifications waiting for me to
             acknowledge them), show-remotes (Remote, among the remotes, with
-            its problems) or show-app (the app). show-updates, show-setup and show-app are
-            this app's own pages: a problem or a thing on a remote gives show-remotes
+            its problems), show-page (Page) or show-app (the
+            app). show-updates, show-setup, show-page and show-app are this app's own pages: a problem or a thing on a remote gives show-remotes
             instead. Frontends map it one to one.
           enum:
             - open-url
@@ -4508,6 +4585,7 @@ components:
             - show-setup
             - show-notifications
             - show-remotes
+            - show-page
             - show-app
           type: string
         gaps:
@@ -4515,6 +4593,11 @@ components:
             Gaps is true, with show-run, when it's about its gaps: show its window
             on them.
           type: boolean
+        page:
+          description: |-
+            Page is, with show-page, the ID of the page to show, one of those that
+            paths lists: a page this app adds.
+          type: string
         remote:
           description: Remote is the remote it's about, or the one it comes from.
           type: string
@@ -4977,7 +5060,8 @@ components:
           $ref: '#/components/schemas/RunStatusTarget'
           description: |-
             Open is what opening the app shows: setup while a setup problem is open
-            (show-setup), else the app's main window (show-app).
+            (show-setup), else the page the app is built to open on: the automations
+            (show-app) unless it chose another.
         problems:
           description: |-
             Problems are the setup problems still open, in the status's order;
@@ -5001,8 +5085,8 @@ components:
             (Stream's window), show-updates (the app's updates), show-setup
             (setup), show-notifications (the notifications waiting for me to
             acknowledge them), show-remotes (Remote, among the remotes, with
-            its problems) or show-app (the app). show-updates, show-setup and show-app are
-            this app's own pages: a problem or a thing on a remote gives show-remotes
+            its problems), show-page (Page) or show-app (the
+            app). show-updates, show-setup, show-page and show-app are this app's own pages: a problem or a thing on a remote gives show-remotes
             instead. Frontends map it one to one.
           enum:
             - open-url
@@ -5012,6 +5096,7 @@ components:
             - show-setup
             - show-notifications
             - show-remotes
+            - show-page
             - show-app
           type: string
         actions:
@@ -5039,6 +5124,11 @@ components:
           type: string
         node:
           description: Node is the key of the node in the status tree it's a problem of.
+          type: string
+        page:
+          description: |-
+            Page is, with show-page, the ID of the page to show, one of those that
+            paths lists: a page this app adds.
           type: string
         quiet:
           description: 'Quiet is true for a problem that''s only shown: no notification tells of it.'
@@ -5172,8 +5262,8 @@ components:
             (Stream's window), show-updates (the app's updates), show-setup
             (setup), show-notifications (the notifications waiting for me to
             acknowledge them), show-remotes (Remote, among the remotes, with
-            its problems) or show-app (the app). show-updates, show-setup and show-app are
-            this app's own pages: a problem or a thing on a remote gives show-remotes
+            its problems), show-page (Page) or show-app (the
+            app). show-updates, show-setup, show-page and show-app are this app's own pages: a problem or a thing on a remote gives show-remotes
             instead. Frontends map it one to one.
           enum:
             - open-url
@@ -5183,6 +5273,7 @@ components:
             - show-setup
             - show-notifications
             - show-remotes
+            - show-page
             - show-app
           type: string
         at:
@@ -5200,6 +5291,11 @@ components:
             on them.
           type: boolean
         id:
+          type: string
+        page:
+          description: |-
+            Page is, with show-page, the ID of the page to show, one of those that
+            paths lists: a page this app adds.
           type: string
         remote:
           description: Remote is the remote it's about, or the one it comes from.

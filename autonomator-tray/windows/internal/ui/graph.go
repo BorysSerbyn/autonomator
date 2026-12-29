@@ -266,7 +266,7 @@ func segments(views []contract.RunStatusGraphView, on string, turn func(detail s
 	track.CornerRadius = 8
 	row := container.New(layout.NewCustomPaddedHBoxLayout(0))
 	for _, view := range views {
-		b := widget.NewButtonWithIcon(view.Title, graphIcon(view.Icon), func() { turn(view.Detail) })
+		b := widget.NewButtonWithIcon(view.Title, NamedIcon(view.Icon), func() { turn(view.Detail) })
 		b.Importance = widget.LowImportance
 		back := canvas.NewRectangle(color.Transparent)
 		back.CornerRadius = 7
@@ -284,7 +284,7 @@ func loopsKey(kinds []contract.RunStatusGraphKind) fyne.CanvasObject {
 	for _, k := range kinds {
 		title := canvas.NewText(k.Title, theme.Color(theme.ColorNameForeground))
 		title.TextSize = theme.CaptionTextSize()
-		objects = append(objects, container.NewHBox(container.NewCenter(sized(16, widget.NewIcon(graphIcon(k.Icon)))), container.NewCenter(title)))
+		objects = append(objects, container.NewHBox(container.NewCenter(sized(16, widget.NewIcon(NamedIcon(k.Icon)))), container.NewCenter(title)))
 	}
 	return container.New(keyLayout{}, objects...)
 }
@@ -340,7 +340,7 @@ func newLegendRow(group contract.RunStatusLegendGroup, point func(group string),
 }
 
 func (r *legendRow) CreateRenderer() fyne.WidgetRenderer {
-	icon, colour := graphIcon(r.group.Icon), theme.Color(theme.ColorNameForeground)
+	icon, colour := NamedIcon(r.group.Icon), theme.Color(theme.ColorNameForeground)
 	if !r.group.Shown {
 		icon, colour = theme.NewDisabledResource(icon), theme.Color(theme.ColorNameDisabled)
 	}
