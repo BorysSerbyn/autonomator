@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -52,6 +53,7 @@ func copyOfTheData(t *testing.T, a *App) *App {
 }
 
 func TestWhereverTheDaemonDiesATimeRunsOnceAndItsGapStays(t *testing.T) {
+	due := hoursAgo(3)
 	catchesUp := func(t *testing.T, a *App) {
 		pipelineOf(t, a)
 		if err := a.change(&catchUpRequested{Name: "sheet", At: time.Now()}); err != nil {
@@ -61,8 +63,8 @@ func TestWhereverTheDaemonDiesATimeRunsOnceAndItsGapStays(t *testing.T) {
 	}
 	comesDue := func(t *testing.T, a *App) {
 		tick := ticksOf(t, a)
-		tick(hoursAgo(3).Add(-time.Minute))
-		tick(hoursAgo(3).Add(5 * time.Minute))
+		tick(due.Add(-time.Minute))
+		tick(due.Add(5 * time.Minute))
 	}
 	for what, c := range map[string]struct {
 		body, staleness string
@@ -79,20 +81,28 @@ func TestWhereverTheDaemonDiesATimeRunsOnceAndItsGapStays(t *testing.T) {
 			a := testApp(t)
 			addOnEvents(t, a, "sheet", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\nstaleness: "+c.staleness+"\neach-run: stands-alone\n", "echo \"$PA_FOR\" >> ran\n"+c.body)
 			setEnabled(t, a, "sheet", true)
-			times := []string{occurrence.Key(hoursAgo(3))}
+			times := []string{occurrence.Key(due)}
 			if c.gaps > 0 {
 				times = hourlyGaps(t, a, "sheet", c.gaps)
 			}
+			var copying sync.Mutex
 			var left []*App
 			n := loaded(a).automation("sheet")
-			dies := func() { left = append(left, copyOfTheData(t, a)) }
+			dies := func() {
+				copying.Lock()
+				defer copying.Unlock()
+				left = append(left, copyOfTheData(t, a))
+			}
 			n.automator.runs.Tells(dies)
 			n.gaps.Tells(dies)
 			c.goes(t, a)
-			if len(left) < 2 {
-				t.Fatalf("it wrote only %d times", len(left))
+			copying.Lock()
+			dead := slices.Clone(left)
+			copying.Unlock()
+			if len(dead) < 2 {
+				t.Fatalf("it wrote only %d times", len(dead))
 			}
-			for i, b := range left {
+			for i, b := range dead {
 				t.Run("at write "+strconv.Itoa(i+1), func(t *testing.T) {
 					startDaemon(t, b, "sheet")
 					n := b.graph.automation("sheet")
@@ -134,8 +144,9 @@ func TestWhatHadYetToBeginAsTheDaemonStoppedBeginsAtTheNextStart(t *testing.T) {
 		}},
 		"a time": {"schedule: \"0 * * * *\"\n", func(t *testing.T, p *pipeline) {
 			tick := ticksOn(t, p)
-			tick(hoursAgo(0).Add(-time.Minute))
-			tick(hoursAgo(0))
+			due := hoursAgo(0)
+			tick(due.Add(-time.Minute))
+			tick(due)
 		}},
 		"a catch-up": {"schedule: \"0 * * * *\"\n", func(t *testing.T, p *pipeline) {
 			missedAt(t, p.a, "acts", hoursAgo(3))
@@ -180,12 +191,14 @@ func TestWhatHadYetToBeginAsTheDaemonStoppedBeginsAtTheNextStart(t *testing.T) {
 }
 
 func TestATimeThatPassesWhileItsBlockedIsAGapAndOneWhileItsPausedIsNot(t *testing.T) {
+	first, second := hoursAgo(3), hoursAgo(2)
+	both := first.Local().Format("15") + " " + second.Local().Format("15")
 	for what, c := range map[string]struct {
 		eachRun string
 		paused  bool
 		gaps    string
 	}{
-		"blocked":                {"stands-alone", false, hours(3, 2)},
+		"blocked":                {"stands-alone", false, both},
 		"paused":                 {"stands-alone", true, ""},
 		"blocked and supersedes": {"supersedes-previous", false, ""},
 	} {
@@ -194,10 +207,10 @@ func TestATimeThatPassesWhileItsBlockedIsAGapAndOneWhileItsPausedIsNot(t *testin
 			writePrompt(t, a, "sheet", "autonomator.servers: [nowhere]\nautonomator.each-run: "+c.eachRun+"\nautonomator.schedule: \"0 * * * *\"\nautonomator.staleness: 100h\n")
 			setEnabled(t, a, "sheet", !c.paused)
 			tick := ticksOf(t, a)
-			tick(hoursAgo(3).Add(-time.Minute))
-			tick(hoursAgo(3).Add(time.Minute))
-			tick(hoursAgo(2).Add(time.Minute))
-			tick(hoursAgo(2).Add(2 * time.Minute))
+			tick(first.Add(-time.Minute))
+			tick(first.Add(time.Minute))
+			tick(second.Add(time.Minute))
+			tick(second.Add(2 * time.Minute))
 			var gaps []string
 			if c.eachRun == "stands-alone" {
 				gaps = (&onTheClock{t: t, a: a}).gaps()
@@ -213,6 +226,7 @@ func TestATimeThatPassesWhileItsBlockedIsAGapAndOneWhileItsPausedIsNot(t *testin
 }
 
 func TestAGapDismissedWhileALaterTimeWaitsStaysDismissedAfterAStop(t *testing.T) {
+	passed, waited := hoursAgo(3), hoursAgo(2)
 	a := testApp(t)
 	photosApp(t, a)
 	addOnEvents(t, a, "sheet", "program.yaml", "executable: ./act\nwrites: false\nneeds: [photos]\neach-run: stands-alone\n"+hourly, "true\n")
@@ -223,11 +237,11 @@ func TestAGapDismissedWhileALaterTimeWaitsStaysDismissedAfterAStop(t *testing.T)
 		t.Fatal(err)
 	}
 	tick := ticksOn(t, p)
-	tick(hoursAgo(3).Add(-time.Minute))
-	tick(hoursAgo(2).Add(time.Minute))
+	tick(passed.Add(-time.Minute))
+	tick(waited.Add(time.Minute))
 	c := &onTheClock{t: t, a: a}
-	waitUntil(t, "the time it passed being a gap", func() bool { return slices.Equal(c.gaps(), []string{hours(3)}) })
-	if err := a.change(&dismissedGaps{Name: "sheet", Occurrences: []string{occurrence.Key(hoursAgo(3))}, At: time.Now()}); err != nil {
+	waitUntil(t, "the time it passed being a gap", func() bool { return slices.Equal(c.gaps(), []string{passed.Local().Format("15")}) })
+	if err := a.change(&dismissedGaps{Name: "sheet", Occurrences: []string{occurrence.Key(passed)}, At: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
 	stop()
@@ -237,10 +251,10 @@ func TestAGapDismissedWhileALaterTimeWaitsStaysDismissedAfterAStop(t *testing.T)
 	c.a = a.reloaded(t)
 	c.a.recordInterrupted()
 	c.starts()
-	c.at(hoursAgo(2).Add(2 * time.Minute))
+	c.at(waited.Add(2 * time.Minute))
 	c.p.disp.Wait()
 	c.has("", "")
-	if run := lastRunOf(c.a, "sheet"); run == nil || run.Outcome != runstatus.OutcomeSuccess || run.Occurrence != occurrence.Key(hoursAgo(2)) {
+	if run := lastRunOf(c.a, "sheet"); run == nil || run.Outcome != runstatus.OutcomeSuccess || run.Occurrence != occurrence.Key(waited) {
 		t.Fatalf("the time that waited: %+v", run)
 	}
 }

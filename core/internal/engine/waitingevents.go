@@ -9,16 +9,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
-
-func stillOpen(run runstatus.Run) bool {
-	return run.Outcome == runstatus.OutcomeRunning || run.Outcome == runstatus.OutcomeQueued
-}
-
-func hasYetToBegin(run runstatus.Run) bool {
-	return run.Outcome == runstatus.OutcomeQueued || run.Outcome == runstatus.OutcomeRunning && run.Deadline == nil
-}
 
 func (n *automation) waitsFor(j dispatch.Job) occurrence.Actual {
 	if r, waits := n.waits.Get(j.Kept); waits {

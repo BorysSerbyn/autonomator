@@ -12,7 +12,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
@@ -88,8 +87,6 @@ func (p *pipeline) stopGrace(name string) time.Duration {
 	}
 	return 0
 }
-
-var stoppedWhileWaiting = said.T("stopped on request (", said.Cmd("stop"), ") while waiting for its turn").String()
 
 type act interface {
 	act(ctx context.Context, d *daemon, log io.Writer) (any, error)
