@@ -9,7 +9,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -64,7 +64,7 @@ func gapsAndSpendFromHistory(a *App, _ secrets.Store) error {
 	if clock.Ticked != nil {
 		ticked = *clock.Ticked
 	}
-	for _, n := range installed[*automation](g) {
+	for n := range installed[*automation](g) {
 		if err := a.gapsFromHistory(g, n, clock.On[n.name], ticked, now); err != nil {
 			left = append(left, leftAsIs(fmt.Errorf("%s's gaps, read from the run history: %w", n.name, err)))
 		}
@@ -111,31 +111,39 @@ func (a *App) gapsFromHistory(g *graph, n *automation, on formerListening, ticke
 		}
 	}
 	from := now.Add(-def.Config.CatchUpWindow)
-	scratch := gaps.InMemory()
+	scratch := todo.InMemory()
 	var errs []error
 	if c := def.Config; def.On == nil && on.Schedule == c.Schedule {
 		for e := range (occurrence.Listening{Schedule: c.Schedule, Since: occurrence.Later(on.Since, from)}).Replay(n.name, ticked) {
 			if !on.off(e.At()) {
-				errs = append(errs, scratch.Opened(gaps.Missed(e.At(), occurrence.StoredClock)))
+				errs = append(errs, scratch.Add(todo.Missed(e.At(), now, occurrence.StoredClock)))
 			}
 		}
 	}
 	for _, at := range marks.Backfilled {
-		errs = append(errs, scratch.Opened(gaps.Missed(at, occurrence.Backfill)))
+		errs = append(errs, scratch.Add(todo.Missed(at, now, occurrence.Backfill)))
 		from = occurrence.Earlier(from, at)
 	}
 	ran, err := n.history().runs.From(from)
 	errs = append(errs, err)
 	for _, e := range ran {
-		errs = append(errs, scratch.Ended(e.Run))
+		if i, some := todo.WhatRanIn(&e); some && e.Ended() && e.Origin != occurrence.Manual && !occurrence.CatchesUp(e.Origin) {
+			errs = append(errs, scratch.Add(i))
+		}
+		for _, i := range scratch.Unsettled() {
+			if ran, _ := i.RanIn(&e); e.Ended() && !ran.IsOver() {
+				_, err := scratch.Ran(i, &e, true)
+				errs = append(errs, err)
+			}
+		}
 	}
-	had, err := n.gaps.All()
+	had, err := n.toDo().items.All()
 	if err != nil {
 		return errors.Join(append(errs, err)...)
 	}
-	for _, e := range scratch.Kept() {
-		if !slices.ContainsFunc(had, func(h gaps.Entry) bool { return h.Occurrence == e.Occurrence }) {
-			errs = append(errs, n.gaps.Opened(e))
+	for _, i := range scratch.Unsettled() {
+		if !slices.ContainsFunc(had, i.HasAnyOf) {
+			errs = append(errs, n.toDo().items.Adopt(i))
 		}
 	}
 	for occ, at := range marks.Dismissed {

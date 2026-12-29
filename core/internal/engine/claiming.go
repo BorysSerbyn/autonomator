@@ -57,8 +57,8 @@ func (g *graph) keptApps(ctx context.Context, c Mutation, apps []*ExternalApp) e
 	}
 	var errs []error
 	for _, e := range apps {
-		if e.keeper.failed() {
-			errs = append(errs, fmt.Errorf("%s: %s", e.name, e.keeper.LastRun().Reason))
+		if why := e.keeper.whyFailed(); why != "" {
+			errs = append(errs, fmt.Errorf("%s: %s", e.name, why))
 		}
 	}
 	return errors.Join(append(errs, g.readApps(ctx, apps))...)

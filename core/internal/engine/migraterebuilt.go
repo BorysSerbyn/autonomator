@@ -31,7 +31,7 @@ func (g *graph) listeningSince(raw json.RawMessage) error {
 	if former.Ticked == nil {
 		return nil
 	}
-	for _, n := range installed[*automation](g) {
+	for n := range installed[*automation](g) {
 		def := n.runnable()
 		if def == nil || def.Config.Schedule == "" || !n.enabled() {
 			continue
@@ -40,9 +40,9 @@ func (g *graph) listeningSince(raw json.RawMessage) error {
 		if r := n.lastRun(); r != nil && (r.FinishedAt == nil || !r.FinishedAt.Before(since)) {
 			since = occurrence.Earlier(since, *cmp.Or(r.For, &r.StartedAt))
 		}
-		p := n.place()
+		p := n.toDo().isAt()
 		p.Listening = &occurrence.Listening{Schedule: def.Config.Schedule, Since: since}
-		n.moveTo(p)
+		n.toDo().moveTo(p)
 	}
 	return nil
 }

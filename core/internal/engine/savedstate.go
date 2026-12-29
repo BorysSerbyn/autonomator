@@ -113,7 +113,7 @@ func (g *graph) savedKeys() map[string]bool {
 	for key := range g.untaken.all() {
 		keys[key] = true
 	}
-	for _, o := range all[savedThing](g) {
+	for o := range all[savedThing](g) {
 		keys[o.Key()] = true
 	}
 	return keys

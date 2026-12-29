@@ -35,7 +35,7 @@ func (g *graph) evaluatorsFacts() *EvaluatorsFacts {
 	slices.SortFunc(facts.Each, func(a, b EvaluatorFacts) int {
 		return cmp.Or(cmp.Compare(a.Step, b.Step), cmp.Compare(a.Name, b.Name))
 	})
-	for _, n := range all[thing](g) {
+	for n := range all[thing](g) {
 		for _, r := range n.tendedBy().reporters {
 			var to []evaluating.Trigger
 			for _, out := range r.listensTo() {
@@ -48,14 +48,13 @@ func (g *graph) evaluatorsFacts() *EvaluatorsFacts {
 			}
 		}
 	}
-	_, changes := passing.Last(tree, g.theApp().lastChanges.Load().All())
-	for _, c := range slices.Backward(changes) {
-		facts.Changes = append(facts.Changes, changeFacts(c))
+	for _, c := range slices.Backward(passing.Last(tree, g.theApp().lastChanges.Load().All())) {
+		facts.Changes = append(facts.Changes, changeFacts(c.In(tree)))
 	}
 	return facts
 }
 
-func changeFacts(c *passing.Change) ChangeFacts {
+func changeFacts(c passing.Change) ChangeFacts {
 	is := ChangeFacts{Began: c.Began, Quiet: c.Quiet, State: c.Of, Told: c.Told}
 	for _, r := range c.Ran {
 		is.Ran = append(is.Ran, RanFacts{Evaluator: r.Evaluator, After: r.At.Sub(c.Began), New: r.Moved, Health: r.Health})

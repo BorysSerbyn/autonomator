@@ -32,7 +32,7 @@ func TestWhatTurnsRedAndRecoversAtOnceIsToldBoth(t *testing.T) {
 	p := pipelineOf(t, a)
 	ended := func(name string, outcome runstatus.Outcome) {
 		now := time.Now()
-		recordRun(a, occurrence.At(name, occurrence.OnEvent, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: outcome})
+		recordRun(a, occurrence.At(name, occurrence.Manual, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: outcome})
 		p.disp.Wait()
 	}
 	ended("one", runstatus.OutcomeSuccess)
@@ -59,7 +59,7 @@ func TestTheLogSaysWhatTurnedEachOneRed(t *testing.T) {
 	ended := func(name string, outcome runstatus.Outcome) string {
 		p.disp.Wait()
 		before, now := len(logged()), time.Now()
-		recordRun(a, occurrence.At(name, occurrence.OnEvent, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: outcome})
+		recordRun(a, occurrence.At(name, occurrence.Manual, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: outcome})
 		p.disp.Wait()
 		return logged()[before:]
 	}
@@ -93,7 +93,7 @@ func TestNothingIsLoggedRedBeforeTheAppShowsIt(t *testing.T) {
 	g := a.graph
 	ended := func(name string, outcome runstatus.Outcome) {
 		now := time.Now()
-		recordRun(a, occurrence.At(name, occurrence.OnEvent, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: outcome})
+		recordRun(a, occurrence.At(name, occurrence.Manual, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: outcome})
 		g.disp.Wait()
 	}
 	p := newPipeline(t.Context(), a)
@@ -153,7 +153,7 @@ func TestAReporterThatFailsShowsOnTheAppAlone(t *testing.T) {
 		a.graph.disp.Close()
 		for _, name := range []string{"log status changes", "notify of status changes"} {
 			h, _ := hookNamed(a.graph, name).(*Reporter)
-			h.record(taskOutcome(time.Now(), time.Now(), errors.New("no")))
+			h.record("", errors.New("no"))
 		}
 		var shown []string
 		for _, r := range judgedStatus(t, a, time.Now()).Reaching() {
@@ -355,7 +355,7 @@ func promptsOnCal(t *testing.T, config string, names ...string) (listening, *Plu
 	for _, name := range names {
 		setEnabled(t, a, name, true)
 	}
-	return listening{t, a}, all[*Plugin](loaded(a))[0]
+	return listening{t, a}, slices.Collect(all[*Plugin](loaded(a)))[0]
 }
 
 func TestASignInSeveralShareIsToldOnce(t *testing.T) {

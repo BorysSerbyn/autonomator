@@ -2,8 +2,8 @@ package engine
 
 import (
 	"fmt"
+	"iter"
 	"reflect"
-	"slices"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
@@ -11,7 +11,7 @@ import (
 )
 
 type savedThing interface {
-	statustree.UserDefined
+	thing
 	saved() any
 	restore(states atomicfile.States, key string) error
 }
@@ -58,21 +58,34 @@ func known[T statustree.Node](g *graph, n T) T {
 
 func (g *graph) has(key string) bool { return g.exists.At(key) != nil }
 
-func all[T statustree.Node](g *graph) []T {
-	var out []T
-	for _, n := range g.exists.All() {
-		if n, ok := n.(T); ok {
-			out = append(out, n)
+func all[T statustree.Node](g *graph) iter.Seq[T] {
+	return func(yield func(T) bool) {
+		for _, n := range g.exists.All() {
+			if is, ok := n.(T); ok && !yield(is) {
+				return
+			}
 		}
 	}
-	return out
 }
 
-func installed[T statustree.Node](g *graph) []T {
-	return slices.DeleteFunc(all[T](g), func(n T) bool {
-		p, may := statustree.Node(n).(interface{ present() bool })
-		return may && !p.present()
-	})
+func installed[T statustree.Node](g *graph) iter.Seq[T] {
+	return func(yield func(T) bool) {
+		for n := range all[T](g) {
+			p, may := statustree.Node(n).(interface{ present() bool })
+			if (!may || p.present()) && !yield(n) {
+				return
+			}
+		}
+	}
+}
+
+func anyOf[T statustree.Node](each iter.Seq[T], is func(T) bool) bool {
+	for n := range each {
+		if is(n) {
+			return true
+		}
+	}
+	return false
 }
 
 func (g *graph) needsTakenIn(n statustree.Node) error {

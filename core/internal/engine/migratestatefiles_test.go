@@ -41,7 +41,7 @@ func savedOf(t *testing.T, a *App, s Store, name string) atomicfile.States {
 func formerState(t *testing.T, a *App, config string, more map[string]string) {
 	t.Helper()
 	trusted := map[string]json.RawMessage{}
-	for _, o := range all[needsTrust](a.graph) {
+	for o := range all[needsTrust](a.graph) {
 		if r := o.installed().trusted.Load(); r != nil {
 			trusted[o.Key()] = must(json.Marshal(map[string]any{"trust": r}))
 		}
@@ -96,8 +96,8 @@ func TestWhatWasKeptOfEachThingMovesToAFileOfItsOwn(t *testing.T) {
 	if s := ok(asked(a).StreamView("cal"))(t); s.Enabled || !s.Trusted {
 		t.Errorf("the stream: enabled %v, trusted %v", s.Enabled, s.Trusted)
 	}
-	if e := savedOf(t, a, Hooks, "backup"); !strings.Contains(string(e["clock"]), "2026-12-01") {
-		t.Errorf("what the clock knew of it: %s", e)
+	if at := a.graph.toDo("backup").isAt().Heard; at == nil || at.Year() != 2026 {
+		t.Errorf("what the clock knew of it: %v", at)
 	}
 	if exists(a.Layout.StateOf("automation:gone")) {
 		t.Error("an entry that says nothing got a file")

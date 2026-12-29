@@ -1,7 +1,6 @@
 package dispatch
 
 import (
-	"cmp"
 	"context"
 	"time"
 
@@ -26,8 +25,6 @@ func (h *Hook) AdmittedBy(a Admission) *Hook {
 
 type Admission interface {
 	Admits(ctx context.Context, j Job) (why occurrence.Actual, admitted bool)
-	Replaced(j Job)
-	Late(j Job)
 	Full(j Job)
 	Queued(j Job)
 }
@@ -35,8 +32,6 @@ type Admission interface {
 type open struct{}
 
 func (open) Admits(_ context.Context, j Job) (occurrence.Actual, bool) { return j.Why, true }
-func (open) Replaced(Job)                                              {}
-func (open) Late(Job)                                                  {}
 func (open) Full(Job)                                                  {}
 func (open) Queued(Job)                                                {}
 
@@ -47,6 +42,7 @@ type Way struct {
 	Step       int
 	OneAtATime bool
 	Merges     bool
+	OnlyLatest bool
 	OnlyIdle   bool
 	Unawaited  bool
 	StaleAfter time.Duration
@@ -57,7 +53,6 @@ func (w Way) awaited() bool { return w.Turn != Anytime && !w.Unawaited }
 
 type Job struct {
 	Why        occurrence.Actual
-	Kept       string
 	Ask        any
 	At         time.Time
 	QueuedAt   *time.Time
@@ -65,9 +60,8 @@ type Job struct {
 	way        Way
 	awaited    []awaiting
 	waitsUntil time.Time
+	heldAt     place
 	again      *time.Duration
-	turnedAway bool
-	askedAgain []Job
 }
 
 func (j Job) Hook() string { return j.Why.Hook() }
@@ -79,7 +73,11 @@ func (j Job) Again(after time.Duration) {
 }
 
 func (j *Job) absorb(o *Job) {
-	j.Why, j.Kept = j.Why.With(o.Why), cmp.Or(o.Kept, j.Kept)
+	if o.way.OnlyLatest {
+		j.Why, j.way = o.Why, o.way
+	} else {
+		j.Why = j.Why.With(o.Why)
+	}
 	j.awaited = append(j.awaited, o.awaited...)
 	j.waitsNoLongerThan(o.waitsUntil)
 }

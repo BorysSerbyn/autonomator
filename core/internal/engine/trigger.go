@@ -9,7 +9,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
@@ -87,24 +86,6 @@ func eventsOf(d automations.Definition, occ occurrence.Actual) ([]occurrence.Obs
 		return nil, said.Errorf("%s runs on events, and this run has none (give it one: `%s`)", occ.Hook(), said.Cmd(Hooks.Name(), "fire", occ.Hook(), "--event", "<file>"))
 	}
 	return evs, nil
-}
-
-func recall(a *App, d automations.Definition, g runstatus.Gap) (occurrence.Actual, error) {
-	if d.On == nil {
-		origin := occurrence.CatchUp
-		if g.Origin == occurrence.Backfill {
-			origin = occurrence.Backfill
-		}
-		return occurrence.At(d.Name(), origin, g.At.Local()), nil
-	}
-	e, err := a.runEntry(g.Run)
-	if err != nil {
-		return occurrence.Actual{}, err
-	}
-	if len(e.Events) == 0 {
-		return occurrence.Actual{}, fmt.Errorf("%s: its event wasn't kept", g.Occurrence)
-	}
-	return occurrence.Of(d.Name(), occurrence.CatchUp, e.Events...), nil
 }
 
 func triggerProblems(d automations.Definition, offered []any) []problem.Problem {

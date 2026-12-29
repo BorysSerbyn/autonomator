@@ -168,7 +168,7 @@ func keepBeside(path string, was []byte) error {
 }
 
 func (g *graph) ranServer(name string) bool {
-	return slices.ContainsFunc(all[*automation](g), func(n *automation) bool {
+	return anyOf(all[*automation](g), func(n *automation) bool {
 		rec := n.trusted.Load()
 		return rec != nil && rec.Surface != nil && slices.Contains(rec.Surface.Servers, name)
 	})

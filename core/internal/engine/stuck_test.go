@@ -133,7 +133,7 @@ func TestTheStatusSaysWhatsStuckThoughItNeverFinishedSinceTheStart(t *testing.T)
 			g.sensor(n, does("hang"), reading(func() error { <-finishes; return nil }), onStream("nothing"))
 		}}
 		needed(a, n)
-		(&daemon{live: g}).readEverything(t.Context(), g.begins(t.Context()))
+		(&daemon{live: g}).hearsAll(t.Context(), g.asksFor(t.Context(), g.readingHooks()...), g.begins(t.Context()))
 		is := ok(g.statusNow())(t).whole
 		if app := is.all.drawn().Nodes[0]; is.grey || app.Status.Health != runstatus.HealthError {
 			t.Fatalf("grey: %v, shown as %+v", is.grey, app)

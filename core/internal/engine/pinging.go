@@ -14,7 +14,7 @@ import (
 
 func (g *graph) pingListeners() []*automation {
 	var out []*automation
-	for _, n := range installed[*automation](g) {
+	for n := range installed[*automation](g) {
 		if n.pingID() != "" && n.standing() == occurrence.Ready {
 			out = append(out, n)
 		}

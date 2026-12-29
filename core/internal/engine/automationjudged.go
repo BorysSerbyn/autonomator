@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -21,15 +21,13 @@ import (
 )
 
 const (
-	theGaps = "gaps"
-
 	startGrace = 2 * time.Minute
 )
 
 func (g *graph) judgesAutomation(n *automation) {
 	set := g.evaluator(n, HowItsSet, evaluating.Of5(&n.definition, &n.unloaded, &n.unwritten, &n.trusted, &n.paused, n.howItsSet))
-	n.runsGo = g.evaluator(n, HowItsRunsGo, evaluating.Of5(set, n.runsRead(), n.gapsRead(), &n.clockPlace, g.theTime(), n.howItsRunsGo))
-	facts := g.evaluator(n, WhatElseItKnows, evaluating.Of5(set, &n.folderIs, &n.ping, &n.waiting.held, &n.unfiled.why, n.whatElseItKnows))
+	n.runsGo = g.evaluator(n, HowItsRunsGo, evaluating.Of4(set, n.runsRead(), n.toDoRead(), g.theTime(), n.howItsRunsGo))
+	facts := g.evaluator(n, WhatElseItKnows, evaluating.Of4(set, &n.folderIs, &n.ping, &n.waiting.held, n.whatElseItKnows))
 	g.judges(n, evaluating.Of5(set, n.runsGo, facts, &n.taken, g.hooksGoing(n), n.judged))
 	n.row = g.evaluator(n, "its row", evaluating.Of4(n.status, &n.unloaded, needsOfIts(n), g.theApp().grey(), n.asRow))
 }
@@ -80,13 +78,26 @@ func (n *automation) howItsSet(def *automationDefinition, why *unloaded, unwritt
 	return is
 }
 
-type gapsRead struct {
+type toDoRead struct {
 	open       []runstatus.Gap
 	catchingUp *runstatus.CatchingUp
+	place      *occurrence.Place
 }
 
-func (n *automation) gapsRead() evaluating.Input[gapsRead] {
-	return evaluating.State(partOf(n.Key(), theGaps), func() gapsRead { return gapsRead{n.gaps.Shown(), n.gaps.CatchingUp()} })
+type aToDoList interface {
+	statustree.Node
+	toDoRead() evaluating.Input[toDoRead]
+	openGaps(now time.Time) []runstatus.Gap
+	catchesUp() bool
+}
+
+func (n *automation) toDoRead() evaluating.Input[toDoRead] {
+	return evaluating.Of1(alongLines(&n.lines, aToDoList.toDoRead), func(each []toDoRead) (is toDoRead) {
+		for _, r := range each {
+			is = r
+		}
+		return is
+	})
 }
 
 type runsGo struct {
@@ -100,12 +111,12 @@ type runsGo struct {
 	opens    runstatus.Target
 }
 
-func (n *automation) howItsRunsGo(is automationSet, runs runsRead, kept gapsRead, place *occurrence.Place, now time.Time) runsGo {
+func (n *automation) howItsRunsGo(is automationSet, runs runsRead, kept toDoRead, now time.Time) runsGo {
 	def := is.runnable()
 	out := runsGo{ran: runstatus.Ran{CatchingUp: kept.catchingUp}, running: runningNow(runs.last, now)}
 	out.busy = out.running || runs.last != nil && runs.last.Outcome == runstatus.OutcomeQueued
 	if def != nil && def.Config.StandsAlone {
-		if open := gaps.Since(kept.open, now.Add(-def.Config.CatchUpWindow)); len(open) > 0 {
+		if open := todo.GapsSince(kept.open, now.Add(-def.Config.CatchUpWindow)); len(open) > 0 {
 			out.ran.Gaps, out.ran.OldestGap = len(open), &open[0]
 			out.gaps = gapsText(len(open), open[0].At)
 		}
@@ -130,7 +141,7 @@ func (n *automation) howItsRunsGo(is automationSet, runs runsRead, kept gapsRead
 		if out.next = def.Config.Next(n.name, now); out.next != nil {
 			out.soon = words.Soon(*out.next, now)
 		}
-		if at, late := cmp.Or(place, &occurrence.Place{}).Overdue(n.name, def.Config.Schedule, now, startGrace); late && !busy(out.ran) {
+		if at, late := cmp.Or(kept.place, &occurrence.Place{}).Overdue(n.name, def.Config.Schedule, now, startGrace); late && !busy(out.ran) {
 			out.problems = append(out.problems, problem.Problem{What: said.F("%s didn't start at %s: the daemon may be stuck", n.name, at.Local().Format("15:04")), Severity: problem.Error})
 		}
 	}
@@ -158,7 +169,7 @@ type automationFacts struct {
 	unread    bool
 }
 
-func (n *automation) whatElseItKnows(is automationSet, folder *folderRead, ping *pingKept, waits *[]string, unfiled *string) automationFacts {
+func (n *automation) whatElseItKnows(is automationSet, folder *folderRead, ping *pingKept, waits *[]string) automationFacts {
 	var out automationFacts
 	if !is.gone && is.wrong == nil {
 		out.unread = folder.unchecked(is.def) || ping.awaited(is.def)
@@ -166,10 +177,6 @@ func (n *automation) whatElseItKnows(is automationSet, folder *folderRead, ping 
 		if ping != nil && ping.unkept != nil && onPings(is.def.On) {
 			out.inItsFile = append(out.inItsFile, *ping.unkept)
 		}
-	}
-	out.others = notSaved(unfiled, "what "+n.name+" still has to run can't be saved")
-	for i := range out.others {
-		out.others[i].PassesPause = true
 	}
 	if why := is.pastRate; why != nil {
 		out.others = append(out.others, problem.Problem{What: said.T(n.name+" was paused: ", *why), Fix: said.T(said.Cmd(Hooks.Name(), "resume", n.name)), Severity: problem.Error})

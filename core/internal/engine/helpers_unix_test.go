@@ -22,7 +22,7 @@ func judgingOnChange(t *testing.T, a *App) (judge func()) {
 
 func signInsRead(a *App) {
 	g := loaded(a)
-	for _, n := range all[*SignIn](g) {
+	for n := range all[*SignIn](g) {
 		_ = sensedNow(a, n, n.read)
 	}
 }

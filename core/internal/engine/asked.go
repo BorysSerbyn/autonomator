@@ -56,7 +56,7 @@ func (p *pipeline) stopAsked(ctx context.Context, name string) (Stopped, error) 
 		return Stopped{}, err
 	}
 	asked := time.Now()
-	catching := x.gaps.CatchingUp() != nil
+	catching := x.toDo().catchesUp()
 	if catching {
 		if err := p.a.graph.writer.apply(&catchUpEnded{Name: name, Stopped: true}); err != nil {
 			return Stopped{}, err
@@ -64,9 +64,13 @@ func (p *pipeline) stopAsked(ctx context.Context, name string) (Stopped, error) 
 	}
 	ctx, cancel := context.WithTimeout(ctx, stopWait+p.stopGrace(name))
 	defer cancel()
-	waiting := p.a.graph.drop(name, stoppedWhileWaiting)+x.turnsAwayWhatWaits(stoppedWhileWaiting) > 0
+	dropped := p.a.graph.drop(name, stoppedWhileWaiting)
+	waiting, err := x.turnsAwayWhatWaits(stoppedWhileWaiting)
+	if err != nil {
+		return Stopped{}, err
+	}
 	running := p.disp.Stop(ctx, name, ErrStopped)
-	if !waiting && !running && !catching {
+	if dropped == 0 && !waiting && !running && !catching {
 		return Stopped{}, errors.New(name + " isn't running")
 	}
 	if ctx.Err() != nil {
@@ -204,7 +208,7 @@ func (c *Client) Usage(ctx context.Context) (usage.Report, error) {
 type setupAct struct{}
 
 func (*setupAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	d.readLocally(ctx, d.live.permissionSystem().checker)
+	_ = d.live.run(ctx, d.whatsLocal()...)
 	return setupOf(d.live)
 }
 
@@ -223,7 +227,7 @@ type pluginsCheckAct struct{ Names []string }
 func (x *pluginsCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 	out, names := []PluginChecked{}, x.Names
 	if len(names) == 0 {
-		for _, p := range installed[*Plugin](d.live) {
+		for p := range installed[*Plugin](d.live) {
 			names = append(names, p.name)
 		}
 	}
@@ -244,7 +248,7 @@ type hooksCheckAct struct{ Names []string }
 
 func (x *hooksCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 	var servers []string
-	for _, n := range installed[*automation](d.live) {
+	for n := range installed[*automation](d.live) {
 		if r := n.promptOf(); r != nil && slices.Contains(x.Names, n.name) {
 			servers = append(servers, r.Servers...)
 		}

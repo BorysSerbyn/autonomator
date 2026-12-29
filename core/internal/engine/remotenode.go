@@ -94,7 +94,7 @@ func (n *remoteNode) take(x Definition, why *unloaded) {
 }
 
 func (g *graph) remoteNode(name string) *remoteNode {
-	for _, n := range installed[*remoteNode](g) {
+	for n := range installed[*remoteNode](g) {
 		if n.name == name {
 			return n
 		}

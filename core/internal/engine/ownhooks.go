@@ -18,7 +18,7 @@ type thing interface {
 	tendedBy() *tending
 	check() Hook
 	along() any
-	itsHooks() []Hook
+	itsHooks(yield func(Hook) bool)
 }
 
 type appHook interface {
@@ -41,6 +41,7 @@ type tending struct {
 	starters  []Hook
 	reporters []Hook
 	stuck     namedValue[[]string]
+	failed    whichFailed
 	lines     value[pointers[line]]
 	evaluators
 	judged
@@ -102,12 +103,12 @@ func (t *tending) along() any { return t.lines.Load() }
 
 func (t *tending) check() Hook { return t.checker }
 
-func (t *tending) itsHooks() []Hook {
-	var all []Hook
+func (t *tending) itsHooks(yield func(Hook) bool) {
 	for _, h := range t.hooks {
-		all = append(all, h)
+		if !yield(h) {
+			return
+		}
 	}
-	return all
 }
 
 func restartTheDaemon() said.Text {

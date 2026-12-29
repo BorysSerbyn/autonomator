@@ -33,12 +33,13 @@ type Keep[E any] struct {
 }
 
 type Archive[E Entry[E]] struct {
-	dir  string
-	keep Keep[E]
-	mu   sync.RWMutex
-	kept []E
-	lost []Filing
-	says []func()
+	dir     string
+	keep    Keep[E]
+	mu      sync.RWMutex
+	kept    []E
+	lost    []Filing
+	says    []func()
+	nowhere error
 }
 
 type Filing struct {
@@ -74,6 +75,10 @@ func Open[E Entry[E]](dir string, keep Keep[E]) (*Archive[E], error) {
 }
 
 func InMemory[E Entry[E]](keep Keep[E]) *Archive[E] { return &Archive[E]{keep: keep} }
+
+func Nowhere[E Entry[E]](why error) *Archive[E] { return &Archive[E]{nowhere: why} }
+
+func (a *Archive[E]) Writable() error { return a.nowhere }
 
 func (a *Archive[E]) Tells(says func()) { a.says = append(a.says, says) }
 
@@ -166,6 +171,9 @@ func (a *Archive[E]) Change(e E) error {
 }
 
 func (a *Archive[E]) file(e E) error {
+	if a.nowhere != nil {
+		return a.nowhere
+	}
 	var err error
 	if a.dir != "" {
 		if err = os.MkdirAll(a.dir, 0o700); err == nil {
@@ -216,8 +224,11 @@ func (a *Archive[E]) Drop(ids ...string) error {
 	var errs []error
 	for _, id := range ids {
 		if a.dir != "" {
-			if err := os.Remove(a.path(id)); !errors.Is(err, fs.ErrNotExist) {
+			if err := os.Remove(a.path(id)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				errs = append(errs, err)
+				if a.keep.OnDisk {
+					continue
+				}
 			}
 		}
 		a.unkeep(id)

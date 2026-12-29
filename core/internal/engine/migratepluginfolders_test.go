@@ -103,7 +103,7 @@ accounts:
 		t.Errorf("what's left: %q", left)
 	}
 	var trusted []string
-	for _, p := range installed[*Plugin](a.graph) {
+	for p := range installed[*Plugin](a.graph) {
 		if p.trusted.Load() != nil {
 			trusted = append(trusted, p.name)
 		}

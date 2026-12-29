@@ -11,9 +11,14 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
+type listensFor interface{ listensFor() statustree.Node }
+
 func (s *subscribedTo) listeners() (out []statustree.Node) {
 	if l := s.list.Load(); l != nil {
 		for n := range l.of {
+			if of, listens := n.(listensFor); listens {
+				n = of.listensFor()
+			}
 			out = append(out, n)
 		}
 	}
@@ -32,24 +37,19 @@ func (s *subscribedTo) hasLost(g *graph) bool {
 	return false
 }
 
-func (g *graph) triggersOn(of thing, stream string) (on []trigger) {
+func (g *graph) triggersOn(of thing, stream string) (on []*trigger) {
 	stillBuilding := stream == string(stateChanges) && !g.theApp().begun()
-	for _, h := range of.itsHooks() {
-		if stillBuilding && !h.builds() {
-			continue
-		}
-		for _, t := range h.on() {
-			if t.stream == stream {
-				on = append(on, t)
-			}
+	for h := range of.itsHooks {
+		if !stillBuilding || h.builds() {
+			on = append(on, h.on(stream)...)
 		}
 	}
 	return on
 }
 
 func (g *graph) subscribersOf(stream string) *subscribers {
-	l := &subscribers{of: map[statustree.Node][]trigger{}, to: map[string][]trigger{}}
-	for _, n := range all[thing](g) {
+	l := &subscribers{of: map[statustree.Node][]*trigger{}, to: map[string][]*trigger{}}
+	for n := range all[thing](g) {
 		if on := g.triggersOn(n, stream); len(on) > 0 {
 			l.of[n] = on
 			for _, t := range on {
@@ -63,7 +63,7 @@ func (g *graph) subscribersOf(stream string) *subscribers {
 func (g *graph) keepsSubscribers[T thing](of T, name string, called deed, to func(T) *subscribedTo, also ...fromStateChange) {
 	listensAnew := func(n thing) bool { return !sameTriggers(g.triggersOn(n, name), to(of).triggersOf(n)) }
 	to(of).keeper = g.builder(of, called, func(context.Context, *App, tryAgain) (ownChange[T], error) {
-		if to(of).list.Load() != nil && !slices.ContainsFunc(all[thing](g), listensAnew) && !to(of).hasLost(g) {
+		if to(of).list.Load() != nil && !anyOf(all[thing](g), listensAnew) && !to(of).hasLost(g) {
 			return nil, nil
 		}
 		return func(of T) error {
@@ -71,9 +71,23 @@ func (g *graph) keepsSubscribers[T thing](of T, name string, called deed, to fun
 			return nil
 		}, nil
 	}, anyThing(func(part string) bool {
-		n, is := g.exists.At(part).(thing)
-		return is && (listensAnew(n) || n == thing(g.theApp()) && to(of).hasLost(g))
+		return slices.ContainsFunc(g.withItsParts(part), listensAnew) || part == g.theApp().Key() && to(of).hasLost(g)
 	}), also...)
+}
+
+func (g *graph) withItsParts(key string) (all []thing) {
+	keys := []string{key}
+	if kind, name, named := strings.Cut(key, ":"); named {
+		for _, too := range whatComesTo(kind + ":") {
+			keys = append(keys, too+name)
+		}
+	}
+	for _, key := range keys {
+		if n, is := g.exists.At(key).(thing); is {
+			all = append(all, n)
+		}
+	}
+	return all
 }
 
 func (g *graph) subscribedTo(stream string) *subscribedTo {
@@ -101,7 +115,7 @@ func (g *graph) wantedOf(stream string) streams.Wanted {
 }
 
 func (g *graph) givenOnceBuilt(ctx context.Context, stream string, evs []occurrence.Observed) (each [][]dispatch.Job) {
-	var to []trigger
+	var to []*trigger
 	if g.disp.OnceBuilt(ctx) != nil {
 		to = g.subscribersOf(stream).to[anyPart]
 	} else {
