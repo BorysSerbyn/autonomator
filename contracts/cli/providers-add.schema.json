@@ -110,6 +110,14 @@
       "type": "boolean",
       "description": "InUse is whether prompts run on it (it's llm.backend)."
     },
+    "kind": {
+      "type": "string",
+      "description": "Kind is what runs prompts on it: claude-code, codex, or api, a model API."
+    },
+    "enabled": {
+      "type": "boolean",
+      "description": "Enabled is false while it's disabled: nothing can run on it, and its file stays."
+    },
     "url": {
       "type": "string"
     },
@@ -139,7 +147,8 @@
     "name",
     "path",
     "inUse",
-    "url"
+    "kind",
+    "enabled"
   ],
   "title": "autono providers add --json"
 }

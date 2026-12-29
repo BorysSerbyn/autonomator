@@ -3,6 +3,7 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"regexp"
 	"slices"
@@ -18,6 +19,9 @@ import (
 
 const (
 	formerAPI          = "api"
+	formerClaudeCode   = "claude-code"
+	formerCodex        = "codex"
+	formerNone         = "none"
 	formerAPISettings  = "llm.api."
 	formerAPIURL       = formerAPISettings + "url"
 	formerAPIModel     = formerAPISettings + "model"
@@ -33,14 +37,14 @@ const (
 
 var formerAPIFields = map[string]string{formerAPIURL: "url", formerAPIModel: "model", formerAPIContext: "context", formerAPIApp: "app", formerAPIKeepAlive: "keep-alive"}
 
-var formerAPILine = regexp.MustCompile(`(?m)^[ \t]*["']?llm\.(?:api\.|backend["']?[ \t]*:[ \t]*["']?api\b)`)
+var formerAPILine = regexp.MustCompile(`(?m)^[ \t]*["']?llm\.(?:api\.|backend["']?[ \t]*:[ \t]*["']?\w)`)
 
 func apiAsAProvider(a *App, s secrets.Store) error {
 	l := a.Layout
-	hasKey, unread := storedIn(s, formerAnthropicKey)
-	if !hasKey && !exists(l.Config()) && !exists(l.Migrated()) {
+	if !exists(l.Config()) && !exists(l.Migrated()) {
 		return nil
 	}
+	hasKey, unread := storedIn(s, formerAnthropicKey)
 	saved, err := (settings.Store{Path: l.Config()}).Saved()
 	if err != nil {
 		if raw, _ := os.ReadFile(l.Config()); !hasKey && !formerAPILine.Match(raw) {
@@ -56,6 +60,14 @@ func apiAsAProvider(a *App, s secrets.Store) error {
 		}
 	}
 	backend := settings.Setting{}.Text(saved[settings.BackendSetting])
+	switch backend {
+	case formerNone:
+		return a.runsNoPrompts(given)
+	case formerClaudeCode, formerCodex:
+		if err := l.keepsAgent(backend); err != nil {
+			return leftAsIs(err)
+		}
+	}
 	inUse := backend == formerAPI || backend == "" && (given || hasKey)
 	var name string
 	if given || inUse {
@@ -91,6 +103,19 @@ func apiAsAProvider(a *App, s secrets.Store) error {
 	}))
 }
 
+func (a *App) runsNoPrompts(apiSet bool) error {
+	if apiSet {
+		logf("%s was %s, so what the config file sets in %s* for a model API is dropped", settings.BackendSetting, formerNone, formerAPISettings)
+	}
+	return yamlfile.EditSection(a.Layout.Config(), "settings", func(section *yaml.Node) error {
+		for _, key := range append(slices.Collect(maps.Keys(formerAPIFields)), settings.BackendSetting) {
+			yamlfile.Delete(section, key)
+		}
+		yamlfile.Set(section, settings.NeedsProvider, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: "false"})
+		return nil
+	})
+}
+
 func storedIn(s secrets.Store, key string) (stored bool, err error) {
 	if s == nil {
 		return false, nil
@@ -111,6 +136,13 @@ func (l Layout) keepsKey(s secrets.Store, former string, of map[string]string) e
 		return fmt.Errorf("the key of %s: %w", of["url"], err)
 	}
 	return nil
+}
+
+func (l Layout) keepsAgent(name string) error {
+	if exists(providers.Path(l.Providers(), name)) {
+		return nil
+	}
+	return providers.Write(l.Providers(), name, nil)
 }
 
 func (l Layout) keepsConnection(fields map[string]string) (name string, err error) {

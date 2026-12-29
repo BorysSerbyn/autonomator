@@ -50,6 +50,10 @@
       "type": "boolean",
       "description": "NotImplemented marks a setting declared ahead of the feature that uses it:\nit can be set, but has no effect yet."
     },
+    "unlisted": {
+      "type": "boolean",
+      "description": "Unlisted is a setting that settings list leaves out: it's set by its name."
+    },
     "backend": {
       "type": "string",
       "description": "Backend is the kind of llm.backend it applies to (api: any provider); empty: every backend."

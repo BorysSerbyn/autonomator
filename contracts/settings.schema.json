@@ -188,7 +188,7 @@
     },
     "llm.backend": {
       "default": "",
-      "description": "What runs your automations: claude-code, codex, none, or the name of a provider, a model API of your own (`providers list` names them).",
+      "description": "The provider your automations run on, by its name: claude-code, codex, or a model API of your own (`providers list` names those set up).",
       "type": "string",
       "x-type": "string"
     },
@@ -213,6 +213,12 @@
       "type": "number",
       "x-type": "number",
       "x-unit": "USD"
+    },
+    "llm.needs-provider": {
+      "default": true,
+      "description": "Whether having no provider set up is a problem. Off, for a machine that only runs programs and streams, it isn't one. It has no effect once there's a provider.",
+      "type": "boolean",
+      "x-type": "bool"
     },
     "llm.usage-limit": {
       "default": 90,
@@ -282,6 +288,7 @@
   "type": "object",
   "x-order": [
     "llm.backend",
+    "llm.needs-provider",
     "llm.usage-limit",
     "llm.budget.window",
     "llm.budget.window-usd",

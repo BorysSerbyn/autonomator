@@ -175,14 +175,14 @@ func (s BuiltinSet) ReadOnly(name string) bool {
 	return false
 }
 
-const NoBackend = "none"
+const NoBackend = settings.NoBackend
 
 func choose() said.Text {
 	return said.T(said.Cmd("settings", "set", settings.BackendSetting, "<backend>"))
 }
 
 var (
-	NoModel   = Problem{Text: said.T("this install has no model backend (llm.backend is " + NoBackend + ")"), Fix: choose()}
+	NoModel   = Problem{Text: said.T("this install has no provider set up, and is set to need none (" + settings.NeedsProvider + ")"), Fix: choose()}
 	NotChosen = Problem{Text: said.T("no model backend is chosen yet"), Fix: choose()}
 )
 
@@ -215,7 +215,7 @@ func (ableToRunNothing) ModelProblem(string) *Problem      { return &NoModel }
 
 func (none) Able() Able { return ableToRunNothing{} }
 
-func NewNone(Env) Backend { return none{} }
+func NewNone() Backend { return none{} }
 
 func (none) Name() string         { return NoBackend }
 func (none) New() (Runner, error) { return nil, NoModel.Err() }
@@ -226,7 +226,7 @@ func (notChosen) Able() Able { return NotKnown{} }
 
 func (notChosen) Ready() (said.Text, string) { return NotChosen.Text, "" }
 
-func NewNotChosen(Env) Backend { return notChosen{} }
+func NewNotChosen() Backend { return notChosen{} }
 
 func (notChosen) Name() string         { return "" }
 func (notChosen) New() (Runner, error) { return nil, NotChosen.Err() }

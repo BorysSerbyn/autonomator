@@ -20,6 +20,15 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
 )
 
+func isAnAPI(name string) bool { return settings.BackendKind(name) == settings.ModelAPI }
+
+func fieldsOf(name string) []settings.Field {
+	if isAnAPI(name) {
+		return api.Fields
+	}
+	return nil
+}
+
 type Definition struct {
 	installation.File
 	API      api.Connection
@@ -65,8 +74,8 @@ func SettingOf(key string) (name, field string, ok bool) {
 }
 
 func Nameable(name string) error {
-	if slices.Contains(settings.BackendKinds(), name) {
-		return fmt.Errorf("%s can't name a model API: it's a kind of backend", name)
+	if name == settings.ModelAPI || name == settings.NoBackend {
+		return fmt.Errorf("a provider can't be named %s", name)
 	}
 	return installation.Nameable("a provider", name)
 }
@@ -82,35 +91,48 @@ func Parse(name, path, source string) (Definition, error) {
 	}
 	saved := map[string]any{}
 	for _, field := range slices.Sorted(maps.Keys(keys.Fields)) {
-		if _, err := fieldNamed(field); err != nil {
+		if _, err := fieldNamed(name, field); err != nil {
 			return Definition{}, fmt.Errorf("%s: %w", filepath.Base(path), err)
 		}
 		if v := keys.Fields[field]; v != nil {
 			saved[api.Setting(name, field)] = v
 		}
 	}
-	vals, err := settings.ValuesOf(settings.FieldSettings(api.Setting(name, ""), nil, api.Fields), saved)
+	vals, err := settings.ValuesOf(settings.FieldSettings(api.Setting(name, ""), nil, fieldsOf(name)), saved)
 	if err != nil {
 		return Definition{}, err
 	}
 	return Definition{File: file, Settings: vals, API: api.ConnectionIn(vals, func(field string) string { return api.Setting(name, field) })}, nil
 }
 
-func fieldNamed(name string) (settings.Setting, error) {
-	defs := settings.FieldSettings("", nil, api.Fields)
+func fieldNamed(of, name string) (settings.Setting, error) {
+	fields := fieldsOf(of)
+	defs := settings.FieldSettings("", nil, fields)
 	if i := slices.IndexFunc(defs, func(s settings.Setting) bool { return s.Key == name }); i >= 0 {
 		return defs[i], nil
 	}
-	return settings.Setting{}, fmt.Errorf("a provider has no %q (it has %s)", name, strings.Join(settings.FieldNames(api.Fields), ", "))
+	if len(fields) == 0 {
+		return settings.Setting{}, fmt.Errorf("the provider %s has no %q: nothing about it is set in its file but its description", of, name)
+	}
+	return settings.Setting{}, fmt.Errorf("a provider has no %q (it has %s)", name, strings.Join(settings.FieldNames(fields), ", "))
 }
 
 func Write(dir, name string, fields map[string]string) error {
 	return edit(dir, name, true, func(file *yaml.Node) error {
-		for _, f := range api.Fields {
+		if !isAnAPI(name) && yamlfile.Get(file, "description") == nil {
+			what, _, _ := strings.Cut(settings.BackendHelp[name], " (")
+			yamlfile.Set(file, "description", &yaml.Node{Kind: yaml.ScalarNode, Value: what})
+		}
+		for field := range fields {
+			if _, err := fieldNamed(name, field); err != nil {
+				return err
+			}
+		}
+		for _, f := range fieldsOf(name) {
 			value, given := fields[f.Name]
 			if !given && f.Name != api.URLField {
 				yamlfile.Delete(file, f.Name)
-			} else if err := put(file, f.Name, value); err != nil {
+			} else if err := put(file, name, f.Name, value); err != nil {
 				return err
 			}
 		}
@@ -119,24 +141,24 @@ func Write(dir, name string, fields map[string]string) error {
 }
 
 func Set(dir, name, field, value string) error {
-	return edit(dir, name, false, func(file *yaml.Node) error { return put(file, field, value) })
+	return edit(dir, name, false, func(file *yaml.Node) error { return put(file, name, field, value) })
 }
 
 func Reset(dir, name, field string) error {
 	return edit(dir, name, false, func(file *yaml.Node) error {
-		if _, err := fieldNamed(field); err != nil {
+		if _, err := fieldNamed(name, field); err != nil {
 			return err
 		}
 		if field == api.URLField {
-			return put(file, field, "")
+			return put(file, name, field, "")
 		}
 		yamlfile.Delete(file, field)
 		return nil
 	})
 }
 
-func put(file *yaml.Node, field, value string) error {
-	def, err := fieldNamed(field)
+func put(file *yaml.Node, of, field, value string) error {
+	def, err := fieldNamed(of, field)
 	if err != nil {
 		return err
 	}

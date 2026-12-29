@@ -150,6 +150,9 @@ func setupBackend(cmd *cobra.Command, client *engine.Client, p *prompt, self fun
 			fmt.Fprintf(w, "  %q isn't one of them: a number from 1 to %d, or a name\n", choice, len(choices.Enum))
 			continue
 		}
+		if choice == settings.NoBackend {
+			return needNoProvider(cmd, client)
+		}
 		if name = choice; choice == settings.ModelAPI {
 			if name, err = addAPI(cmd, client, p, there, self); err != nil {
 				return err
@@ -185,21 +188,41 @@ func setupBackend(cmd *cobra.Command, client *engine.Client, p *prompt, self fun
 	return nil
 }
 
+func needNoProvider(cmd *cobra.Command, client *engine.Client) error {
+	if _, err := client.ChangeSetting(settings.BackendSetting, "", true); err != nil {
+		return err
+	}
+	if _, err := client.SetSetting(settings.NeedsProvider, "false"); err != nil {
+		return err
+	}
+	fmt.Fprintln(cmd.OutOrStdout(), "  Only programs and streams run then, until there's a provider (`"+product.Command+" setup --backend`).")
+	return nil
+}
+
 func backendChoices(there []engine.Provider) settings.Setting {
 	choices := settings.Setting{EnumHelp: map[string]string{}}
 	add := func(name, help string) {
+		if i := slices.IndexFunc(there, func(p engine.Provider) bool { return p.Name == name }); i >= 0 && !there[i].Enabled {
+			help += " (disabled)"
+		}
 		choices.Enum, choices.EnumHelp[name] = append(choices.Enum, name), help
 	}
+	another := settings.BackendHelp[settings.ModelAPI]
 	for _, kind := range settings.BackendKinds() {
-		if kind == settings.ModelAPI {
-			for _, p := range there {
+		if kind != settings.ModelAPI {
+			add(kind, settings.BackendHelp[kind])
+			continue
+		}
+		for _, p := range there {
+			if p.Kind == kind {
 				add(p.Name, api.Named(p.URL))
+				another = "Another model API, added beside those above"
 			}
 		}
-		add(kind, settings.BackendHelp[kind])
+		add(kind, another)
 	}
-	if len(there) > 0 {
-		choices.EnumHelp[settings.ModelAPI] = "Another model API, added beside those above"
+	if len(there) == 0 {
+		add(settings.NoBackend, "No model: only programs and streams run")
 	}
 	return choices
 }
@@ -269,6 +292,14 @@ func addNamed(client *engine.Client, p *prompt, there []engine.Provider, known a
 
 func setupProvider(cmd *cobra.Command, client *engine.Client, p *prompt, is engine.Provider, self func(...string)) error {
 	w, ctx := p.out, cmd.Context()
+	if !is.Enabled {
+		if !p.Confirm("  "+is.Name+" is disabled. Enable it?", true) {
+			return nil
+		}
+		if _, err := client.SetEnabled(engine.Providers, is.Name, true); err != nil {
+			return err
+		}
+	}
 	if len(is.Problems) > 0 || is.URL == "" || api.Protocol(is.URL) == api.AnthropicProtocol {
 		return nil
 	}

@@ -649,11 +649,12 @@ commands:
         usage: don't ask (after reviewing it)
     jsonOutput: cli/plugins-trust.schema.json
   - command: providers add
-    usage: autono providers add <name> <url> [flags]
-    summary: 'Add a model API: Anthropic''s (https://api.anthropic.com), or any OpenAI-compatible one by its URL'
+    usage: autono providers add <name> [<url>] [flags]
+    summary: 'Add a provider: claude-code, codex, or any other name with the URL of its model API (Anthropic''s, or any OpenAI-compatible one)'
     example: |-
       autono providers add ollama http://localhost:11434/v1 --model qwen3:8b
       autono providers add anthropic https://api.anthropic.com
+      autono providers add claude-code
     flags:
       - name: --app
         type: string
@@ -675,6 +676,12 @@ commands:
         type: bool
         usage: replace the provider of that name
     jsonOutput: cli/providers-add.schema.json
+  - command: providers disable
+    usage: autono providers disable <name>
+    summary: 'Disable a provider: nothing can run on it, and its file and key stay'
+  - command: providers enable
+    usage: autono providers enable <name>
+    summary: Enable a disabled provider again
   - command: providers list
     usage: autono providers list [flags]
     summary: List the providers, and which of them prompts run on

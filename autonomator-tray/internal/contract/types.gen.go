@@ -485,7 +485,9 @@ type Provider struct {
 	Path        string            `json:"path"`
 	Description string            `json:"description,omitempty"`
 	InUse       bool              `json:"inUse"`
-	URL         string            `json:"url"`
+	Kind        string            `json:"kind"`
+	Enabled     bool              `json:"enabled"`
+	URL         string            `json:"url,omitempty"`
 	Model       string            `json:"model,omitempty"`
 	Context     int               `json:"context,omitempty"`
 	App         string            `json:"app,omitempty"`
@@ -1011,6 +1013,7 @@ type Setting struct {
 	Min            *float64          `json:"min,omitempty"`
 	Max            *float64          `json:"max,omitempty"`
 	NotImplemented bool              `json:"notImplemented,omitempty"`
+	Unlisted       bool              `json:"unlisted,omitempty"`
 	Backend        string            `json:"backend,omitempty"`
 }
 

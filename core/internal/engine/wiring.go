@@ -20,6 +20,7 @@ func init() {
 	Remotes = &remoteStore{place{name: "remotes", noun: "remote", dir: Layout.Remotes}}
 	Providers = &providerStore{place{name: "providers", noun: "provider", dir: Layout.Providers}}
 	fileStores = append(fileStores, Remotes, Providers)
+	stateFolders = append(stateFolders, stateFolder{providerKey, Providers.Name()})
 	promptStore = Hooks.(templates.Form)
 	templateForms = []templates.Form{promptStore, Streams.(templates.Form), Apps.(templates.Form)}
 	requests = []any{&notificationsAsked{}, &notificationAsked{}, &followedAsked{}, &remotesListed{}, &providersListed{}, &configuredAsked{}, &pluginsToConnect{}, &signInsToStore{}, &settingsAsked{}, &settingAsked{}, &memoriesAsked{}, &templatesListed{}, &templatePlanned{}, &templateUpdatesAsked{}, &runsPageAsked{}, &runEntryAsked{}, &hookAsked{}, &hooksListed{}, &streamAsked{}, &streamsListed{}, &appAsked{}, &appsListed{}, &pluginsAsked{}, &signInsAsked{}, &permissionsAsked{}, &reviewAsked{}, &untrustedAsked{}, &dependentsAsked{}, &catchUpPlanned{}, &gapsAsked{}, &updateAsked{},

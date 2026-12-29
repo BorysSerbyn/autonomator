@@ -35,7 +35,7 @@ func NameFor(server string) string {
 		host = strings.Join(slices.DeleteFunc(strings.Split(host, "."), func(part string) bool { return slices.Contains(sayNothing, part) }), "-")
 	}
 	name := cmp.Or(strings.Trim(notInAName.ReplaceAllString(host, "-"), "-"), noName)
-	if Nameable(name) != nil {
+	if !isAnAPI(name) || Nameable(name) != nil {
 		return name + "-api"
 	}
 	return name

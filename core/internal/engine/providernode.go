@@ -1,12 +1,14 @@
 package engine
 
 import (
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -43,60 +45,90 @@ func (s *providerStore) node(name string) definedByFile {
 }
 
 func (s *providerStore) installFix(name string) said.Text {
-	return said.T("add it: `", said.Cmd("providers", "add", name, "<url>"), "`, or choose another backend: `", said.Cmd("settings", "set", settings.BackendSetting, "<backend>"), "`")
+	add := []string{"add", name}
+	if settings.BackendKind(name) == settings.ModelAPI {
+		add = append(add, "<url>")
+	}
+	return said.T("add it: `", said.Cmd("providers", add...), "`, or choose another backend: `", said.Cmd("settings", "set", settings.BackendSetting, "<backend>"), "`")
 }
 
 func (s *providerStore) inUse(g *graph, name string) error {
 	if g.app.Settings().String(settings.BackendSetting) == name {
-		return said.Errorf("%s is what your prompts run on: choose another backend first (`%s`)", name, said.Cmd("setup", "--backend"))
+		return said.Errorf("%s is what your prompts run on: choose another first (`%s`), or none (`%s`)", name, said.Cmd("setup", "--backend"), said.Cmd("settings", "reset", settings.BackendSetting))
 	}
 	return nil
 }
 
 type providerNode struct {
 	fromFileWith[providerDefinition, *providerDefinition]
+	paused value[pause]
 }
 
 const providerKey = "provider:"
 
 func (n *providerNode) Key() string { return providerKey + n.name }
 
+func (n *providerNode) pausing() *value[pause] { return &n.paused }
+
+type savedProvider struct {
+	Paused *pause `json:"paused,omitempty"`
+}
+
+func (n *providerNode) saved() any {
+	if off := n.paused.Load(); off != nil {
+		return savedProvider{Paused: off}
+	}
+	return nil
+}
+
+func (n *providerNode) restore(states atomicfile.States, key string) error {
+	v, err := atomicfile.Load[savedProvider](states, key)
+	n.paused.Store(v.Paused)
+	return err
+}
+
 func (g *graph) provider(name string) *providerNode {
 	n, _ := g.fromFileAt(Providers, name).(*providerNode)
 	return n
 }
 
-func (n *providerNode) connection() (to api.Connection, loads bool) {
-	if n != nil {
-		if def := n.definition.Load(); def != nil {
-			return def.API, true
-		}
-	}
-	return to, false
-}
+func (g *graph) providersSetUp() []*providerNode { return installed[*providerNode](g) }
 
 func (a *App) connectionOf(name string) (to api.Connection, why *llm.Problem) {
 	n := a.graph.provider(name)
-	if to, loads := n.connection(); loads {
-		return to, nil
-	}
 	p := &problem.Problem{What: said.T("isn't set up"), Fix: Providers.installFix(name)}
 	if n != nil {
-		p = n.notLoading(false)
+		def := n.definition.Load()
+		switch {
+		case def == nil:
+			p = n.notLoading(false)
+		case n.paused.Load() != nil:
+			p = &problem.Problem{What: said.T("is disabled"), Fix: said.T(said.Cmd("providers", "enable", name))}
+		default:
+			return def.API, nil
+		}
 	}
 	return to, &llm.Problem{Text: said.T("the provider "+name+" ", p.What), Fix: p.Fix}
 }
 
-func (n *providerNode) signIn() (is signin.SignIn, has bool) {
-	to, loads := n.connection()
-	if !loads {
-		return is, false
+func backendOver(name string, to api.Connection, env llm.Env) llm.Backend {
+	if b, onThisMachine := registry.Get(name, env); onThisMachine {
+		return b
 	}
-	return signin.With(to.Key(n.name)), true
+	return registry.OverAnAPI(name, to, env)
+}
+
+func (n *providerNode) signIns() (list []signin.SignIn) {
+	if def := n.definition.Load(); def != nil {
+		for _, key := range backendOver(n.name, def.API, n.g.app.LLMEnv()).Keys() {
+			list = append(list, signin.With(key))
+		}
+	}
+	return list
 }
 
 func (n *providerNode) ownSecrets() (keys []string) {
-	if is, has := n.signIn(); has {
+	for _, is := range n.signIns() {
 		for _, sec := range is.Secrets {
 			keys = append(keys, sec.Key)
 		}
@@ -105,7 +137,7 @@ func (n *providerNode) ownSecrets() (keys []string) {
 }
 
 func (n *providerNode) Implies() (says desired.Says) {
-	if is, has := n.signIn(); has {
+	for _, is := range n.signIns() {
 		says.Implies = append(says.Implies, signInKey+is.Name)
 	}
 	return says

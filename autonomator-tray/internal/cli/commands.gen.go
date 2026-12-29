@@ -801,9 +801,25 @@ func (c CLI) ProvidersAdd(name string, url string, f ProvidersAddFlags) (contrac
 	}
 	var trailing []string
 	trailing = append(trailing, name)
-	trailing = append(trailing, url)
+	if url != "" {
+		trailing = append(trailing, url)
+	}
 	var out contract.Provider
 	return out, c.answer(&out, args, trailing)
+}
+
+func (c CLI) ProvidersDisable(name string) error {
+	args := []string{"providers", "disable"}
+	var trailing []string
+	trailing = append(trailing, name)
+	return c.perform(args, trailing)
+}
+
+func (c CLI) ProvidersEnable(name string) error {
+	args := []string{"providers", "enable"}
+	var trailing []string
+	trailing = append(trailing, name)
+	return c.perform(args, trailing)
 }
 
 func (c CLI) ProvidersList() ([]contract.Provider, error) {

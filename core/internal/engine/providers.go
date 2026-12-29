@@ -22,7 +22,9 @@ type Provider struct {
 	Path        string             `json:"path" desc:"Path is its file."`
 	Description string             `json:"description,omitempty"`
 	InUse       bool               `json:"inUse" desc:"InUse is whether prompts run on it (it's llm.backend)."`
-	URL         string             `json:"url"`
+	Kind        string             `json:"kind" desc:"Kind is what runs prompts on it: claude-code, codex, or api, a model API."`
+	Enabled     bool               `json:"enabled" desc:"Enabled is false while it's disabled: nothing can run on it, and its file stays."`
+	URL         string             `json:"url,omitempty"`
 	Model       string             `json:"model,omitempty"`
 	Context     int                `json:"context,omitempty"`
 	App         string             `json:"app,omitempty"`
@@ -35,7 +37,7 @@ func (p Provider) To() api.Connection {
 }
 
 func (n *providerNode) listed() Provider {
-	p := Provider{Name: n.name, Path: n.store.file(n.g.app.Layout, n.name), InUse: n.g.app.Settings().String(settings.BackendSetting) == n.name,
+	p := Provider{Name: n.name, Kind: settings.BackendKind(n.name), Enabled: n.paused.Load() == nil, Path: n.store.file(n.g.app.Layout, n.name), InUse: n.g.app.Settings().String(settings.BackendSetting) == n.name,
 		Problems: problem.Reasons(verdictNow(n).Problems)}
 	if def := n.definition.Load(); def != nil {
 		p.Description, p.URL, p.Model, p.Context, p.App, p.KeepAlive = def.Description(), def.API.URL, def.API.Model, def.API.Context, def.API.App, def.API.KeepAlive
@@ -47,7 +49,7 @@ type providersListed struct{}
 
 func (*providersListed) answer(_ context.Context, g *graph) (any, error) {
 	out := []Provider{}
-	for _, n := range installed[*providerNode](g) {
+	for _, n := range g.providersSetUp() {
 		out = append(out, n.listed())
 	}
 	return out, nil
@@ -71,8 +73,10 @@ func (a *App) setProviderHere(ctx context.Context, x *providerSet) (Provider, er
 	if err := a.providerNameFree(x.Name); err != nil {
 		return Provider{}, err
 	}
-	if err := (api.OpenAICompat{BaseURL: x.Fields[api.URLField]}).CheckURL(); err != nil {
-		return Provider{}, err
+	if settings.BackendKind(x.Name) == settings.ModelAPI {
+		if err := (api.OpenAICompat{BaseURL: x.Fields[api.URLField]}).CheckURL(); err != nil {
+			return Provider{}, err
+		}
 	}
 	err := a.writesProvider(ctx, x.Name, x.Replace, func(dir string) error { return providers.Write(dir, x.Name, x.Fields) })
 	if err != nil {
@@ -147,30 +151,49 @@ func (g *graph) providerSetting(name, key string) (settings.State, error) {
 }
 
 func (g *graph) toChooseFrom(st settings.State) settings.State {
-	kinds := settings.BackendKinds()
 	st.Type, st.Enum, st.EnumHelp = settings.TypeEnum, nil, map[string]string{}
-	add := func(name, help string) { st.Enum, st.EnumHelp[name] = append(st.Enum, name), help }
-	for _, kind := range kinds {
+	add := func(name, help string) {
+		n := g.provider(name)
+		switch {
+		case n == nil && g.app.providerNameFree(name) != nil:
+			return
+		case n == nil:
+			help += " (adds it as a provider)"
+		case n.paused.Load() != nil:
+			help += " (disabled)"
+		}
+		st.Enum, st.EnumHelp[name] = append(st.Enum, name), help
+	}
+	for _, kind := range settings.BackendKinds() {
 		if kind != settings.ModelAPI {
 			add(kind, settings.BackendHelp[kind])
 			continue
 		}
-		for _, n := range installed[*providerNode](g) {
-			to, _ := n.connection()
-			add(n.name, api.Named(to.URL))
+		for _, n := range g.providersSetUp() {
+			if p := n.listed(); p.Kind == kind {
+				add(n.name, api.Named(p.URL))
+			}
 		}
 		for _, known := range api.ToStartFrom() {
-			if _, there := st.EnumHelp[known.Connection]; !there && g.app.providerNameFree(known.Connection) == nil {
-				add(known.Connection, known.Name+" (adds it as a provider)")
+			if g.provider(known.Connection) == nil {
+				add(known.Connection, known.Name)
 			}
 		}
 	}
 	return st
 }
 
+func toStartWith(name string) map[string]string {
+	known := api.ToStartFrom()
+	if i := slices.IndexFunc(known, func(k api.KnownAPI) bool { return k.Connection == name }); i >= 0 {
+		return known[i].Fields()
+	}
+	return nil
+}
+
 func (g *graph) appSettings() ([]settings.State, error) {
 	v, err := g.app.settingsRead()
-	states := v.States()
+	states := slices.DeleteFunc(v.States(), func(st settings.State) bool { return st.Unlisted })
 	for i, st := range states {
 		if st.Key == settings.BackendSetting {
 			states[i] = g.toChooseFrom(st)
@@ -200,15 +223,10 @@ func (a *App) chooseBackendHere(ctx context.Context, name string) error {
 	if _, err := st.Parse(name); err != nil {
 		return err
 	}
-	name = strings.TrimSpace(name)
-	if settings.BackendKind(name) == settings.ModelAPI && a.graph.provider(name) == nil {
-		for _, known := range api.ToStartFrom() {
-			if known.Connection == name {
-				return a.writesProvider(ctx, name, false, func(dir string) error { return providers.Write(dir, name, known.Fields()) })
-			}
-		}
+	if name = strings.TrimSpace(name); a.graph.provider(name) != nil {
+		return nil
 	}
-	return nil
+	return a.writesProvider(ctx, name, false, func(dir string) error { return providers.Write(dir, name, toStartWith(name)) })
 }
 
 var errNoModels = errors.New("only a provider says which models it has")

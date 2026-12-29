@@ -45,8 +45,7 @@ func hasAction(p *views.SetupProblem, name string, command ...string) bool {
 func TestAPISetupJSON(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	enginetest.Daemon(t, cfg)
-	enginetest.AddProvider(t, cfg, "mine", map[string]string{"url": "localhost:11434"})
-	enginetest.Set(t, cfg, "llm.backend", "mine")
+	enginetest.RunOn(t, cfg, "mine", map[string]string{"url": "localhost:11434"})
 	if p := setupAbout(t, cfg, "its URL \"localhost:11434\" isn't an http(s) URL"); p == nil ||
 		!slices.ContainsFunc(p.Actions, func(a views.Action) bool { return a.Setting == "providers.mine.url" }) {
 		t.Errorf("not a URL: %+v", cliJSON[views.SetupOutput](t, cfg, "setup"))
@@ -113,11 +112,12 @@ func TestEachProviderSignsInWithItsOwnKey(t *testing.T) {
 
 func TestProviders(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	enginetest.Daemon(t, cfg)
+	stop := enginetest.Daemon(t, cfg)
 	mustCLI(t, cfg, "providers", "add", "desk", "http://localhost:1/v1", "--model", "qwen3:8b", "--context", "4096")
 	cliFails(t, cfg, "desk", "providers", "add", "desk", "http://localhost:2/v1")
 	cliFails(t, cfg, "isn't an http(s) URL", "providers", "add", "other", "localhost:2")
-	cliFails(t, cfg, "codex", "providers", "add", "codex", "http://localhost:2/v1")
+	cliFails(t, cfg, "codex has no \"url\"", "providers", "add", "codex", "http://localhost:2/v1")
+	cliFails(t, cfg, "can't be named api", "providers", "add", "api", "http://localhost:2/v1")
 	mustCLI(t, cfg, "settings", "set", "llm.backend", "desk")
 	mustCLI(t, cfg, "settings", "set", "providers.desk.model", "llama3.2:3b")
 	rows := cliJSON[[]engine.Provider](t, cfg, "providers", "list")
@@ -126,8 +126,26 @@ func TestProviders(t *testing.T) {
 	}
 	cliFails(t, cfg, "desk", "providers", "remove", "desk")
 	cliFails(t, cfg, "want one of claude-code, desk, ", "settings", "set", "llm.backend", "nothere")
-	mustCLI(t, cfg, "settings", "set", "llm.backend", "none")
+	mustCLI(t, cfg, "providers", "disable", "desk")
+	if rows := cliJSON[[]engine.Provider](t, cfg, "providers", "list"); rows[0].Enabled {
+		t.Fatalf("disabled: %+v", rows)
+	}
+	if p := setupAbout(t, cfg, "the provider desk is disabled"); p == nil {
+		t.Errorf("what prompts run on is disabled, and setup says %+v", cliJSON[views.SetupOutput](t, cfg, "setup"))
+	}
+	stop()
+	enginetest.Daemon(t, cfg)
+	if rows := cliJSON[[]engine.Provider](t, cfg, "providers", "list"); rows[0].Enabled {
+		t.Fatalf("a restart enabled it: %+v", rows)
+	}
+	mustCLI(t, cfg, "providers", "enable", "desk")
+	if p := setupAbout(t, cfg, "desk is disabled"); p != nil {
+		t.Errorf("enabled again: %+v", p)
+	}
+	mustCLI(t, cfg, "settings", "set", "llm.backend", "claude-code")
 	mustCLI(t, cfg, "providers", "remove", "desk")
+	mustCLI(t, cfg, "settings", "reset", "llm.backend")
+	mustCLI(t, cfg, "providers", "remove", "claude-code")
 	if rows := cliJSON[[]engine.Provider](t, cfg, "providers", "list"); len(rows) != 0 {
 		t.Fatalf("%+v", rows)
 	}
@@ -139,6 +157,7 @@ func TestAuthStatusUnreadable(t *testing.T) {
 	swap(t, &enginetest.Secrets, secrets.Store(locked))
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	enginetest.AddProvider(t, cfg, "anthropic", map[string]string{"url": api.AnthropicURL})
+	enginetest.AddProvider(t, cfg, "claude-code", nil)
 	enginetest.Daemon(t, cfg)
 	got := map[string]views.SignInView{}
 	for _, r := range cliJSON[[]views.SignInView](t, cfg, "auth", "status") {
@@ -157,7 +176,7 @@ func (lockedSecrets) Get(string) (string, error) { return "", errors.New("the ke
 
 func TestCodexBackend(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	enginetest.Set(t, cfg, "llm.backend", "codex")
+	enginetest.RunOn(t, cfg, "codex", nil)
 	a := enginetest.Load(t, cfg)
 	t.Setenv("PATH", t.TempDir())
 	_ = os.WriteFile(a.Layout.LoginPath(), []byte(t.TempDir()), 0o600)

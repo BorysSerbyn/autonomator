@@ -41,6 +41,7 @@ type Setting struct {
 	Min            *float64          `json:"min,omitempty"`
 	Max            *float64          `json:"max,omitempty"`
 	NotImplemented bool              `json:"notImplemented,omitempty" desc:"NotImplemented marks a setting declared ahead of the feature that uses it:\nit can be set, but has no effect yet."`
+	Unlisted       bool              `json:"unlisted,omitempty" desc:"Unlisted is a setting that settings list leaves out: it's set by its name."`
 	Backend        string            `json:"backend,omitempty" desc:"Backend is the kind of llm.backend it applies to (api: any provider); empty: every backend."`
 }
 
@@ -48,15 +49,17 @@ const PingsPort = "pings.port"
 
 const (
 	BackendSetting = "llm.backend"
+	NeedsProvider  = "llm.needs-provider"
 	ModelAPI       = "api"
+	NoBackend      = "none"
 )
 
-var backendKinds = []string{"claude-code", ModelAPI, "codex", "none"}
+var backendKinds = []string{"claude-code", ModelAPI, "codex"}
 
 func BackendKinds() []string { return slices.Clone(backendKinds) }
 
 func BackendKind(backend string) string {
-	if backend == "" || slices.Contains(backendKinds, backend) {
+	if backend == "" || backend == NoBackend || slices.Contains(backendKinds, backend) {
 		return backend
 	}
 	return ModelAPI
@@ -66,7 +69,6 @@ var BackendHelp = map[string]string{
 	"claude-code": "Claude Code on your Claude subscription (recommended)",
 	ModelAPI:      "A model API with your key: Anthropic's, paid per token, or any OpenAI-compatible server, hosted or your own",
 	"codex":       "OpenAI's Codex CLI (experimental, untested)",
-	"none":        "No model: only programs and streams run",
 }
 
 func ptr(f float64) *float64 { return &f }
@@ -74,8 +76,12 @@ func ptr(f float64) *float64 { return &f }
 var Registry = []Setting{
 	{
 		Key: BackendSetting, Type: TypeString, Default: "",
-		Description: "What runs your prompts: claude-code, codex, none, or the name of a provider, a model API of your own " +
-			"(`providers list` names them).",
+		Description: "The provider your prompts run on, by its name: claude-code, codex, or a model API of your own (`providers list` names those set up).",
+	},
+	{
+		Key: NeedsProvider, Type: TypeBool, Default: true, Unlisted: true,
+		Description: "Whether having no provider set up is a problem. Off, for a machine that only runs programs and streams, it isn't one. " +
+			"It has no effect once there's a provider.",
 	},
 	{
 		Key: "llm.usage-limit", Type: TypePercent, Default: 90.0, Min: ptr(0), Max: ptr(100), Unit: "%", Backend: "claude-code",

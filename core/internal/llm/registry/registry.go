@@ -14,8 +14,6 @@ import (
 var backends = map[string]func(llm.Env) llm.Backend{
 	claudecode.Name: claudecode.New,
 	codex.Name:      codex.New,
-	llm.NoBackend:   llm.NewNone,
-	"":              llm.NewNotChosen,
 }
 
 var overAnAPI = api.New

@@ -36,7 +36,11 @@ func TestTheModelAPISetInTheConfigBecomesAProvider(t *testing.T) {
 		"set while on another backend": {
 			config:  "settings:\n    llm.backend: claude-code\n    llm.api.url: http://localhost:11434/v1\n    llm.api.model: qwen3:8b\n    llm.api.keep-alive: 5m\n",
 			becomes: "settings:\n    llm.backend: claude-code\n",
-			files:   map[string]string{"ollama": "url: http://localhost:11434/v1\nmodel: qwen3:8b\nkeep-alive: 5m\n"},
+			files:   map[string]string{"claude-code": "description: Claude Code on your Claude subscription\n", "ollama": "url: http://localhost:11434/v1\nmodel: qwen3:8b\nkeep-alive: 5m\n"},
+		},
+		"on none": {
+			config:  "settings:\n    llm.backend: none\n    llm.api.url: http://localhost:11434/v1\n",
+			becomes: "settings:\n    llm.needs-provider: false\n",
 		},
 		"on Anthropic's by default": {
 			config:  "settings:\n    history.retention-days: 7\n",

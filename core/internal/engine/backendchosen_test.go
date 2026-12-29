@@ -1,12 +1,8 @@
 package engine
 
-import (
-	"testing"
+import "testing"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-)
-
-func TestABackendNotChosenIsSetupButNoneIsAChoice(t *testing.T) {
+func TestHavingNoProviderIsSetupUnlessNoneIsNeeded(t *testing.T) {
 	a := testApp(t)
 	setup := func() []string {
 		t.Helper()
@@ -25,11 +21,14 @@ func TestABackendNotChosenIsSetupButNoneIsAChoice(t *testing.T) {
 	if got := setup(); len(got) != 1 {
 		t.Fatalf("nothing chosen: %v", got)
 	}
-	if err := (settings.Store{Path: a.Layout.Config()}).Set("llm.backend", "none"); err != nil {
+	if _, err := asked(a).SetSetting("llm.needs-provider", "false"); err != nil {
 		t.Fatal(err)
 	}
-	told(t, a)
 	if got := setup(); len(got) != 0 {
-		t.Fatalf("none chosen: %v", got)
+		t.Fatalf("none needed: %v", got)
+	}
+	addProvider(t, a, "mine", map[string]string{"url": "http://localhost:1/v1"})
+	if got := setup(); len(got) != 1 {
+		t.Fatalf("one is set up, so needing none has no effect: %v", got)
 	}
 }

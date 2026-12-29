@@ -139,7 +139,7 @@ func TestTheDaemonConnectsClaudeCode(t *testing.T) {
 	}
 	codexConfig := filepath.Join(os.Getenv("CODEX_HOME"), "config.toml")
 	_ = os.WriteFile(codexConfig, []byte("model = \"o4\"\n\n[mcp_servers.autono]\ncommand = \"/x/autono\"\nargs = [\"mcp\", \"serve\"]\n"), 0o600)
-	enginetest.Set(t, cfg, "llm.backend", "codex")
+	enginetest.RunOn(t, cfg, "codex", nil)
 	if c := cliJSON[MCPConnectOutput](t, cfg, "mcp", "connect"); len(c.Clients) != 2 || c.URL != e.URL {
 		t.Fatalf("connect on codex: %+v", c)
 	}
@@ -159,7 +159,7 @@ func TestTheDaemonConnectsClaudeCode(t *testing.T) {
 func TestOnlyTheDefaultConfigsDaemonConnects(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	s := testServer(t)
-	enginetest.Set(t, s.configPath, "llm.backend", "claude-code")
+	enginetest.RunOn(t, s.configPath, "claude-code", nil)
 	servedEndpoint(t, s)
 	_, _ = cli(t, s.configPath, "doctor")
 	time.Sleep(time.Second)

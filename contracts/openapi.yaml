@@ -2196,10 +2196,16 @@ components:
           type: integer
         description:
           type: string
+        enabled:
+          description: 'Enabled is false while it''s disabled: nothing can run on it, and its file stays.'
+          type: boolean
         inUse:
           description: InUse is whether prompts run on it (it's llm.backend).
           type: boolean
         keepAlive:
+          type: string
+        kind:
+          description: 'Kind is what runs prompts on it: claude-code, codex, or api, a model API.'
           type: string
         model:
           type: string
@@ -2219,7 +2225,8 @@ components:
         - name
         - path
         - inUse
-        - url
+        - kind
+        - enabled
       type: object
     RemoteAdded:
       additionalProperties: false
@@ -4544,6 +4551,9 @@ components:
           type: string
         unit:
           type: string
+        unlisted:
+          description: 'Unlisted is a setting that settings list leaves out: it''s set by its name.'
+          type: boolean
         value: {}
         valueText:
           description: |-

@@ -4,7 +4,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
@@ -19,14 +18,21 @@ func (a *App) Backend() (llm.Backend, error) {
 }
 
 func (a *App) backendNamed(name string) llm.Backend {
-	if b, builtIn := registry.Get(name, a.LLMEnv()); builtIn {
-		return b
+	switch {
+	case a.needsNoProvider():
+		return llm.NewNone()
+	case name == "":
+		return llm.NewNotChosen()
 	}
 	to, why := a.connectionOf(name)
 	if why != nil {
 		return llm.NotSetUp(name, *why)
 	}
-	return registry.OverAnAPI(name, to, a.LLMEnv())
+	return backendOver(name, to, a.LLMEnv())
+}
+
+func (a *App) needsNoProvider() bool {
+	return !a.Settings().Bool(settings.NeedsProvider) && len(a.graph.providersSetUp()) == 0
 }
 
 func (a *App) NoModel() *problem.Problem {

@@ -104,9 +104,6 @@ func (n *backendNode) needs() (out Dependencies) {
 }
 
 func (n *backendNode) Implies() (says desired.Says) {
-	for _, x := range n.g.app.signInsOfBackends() {
-		says.Implies = append(says.Implies, signInKey+x.Name)
-	}
 	return says.Needing(n.needs()...)
 }
 
@@ -130,14 +127,15 @@ func (backendAndItsApp) Combined(offered []any) []problem.Problem {
 }
 
 type chosenBackend struct {
-	name string
-	to   api.Connection
-	why  *llm.Problem
+	name   string
+	to     api.Connection
+	why    *llm.Problem
+	noNeed bool
 }
 
 func (a *App) backendAsked() (is chosenBackend) {
-	is.name = a.Settings().String(settings.BackendSetting)
-	if settings.BackendKind(is.name) == settings.ModelAPI {
+	is.name, is.noNeed = a.Settings().String(settings.BackendSetting), a.needsNoProvider()
+	if is.name != "" {
 		is.to, is.why = a.connectionOf(is.name)
 	}
 	return is

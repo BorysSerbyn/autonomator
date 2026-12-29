@@ -126,6 +126,12 @@ func AddProvider(t *testing.T, cfg, name string, fields map[string]string) {
 	FilesChanged(t, a)
 }
 
+func RunOn(t *testing.T, cfg, provider string, fields map[string]string) {
+	t.Helper()
+	AddProvider(t, cfg, provider, fields)
+	Set(t, cfg, "llm.backend", provider)
+}
+
 func UsePlanUsage(t *testing.T, limits ...usage.Limit) {
 	planUsage = func() ([]usage.Limit, error) { return limits, nil }
 	t.Cleanup(func() { planUsage = noPlan })
@@ -151,7 +157,7 @@ func Fixture(t *testing.T, hooksByConcurrency map[string]string, gates map[strin
 
 func FixtureAt(t *testing.T, cfg string, hooksByConcurrency map[string]string, gates map[string]chan struct{}) *engine.CommandsOwn {
 	t.Helper()
-	Set(t, cfg, "llm.backend", "claude-code")
+	RunOn(t, cfg, "claude-code", nil)
 	dir := engine.LayoutOf(cfg).Automations()
 	for name, conc := range hooksByConcurrency {
 		WritePrompt(t, dir, name, "---\nautonomator.outcome: {done: It went., nothingToDo: []}\nautonomator.concurrency: "+conc+"\n---\nGo. {{> memories}}\n")

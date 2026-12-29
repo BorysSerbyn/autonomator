@@ -215,8 +215,10 @@ func TestNoModelBackendCommands(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	cfg := a.Layout.Config()
 	enginetest.Daemon(t, cfg)
-	mustCLI(t, cfg, "settings", "set", "llm.backend", "none")
-	const why = "no model backend (llm.backend is none)"
+	mustCLI(t, cfg, "settings", "reset", "llm.backend")
+	mustCLI(t, cfg, "providers", "remove", "claude-code")
+	mustCLI(t, cfg, "settings", "set", "llm.needs-provider", "false")
+	const why = "no provider set up"
 	prompt := routineFiles(t, "brief.prompt", "---\nautonomator.on: {stream: cal, type: meeting.started}\nautonomator.outcome: {done: Briefed, nothingToDo: []}\n---\nBrief me.\n", "", "")
 	for _, args := range [][]string{
 		{"routines", "create", "digest", "--source", "---\nautonomator.outcome: {done: It went., nothingToDo: []}\n---\nGo.\n"},

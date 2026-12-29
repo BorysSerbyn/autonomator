@@ -431,7 +431,7 @@ extension CLI {
         return call(Components.Schemas.PluginView.self, arguments, trailing: trailing)
     }
 
-    public func providersAdd(_ name: String, url: String, app: String? = nil, context: Int? = nil, keepAlive: String? = nil, model: String? = nil, replace: Bool = false) -> Result<Components.Schemas.Provider, Failure> {
+    public func providersAdd(_ name: String, url: String? = nil, app: String? = nil, context: Int? = nil, keepAlive: String? = nil, model: String? = nil, replace: Bool = false) -> Result<Components.Schemas.Provider, Failure> {
         var arguments: [String] = ["providers", "add"]
         if let value = app { arguments += ["--app", value] }
         if let value = context { arguments += ["--context", String(value)] }
@@ -440,8 +440,22 @@ extension CLI {
         if replace { arguments.append("--replace") }
         var trailing: [String] = []
         trailing.append(name)
-        trailing.append(url)
+        if let value = url { trailing.append(value) }
         return call(Components.Schemas.Provider.self, arguments, trailing: trailing)
+    }
+
+    public func providersDisable(_ name: String) -> Failure? {
+        var arguments: [String] = ["providers", "disable"]
+        var trailing: [String] = []
+        trailing.append(name)
+        return perform(arguments, trailing: trailing)
+    }
+
+    public func providersEnable(_ name: String) -> Failure? {
+        var arguments: [String] = ["providers", "enable"]
+        var trailing: [String] = []
+        trailing.append(name)
+        return perform(arguments, trailing: trailing)
     }
 
     public func providersList() -> Result<[Components.Schemas.Provider], Failure> {

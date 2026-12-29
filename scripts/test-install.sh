@@ -219,7 +219,7 @@ backend_in() {
   "${run[@]}" daemon >/dev/null 2>&1 </dev/null &
   started=$!
   for _ in $(seq 50); do "${run[@]}" setup --json >/dev/null 2>&1 && break; sleep 0.2; done
-  "${run[@]}" settings get llm.backend --json
+  "${run[@]}" settings get "${2:-llm.backend}" --json
   kill "$started" && wait "$started" 2>/dev/null || true
 }
 out=$(backend_in "$HOME")
@@ -240,7 +240,7 @@ else
   grep -q "9 isn't one of them" <<<"$out" || fail "a wrong answer wasn't asked again: $out"
   grep -q "$offered" <<<"$out" || fail "a new install with a terminal didn't offer the templates: $out"
   grep -q "Set it up now (sign-ins, trusting what's installed)" <<<"$out" || fail "setup offered the backend again: $out"
-  backend_in "$sandbox/fresh-none" | grep -q '"value": *"none"' || fail "choosing none didn't set it: $(backend_in "$sandbox/fresh-none")"
+  backend_in "$sandbox/fresh-none" llm.needs-provider | grep -q '"value": *false' || fail "choosing none didn't set it: $(backend_in "$sandbox/fresh-none" llm.needs-provider)"
   out=$(PATH=$system fresh none 'n\n') || fail "reinstalling on none failed: $out"
   ! grep -q "Which backend" <<<"$out" || fail "a reinstall asked for the backend again: $out"
   out=$(PATH=$system fresh later "\n${picker}n\n") || fail "choosing later failed: $out"
