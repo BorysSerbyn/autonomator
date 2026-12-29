@@ -39,7 +39,13 @@ type Installation interface {
 	placed(l Layout, staged string) (Installation, error)
 	stage(l Layout) (string, error)
 	write(l Layout, staged string) error
-	define(ctx context.Context, a *App, staged string, replace bool, log io.Writer) (Defined, error)
+	define(ctx context.Context, a *App, how howDefined, log io.Writer) (Defined, error)
+}
+
+type howDefined struct {
+	Staged     string
+	Replace    bool
+	Unapproved bool
 }
 
 type fileStore interface {
@@ -65,27 +71,32 @@ type Store interface {
 	fileStore
 	Noun() string
 	secretPrefix() string
+	installedBeforeRecords() bool
 	parse(name, from string, raw []byte) (Installation, error)
 	installed(a *App, id string, x Installation) said.Text
 }
 
 type place struct {
-	name, noun string
-	descFiles  []string
-	dir        func(Layout) string
-	required   bool
-	shared     bool
+	name, noun    string
+	descFiles     []string
+	dir           func(Layout) string
+	required      bool
+	shared        bool
+	listedAlone   bool
+	beforeRecords bool
 }
 
-func (p place) Name() string               { return p.name }
-func (p place) Noun() string               { return p.noun }
-func (p place) Required() bool             { return p.required }
-func (p place) DescriptionFiles() []string { return p.descFiles }
-func (p place) key(name string) string     { return p.noun + ":" + name }
-func (p place) sharesNames() bool          { return p.shared }
-func (p place) section() string            { return p.name }
-func (p place) secretPrefix() string       { return p.noun }
-func (p place) folder(l Layout) string     { return p.dir(l) }
+func (p place) Name() string                 { return p.name }
+func (p place) Noun() string                 { return p.noun }
+func (p place) Required() bool               { return p.required }
+func (p place) ListedAlone() bool            { return p.listedAlone }
+func (p place) installedBeforeRecords() bool { return p.beforeRecords }
+func (p place) DescriptionFiles() []string   { return p.descFiles }
+func (p place) key(name string) string       { return p.noun + ":" + name }
+func (p place) sharesNames() bool            { return p.shared }
+func (p place) section() string              { return p.name }
+func (p place) secretPrefix() string         { return p.noun }
+func (p place) folder(l Layout) string       { return p.dir(l) }
 
 func (p place) names(l Layout) ([]string, error) { return programs.Folders(p.dir(l)) }
 
@@ -115,6 +126,19 @@ func (p place) deleted(_ *App, o definedByFile) said.Text {
 
 func (p place) installed(_ *App, id string, x Installation) said.Text {
 	return said.F("Installed %s as the %s %q (%s), not trusted.\nTrust it: %s", id, said.NounOf(p.name), x.Name(), x.Path(), said.Cmd(p.name, "trust", x.Name()))
+}
+
+func formOf(s Store) templates.Form { return s.(templates.Form) }
+
+func bringsWhatItUses(t *templates.Template, p programs.Program) {
+	for _, d := range p.Dependencies {
+		switch {
+		case d.App != "":
+			t.Brings(formOf(Apps), d.App)
+		case d.Dataset != "":
+			t.Brings(formOf(Datasets), d.Dataset)
+		}
+	}
 }
 
 var (
@@ -207,7 +231,11 @@ func contentsOf(x Installation) string {
 	}
 	files := map[string]string{filepath.Base(x.Path()): source}
 	for path, sum := range executables {
-		files[filepath.Base(path)] = templates.HashOf(sum)
+		name, err := filepath.Rel(filepath.Dir(x.Path()), path)
+		if err != nil {
+			name = path
+		}
+		files[filepath.ToSlash(name)] = templates.HashOf(sum)
 	}
 	return hashOfFiles(files)
 }

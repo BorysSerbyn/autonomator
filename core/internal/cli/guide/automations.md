@@ -12,10 +12,26 @@ An automation is an LLM prompt or a program, run on its schedule (a routine), wh
 - `autonomator.relies-on: [collector, analysis]` (`relies-on` in a program's `automation.yaml`) names the automations whose work this one builds on. While one of them is red, paused or not installed, or has failed and not succeeded since, this one is red too, and doesn't run, by hand or as a dry run either: fix or run the one below first. A time that passes meanwhile is a gap if each run counts (`each-run: stands-alone`), else it's skipped. It isn't started by their runs, and gets nothing from them: a schedule, and a file both know, do that. Trusting it trusts all that's below it, but turns on only it. Two can't rely on each other
 - `tools` are names its servers offer (`%{command} mcp tools <server>`), and `%{notifyTool}`, the app's own tool, which needs no server (a server's tool of that name is named with its server). `automations create` refuses unknown servers and tools
 - A tool two of its servers offer (two accounts of one plugin: `autonomator.servers: [slack, slack-work]`) is named with its server, `server/tool` (`slack-work/slack_search`); an unqualified name offered by both is an error. The model sees `server/tool` as `server__tool`, described as that server's
+- `autonomator.fixed` gives a plugin values the model can't change, whatever it reads (Fixed values)
 - `{{role "system"}}` starts the instructions, `{{role "user"}}` the request; no one answers questions during a run
 - The model ends by calling `%{outcomeTool}` (%{outcomes}), held to the automation's outcome contract (How a run ends); a run that never reports fails. Don't list it in `tools`
 - Parameters: `name`, `type` (%{paramTypes}), `description`, optional `default`; used as `{{name}}`
 - `{{> memories}}` adds what I asked it to remember (`%{command} memory add "..." --routine <name>`); `%{notifyTool}` notifies me, and with `acknowledge: true` waits for me to acknowledge it (the app stays red until I do): use it for each thing I must act on. At most %{notifyLimit} a run; listing it needs the `notifications` permission
+
+## Fixed values
+A plugin that several automations share is often told by each which part of it is theirs. Said in the prompt, that's a request: text the model reads during a run can talk it into another. Fixed, it holds:
+
+```yaml
+autonomator.servers: [cogsworth]
+autonomator.fixed: {cogsworth: {project: acme}}
+tools: [read_plan, write_plan]
+```
+
+- `project` is an argument of the plugin's tools. The app sends it with every call, dry runs included and the same on every backend. The model isn't asked for it, only told what it's set to, and a call that gives another value, or an argument the tool doesn't have, is refused and never reaches the plugin
+- Each tool it lists of that plugin has to have the argument, and take the value: one that doesn't is an error, not a tool that isn't held. So a plugin meant for this gives the argument to all its tools (`%{command} mcp tools <plugin>` shows them)
+- It's part of what's trusted: changing it needs trusting the automation again. That's why it's written out, and a parameter can't fill it (a template that's a folder can: it's filled when it's installed)
+- It can't have built-in tools that reach files or commands beside it, as they could get around it (the backends' tables say which)
+- It holds that argument and nothing else: what a tool does with its other arguments is up to the plugin, and another plugin it lists isn't held
 
 ## How a run ends
 Every prompt says what done means and when there's nothing to do; `automations create`, `automations update` and template installs refuse one that doesn't:

@@ -6,14 +6,13 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
-	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 )
 
 func init() {
-	Streams = &streamStore{place{name: "streams", noun: "stream", descFiles: []string{streams.File}, dir: Layout.Streams, required: true, shared: true}}
-	Apps = &appStore{place{name: "apps", noun: "app", descFiles: []string{apps.File}, dir: Layout.Apps, shared: true}}
-	Plugins = &pluginStore{place{name: "plugins", noun: "plugin", descFiles: []string{plugins.File}, dir: Layout.Plugins}}
-	Datasets = &datasetStore{place{name: "datasets", noun: "dataset", descFiles: []string{datasets.File}, dir: Layout.Datasets}}
+	Streams = &streamStore{place{name: "streams", noun: "stream", descFiles: []string{streams.File}, dir: Layout.Streams, required: true, shared: true, beforeRecords: true}}
+	Apps = &appStore{place{name: "apps", noun: "app", descFiles: []string{apps.File}, dir: Layout.Apps, shared: true, listedAlone: true, beforeRecords: true}}
+	Plugins = &pluginStore{place{name: "plugins", noun: "plugin", descFiles: []string{plugins.File}, dir: Layout.Plugins, listedAlone: true}}
+	Datasets = &datasetStore{place{name: "datasets", noun: "dataset", descFiles: []string{datasets.File}, dir: Layout.Datasets, required: true}}
 	stores = []Store{Hooks, Streams, Apps, Plugins, Datasets}
 	for _, s := range stores {
 		fileStores = append(fileStores, s)
@@ -21,8 +20,10 @@ func init() {
 	}
 	Remotes = &remoteStore{place{name: "remotes", noun: "remote", dir: Layout.Remotes}}
 	fileStores = append(fileStores, Remotes)
-	promptStore = Hooks.(templates.Form)
-	templateForms = []templates.Form{promptStore, Streams.(templates.Form), Apps.(templates.Form)}
+	promptStore = formOf(Hooks)
+	for _, s := range stores {
+		templateForms = append(templateForms, formOf(s))
+	}
 	requests = []any{&notificationsAsked{}, &notificationAsked{}, &followedAsked{}, &remotesListed{}, &configuredAsked{}, &pluginsToConnect{}, &signInsToStore{}, &settingsAsked{}, &settingAsked{}, &memoriesAsked{}, &templatesListed{}, &templatePlanned{}, &templateUpdatesAsked{}, &runsPageAsked{}, &runEntryAsked{}, &hookAsked{}, &hooksListed{}, &streamAsked{}, &streamsListed{}, &appAsked{}, &appsListed{}, &datasetAsked{}, &datasetsListed{}, &datasetFilesListed{}, &datasetFileRead{}, &pluginsAsked{}, &signInsAsked{}, &permissionsAsked{}, &reviewAsked{}, &untrustedAsked{}, &dependentsAsked{}, &catchUpPlanned{}, &gapsAsked{}, &updateAsked{},
 		&dismissedGaps{}, &trusted{}, &notified{}, &delivered{}, &releaseRead{}, &updateStarting{}, &acknowledged{}, &catchUpRequested{}, &dismissedStreamError{}, &settingChanged{}, &memoryAdded{}, &memoryRemoved{}, &memoryEdited{}, &memoriesCompacted{}, &turnedOn{}, &remoteSet{},
 		&deleteAct{}, &stopAct{}, &checkAct{}, &exportAct{}, &catchUpAct{}, &permissionAct{}, &runAct{}, &appOpenAct{}, &datasetWriteAct{}, &datasetDeleteAct{}, &pluginsCheckAct{}, &hooksCheckAct{}, &servedAct{}, &acknowledgeAct{}, &usageAct{}, &setupAct{}, &backendAct{}, &reachAct{}, &compactAct{}, &defineAct{}, &reviewAct{}, &templateInstallAct{}, &templatesOverrideAct{}, &templatesSkipAct{}}

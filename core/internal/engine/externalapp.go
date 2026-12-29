@@ -63,8 +63,8 @@ func (s *appStore) parse(name, from string, raw []byte) (Installation, error) {
 	return &appDefinition{Definition: d}, err
 }
 
-func (x *appDefinition) define(ctx context.Context, a *App, staged string, replace bool, _ io.Writer) (Defined, error) {
-	_, err := a.written(ctx, x, staged, replace)
+func (x *appDefinition) define(ctx context.Context, a *App, how howDefined, _ io.Writer) (Defined, error) {
+	_, err := a.written(ctx, x, how.Staged, how.Replace)
 	return Defined{Path: Apps.file(a.Layout, x.Name())}, err
 }
 
@@ -353,7 +353,7 @@ func (a *App) installShipped(ctx context.Context, name string) error {
 	if _, err := a.installTemplateNamed(ctx, templateInstallAct{ID: t.ID, As: name}, io.Discard); err != nil {
 		return err
 	}
-	if err := a.trustNow(name); err != nil {
+	if err := a.trustNow(Apps.key(name)); err != nil {
 		return err
 	}
 	logf("apps: installed %s from %s", name, t.ID)

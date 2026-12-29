@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -28,7 +29,7 @@ func TestAnAutomationKeepsWhatsItsOwnWhenItsTriggerChanges(t *testing.T) {
 	src := string(ok(os.ReadFile(path))(t))
 	onDisk := filepath.Join(filepath.Dir(path), "next.yaml")
 	writeFile(t, onDisk, strings.Replace(src, "schedule: \"0 2 * * *\"", "on: {stream: cal}", 1))
-	if _, err := a.define(t.Context(), Hooks, "backup", onDisk, true); err != nil {
+	if _, err := a.define(t.Context(), defineAct{Store: Hooks.Name(), Name: "backup", From: onDisk, howDefined: howDefined{Replace: true}}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	a = a.reloaded(t)

@@ -24,17 +24,18 @@ import (
 )
 
 type InstallOutput struct {
-	Template string         `json:"template"`
-	Kind     string         `json:"kind" jsonschema:"enum=routine,enum=hook,enum=stream,enum=app" desc:"Kind is what it installed."`
-	Hook     string         `json:"routine" desc:"Hook is the name it's installed as, and Path its file."`
-	Path     string         `json:"path"`
-	Also     []engine.Added `json:"also,omitempty" desc:"Also is what was installed with it, from their templates, when they\nweren't there: the apps it needs, and the stream it listens to."`
+	Template string                 `json:"template"`
+	Kind     string                 `json:"kind" jsonschema:"enum=routine,enum=program,enum=hook,enum=stream,enum=app,enum=plugin,enum=dataset" desc:"Kind is what it installed."`
+	Hook     string                 `json:"routine" desc:"Hook is the name it's installed as, and Path its file."`
+	Path     string                 `json:"path"`
+	Also     []engine.Added         `json:"also,omitempty" desc:"Also is what was installed with it, from their templates, since it\nneeds them and they weren't there."`
+	Kept     []engine.KeptInstalled `json:"kept,omitempty" desc:"Kept is what it needs that was there already, and is left as it was."`
 }
 
 func newTemplatesCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "templates",
-		Short: "Templates shipped with the app (" + edge.Nouns + ", streams, apps), to install as your own (as is, or to adapt)",
+		Short: "Templates shipped with the app (" + edge.Nouns + ", streams, apps, plugins, datasets), to install as your own (as is, or to adapt)",
 	}
 	cmd.AddCommand(newTemplatesListCmd(), newTemplatesInstallCmd(), newTemplatesOutdatedCmd(), newTemplatesOverrideCmd(), newTemplatesSkipCmd())
 	return cmd
@@ -45,11 +46,11 @@ func newTemplatesListCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "list",
 		Annotations: readOnly(),
-		Short:       "List templates for this OS (--all for every OS); a " + edge.EventNoun + " comes with its stream, as one",
-		Long: "Lists the templates to install. A template of a " + edge.EventNoun + " and the stream template it listens to " +
-			"are one entry, the " + edge.EventNoun + "'s: with lists the templates it brings, installed with it while they aren't (a stream's " +
-			"parameters are among the " + edge.EventNoun + "'s while it isn't installed, and it isn't listed on its own; an app it needs is " +
-			"listed on its own too); `templates install <stream>` still installs a stream alone.",
+		Short:       "List templates for this OS (--all for every OS), each with what it brings",
+		Long: "Lists the templates to install. Each brings the templates of everything it needs, itself or through another: " +
+			"the " + edge.Nouns + " it relies on, its plugins, the datasets they use, its stream and its apps. with lists them; those that " +
+			"aren't installed are installed with it, and their parameters are among its own. A stream or a dataset that comes with " +
+			"another isn't listed on its own, but `templates install <stream>` still installs it alone.",
 		Args: cobra.NoArgs,
 		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, _ []string) error {
 			facts, err := client.Templates(cmd.Context(), all)
@@ -119,13 +120,16 @@ func newTemplatesInstallCmd() *cobra.Command {
 	var sets []string
 	cmd := &cobra.Command{
 		Use:   "install [<template>]",
-		Short: "Install a template: an " + edge.Noun + ", a stream or an app; it starts off and untrusted",
+		Short: "Install a template and everything it needs: each starts off and untrusted",
 		Long: "A prompt template is copied into the " + edge.Tree + " folder (never over an existing " + edge.Noun + "), its " +
-			"parameter values stored as " + automations.Key("<name>", "params.<param>") + " settings. An " + edge.Noun + ", stream or app template folder is " +
-			"added as `" + edge.Tree + " create` or `streams add` would add it, its parameter values " +
+			"parameter values stored as " + automations.Key("<name>", "params.<param>") + " settings. A template folder is " +
+			"added as `" + edge.Tree + " create`, `streams add` and the like would add what it holds, its parameter values " +
 			"filled into its description file, and its executable built first when it ships as source (the build's " +
-			"toolchain must be installed). The stream of a " + edge.EventNoun + " is installed with it from its template when it isn't there. " +
-			"Each starts off and untrusted (turn it on with `" + edge.Tree + " trust <name> --resume`). " +
+			"toolchain must be installed). What it needs is installed first, from their templates: the " + edge.Nouns + " it relies on, its " +
+			"plugins, datasets, stream and apps, itself or through each other. One that's there already is kept as it is. If one " +
+			"can't be installed, those it installed are removed again (a dataset's files never are). " +
+			"Each starts off and untrusted, and a plugin isn't tried: `" + edge.Tree + " trust <name> --resume` shows everything it needs, " +
+			"trusts it all and turns on that one; the " + edge.Nouns + " it relies on are turned on with `" + edge.Tree + " resume <name>`. " +
 			"Values come from --set, then the template's defaults; required ones without a value are asked for (or an " +
 			"error, without a terminal). With no template, in a terminal, it asks which projects I work on, then which " +
 			"of their templates and those for any project to install (the installer runs it on a first install).",
@@ -218,13 +222,15 @@ func installTemplate(cmd *cobra.Command, client *engine.Client, plan engine.Temp
 	if t.Build != nil && !wantsJSON(cmd) {
 		fmt.Fprintf(cmd.ErrOrStderr(), "Building %s (%s)…\n", t.ID, strings.Join(t.Build.Command, " "))
 	}
-	added, warning, err := client.InstallTemplate(cmd.Context(), plan, values, cmd.ErrOrStderr())
+	added, done, err := client.InstallTemplate(cmd.Context(), plan, values, cmd.ErrOrStderr())
 	if err != nil {
 		return err
 	}
-	warn(cmd, said.T(warning))
+	for _, w := range done.Warnings {
+		warn(cmd, said.T(w))
+	}
 	last := added[len(added)-1]
-	out := InstallOutput{Template: t.ID, Kind: t.Kind, Hook: last.Name, Path: last.Path, Also: added[:len(added)-1]}
+	out := InstallOutput{Template: t.ID, Kind: t.Kind, Hook: last.Name, Path: last.Path, Also: added[:len(added)-1], Kept: done.Kept}
 	if wantsJSON(cmd) {
 		return writeJSON(cmd.OutOrStdout(), out)
 	}
@@ -232,8 +238,23 @@ func installTemplate(cmd *cobra.Command, client *engine.Client, plan engine.Temp
 	if t.Description != "" {
 		fmt.Fprintf(w, "%s: %s\n", t.ID, t.Description)
 	}
+	for _, k := range done.Kept {
+		fmt.Fprintf(w, "Kept the %s %s, which was there already.\n", k.Kind, k.Name)
+		if k.Another {
+			fmt.Fprintf(w, "  It isn't the one %s brings: check that it does what %s needs.\n", t.ID, last.Name)
+		}
+	}
+	var off []string
 	for _, x := range added {
 		fmt.Fprintln(w, views.Say(x.Text))
+	}
+	for _, x := range out.Also {
+		if x.Off {
+			off = append(off, "  "+product.Command+" "+edge.Tree+" resume "+x.Name)
+		}
+	}
+	if len(off) > 0 {
+		fmt.Fprintf(w, "That trusts the %s it relies on too, but leaves them off, and it won't run until they're on. Then turn them on:\n%s\n", edge.Nouns, strings.Join(off, "\n"))
 	}
 	return nil
 }

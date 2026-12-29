@@ -10,6 +10,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/datasets"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
@@ -46,8 +47,8 @@ func (x *datasetDefinition) placed(l Layout, staged string) (Installation, error
 	return approvedDataset(datasets.Placed(Datasets.folder(l), x.Definition, staged))
 }
 
-func (x *datasetDefinition) define(ctx context.Context, a *App, staged string, replace bool, _ io.Writer) (Defined, error) {
-	_, err := a.written(ctx, x, staged, replace)
+func (x *datasetDefinition) define(ctx context.Context, a *App, how howDefined, _ io.Writer) (Defined, error) {
+	_, err := a.written(ctx, x, how.Staged, how.Replace)
 	return Defined{Path: Datasets.file(a.Layout, x.Name())}, err
 }
 
@@ -70,6 +71,18 @@ func (s *datasetStore) read(l Layout, name string) (Definition, error) {
 func (s *datasetStore) parse(name, from string, raw []byte) (Installation, error) {
 	d, err := datasets.Parse(name, from, string(raw))
 	return &datasetDefinition{Definition: d}, err
+}
+
+func (s *datasetStore) Read(t *templates.Template, path, text string) error {
+	d, err := datasets.Parse(t.Name, path, text)
+	if err != nil {
+		return err
+	}
+	t.Describe(d.Description())
+	if d.Migrate != "" {
+		t.Executables = []string{programs.Beside(path, d.Migrate)}
+	}
+	return nil
 }
 
 func (s *datasetStore) remove(l Layout, name string) error { return datasets.Delete(s.dir(l), name) }

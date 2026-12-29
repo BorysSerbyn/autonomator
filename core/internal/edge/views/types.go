@@ -43,6 +43,7 @@ type HookView struct {
 	Batch         bool                  `json:"batch,omitempty" desc:"Batch (a prompt's on events) gives one run every event that waited for it."`
 	Tools         []string              `json:"tools"`
 	BuiltinTools  []string              `json:"builtinTools" desc:"BuiltinTools are the agent CLI built-in tools its runs may use."`
+	Fixed         []Fact                `json:"fixed,omitempty" desc:"Fixed are the values it gives its plugins that the model can't change, a\nline each (\"cogsworth's project\", \"acme\" as JSON writes it), which\ntrusting it approves."`
 	Model         string                `json:"model,omitempty" desc:"Model is its model as written in its file (empty: the backend's default)."`
 	Schedule      string                `json:"schedule,omitempty" desc:"Schedule is its cron schedule; absent for one on events or run only by hand."`
 	ScheduleText  string                `json:"scheduleText,omitempty" desc:"ScheduleText is the schedule in plain words (\"At 09:20, Monday through Friday\")."`

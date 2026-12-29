@@ -24,6 +24,7 @@ type routineForm struct{}
 
 func (routineForm) Noun() string                         { return "routine" }
 func (routineForm) Required() bool                       { return false }
+func (routineForm) ListedAlone() bool                    { return true }
 func (routineForm) DescriptionFiles() []string           { return nil }
 func (routineForm) Read(*Template, string, string) error { return nil }
 

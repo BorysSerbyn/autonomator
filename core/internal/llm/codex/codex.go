@@ -192,7 +192,9 @@ type able struct{ llm.AbleToRunAll }
 
 func (able) AgentModel(model string) (string, error) { return Model(model) }
 
-func (able) CheckBuiltins(names []string) error { return CheckCodexBuiltins(names) }
+func (able) CheckBuiltins(names []string, fixed llm.Fixed) error {
+	return cmp.Or(CheckCodexBuiltins(names), Protocols.Newest().Builtins().CheckFixed(names, fixed))
+}
 
 func (b *backend) Ready() (said.Text, string) {
 	path, protocol, err := b.find()

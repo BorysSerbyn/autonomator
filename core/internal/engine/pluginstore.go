@@ -6,12 +6,14 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
@@ -55,11 +57,11 @@ func (x *pluginDefinition) placed(l Layout, staged string) (Installation, error)
 	return approvedPlugin(plugins.Placed(Plugins.folder(l), x.Definition, staged))
 }
 
-func (x *pluginDefinition) define(ctx context.Context, a *App, staged string, replace bool, log io.Writer) (done Defined, err error) {
-	name, dir := x.Name(), Plugins.folder(a.Layout)
+func (x *pluginDefinition) define(ctx context.Context, a *App, how howDefined, log io.Writer) (done Defined, err error) {
+	name, dir, staged := x.Name(), Plugins.folder(a.Layout), how.Staged
 	_ = a.graph.settle(ctx)
 	replaces := a.graph.at(Plugins, name) != nil
-	if replaces && !replace {
+	if replaces && !how.Replace {
 		return done, said.Errorf("%s: use --replace to replace it", a.graph.nameTaken(Plugins, name))
 	}
 	if err := installation.Nameable("a plugin", name); err != nil && !replaces {
@@ -71,19 +73,26 @@ func (x *pluginDefinition) define(ctx context.Context, a *App, staged string, re
 		}
 		defer func() { _ = os.RemoveAll(staged) }()
 	}
-	trial, err := a.tried(ctx, x.Definition, staged, log)
-	if err != nil {
-		return done, err
+	if !how.Unapproved {
+		trial, err := a.tried(ctx, x.Definition, staged, log)
+		if err != nil {
+			return done, err
+		}
+		done.Trial = &trial
 	}
 	placed, err := a.written(ctx, x, staged, replaces)
 	if err != nil {
-		return done, err
+		return Defined{}, err
+	}
+	done.Path = placed.Path()
+	if how.Unapproved {
+		return done, nil
 	}
 	ap, err := placed.approved()
 	if err != nil {
-		return done, err
+		return Defined{}, err
 	}
-	return Defined{Path: placed.Path(), Trial: &trial}, a.trustWith(map[string]trust.Approval{Plugins.key(name): ap})
+	return done, a.trustWith(map[string]trust.Approval{Plugins.key(name): ap})
 }
 
 func (a *App) tried(ctx context.Context, d plugins.Definition, staged string, log io.Writer) (t plugins.Trial, err error) {
@@ -142,6 +151,20 @@ func (s *pluginStore) parse(name, from string, raw []byte) (Installation, error)
 	return &pluginDefinition{Definition: d}, err
 }
 
+func (s *pluginStore) Read(t *templates.Template, path, text string) error {
+	d, err := plugins.Parse(t.Name, path, text)
+	if err != nil {
+		return err
+	}
+	t.Describe(d.Description())
+	t.Brings(s, slices.DeleteFunc([]string{d.AccountOf}, func(of string) bool { return of == "" })...)
+	t.Brings(formOf(Datasets), d.Datasets...)
+	if d.HasItsOwnCommand() {
+		t.Executables = []string{programs.Beside(path, d.Spec.Command)}
+	}
+	return nil
+}
+
 func (s *pluginStore) remove(l Layout, name string) error { return plugins.Delete(s.dir(l), name) }
 
 func (s *pluginStore) installFix(name string) said.Text {
@@ -169,7 +192,7 @@ func (s *pluginStore) inUse(g *graph, name string) error {
 }
 
 func (o *CommandsOwn) AddPlugin(ctx context.Context, name, source string, replace bool, log io.Writer) (Defined, error) {
-	return requested[Defined](ctx, o.Client, &defineAct{Store: Plugins.Name(), Name: name, From: plugins.File, Text: source, Replace: replace}, log)
+	return requested[Defined](ctx, o.Client, &defineAct{Store: Plugins.Name(), Name: name, From: plugins.File, Text: source, howDefined: howDefined{Replace: replace}}, log)
 }
 
 func (o *CommandsOwn) AddPluginFolder(ctx context.Context, name, dir string, replace bool, log io.Writer) (Defined, error) {

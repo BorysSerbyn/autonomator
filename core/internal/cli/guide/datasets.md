@@ -44,6 +44,8 @@ files:
 
 `%{command} datasets show <name>` says where its files are. They're apart from its `dataset.yaml`: updating the dataset, or removing it (`%{command} datasets remove <name>`), leaves them there. Once it's removed, nothing deletes them when their time is over. One that something uses can't be removed.
 
+A template can bring one too (`dataset.yaml` in its folder, with its migrate script), and one that brings an automation or a plugin brings the datasets it uses, untrusted. A new version of the template is a new version of the dataset, converted as below. Undoing an install that failed leaves its files, as removing it does.
+
 ## Using it
 - `%{command} datasets files list <dataset> ['<pattern>']`: its files, or those whose path is like the pattern (`'notes/2026-01-31/*.json'`), with `--json` for a program
 - `%{command} datasets files read <dataset> <file>`: prints one, as it was written

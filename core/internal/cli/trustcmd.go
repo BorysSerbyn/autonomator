@@ -67,7 +67,7 @@ func newTrustCmd(g group) *cobra.Command {
 						return err
 					}
 					if !wantsJSON(cmd) {
-						showTrust(cmd, views.Hook(reviewed, time.Now()))
+						showTrust(cmd, views.Hook(reviewed, time.Now()), map[string]bool{})
 					}
 					return nil
 				}})
@@ -159,12 +159,17 @@ func confirmTrust(cmd *cobra.Command, yes bool, question string) error {
 	return nil
 }
 
-func showTrust(cmd *cobra.Command, out views.HookView) {
+func showTrust(cmd *cobra.Command, out views.HookView, shown map[string]bool) {
 	describeSurface(cmd, out)
 	var held []views.DependencyRow
-	var signIns []string
+	var signIns, above []string
 	for _, row := range out.Dependencies {
+		is := "the " + row.Called + " " + row.Name
+		again := shown[is] && (row.App != nil || row.Plugin != nil || row.Dataset != nil)
+		shown[is] = shown[is] || row.TrustedToo
 		switch {
+		case again:
+			above = append(above, is)
 		case row.App != nil && row.TrustedToo:
 			describeExternalApp(cmd, *row.App)
 		case row.Plugin != nil && row.TrustedToo:
@@ -178,15 +183,18 @@ func showTrust(cmd *cobra.Command, out views.HookView) {
 			held = append(held, row)
 		}
 	}
+	if len(above) > 0 {
+		fmt.Fprintf(cmd.OutOrStdout(), "It uses %s too, shown above.\n", strings.Join(above, " and "))
+	}
 	if len(signIns) > 0 {
 		fmt.Fprintf(cmd.OutOrStdout(), "It needs signing in before it works: %s.\n", strings.Join(signIns, ", "))
 	}
 	describeHolds(cmd.OutOrStdout(), held)
 	describePermissions(cmd.OutOrStdout(), out.Dependencies)
-	describeReliedOn(cmd, out)
+	describeReliedOn(cmd, out, shown)
 }
 
-func describeReliedOn(cmd *cobra.Command, out views.HookView) {
+func describeReliedOn(cmd *cobra.Command, out views.HookView, shown map[string]bool) {
 	w := cmd.OutOrStdout()
 	for _, row := range out.Dependencies {
 		on := row.Automation
@@ -199,9 +207,9 @@ func describeReliedOn(cmd *cobra.Command, out views.HookView) {
 		}
 		if row.TrustedToo {
 			fmt.Fprintf(w, "%s, with all it needs, is trusted with it.\n", on.Name)
-			showTrust(cmd, *on)
+			showTrust(cmd, *on, shown)
 		} else {
-			describeReliedOn(cmd, *on)
+			describeReliedOn(cmd, *on, shown)
 		}
 	}
 }
@@ -291,6 +299,9 @@ func describeSurface(cmd *cobra.Command, out views.HookView) {
 	}
 	if len(out.BuiltinTools) > 0 {
 		fmt.Fprintf(tw, "  built-in tools\t%s\n", none(out.BuiltinTools))
+	}
+	for _, f := range out.Fixed {
+		fmt.Fprintf(tw, "  fixed\t%s is always %s: the model can't change it\n", f.Label, f.Text)
 	}
 	folder := out.Folder
 	if folder == "" {

@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -48,9 +47,9 @@ func (u *TemplateUpdates) Load() {
 				u.loadError = err.Error()
 			} else {
 				u.updates, u.loadError = list, ""
-				for name := range u.ticked {
-					if u.find(name) == nil {
-						delete(u.ticked, name)
+				for id := range u.ticked {
+					if u.find(id) == nil {
+						delete(u.ticked, id)
 					}
 				}
 			}
@@ -59,9 +58,9 @@ func (u *TemplateUpdates) Load() {
 	})
 }
 
-func (u *TemplateUpdates) find(name string) *contract.TemplateUpdate {
+func (u *TemplateUpdates) find(id string) *contract.TemplateUpdate {
 	for i := range u.updates {
-		if u.updates[i].Name == name {
+		if u.updates[i].ID == id {
 			return &u.updates[i]
 		}
 	}
@@ -71,8 +70,8 @@ func (u *TemplateUpdates) find(name string) *contract.TemplateUpdate {
 func (u *TemplateUpdates) Ticked() []string {
 	var out []string
 	for _, up := range u.updates {
-		if u.ticked[up.Name] && up.Blocked == "" {
-			out = append(out, up.Name)
+		if u.ticked[up.ID] && up.Blocked == "" {
+			out = append(out, up.ID)
 		}
 	}
 	return out
@@ -81,21 +80,21 @@ func (u *TemplateUpdates) Ticked() []string {
 func (u *TemplateUpdates) SelectAll() {
 	for _, up := range u.updates {
 		if up.Blocked == "" {
-			u.ticked[up.Name] = true
+			u.ticked[up.ID] = true
 		}
 	}
 	u.refresh()
 }
 
 func (u *TemplateUpdates) Override() {
-	names := u.Ticked()
-	if len(names) == 0 || u.working != "" {
+	ids := u.Ticked()
+	if len(ids) == 0 || u.working != "" {
 		return
 	}
 	u.working, u.err = "override", ""
 	u.refresh()
 	u.async(func() func() {
-		out, err := u.cli.Within(overrideTimeout).TemplatesOverride(names, cli.TemplatesOverrideFlags{SkipRest: true})
+		out, err := u.cli.Within(overrideTimeout).TemplatesOverride(ids, cli.TemplatesOverrideFlags{SkipRest: true})
 		return func() {
 			u.working = ""
 			if err != nil {
@@ -185,16 +184,16 @@ func (u *TemplateUpdates) render() fyne.CanvasObject {
 }
 
 func (u *TemplateUpdates) row(up contract.TemplateUpdate) fyne.CanvasObject {
-	name := up.Name
+	id := up.ID
 	check := widget.NewCheck("", func(on bool) {
 		if on {
-			u.ticked[name] = true
+			u.ticked[id] = true
 		} else {
-			delete(u.ticked, name)
+			delete(u.ticked, id)
 		}
 		u.refresh()
 	})
-	check.Checked = u.ticked[name]
+	check.Checked = u.ticked[id]
 	if up.Blocked != "" || u.working != "" {
 		check.Disable()
 	}
@@ -214,12 +213,8 @@ func (u *TemplateUpdates) row(up contract.TemplateUpdate) fyne.CanvasObject {
 	case "unknown":
 		about.Add(secondary("Installed before versions were recorded: it may have been edited, and overriding it replaces any edits."))
 	}
-	if len(up.With) > 0 {
-		word := "stream"
-		if len(up.With) > 1 {
-			word = "streams"
-		}
-		about.Add(secondary("Also updates its " + word + " " + strings.Join(up.With, ", ") + "."))
+	if up.WithText != "" {
+		about.Add(secondary(up.WithText))
 	}
 	if up.Blocked != "" {
 		about.Add(errorRow("Can't be overridden: " + up.Blocked))
@@ -253,7 +248,7 @@ func (u *TemplateUpdates) buttons() fyne.CanvasObject {
 	override.Importance = widget.HighImportance
 	selectable := false
 	for _, up := range u.updates {
-		if up.Blocked == "" && !u.ticked[up.Name] {
+		if up.Blocked == "" && !u.ticked[up.ID] {
 			selectable = true
 		}
 	}
@@ -294,6 +289,9 @@ func (u *TemplateUpdates) overridden() fyne.CanvasObject {
 		title := nameAndKind(o.Name, o.Kind)
 		about := lines(title)
 		line := "Overridden"
+		if o.Added {
+			line = "Installed, as another needs it now,"
+		}
 		if o.Version != "" {
 			line += " with version " + o.Version
 		}

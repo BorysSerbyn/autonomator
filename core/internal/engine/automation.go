@@ -355,7 +355,7 @@ func (c *Client) CreatePrompt(ctx context.Context, name, file, source string, re
 	if parsed.Prompt == nil {
 		return Defined{}, ErrFromAFile()
 	}
-	return requested[Defined](ctx, c, &defineAct{Store: Hooks.Name(), Name: name, From: name + prompts.Ext, Text: source, Replace: replace}, io.Discard)
+	return requested[Defined](ctx, c, &defineAct{Store: Hooks.Name(), Name: name, From: name + prompts.Ext, Text: source, howDefined: howDefined{Replace: replace}}, io.Discard)
 }
 
 func (a *App) writeHook(ctx context.Context, parsed automations.Definition, staged string, replace bool) (warning said.Text, err error) {

@@ -117,7 +117,7 @@ func (x *templatesOverrideAct) act(ctx context.Context, d *daemon, log io.Writer
 }
 
 func (x *templatesSkipAct) act(_ context.Context, d *daemon, _ io.Writer) (any, error) {
-	return nil, d.live.app.skipTemplateUpdates(x.Names)
+	return d.live.app.skipTemplateUpdates(x.Names)
 }
 
 type runAct RunAsked

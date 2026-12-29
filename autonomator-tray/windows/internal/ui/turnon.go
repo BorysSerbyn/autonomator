@@ -385,6 +385,13 @@ func reach(v contract.HookView, signIn fyne.CanvasObject) []fyne.CanvasObject {
 	if len(v.BuiltinTools) > 0 {
 		objects = append(objects, infoRow("Built-in tools", chips(v.BuiltinTools, nil)))
 	}
+	if len(v.Fixed) > 0 {
+		var fixed []fyne.CanvasObject
+		for _, f := range v.Fixed {
+			fixed = append(fixed, text(f.Label+": "+f.Text))
+		}
+		objects = append(objects, infoRow("Fixed", append(fixed, secondary("The model can't change these."))...))
+	}
 	if v.Folder != "" {
 		objects = append(objects, infoRow("Folder", mono(v.Folder)))
 	}
