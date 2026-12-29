@@ -416,7 +416,11 @@ func (s *followedStage) paintBrought(p *painter, l followedLook) {
 			arrives = light.From
 		}
 		if line := s.v.now.Lines[light.Line]; !line.Unseen && l.at >= float64(arrives) && (light.Fades == 0 || l.at < float64(light.Fades)) {
-			p.line(s.route(light.Line).at, litWidth(line), lightColour(light, l), covering(line)*dim(light.Line))
+			r, c := s.route(light.Line), lightColour(light, l)
+			p.line(r.at, litWidth(line), c, covering(line)*dim(light.Line))
+			if line.Dashed {
+				p.line(arrowhead(r), 1.2, c, dim(light.Line))
+			}
 		}
 	}
 }

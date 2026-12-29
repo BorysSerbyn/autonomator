@@ -106,6 +106,10 @@ struct FollowedPen {
         for light in look.lights where look.isMarked(by: light) && told.lines[light.line].unseen != true {
             let opacity = covering(light.line) * lineOpacity(light.line)
             stroke(route(light.line), marked(light.line), colour(of: light).opacity(opacity), in: context)
+            if told.lines[light.line].dashed == true {
+                stroke(
+                    arrowhead(light.line), 1.2, colour(of: light).opacity(lineOpacity(light.line)), in: context)
+            }
         }
     }
 
@@ -126,9 +130,8 @@ struct FollowedPen {
         guard isSeen(i) else { return }
         if line.dashed == true {
             let colour = Palette.third.opacity(look.lit == nil ? 1 : 0.3)
-            let path = route(i)
-            context.stroke(path, with: .color(colour), style: StrokeStyle(lineWidth: line.width, dash: [3, 4]))
-            stroke(arrowhead(of: path), 1.2, colour, in: context)
+            context.stroke(route(i), with: .color(colour), style: StrokeStyle(lineWidth: line.width, dash: [3, 4]))
+            stroke(arrowhead(i), 1.2, colour, in: context)
             return
         }
         let lit = look.lit?.lines.contains(i) == true
@@ -136,10 +139,9 @@ struct FollowedPen {
         stroke(route(i), line.width, lit ? colour : colour.opacity(lineOpacity(i)), in: context)
     }
 
-    private func arrowhead(of path: Path) -> Path {
-        guard let to = path.currentPoint, let from = path.trimmedPath(from: 0, to: 0.95).currentPoint else {
-            return Path()
-        }
+    private func arrowhead(_ i: Int) -> Path {
+        let ends = told.lines[i].points.suffix(2).map { CGPoint(x: $0.x, y: y($0.y, $0.stays)) }
+        let (from, to) = (ends[0], ends[1])
         var head = Path()
         head.addLines([CGPoint(x: -4.5, y: 4), CGPoint(x: 0.5, y: 0), CGPoint(x: -4.5, y: -4)])
         let turned = CGAffineTransform(translationX: to.x, y: to.y).rotated(by: atan2(to.y - from.y, to.x - from.x))

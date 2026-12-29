@@ -433,7 +433,7 @@ const followedView = (root, { ask, open, went, icons }) => {
         ctx.globalAlpha = late * (lit ? 0.3 : 1);
         trace(l);
         stroke(colours.third, l.width, [3, 4]);
-        return arrowhead(l);
+        return arrowhead(l, colours.third);
       }
       if (l.unseen && !(lit && lights)) return;
       const health = news() && at < (is.arrives.get(i) ?? -1) ? before.health.get(`${l.from}|${l.to}`) : l.health;
@@ -462,7 +462,10 @@ const followedView = (root, { ask, open, went, icons }) => {
         trace(l, l.length * share);
         stroke(alpha(colour, isQuiet() ? 0.3 : l.health ? 1 : 0.8), Math.max(1.7, l.width * 0.8));
       }
-      if (share === 1) continue;
+      if (share === 1) {
+        if (l.dashed) arrowhead(l, colour);
+        continue;
+      }
       ctx.globalAlpha = isQuiet() ? 0.45 : 1;
       const [x, y] = along(l, l.length * share);
       disc(x, y, 7.5);
@@ -514,14 +517,14 @@ const followedView = (root, { ask, open, went, icons }) => {
     drawScrollbar(width);
     legendMarks();
   };
-  const arrowhead = ({ pts }) => {
+  const arrowhead = ({ pts }, colour) => {
     const [x, y] = pts.at(-1), [px, py] = pts.at(-2);
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(Math.atan2(y - py, x - px));
     ctx.beginPath();
     for (const [dx, dy] of [[-4.5, -4], [0.5, 0], [-4.5, 4]]) ctx.lineTo(dx, dy);
-    stroke(colours.third, 1.2);
+    stroke(colour, 1.2);
     ctx.restore();
   };
   const drawHeadings = (width) => {
