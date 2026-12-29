@@ -143,57 +143,39 @@ func (i Item) Without(others []Item) Item {
 	return i
 }
 
-func (i Item) wasFor(e *history.Entry) bool {
-	if i.Time != nil {
-		return e.Origin != occurrence.Manual && e.Occurrence == i.Key()
+func (i Item) RanIn(e *history.Entry) (ran, left Item) {
+	none := i
+	none.Time, none.Events = nil, nil
+	switch {
+	case i.Waits() && (e.Origin != occurrence.OnEvent && e.Origin != occurrence.StoredClock || e.StartedAt.Before(i.DueSince())), !i.Waits() && !i.open():
+		return none, i
+	case i.wasWholeIn(e):
+		ran, left = i, none
+	case slices.ContainsFunc(e.Events, i.hasEvent):
+		ran, left = none, none
+		for _, ev := range i.Events {
+			if indexOf(ev, e.Events) >= 0 {
+				ran.Events = append(ran.Events, ev)
+			} else {
+				left.Events = append(left.Events, ev)
+			}
+		}
+	default:
+		return none, i
 	}
-	return i.wasWholeIn(e) || slices.ContainsFunc(e.Events, i.hasEvent)
+	if i.Waits() || i.isCaughtUpBy(e) || filedAt(i.Gap.Run).Before(filedAt(e.ID)) {
+		return ran, left
+	}
+	return none, i
 }
 
 func (i Item) wasWholeIn(e *history.Entry) bool {
-	return (len(e.Events) == 0 || e.EventsNotKept > 0 || occurrence.CatchesUp(e.Origin)) && e.Occurrence == i.Key()
+	mayBe := len(e.Events) == 0 || e.EventsNotKept > 0 || occurrence.CatchesUp(e.Origin)
+	return mayBe && (i.Time == nil || e.Origin != occurrence.Manual) && e.Occurrence == i.Key()
 }
 
-func (i Item) split(e *history.Entry) (done, left Item) {
-	done, left = i, i
-	if i.wasWholeIn(e) {
-		left.Time, left.Events = nil, nil
-		return done, left
-	}
-	done.Events, left.Events = nil, nil
-	for _, ev := range i.Events {
-		if indexOf(ev, e.Events) >= 0 {
-			done.Events = append(done.Events, ev)
-		} else {
-			left.Events = append(left.Events, ev)
-		}
-	}
-	return done, left
-}
-
-func (i Item) LeftBy(e *history.Entry) Item {
-	if !i.wasFor(e) || !i.isAsked(e.Origin) {
-		return i
-	}
-	_, left := i.split(e)
-	return left
-}
-
-func (i Item) isAsked(origin string) bool {
-	if i.Waits() {
-		return origin == occurrence.OnEvent || origin == occurrence.StoredClock
-	}
-	return occurrence.CatchesUp(origin)
-}
-
-func (i Item) IsSettledBy(e *history.Entry) bool {
-	switch {
-	case !e.Ended():
-		return false
-	case i.Waits():
-		return i.isAsked(e.Origin) && !e.StartedAt.Before(i.DueSince()) && i.wasFor(e)
-	}
-	return i.open() && i.wasFor(e) && filedAt(i.Gap.Run).Before(filedAt(e.ID))
+func (i Item) isCaughtUpBy(e *history.Entry) bool {
+	return i.CatchesUp() && occurrence.CatchesUp(e.Origin) && !e.StartedAt.Before(i.Gap.CatchUp.StartedAt)
 }
 
 func filedAt(run string) time.Time {
@@ -211,8 +193,8 @@ func (i Item) after(e *history.Entry, counts bool) (is Item, stays bool) {
 	case !i.Waits():
 		gap = *i.Gap
 	}
-	if c := gap.CatchUp; c != nil && occurrence.CatchesUp(e.Origin) && !e.StartedAt.Before(c.StartedAt) {
-		gap.CatchUp = &CatchUp{StartedAt: c.StartedAt, Ran: true}
+	if i.isCaughtUpBy(e) {
+		gap.CatchUp = &CatchUp{StartedAt: gap.CatchUp.StartedAt, Ran: true}
 	}
 	if gap.Run = e.ID; worked {
 		gap.Closed = cmp.Or(e.FinishedAt, &e.StartedAt)

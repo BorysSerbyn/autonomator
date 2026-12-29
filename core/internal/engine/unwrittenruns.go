@@ -145,7 +145,7 @@ func (n *automation) ranSince(at time.Time, each func(*history.Entry)) error {
 
 func (n *automation) leftOf(i todo.Item) (left todo.Item, err error) {
 	left = i
-	err = n.ranSince(i.DueSince(), func(e *history.Entry) { left = left.LeftBy(e) })
+	err = n.ranSince(i.DueSince(), func(e *history.Entry) { _, left = left.RanIn(e) })
 	return left, err
 }
 
@@ -155,7 +155,10 @@ func (n *automation) hadItsTurn(i todo.Item) bool {
 }
 
 func (n *automation) hasItsTurn(i todo.Item) bool {
-	return n.hasUnwritten(func(r *unwrittenRun) bool { return r.Occurrence == i.Key() && (r.Counted || r.Ended()) })
+	return n.hasUnwritten(func(r *unwrittenRun) bool {
+		ran, _ := i.RanIn(&r.Entry)
+		return (r.Counted || r.Ended()) && !ran.IsOver()
+	})
 }
 
 func (n *automation) runsSomethingBut(i todo.Item) bool {

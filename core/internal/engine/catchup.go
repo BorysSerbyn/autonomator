@@ -125,7 +125,7 @@ func (a *App) requestCatchUp(name string, backfill []time.Time) error {
 	if err != nil {
 		return err
 	}
-	if n.toDo().items.CatchingUp() != nil {
+	if n.toDo().catchesUp() {
 		return errCatchingUp(name)
 	}
 	opened, err := a.backfillGaps(name, backfill)
@@ -143,7 +143,7 @@ func (g *graph) mayCatchUp(def *automationDefinition) error {
 		return def.BadSetting
 	case !def.Config.StandsAlone:
 		return errSupersedes(name)
-	case n.toDo().items.CatchingUp() != nil:
+	case n.toDo().catchesUp():
 		return errCatchingUp(name)
 	}
 	if err := n.mayRun(def, false); err != nil {
@@ -182,7 +182,7 @@ func (c *catchUpRequested) apply(g *graph) error {
 		return err
 	}
 	its := n.toDo()
-	if its.items.CatchingUp() != nil {
+	if its.catchesUp() {
 		return errCatchingUp(c.Name)
 	}
 	var errs []error

@@ -1,6 +1,7 @@
 package todo
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -32,7 +33,7 @@ func settle(t *testing.T, l List, runs ...*history.Entry) {
 	t.Helper()
 	for _, e := range runs {
 		for _, i := range l.Unsettled() {
-			if i.IsSettledBy(e) {
+			if ran, _ := i.RanIn(e); e.Ended() && !ran.IsOver() {
 				if _, err := l.Ran(i, e, true); err != nil {
 					t.Fatal(err)
 				}
@@ -166,5 +167,18 @@ func TestACatchUpsProgressIsOnTheGapsItTook(t *testing.T) {
 	}
 	if err := l.EndCatchUp(); err != nil || l.CatchingUp() != nil || whatIsOn(l) != "10 is a gap (failed), 11 is a gap (missed)" {
 		t.Fatalf("caught up: %q %v", whatIsOn(l), err)
+	}
+}
+
+func TestNothingIsWrittenToAListThatIsntThere(t *testing.T) {
+	why := errors.New("not there")
+	l := Nowhere(why)
+	for what, err := range map[string]error{"adding": l.Add(ForTime(hour(1), hour(1))), "dismissing": l.Dismiss([]string{"x"}, hour(1)), "catching up": l.CatchUp([]string{"x"}, hour(1))} {
+		if !errors.Is(err, why) {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	if !l.Empty() || len(l.Due()) != 0 || len(l.Gaps()) != 0 {
+		t.Error("it doesn't read as empty")
 	}
 }

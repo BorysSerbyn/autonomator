@@ -90,8 +90,8 @@ func (l List) Passed(i Item, counts bool) error {
 }
 
 func (l List) Ran(i Item, e *history.Entry, counts bool) (is Item, err error) {
-	done, left := i.split(e)
-	done, stays := done.Without(l.gapsOf(e.ID)).after(e, counts)
+	ran, left := i.RanIn(e)
+	done, stays := ran.Without(l.gapsOf(e.ID)).after(e, counts)
 	stays = stays && !done.IsOver()
 	switch {
 	case left.IsOver() && !stays:

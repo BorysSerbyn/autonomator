@@ -131,7 +131,7 @@ func (a *App) gapsFromHistory(g *graph, n *automation, on formerListening, ticke
 			errs = append(errs, scratch.Add(i))
 		}
 		for _, i := range scratch.Unsettled() {
-			if i.IsSettledBy(&e) {
+			if ran, _ := i.RanIn(&e); e.Ended() && !ran.IsOver() {
 				_, err := scratch.Ran(i, &e, true)
 				errs = append(errs, err)
 			}

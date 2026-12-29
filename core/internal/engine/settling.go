@@ -35,8 +35,12 @@ func (n *toDoList) whatRan() (all []settled) {
 		return nil
 	}
 	look := func(e *history.Entry) {
+		if !e.Ended() {
+			return
+		}
 		for at := range all {
-			if is := &all[at]; is.IsSettledBy(e) && (is.Waits() || of.eachRunCounts(e.Run)) {
+			is := &all[at]
+			if ran, _ := is.RanIn(e); !ran.IsOver() && (is.Waits() || of.eachRunCounts(e.Run)) {
 				is.by = append(is.by, *e)
 			}
 		}
@@ -94,7 +98,7 @@ func (n *toDoList) empties() error {
 func (n *toDoList) settles(is settled, of *automation) error {
 	i := is.Item
 	for _, e := range is.by {
-		if !i.IsSettledBy(&e) {
+		if ran, _ := i.RanIn(&e); ran.IsOver() {
 			continue
 		}
 		var err error
