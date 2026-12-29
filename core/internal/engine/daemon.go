@@ -10,7 +10,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
@@ -184,8 +183,7 @@ func shutdown(pl *pipeline) {
 	select {
 	case <-done:
 	case <-time.After(30 * time.Second):
-		programs.KillRunning()
-		logf("runs still going after 30s were killed; they'll be marked interrupted on the next start")
+		logf("runs still going after 30s end with the daemon; they'll be marked interrupted on the next start")
 	}
 	logf("daemon stopped")
 }

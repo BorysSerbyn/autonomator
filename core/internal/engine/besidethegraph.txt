@@ -7,10 +7,10 @@ enginetest.*: tests only
 followed.mu: who's being shown something right now, and what they were last shown
 llm.runVersion: tests put another in its place
 mcpServer.mu: the server that's running: whether it serves is on the endpoint's node
-procgroup.*: the processes running now, so they end with this one
+procgroup.ends: the shell that ends what's running if the daemon dies, however it dies
+procgroup.job: the same on Windows, where the system does it
 product.Server: whether this install is a server's can't change while the app runs
 product.*: which app this is, said once as it starts
-programs.running: the programs running now, so stopping the app stops them
 registry.backends: the backends there are are fixed; tests put others in their place
 said.words: how a text is put into words, said once as the program starts
 sysenv.looking: a look at a folder that's underway, shared by whoever asks meanwhile

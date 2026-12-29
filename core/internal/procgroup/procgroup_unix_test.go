@@ -18,7 +18,7 @@ const starterEnv = "PROCGROUP_TEST_STARTER"
 func TestMain(m *testing.M) {
 	if os.Getenv(starterEnv) != "" {
 		cmd := exec.Command("/bin/sh", "-c", "sleep 60 & sleep 60")
-		if err := Start(cmd); err != nil {
+		if err := Of(cmd).Start(); err != nil {
 			os.Exit(1)
 		}
 		fmt.Println(cmd.Process.Pid)

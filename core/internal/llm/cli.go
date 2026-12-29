@@ -150,17 +150,18 @@ func (b *CLI) Run(ctx context.Context, j Job) (*Output, error) {
 }
 
 func RunInGroup(cmd *exec.Cmd) error {
+	group := procgroup.Of(cmd)
 	if cmd.Cancel != nil {
 		cmd.Cancel = func() error {
-			procgroup.Signal(cmd, false)
+			group.Signal(false)
 			return nil
 		}
 	}
 	cmd.WaitDelay = cliWaitDelay
-	if err := procgroup.Start(cmd); err != nil {
+	if err := group.Start(); err != nil {
 		return err
 	}
-	defer procgroup.Signal(cmd, true)
+	defer group.Signal(true)
 	return cmd.Wait()
 }
 
