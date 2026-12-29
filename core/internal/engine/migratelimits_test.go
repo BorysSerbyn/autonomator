@@ -24,8 +24,8 @@ func TestTheLimitsSetInTheConfigGoToTheProvidersTheyWereFor(t *testing.T) {
 		t.Errorf("the config: %s", got)
 	}
 	if got, want := providerFiles(t, a), map[string]string{
-		"anthropic":   "url: https://api.anthropic.com\nbudget-window: 2h\nbudget-weekly-usd: 3.5\n",
-		"work":        "url: https://api.anthropic.com\nbudget-window: 2h\nbudget-weekly-usd: 3.5\n",
+		"anthropic":   "url: https://api.anthropic.com\nbudget-weekly-usd: 3.5\nbudget-window: 2h\n",
+		"work":        "url: https://api.anthropic.com\nbudget-weekly-usd: 3.5\nbudget-window: 2h\n",
 		"ollama":      "url: http://localhost:11434/v1\n",
 		"claude-code": "description: Claude Code on your Claude subscription\nusage-limit: 40\n",
 	}; !maps.Equal(got, want) {

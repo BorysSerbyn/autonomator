@@ -3,8 +3,10 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"regexp"
+	"slices"
 
 	"go.yaml.in/yaml/v3"
 
@@ -49,11 +51,11 @@ func limitsWithTheirProvider(a *App, _ secrets.Store) error {
 			left = append(left, fmt.Errorf("the LLM limits of %s: %w", name, err))
 			continue
 		}
-		for field, value := range set {
+		for _, field := range slices.Sorted(maps.Keys(set)) {
 			if (field == "usage-limit") != (name == formerClaudeCode) || name != formerClaudeCode && api.Protocol(d.API.URL) != api.AnthropicProtocol {
 				continue
 			}
-			if err := providers.Set(l.Providers(), name, field, value); err != nil {
+			if err := providers.Set(l.Providers(), name, field, set[field]); err != nil {
 				left = append(left, fmt.Errorf("the %s of %s: %w", field, name, err))
 			}
 		}

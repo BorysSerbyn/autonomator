@@ -192,7 +192,7 @@ func choose() said.Text {
 
 var (
 	NoModel   = Problem{Text: said.T("this install has no provider enabled, and is set to need none (" + settings.NeedsProvider + ")"), Fix: choose()}
-	NoneSetUp = Problem{Text: said.T("No provider is set up"), Fix: said.T(said.Cmd("setup", "--backend"))}
+	NoneSetUp = Problem{Text: said.T("No provider is set up"), Fix: choose()}
 	NotChosen = Problem{Text: said.T("no model backend is chosen yet"), Fix: choose()}
 )
 

@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"strconv"
@@ -161,15 +160,7 @@ func newProvidersCheckCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := emitProviders(cmd, rows); err != nil {
-				return err
-			}
-			for _, r := range rows {
-				if len(r.Problems) > 0 {
-					return reported(errors.New("not every provider is well"))
-				}
-			}
-			return nil
+			return emitProviders(cmd, rows)
 		}),
 	}
 	jsonFlag(check.Flags(), []views.ProviderView{})
