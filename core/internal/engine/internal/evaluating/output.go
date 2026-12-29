@@ -13,6 +13,7 @@ type Listener interface{ Name() string }
 type Heard interface {
 	Name() string
 	Wired() Wiring
+	With() any
 	Wires(as Wiring) (newcomers []Listener)
 }
 
@@ -38,6 +39,7 @@ type putOut[V any] struct {
 	is   V
 	at   time.Time
 	gone bool
+	with any
 }
 
 func NewOutput[V any](name string, works Function[V]) *Output[V] {
@@ -72,6 +74,19 @@ func (o *Output[V]) Last() (is V, at time.Time, known bool) {
 	return is, at, false
 }
 
+func (o *Output[V]) With() any {
+	if last := o.last.Load(); last != nil {
+		return last.with
+	}
+	return nil
+}
+
+func (o *Output[V]) Keeps(with any) {
+	now := *o.last.Load()
+	now.with = with
+	o.last.Store(&now)
+}
+
 func (o *Output[V]) Wired() Wiring {
 	if w := o.wired.Load(); w != nil {
 		return *w
@@ -86,9 +101,9 @@ func (o *Output[V]) Wires(as Wiring) (newcomers []Listener) {
 }
 
 type Moved[V any] struct {
-	Was, Is V
-	At      time.Time
-	Gone    bool
+	Was, Is   V
+	WasAt, At time.Time
+	Gone      bool
 }
 
 func (o *Output[V]) WorksOut() (to Moved[V], moved bool, err error) {
@@ -96,19 +111,20 @@ func (o *Output[V]) WorksOut() (to Moved[V], moved bool, err error) {
 	was := o.last.Load()
 	stands := was != nil && !was.gone
 	to.At = time.Now()
+	var with any
 	if was != nil {
-		to.Was = was.is
+		to.Was, to.WasAt, with = was.is, was.at, was.with
 	}
 	switch {
 	case !known && !stands, known && stands && Same(was.is, is):
 		return to, false, err
 	case !known:
-		o.last.Store(&putOut[V]{was.is, was.at, true})
+		o.last.Store(&putOut[V]{was.is, was.at, true, with})
 		to.Gone = true
 		return to, true, err
 	}
 	to.Is = is
-	o.last.Store(&putOut[V]{is: is, at: to.At})
+	o.last.Store(&putOut[V]{is: is, at: to.At, with: with})
 	return to, true, nil
 }
 

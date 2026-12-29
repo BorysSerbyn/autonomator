@@ -58,7 +58,7 @@ func (n *appNode) tend(g *graph) {
 	n.lists(g)
 	n.listsRemotes(g)
 	n.saysWhatsLeftToSetUp(g)
-	g.reporter(n, does(LogsTheStatus), toLog, outputOf(n.whole).onlyWhile(evaluating.Of1(&n.running, isKept)))
+	g.reporter(n, does(LogsTheStatus), g.toLog, outputOf(n.whole).onlyWhile(evaluating.Of1(&n.running, isKept)))
 	g.reporter(n, does(NotifiesOfTheStatus), g.toNotify, outputOf(n.whole).onlyWhile(evaluating.Of1(&n.running, isKept)))
 	g.reporter(n, does("show the watch"), g.toTheWatch, outputOf(n.watched))
 	g.notifications = g.letsFollow(askNotifications, n, n.notifications, g.among)

@@ -90,10 +90,50 @@ func TestEachChangeInAVerdictIsLogged(t *testing.T) {
 	var logged []string
 	var was *runstatus.Snapshot
 	for _, is := range []*runstatus.Snapshot{tree(), tree(fine, failing("standup")), tree(fine, failing("standup")), holding(tree(fine), "automation:standup")} {
-		logged = append(logged, Logged(was, is)...)
+		logged = append(logged, Logged(was, is, nil)...)
 		was = is
 	}
 	if want := []string{"status: automation:standup new → error; appeared: standup failed"}; !slices.Equal(logged, want) {
 		t.Fatalf("logged %q, want %q", logged, want)
+	}
+}
+
+func TestWhatTurnedRedIsWhatIsNewlySo(t *testing.T) {
+	saying := func(problems ...string) runstatus.Node {
+		n := failing("cal")
+		n.Problems = nil
+		for _, p := range problems {
+			n.Problems = append(n.Problems, runstatus.Reason{Text: p, Health: runstatus.HealthError, Node: n.Key})
+		}
+		return n
+	}
+	plugin, needsIt := failing("cal"), runstatus.Node{Key: "automation:standup", Name: "standup", Status: runstatus.NodeStatus{Health: runstatus.HealthError}, Below: []string{"automation:cal"}}
+	needsIt.ProblemsBelow = plugin.Problems
+	fine := runstatus.Node{Key: needsIt.Key, Name: "standup", Status: runstatus.NodeStatus{Health: runstatus.HealthOK}}
+	theirs := failing("studio:x")
+	remote := runstatus.Node{Key: "remote:studio", Name: "studio", Status: runstatus.NodeStatus{Health: runstatus.HealthError}, Below: []string{theirs.Key}}
+	cal, standup := TurnedRed{Key: "automation:cal", JudgedAt: "automation:cal"}, TurnedRed{Key: "automation:standup", JudgedAt: "automation:standup"}
+	with := func(r TurnedRed, withIt string) []TurnedRed {
+		r.WithIt = []string{withIt}
+		return []TurnedRed{r}
+	}
+	needing := standup
+	needing.RedAlready = []string{"automation:cal"}
+	for what, c := range map[string]struct {
+		was, is *runstatus.Snapshot
+		turned  []TurnedRed
+	}{
+		"a plugin, and what needs it":    {tree(fine), tree(plugin, needsIt), with(cal, "automation:standup")},
+		"what needs a red one":           {tree(plugin, fine), tree(plugin, needsIt), []TurnedRed{needing}},
+		"a second problem":               {tree(saying("cal failed")), tree(saying("cal failed", "its folder is gone")), []TurnedRed{cal}},
+		"one that takes another's place": {tree(saying("cal: its folder is gone")), tree(saying("cal: it can't be read")), []TurnedRed{cal}},
+		"the same one, said anew":        {tree(saying("cal can't be reached: refused", "cal didn't start at 15:04")), tree(saying("cal can't be reached: timed out", "cal didn't start at 16:04")), nil},
+		"red when it's first shown":      {nil, tree(plugin), []TurnedRed{cal}},
+		"a remote's":                     {tree(), tree(remote, theirs), with(TurnedRed{Key: theirs.Key, JudgedAt: "remote:studio"}, "remote:studio")},
+	} {
+		turned := WhatTurnedRed(c.was, c.is, func(key string) bool { return key != theirs.Key })
+		if fmt.Sprintf("%+v", turned) != fmt.Sprintf("%+v", c.turned) {
+			t.Errorf("%s: %+v, want %+v", what, turned, c.turned)
+		}
 	}
 }

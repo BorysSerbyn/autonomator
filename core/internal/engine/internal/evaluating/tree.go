@@ -2,23 +2,31 @@ package evaluating
 
 type Tree struct {
 	Top string
-	Has map[string]bool
+	Has Led
 }
 
 func TreeOf(top Heard) Tree {
-	t := Tree{Top: top.Name(), Has: map[string]bool{}}
-	t.takesIn(Trigger{Output: top})
-	return t
+	return Tree{top.Name(), WhatLeadsTo(top)}
 }
 
-func (t Tree) takesIn(is Trigger) {
-	if t.Has[is.Name()] {
+type Led map[string]bool
+
+func WhatLeadsTo(tops ...Heard) Led {
+	led := Led{}
+	for _, top := range tops {
+		led.takesIn(Trigger{Output: top})
+	}
+	return led
+}
+
+func (l Led) takesIn(is Trigger) {
+	if l[is.Name()] {
 		return
 	}
-	t.Has[is.Name()] = true
+	l[is.Name()] = true
 	if is.Output != nil {
 		for _, below := range is.Output.Wired().Hears {
-			t.takesIn(below)
+			l.takesIn(below)
 		}
 	}
 }

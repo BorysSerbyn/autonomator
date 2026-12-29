@@ -130,7 +130,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 - **Kept running by the OS**, one per data folder
 - **Commands reach it over a socket** only I can open
 - **It judges the status at every change**, and at least every 30 seconds
-- **Its log** has a line for each change of a node's status. On macOS and Windows it's kept to 10 MiB and one older file; on Linux it's in the journal
+- **Its log** has a line for each change of a node's status. When something new turns red, it also says what led to it: what changed first, the evaluators it went through, with times and what each made of it, and which notifications it reached. Beyond the problem itself, it holds nothing of what a run read or wrote. On macOS and Windows it's kept to 10 MiB and one older file; on Linux it's in the journal
 
 ## Sign-ins and secrets
 - **Kept in the OS's store**: the Keychain, the Secret Service or the Credential Manager. A server's are in `secrets.json`, which only I can read (`0600`)

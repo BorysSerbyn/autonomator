@@ -13,8 +13,9 @@ import (
 )
 
 const (
-	theOutput = "output"
-	theCauses = "causes"
+	theOutput  = "output"
+	theCauses  = "causes"
+	theirSoFar = "their changes so far"
 )
 
 func causesOf(ev occurrence.Observed) []dispatch.Cause {
@@ -27,6 +28,11 @@ func changesOf(causes []dispatch.Cause) []*passing.Change {
 	for i, c := range causes {
 		changes[i] = c.Is().(*passing.Change)
 	}
+	return changes
+}
+
+func changesSoFar(ev occurrence.Observed) []passing.Change {
+	changes, _ := ev.Data[theirSoFar].([]passing.Change)
 	return changes
 }
 
@@ -47,12 +53,17 @@ func (g *graph) evaluator[V any](of thing, name string, works evaluating.Functio
 			if err = failed; err != nil {
 				logf("%s can't be worked out: %v", out.Name(), err)
 			}
-			ran, causes := passing.Ran{Evaluator: out.Name(), At: time.Now(), Moved: moved, Health: healthOf(to.Is)}, g.disp.CausesOf(ctx)
-			for _, c := range changesOf(causes) {
+			causes := g.disp.CausesOf(ctx)
+			ran, changes := passing.Ran{Evaluator: out.Name(), At: to.At, Moved: moved, Was: healthOf(to.Was), Health: healthOf(to.Is)}, changesOf(causes)
+			for _, c := range changes {
 				c.Through(ran)
 			}
 			if moved {
-				is = toWhoListens{out.Wired().HeardBy, putOut(out.Name(), to, causes)}
+				soFar := passing.SoFar(changes)
+				if ran.TurnedRed() {
+					out.Keeps(soFar)
+				}
+				is = toWhoListens{out.Wired().HeardBy, putOut(out.Name(), to, causes, soFar)}
 			}
 		})
 		return is, err
@@ -102,8 +113,8 @@ func (in inputs) Given(*evaluating.Look) (once []fromInput, known bool) {
 	return once, true
 }
 
-func putOut[V any](name string, is evaluating.Moved[V], causes []dispatch.Cause) occurrence.Observed {
-	return occurrence.Observed{ID: is.At.Format(time.RFC3339Nano), At: is.At, Stream: name, Data: map[string]any{theOutput: is, theCauses: causes}}
+func putOut[V any](name string, is evaluating.Moved[V], causes []dispatch.Cause, soFar []passing.Change) occurrence.Observed {
+	return occurrence.Observed{ID: is.At.Format(time.RFC3339Nano), At: is.At, Stream: name, Data: map[string]any{theOutput: is, theCauses: causes, theirSoFar: soFar}}
 }
 
 func outputIn[V any](ev occurrence.Observed) (is evaluating.Moved[V], there bool) {

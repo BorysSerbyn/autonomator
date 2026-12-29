@@ -5,6 +5,7 @@ package engine
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -44,6 +46,101 @@ func TestWhatTurnsRedAndRecoversAtOnceIsToldBoth(t *testing.T) {
 	}
 	if want := []string{"one failed", "two failed", "one recovered"}; !slices.Equal(told, want) {
 		t.Fatalf("told %q, want %q", told, want)
+	}
+}
+
+func TestTheLogSaysWhatTurnedEachOneRed(t *testing.T) {
+	logged := theLog(t)
+	a := testApp(t)
+	for _, name := range []string{"one", "two"} {
+		trustedProgram(t, a, name, "", "true\n")
+	}
+	p := pipelineOf(t, a)
+	ended := func(name string, outcome runstatus.Outcome) string {
+		p.disp.Wait()
+		before, now := len(logged()), time.Now()
+		recordRun(a, occurrence.At(name, occurrence.OnEvent, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: outcome})
+		p.disp.Wait()
+		return logged()[before:]
+	}
+	whatsAbove := map[string][]string{"one": {", core: status → red\n", "core: status with the remotes → red\n"}, "two": {": status → red\n", " more ran\n"}}
+	for _, name := range []string{"one", "two"} {
+		said, at := ended(name, runstatus.OutcomeFailed), 0
+		for _, next := range append([]string{"status: automation:" + name, "turned red: automation:" + name + ", once automation:" + name + ": runs", " changed at ",
+			"\n    +", ": how its runs go → something new\n", ": verdict → something new\n", "automation:" + name}, whatsAbove[name]...) {
+			found := strings.Index(said[at:], next)
+			if found < 0 {
+				t.Fatalf("%s failed, and %q isn't there, or not in its place:\n%s", name, next, said)
+			}
+			at += found
+		}
+		told, filed := strings.Index(said, "notifying: automation:"+name+" is red\n"), strings.Index(said, "notified: automation:"+name+" is red\n")
+		if told < 0 || filed < told {
+			t.Errorf("which notifications it reached isn't there:\n%s", said)
+		}
+	}
+	if said := ended("one", runstatus.OutcomeSuccess); strings.Contains(said, "turned red") || !strings.Contains(said, "notified: automation:one recovered\n") {
+		t.Errorf("one recovered:\n%s", said)
+	}
+}
+
+func TestNothingIsLoggedRedBeforeTheAppShowsIt(t *testing.T) {
+	logged := theLog(t)
+	a := testApp(t)
+	for _, name := range []string{"one", "two"} {
+		trustedProgram(t, a, name, "", "true\n")
+	}
+	g := a.graph
+	ended := func(name string, outcome runstatus.Outcome) {
+		now := time.Now()
+		recordRun(a, occurrence.At(name, occurrence.OnEvent, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: outcome})
+		g.disp.Wait()
+	}
+	p := newPipeline(t.Context(), a)
+	t.Cleanup(p.stop)
+	_ = g.writer.applyAndAwait(t.Context(), &everythingChanged{})
+	worked(t, g.begins(t.Context())(t.Context()))
+	ended("one", runstatus.OutcomeFailed)
+	ended("two", runstatus.OutcomeFailed)
+	ended("two", runstatus.OutcomeSuccess)
+	if said := logged(); strings.Contains(said, "red") {
+		t.Errorf("while the app is grey, it's logged that something is red:\n%s", said)
+	}
+	g.hasHeardAll()
+	g.disp.Wait()
+	if said := logged(); !strings.Contains(said, "turned red: automation:one, once automation:one: runs") || strings.Contains(said, "automation:two") {
+		t.Errorf("once it isn't grey, one is red and two isn't:\n%s", said)
+	}
+}
+
+func TestARemotesRedIsPutDownToWhatTheRemoteSaid(t *testing.T) {
+	logged := theLog(t)
+	a := testApp(t)
+	trustedProgram(t, a, "one", "", "true\n")
+	if err := remote.Write(a.Layout.Remotes(), "homelab", remote.Address{Destination: "me@homelab", Command: "autono"}); err != nil {
+		t.Fatal(err)
+	}
+	a = reloaded(t, a)
+	g := a.graph
+	pipelineOf(t, a)
+	hears := func(said remote.Heard) {
+		var data map[string]any
+		worked(t, json.Unmarshal(ok(json.Marshal(said))(t), &data))
+		hearOn(g, g.remoteNode("homelab"), occurrence.Observed{ID: "1", Type: said.Type, Data: data, At: time.Now()})
+	}
+	broke := runstatus.Reason{Text: "gmail can't be reached", Health: runstatus.HealthError, Node: "plugin:gmail"}
+	hears(remote.Heard{Message: remote.Message{Type: "connected"}})
+	g.disp.Wait()
+	now := time.Now()
+	recordRun(a, occurrence.At("one", occurrence.OnEvent, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeSuccess})
+	hears(remote.Heard{Message: remote.Message{Type: "status", Status: &runstatus.Status{Nodes: []runstatus.Node{
+		{Key: "core", Status: runstatus.NodeStatus{Health: runstatus.HealthError}, ProblemsBelow: []runstatus.Reason{broke}, Below: []string{"plugin:gmail"}},
+		{Key: "plugin:gmail", Name: "gmail", Status: runstatus.NodeStatus{Health: runstatus.HealthError}, Problems: []runstatus.Reason{broke}},
+	}}}})
+	g.disp.Wait()
+	_, said, _ := strings.Cut(logged(), "turned red: ")
+	if !strings.HasPrefix(said, "plugin:homelab:gmail, once remote:homelab: ") || strings.Contains(said, "automation:one") {
+		t.Errorf("what turned a remote's plugin red:\n%s", said)
 	}
 }
 

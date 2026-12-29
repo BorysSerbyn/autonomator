@@ -18,19 +18,39 @@ type Change struct {
 }
 
 type Ran struct {
-	Evaluator string
-	At        time.Time
-	Moved     bool
-	Health    runstatus.Health
+	Evaluator   string
+	At          time.Time
+	Moved       bool
+	Was, Health runstatus.Health
+}
+
+func (r Ran) TurnedRed() bool {
+	return r.Moved && r.Was != runstatus.HealthError && r.Health == runstatus.HealthError
 }
 
 func (c *Change) Through(r Ran) {
-	if at := slices.IndexFunc(c.Ran, func(was Ran) bool { return was.Evaluator == r.Evaluator }); at < 0 {
+	if r.Moved || !slices.ContainsFunc(c.Ran, func(was Ran) bool { return was.Evaluator == r.Evaluator }) {
 		c.Ran = append(c.Ran, r)
-	} else {
-		r.Moved = r.Moved || c.Ran[at].Moved
-		c.Ran[at] = r
 	}
+}
+
+func SoFar(changes []*Change) []Change {
+	are := make([]Change, len(changes))
+	for i, c := range changes {
+		are[i] = Change{Began: c.Began, Of: c.Of, Ran: slices.Clip(c.Ran)}
+	}
+	return are
+}
+
+func Longest(changes, more []Change) []Change {
+	for _, c := range more {
+		if at := slices.IndexFunc(changes, func(has Change) bool { return has.Began.Equal(c.Began) }); at < 0 {
+			changes = append(changes, c)
+		} else if len(c.Ran) > len(changes[at].Ran) {
+			changes[at] = c
+		}
+	}
+	return changes
 }
 
 func (c *Change) Tells(reporter string) {
@@ -48,8 +68,8 @@ func (c *Change) in(t evaluating.Tree) (part *Change, shows bool) {
 			part.Of = append(part.Of, piece)
 		}
 	}
-	for _, r := range c.Ran {
-		if t.Has[r.Evaluator] {
+	for i, r := range c.Ran {
+		if t.Has[r.Evaluator] && !slices.ContainsFunc(c.Ran[i+1:], func(later Ran) bool { return later.Evaluator == r.Evaluator }) {
 			part.Ran = append(part.Ran, r)
 			part.Quiet = part.Quiet && (!r.Moved || r.Evaluator == t.Top)
 		}
