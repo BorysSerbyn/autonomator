@@ -68,6 +68,14 @@ func (c *Client) AddProvider(name string, fields map[string]string, replace bool
 	return requested[Provider](context.Background(), c, &providerSet{Name: name, Fields: fields, Replace: replace}, io.Discard)
 }
 
+func (c *Client) EnableProvider(name string, on bool) error {
+	if _, err := c.SetEnabled(Providers, name, on); err != nil {
+		return err
+	}
+	c.asksToCheck()
+	return nil
+}
+
 func (a *App) setProviderHere(ctx context.Context, x *providerSet) (Provider, error) {
 	if err := a.providerNameFree(x.Name); err != nil {
 		return Provider{}, err

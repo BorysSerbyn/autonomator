@@ -92,7 +92,7 @@ func newProvidersEnableCmd(on bool) *cobra.Command {
 		Short: short,
 		Args:  cobra.ExactArgs(1),
 		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
-			if _, err := client.SetEnabled(engine.Providers, args[0], on); err != nil {
+			if err := client.EnableProvider(args[0], on); err != nil {
 				return err
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), done, args[0])

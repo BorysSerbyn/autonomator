@@ -262,7 +262,7 @@ func setupProvider(cmd *cobra.Command, client *engine.Client, p *prompt, is engi
 		if !p.Confirm("  "+is.Name+" is disabled. Enable it?", true) {
 			return nil
 		}
-		if _, err := client.SetEnabled(engine.Providers, is.Name, true); err != nil {
+		if err := client.EnableProvider(is.Name, true); err != nil {
 			return err
 		}
 	}

@@ -34,7 +34,7 @@ func TestHavingNoProviderIsSetupUnlessNoneIsNeeded(t *testing.T) {
 	if got := setup(); len(got) != 1 {
 		t.Fatalf("one is set up, so needing none has no effect: %v", got)
 	}
-	if _, err := asked(a).SetEnabled(Providers, "mine", false); err != nil {
+	if err := asked(a).EnableProvider("mine", false); err != nil {
 		t.Fatal(err)
 	}
 	if got := setup(); len(got) != 0 {

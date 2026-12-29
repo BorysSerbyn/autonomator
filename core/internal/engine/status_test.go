@@ -493,7 +493,7 @@ func TestEachSettingTheUsageIsMeasuredByHasItMeasuredAgain(t *testing.T) {
 	}
 	addProvider(t, a, "mine", map[string]string{"url": "http://localhost:1/v1"})
 	set := func(key, value string) error { _, err := asked(a).SetSetting(key, value); return err }
-	turned := func(on bool) error { _, err := asked(a).SetEnabled(Providers, "mine", on); return err }
+	turned := func(on bool) error { return asked(a).EnableProvider("mine", on) }
 	worked(t, set("llm.backend", "mine"))
 	for _, c := range []struct {
 		what   string
