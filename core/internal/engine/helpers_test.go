@@ -39,7 +39,13 @@ func endsBeforeItsFolder(t testing.TB, g *graph) {
 	g.disp.RunsUnder(ctx)
 	t.Cleanup(func() {
 		stop()
-		g.disp.Close()
+		ended := make(chan struct{})
+		go func() { g.disp.Close(); close(ended) }()
+		select {
+		case <-ended:
+		case <-time.After(10 * time.Second):
+			t.Error("the app under test still runs something 10s after its test")
+		}
 	})
 }
 
