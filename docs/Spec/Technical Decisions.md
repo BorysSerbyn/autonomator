@@ -28,14 +28,15 @@ Anyone, a company included, may use, change and share the app for their own work
 - **PolyForm Noncommercial**: a company couldn't use it even for its own work
 
 ## Decision: a model backend is an API key, or an agent CLI on my plan
-Every backend sits behind one interface, a package each, chosen by one setting, and nothing else knows which one runs. `api` is any model API, its protocol following its URL. `claude-code` and `codex` run the agent's own CLI without a window, since a plan's credentials are reserved for its maker's apps and scripting the CLI is the sanctioned way to use a plan. `none` is a choice too, for an install that only runs programs.
+Every backend sits behind one interface, a package each, and nothing else knows which one runs. A **provider** is one I've set up, a file of its own: Claude Code, Codex, or a model API. `api` is the backend of every model API, its protocol following its URL, so two of them are two providers on one backend, each with its own key. `claude-code` and `codex` run the agent's own CLI without a window, since a plan's credentials are reserved for its maker's apps and scripting the CLI is the sanctioned way to use a plan. An install that only runs programs has none, and says so once.
 
 An agent CLI changes under the app, so what the app asks of it has an implementation per version that broke something, and an app update never forces a CLI update.
 
 ### Rejected
 - **Only an API key**: whoever has a Claude plan would pay twice
 - **The plan's credentials used from the app**: against Anthropic's terms, and blocked
-- **A backend per model API**: which API it is is a setting, not another way to run a routine
+- **A backend per model API**: which API it is belongs to its provider, and isn't another way to run a routine
+- **One model API, in the config's settings**: choosing another overwrote the last, and servers shared a key
 - **A backend of our own for Apple Intelligence**: a Swift helper to build, sign and keep up with Apple's framework, for what apfel already serves over the `api` backend's protocol, with the same small model
 
 ## Decision: a native Swift app on macOS, a Go tray and window elsewhere
@@ -77,7 +78,7 @@ The app ships with no routines, templates or integrations, and the engine knows 
 - **A plugin protocol of my own**: heavier than MCP, and its plugins would work nowhere else
 
 ## Decision: what I write is a file
-A prompt is one Dotprompt file; a program, a stream, an app or a plugin is a folder with a description file; a remote is one file, since it has nothing else to hold. The folder is the list, so the config file holds only the app's settings, and a mistake in one file is that thing's alone. I can edit, compare and share them, and a routine changes without an app update. A routine has one schedule, in its file: the same work on two schedules is two routines, each with its own health and history.
+A prompt is one Dotprompt file; a program, a stream, an app or a plugin is a folder with a description file; a remote or a provider is one file, since it has nothing else to hold. The folder is the list, so the config file holds only the app's settings, and a mistake in one file is that thing's alone. I can edit, compare and share them, and a routine changes without an app update. A routine has one schedule, in its file: the same work on two schedules is two routines, each with its own health and history.
 
 ### Rejected
 - **Routines in Go code**: every change would be a release

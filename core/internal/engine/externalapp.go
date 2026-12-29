@@ -256,8 +256,6 @@ func newExternalApp(name string) *ExternalApp {
 	return e
 }
 
-func (*ExternalApp) dropLogs() error { return nil }
-
 func (e *ExternalApp) Implies() desired.Says { return itself(e, e.claimed()) }
 
 func (e *ExternalApp) read(ctx context.Context, _ *App, j dispatch.Job) (ownChange[*ExternalApp], error) {

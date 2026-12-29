@@ -8,6 +8,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
+	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
@@ -61,6 +62,11 @@ func (q *settingsAsked) answer(_ context.Context, g *graph) (any, error) {
 	add := func(v settings.Values, err error) {
 		out.States, errs = append(out.States, v.States()...), append(errs, err)
 	}
+	broken := func(o definedByFile) {
+		if b := brokenOf(o); b != nil {
+			out.Broken = append(out.Broken, *b)
+		}
+	}
 	if q.Of != "" {
 		n, err := g.configurable(q.Of)
 		if err != nil {
@@ -70,13 +76,17 @@ func (q *settingsAsked) answer(_ context.Context, g *graph) (any, error) {
 		return out, errors.Join(errs...)
 	}
 	if q.Scope != AutomationSettings {
-		add(g.app.settingsRead())
+		states, err := g.appSettings()
+		out.States, errs = append(out.States, states...), append(errs, err)
+		for n := range g.providersSetUp() {
+			if broken(n); n.says() != nil {
+				add(g.providerSettings(n.name))
+			}
+		}
 	}
 	if q.Scope != AppSettings {
 		for n := range installed[configurable](g) {
-			if b := brokenOf(n); b != nil {
-				out.Broken = append(out.Broken, *b)
-			}
+			broken(n)
 			add(n.values())
 		}
 	}
@@ -90,13 +100,12 @@ func (c *Client) GetSetting(key string) (settings.State, error) {
 }
 
 func (q *settingAsked) answer(_ context.Context, g *graph) (any, error) {
+	if of, _, ofAProvider := providers.SettingOf(q.Key); ofAProvider {
+		return g.providerSetting(of, q.Key)
+	}
 	name, field, own := automations.KeyOf(q.Key)
 	if !own {
-		v, err := g.app.settingsRead()
-		if err != nil {
-			return nil, err
-		}
-		return v.Get(q.Key)
+		return g.appSetting(q.Key)
 	}
 	n, err := g.configurable(name)
 	if err != nil {
@@ -129,6 +138,17 @@ func (a *App) changeSettingHere(ctx context.Context, c *settingChanged) (setting
 		_ = a.graph.checkWhatsDue(ctx)
 		return s.done, err
 	}
+	if of, field, ofAProvider := providers.SettingOf(c.Key); ofAProvider {
+		if err := a.changeProviderHere(ctx, of, field, c.Value, c.Reset); err != nil {
+			return settings.State{}, err
+		}
+		return a.graph.providerSetting(of, c.Key)
+	}
+	if c.Key == settings.BackendSetting && !c.Reset {
+		if err := a.chooseBackendHere(ctx, c.Value); err != nil {
+			return settings.State{}, err
+		}
+	}
 	err := a.writesTheConfig(ctx, func() error {
 		st := settings.Store{Path: a.Layout.Config()}
 		if c.Reset {
@@ -139,7 +159,7 @@ func (a *App) changeSettingHere(ctx context.Context, c *settingChanged) (setting
 	if err != nil {
 		return settings.State{}, err
 	}
-	return a.Settings().Get(c.Key)
+	return a.graph.appSetting(c.Key)
 }
 
 type settingOfAnAutomation struct {

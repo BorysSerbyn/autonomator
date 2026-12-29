@@ -110,12 +110,14 @@ func TestUsageLimitBudget(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
 	enginetest.UseAPI(t, &enginetest.Backend{As: "api", Costs: []float64{1, 0.5}})
-	enginetest.Set(t, cfg, "llm.backend", "api")
+	enginetest.RunOn(t, cfg, "anthropic", map[string]string{"url": api.AnthropicURL})
 	enginetest.Set(t, cfg, "llm.budget.window-usd", "1")
+	enginetest.SaveRun(t, a, history.Entry{Run: runstatus.Run{Hook: "r", Origin: occurrence.Manual, StartedAt: time.Now().Add(-time.Minute), Outcome: runstatus.OutcomeSuccess},
+		Result: &llm.Result{Backend: "api", CostUSD: 0.25}})
 	enginetest.Daemon(t, cfg)
 	mustCLI(t, cfg, "run", "r")
 	mustCLI(t, cfg, "run", "r")
-	if out, err := cli(t, cfg, "usage"); !strings.Contains(out, "$1.50") || !strings.Contains(out, "past its $1.00 budget") {
+	if out, err := cli(t, cfg, "usage"); !strings.Contains(out, "$1.75") || !strings.Contains(out, "past its $1.00 budget") {
 		t.Fatalf("usage: %v\n%s", err, out)
 	}
 }
@@ -178,19 +180,20 @@ func TestSetupBackendStep(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	enginetest.Daemon(t, cfg)
 	backend := func() string {
-		out, _ := cli(t, cfg, "settings", "get", "llm.backend", "--json")
-		return out
+		of, _ := cli(t, cfg, "settings", "get", "llm.backend", "--json")
+		need, _ := cli(t, cfg, "settings", "get", "llm.needs-provider", "--json")
+		return of + need
 	}
 	if got := setupWith(t, cfg, "", true); !strings.Contains(got, "[Enter: choose later]") || !strings.Contains(backend(), `"isDefault": true`) {
 		t.Fatalf("no answer chose a backend:\n%s\n%s", got, backend())
 	}
-	if got := setupWith(t, cfg, "9\n4\n", true); !strings.Contains(got, "9 isn't one of them") || !strings.Contains(backend(), `"value": "none"`) {
+	if got := setupWith(t, cfg, "9\nnone\n", true); !strings.Contains(got, "9 isn't one of them") || !strings.Contains(backend(), `"value": false`) {
 		t.Fatalf("choosing none:\n%s\n%s", got, backend())
 	}
 	if got := setupWith(t, cfg, "", false); strings.Contains(got, "Which backend") {
 		t.Fatalf("a backend chosen and ready was asked again:\n%s", got)
 	}
-	if got := setupWith(t, cfg, "", true); !strings.Contains(got, "[Enter keeps none]") || !strings.Contains(backend(), `"value": "none"`) {
+	if got := setupWith(t, cfg, "", true); !strings.Contains(got, "[Enter keeps none]") || !strings.Contains(backend(), `"value": false`) {
 		t.Fatalf("asked for the backend alone, a chosen one can't be changed:\n%s\n%s", got, backend())
 	}
 }
@@ -202,11 +205,21 @@ func TestSetupInteractiveAPI(t *testing.T) {
 	defer srv.Close()
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	enginetest.Daemon(t, cfg)
-	if out := setupWith(t, cfg, "2\n"+srv.URL+"/v1\n7\n2\n", false); !strings.Contains(out, "The server has:\n    1. qwen3:8b\n    2. llama3.2:3b\n") || !strings.Contains(out, "All set.") {
+	if out := setupWith(t, cfg, "api\nlocalhost:1\n"+srv.URL+"/v1\nmine\n7\n2\n", false); !strings.Contains(out, "isn't an http(s) URL") || !strings.Contains(out, "The server has:\n    1. qwen3:8b\n    2. llama3.2:3b\n") || !strings.Contains(out, "All set.") {
 		t.Errorf("a server's models:\n%s", out)
 	}
-	if m, _ := cli(t, cfg, "settings", "get", api.ModelSetting); !strings.Contains(m, "llama3.2:3b") {
+	if m, _ := cli(t, cfg, "settings", "get", "providers.mine.model"); !strings.Contains(m, "llama3.2:3b") {
 		t.Errorf("model by number: %s", m)
+	}
+	mustCLI(t, cfg, "plugins", "add", "ollama", "--url", srv.URL, "--auth", "headers", "--header", "Authorization=Bearer {ollama-key}")
+	if out := setupWith(t, cfg, "ollama-2\n\n", true); !strings.Contains(out, "ollama-2") {
+		t.Errorf("a known API beside a plugin of its name:\n%s", out)
+	}
+	if out := setupWith(t, cfg, "api\nhttp://127.0.0.2:11434/v1\n\n\n", true); !strings.Contains(out, "[Enter: ollama-3]") {
+		t.Errorf("a server whose name a plugin has:\n%s", out)
+	}
+	if got, _ := cli(t, cfg, "settings", "get", "llm.backend"); !strings.Contains(got, "ollama-3") {
+		t.Errorf("on %s", got)
 	}
 }
 

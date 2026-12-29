@@ -76,8 +76,8 @@ commands:
         usage: machine-readable output
     jsonOutput: cli/apps-update.schema.json
   - command: auth login
-    usage: autono auth login <server|api|claude-code|automation|stream> [flags]
-    summary: 'Sign in to a server (browser for remote servers; paste credentials for local ones; `api` stores the model API''s key: Anthropic''s, or an OpenAI-compatible server''s, optional; `claude-code` stores a `claude setup-token` token, optional; an automation''s (a program''s) or stream''s name stores its secrets; codex keeps its own sign-in: `codex login`)'
+    usage: autono auth login <server|provider|claude-code|automation|stream> [flags]
+    summary: 'Sign in to a server (browser for remote servers; paste credentials for local ones; a provider''s name stores its API''s key, optional unless it''s Anthropic''s; `claude-code` stores a `claude setup-token` token, optional; an automation''s (a program''s) or stream''s name stores its secrets; codex keeps its own sign-in: `codex login`)'
     flags:
       - name: --browser
         type: bool
@@ -89,7 +89,7 @@ commands:
         type: bool
         usage: print the sign-in address instead of opening it, and paste back where the browser ended up
   - command: auth logout
-    usage: autono auth logout <server|api|claude-code|automation|stream>
+    usage: autono auth logout <server|provider|claude-code|automation|stream>
     summary: Forget a server's stored credentials
   - command: auth status
     usage: autono auth status [flags]
@@ -648,6 +648,51 @@ commands:
         type: bool
         usage: don't ask (after reviewing it)
     jsonOutput: cli/plugins-trust.schema.json
+  - command: providers add
+    usage: autono providers add <name> [<url>] [flags]
+    summary: 'Add a provider: claude-code, codex, or any other name with the URL of its model API (Anthropic''s, or any OpenAI-compatible one)'
+    example: |-
+      autono providers add ollama http://localhost:11434/v1 --model qwen3:8b
+      autono providers add anthropic https://api.anthropic.com
+      autono providers add claude-code
+    flags:
+      - name: --app
+        type: string
+        usage: the app that serves it on this machine, kept open while it's in use
+      - name: --context
+        type: int
+        default: "0"
+        usage: 'how many tokens the model holds, prompt and answer together (0: not known)'
+      - name: --json
+        type: bool
+        usage: machine-readable output
+      - name: --keep-alive
+        type: string
+        usage: how long its server keeps the model loaded after a request (default 1m)
+      - name: --model
+        type: string
+        usage: the model prompts run on with it (default each prompt's own)
+      - name: --replace
+        type: bool
+        usage: replace the provider of that name
+    jsonOutput: cli/providers-add.schema.json
+  - command: providers disable
+    usage: autono providers disable <name>
+    summary: 'Disable a provider: nothing can run on it, and its file and key stay'
+  - command: providers enable
+    usage: autono providers enable <name>
+    summary: Enable a disabled provider again
+  - command: providers list
+    usage: autono providers list [flags]
+    summary: List the providers, and which of them prompts run on
+    flags:
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/providers-list.schema.json
+  - command: providers remove
+    usage: autono providers remove <name>
+    summary: Remove a provider and its key
   - command: remotes add
     usage: autono remotes add <name> <destination> [flags]
     summary: 'Add a remote: another core ssh can reach at destination (user@host, or a host from your SSH config)'

@@ -4,33 +4,36 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
-	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
-func (a *App) LLMEnv() llm.Env {
-	e := a.Layout.agentCLIs()
-	e.ReadSettings, e.Secrets = func() (settings.Values, error) { return a.Settings(), nil }, a.Plugins.Secrets
-	return e
-}
-
-func (l Layout) agentCLIs() llm.Env {
-	return llm.Env{CLIVersions: l.CLIVersions(), LoginPath: l.LoginPath(), StatusLine: l.StatusLine(),
-		SaveLoginPath: func(path string) error { return saveLoginPath(path) }}
-}
-
-func (a *App) Backend() (llm.Backend, error) { return registry.Select(a.LLMEnv()) }
-
-func (a *App) backendChosen() (bool, error) {
+func (a *App) Backend() (llm.Backend, error) {
 	vals, err := a.settingsRead()
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	set, err := vals.Get("llm.backend")
-	return err == nil && !set.IsDefault, err
+	return a.backendNamed(vals.String(settings.BackendSetting)), nil
+}
+
+func (a *App) backendNamed(name string) llm.Backend {
+	if a.needsNoProvider() {
+		return llm.NewNone()
+	}
+	to, why := a.connectionOf(name)
+	if why != nil {
+		return llm.NotSetUp(name, *why)
+	}
+	return backendOver(name, to, a.LLMEnv())
+}
+
+func (a *App) needsNoProvider() bool {
+	return !a.Settings().Bool(settings.NeedsProvider) && !a.providerEnabled()
+}
+
+func (a *App) providerEnabled() bool {
+	return anyOf(a.graph.providersSetUp(), func(n *providerNode) bool { return n.paused.Load() == nil })
 }
 
 func (a *App) NoModel() *problem.Problem {
@@ -45,12 +48,6 @@ func problemOf(p *llm.Problem) *problem.Problem {
 		return nil
 	}
 	return &problem.Problem{What: p.Text, Fix: p.Fix, Severity: problem.Error}
-}
-
-var saveLoginPath = sysenv.SaveLoginShellPath
-
-func AdoptLoginPath(configPath string, resolve bool) error {
-	return sysenv.UseSavedLoginShellPath(LayoutOf(configPath).LoginPath(), resolve)
 }
 
 func (a *App) statusLineMissing() (bool, error) {

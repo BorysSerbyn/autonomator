@@ -20,6 +20,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -384,13 +385,9 @@ func inputsTable() (GuideTable, error) {
 }
 
 func backendsTable() (GuideTable, error) {
-	def, ok := settings.Lookup("llm.backend")
-	if !ok {
-		return GuideTable{}, fmt.Errorf("no llm.backend setting")
-	}
 	t := GuideTable{ID: "backends", Columns: []string{"Backend", "Models", "Default model", "Built-in tools", "What it is"}}
-	for _, name := range def.Enum {
-		b, ok := registry.Get(name, llm.Env{})
+	for _, name := range settings.BackendKinds() {
+		b, ok := backendOfKind(name)
 		if !ok {
 			return t, fmt.Errorf("no backend %q", name)
 		}
@@ -405,19 +402,22 @@ func backendsTable() (GuideTable, error) {
 				builtins = "any of its tool names; common ones below"
 			}
 		}
-		t.Rows = append(t.Rows, []string{name, strings.Join(models, ", "), views.Describe(b.Info().DefaultModel), builtins, def.EnumHelp[name]})
+		t.Rows = append(t.Rows, []string{name, strings.Join(models, ", "), views.Describe(b.Info().DefaultModel), builtins, settings.BackendHelp[name]})
 	}
 	return t, nil
 }
 
-func builtinsTable() (GuideTable, error) {
-	def, ok := settings.Lookup("llm.backend")
-	if !ok {
-		return GuideTable{}, fmt.Errorf("no llm.backend setting")
+func backendOfKind(kind string) (llm.Backend, bool) {
+	if kind == settings.ModelAPI {
+		return registry.OverAnAPI("<name>", api.Connection{}, llm.Env{}), true
 	}
+	return registry.Get(kind, llm.Env{})
+}
+
+func builtinsTable() (GuideTable, error) {
 	t := GuideTable{ID: "builtins", Columns: []string{"Tool", "Backend", "Dry runs", "Allows"}}
-	for _, name := range def.Enum {
-		b, ok := registry.Get(name, llm.Env{})
+	for _, name := range settings.BackendKinds() {
+		b, ok := backendOfKind(name)
 		if !ok || b.Info().Builtins == nil {
 			continue
 		}

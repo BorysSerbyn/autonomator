@@ -27,6 +27,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -371,7 +372,16 @@ func useModel(t *testing.T, a *App, m llm.Runner) {
 
 func choosesByHand(t *testing.T, a *App, backend string) {
 	t.Helper()
-	if err := errors.Join((settings.Store{Path: a.Layout.Config()}).Set("llm.backend", backend), a.graph.settle(t.Context()), decidedNow(a, a.graph.backend(), a.graph.backend().heedsSettings)); err != nil {
+	if err := errors.Join(providers.Write(a.Layout.Providers(), backend, nil), (settings.Store{Path: a.Layout.Config()}).Set("llm.backend", backend), a.graph.settle(t.Context()), decidedNow(a, a.graph.backend(), a.graph.backend().heedsSettings)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func takesTheProviderAway(t *testing.T, a *App) {
+	t.Helper()
+	config := settings.Store{Path: a.Layout.Config()}
+	if err := errors.Join(os.RemoveAll(a.Layout.Providers()), config.Reset("llm.backend"), config.Set("llm.needs-provider", "false"),
+		a.graph.settle(t.Context()), decidedNow(a, a.graph.backend(), a.graph.backend().heedsSettings)); err != nil {
 		t.Fatal(err)
 	}
 }

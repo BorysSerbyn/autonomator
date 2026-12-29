@@ -86,12 +86,14 @@ Each left out keeps the default.
 - **On Linux** only input monitoring is checked. Windows asks for none
 
 ## Model backend
-- **One of four**, chosen by a setting: Claude Code on my Claude plan (`claude-code`), a model API with my key (`api`: Anthropic's, or any OpenAI-compatible one, hosted or my own), OpenAI's Codex CLI on my Codex sign-in (`codex`), or no model at all (`none`). OpenAI-compatible APIs and `codex` are experimental, and said to be where they're chosen
+- **Providers**: what I've set up to run prompts, each a file with a name: Claude Code on my Claude plan (`claude-code`), OpenAI's Codex CLI on my Codex sign-in (`codex`), and any number of model APIs, Anthropic's or any OpenAI-compatible one, hosted or my own. Adding one never changes another. OpenAI-compatible APIs and `codex` are experimental, and said to be where they're chosen
+- **Prompts run on one of them**, chosen by a setting
+- **One I disable** can't be used, and keeps its file and key
 - **An app can serve it**: a model server on my machine can be an app the backend needs, which is kept open like any other. The backend is red as soon as it closes, and well again once it's back
 - **Apple Intelligence** runs my prompts through apfel, a third-party server, as such an app. On a Mac that can have it, setup offers it, and installs and adds apfel if I agree
 - **Every prompt relies on it**, as on anything else it needs: the backend's problems are each prompt's too, and a run doesn't start while the backend can't work
-- **With `none`**, setup asks for no sign-in, templates offer only what needs no model, and a prompt can't be added or run. Choosing a backend later needs no reinstall
-- **Which model**: prompts name Claude models. On another API they all run on the one model I set for it, unless one names a model of that API's
+- **With no provider enabled**, that's a problem until one is, templates offer only what needs no model, and a prompt can't be added or run. A machine that only runs programs can say it needs none, in the installer or the CLI. Adding or enabling one later needs no reinstall
+- **Which model**: prompts name Claude models. On another API they all run on the one model I set for that provider, unless one names a model of that API's
 - **Usage limit**: runs on a schedule or an event don't start past a share of my Claude plan, or past the dollars I set for Anthropic's API. On any other backend there's no limit, and a run that hits Codex's own fails, saying so. While I'm over it the status is yellow; a run that comes due is recorded as skipped, with why, and turns its automation red. A run I start, or a catch-up, still runs, with a warning. `usage` shows where I stand
 - **No dollar figure is ever worked out** for runs on a plan
 

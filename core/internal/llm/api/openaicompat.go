@@ -23,6 +23,7 @@ import (
 )
 
 type OpenAICompat struct {
+	Connected       string
 	BaseURL, APIKey string
 	KeepAlive       string
 	ReasoningEffort string
@@ -105,7 +106,7 @@ func withBody(req *http.Request, body []byte) *http.Request {
 
 func (c OpenAICompat) CheckURL() error {
 	if c.BaseURL == "" {
-		return errors.New("no URL is set")
+		return errors.New("its URL isn't set")
 	}
 	u, err := url.Parse(c.BaseURL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
@@ -117,16 +118,16 @@ func (c OpenAICompat) CheckURL() error {
 const ProbeTimeout = 3 * time.Second
 
 type NeedsKeyError struct {
-	BaseURL string
-	Status  int
-	Refused bool
+	Connected, BaseURL string
+	Status             int
+	Refused            bool
 }
 
 func (e *NeedsKeyError) Error() string {
 	if e.Refused {
-		return fmt.Sprintf("the server at %s refuses its API key (HTTP %d): `%s auth login %s` with another", e.BaseURL, e.Status, product.Command, APIBackend)
+		return fmt.Sprintf("the server at %s refuses its API key (HTTP %d): `%s auth login %s` with another", e.BaseURL, e.Status, product.Command, e.Connected)
 	}
-	return fmt.Sprintf("the server at %s needs an API key (HTTP %d): `%s auth login %s`", e.BaseURL, e.Status, product.Command, APIBackend)
+	return fmt.Sprintf("the server at %s needs an API key (HTTP %d): `%s auth login %s`", e.BaseURL, e.Status, product.Command, e.Connected)
 }
 
 func (c OpenAICompat) Models(ctx context.Context) (ids []string, ok bool, err error) {
@@ -147,9 +148,9 @@ func (c OpenAICompat) Models(ctx context.Context) (ids []string, ok bool, err er
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
-		return nil, false, &NeedsKeyError{BaseURL: c.BaseURL, Status: resp.StatusCode, Refused: c.APIKey != ""}
+		return nil, false, &NeedsKeyError{Connected: c.Connected, BaseURL: c.BaseURL, Status: resp.StatusCode, Refused: c.APIKey != ""}
 	case resp.StatusCode == http.StatusNotFound:
-		return nil, false, fmt.Errorf("the server at %s has no OpenAI-compatible API there (HTTP 404 for /models): check llm.api.url (it usually ends in /v1)", c.BaseURL)
+		return nil, false, fmt.Errorf("the server at %s has no OpenAI-compatible API there (HTTP 404 for /models): check %s (it usually ends in /v1)", c.BaseURL, Setting(c.Connected, URLField))
 	case resp.StatusCode/100 != 2:
 		return nil, false, fmt.Errorf("the server at %s answered with an error (HTTP %d)", c.BaseURL, resp.StatusCode)
 	}
@@ -206,8 +207,10 @@ func (c OpenAICompat) plainError(err error) error {
 
 func (c OpenAICompat) hint() string {
 	var servers []string
-	for _, k := range knownAt(c.BaseURL) {
-		servers = append(servers, k.Server)
+	for _, k := range KnownAPIs {
+		if k.Is(Connection{URL: c.BaseURL}) {
+			servers = append(servers, k.Server)
+		}
 	}
 	if len(servers) == 0 {
 		return ""

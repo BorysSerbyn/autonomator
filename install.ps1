@@ -18,7 +18,10 @@ function Die([string]$msg) { throw "install.ps1: $msg" }
 function Have([string]$cmd) { [bool](Get-Command $cmd -ErrorAction SilentlyContinue) }
 
 function Backend-Chosen([string]$cli) {
-    return (Native { & $cli settings get llm.backend --json }) -match '"isDefault":\s*false'
+    foreach ($key in 'llm.backend', 'llm.needs-provider') {
+        if ((Native { & $cli settings get $key --json }) -match '"isDefault":\s*false') { return $true }
+    }
+    return $false
 }
 
 function Daemon-Up([string]$cli) {

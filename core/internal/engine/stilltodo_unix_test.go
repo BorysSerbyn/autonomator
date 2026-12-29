@@ -420,6 +420,7 @@ func (k lockedKeyring) Get(string) (string, error) {
 
 func TestAnEventIsActedOnThoughTheKeyringNeverAnswersAsTheDaemonStarts(t *testing.T) {
 	a := testApp(t)
+	addProvider(t, a, "mine", map[string]string{"url": "https://api.anthropic.com"})
 	addStream(t, a, "news", "executable: ./watch\nmode: live\n", "echo '{\"id\":\"1\",\"type\":\"came\"}'\nexec sleep 100\n")
 	addOnEvents(t, a, "reads", "automation.yaml", "executable: ./act\nwrites: false\non: {stream: news, type: came}\n", "cat > /dev/null\n")
 	asked, isAsked := context.WithCancel(t.Context())

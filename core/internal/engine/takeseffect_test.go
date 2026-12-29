@@ -16,7 +16,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -219,13 +218,12 @@ func TestWhatAPromptRunsWithShows(t *testing.T) {
 	}
 	set("automations.sorter.folder", moved)
 	const noKey = "no API key is stored"
-	set("llm.api.url", "https://api.anthropic.com")
-	within(t, "the backend's missing key shows", set("llm.backend", "api"), func() bool { return says(noKey) })
-	signIn(t, asker, api.APIBackend)
+	within(t, "the backend's missing key shows", set("llm.backend", "anthropic"), func() bool { return says(noKey) })
+	signIn(t, asker, "anthropic")
 	within(t, "the sign-in shows", time.Now(), func() bool { return !says(noKey) })
 	const notServed = "isn't one"
 	within(t, "a model the backend doesn't serve shows", time.Now(), func() bool { return says(notServed) })
-	within(t, "the model it runs instead shows", set("llm.api.model", "claude-some"), func() bool { return !says(notServed) })
+	within(t, "the model it runs instead shows", set("providers.anthropic.model", "claude-some"), func() bool { return !says(notServed) })
 }
 
 type pastes struct{}
@@ -324,7 +322,7 @@ func TestAPromptIsntJudgedByTheBackendChosenBefore(t *testing.T) {
 	red := func() (shown bool, notices []reporters.Notice) {
 		t.Helper()
 		s := a.graph.shownAt(t, time.Now())
-		return problemSaying(s.Reaching(), "no model backend") != nil, reporters.Told(s, a.graph.notifyTool().told())
+		return problemSaying(s.Reaching(), "no provider") != nil, reporters.Told(s, a.graph.notifyTool().told())
 	}
 	read := func() {
 		t.Helper()
@@ -332,7 +330,7 @@ func TestAPromptIsntJudgedByTheBackendChosenBefore(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	choosesByHand(t, a, "none")
+	takesTheProviderAway(t, a)
 	read()
 	if shown, notices := red(); !shown || len(notices) != 1 {
 		t.Fatalf("with no backend: %v %+v", shown, notices)
@@ -369,7 +367,7 @@ func TestWhatComesBeforeAnEditMadeByHandIsCheckedStillRuns(t *testing.T) {
 	addOnEvents(t, a, "sorter", "sorter.prompt", "---\nautonomator.on: {stream: cal}\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
 	setEnabled(t, a, "brief", true)
 	setEnabled(t, a, "sorter", true)
-	choosesByHand(t, a, "none")
+	takesTheProviderAway(t, a)
 	_ = sensedNow(a, a.graph.backend(), readBackend)
 	p := pipelineOf(t, a)
 	tick, hour := ticksOn(t, p), time.Now().Truncate(time.Hour)
@@ -404,14 +402,14 @@ func TestABackendWhoseSettingsJustChangedHoldsNothingBack(t *testing.T) {
 	close(answers)
 	useModel(t, a, &fakeModel{gate: answers})
 	addOnEvents(t, a, "brief", "brief.prompt", "---\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
-	choosesByHand(t, a, "none")
+	takesTheProviderAway(t, a)
 	_ = sensedNow(a, a.graph.backend(), readBackend)
 	choosesByHand(t, a, "claude-code")
 	if !verdictNow(a.graph.backend()).DueACheck {
 		t.Fatal("read before anything read it")
 	}
 	listening{t, a}.ran("brief")
-	if err := a.writesConfig(func() error { return settings.Store{Path: a.Layout.Config()}.Set("llm.backend", "none") }); err != nil {
+	if err := a.writesConfig(func() error { return settings.Store{Path: a.Layout.Config()}.Set("llm.backend", "codex") }); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.graph.needsTakenIn(a.graph.automation("brief")); err != nil {

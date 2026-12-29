@@ -108,6 +108,10 @@ func (x *settingChanged) act(ctx context.Context, d *daemon, _ io.Writer) (any, 
 	return d.live.app.changeSettingHere(ctx, x)
 }
 
+func (x *providerSet) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	return d.live.app.setProviderHere(ctx, x)
+}
+
 func (x *templateInstallAct) act(ctx context.Context, d *daemon, log io.Writer) (any, error) {
 	return d.live.app.installTemplateNamed(ctx, *x, log)
 }
@@ -284,29 +288,21 @@ func (*backendAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error)
 		return nil, err
 	}
 	r := d.live.backend().reading.Load()
-	return BackendState{State: r.state, Chosen: r.chosen}, r.err
+	return BackendState{State: r.state, Chosen: r.state.Name != ""}, r.err
 }
 
 func (c *Client) BackendState(ctx context.Context) (BackendState, error) {
 	return requested[BackendState](ctx, c, &backendAct{}, io.Discard)
 }
 
-type servedAct struct{}
+type servedAct struct{ Provider string }
 
-func (*servedAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	b, err := d.live.app.Backend()
-	if err != nil {
-		return nil, err
-	}
-	s, ok := b.(llm.ServesModels)
-	if !ok {
-		return nil, errors.New("the " + b.Name() + " backend doesn't say which models it has")
-	}
-	return s.Served(ctx), nil
+func (x *servedAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	return d.live.app.servedBy(ctx, x.Provider)
 }
 
-func (c *Client) ModelsServed(ctx context.Context) (llm.Served, error) {
-	return requested[llm.Served](ctx, c, &servedAct{}, io.Discard)
+func (c *Client) ModelsServed(ctx context.Context, provider string) (llm.Served, error) {
+	return requested[llm.Served](ctx, c, &servedAct{provider}, io.Discard)
 }
 
 type reachAct struct{ Name string }

@@ -25,9 +25,9 @@ func newAuthLoginCmd() *cobra.Command {
 	var browser, noBrowser bool
 	var kind string
 	cmd := &cobra.Command{
-		Use: "login <server|api|claude-code|" + edge.Noun + "|stream>",
+		Use: "login <server|provider|claude-code|" + edge.Noun + "|stream>",
 		Short: "Sign in to a server (browser for remote servers; paste credentials for local ones; " +
-			"`api` stores the model API's key: Anthropic's, or an OpenAI-compatible server's, optional; " +
+			"a provider's name stores its API's key, optional unless it's Anthropic's; " +
 			"`claude-code` stores a `claude setup-token` token, optional; an " + edge.Noun + "'s (a program's) or stream's name " +
 			"stores its secrets; codex keeps its own sign-in: `codex login`)",
 		Long: "Signs in to a server. OAuth servers open the browser; on a server, or with --no-browser, the address " +
@@ -113,7 +113,7 @@ func (t *terminalUI) Say(format string, args ...any) { fmt.Fprintf(t.out, format
 
 func newAuthLogoutCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "logout <server|api|claude-code|" + edge.Noun + "|stream>",
+		Use:   "logout <server|provider|claude-code|" + edge.Noun + "|stream>",
 		Short: "Forget a server's stored credentials",
 		Args:  cobra.ExactArgs(1),
 		RunE: withCommandsOwn(func(_ *cobra.Command, own *engine.CommandsOwn, args []string) error {

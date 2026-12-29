@@ -41,6 +41,7 @@ var nodeKinds = map[string]runstatus.GraphKind{
 	"permission":     {Title: "Permission", Icon: edge.IconLock},
 	"app":            {Title: "App", Icon: edge.IconWindow},
 	remotePrefix:     {Title: "Remote", Icon: edge.IconServer},
+	"provider":       {Title: "Provider", Icon: edge.IconServer},
 	historyPrefix:    {Title: "History", Icon: edge.IconClock},
 	toDoPrefix:       {Title: "To-do list", Icon: edge.IconClock},
 }

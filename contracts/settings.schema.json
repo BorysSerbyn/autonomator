@@ -123,6 +123,38 @@
       "description": "How long a run may take before it's stopped and recorded as failed. Defaults to `autonomator.timeout` (or `timeout`) in the automation's file.",
       "type": "string",
       "x-type": "duration"
+    },
+    "^providers\\.[a-z0-9][a-z0-9-]*\\.app$": {
+      "default": "",
+      "description": "The app that serves its URL on this machine (`apps list` names them): it's kept open, and the backend is red while it's closed. Empty: none, the server is looked after elsewhere. In the provider's own file, providers/<name>.yaml, as `app`.",
+      "type": "string",
+      "x-type": "string"
+    },
+    "^providers\\.[a-z0-9][a-z0-9-]*\\.context$": {
+      "default": 0,
+      "description": "How much the model holds at once, prompt and answer together. Below 16000, a run isn't asked for its outcome, which leaves the room to the prompt: it's done if what the app checks itself held. 0: what autonomator knows of the model, as it does of Apple's; if nothing, it's asked. In the provider's own file, providers/<name>.yaml, as `context`.",
+      "minimum": 0,
+      "type": "integer",
+      "x-type": "int",
+      "x-unit": "tokens"
+    },
+    "^providers\\.[a-z0-9][a-z0-9-]*\\.keep-alive$": {
+      "default": "1m",
+      "description": "How long an OpenAI-compatible server keeps the model loaded after the last request from anyone, sent with each request (Ollama's keep_alive; other servers ignore it). 0 unloads after each request; empty leaves the server's own. In the provider's own file, providers/<name>.yaml, as `keep-alive`.",
+      "type": "string",
+      "x-type": "string"
+    },
+    "^providers\\.[a-z0-9][a-z0-9-]*\\.model$": {
+      "default": "",
+      "description": "The model automations run on with it: its name on that API (e.g. claude-sonnet-5-5, gpt-5.5, qwen3:8b). It replaces the model an automation names, unless that's one named for the API's protocol (anthropic/<model> on Anthropic's API; openai/<model> on any other, so a model whose name has a slash is written openai/org/model, e.g. openai/hf.co/org/model). Empty: each automation's own. In the provider's own file, providers/<name>.yaml, as `model`.",
+      "type": "string",
+      "x-type": "string"
+    },
+    "^providers\\.[a-z0-9][a-z0-9-]*\\.url$": {
+      "default": "",
+      "description": "The URL of its API. Anthropic's (https://api.anthropic.com) speaks its own protocol and its runs count toward the llm.budget.* budgets at list prices; any other URL speaks the OpenAI-compatible one: OpenAI's (https://api.openai.com/v1), DeepSeek, Kimi, or your own server such as Ollama (http://localhost:11434/v1), llama.cpp's llama-server, vLLM or LM Studio (experimental, untested); those runs have no list price. Its key: `auth login <name>` (Ollama needs none), which goes to this server only. In the provider's own file, providers/<name>.yaml, as `url`.",
+      "type": "string",
+      "x-type": "string"
     }
   },
   "properties": {
@@ -154,49 +186,11 @@
       "x-type": "int",
       "x-unit": "days"
     },
-    "llm.api.app": {
-      "default": "",
-      "description": "The app that serves llm.api.url on this machine (`apps list` names them): it's kept open, and the backend is red while it's closed. Empty: none, the server is looked after elsewhere.",
-      "type": "string",
-      "x-type": "string"
-    },
-    "llm.api.context": {
-      "default": 0,
-      "description": "How much the model holds at once, prompt and answer together. Below 16000, a run isn't asked for its outcome, which leaves the room to the prompt: it's done if what the app checks itself held. 0: what autonomator knows of the model, as it does of Apple's; if nothing, it's asked.",
-      "minimum": 0,
-      "type": "integer",
-      "x-type": "int",
-      "x-unit": "tokens"
-    },
-    "llm.api.keep-alive": {
-      "default": "1m",
-      "description": "How long an OpenAI-compatible server keeps the model loaded after the last request from anyone, sent with each request (Ollama's keep_alive; other servers ignore it). 0 unloads after each request; empty leaves the server's own.",
-      "type": "string",
-      "x-type": "string"
-    },
-    "llm.api.model": {
-      "default": "",
-      "description": "The model automations run on with the api backend: its name on llm.api.url (e.g. claude-sonnet-5-5, gpt-5.5, qwen3:8b). It replaces the model an automation names, unless that's one named for llm.api.url's protocol (anthropic/<model> on Anthropic's API; openai/<model> on any other, so a model whose name has a slash is written openai/org/model, e.g. openai/hf.co/org/model). Empty: each automation's own.",
-      "type": "string",
-      "x-type": "string"
-    },
-    "llm.api.url": {
-      "default": "https://api.anthropic.com",
-      "description": "The model API the api backend runs automations on. Anthropic's API (the default) speaks its own protocol and its runs count toward the llm.budget.* budgets at list prices; any other URL speaks the OpenAI-compatible one: OpenAI's (https://api.openai.com/v1), DeepSeek, Kimi, or your own server such as Ollama (http://localhost:11434/v1), llama.cpp's llama-server, vLLM or LM Studio (experimental, untested); those runs have no list price. Its key: `auth login api` (Ollama needs none).",
-      "type": "string",
-      "x-type": "string"
-    },
     "llm.backend": {
-      "default": "api",
-      "description": "What runs your automations.",
-      "enum": [
-        "claude-code",
-        "api",
-        "codex",
-        "none"
-      ],
+      "default": "",
+      "description": "The provider your automations run on, by its name: claude-code, codex, or a model API of your own (`providers list` names those set up).",
       "type": "string",
-      "x-type": "enum"
+      "x-type": "string"
     },
     "llm.budget.weekly-usd": {
       "default": 20,
@@ -219,6 +213,12 @@
       "type": "number",
       "x-type": "number",
       "x-unit": "USD"
+    },
+    "llm.needs-provider": {
+      "default": true,
+      "description": "Whether having no provider enabled is a problem. Off, for a machine that only runs programs and streams, it isn't one. It has no effect while one is enabled.",
+      "type": "boolean",
+      "x-type": "bool"
     },
     "llm.usage-limit": {
       "default": 90,
@@ -288,11 +288,7 @@
   "type": "object",
   "x-order": [
     "llm.backend",
-    "llm.api.url",
-    "llm.api.model",
-    "llm.api.context",
-    "llm.api.app",
-    "llm.api.keep-alive",
+    "llm.needs-provider",
     "llm.usage-limit",
     "llm.budget.window",
     "llm.budget.window-usd",

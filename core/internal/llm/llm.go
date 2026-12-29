@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -59,24 +58,15 @@ func (AbleToRunAll) CheckBuiltins([]string) error { return nil }
 type Info struct {
 	Experimental   bool
 	Settings       []string
-	Optional       []string
 	ModelProviders []string
 	DefaultModel   string
 	Builtins       *BuiltinSet
 }
 
 type Env struct {
-	ReadSettings                       func() (settings.Values, error)
 	Secrets                            secrets.Store
 	CLIVersions, LoginPath, StatusLine string
 	SaveLoginPath                      func(path string) error
-}
-
-func (e Env) Settings() (settings.Values, error) {
-	if e.ReadSettings == nil {
-		return settings.Values{}, errors.New("no settings to read")
-	}
-	return e.ReadSettings()
 }
 
 type ServesModels interface {
@@ -102,7 +92,6 @@ func (p Problem) Err() error {
 type Key struct {
 	Name, Kind, Key, Label string
 	Optional               bool
-	Unlisted               bool
 	Elsewhere              string
 }
 
@@ -129,6 +118,8 @@ func StateOf(b Backend) State {
 func (s State) Status() said.Text {
 	name := s.Name
 	switch {
+	case s.Name == "":
+		return said.T("No model backend is chosen yet")
 	case s.Name == NoBackend:
 		return said.T("No model backend: only programs and streams run")
 	case s.Experimental:
@@ -184,15 +175,16 @@ func (s BuiltinSet) ReadOnly(name string) bool {
 	return false
 }
 
-const NoBackend = "none"
+const NoBackend = settings.NoBackend
 
-var NoModel = Problem{Text: said.T("this install has no model backend (llm.backend is " + NoBackend + ")"),
-	Fix: said.T(said.Cmd("settings", "set", "llm.backend", "<"+strings.Join(modelBackends(), "|")+">"))}
-
-func modelBackends() []string {
-	def, _ := settings.Lookup("llm.backend")
-	return slices.DeleteFunc(slices.Clone(def.Enum), func(b string) bool { return b == NoBackend })
+func choose() said.Text {
+	return said.T(said.Cmd("settings", "set", settings.BackendSetting, "<backend>"))
 }
+
+var (
+	NoModel   = Problem{Text: said.T("this install has no provider enabled, and is set to need none (" + settings.NeedsProvider + ")"), Fix: choose()}
+	NotChosen = Problem{Text: said.T("no model backend is chosen yet"), Fix: choose()}
+)
 
 type Unsupported struct{}
 
@@ -223,7 +215,22 @@ func (ableToRunNothing) ModelProblem(string) *Problem      { return &NoModel }
 
 func (none) Able() Able { return ableToRunNothing{} }
 
-func NewNone(Env) Backend { return none{} }
+func NewNone() Backend { return none{} }
 
 func (none) Name() string         { return NoBackend }
 func (none) New() (Runner, error) { return nil, NoModel.Err() }
+
+type notSetUp struct {
+	Unsupported
+	name string
+	why  Problem
+}
+
+func NotSetUp(name string, why Problem) Backend { return notSetUp{name: name, why: why} }
+
+func (b notSetUp) Able() Able { return NotKnown{} }
+
+func (b notSetUp) Ready() (said.Text, string) { return b.why.Text, "" }
+
+func (b notSetUp) Name() string         { return b.name }
+func (b notSetUp) New() (Runner, error) { return nil, b.why.Err() }

@@ -93,6 +93,8 @@ var migrations = []migration{
 	pluginsInFolders,
 	retired,
 	whatsLeftToRunIsAList,
+	apiAsAProvider,
+	apfelOffOllamasPort,
 }
 
 func retired(*App, secrets.Store) error { return nil }

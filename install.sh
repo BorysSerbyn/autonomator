@@ -190,7 +190,13 @@ install_relay() {
   say "Next: \`autono-relay setup\` makes its key and asks its address, its admin and its cores."
 }
 
-backend_chosen() { "$1" settings get llm.backend --json 2>/dev/null | grep -q '"isDefault": *false'; }
+backend_chosen() {
+  local key
+  for key in llm.backend llm.needs-provider; do
+    ! "$1" settings get "$key" --json 2>/dev/null | grep -q '"isDefault": *false' || return 0
+  done
+  return 1
+}
 
 first_run() {
   local cli=$1 steps="model backend, sign-ins, trusting what's installed" answer

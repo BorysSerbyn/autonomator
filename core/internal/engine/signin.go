@@ -8,13 +8,13 @@ import (
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -177,25 +177,23 @@ func (a *App) signIns() *signin.Set {
 }
 
 func (a *App) signInsBeside() *signin.Set {
-	return &signin.Set{Plugins: a.Plugins, List: append(a.signInsOfBackends(), signin.OfPlugins(a.Plugins)...)}
+	return &signin.Set{Plugins: a.Plugins, List: slices.Concat(a.signInsOfProviders(), signin.OfPlugins(a.Plugins))}
 }
 
-func (a *App) signInsOfBackends() (list []signin.SignIn) {
-	for _, b := range registry.All(a.LLMEnv()) {
-		for _, k := range b.Keys() {
-			switch {
-			case k.Elsewhere != "":
-				list = append(list, signin.SignIn{Name: k.Name, Kind: k.Kind, Elsewhere: k.Elsewhere})
-			case !k.Unlisted:
-				list = append(list, signin.SignIn{Name: k.Name, Kind: k.Kind, Optional: k.Optional, Secrets: []signin.Secret{{Key: k.Key, Label: k.Label}}})
-			}
-		}
+type signsIn interface {
+	thing
+	signIns() []signin.SignIn
+}
+
+func (a *App) signInsOfProviders() (list []signin.SignIn) {
+	for n := range installed[signsIn](a.graph) {
+		list = append(list, n.signIns()...)
 	}
 	return list
 }
 
 func (a *App) secretNameFree(s Store, name string, secrets []programs.Secret) error {
-	if _, taken := a.signInsBeside().Find(name); len(secrets) > 0 && taken {
+	if _, taken := a.signInsBeside().Find(name); len(secrets) > 0 && (taken || slices.Contains(settings.BackendKinds(), name)) {
 		return said.Errorf("%s is already a sign-in's name (`%s`): give a %s with secrets another name", name, said.Cmd("auth", "login", name), said.NounOf(s.section()))
 	}
 	return nil

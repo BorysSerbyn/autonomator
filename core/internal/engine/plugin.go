@@ -288,8 +288,6 @@ func (p *Plugin) restore(states atomicfile.States, key string) error {
 	return err
 }
 
-func (*Plugin) dropLogs() error { return nil }
-
 func (p *Plugin) ownSecrets() []string {
 	set := p.g.app.signIns()
 	if x, ok := set.Find(p.name); ok && p.present() {

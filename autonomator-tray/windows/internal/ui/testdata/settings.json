@@ -2,39 +2,41 @@
   {
     "key": "llm.backend",
     "type": "enum",
-    "default": "api",
+    "default": "",
     "description": "What runs your automations.",
     "enum": [
       "claude-code",
-      "api",
+      "ollama",
+      "anthropic",
       "codex"
     ],
     "enumHelp": {
-      "api": "A model API with your key: Anthropic's, paid per token, or any OpenAI-compatible server, hosted or your own (llm.api.url)",
+      "anthropic": "Anthropic's API (adds it as a provider)",
       "claude-code": "Claude Code on your Claude subscription (recommended)",
-      "codex": "OpenAI's Codex CLI (experimental, untested)"
+      "codex": "OpenAI's Codex CLI (experimental, untested)",
+      "ollama": "Ollama on this machine"
     },
-    "value": "api",
+    "value": "ollama",
     "isDefault": false,
-    "valueText": "api",
-    "defaultText": "api"
+    "valueText": "ollama",
+    "defaultText": ""
   },
   {
-    "key": "llm.api.url",
+    "key": "providers.ollama.url",
     "type": "string",
-    "default": "https://api.anthropic.com",
-    "description": "The model API the api backend runs routines on. Anthropic's API (the default) speaks its own protocol and its runs count toward the llm.budget.* budgets at list prices; any other URL speaks the OpenAI-compatible one: OpenAI's (https://api.openai.com/v1), DeepSeek, Kimi, or your own server such as Ollama (http://localhost:11434/v1), llama.cpp's llama-server, vLLM or LM Studio (experimental, untested); those runs have no list price. Its key: `auth login api` (Ollama needs none).",
+    "default": "",
+    "description": "The URL of its API. Anthropic's (https://api.anthropic.com) speaks its own protocol and its runs count toward the llm.budget.* budgets at list prices; any other URL speaks the OpenAI-compatible one: OpenAI's (https://api.openai.com/v1), DeepSeek, Kimi, or your own server such as Ollama (http://localhost:11434/v1), llama.cpp's llama-server, vLLM or LM Studio (experimental, untested); those runs have no list price. Its key: `auth login <name>` (Ollama needs none).",
     "backend": "api",
     "value": "http://localhost:11434/v1",
     "isDefault": false,
     "valueText": "http://localhost:11434/v1",
-    "defaultText": "https://api.anthropic.com"
+    "defaultText": ""
   },
   {
-    "key": "llm.api.model",
+    "key": "providers.ollama.model",
     "type": "string",
     "default": "",
-    "description": "The model routines run on with the api backend: its name on llm.api.url (e.g. claude-sonnet-5-5, gpt-5.5, qwen3:8b). It replaces the model a routine names, unless that's one named for llm.api.url's protocol (anthropic/\u003cmodel\u003e on Anthropic's API; openai/\u003cmodel\u003e on any other, so a model whose name has a slash is written openai/org/model, e.g. openai/hf.co/org/model). Empty: each routine's own.",
+    "description": "The model routines run on with it: its name on that API (e.g. claude-sonnet-5-5, gpt-5.5, qwen3:8b). It replaces the model a routine names, unless that's one named for the API's protocol (anthropic/\u003cmodel\u003e on Anthropic's API; openai/\u003cmodel\u003e on any other, so a model whose name has a slash is written openai/org/model, e.g. openai/hf.co/org/model). Empty: each routine's own.",
     "backend": "api",
     "value": "qwen3:8b",
     "isDefault": false,

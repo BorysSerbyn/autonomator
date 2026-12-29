@@ -431,6 +431,46 @@ extension CLI {
         return call(Components.Schemas.PluginView.self, arguments, trailing: trailing)
     }
 
+    public func providersAdd(_ name: String, url: String? = nil, app: String? = nil, context: Int? = nil, keepAlive: String? = nil, model: String? = nil, replace: Bool = false) -> Result<Components.Schemas.Provider, Failure> {
+        var arguments: [String] = ["providers", "add"]
+        if let value = app { arguments += ["--app", value] }
+        if let value = context { arguments += ["--context", String(value)] }
+        if let value = keepAlive { arguments += ["--keep-alive", value] }
+        if let value = model { arguments += ["--model", value] }
+        if replace { arguments.append("--replace") }
+        var trailing: [String] = []
+        trailing.append(name)
+        if let value = url { trailing.append(value) }
+        return call(Components.Schemas.Provider.self, arguments, trailing: trailing)
+    }
+
+    public func providersDisable(_ name: String) -> Failure? {
+        var arguments: [String] = ["providers", "disable"]
+        var trailing: [String] = []
+        trailing.append(name)
+        return perform(arguments, trailing: trailing)
+    }
+
+    public func providersEnable(_ name: String) -> Failure? {
+        var arguments: [String] = ["providers", "enable"]
+        var trailing: [String] = []
+        trailing.append(name)
+        return perform(arguments, trailing: trailing)
+    }
+
+    public func providersList() -> Result<[Components.Schemas.Provider], Failure> {
+        var arguments: [String] = ["providers", "list"]
+        var trailing: [String] = []
+        return callEach(Components.Schemas.Provider.self, arguments, trailing: trailing)
+    }
+
+    public func providersRemove(_ name: String) -> Failure? {
+        var arguments: [String] = ["providers", "remove"]
+        var trailing: [String] = []
+        trailing.append(name)
+        return perform(arguments, trailing: trailing)
+    }
+
     public func remotesAdd(_ name: String, destination: String, command: String? = nil, replace: Bool = false) -> Result<Components.Schemas.RemoteAdded, Failure> {
         var arguments: [String] = ["remotes", "add"]
         if let value = command { arguments += ["--command", value] }

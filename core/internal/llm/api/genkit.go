@@ -26,10 +26,10 @@ import (
 )
 
 const (
-	APIBackend        = "api"
 	AnthropicProtocol = "anthropic"
 	OpenAIProtocol    = "openai"
 	AnthropicURL      = "https://api.anthropic.com"
+	OllamaURL         = "http://localhost:11434/v1"
 )
 
 func Protocol(raw string) string {
@@ -46,27 +46,28 @@ func provider(protocol string) string {
 	return llm.OpenAIProvider
 }
 
-func Model(serverURL, model, def string) (string, error) {
+func (b *Genkit) runsOn(model string) (string, error) {
 	prefix, id, prefixed := strings.Cut(model, "/")
+	setting := Setting(b.Connected, ModelField)
 	switch {
-	case prefixed && id != "" && provider(Protocol(serverURL)) == prefix:
+	case prefixed && id != "" && provider(Protocol(b.URL)) == prefix:
 		return id, nil
-	case def != "":
-		return def, nil
+	case b.Model != "":
+		return b.Model, nil
 	case model != "" && !prefixed:
 		return model, nil
 	case model == "":
-		return "", said.Errorf("the prompt names no model, and llm.api.model isn't set: `%s`", said.Cmd("settings", "set", "llm.api.model", "<model>"))
+		return "", said.Errorf("the prompt names no model, and %s isn't set: `%s`", setting, said.Cmd("settings", "set", setting, "<model>"))
 	}
-	return "", fmt.Errorf("its model %s isn't one %s serves, and llm.api.model isn't set: `%s settings set llm.api.model <model>` "+
-		"(the model it runs there)", model, serverURL, product.Command)
+	return "", said.Errorf("its model %s isn't one %s serves, and %s isn't set: `%s` (the model it runs there)", model, b.URL, setting,
+		said.Cmd("settings", "set", setting, "<model>"))
 }
 
 var OpenAIEfforts = []string{"none", "low", "medium", "high"}
 
 type Genkit struct {
-	URL, APIKey, Model, KeepAlive string
-	Context                       int
+	Connection
+	Connected, APIKey string
 }
 
 func (b *Genkit) ContextSize() int {
@@ -76,10 +77,10 @@ func (b *Genkit) ContextSize() int {
 	return b.Context
 }
 
-func (b *Genkit) Name() string { return APIBackend }
+func (b *Genkit) Name() string { return b.Connected }
 
 func (b *Genkit) Server() OpenAICompat {
-	return OpenAICompat{BaseURL: b.URL, APIKey: b.APIKey, KeepAlive: b.KeepAlive}
+	return OpenAICompat{Connected: b.Connected, BaseURL: b.URL, APIKey: b.APIKey, KeepAlive: b.KeepAlive}
 }
 
 func (b *Genkit) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
@@ -135,7 +136,7 @@ func (b *Genkit) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 	if err != nil {
 		return nil, fmt.Errorf("prompt %s: render: %w", j.Name, err)
 	}
-	id, err := Model(b.URL, req.Model, b.Model)
+	id, err := b.runsOn(req.Model)
 	if err != nil {
 		return nil, err
 	}
@@ -211,36 +212,19 @@ func withSystemText(msgs []*ai.Message, text string) []*ai.Message {
 	return append([]*ai.Message{ai.NewSystemTextMessage(text)}, msgs...)
 }
 
-const (
-	URLSetting       = "llm.api.url"
-	ModelSetting     = "llm.api.model"
-	KeepAliveSetting = "llm.api.keep-alive"
-	AppSetting       = "llm.api.app"
-	ContextSetting   = "llm.api.context"
-	AnthropicKey     = "anthropic-api-key"
-	LocalKey         = "local-api-key"
-)
-
-func KeyOf(protocol string) llm.Key {
-	if protocol == AnthropicProtocol {
-		return llm.Key{Name: APIBackend, Kind: "api-key", Key: AnthropicKey, Label: "your Anthropic API key"}
-	}
-	return llm.Key{Name: APIBackend, Kind: "api-key", Key: LocalKey, Label: "the model API's key", Optional: true}
-}
-
 type backend struct {
 	llm.Unsupported
-	env llm.Env
+	name string
+	to   Connection
+	env  llm.Env
 }
 
-func New(e llm.Env) llm.Backend { return &backend{env: e} }
+func New(name string, to Connection, e llm.Env) llm.Backend {
+	return &backend{name: name, to: to, env: e}
+}
 
-func Load(e llm.Env) (Genkit, error) {
-	vals, err := e.Settings()
-	if err != nil {
-		return Genkit{}, err
-	}
-	g := Genkit{URL: vals.String(URLSetting), Model: vals.String(ModelSetting), KeepAlive: vals.String(KeepAliveSetting), Context: vals.Int(ContextSetting)}
+func (b *backend) load() (Genkit, error) {
+	g, setting := Genkit{Connection: b.to, Connected: b.name}, Setting(b.name, KeepAliveField)
 	if g.Context == 0 {
 		g.Context = knownContext(g.URL, g.Model)
 	}
@@ -248,34 +232,33 @@ func Load(e llm.Env) (Genkit, error) {
 		d, err := time.ParseDuration(g.KeepAlive)
 		if err != nil || d < 0 {
 			return Genkit{}, fmt.Errorf("%s %q: want a duration like 1m (0 unloads after each request), or empty: `%s settings set %s 1m`",
-				KeepAliveSetting, g.KeepAlive, product.Command, KeepAliveSetting)
+				setting, g.KeepAlive, product.Command, setting)
 		}
 		g.KeepAlive = d.String()
 	}
-	if g.APIKey, err = KeyOf(Protocol(g.URL)).Stored(e.Secrets); err != nil {
-		return Genkit{}, fmt.Errorf("can't read the model API's key: %w", err)
+	var err error
+	if g.APIKey, err = b.to.Key(b.name).Stored(b.env.Secrets); err != nil {
+		return Genkit{}, fmt.Errorf("can't read the key of %s: %w", b.name, err)
 	}
 	return g, nil
 }
 
 func (b *backend) server() (g Genkit, p *llm.Problem, signIn string) {
-	g, err := Load(b.env)
+	if err := (OpenAICompat{BaseURL: b.to.URL}).CheckURL(); err != nil {
+		return Genkit{}, &llm.Problem{Text: said.T(err.Error()), Fix: said.T(said.Cmd("settings", "set", Setting(b.name, URLField), "<url>"))}, ""
+	}
+	g, err := b.load()
 	switch {
 	case err != nil:
 		return g, &llm.Problem{Text: said.T(err.Error())}, ""
 	case Protocol(g.URL) == AnthropicProtocol && g.APIKey == "":
-		return g, &llm.Problem{Text: said.T("no API key is stored for Anthropic's API"), Fix: said.T(said.Cmd("auth", "login", APIBackend))}, APIBackend
-	case Protocol(g.URL) == AnthropicProtocol:
-		return g, nil, ""
-	}
-	if err := g.Server().CheckURL(); err != nil {
-		return g, &llm.Problem{Text: said.T("llm.api.url can't be used: " + err.Error()), Fix: said.T(said.Cmd("settings", "set", URLSetting, "<url>"))}, ""
+		return g, &llm.Problem{Text: said.T("no API key is stored for Anthropic's API"), Fix: said.T(said.Cmd("auth", "login", b.name))}, b.name
 	}
 	return g, nil, ""
 }
 
 func (b *backend) Served(ctx context.Context) (s llm.Served) {
-	g, err := Load(b.env)
+	g, err := b.load()
 	if err == nil {
 		s.Models, s.Listed, err = g.Server().Models(ctx)
 	}
@@ -288,7 +271,7 @@ func (b *backend) Served(ctx context.Context) (s llm.Served) {
 	return s
 }
 
-func (*backend) Name() string { return APIBackend }
+func (b *backend) Name() string { return b.name }
 
 func (b *backend) New() (llm.Runner, error) {
 	g, p, _ := b.server()
@@ -298,17 +281,17 @@ func (b *backend) New() (llm.Runner, error) {
 	return &g, nil
 }
 
-func (*backend) Info() llm.Info {
-	return llm.Info{Settings: []string{URLSetting, ModelSetting}, Optional: []string{AppSetting, ContextSetting}, ModelProviders: []string{llm.AnthropicProvider, llm.OpenAIProvider},
-		DefaultModel: "llm.api.model, which also runs every model not named for llm.api.url's protocol; else the prompt's own"}
+func (b *backend) Info() llm.Info {
+	model := Setting(b.name, ModelField)
+	return llm.Info{Settings: []string{Setting(b.name, URLField), model}, ModelProviders: []string{llm.AnthropicProvider, llm.OpenAIProvider},
+		DefaultModel: model + ", which also runs every model not named for its protocol; else the prompt's own"}
 }
 
 func (b *backend) App() string {
-	vals, err := b.env.Settings()
-	if err != nil || !onThisComputer(vals.String(URLSetting)) {
+	if !onThisComputer(b.to.URL) {
 		return ""
 	}
-	return vals.String(AppSetting)
+	return b.to.App
 }
 
 func onThisComputer(server string) bool {
@@ -329,29 +312,29 @@ func (b *backend) Ready() (said.Text, string) {
 
 type able struct {
 	llm.AbleToRunAll
-	url, model string
-	context    int
-	notReady   bool
+	on       *Genkit
+	notReady bool
 }
 
-func (a able) ContextSize() int { return a.context }
+func (a able) ContextSize() int { return a.on.ContextSize() }
 
 func (b *backend) Able() llm.Able {
 	g, p, _ := b.server()
 	if g.URL == "" {
 		return llm.NotKnown{}
 	}
-	return able{url: g.URL, model: g.Model, context: g.ContextSize(), notReady: p != nil}
+	g.APIKey = ""
+	return able{on: &g, notReady: p != nil}
 }
 
-func (a able) AgentModel(model string) (string, error) { return Model(a.url, model, a.model) }
+func (a able) AgentModel(model string) (string, error) { return a.on.runsOn(model) }
 
 func (a able) ModelProblem(model string) *llm.Problem {
 	if model == "" || a.notReady {
 		return nil
 	}
 	if _, err := a.AgentModel(model); err != nil {
-		return &llm.Problem{Text: said.T(err.Error()), Fix: said.T(said.Cmd("settings", "set", ModelSetting, "<model>"))}
+		return &llm.Problem{Text: said.TextOf(err), Fix: said.T(said.Cmd("settings", "set", Setting(a.on.Connected, ModelField), "<model>"))}
 	}
 	return nil
 }
@@ -361,7 +344,7 @@ func (b *backend) ReachModel(ctx context.Context, model string) *llm.Problem {
 	if p != nil || Protocol(g.URL) == AnthropicProtocol {
 		return nil
 	}
-	id, err := Model(g.URL, model, g.Model)
+	id, err := g.runsOn(model)
 	if err != nil {
 		return nil
 	}
@@ -372,21 +355,13 @@ func (b *backend) ReachModel(ctx context.Context, model string) *llm.Problem {
 }
 
 func (b *backend) Usage() usage.Meter {
-	if g, err := Load(b.env); err == nil && Protocol(g.URL) == AnthropicProtocol {
+	if Protocol(b.to.URL) == AnthropicProtocol {
 		return usage.BudgetMeter{}
 	}
 	return usage.NoMeter{}
 }
 
-func (b *backend) Keys() []llm.Key {
-	protocol, other := AnthropicProtocol, OpenAIProtocol
-	if vals, err := b.env.Settings(); err == nil && Protocol(vals.String(URLSetting)) != AnthropicProtocol {
-		protocol, other = other, protocol
-	}
-	unlisted := KeyOf(other)
-	unlisted.Unlisted = true
-	return []llm.Key{KeyOf(protocol), unlisted}
-}
+func (b *backend) Keys() []llm.Key { return []llm.Key{b.to.Key(b.name)} }
 
 type price struct{ in, out, cacheRead float64 }
 

@@ -3,7 +3,6 @@ package registry
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -13,11 +12,13 @@ import (
 )
 
 var backends = map[string]func(llm.Env) llm.Backend{
-	api.APIBackend:  api.New,
 	claudecode.Name: claudecode.New,
 	codex.Name:      codex.New,
-	llm.NoBackend:   llm.NewNone,
 }
+
+var overAnAPI = api.New
+
+func OverAnAPI(name string, to api.Connection, e llm.Env) llm.Backend { return overAnAPI(name, to, e) }
 
 func Names() []string {
 	out := make([]string, 0, len(backends))
@@ -42,19 +43,6 @@ func All(e llm.Env) []llm.Backend {
 		out = append(out, backends[name](e))
 	}
 	return out
-}
-
-func Select(e llm.Env) (llm.Backend, error) {
-	vals, err := e.Settings()
-	if err != nil {
-		return nil, err
-	}
-	name := vals.String("llm.backend")
-	b, ok := Get(name, e)
-	if !ok {
-		return nil, fmt.Errorf("unknown llm.backend %q", name)
-	}
-	return b, nil
 }
 
 type Connected struct {
@@ -84,6 +72,12 @@ func ConnectMCP(ctx context.Context, e llm.Env, want llm.MCPRegistration) ([]Con
 		return out, errors.New("neither Claude Code (`claude`) nor Codex (`codex`) is installed, or a version the app works with: install one, then try again")
 	}
 	return out, nil
+}
+
+func ReplaceAPIsForTests(over func(name string, to api.Connection, e llm.Env) llm.Backend) (undo func()) {
+	orig := overAnAPI
+	overAnAPI = over
+	return func() { overAnAPI = orig }
 }
 
 func ReplaceForTests(name string, newBackend func(llm.Env) llm.Backend) (undo func()) {

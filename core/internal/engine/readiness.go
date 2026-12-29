@@ -371,8 +371,6 @@ func (n *automation) standsAlone() (RunConfig, bool) {
 	return def.Config, def.Config.StandsAlone
 }
 
-func (*automation) dropLogs() error { return nil }
-
 func (n *automation) mayRun(def *automationDefinition, dryRun bool) error {
 	if p := unusable(n.g.app, def.Definition); p != nil {
 		return p.Err()

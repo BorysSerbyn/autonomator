@@ -89,10 +89,17 @@ func (v Values) state(def Setting) State {
 		st.Value, st.IsDefault = value, false
 	}
 	st.ValueText, st.DefaultText = def.Text(st.Value), def.Text(def.Default)
-	if backend := v.String("llm.backend"); def.Backend != "" && def.Backend != backend {
-		st.Inactive = "only used with llm.backend " + def.Backend
+	if def.Backend != "" && def.Backend != BackendKind(v.String(BackendSetting)) {
+		st.Inactive = "only used " + whileOn(def.Backend)
 	}
 	return st
+}
+
+func whileOn(kind string) string {
+	if kind == ModelAPI {
+		return "when llm.backend is a model API"
+	}
+	return "with llm.backend " + kind
 }
 
 func (v Values) Get(key string) (State, error) {

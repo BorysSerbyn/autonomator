@@ -77,10 +77,11 @@ func TestTemplatesInstall(t *testing.T) {
 			t.Fatalf("%s: %+v", name, got)
 		}
 	}
-	mustCLI(t, cfg, "settings", "set", "llm.backend", "api")
+	mustCLI(t, cfg, "providers", "add", "desk", "http://localhost:1/v1")
+	mustCLI(t, cfg, "settings", "set", "llm.backend", "desk")
 	if _, err := cli(t, cfg, "templates", "install", "personal/sweep"); err == nil ||
-		!strings.Contains(err.Error(), "works only with the claude-code backend, and llm.backend is api") {
-		t.Fatalf("install on api: %v", err)
+		!strings.Contains(err.Error(), "works only with the claude-code backend, and llm.backend is desk") {
+		t.Fatalf("install on a provider: %v", err)
 	}
 }
 
@@ -214,8 +215,10 @@ func TestNoModelBackendCommands(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	cfg := a.Layout.Config()
 	enginetest.Daemon(t, cfg)
-	mustCLI(t, cfg, "settings", "set", "llm.backend", "none")
-	const why = "no model backend (llm.backend is none)"
+	mustCLI(t, cfg, "settings", "reset", "llm.backend")
+	mustCLI(t, cfg, "providers", "remove", "claude-code")
+	mustCLI(t, cfg, "settings", "set", "llm.needs-provider", "false")
+	const why = "no provider enabled"
 	prompt := routineFiles(t, "brief.prompt", "---\nautonomator.on: {stream: cal, type: meeting.started}\nautonomator.outcome: {done: Briefed, nothingToDo: []}\n---\nBrief me.\n", "", "")
 	for _, args := range [][]string{
 		{"routines", "create", "digest", "--source", "---\nautonomator.outcome: {done: It went., nothingToDo: []}\n---\nGo.\n"},
