@@ -40,6 +40,7 @@ func permissionViewPtr(in *engine.PermissionFacts) *PermissionView { return ptr(
 func signInViewPtr(in *engine.SignInFacts) *SignInView             { return ptr(in, signInView) }
 func streamViewPtr(in *engine.StreamFacts) *StreamView             { return ptr(in, streamView) }
 func pluginViewPtr(in *engine.PluginFacts) *PluginView             { return ptr(in, pluginView) }
+func datasetViewPtr(in *engine.DatasetFacts) *DatasetView          { return ptr(in, datasetView) }
 
 func dependents(in []engine.DependentFacts) []DependentRow {
 	return each(in, func(f engine.DependentFacts) DependentRow { return DependentRow{Name: f.Name, Off: f.Off} })

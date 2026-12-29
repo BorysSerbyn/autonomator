@@ -2,6 +2,7 @@ package engine
 
 import (
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
+	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
@@ -14,5 +15,5 @@ type App struct {
 func NewApp(l Layout, store secrets.Store) *App { return &App{Layout: l, Plugins: l.plugins(store)} }
 
 func (l Layout) plugins(store secrets.Store) *plugins.Set {
-	return plugins.New(store, l.Locks())
+	return plugins.New(store, l.Locks(), programs.ReachesTheApp(l.absolute()))
 }

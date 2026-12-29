@@ -120,6 +120,9 @@ struct TrustedTooRows: View {
         if let plugin = row.plugin {
             PluginReviewRows(plugin: plugin)
         }
+        if let dataset = row.dataset {
+            DatasetReviewRows(dataset: dataset)
+        }
     }
 }
 
@@ -131,6 +134,17 @@ struct PluginReviewRows: View {
             InfoRow(label: fact.label) { PathText(path: fact.text) }
         }
         ChangedRow(changes: plugin.changes ?? [])
+    }
+}
+
+struct DatasetReviewRows: View {
+    let dataset: Components.Schemas.DatasetView
+
+    var body: some View {
+        ForEach(Array((dataset.keeps ?? []).enumerated()), id: \.offset) { _, fact in
+            InfoRow(label: fact.label) { Text(fact.text) }
+        }
+        ChangedRow(changes: dataset.changes ?? [])
     }
 }
 
@@ -361,7 +375,7 @@ struct DependencyRowView: View {
         row.app?.runningText ?? row.stream?.summary ?? row.signIn.map {
             $0.unreadable ?? ($0.signedIn ? "Signed in" : "Not signed in")
         }
-            ?? row.plugin?.description
+            ?? row.plugin?.description ?? row.dataset?.description
     }
 }
 
@@ -370,6 +384,7 @@ extension DependencyRow {
         if stream != nil { return "antenna.radiowaves.left.and.right" }
         if app != nil { return "app.badge" }
         if plugin != nil { return "puzzlepiece.extension" }
+        if dataset != nil { return iconSymbol("database") }
         return "checkmark.shield"
     }
 }

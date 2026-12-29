@@ -37,6 +37,9 @@ What the OS must allow a server before its tools can work, declared by the plugi
 - `%{command} permissions list` shows what's needed, by what, and what the daemon found; `%{command} permissions request <permission>` asks the OS, as the app (macOS asks once; after that it's turned on in System Settings, at the address it prints)
 - Only macOS's are checked, and on Linux `input-monitoring` (read access to `/dev/input`); the rest show as not checked on this OS, never as missing
 
+## Datasets
+A server that reads or writes a dataset names it in its `plugin.yaml` (`datasets: [field-notes]`) and runs the app's commands for it, which it finds by its environment: `"$%{appEnv}" --config "$%{configEnv}" datasets files …` (`%{command} guide datasets`). An automation that uses the plugin doesn't run while the dataset can't be used, and trusting the automation, or the plugin with `plugins trust`, trusts the dataset too. `plugins add` trusts only the plugin. An account uses the datasets of its plugin.
+
 ## Rules
 - A server that runs a file of its own folder must declare `readOnlyHint` on every tool: `true` runs in dry runs, `false` is a write (intercepted)
 - Secrets are `{key}` in env or headers, entered by the person with `%{command} auth login <name>`, never in a file or chat

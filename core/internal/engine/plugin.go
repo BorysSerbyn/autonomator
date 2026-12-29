@@ -205,7 +205,11 @@ func builtAt(found plugins.Plugin) string {
 }
 
 func (p *Plugin) needs() Dependencies {
-	ds := permissionsNeeded(p.runs().Permissions)
+	is := p.runs()
+	ds := permissionsNeeded(is.Permissions)
+	for _, name := range is.Datasets {
+		ds.Add(datasetKey+name, false)
+	}
 	ds.Add(signInKey+p.name, false)
 	return ds
 }
@@ -269,7 +273,7 @@ func (p *Plugin) described(is *statustree.Status, file fileSays[pluginDefinition
 
 func (p *Plugin) view(users dependents) PluginFacts {
 	v := *whatItSays(p).Plugin
-	v.Dependencies, v.Dependents = dependencyRows(evaluating.Now(needsOfIts(p))), users.on(p)
+	v.Dependencies, v.Dependents = dependencyRows(evaluating.Now(needsOfIts(p)), statustree.Untrusted(statusNow(p).Below...)...), users.on(p)
 	return v
 }
 

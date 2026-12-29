@@ -17,6 +17,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
+	"github.com/BorysSerbyn/autonomator/core/internal/datasets"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -31,7 +32,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-//go:embed guide/automations.md guide/plugins.md guide/programs.md guide/hooks.md guide/apps.md guide/new-notes.prompt guide/testdata/notes-server/main.go guide/testdata/notes-server/plugin.yaml
+//go:embed guide/automations.md guide/plugins.md guide/programs.md guide/hooks.md guide/apps.md guide/datasets.md guide/new-notes.prompt guide/testdata/notes-server/main.go guide/testdata/notes-server/plugin.yaml
 var guideFiles embed.FS
 
 type guideTopic struct {
@@ -44,6 +45,7 @@ var guideTopics = []guideTopic{
 	{Name: "programs", Summary: "Writing an " + edge.Noun + " that runs a program (an executable) rather than a prompt: its " + automations.ProgramFile, file: "programs.md"},
 	{Name: edge.EventNouns, Summary: "Writing a " + edge.EventNoun + " (a prompt or a program run on a stream's events), the stream it acts on (a program that prints events), and the event format", file: edge.EventNouns + ".md"},
 	{Name: "apps", Summary: "Adding an app (software outside " + product.Command + " that installations depend on): its app.yaml and its start and stop scripts", file: "apps.md"},
+	{Name: "datasets", Summary: "Adding a dataset (files " + edge.Nouns + " share, each kind with rules for what fits): its dataset.yaml, and how a program or a plugin uses it", file: "datasets.md"},
 }
 
 type GuideOutput struct {
@@ -82,7 +84,7 @@ func newGuideCmd() *cobra.Command {
 		Use:   "guide [<topic>]",
 		Short: "How to write an " + edge.Noun + " or add a plugin, by topic; a tool's name as the topic gives its full help",
 		Long: "Without a topic, lists the topics; with one, prints it. Read `guide " + edge.Tree + "` before writing an " +
-			edge.Noun + ", `guide plugins` before adding an MCP server, `guide programs` before writing a program, `guide apps` before adding an app and `guide " + edge.EventNouns + "` " +
+			edge.Noun + ", `guide plugins` before adding an MCP server, `guide programs` before writing a program, `guide apps` before adding an app, `guide datasets` before adding a dataset and `guide " + edge.EventNouns + "` " +
 			"before writing a stream or an " + edge.Noun + " on its events. A command's MCP tool name (" + edge.Tree + "_create) prints " +
 			"that command's help, for clients without a shell. Topics:" + list.String(),
 		Example:     "  " + product.Command + " guide " + edge.Tree,
@@ -232,29 +234,32 @@ func guideValues() map[string]string {
 		types[i] = string(t)
 	}
 	return map[string]string{
-		"command":        product.Command,
-		"outcomeTool":    llm.OutcomeTool,
-		"outcomes":       codeList([]string{llm.OutcomeDone, llm.OutcomeNothingToDo, llm.OutcomeFailed}, "or"),
-		"callCap":        fmt.Sprint(llm.CallResultCap >> 10),
-		"runCap":         fmt.Sprint(llm.RunResultCap >> 10),
-		"paramTypes":     codeList(types, "or"),
-		"resultEnv":      programs.ResultEnv,
-		"triggerEnv":     programs.TriggerEnv,
-		"forEnv":         programs.ForEnv,
-		"runIDEnv":       programs.RunIDEnv,
-		"notifyEnv":      programs.NotifyEnv,
-		"notifyLimit":    fmt.Sprint(notifications.MaxPerRun),
-		"notifyTool":     engine.NotifyTool,
-		"dryRunFlag":     programs.DryRunFlag,
-		"programPath":    programs.DefaultPath,
-		"outputHalf":     fmt.Sprint(programs.OutputCap / 2 >> 10),
-		"cursorEnv":      streams.CursorEnv,
-		"streamEnv":      streams.NameEnv,
-		"untrustedOpen":  engine.UntrustedOpen,
-		"untrustedClose": engine.UntrustedClose,
-		"eventBlock":     engine.EventBlockTag,
-		"loopFactor":     fmt.Sprint(engine.LoopFactor),
-		"maxBackoff":     settings.DurationText(streams.MaxLiveBackoff),
+		"command":          product.Command,
+		"outcomeTool":      llm.OutcomeTool,
+		"outcomes":         codeList([]string{llm.OutcomeDone, llm.OutcomeNothingToDo, llm.OutcomeFailed}, "or"),
+		"callCap":          fmt.Sprint(llm.CallResultCap >> 10),
+		"runCap":           fmt.Sprint(llm.RunResultCap >> 10),
+		"paramTypes":       codeList(types, "or"),
+		"resultEnv":        programs.ResultEnv,
+		"triggerEnv":       programs.TriggerEnv,
+		"forEnv":           programs.ForEnv,
+		"runIDEnv":         programs.RunIDEnv,
+		"notifyEnv":        programs.NotifyEnv,
+		"notifyLimit":      fmt.Sprint(notifications.MaxPerRun),
+		"notifyTool":       engine.NotifyTool,
+		"dryRunFlag":       programs.DryRunFlag,
+		"programPath":      programs.DefaultPath,
+		"outputHalf":       fmt.Sprint(programs.OutputCap / 2 >> 10),
+		"cursorEnv":        streams.CursorEnv,
+		"streamEnv":        streams.NameEnv,
+		"untrustedOpen":    engine.UntrustedOpen,
+		"untrustedClose":   engine.UntrustedClose,
+		"eventBlock":       engine.EventBlockTag,
+		"datasetFileLimit": fmt.Sprint(datasets.MaxSize >> 10),
+		"appEnv":           programs.AppEnv,
+		"configEnv":        programs.ConfigEnv,
+		"loopFactor":       fmt.Sprint(engine.LoopFactor),
+		"maxBackoff":       settings.DurationText(streams.MaxLiveBackoff),
 	}
 }
 
@@ -289,6 +294,8 @@ func guideTable(id string) (GuideTable, error) {
 		return fieldsTable(id, streams.Fields), nil
 	case "appFields":
 		return fieldsTable(id, apps.Fields), nil
+	case "datasetFields":
+		return fieldsTable(id, datasets.Fields), nil
 	case "eventSettings":
 		return settingsTable(id, settings.EventFields), nil
 	case "permissions":

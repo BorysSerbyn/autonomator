@@ -52,7 +52,7 @@ var ranWords = runstatus.RanWords{
 
 var (
 	groupOrder = []legendGroup{automationGroup, remoteGroup, sharedGroup, internalGroup}
-	kindOrder  = []string{automationPrefix, "plugin", "sign-in", "app", "stream", "permission", "tool"}
+	kindOrder  = []string{automationPrefix, "plugin", "sign-in", "app", "dataset", "stream", "permission", "tool"}
 )
 
 const evenMilliseconds = 10

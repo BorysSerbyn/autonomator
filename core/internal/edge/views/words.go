@@ -136,6 +136,8 @@ func trustedTooText(called, name, of string) string {
 		return "Its app, " + name + ", is trusted with it: its scripts check whether it's running, start it and stop it."
 	case "plugin":
 		return "Its plugin, " + name + ", is trusted with it: it's what gives " + of + " its tools."
+	case "dataset":
+		return "Its dataset, " + name + ", is trusted with it: it decides what can be written to it, and how long that's kept."
 	}
 	return "Its " + called + ", " + name + ", is trusted with it."
 }

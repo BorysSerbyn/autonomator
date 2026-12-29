@@ -260,7 +260,7 @@ components:
       type: object
     Change:
       additionalProperties: false
-      description: Change is the output of what adds, changes or deletes an automation, stream or app (`automations create/update/delete/pause/resume`, `streams add/update/delete/pause/resume`, `apps add/update/delete`, with --json).
+      description: Change is the output of what adds, changes or deletes an automation, stream, app or dataset (`automations create/update/delete/pause/resume`, `streams add/update/delete/pause/resume`, `apps add/update/delete`, `datasets add/update/remove`, with --json).
       properties:
         enabled:
           description: |-
@@ -391,6 +391,89 @@ components:
         - title
         - text
       type: object
+    DatasetFile:
+      additionalProperties: false
+      description: DatasetFile is one row of `datasets files list --json`.
+      properties:
+        kind:
+          description: Kind is which of the dataset's kinds of file it is.
+          type: string
+        modifiedAt:
+          description: ModifiedAt is when it was last written.
+          format: date-time
+          type: string
+        path:
+          description: Path is its path in the dataset, which the other datasets files commands take.
+          type: string
+        size:
+          description: Size is in bytes.
+          type: integer
+      required:
+        - kind
+        - path
+        - size
+        - modifiedAt
+      type: object
+    DatasetFileChange:
+      additionalProperties: false
+      description: DatasetFileChange is the output of `datasets files write/delete --json`.
+      properties:
+        dataset:
+          type: string
+        file:
+          description: File is the path in the dataset of the file written or deleted.
+          type: string
+      required:
+        - dataset
+        - file
+      type: object
+    DatasetView:
+      additionalProperties: false
+      description: 'DatasetView is a dataset: what it keeps and where, whether it''s trusted, and what relies on it.'
+      properties:
+        changes:
+          description: Changes since it was last trusted.
+          items:
+            type: string
+          type: array
+        dependents:
+          description: Dependents are what runs that relies on it, itself or through a plugin.
+          items:
+            $ref: '#/components/schemas/DependentRow'
+          type: array
+        description:
+          type: string
+        folder:
+          description: 'Folder is where its files are, apart from its dataset.yaml: updating or removing the dataset leaves them there.'
+          type: string
+        keeps:
+          description: 'Keeps is each kind of file it keeps, by name: where files of that kind go, and how long they''re kept.'
+          items:
+            $ref: '#/components/schemas/Fact'
+          type: array
+        name:
+          type: string
+        path:
+          description: Path is its dataset.yaml in the app's folders (absent while it isn't installed).
+          type: string
+        problems:
+          description: Problems are what's wrong with it, as status lists them for it, each with its fix.
+          items:
+            $ref: '#/components/schemas/RunStatusReason'
+          type: array
+        source:
+          description: Source is its dataset.yaml as written (datasets show).
+          type: string
+        trusted:
+          description: Trusted is whether its dataset.yaml is what I trusted; until it is, nothing in it can be read or written.
+          type: boolean
+        version:
+          description: Version is the version of the dataset its dataset.yaml describes.
+          type: integer
+      required:
+        - name
+        - trusted
+      type: object
     DeliveredOutput:
       additionalProperties: false
       properties:
@@ -418,8 +501,10 @@ components:
         called:
           description: |-
             Called is what it is, in a word (app, permission, sign-in, stream,
-            plugin), for saying it: its view is the one field of the row set.
+            plugin, dataset), for saying it: its view is the one field of the row set.
           type: string
+        dataset:
+          $ref: '#/components/schemas/DatasetView'
         name:
           type: string
         "off":

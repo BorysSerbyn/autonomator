@@ -7,6 +7,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
+	"github.com/BorysSerbyn/autonomator/core/internal/datasets"
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
@@ -71,6 +72,7 @@ type DependencyFacts struct {
 	SignIn     *SignInFacts     `json:"signIn,omitempty"`
 	Stream     *StreamFacts     `json:"stream,omitempty"`
 	Plugin     *PluginFacts     `json:"plugin,omitempty"`
+	Dataset    *DatasetFacts    `json:"dataset,omitempty"`
 }
 
 type AppFacts struct {
@@ -165,6 +167,19 @@ type PluginFacts struct {
 	Warnings     []string           `json:"warnings,omitempty"`
 	Dependencies []DependencyFacts  `json:"dependencies,omitempty"`
 	Dependents   []DependentFacts   `json:"dependents,omitempty"`
+}
+
+type DatasetFacts struct {
+	FileFacts
+	Name       string             `json:"name"`
+	Source     string             `json:"source,omitempty"`
+	Version    int                `json:"version,omitempty"`
+	Kinds      []datasets.Kind    `json:"kinds,omitempty"`
+	Folder     string             `json:"folder,omitempty"`
+	Trusted    bool               `json:"trusted"`
+	Changes    []string           `json:"changes,omitempty"`
+	Problems   []runstatus.Reason `json:"problems,omitempty"`
+	Dependents []DependentFacts   `json:"dependents,omitempty"`
 }
 
 type PluginChecked struct {

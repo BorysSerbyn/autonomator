@@ -21,6 +21,7 @@ type fileKeys struct {
 	AccountOf         string `yaml:"accountOf,omitempty"`
 	mcp.ServerSpec    `yaml:",inline"`
 	Permissions       []string `yaml:"permissions,omitempty"`
+	Datasets          []string `yaml:"datasets,omitempty"`
 }
 
 func Parse(name, path, source string) (Definition, error) {
@@ -32,7 +33,7 @@ func Parse(name, path, source string) (Definition, error) {
 	if err != nil {
 		return Definition{}, err
 	}
-	d := Definition{File: file, AccountOf: f.AccountOf, Spec: f.ServerSpec}
+	d := Definition{File: file, AccountOf: f.AccountOf, Spec: f.ServerSpec, Datasets: f.Datasets}
 	if d.AccountOf != "" {
 		switch {
 		case !reflect.DeepEqual(f, fileKeys{Keys: f.Keys, AccountOf: f.AccountOf}):
@@ -47,6 +48,9 @@ func Parse(name, path, source string) (Definition, error) {
 	}
 	if c := d.Spec.Command; isRelative(c) && !insideDir(".", c) {
 		return Definition{}, fmt.Errorf("%s: command %q points outside the folder", File, c)
+	}
+	if err := installation.CheckUsed(File, "datasets", "a dataset", d.Datasets); err != nil {
+		return Definition{}, err
 	}
 	d.Permissions, err = permissions.Check(File, f.Permissions)
 	return d, err

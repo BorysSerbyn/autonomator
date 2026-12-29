@@ -45,11 +45,12 @@ type Client struct {
 	Name, Version string
 	Tokens        TokenStore
 	LockDir       string
+	Env           []string
 }
 
 func (c *Client) Connect(ctx context.Context, name string, spec ServerSpec) (*Session, error) {
 	if spec.URL == "" {
-		return c.connect(ctx, name, &sdk.CommandTransport{Command: command(spec)})
+		return c.connect(ctx, name, &sdk.CommandTransport{Command: c.command(spec)})
 	}
 	var handler auth.OAuthHandler
 	if spec.Auth == AuthOAuth {
@@ -66,10 +67,10 @@ func (c *Client) Connect(ctx context.Context, name string, spec ServerSpec) (*Se
 	return s, err
 }
 
-func command(spec ServerSpec) *exec.Cmd {
+func (c *Client) command(spec ServerSpec) *exec.Cmd {
 	cmd := exec.Command(spec.Command, spec.Args...)
 	cmd.Dir = spec.Dir
-	cmd.Env = os.Environ()
+	cmd.Env = append(os.Environ(), c.Env...)
 	for k, v := range spec.Env {
 		cmd.Env = append(cmd.Env, k+"="+v)
 	}
