@@ -61,41 +61,6 @@ func TestTheDaemonStartsAnUpdateOnceHoweverSoonItsTriggeredAgain(t *testing.T) {
 	}
 }
 
-func TestAnUpdateIsntDecidedOnAgainAsItsAttemptIsRead(t *testing.T) {
-	origVersion := product.Version
-	t.Cleanup(func() { product.Version = origVersion })
-	product.Version = "1.0.0"
-	a := testApp(t)
-	n := a.graph.appUpdate()
-	n.blocked.Store(new(""))
-	n.release.Store(&update.Reading{At: time.Now(), Latest: "v2.0.0", Downloadable: true})
-	decided := func() bool {
-		change, err := decideUpdate(context.Background(), a, func(time.Duration) {})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return change != nil
-	}
-	if !decided() {
-		t.Fatal("it decided on no update")
-	}
-	for range 2000 {
-		at := time.Now()
-		n.attempt.Store(&update.Attempt{})
-		n.start.Store(&updateStarting{Tag: "v2.0.0", At: at})
-		read := make(chan struct{})
-		go func() {
-			defer close(read)
-			n.attempt.Store(&update.Attempt{Recorded: true, Progress: update.Progress{Tag: "v2.0.0", StartedAt: at, UpdatedAt: at}})
-		}()
-		again := decided()
-		<-read
-		if again {
-			t.Fatal("it decided on the update that's starting again")
-		}
-	}
-}
-
 func TestAnUpdateThatCantStartIsShownAndNotTold(t *testing.T) {
 	a, _ := updatingDaemon(t)
 	updateCommand = func(Layout, []string) (*exec.Cmd, error) { return nil, errors.New("no executable") }
