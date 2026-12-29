@@ -33,15 +33,9 @@ func (w *writer) applied(by context.Context, ms ...Mutation) (heeded func(contex
 	if len(said) == 0 {
 		return heeded, err
 	}
-	if slices.ContainsFunc(said, func(c change) bool { return c.to.hearsOfAnyChange() }) {
+	if slices.ContainsFunc(said, func(c change) bool { return c.to != itsOwn }) {
 		close(w.changed)
 		w.changed = make(chan struct{})
-	}
-	for _, c := range said {
-		if next := w.followed[c.piece]; next != nil {
-			close(next)
-			delete(w.followed, c.piece)
-		}
 	}
 	if w.heard != nil {
 		heeded = w.heard(by, said)
@@ -59,15 +53,6 @@ func (w *writer) changes() <-chan struct{} {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.changed
-}
-
-func (w *writer) changesTo(piece string) <-chan struct{} {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.followed[piece] == nil {
-		w.followed[piece] = make(chan struct{})
-	}
-	return w.followed[piece]
 }
 
 func (w *writer) says(c change) {

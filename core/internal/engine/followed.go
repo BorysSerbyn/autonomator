@@ -13,23 +13,16 @@ type followable interface {
 }
 
 type followed[V comparable, Q, Part any] struct {
-	now    func() (V, error)
-	part   func(V, Q) (Part, error)
-	pace   time.Duration
-	newest func() (is V, next <-chan struct{})
-	mu     sync.Mutex
-	last   V
-	next   chan struct{}
+	now  func() (V, error)
+	part func(V, Q) (Part, error)
+	pace time.Duration
+	mu   sync.Mutex
+	last V
+	next chan struct{}
 }
 
 func followedAs[V comparable, Q, Part any](now func() (V, error), part func(V, Q) (Part, error)) *followed[V, Q, Part] {
-	f := &followed[V, Q, Part]{now: now, part: part, next: make(chan struct{})}
-	f.newest = f.shown
-	return f
-}
-
-func followedAsState[V comparable, Q, Part any](changed func() <-chan struct{}, now func() (V, error), part func(V, Q) (Part, error)) *followed[V, Q, Part] {
-	return &followed[V, Q, Part]{now: now, part: part, newest: func() (is V, next <-chan struct{}) { return is, changed() }}
+	return &followed[V, Q, Part]{now: now, part: part, next: make(chan struct{})}
 }
 
 func (f *followed[V, Q, Part]) shows(is V) {
@@ -74,7 +67,7 @@ func (f *followed[V, Q, Part]) follow(ctx context.Context, args map[string]any, 
 	which := argsOf[Q](args)
 	var last message[Part]
 	for {
-		is, next := f.newest()
+		is, next := f.shown()
 		now, why := f.partOf(is, which)
 		if why != nil {
 			now = message[Part]{why: why.Error()}

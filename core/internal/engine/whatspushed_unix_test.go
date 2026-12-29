@@ -577,20 +577,9 @@ func TestRememberingAChangeBeginsNoOther(t *testing.T) {
 		}
 	}
 	a.graph.disp.Wait()
-	follower, anyoneElse := a.graph.writer.changesTo(remembered), a.graph.writer.changes()
 	is := pointers[*passing.Change]{{Began: time.Now()}}
 	worked(t, a.graph.writer.apply(&changeOf[*appNode]{app, func(n *appNode) error { return n.lastChanges.holds(is) }}))
 	a.graph.disp.Wait()
-	select {
-	case <-follower:
-	default:
-		t.Error("who follows the last changes didn't hear of a new one")
-	}
-	select {
-	case <-anyoneElse:
-		t.Error("it woke who follows what changes in the app")
-	default:
-	}
 	if now := app.lastChanges.Load().each(); !is.Same(now) {
 		t.Errorf("remembering one change made it %d", len(now))
 	}

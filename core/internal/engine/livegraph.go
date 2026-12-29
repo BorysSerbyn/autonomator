@@ -52,13 +52,12 @@ type untakenStates interface {
 }
 
 type writer struct {
-	g        *graph
-	mu       sync.Mutex
-	changed  chan struct{}
-	followed map[string]chan struct{}
-	heard    hears
-	saying   sync.Mutex
-	said     []change
+	g       *graph
+	mu      sync.Mutex
+	changed chan struct{}
+	heard   hears
+	saying  sync.Mutex
+	said    []change
 }
 
 type hears func(by context.Context, said []change) (heeded func(context.Context) error)
@@ -69,12 +68,7 @@ const (
 	anyone audience = iota
 	itsOwn
 	whoeverNamesIt
-	whoeverFollowsIt
 )
-
-func (to audience) hearsOfTheThing() bool { return to == anyone || to == itsOwn }
-
-func (to audience) hearsOfAnyChange() bool { return to == anyone || to == whoeverNamesIt }
 
 type change struct {
 	piece string

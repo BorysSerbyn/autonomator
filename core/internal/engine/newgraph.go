@@ -6,10 +6,9 @@ import (
 
 func newGraph() *graph {
 	g := &graph{untaken: &savedUntaken{}, refused: map[string]error{}, unreadable: map[string][]string{}, stopsFor: func(error) {}}
-	g.writer = &writer{g: g, changed: make(chan struct{}), followed: map[string]chan struct{}{}}
+	g.writer = &writer{g: g, changed: make(chan struct{})}
 	g.watching = followedAs(g.watchedNow, (*pushedStatus).partFor)
-	lastChanged := func() <-chan struct{} { return g.writer.changesTo(partOf(theAppsKey, theLastChanges)) }
-	g.evaluating = followedAsState(lastChanged, g.evaluatedNow, (*pushedStatus).partFor)
+	g.evaluating = followedAs(g.evaluatedNow, (*pushedStatus).partFor)
 	g.evaluating.pace = evaluatorsShownEvery
 	g.followables = map[string]followable{askWatch: g.watching, askEvaluators: g.evaluating}
 	g.disp = &dispatch.Dispatcher{Hook: g.named, Gone: g.notThere, StuckOrNot: g.saysStuckOrNot}

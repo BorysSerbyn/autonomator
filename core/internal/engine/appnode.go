@@ -58,7 +58,7 @@ func (n *appNode) isShown() bool { return n.started.Load() != nil }
 const theLastChanges = "the last changes"
 
 type lastChanges struct {
-	followedValue[pointers[*passing.Change]]
+	namedValue[pointers[*passing.Change]]
 }
 
 func (*lastChanges) name() string { return theLastChanges }

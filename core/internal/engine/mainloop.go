@@ -62,7 +62,7 @@ func (l *mainLoop) heardChanges(by context.Context, said []change) (heeded func(
 		if c != of {
 			jobs = append(jobs, given(state.hearing(c.piece), changed(c.piece))...)
 		}
-		if c.to.hearsOfTheThing() && !slices.Contains(things, of) {
+		if c.to != whoeverNamesIt && !slices.Contains(things, of) {
 			things = append(things, of)
 		}
 	}

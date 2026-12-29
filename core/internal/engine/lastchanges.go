@@ -19,3 +19,10 @@ func (n *appNode) keepsTheLastChanges(context.Context, *App, tryAgain) (ownChang
 		return n.lastChanges.holds(passing.Last(n.lastChanges.Load().each(), through))
 	}, nil
 }
+
+func showTheLastChanges(a *App) task {
+	return task{do: func(context.Context) error {
+		a.graph.evaluating.shows(nil)
+		return nil
+	}}
+}
