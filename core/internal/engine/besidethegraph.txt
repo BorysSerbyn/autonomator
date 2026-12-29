@@ -1,4 +1,3 @@
-automationRun.mu: a run underway: what it leaves behind is in its history
 cli.changeLogMu: one line at a time in the log of what MCP changed
 engine.capping: how much is in the daemon's own log file, which nothing the app does follows from
 engine.logging: one line at a time in the daemon's log
