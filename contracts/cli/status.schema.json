@@ -53,119 +53,6 @@
       "additionalProperties": false,
       "type": "object"
     },
-    "RunStatusArrival": {
-      "properties": {
-        "key": {
-          "type": "string"
-        },
-        "at": {
-          "type": "integer"
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "key",
-        "at"
-      ]
-    },
-    "RunStatusArrow": {
-      "properties": {
-        "x": {
-          "type": "number",
-          "description": "X and Y are the centre of a small arrowhead without a line, Size wide:\npointing down when what it's on is Open, right when it's closed."
-        },
-        "y": {
-          "type": "number"
-        },
-        "size": {
-          "type": "number"
-        },
-        "open": {
-          "type": "boolean"
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "x",
-        "y",
-        "size"
-      ]
-    },
-    "RunStatusChange": {
-      "properties": {
-        "key": {
-          "type": "string",
-          "description": "Key names it: the same change has the same one in every message."
-        },
-        "quiet": {
-          "type": "boolean",
-          "description": "Quiet is true for one with nothing new in it, such as a tick of the\nclock: played paler, leaving no mark, and never listed."
-        },
-        "at": {
-          "type": "string",
-          "description": "At is the time it began, in words (\"14:01:36\")."
-        },
-        "name": {
-          "type": "string",
-          "description": "Name is the thing that changed, and What the part of it (\"whether it's\npaused\")."
-        },
-        "what": {
-          "type": "string"
-        },
-        "changed": {
-          "type": "string",
-          "description": "Changed, New and Same say what it did, each beside the mark it explains:\na piece of state, an evaluator that's filled, and one with a \"=\". New and\nSame are absent when no evaluator did that."
-        },
-        "new": {
-          "type": "string"
-        },
-        "same": {
-          "type": "string"
-        },
-        "took": {
-          "type": "string",
-          "description": "Took says how many evaluators ran, and how long it really took."
-        },
-        "play": {
-          "$ref": "#/$defs/RunStatusPlay"
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "key",
-        "at",
-        "name",
-        "what",
-        "changed",
-        "took",
-        "play"
-      ]
-    },
-    "RunStatusColumn": {
-      "properties": {
-        "title": {
-          "type": "string"
-        },
-        "says": {
-          "type": "string",
-          "description": "Says is what the column holds, written smaller under Title."
-        },
-        "x": {
-          "type": "number",
-          "description": "X is its middle."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "title",
-        "says",
-        "x"
-      ]
-    },
     "RunStatusDrawn": {
       "properties": {
         "key": {
@@ -193,7 +80,13 @@
             "person",
             "arrow",
             "graph",
-            "loop"
+            "loop",
+            "history",
+            "bell",
+            "checklist",
+            "get",
+            "gauge",
+            "done"
           ],
           "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
         },
@@ -226,24 +119,6 @@
         "group": {
           "type": "string",
           "description": "Group is the Word of a node's legend entry; absent for the head, which\nhas none."
-        },
-        "size": {
-          "type": "number",
-          "description": "Size is the width of the circle it is, with detail evaluators; absent\nwhere every node is the graph's IconSize."
-        },
-        "says": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array",
-          "description": "Says is what to add to Label and Summary where it's pointed at, with\ndetail evaluators, a paragraph each."
-        },
-        "joined": {
-          "items": {
-            "type": "integer"
-          },
-          "type": "array",
-          "description": "Joined are the lines to light where it's pointed at, with detail\nevaluators, as a Mark's are."
         },
         "opens": {
           "$ref": "#/$defs/RunStatusTarget",
@@ -348,97 +223,256 @@
         "words"
       ]
     },
-    "RunStatusEvaluators": {
+    "RunStatusFollowed": {
       "properties": {
-        "wordsFrom": {
-          "type": "number",
-          "description": "WordsFrom is the zoom from which its Texts can be read: below it none is\nwritten, but a Title's Away is, where there is one."
+        "asked": {
+          "$ref": "#/$defs/RunStatusFollowedAsked",
+          "description": "Asked is what this answers."
         },
-        "columns": {
+        "page": {
+          "$ref": "#/$defs/RunStatusFollowedPage"
+        },
+        "title": {
+          "type": "string",
+          "description": "Title heads the legend, where it's a column."
+        },
+        "graphs": {
           "items": {
-            "$ref": "#/$defs/RunStatusColumn"
+            "$ref": "#/$defs/RunStatusFollowedGraph"
           },
           "type": "array",
-          "description": "Columns say what's drawn at each X, in one line across the top that\nstays there, at one size, however far the drawing is moved or zoomed."
+          "description": "Graphs are the legend: everything first, then each thing that's followed."
+        },
+        "width": {
+          "type": "number",
+          "description": "Width and Height are the drawing's own size. It's drawn as it is, in the\nmiddle of Page.Drawing where it's narrower, and scrolled down where\nit's higher."
+        },
+        "height": {
+          "type": "number"
+        },
+        "stays": {
+          "type": "number",
+          "description": "Stays is how far whatever Stays goes along as the rest is scrolled: by as\nmuch as that, up to this."
+        },
+        "reveal": {
+          "$ref": "#/$defs/RunStatusFollowedSpan",
+          "description": "Reveal is the open row: scrolled to once it's opened, if it's out of view."
+        },
+        "headings": {
+          "items": {
+            "$ref": "#/$defs/RunStatusFollowedHeading"
+          },
+          "type": "array",
+          "description": "Headings are written across the top, in a band Page.Headings high that\nstays there."
+        },
+        "frames": {
+          "items": {
+            "$ref": "#/$defs/RunStatusFrame"
+          },
+          "type": "array"
         },
         "rows": {
           "items": {
-            "$ref": "#/$defs/RunStatusRow"
+            "$ref": "#/$defs/RunStatusFollowedRow"
           },
           "type": "array",
-          "description": "Rows are its lines from the top: each group's, and each thing's, read from\nits state on the left to its status on the right."
-        },
-        "head": {
-          "$ref": "#/$defs/RunStatusTitle",
-          "description": "Head is the app's name and its status in words, beside its circle: the\nfirst of Nodes' Drawn."
-        },
-        "state": {
-          "items": {
-            "$ref": "#/$defs/RunStatusMark"
-          },
-          "type": "array",
-          "description": "State are the pieces of state: each a dot, or a bar for all of a closed\nrow's."
-        },
-        "each": {
-          "items": {
-            "$ref": "#/$defs/RunStatusMark"
-          },
-          "type": "array",
-          "description": "Each is every evaluator but the things' statuses, which are the Nodes'\nDrawn. One without Words is drawn small, and one of a closed group's row\nstands for all of the group's."
-        },
-        "ends": {
-          "items": {
-            "$ref": "#/$defs/RunStatusMark"
-          },
-          "type": "array",
-          "description": "Ends are where the status is told, besides the watch: the log and the\nnotifications."
+          "description": "Rows can be pointed at and pressed as a whole, wherever no mark is."
         },
         "lines": {
           "items": {
-            "$ref": "#/$defs/RunStatusFlow"
+            "$ref": "#/$defs/RunStatusFollowedLine"
           },
           "type": "array",
-          "description": "Lines go from what's heard to what hears it, drawn under everything else."
+          "description": "Lines go from what's heard to what hears it, drawn under the Marks."
         },
         "joints": {
           "items": {
-            "$ref": "#/$defs/RunStatusPoint"
+            "$ref": "#/$defs/RunStatusFollowedPoint"
           },
           "type": "array",
           "description": "Joints are where lines meet, each a small dot."
         },
-        "ran": {
-          "$ref": "#/$defs/RunStatusRanWords"
-        },
-        "changes": {
+        "marks": {
           "items": {
-            "$ref": "#/$defs/RunStatusChange"
+            "$ref": "#/$defs/RunStatusFollowedMark"
           },
           "type": "array",
-          "description": "Changes are the last ones that went through it, the newest first. To show\nwhat happens: play each whose Key wasn't in the message before, one after\nanother, and only the newest when they come faster than they can be\nplayed. On opening, play the newest that isn't Quiet. Whatever a change\nreaches keeps the look it had in the message before until its light\narrives."
+          "description": "Marks are drawn in this order, then the Icons, then the Texts."
+        },
+        "icons": {
+          "items": {
+            "$ref": "#/$defs/RunStatusFollowedIcon"
+          },
+          "type": "array"
+        },
+        "texts": {
+          "items": {
+            "$ref": "#/$defs/RunStatusFollowedText"
+          },
+          "type": "array"
+        },
+        "shown": {
+          "$ref": "#/$defs/RunStatusFollowedShown",
+          "description": "Shown is the change it's drawn for; absent while there's none."
+        },
+        "quiet": {
+          "$ref": "#/$defs/RunStatusFollowedShown",
+          "description": "Quiet is the newest change of all, when it did nothing to what's shown,\nsuch as a tick of the clock: played paler, over the same drawing, and\nleaving no mark."
+        },
+        "changes": {
+          "$ref": "#/$defs/RunStatusFollowedChanges"
+        },
+        "pace": {
+          "$ref": "#/$defs/RunStatusFollowedPace"
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
-        "wordsFrom",
-        "columns",
-        "rows",
-        "head",
-        "state",
-        "each",
-        "ends",
+        "asked",
+        "page",
+        "title",
+        "graphs",
+        "width",
+        "height",
         "lines",
-        "joints",
-        "ran",
-        "changes"
+        "marks",
+        "changes",
+        "pace"
       ]
     },
-    "RunStatusFill": {
+    "RunStatusFollowedArrival": {
       "properties": {
-        "evaluator": {
+        "key": {
+          "type": "string"
+        },
+        "at": {
+          "type": "integer"
+        },
+        "same": {
+          "type": "boolean",
+          "description": "Same is true for a graph it came into and changed nothing of."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "key",
+        "at"
+      ]
+    },
+    "RunStatusFollowedAsked": {
+      "properties": {
+        "graph": {
           "type": "string",
-          "description": "Evaluator is the Key of the one that ran."
+          "description": "Graph is which one to draw, by the Word in the legend; absent for all of\nthem folded up in one."
+        },
+        "open": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Open are what's opened in any of them, by the words a press gives."
+        },
+        "change": {
+          "type": "string",
+          "description": "Change is the Key of the change to show; absent for the last one that\nreached the graph's end, as is one that never came into it."
+        },
+        "width": {
+          "type": "integer",
+          "description": "Width and Height are the room there is for all of the page, the legend\nand the changes included. Absent from what's given to ask next: the\npage adds its own."
+        },
+        "height": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "RunStatusFollowedChange": {
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "what": {
+          "type": "string"
+        },
+        "here": {
+          "type": "string",
+          "enum": [
+            "reached",
+            "same"
+          ],
+          "description": "Here is what it did in this graph: it reached its end, or came in and left\nit the same. Absent when it never came in."
+        },
+        "graphs": {
+          "items": {
+            "$ref": "#/$defs/RunStatusFollowedArrival"
+          },
+          "type": "array",
+          "description": "Graphs are those it came into, as in Play."
+        },
+        "press": {
+          "$ref": "#/$defs/RunStatusFollowedAsked"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "key",
+        "at",
+        "name",
+        "what",
+        "press"
+      ]
+    },
+    "RunStatusFollowedChanges": {
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Title heads the list, and Latest is the button that opens it where it isn't\nalways open."
+        },
+        "latest": {
+          "type": "string"
+        },
+        "none": {
+          "type": "string",
+          "description": "None is what to say while there's nothing to list."
+        },
+        "each": {
+          "items": {
+            "$ref": "#/$defs/RunStatusFollowedChange"
+          },
+          "type": "array",
+          "description": "Each is a change there's to list, the newest first. To show what happens,\nplay each whose Key wasn't in the drawing before, the oldest first: ask\nfor it with its Press, and only for the newest when they come faster than\nthey can be played. One that never came into this graph (no Here) isn't\nplayed: only its Graphs are shown in the legend for a moment."
+        },
+        "others": {
+          "type": "string",
+          "description": "Others says how many of Each came in here and changed nothing: they're\nlisted once it's pressed, and Fewer is said instead."
+        },
+        "fewer": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "title",
+        "latest",
+        "each"
+      ]
+    },
+    "RunStatusFollowedFill": {
+      "properties": {
+        "mark": {
+          "type": "string",
+          "description": "Mark is the Key of the evaluator that ran."
         },
         "from": {
           "type": "integer",
@@ -453,40 +487,245 @@
         },
         "fades": {
           "type": "integer",
-          "description": "Fades is when its \"=\" is gone again; absent when it stays."
+          "description": "Fades is when nothing of it is seen any more; absent when it stays."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
-        "evaluator",
+        "mark",
         "from",
         "to"
       ]
     },
-    "RunStatusFlow": {
+    "RunStatusFollowedGraph": {
+      "properties": {
+        "icon": {
+          "type": "string",
+          "enum": [
+            "home",
+            "clock",
+            "bolt",
+            "wave",
+            "gear",
+            "key",
+            "plug",
+            "lock",
+            "window",
+            "server",
+            "wrench",
+            "circle",
+            "eye",
+            "sliders",
+            "hand",
+            "person",
+            "arrow",
+            "graph",
+            "loop",
+            "history",
+            "bell",
+            "checklist",
+            "get",
+            "gauge",
+            "done"
+          ],
+          "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
+        },
+        "title": {
+          "type": "string",
+          "description": "Title names it: a node's kind (\"Routine\", \"Sign-in\"), a legend's\ngroup (\"Automation\", \"Shared\"), an element's (\"Sensor\"), or a view of\nthe graph."
+        },
+        "word": {
+          "type": "string"
+        },
+        "says": {
+          "type": "string",
+          "description": "Says is what's shown at its end now, in a few words."
+        },
+        "health": {
+          "type": "string",
+          "description": "Health is the status's own; nothing else that's followed has one."
+        },
+        "here": {
+          "type": "boolean",
+          "description": "Here is true for the one that's drawn."
+        },
+        "press": {
+          "$ref": "#/$defs/RunStatusFollowedAsked",
+          "description": "Press is what to ask to draw it."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "icon",
+        "title",
+        "word",
+        "says",
+        "press"
+      ]
+    },
+    "RunStatusFollowedHeading": {
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "says": {
+          "type": "string",
+          "description": "Says is written smaller under it."
+        },
+        "x": {
+          "type": "number",
+          "description": "X is its middle, in the drawing."
+        },
+        "press": {
+          "$ref": "#/$defs/RunStatusFollowedAsked",
+          "description": "Press is what pressing it asks for; absent when that's nothing."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "title",
+        "x"
+      ]
+    },
+    "RunStatusFollowedIcon": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "enum": [
+            "home",
+            "clock",
+            "bolt",
+            "wave",
+            "gear",
+            "key",
+            "plug",
+            "lock",
+            "window",
+            "server",
+            "wrench",
+            "circle",
+            "eye",
+            "sliders",
+            "hand",
+            "person",
+            "arrow",
+            "graph",
+            "loop",
+            "history",
+            "bell",
+            "checklist",
+            "get",
+            "gauge",
+            "done"
+          ],
+          "description": "Name is one of those of a Graph's Icon."
+        },
+        "x": {
+          "type": "number",
+          "description": "X and Y are its middle."
+        },
+        "y": {
+          "type": "number"
+        },
+        "size": {
+          "type": "number"
+        },
+        "tone": {
+          "type": "string",
+          "enum": [
+            "second",
+            "third",
+            "accent",
+            "ok",
+            "paper"
+          ]
+        },
+        "of": {
+          "type": "string",
+          "description": "Of is the mark or the row it's part of: it moves and dims with it."
+        },
+        "stays": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "x",
+        "y",
+        "size"
+      ]
+    },
+    "RunStatusFollowedLight": {
+      "properties": {
+        "line": {
+          "type": "integer",
+          "description": "Line is the one it runs along, by its place in Lines, from 0. The line\nstays marked in its colour until another change is shown."
+        },
+        "from": {
+          "type": "integer",
+          "description": "From and To are when it leaves and arrives."
+        },
+        "to": {
+          "type": "integer"
+        },
+        "fades": {
+          "type": "integer",
+          "description": "Fades is when the line is unmarked again; absent when it stays marked."
+        },
+        "health": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "error",
+            "attention",
+            "none"
+          ],
+          "description": "Health is its colour when it brings a status; absent when it brings\nanything else."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "line",
+        "from",
+        "to"
+      ]
+    },
+    "RunStatusFollowedLine": {
       "properties": {
         "from": {
           "type": "string",
-          "description": "From and To are the Keys of what it goes between: marks, or nodes."
+          "description": "From and To are the Keys of the marks it goes between."
         },
         "to": {
           "type": "string"
         },
         "points": {
           "items": {
-            "$ref": "#/$defs/RunStatusLinePoint"
+            "$ref": "#/$defs/RunStatusFollowedPoint"
           },
           "type": "array",
           "description": "Points are its route: where it starts, and where each stretch of it ends."
         },
+        "width": {
+          "type": "number"
+        },
         "faint": {
           "type": "boolean",
-          "description": "Faint is true for one drawn thinner and paler than the rest."
+          "description": "Faint is true for one paler than the rest."
+        },
+        "dashed": {
+          "type": "boolean",
+          "description": "Dashed is true for one that isn't heard: what's at its start caused what's\nat its end. It ends in an arrowhead."
         },
         "unseen": {
           "type": "boolean",
-          "description": "Unseen is true for one that isn't drawn, though what it goes between is\njoined by it all the same: only lights are seen along it."
+          "description": "Unseen is true for one that's drawn only where something it joins is\npointed at, and as a light runs along it."
         },
         "health": {
           "type": "string",
@@ -494,13 +733,563 @@
             "error",
             "attention"
           ],
-          "description": "Health is the colour it's drawn in over the rest, when what comes along\nit is a status that's red or yellow."
+          "description": "Health is the colour it's drawn in when it brings a status that's red or\nyellow."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
-        "points"
+        "from",
+        "to",
+        "points",
+        "width"
+      ]
+    },
+    "RunStatusFollowedMark": {
+      "properties": {
+        "key": {
+          "type": "string",
+          "description": "Key names it in every drawing: a mark that's in two of them is the same\nthing."
+        },
+        "was": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Was are the Keys of what may have stood for it in the drawing before, when\nit wasn't there itself: it slides from the first that was."
+        },
+        "of": {
+          "type": "string",
+          "description": "Of is the mark it's part of: it dims with that one."
+        },
+        "row": {
+          "type": "string",
+          "description": "Row is the Key of the row it's in."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "state",
+            "told",
+            "evaluator",
+            "status",
+            "app",
+            "end",
+            "reached",
+            "box"
+          ],
+          "description": "Kind is what it looks like, at first and as a change comes through.\nstate: grey, and blue once it has changed.\ntold: a small empty circle, filled once it's reached.\nevaluator: an outline that fills while it runs, and stays filled if what\nit worked out was new; it has a \"=\" beside it if it wasn't.\nstatus: a disc in the colour of its Health.\napp: a ring in that colour, with its Icon in it.\nend: a card, outlined once it's reached.\nreached: not there until it's reached, then a pale blue over what's under\nit.\nbox: only a box in its Colour."
+        },
+        "x": {
+          "type": "number",
+          "description": "X and Y are its centre."
+        },
+        "y": {
+          "type": "number"
+        },
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        },
+        "radius": {
+          "type": "number",
+          "description": "Radius is its corners'; absent for half its shorter side."
+        },
+        "down": {
+          "type": "boolean",
+          "description": "Down is true for an evaluator that fills from the top, not from the left."
+        },
+        "colour": {
+          "type": "string",
+          "enum": [
+            "page",
+            "paper",
+            "faint",
+            "accent",
+            "attention",
+            "ok",
+            "none"
+          ],
+          "description": "Colour is a box's."
+        },
+        "pale": {
+          "type": "boolean",
+          "description": "Pale is true for a Colour that lets most of what's under it through."
+        },
+        "health": {
+          "type": "string"
+        },
+        "dashed": {
+          "type": "boolean",
+          "description": "Dashed is true for what's drawn in full in another graph: its outline is\ndashed, and a status has one around it."
+        },
+        "stays": {
+          "type": "boolean"
+        },
+        "press": {
+          "$ref": "#/$defs/RunStatusFollowedAsked"
+        },
+        "opens": {
+          "$ref": "#/$defs/RunStatusTarget",
+          "description": "Opens is the page pressing it goes to, when it's one of the app's."
+        },
+        "label": {
+          "type": "string",
+          "description": "Label and Says are what to show where it's pointed at, Says a paragraph\neach."
+        },
+        "says": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "ran": {
+          "type": "string",
+          "description": "Ran is one more paragraph, on what the change shown did there: said once\nit's been played."
+        },
+        "does": {
+          "type": "string",
+          "description": "Does is the last paragraph, on what pressing it does."
+        },
+        "joined": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array",
+          "description": "Joined are the Lines to light where it's pointed at, with what they go\nbetween, by their places from 0: all that lead to it, and all it leads\nto. The rest dims."
+        },
+        "leads": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Leads are the Words of the graphs it leads to: the rest of the legend\ndims. Absent when it's all of them."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "key",
+        "kind",
+        "x",
+        "y",
+        "width",
+        "height"
+      ]
+    },
+    "RunStatusFollowedPace": {
+      "properties": {
+        "slides": {
+          "type": "integer",
+          "description": "Slides is how long everything takes to move to where it is in another\ndrawing. All but Waiting are in milliseconds."
+        },
+        "settles": {
+          "type": "integer",
+          "description": "Settles is how long a graph that was just gone to is shown before its\nchange plays."
+        },
+        "steps": {
+          "type": "integer",
+          "description": "Steps is how long each of a play's Steps is shown."
+        },
+        "passes": {
+          "type": "integer",
+          "description": "Passes is how long the legend shows a change that never came into this\ngraph."
+        },
+        "rings": {
+          "type": "integer",
+          "description": "Rings is how long a ring takes to spread from the state that changed, and\nfrom the app."
+        },
+        "turns": {
+          "type": "integer",
+          "description": "Turns is how long one takes to spread from a status."
+        },
+        "glows": {
+          "type": "integer",
+          "description": "Glows is how long an end that's reached glows."
+        },
+        "waiting": {
+          "type": "integer",
+          "description": "Waiting is how many changes wait to be played at most: once there are\nmore, only the newest does."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "slides",
+        "settles",
+        "steps",
+        "passes",
+        "rings",
+        "turns",
+        "glows",
+        "waiting"
+      ]
+    },
+    "RunStatusFollowedPage": {
+      "properties": {
+        "drawing": {
+          "$ref": "#/$defs/RunStatusFrame",
+          "description": "Drawing is where the drawing goes on the page, its headings included."
+        },
+        "headings": {
+          "type": "number",
+          "description": "Headings is how high the band of them is; what's below it scrolls."
+        },
+        "legend": {
+          "$ref": "#/$defs/RunStatusFrame"
+        },
+        "as": {
+          "type": "string",
+          "enum": [
+            "names",
+            "icons",
+            "column"
+          ],
+          "description": "As is what the legend is: names, on one line; icons, on one line, with\nthe name of the graph that's drawn; or a column, of an icon, a name and\nwhat it Says each."
+        },
+        "changes": {
+          "$ref": "#/$defs/RunStatusFrame"
+        },
+        "listed": {
+          "type": "boolean",
+          "description": "Listed is true when the changes are a list that's always open; otherwise\nthey're one line, and the list opens over the drawing."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "drawing",
+        "headings",
+        "legend",
+        "as",
+        "changes"
+      ]
+    },
+    "RunStatusFollowedPlay": {
+      "properties": {
+        "took": {
+          "type": "integer",
+          "description": "Took is how long it plays, slowed down to be seen. All its times are in\nmilliseconds from its start."
+        },
+        "state": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "State are the Keys of the state that changed: it lights up as it Begins."
+        },
+        "begins": {
+          "type": "integer",
+          "description": "Begins is when State lights up: later than 0 where what caused the change\nis seen first."
+        },
+        "lights": {
+          "items": {
+            "$ref": "#/$defs/RunStatusFollowedLight"
+          },
+          "type": "array"
+        },
+        "fills": {
+          "items": {
+            "$ref": "#/$defs/RunStatusFollowedFill"
+          },
+          "type": "array"
+        },
+        "reach": {
+          "items": {
+            "$ref": "#/$defs/RunStatusFollowedArrival"
+          },
+          "type": "array",
+          "description": "Reach are the other marks it got to, and when: until then each looks as it\ndid in the drawing before."
+        },
+        "graphs": {
+          "items": {
+            "$ref": "#/$defs/RunStatusFollowedArrival"
+          },
+          "type": "array",
+          "description": "Graphs are those it came into, by their Words: a dot in the legend for\none whose end it reached, and a \"=\" for one where it changed nothing."
+        },
+        "turns": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array",
+          "description": "Turns are when what stays in place looks different, each once and in\norder: between two of them only what moves has to be drawn again."
+        },
+        "steps": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array",
+          "description": "Steps are the moments to show in place of all that moves, where less\nmotion is asked for, each once and in order: at each, a line is marked\nfrom when its light leaves."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "took"
+      ]
+    },
+    "RunStatusFollowedPoint": {
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "bend": {
+          "items": {
+            "$ref": "#/$defs/RunStatusPoint"
+          },
+          "type": "array",
+          "description": "Bend are the two control points of the cubic Bézier curve that ends here;\nabsent where the line comes straight."
+        },
+        "turn": {
+          "type": "number",
+          "description": "Turn is the radius to round the corner here with, or half the shorter of\nits two sides if that's less."
+        },
+        "stays": {
+          "type": "boolean",
+          "description": "Stays is true for what comes along as the drawing is scrolled."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "x",
+        "y"
+      ]
+    },
+    "RunStatusFollowedReached": {
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "here": {
+          "type": "boolean"
+        },
+        "press": {
+          "$ref": "#/$defs/RunStatusFollowedAsked",
+          "description": "Press is what to ask to see the same change there."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "title",
+        "press"
+      ]
+    },
+    "RunStatusFollowedRow": {
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "x": {
+          "type": "number",
+          "description": "X and Y are its top left corner."
+        },
+        "y": {
+          "type": "number"
+        },
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        },
+        "head": {
+          "type": "number",
+          "description": "Head is how much of an open one's height is its own line; absent when\nit's all of it."
+        },
+        "arrow": {
+          "$ref": "#/$defs/RunStatusPoint",
+          "description": "Arrow is the middle of a small arrowhead: to the right, or down when it's\nOpen."
+        },
+        "open": {
+          "type": "boolean"
+        },
+        "press": {
+          "$ref": "#/$defs/RunStatusFollowedAsked"
+        },
+        "label": {
+          "type": "string",
+          "description": "Label and Says are what to show where it's pointed at, Says a paragraph\neach."
+        },
+        "says": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "ran": {
+          "type": "string",
+          "description": "Ran is one more paragraph, on what the change shown did there: said once\nit's been played."
+        },
+        "does": {
+          "type": "string",
+          "description": "Does is the last paragraph, on what pressing it does."
+        },
+        "joined": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array",
+          "description": "Joined are the Lines to light where it's pointed at, with what they go\nbetween, by their places from 0: all that lead to it, and all it leads\nto. The rest dims."
+        },
+        "leads": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Leads are the Words of the graphs it leads to: the rest of the legend\ndims. Absent when it's all of them."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "key",
+        "x",
+        "y",
+        "width",
+        "height"
+      ]
+    },
+    "RunStatusFollowedShown": {
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string",
+          "description": "At is the time it began, in words (\"14:01:36\")."
+        },
+        "name": {
+          "type": "string",
+          "description": "Name is the thing that changed, and What the part of it (\"whether it's\npaused\")."
+        },
+        "what": {
+          "type": "string"
+        },
+        "changed": {
+          "type": "string",
+          "description": "Changed, New and Same say what it did, each beside the mark it explains:\na piece of state, an evaluator that's filled, and one with a \"=\". New and\nSame are absent when no evaluator did that."
+        },
+        "new": {
+          "type": "string"
+        },
+        "same": {
+          "type": "string"
+        },
+        "took": {
+          "type": "string",
+          "description": "Took says how many evaluators ran, and how long it really took."
+        },
+        "reached": {
+          "type": "string",
+          "description": "Reached is what to say before Ends (\"It changed\"), or instead of them when\nthere are none."
+        },
+        "ends": {
+          "items": {
+            "$ref": "#/$defs/RunStatusFollowedReached"
+          },
+          "type": "array",
+          "description": "Ends are what it changed of all that's followed."
+        },
+        "play": {
+          "$ref": "#/$defs/RunStatusFollowedPlay"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "key",
+        "at",
+        "name",
+        "what",
+        "changed",
+        "took",
+        "reached",
+        "play"
+      ]
+    },
+    "RunStatusFollowedSpan": {
+      "properties": {
+        "y": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "y",
+        "height"
+      ]
+    },
+    "RunStatusFollowedText": {
+      "properties": {
+        "key": {
+          "type": "string",
+          "description": "Key names it in every drawing, when it can say something else in the next:\nuntil what it's Of is reached, it says what it said in the one before."
+        },
+        "text": {
+          "type": "string"
+        },
+        "x": {
+          "type": "number",
+          "description": "X is its left end, or what Align says, and Y its middle."
+        },
+        "y": {
+          "type": "number"
+        },
+        "size": {
+          "type": "number"
+        },
+        "align": {
+          "type": "string",
+          "enum": [
+            "center",
+            "right"
+          ],
+          "description": "Align is what of it is at X: its center or its right end; absent for its\nleft."
+        },
+        "bold": {
+          "type": "boolean"
+        },
+        "tone": {
+          "type": "string",
+          "enum": [
+            "second",
+            "third",
+            "accent",
+            "onAccent"
+          ],
+          "description": "Tone is its colour, when it isn't that of plain text."
+        },
+        "upright": {
+          "type": "boolean",
+          "description": "Upright is true for one that's read from the bottom to the top."
+        },
+        "of": {
+          "type": "string",
+          "description": "Of is the mark or the row it's part of: it moves and dims with it."
+        },
+        "stays": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "text",
+        "x",
+        "y",
+        "size"
       ]
     },
     "RunStatusFrame": {
@@ -558,15 +1347,15 @@
             "$ref": "#/$defs/RunStatusLegendGroup"
           },
           "type": "array",
-          "description": "Legend is each group a node below the head is in, once, in the graph's\norder of groups, hidden ones included. With detail evaluators the groups\nare Rows of the drawing, and nothing else shows the legend. Of a remote's tree, only the\nremote and its automations are in one. With detail loops, only the groups\nof things that would be drawn."
+          "description": "Legend is each group a node below the head is in, once, in the graph's\norder of groups, hidden ones included. None with detail evaluators. Of a remote's tree, only the\nremote and its automations are in one. With detail loops, only the groups\nof things that would be drawn."
         },
         "loops": {
           "$ref": "#/$defs/RunStatusLoops",
           "description": "Loops is the rest of the drawing, with detail loops: what tends the\nnodes and closes their loops, drawn around them."
         },
-        "evaluators": {
-          "$ref": "#/$defs/RunStatusEvaluators",
-          "description": "Evaluators is the rest of the drawing, with detail evaluators: how the\nnodes' statuses are worked out, and what changed them last."
+        "followed": {
+          "$ref": "#/$defs/RunStatusFollowed",
+          "description": "Followed is the whole drawing, with detail evaluators: how one of the things that's followed is worked out, or all of\nthem. Nodes then has only the first."
         },
         "nothing": {
           "type": "string",
@@ -606,7 +1395,13 @@
             "person",
             "arrow",
             "graph",
-            "loop"
+            "loop",
+            "history",
+            "bell",
+            "checklist",
+            "get",
+            "gauge",
+            "done"
           ],
           "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
         },
@@ -645,7 +1440,13 @@
             "person",
             "arrow",
             "graph",
-            "loop"
+            "loop",
+            "history",
+            "bell",
+            "checklist",
+            "get",
+            "gauge",
+            "done"
           ],
           "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
         },
@@ -734,7 +1535,13 @@
             "person",
             "arrow",
             "graph",
-            "loop"
+            "loop",
+            "history",
+            "bell",
+            "checklist",
+            "get",
+            "gauge",
+            "done"
           ],
           "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
         },
@@ -748,7 +1555,7 @@
         },
         "shown": {
           "type": "boolean",
-          "description": "Shown is false while the group is hidden: its nodes aren't drawn\n(with evaluators they're on one line), and\non the graph what they lead to hangs from what leads to them; a hidden remote takes\nits automations with it."
+          "description": "Shown is false while the group is hidden: its nodes aren't drawn, and\non the graph what they lead to hangs from what leads to them; a hidden remote takes\nits automations with it."
         }
       },
       "additionalProperties": false,
@@ -758,42 +1565,6 @@
         "title",
         "word",
         "shown"
-      ]
-    },
-    "RunStatusLight": {
-      "properties": {
-        "line": {
-          "type": "integer",
-          "description": "Line is the one it runs along, by its place in Lines, from 0. The line\nstays marked in its colour until the next change that isn't Quiet."
-        },
-        "from": {
-          "type": "integer",
-          "description": "From and To are when it leaves and arrives."
-        },
-        "to": {
-          "type": "integer"
-        },
-        "fades": {
-          "type": "integer",
-          "description": "Fades is when the line is unmarked again; absent when it stays marked."
-        },
-        "health": {
-          "type": "string",
-          "enum": [
-            "ok",
-            "error",
-            "attention",
-            "none"
-          ],
-          "description": "Health is its colour when it brings a status; absent when it brings\nanything else."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "line",
-        "from",
-        "to"
       ]
     },
     "RunStatusLine": {
@@ -951,61 +1722,6 @@
         "key"
       ]
     },
-    "RunStatusMark": {
-      "properties": {
-        "key": {
-          "type": "string",
-          "description": "Key names it among all that's drawn, as Lines and Changes do."
-        },
-        "group": {
-          "type": "string",
-          "description": "Group is the Word of the legend entry it's in; absent for the app's own."
-        },
-        "x": {
-          "type": "number",
-          "description": "X and Y are its centre. Its ends are round: one as wide as high is a\ncircle."
-        },
-        "y": {
-          "type": "number"
-        },
-        "width": {
-          "type": "number"
-        },
-        "height": {
-          "type": "number"
-        },
-        "words": {
-          "$ref": "#/$defs/RunStatusText"
-        },
-        "label": {
-          "type": "string",
-          "description": "Label and Says are what to show where it's pointed at, Says a paragraph\neach."
-        },
-        "says": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "joined": {
-          "items": {
-            "type": "integer"
-          },
-          "type": "array",
-          "description": "Joined are the Lines to light where it's pointed at, with what they go\nbetween, by their places from 0: all that lead to it, and all it leads\nto, followed from one to the next. The rest dims."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "key",
-        "x",
-        "y",
-        "width",
-        "height",
-        "label"
-      ]
-    },
     "RunStatusNode": {
       "properties": {
         "key": {
@@ -1139,66 +1855,6 @@
         "hatch"
       ]
     },
-    "RunStatusPlay": {
-      "properties": {
-        "took": {
-          "type": "integer",
-          "description": "Took is how long it plays, slowed down to be seen. All its times are in\nmilliseconds from its start."
-        },
-        "state": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array",
-          "description": "State are the Keys of the pieces of state that changed: they light up\nfirst."
-        },
-        "lights": {
-          "items": {
-            "$ref": "#/$defs/RunStatusLight"
-          },
-          "type": "array"
-        },
-        "fills": {
-          "items": {
-            "$ref": "#/$defs/RunStatusFill"
-          },
-          "type": "array"
-        },
-        "statuses": {
-          "items": {
-            "$ref": "#/$defs/RunStatusArrival"
-          },
-          "type": "array",
-          "description": "Statuses are the nodes whose status was worked out again."
-        },
-        "ends": {
-          "items": {
-            "$ref": "#/$defs/RunStatusArrival"
-          },
-          "type": "array",
-          "description": "Ends are those told of it."
-        },
-        "turns": {
-          "items": {
-            "type": "integer"
-          },
-          "type": "array",
-          "description": "Turns are when what stays in place looks different, each once and in\norder: between two of them only what moves has to be drawn again."
-        },
-        "steps": {
-          "items": {
-            "type": "integer"
-          },
-          "type": "array",
-          "description": "Steps are the moments to show in place of all that moves, where less\nmotion is asked for, each once and in order: at each, a line is marked\nfrom when its light leaves."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "took"
-      ]
-    },
     "RunStatusPoint": {
       "properties": {
         "x": {
@@ -1213,48 +1869,6 @@
       "required": [
         "x",
         "y"
-      ]
-    },
-    "RunStatusPress": {
-      "properties": {
-        "flag": {
-          "type": "string",
-          "enum": [
-            "hide",
-            "show",
-            "open"
-          ],
-          "description": "Flag is what status takes to draw it so: hide closes the group Word to\none line and show opens it, each in place of the other; open opens the\nrow of the thing Word, in place of any other, and with no Word closes it."
-        },
-        "word": {
-          "type": "string"
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "flag"
-      ]
-    },
-    "RunStatusRanWords": {
-      "properties": {
-        "new": {
-          "type": "string",
-          "description": "New, Same and Not are a last paragraph for where an evaluator is pointed\nat, by the last change played: its Fill was New, wasn't, or it had none."
-        },
-        "same": {
-          "type": "string"
-        },
-        "not": {
-          "type": "string"
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "new",
-        "same",
-        "not"
       ]
     },
     "RunStatusReason": {
@@ -1349,62 +1963,6 @@
       ],
       "description": "Reason is one problem, the one shape every problem has: what's wrong, its fix, its severity and where choosing it leads."
     },
-    "RunStatusRow": {
-      "properties": {
-        "key": {
-          "type": "string",
-          "description": "Key names it among the rows, whichever are open: a thing's is its node's."
-        },
-        "group": {
-          "type": "string",
-          "description": "Group is the Word of the legend entry it's in; absent for the clock's."
-        },
-        "x": {
-          "type": "number",
-          "description": "X and Y are its top left corner: pointing or pressing anywhere in it, but\non a mark, is on the row."
-        },
-        "y": {
-          "type": "number"
-        },
-        "width": {
-          "type": "number"
-        },
-        "height": {
-          "type": "number"
-        },
-        "frame": {
-          "$ref": "#/$defs/RunStatusFrame",
-          "description": "Frame is drawn around the open row."
-        },
-        "title": {
-          "$ref": "#/$defs/RunStatusTitle"
-        },
-        "press": {
-          "$ref": "#/$defs/RunStatusPress",
-          "description": "Press is what pressing it does; absent when that's nothing."
-        },
-        "label": {
-          "type": "string",
-          "description": "Label and Says are what to show where it's pointed at, Says a paragraph\neach; absent when there's nothing to add."
-        },
-        "says": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "key",
-        "x",
-        "y",
-        "width",
-        "height",
-        "title"
-      ]
-    },
     "RunStatusTarget": {
       "properties": {
         "action": {
@@ -1463,69 +2021,6 @@
         "action"
       ],
       "description": "Target is where choosing something leads (a reason, a notification): its action, worked out by the core, and what it's about."
-    },
-    "RunStatusText": {
-      "properties": {
-        "text": {
-          "type": "string"
-        },
-        "x": {
-          "type": "number",
-          "description": "X is its left end, or what Align says, and Y its middle."
-        },
-        "y": {
-          "type": "number"
-        },
-        "size": {
-          "type": "number",
-          "description": "Size is its font size."
-        },
-        "align": {
-          "type": "string",
-          "enum": [
-            "center",
-            "right"
-          ],
-          "description": "Align is what of it is at X: its center or its right end; absent for its\nleft."
-        },
-        "bold": {
-          "type": "boolean"
-        },
-        "faint": {
-          "type": "boolean",
-          "description": "Faint is true for what's said beside something else, in a paler colour."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "text",
-        "x",
-        "y",
-        "size"
-      ]
-    },
-    "RunStatusTitle": {
-      "properties": {
-        "icon": {
-          "$ref": "#/$defs/RunStatusIcon"
-        },
-        "arrow": {
-          "$ref": "#/$defs/RunStatusArrow"
-        },
-        "words": {
-          "items": {
-            "$ref": "#/$defs/RunStatusText"
-          },
-          "type": "array"
-        },
-        "away": {
-          "$ref": "#/$defs/RunStatusTitle",
-          "description": "Away is what to draw in its place below WordsFrom, with --tall."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object"
     },
     "RunStatusWaker": {
       "properties": {

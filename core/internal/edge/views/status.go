@@ -35,6 +35,9 @@ func StatusesAt(detail runstatus.Detail, h HowDrawn) func(*engine.StatusFacts) *
 		if s == nil {
 			return nil
 		}
+		if detail == runstatus.DetailEvaluators {
+			return Following(s)(h.Followed)
+		}
 		worded := s.Status
 		worded.Nodes = slices.Clone(s.Nodes)
 		for i := range worded.Nodes {
@@ -52,8 +55,6 @@ func StatusesAt(detail runstatus.Detail, h HowDrawn) func(*engine.StatusFacts) *
 			draw(&worded, h, &last)
 		case runstatus.DetailLoops:
 			drawLoops(&worded, h)
-		case runstatus.DetailEvaluators:
-			drawEvaluators(&worded, s.Evaluators, h)
 		}
 		if worded.Graph != nil {
 			worded.Graph.Views = viewsWith(s.DevMode)

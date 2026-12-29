@@ -49,6 +49,25 @@ func TestWhatTurnsRedAndRecoversAtOnceIsToldBoth(t *testing.T) {
 	}
 }
 
+func TestANotificationKnowsWhichChangeItTellsOf(t *testing.T) {
+	a := testApp(t)
+	trustedProgram(t, a, "one", "", "true\n")
+	p := pipelineOf(t, a)
+	p.disp.Wait()
+	now := time.Now()
+	recordRun(a, occurrence.At("one", occurrence.OnEvent, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeFailed})
+	p.disp.Wait()
+	changes := a.graph.evaluatorsFacts().Changes
+	notified := slices.IndexFunc(changes, func(c ChangeFacts) bool { return slices.Contains(c.State, partOf(notifyToolKey, theNotices)) })
+	if notified < 0 || changes[notified].Because == nil {
+		t.Fatalf("one failed, and the changes are %+v", changes)
+	}
+	red := slices.IndexFunc(changes, func(c ChangeFacts) bool { return c.Began.Equal(*changes[notified].Because) })
+	if red < 0 || !slices.Contains(changes[red].State, automationKey+"one: unwritten") {
+		t.Errorf("the notification is put down to %s, and the changes are %+v", changes[notified].Because, changes)
+	}
+}
+
 func TestTheLogSaysWhatTurnedEachOneRed(t *testing.T) {
 	logged := theLog(t)
 	a := testApp(t)

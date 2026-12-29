@@ -12,73 +12,58 @@ import (
 const (
 	pointedWidth = 270
 	pointedPad   = 10
-	pointedDot   = 8
 )
 
 type pointedCard struct {
 	back  *canvas.Rectangle
-	dot   *canvas.Circle
 	lines *fyne.Container
 }
 
 func newPointedCard() *pointedCard {
-	c := &pointedCard{back: canvas.NewRectangle(color.Transparent), dot: canvas.NewCircle(color.Transparent), lines: unlaid()}
+	c := &pointedCard{back: canvas.NewRectangle(color.Transparent), lines: unlaid()}
 	c.back.CornerRadius, c.back.StrokeWidth = 8, 1
 	c.hide()
 	return c
 }
 
-func (c *pointedCard) objects() []fyne.CanvasObject {
-	return []fyne.CanvasObject{c.back, c.lines, c.dot}
-}
+func (c *pointedCard) objects() []fyne.CanvasObject { return []fyne.CanvasObject{c.back, c.lines} }
 
-func (c *pointedCard) hide() { c.back.Hidden, c.dot.Hidden, c.lines.Hidden = true, true, true }
+func (c *pointedCard) hide() { c.back.Hidden, c.lines.Hidden = true, true }
 
-func (c *pointedCard) show(label, summary string, health color.Color, says []string, above, below fyne.Position, area fyne.Size) {
+func (c *pointedCard) show(label string, says []string, does string, at fyne.Position, area fyne.Size) {
 	c.back.FillColor, c.back.StrokeColor = theme.Color(theme.ColorNameOverlayBackground), tint(theme.ColorNameForeground, 40)
 	c.lines.Objects = nil
-	at, widest := fyne.NewPos(pointedPad, pointedPad*0.8), float32(0)
-	write := func(text string, size, indent float32, bold bool, colour fyne.ThemeColorName) {
-		style := fyne.TextStyle{Bold: bold}
-		for _, line := range wrapped(text, size, pointedWidth-indent, style) {
-			t := canvas.NewText(line, theme.Color(colour))
-			t.TextSize, t.TextStyle = size, style
+	to, widest := fyne.NewPos(pointedPad, pointedPad*0.8), float32(0)
+	write := func(text string, size float32, bold bool, colour fyne.ThemeColorName) {
+		for _, line := range wrapped(text, size, pointedWidth, fyne.TextStyle{Bold: bold}) {
+			t := said(line, size, bold, colour)
 			t.Resize(t.MinSize())
-			t.Move(at.AddXY(indent, 0))
+			t.Move(to)
 			c.lines.Objects = append(c.lines.Objects, t)
-			at.Y += t.MinSize().Height
-			widest = max(widest, indent+t.MinSize().Width)
+			to.Y += t.MinSize().Height
+			widest = max(widest, t.MinSize().Width)
 		}
-		at.Y += 3
+		to.Y += 3
 	}
-	write(label, theme.TextSize(), 0, true, theme.ColorNameForeground)
-	c.dot.Hidden = health == nil
-	dotAt := at
-	if summary != "" {
-		write(summary, theme.CaptionTextSize(), pointedDot+6, false, theme.ColorNameForeground)
+	write(label, theme.TextSize(), true, theme.ColorNameForeground)
+	for _, paragraph := range says {
+		write(paragraph, theme.CaptionTextSize(), false, theme.ColorNamePlaceHolder)
 	}
-	for _, said := range says {
-		write(said, theme.CaptionTextSize(), 0, false, theme.ColorNamePlaceHolder)
+	if does != "" {
+		write(does, theme.CaptionTextSize(), false, theme.ColorNamePrimary)
 	}
-	size := fyne.NewSize(widest+2*pointedPad, at.Y+pointedPad*0.8-3)
-	to := below.AddXY(-24, 9)
-	if to.Y+size.Height > area.Height-8 {
-		to.Y = above.Y - 9 - size.Height
+	size := fyne.NewSize(widest+2*pointedPad, to.Y+pointedPad*0.8-3)
+	beside := at.AddXY(16, 14)
+	if beside.X+size.Width > area.Width {
+		beside.X = at.X - size.Width - 14
 	}
-	to = fyne.NewPos(max(8, min(to.X, area.Width-size.Width-8)), max(8, to.Y))
+	beside = fyne.NewPos(max(6, min(beside.X, area.Width-size.Width-6)), max(6, min(beside.Y, area.Height-size.Height-6)))
 	c.back.Hidden, c.lines.Hidden = false, false
-	c.back.Move(to)
-	c.back.Resize(size)
-	c.lines.Move(to)
-	c.lines.Resize(size)
-	if health != nil {
-		c.dot.FillColor = health
-		c.dot.Resize(fyne.NewSquareSize(pointedDot))
-		c.dot.Move(to.Add(dotAt).AddXY(0, 4))
+	for _, o := range c.objects() {
+		o.Move(beside)
+		o.Resize(size)
+		o.Refresh()
 	}
-	c.back.Refresh()
-	c.dot.Refresh()
-	c.lines.Refresh()
 }
 
 func wrapped(text string, size, width float32, style fyne.TextStyle) []string {

@@ -1,20 +1,19 @@
 package passing
 
 import (
+	"context"
 	"slices"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 type Change struct {
-	Began time.Time
-	Of    []string
-	Ran   []Ran
-	Told  []string
-	Quiet bool
+	Began   time.Time
+	Because time.Time
+	Of      []string
+	Ran     []Ran
 }
 
 type Ran struct {
@@ -22,6 +21,21 @@ type Ran struct {
 	At          time.Time
 	Moved       bool
 	Was, Health runstatus.Health
+}
+
+type because struct{}
+
+func Because(ctx context.Context, of []*Change) context.Context {
+	var latest time.Time
+	for _, c := range of {
+		latest = occurrence.Later(latest, c.Began)
+	}
+	return context.WithValue(ctx, because{}, latest)
+}
+
+func WhatCaused(ctx context.Context) time.Time {
+	at, _ := ctx.Value(because{}).(time.Time)
+	return at
 }
 
 func (r Ran) TurnedRed() bool {
@@ -53,45 +67,23 @@ func Longest(changes, more []Change) []Change {
 	return changes
 }
 
-func (c *Change) Tells(reporter string) {
-	if !slices.Contains(c.Told, reporter) {
-		c.Told = append(c.Told, reporter)
-	}
-}
-
 const Remembered = 20
 
-func (c *Change) shows(t evaluating.Tree) bool {
-	whatChangedIsThere := len(c.Of) == 0 || slices.ContainsFunc(c.Of, func(piece string) bool { return t.Has[piece] })
-	return whatChangedIsThere && slices.ContainsFunc(c.Ran, func(r Ran) bool { return t.Has[r.Evaluator] })
+func (c *Change) Reaches(end string) bool {
+	return slices.ContainsFunc(c.Ran, func(r Ran) bool { return r.Moved && r.Evaluator == end })
 }
 
-func (c *Change) quiet(t evaluating.Tree) bool {
-	return !slices.ContainsFunc(c.Ran, func(r Ran) bool { return t.Has[r.Evaluator] && r.Moved && r.Evaluator != t.Top })
-}
-
-func (c *Change) In(t evaluating.Tree) (part Change) {
-	part = Change{Began: c.Began, Told: c.Told, Quiet: c.quiet(t)}
-	for _, piece := range c.Of {
-		if t.Has[piece] {
-			part.Of = append(part.Of, piece)
-		}
-	}
-	ranLater := map[string]bool{}
-	for _, r := range slices.Backward(c.Ran) {
-		if t.Has[r.Evaluator] && !ranLater[r.Evaluator] {
-			ranLater[r.Evaluator] = true
-			part.Ran = append(part.Ran, r)
-		}
-	}
-	slices.Reverse(part.Ran)
-	return part
-}
-
-func Last(t evaluating.Tree, changes []*Change) (last []*Change) {
+func Last(ends []string, changes []*Change) (last []*Change) {
 	changes = slices.SortedStableFunc(slices.Values(changes), func(a, b *Change) int { return a.Began.Compare(b.Began) })
+	reached := map[string]bool{}
 	for _, c := range slices.Backward(changes) {
-		if len(last) < Remembered && c.shows(t) && (len(last) == 0 || !c.quiet(t)) {
+		quiet, lastThere := true, false
+		for _, end := range ends {
+			if c.Reaches(end) {
+				quiet, lastThere, reached[end] = false, lastThere || !reached[end], true
+			}
+		}
+		if lastThere || len(last) == 0 || !quiet && len(last) < Remembered {
 			last = append(last, c)
 		}
 	}

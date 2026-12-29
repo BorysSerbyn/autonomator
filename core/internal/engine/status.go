@@ -13,8 +13,9 @@ const HeartbeatTTL = 2 * occurrence.TickEvery
 
 func (n *appNode) judgesTheWhole(g *graph) {
 	g.judges(n, evaluating.Of2(g.hooksGoing(n), g.whatExists(), n.judged), butRemotes)
-	n.whole = g.evaluator(n, "status with the remotes", evaluating.Of3(n.status, statusesAlong(&n.lines, onlyRemotes), n.grey(), n.withRemotes))
-	n.watched = g.evaluator(n, "what the watch shows", evaluating.Of3(n.whole, g.theTime(), g.devMode(), lastingFrom))
+	n.whole = g.evaluator(n, WithTheRemotes, evaluating.Of3(n.status, statusesAlong(&n.lines, onlyRemotes), n.grey(), n.withRemotes))
+	n.watched = g.evaluator(n, ShowsTheWatch, evaluating.Of3(n.whole, g.theTime(), g.devMode(), lastingFrom))
+	g.ends = append(g.ends, end{word: EndStatus, shows: n.watched, reached: n.whole})
 }
 
 func (n *appNode) grey() evaluating.Input[bool] {

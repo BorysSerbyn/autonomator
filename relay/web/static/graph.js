@@ -125,16 +125,16 @@ const nodesDrawing = (smallest, corner) => {
   };
 };
 
-const drawings = { graph: nodesDrawing(0.5, false), loops: nodesDrawing(0.8, true), evaluators: evaluatorsDrawing() };
+const drawings = { graph: nodesDrawing(0.5, false), loops: nodesDrawing(0.8, true) };
 
-const tapped = (at, e) => {
+const tapped = (at) => {
   const now = Date.now();
   if (lastTap && now - lastTap.at < 300 && Math.hypot(at.x - lastTap.x, at.y - lastTap.y) < 30) {
     lastTap = null;
     return zoomBy(2, at);
   }
   lastTap = { ...at, at: now };
-  drawing().tapped(at, e);
+  drawing().tapped(at);
 };
 
 const begin = () => {
@@ -150,7 +150,7 @@ addEventListener("pointerdown", (e) => {
 
 addEventListener("pointermove", (e) => {
   if (!stage()) return;
-  if (!fingers.has(e.pointerId)) return drawing().pointed?.(e.pointerType === "mouse" && e.target.closest?.(".drawing") ? drawing().under(local(e)) : null);
+  if (!fingers.has(e.pointerId)) return;
   fingers.set(e.pointerId, local(e));
   const [a, b] = [...fingers.values()], from = gesture.from;
   if (b && gesture.b) {
@@ -168,7 +168,7 @@ addEventListener("pointermove", (e) => {
 const lift = (e) => {
   if (!fingers.delete(e.pointerId)) return;
   if (fingers.size) return begin();
-  if (e.type === "pointerup" && !gesture.moved && stage()) tapped(local(e), e);
+  if (e.type === "pointerup" && !gesture.moved && stage()) tapped(local(e));
   gesture = null;
 };
 addEventListener("pointerup", lift);
@@ -199,11 +199,6 @@ document.addEventListener("click", (e) => {
   } else if (zoom) zoomBy(zoom === "in" ? step : 1 / step, centre());
 });
 
-document.addEventListener("focusin", (e) => {
-  const to = e.target.closest?.(".graph .unseen a");
-  if (to) drawing().pointed({ key: to.dataset.key, row: to.dataset.row });
-});
-
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && view?.selected && stage()) drawing().select(null);
 });
@@ -217,6 +212,6 @@ const ready = () => {
 };
 document.addEventListener("relay:swapped", ready);
 addEventListener("resize", () => {
-  if (stage()) (drawing().resized ?? draw)();
+  if (stage()) draw();
 });
 ready();
