@@ -92,7 +92,7 @@ func TestARemotesRunHoldsNothingItHasToTell(t *testing.T) {
 	}
 	was := s
 	s = heard(remote.Heard{Message: remote.Message{Type: "unreachable"}, Problem: "timed out"})
-	logged, _ := reporters.Logged(was, s, false)
+	logged := reporters.Logged(was, s, nil)
 	if n := node(s); s.Held[n.Key] || !slices.ContainsFunc(logged, func(line string) bool { return strings.Contains(line, "can't reach homelab") }) {
 		t.Fatalf("unreachable mid-run, it's told at once: %+v", n)
 	}

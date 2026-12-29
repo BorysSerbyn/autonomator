@@ -17,6 +17,13 @@ type Notice struct {
 	Heard time.Time `json:"heard,omitzero"`
 }
 
+func (n Notice) Says() string {
+	if n.Red {
+		return n.About + " is red"
+	}
+	return n.About + " recovered"
+}
+
 func (n Notice) FiledAs(id string) Notice {
 	n.ID = id
 	return n
@@ -83,10 +90,10 @@ func Told(heard *runstatus.Snapshot, told Memory) []Notice {
 	return out
 }
 
-func Logged(was, is *runstatus.Snapshot, starting bool) (lines []string, red TurnedRed) {
-	red, before := WhatTurnedRed(was, is), nodesOf(was)
+func Logged(was, is *runstatus.Snapshot, red []TurnedRed) (lines []string) {
+	before := nodesOf(was)
 	for _, n := range is.Nodes {
-		if (starting || is.Held[n.Key]) && !red.Has(n.Key) {
+		if (was == nil || is.Held[n.Key]) && !slices.ContainsFunc(red, func(r TurnedRed) bool { return r.Has(n.Key) }) {
 			continue
 		}
 		old, known := before[n.Key]
@@ -94,7 +101,7 @@ func Logged(was, is *runstatus.Snapshot, starting bool) (lines []string, red Tur
 			lines = append(lines, changeLine(old, n, known))
 		}
 	}
-	return lines, red
+	return lines
 }
 
 func off(n runstatus.Node) bool { return n.Status.Health == runstatus.HealthNone }

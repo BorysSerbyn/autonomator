@@ -3,6 +3,7 @@ package stories
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -13,64 +14,150 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func Of(red reporters.TurnedRed, changes []*passing.Change, ledTo evaluating.Led) string {
-	changes = whatLed(changes, ledTo)
-	lines := []string{"turned red: " + strings.Join(red.Itself, ", ")}
-	if len(changes) > 0 {
-		lines[0] += ", once " + whatDidIt(red, changes, ledTo)
-	}
-	if len(red.RedAlready) > 0 {
-		lines = append(lines, "red already, and needed by it: "+strings.Join(red.RedAlready, ", "))
-	}
-	if len(red.WithIt) > 0 {
-		lines = append(lines, "with it: "+strings.Join(red.WithIt, ", "))
-	}
-	steps, others := stepsOf(red, changes, ledTo)
-	for _, s := range steps {
-		lines = append(lines, s.after(changes[0].Began))
-	}
-	if others > 0 {
-		lines = append(lines, fmt.Sprintf("%d more ran, and turned nothing red", others))
-	}
-	return strings.Join(append(lines, "notifications: on a line of their own, once they're known"), "\n    ")
+type story struct {
+	red, withIt, redAlready []string
+	by                      []passing.Change
+	steps                   []passing.Ran
+	ledTo                   evaluating.Led
 }
 
-func whatLed(changes []*passing.Change, ledTo evaluating.Led) []*passing.Change {
-	led := slices.DeleteFunc(slices.Clone(changes), func(c *passing.Change) bool {
-		return !slices.ContainsFunc(c.Ran, func(ran passing.Ran) bool { return ran.Moved && ledTo[ran.Evaluator] })
-	})
-	if len(led) == 0 {
-		led = slices.Clone(changes)
+func Of(red []reporters.TurnedRed, since time.Time, changes []passing.Change, leadsTo func(thing string) evaluating.Tree) (lines []string) {
+	var each []*story
+	for _, r := range red {
+		s := &story{ledTo: evaluating.Led{}}
+		if r.JudgedAt != "" {
+			s = whatLedTo(leadsTo(r.JudgedAt), since, changes)
+		}
+		if at := slices.IndexFunc(each, s.sameChanges); at >= 0 {
+			each[at].takesIn(s)
+			s = each[at]
+		} else {
+			each = append(each, s)
+		}
+		s.red, s.withIt, s.redAlready = append(s.red, r.Key), union(s.withIt, r.WithIt), union(s.redAlready, r.RedAlready)
 	}
-	slices.SortFunc(led, func(a, b *passing.Change) int { return a.Began.Compare(b.Began) })
-	return led
+	for _, s := range each {
+		lines = append(lines, s.told(since.IsZero()))
+	}
+	return lines
 }
 
-type didIt struct {
-	of    []string
-	parts map[string][]string
-	began time.Time
-}
-
-func whatDidIt(red reporters.TurnedRed, changes []*passing.Change, ledTo evaluating.Led) string {
-	var each []*didIt
+func whatLedTo(status evaluating.Tree, since time.Time, changes []passing.Change) *story {
+	s := &story{ledTo: status.Has}
+	var turns []passing.Ran
 	for _, c := range changes {
+		for _, ran := range c.Ran {
+			if ran.Evaluator == status.Top && ran.Moved && ran.At.After(since) {
+				turns = append(turns, ran)
+			}
+		}
+	}
+	if len(turns) == 0 {
+		return s
+	}
+	slices.SortFunc(turns, func(a, b passing.Ran) int { return a.At.Compare(b.At) })
+	for _, ran := range slices.Backward(turns) {
+		if ran.TurnedRed() {
+			turns = []passing.Ran{ran}
+			break
+		}
+	}
+	last := turns[len(turns)-1]
+	for _, c := range changes {
+		if !slices.ContainsFunc(c.Ran, func(ran passing.Ran) bool { return slices.Contains(turns, ran) }) {
+			continue
+		}
+		s.by = append(s.by, c)
+		for _, ran := range c.Ran {
+			if ran.Moved && status.Has[ran.Evaluator] && !ran.At.After(last.At) {
+				s.steps = union(s.steps, []passing.Ran{ran})
+			}
+		}
+	}
+	slices.SortFunc(s.by, func(a, b passing.Change) int { return a.Began.Compare(b.Began) })
+	return s
+}
+
+func (s *story) sameChanges(as *story) bool {
+	return slices.EqualFunc(s.by, as.by, func(a, b passing.Change) bool { return a.Began.Equal(b.Began) })
+}
+
+func (s *story) takesIn(other *story) {
+	s.steps = union(s.steps, other.steps)
+	ledTo := maps.Clone(s.ledTo)
+	maps.Copy(ledTo, other.ledTo)
+	s.ledTo = ledTo
+}
+
+func (s *story) told(atTheStart bool) string {
+	lines := []string{"turned red: " + strings.Join(s.red, ", ")}
+	if len(s.by) > 0 {
+		lines[0] += ", once " + s.whatDidIt(atTheStart)
+	}
+	if len(s.redAlready) > 0 {
+		lines = append(lines, "red already, and needed by it: "+strings.Join(s.redAlready, ", "))
+	}
+	if len(s.withIt) > 0 {
+		lines = append(lines, "with it: "+strings.Join(s.withIt, ", "))
+	}
+	ran := map[string]bool{}
+	for _, c := range s.by {
+		for _, r := range c.Ran {
+			ran[r.Evaluator] = true
+			if thing, _ := cutLast(r.Evaluator); r.TurnedRed() && (slices.Contains(s.red, thing) || slices.Contains(s.withIt, thing)) {
+				s.steps = union(s.steps, []passing.Ran{r})
+			}
+		}
+	}
+	slices.SortStableFunc(s.steps, func(a, b passing.Ran) int { return a.At.Compare(b.At) })
+	var steps []*step
+	for _, r := range s.steps {
+		steps = with(steps, r)
+		delete(ran, r.Evaluator)
+	}
+	for _, step := range steps {
+		lines = append(lines, step.after(s.by[0].Began))
+	}
+	if len(ran) > 0 {
+		lines = append(lines, fmt.Sprintf("%d more ran", len(ran)))
+	}
+	return strings.Join(lines, "\n    ")
+}
+
+func union[V comparable](all, more []V) []V {
+	for _, v := range more {
+		if !slices.Contains(all, v) {
+			all = append(all, v)
+		}
+	}
+	return all
+}
+
+func (s *story) whatDidIt(atTheStart bool) string {
+	var each []*didIt
+	for _, c := range s.by {
 		is := &didIt{parts: map[string][]string{}, began: c.Began}
-		is.changed(c.Of, ledTo)
+		is.changed(c.Of, s.ledTo)
 		if last := len(each) - 1; last >= 0 && slices.Equal(each[last].of, is.of) {
-			each[last].changed(c.Of, ledTo)
+			each[last].changed(c.Of, s.ledTo)
 		} else {
 			each = append(each, is)
 		}
 	}
 	var said []string
 	for _, is := range each {
-		said = append(said, is.says(red.AtTheStart))
+		said = append(said, is.says(atTheStart))
 	}
 	if len(said) == 1 {
 		return said[0]
 	}
 	return some(said, " or ") + ", or more than one of these"
+}
+
+type didIt struct {
+	of    []string
+	parts map[string][]string
+	began time.Time
 }
 
 func (d *didIt) changed(pieces []string, ledTo evaluating.Led) {
@@ -107,36 +194,18 @@ type step struct {
 	first, last time.Time
 }
 
-func stepsOf(red reporters.TurnedRed, changes []*passing.Change, ledTo evaluating.Led) (steps []*step, others int) {
-	all, led := &passing.Change{}, map[string]bool{}
-	for _, c := range changes {
-		aPieceLed := slices.ContainsFunc(c.Of, func(piece string) bool { return ledTo[piece] })
-		for _, ran := range c.Ran {
-			all.Through(ran)
-			thing, _ := cutLast(ran.Evaluator)
-			if ran.Moved && (ran.Health == runstatus.HealthError || ledTo[ran.Evaluator] && (aPieceLed || red.Has(thing))) {
-				led[ran.Evaluator] = true
-			}
-		}
-	}
-	slices.SortStableFunc(all.Ran, func(a, b passing.Ran) int { return a.At.Compare(b.At) })
-	for _, ran := range all.Ran {
-		if led[ran.Evaluator] {
-			steps = with(steps, ran)
-		}
-	}
-	return steps, len(all.Ran) - len(led)
-}
-
 func with(steps []*step, ran passing.Ran) []*step {
 	thing, part := cutLast(ran.Evaluator)
 	made := cmp.Or(colours[ran.Health], "something new")
+	if ran.Health == runstatus.HealthError && !ran.TurnedRed() {
+		made = "still red"
+	}
 	at := slices.IndexFunc(steps, func(s *step) bool { return s.part == part && s.made == made })
 	if at < 0 {
 		return append(steps, &step{part, made, []string{thing}, ran.At, ran.At})
 	}
 	s := steps[at]
-	s.of, s.last = append(s.of, thing), ran.At
+	s.of, s.last = union(s.of, []string{thing}), ran.At
 	return steps
 }
 

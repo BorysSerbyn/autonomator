@@ -2,7 +2,6 @@ package passing
 
 import (
 	"slices"
-	"sync"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
@@ -16,31 +15,45 @@ type Change struct {
 	Ran   []Ran
 	Told  []string
 	Quiet bool
-
-	noting sync.Mutex
 }
 
 type Ran struct {
-	Evaluator string
-	At        time.Time
-	Moved     bool
-	Health    runstatus.Health
+	Evaluator   string
+	At          time.Time
+	Moved       bool
+	Was, Health runstatus.Health
+}
+
+func (r Ran) TurnedRed() bool {
+	return r.Moved && r.Was != runstatus.HealthError && r.Health == runstatus.HealthError
 }
 
 func (c *Change) Through(r Ran) {
-	c.noting.Lock()
-	defer c.noting.Unlock()
-	if at := slices.IndexFunc(c.Ran, func(was Ran) bool { return was.Evaluator == r.Evaluator }); at < 0 {
+	if r.Moved || !slices.ContainsFunc(c.Ran, func(was Ran) bool { return was.Evaluator == r.Evaluator }) {
 		c.Ran = append(c.Ran, r)
-	} else {
-		r.Moved = r.Moved || c.Ran[at].Moved
-		c.Ran[at] = r
 	}
 }
 
+func SoFar(changes []*Change) []Change {
+	are := make([]Change, len(changes))
+	for i, c := range changes {
+		are[i] = Change{Began: c.Began, Of: c.Of, Ran: slices.Clip(c.Ran)}
+	}
+	return are
+}
+
+func Longest(changes, more []Change) []Change {
+	for _, c := range more {
+		if at := slices.IndexFunc(changes, func(has Change) bool { return has.Began.Equal(c.Began) }); at < 0 {
+			changes = append(changes, c)
+		} else if len(c.Ran) > len(changes[at].Ran) {
+			changes[at] = c
+		}
+	}
+	return changes
+}
+
 func (c *Change) Tells(reporter string) {
-	c.noting.Lock()
-	defer c.noting.Unlock()
 	if !slices.Contains(c.Told, reporter) {
 		c.Told = append(c.Told, reporter)
 	}
@@ -49,31 +62,20 @@ func (c *Change) Tells(reporter string) {
 const Remembered = 20
 
 func (c *Change) in(t evaluating.Tree) (part *Change, shows bool) {
-	c.noting.Lock()
-	defer c.noting.Unlock()
 	part = &Change{Began: c.Began, Told: slices.Clone(c.Told), Quiet: true}
 	for _, piece := range c.Of {
 		if t.Has[piece] {
 			part.Of = append(part.Of, piece)
 		}
 	}
-	for _, r := range c.Ran {
-		if t.Has[r.Evaluator] {
+	for i, r := range c.Ran {
+		if t.Has[r.Evaluator] && !slices.ContainsFunc(c.Ran[i+1:], func(later Ran) bool { return later.Evaluator == r.Evaluator }) {
 			part.Ran = append(part.Ran, r)
 			part.Quiet = part.Quiet && (!r.Moved || r.Evaluator == t.Top)
 		}
 	}
 	whatChangedIsGone := len(c.Of) > 0 && len(part.Of) == 0
 	return part, len(part.Ran) > 0 && !whatChangedIsGone
-}
-
-func Within(t evaluating.Tree, changes []*Change) (parts []*Change) {
-	for _, c := range changes {
-		if part, shows := c.in(t); shows {
-			parts = append(parts, part)
-		}
-	}
-	return parts
 }
 
 func Last(t evaluating.Tree, changes []*Change) (last, parts []*Change) {
