@@ -70,7 +70,6 @@ type Env struct {
 	ReadSettings func() (settings.Values, error)
 	Secrets      secrets.Store
 	KnownCLI     *InstalledCLI
-	StatusLine   string
 }
 
 func (e Env) Settings() (settings.Values, error) {

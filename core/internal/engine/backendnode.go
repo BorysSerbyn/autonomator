@@ -29,6 +29,7 @@ type backendNode struct {
 	outdated value[bool]
 	cli      value[stamped[backendCLI]]
 	usage    value[stamped[measured]]
+	seen     namedValue[usage.Windows]
 	spent    value[archive.Archive[spend]]
 	unspent  unsaved
 	counter  *Sensor

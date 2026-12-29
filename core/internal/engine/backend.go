@@ -12,12 +12,8 @@ import (
 )
 
 func (a *App) LLMEnv() llm.Env {
-	e := a.Layout.agentCLIs()
-	e.ReadSettings, e.Secrets, e.KnownCLI = func() (settings.Values, error) { return a.Settings(), nil }, a.Plugins.Secrets, a.knownCLI()
-	return e
+	return llm.Env{ReadSettings: func() (settings.Values, error) { return a.Settings(), nil }, Secrets: a.Plugins.Secrets, KnownCLI: a.knownCLI()}
 }
-
-func (l Layout) agentCLIs() llm.Env { return llm.Env{StatusLine: l.StatusLine()} }
 
 const theBackend = "backend"
 

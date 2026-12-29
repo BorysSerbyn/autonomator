@@ -3,7 +3,6 @@ package usage
 import (
 	"errors"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -67,25 +66,20 @@ func TestPlan(t *testing.T) {
 
 func TestTheLatestWordOnAPlansWindowStands(t *testing.T) {
 	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.Local)
-	path, tomorrow := filepath.Join(t.TempDir(), "status-line.json"), now.Add(24*time.Hour)
+	tomorrow := now.Add(24 * time.Hour)
 	at := func(percent float64) *PlanWindow { return &PlanWindow{UsedPercent: percent, ResetsAt: tomorrow} }
-	plan := Plan{Windows: Windows{at(10), at(20)}.at(now), FetchedAt: &now}
+	plan := Plan{Windows: Windows{at(10), at(20)}.KnownAt(now), FetchedAt: &now}
 	hit := (&LimitHit{Window: "weekly", ResetsAt: &tomorrow}).Windows(now.Add(2 * time.Minute))
+	var saw Windows
 	used := func(p Plan, hit Windows, after time.Duration) (session, weekly float64) {
 		t.Helper()
-		saw, err := StatusLineSaw(path)
-		if err != nil {
-			t.Fatal(err)
-		}
 		r := AssessPlan(p, saw, hit, 100, now.Add(after))
 		return *r.Windows[0].UsedPercent, *r.Windows[1].UsedPercent
 	}
 	if s, w := used(plan, Windows{}, 0); s != 10 || w != 20 {
 		t.Fatalf("as read: %v, %v", s, w)
 	}
-	if err := errors.Join(RecordStatusLine(path, Windows{Weekly: at(25)}, now.Add(-time.Minute)), RecordStatusLine(path, Windows{Session: at(33)}, now.Add(time.Minute))); err != nil {
-		t.Fatal(err)
-	}
+	saw = Windows{Weekly: at(25)}.KnownAt(now.Add(-time.Minute)).OrLater(Windows{Session: at(33)}.KnownAt(now.Add(time.Minute)))
 	if s, w := used(plan, Windows{}, time.Minute); s != 33 || w != 20 {
 		t.Fatalf("what the status line saw since: %v, %v", s, w)
 	}

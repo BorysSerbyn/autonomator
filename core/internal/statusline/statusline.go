@@ -2,17 +2,22 @@ package statusline
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 )
 
-const Marker = "usage statusline"
+const (
+	Marker    = "usage statusline"
+	WrapsFlag = "wraps"
+)
 
 type Format struct {
 	SettingsPath string
@@ -22,101 +27,120 @@ type Format struct {
 	CommandField string
 }
 
-func (f Format) command(entry json.RawMessage) string {
+func (f Format) CommandOf(entry json.RawMessage) string {
 	var v map[string]any
 	_ = json.Unmarshal(entry, &v)
 	c, _ := v[f.CommandField].(string)
 	return c
 }
 
-type saved struct {
-	StatusLine json.RawMessage `json:"statusLine,omitempty"`
+var ours = regexp.MustCompile(Marker + `(?: ` + wraps + ` (\S+))?$`)
+
+const wraps = "--" + WrapsFlag
+
+func (f Format) isOurs(entry json.RawMessage) (carried string, is bool) {
+	m := ours.FindStringSubmatch(strings.TrimSpace(f.CommandOf(entry)))
+	if m == nil {
+		return "", false
+	}
+	return m[1], true
+}
+
+func carrying(mine json.RawMessage) string {
+	var short bytes.Buffer
+	if json.Compact(&short, mine) != nil || short.String() == "null" {
+		return ""
+	}
+	return base64.RawURLEncoding.EncodeToString(short.Bytes())
+}
+
+func carriedBy(text string) json.RawMessage {
+	mine, err := base64.RawURLEncoding.DecodeString(text)
+	if err != nil || !json.Valid(mine) {
+		return nil
+	}
+	return mine
+}
+
+func (f Format) Wrapped(carried string) string { return f.CommandOf(carriedBy(carried)) }
+
+func (f Format) WrappedNow() (command string) {
+	if entry, err := statusLineOf(f); err == nil {
+		if carried, is := f.isOurs(entry); is {
+			command = f.Wrapped(carried)
+		}
+	}
+	return command
 }
 
 func Installed(f Format) (bool, error) {
-	sl, err := statusLineOf(f)
-	if err != nil || sl == nil {
+	entry, err := statusLineOf(f)
+	if err != nil {
 		return false, err
 	}
-	return strings.HasSuffix(strings.TrimSpace(f.command(sl)), Marker), nil
+	_, is := f.isOurs(entry)
+	return is, nil
 }
 
-func Install(f Format, savedPath, command string) error {
-	settingsPath := f.SettingsPath
-	return atomicfile.Locked(settingsPath, func() error {
-		b, err := readSettings(settingsPath)
-		if err != nil {
-			return err
+func Install(f Format, command string) error {
+	return f.changed(func(now json.RawMessage) (json.RawMessage, error) {
+		carried, is := f.isOurs(now)
+		if !is {
+			carried = carrying(now)
 		}
-		obj, err := parseObject(b)
-		if err != nil {
-			return fmt.Errorf("%s: %w", settingsPath, err)
-		}
-		current := obj.get(f.Key)
-		entry := map[string]any{f.TypeField: f.Type}
-		if current != nil {
-			_ = json.Unmarshal(current, &entry)
-		}
-		if !strings.HasSuffix(strings.TrimSpace(f.command(current)), Marker) {
-			if err := atomicfile.WriteJSON(savedPath, saved{StatusLine: current}); err != nil {
-				return err
-			}
-		}
-		entry[f.TypeField], entry[f.CommandField] = f.Type, command
-		raw, err := json.Marshal(entry)
-		if err != nil {
-			return err
-		}
-		obj.set(f.Key, raw)
-		return atomicfile.Write(settingsPath, obj.encode())
+		return f.with(now, command+" "+Marker, carried)
 	})
 }
 
-func Uninstall(f Format, savedPath string) error {
-	settingsPath := f.SettingsPath
-	if ok, err := Installed(f); err != nil || !ok {
-		return err
+func Carry(f Format, mine json.RawMessage) (is bool, err error) {
+	return is, f.changed(func(now json.RawMessage) (json.RawMessage, error) {
+		var carried string
+		if carried, is = f.isOurs(now); !is || carried != "" {
+			return now, nil
+		}
+		return f.with(now, strings.TrimSpace(f.CommandOf(now)), carrying(mine))
+	})
+}
+
+func Uninstall(f Format) error {
+	return f.changed(func(now json.RawMessage) (json.RawMessage, error) {
+		if carried, is := f.isOurs(now); is {
+			return carriedBy(carried), nil
+		}
+		return now, nil
+	})
+}
+
+func (f Format) with(entry json.RawMessage, command, carried string) (json.RawMessage, error) {
+	if carried != "" {
+		command += " " + wraps + " " + carried
 	}
-	s, err := loadSaved(savedPath)
-	if err != nil {
-		return err
+	fields := map[string]any{}
+	if entry != nil {
+		_ = json.Unmarshal(entry, &fields)
 	}
-	err = atomicfile.Locked(settingsPath, func() error {
-		b, err := readSettings(settingsPath)
+	fields[f.TypeField], fields[f.CommandField] = f.Type, command
+	return json.Marshal(fields)
+}
+
+func (f Format) changed(to func(now json.RawMessage) (json.RawMessage, error)) error {
+	return atomicfile.Locked(f.SettingsPath, func() error {
+		b, err := readSettings(f.SettingsPath)
 		if err != nil {
 			return err
 		}
-		obj, err := parseObject(b)
+		settings, err := parseObject(b)
 		if err != nil {
-			return fmt.Errorf("%s: %w", settingsPath, err)
+			return fmt.Errorf("%s: %w", f.SettingsPath, err)
 		}
-		obj.set(f.Key, s.StatusLine)
-		return atomicfile.Write(settingsPath, obj.encode())
+		now := settings.get(f.Key)
+		is, err := to(now)
+		if err != nil || bytes.Equal(is, now) {
+			return err
+		}
+		settings.set(f.Key, is)
+		return atomicfile.Write(f.SettingsPath, settings.encode())
 	})
-	if err != nil {
-		return err
-	}
-	return os.Remove(savedPath)
-}
-
-func Original(f Format, savedPath string) (string, error) {
-	s, err := loadSaved(savedPath)
-	if err != nil || s.StatusLine == nil {
-		return "", err
-	}
-	return f.command(s.StatusLine), nil
-}
-
-func loadSaved(path string) (saved, error) {
-	var s saved
-	b, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return s, nil
-	}
-	if err != nil {
-		return s, err
-	}
-	return s, json.Unmarshal(b, &s)
 }
 
 func statusLineOf(f Format) (json.RawMessage, error) {

@@ -257,7 +257,7 @@ func UninstallStatusLine(e llm.Env) error {
 		if ok, err := statusline.Installed(f); err != nil || !ok {
 			continue
 		}
-		return statusline.Uninstall(f, e.StatusLine)
+		return statusline.Uninstall(f)
 	}
 	return nil
 }

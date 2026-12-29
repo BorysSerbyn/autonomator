@@ -73,9 +73,7 @@ func (s *daemonSocket) serve(ctx context.Context, c net.Conn) {
 	conn := serve.NewConn(c, c, serve.MaxRequest)
 	hello := &serve.Hello{App: product.Name, BundleID: product.BundleID(), Version: product.Version, Protocol: serve.Protocol,
 		StartedAt: s.startedAt}
-	if conn.Send(remote.Message{Type: "hello", Hello: hello}) != nil {
-		return
-	}
+	_ = conn.Send(remote.Message{Type: "hello", Hello: hello})
 	watching := false
 	for {
 		var req serve.Request

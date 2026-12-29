@@ -1,14 +1,10 @@
 package usage
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
@@ -45,20 +41,20 @@ func (w Windows) OrLater(as Windows) Windows {
 }
 
 func (w Windows) Latest() (at time.Time) {
-	if latest := w.knownAt(); latest != nil {
+	if latest := w.latest(); latest != nil {
 		at = *latest
 	}
 	return at
 }
 
-func (w Windows) knownAt() *time.Time {
+func (w Windows) latest() *time.Time {
 	if latest := w.Session.orLater(w.Weekly); latest != nil {
 		return &latest.KnownAt
 	}
 	return nil
 }
 
-func (w Windows) at(now time.Time) Windows {
+func (w Windows) KnownAt(now time.Time) Windows {
 	for _, is := range []**PlanWindow{&w.Session, &w.Weekly} {
 		if *is != nil {
 			*is = &PlanWindow{(*is).UsedPercent, (*is).ResetsAt, now}
@@ -114,28 +110,6 @@ func (p Plan) refreshed(maxAge time.Duration, now time.Time, fetch func() ([]Lim
 	return is
 }
 
-func StatusLineSaw(path string) (w Windows, err error) {
-	b, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return w, nil
-	}
-	if err != nil {
-		return w, err
-	}
-	if err := json.Unmarshal(b, &w); err != nil {
-		return Windows{}, fmt.Errorf("%s: %w", path, err)
-	}
-	return w, nil
-}
-
-func RecordStatusLine(path string, sees Windows, now time.Time) error {
-	if sees == (Windows{}) {
-		return nil
-	}
-	was, _ := StatusLineSaw(path)
-	return atomicfile.WriteJSON(path, was.OrLater(sees.at(now)))
-}
-
 type LimitHit struct {
 	Window   string     `json:"window" jsonschema:"enum=session,enum=weekly" desc:"Window is which of the plan's limits it is: the 5-hour one (session) or the weekly one."`
 	ResetsAt *time.Time `json:"resetsAt,omitempty" desc:"ResetsAt is when it resets, if Claude Code said."`
@@ -165,7 +139,7 @@ func (w Windows) notReset(now time.Time) Windows {
 
 func AssessPlan(p Plan, statusLine, limitsHit Windows, limitPercent float64, now time.Time) Report {
 	is := p.OrLater(statusLine).OrLater(limitsHit.notReset(now))
-	r := Report{Kind: KindPlan, Fix: "wait for the plan's usage to reset, or raise llm.usage-limit", LimitPercent: limitPercent, FetchedAt: p.FetchedAt, ReadError: p.tryError, RecordedAt: statusLine.knownAt(), CantRead: p.CantRead()}
+	r := Report{Kind: KindPlan, Fix: "wait for the plan's usage to reset, or raise llm.usage-limit", LimitPercent: limitPercent, FetchedAt: p.FetchedAt, ReadError: p.tryError, RecordedAt: statusLine.latest(), CantRead: p.CantRead()}
 	for _, w := range []struct {
 		name, length, words string
 		known               *PlanWindow

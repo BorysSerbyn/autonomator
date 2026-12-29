@@ -93,6 +93,7 @@ var migrations = []migration{
 	retired,
 	whatsLeftToRunIsAList,
 	nothingKeptBesideTheGraph,
+	statusLineCarriesMine,
 }
 
 func retired(*App, secrets.Store) error { return nil }

@@ -87,10 +87,6 @@ func (l Layout) Plugins() string { return l.in("plugins") }
 
 func (l Layout) SessionFolder(hook string) string { return l.in("session-folders", hook) }
 
-func (l Layout) StatusLineUsage() string { return l.in("status-line-usage.json") }
-
-func (l Layout) StatusLine() string { return l.in("statusline.json") }
-
 func (l Layout) LoginPath() string { return l.in("login-path") }
 
 func (l Layout) Reports() string { return l.in("reports") }

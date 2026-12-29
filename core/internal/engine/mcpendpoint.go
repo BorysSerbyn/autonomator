@@ -173,7 +173,7 @@ func (o *CommandsOwn) ConnectMCP(ctx context.Context) (llm.MCPRegistration, []re
 	if err != nil {
 		return want, nil, err
 	}
-	connected, err := registry.ConnectMCP(ctx, o.Layout.agentCLIs(), want)
+	connected, err := registry.ConnectMCP(ctx, llm.Env{}, want)
 	return want, connected, err
 }
 
