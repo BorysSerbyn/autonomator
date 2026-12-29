@@ -81,7 +81,7 @@ type Fact struct {
 
 type DependencyRow struct {
 	Name           string          `json:"name"`
-	Called         string          `json:"called" desc:"Called is what it is, in a word (app, permission, sign-in, stream,\nplugin, automation), for saying it: its view is the one field of the row set."`
+	Called         string          `json:"called" desc:"Called is what it is, in a word (app, permission, sign-in, stream,\nplugin, automation, dataset), for saying it: its view is the one field of the row set."`
 	Off            bool            `json:"off,omitempty" desc:"Off is true for an app held closed while it runs, rather than needed\nrunning."`
 	By             []string        `json:"by" desc:"By is what declares it, each named as a sentence would name it (\"its\nplugin imcp\", \"its stream mail-watch\", or \"it\" for its own)."`
 	TrustedToo     bool            `json:"trustedToo,omitempty" desc:"TrustedToo is true while it isn't trusted and trusting what depends on it\ntrusts it too (a trust review then shows an app's scripts by checksum)."`
@@ -93,6 +93,7 @@ type DependencyRow struct {
 	Stream         *StreamView     `json:"stream,omitempty" desc:"Stream, and Plugin, leave out their own dependencies: they're rows of\nthe same list, by them."`
 	Plugin         *PluginView     `json:"plugin,omitempty"`
 	Automation     *HookView       `json:"automation,omitempty" desc:"Automation is one it relies on, whole: what that one depends on is in its\nown dependencies, and not in this list."`
+	Dataset        *DatasetView    `json:"dataset,omitempty"`
 }
 
 type AppView struct {
@@ -110,6 +111,20 @@ type AppView struct {
 	Problems      []runstatus.Reason `json:"problems,omitempty" desc:"Problems are what's wrong with it and with what it needs, as status\nlists them for it, each with its fix."`
 	Dependents    []DependentRow     `json:"dependents,omitempty" desc:"Dependents are what runs that needs it running, or holds\nit closed (off); it can't be deleted while one does."`
 	HeldBy        []string           `json:"heldBy,omitempty" desc:"HeldBy are the runs holding it closed now, by name: it isn't opened until they're done."`
+}
+
+type DatasetView struct {
+	Name        string             `json:"name"`
+	Path        string             `json:"path,omitempty" desc:"Path is its dataset.yaml in the app's folders (absent while it isn't installed)."`
+	Description string             `json:"description,omitempty"`
+	Source      string             `json:"source,omitempty" desc:"Source is its dataset.yaml as written (datasets show)."`
+	Version     int                `json:"version,omitempty" desc:"Version is the version of the dataset its dataset.yaml describes."`
+	Keeps       []Fact             `json:"keeps,omitempty" desc:"Keeps is each kind of file it keeps, by name: where files of that kind go, and how long they're kept."`
+	Folder      string             `json:"folder,omitempty" desc:"Folder is where its files are, apart from its dataset.yaml: updating or removing the dataset leaves them there."`
+	Trusted     bool               `json:"trusted" desc:"Trusted is whether its dataset.yaml is what I trusted; until it is, nothing in it can be read or written."`
+	Changes     []string           `json:"changes,omitempty" desc:"Changes since it was last trusted."`
+	Problems    []runstatus.Reason `json:"problems,omitempty" desc:"Problems are what's wrong with it, as status lists them for it, each with its fix."`
+	Dependents  []DependentRow     `json:"dependents,omitempty" desc:"Dependents are what runs that relies on it, itself or through a plugin."`
 }
 
 type PermissionView struct {

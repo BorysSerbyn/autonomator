@@ -52,6 +52,8 @@ running streams: runningstreams.go
 a stream's state and log: heldstream.go
 plugins: plugin.go pluginstore.go
 a remote: remotenode.go remotetree.go
+datasets: dataset.go datasetstore.go
+what's in a dataset: datasetfiles.go
 external apps: externalapp.go holds.go claiming.go
 program dependencies: programdependencies.go
 daemon: daemon.go daemonsocket.go pipeline.go asked.go permissionrequests.go daemonstop_*.go

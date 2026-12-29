@@ -13,6 +13,7 @@ type Definition struct {
 	PluginSource string
 	Spec         mcp.ServerSpec
 	Permissions  []string
+	Datasets     []string
 	Folder       string
 	Files        map[string]string
 	Stopped      said.Text
@@ -23,13 +24,14 @@ type Plugin struct {
 	AccountOf   string
 	Spec        mcp.ServerSpec
 	Permissions []string
+	Datasets    []string
 	Folder      string
 	Files       map[string]string
 	Stopped     said.Text
 }
 
 func (d Definition) Plugin() Plugin {
-	return Plugin{Name: d.Name(), AccountOf: d.AccountOf, Spec: d.Spec, Permissions: d.Permissions, Folder: d.Folder, Files: d.Files, Stopped: d.Stopped}
+	return Plugin{Name: d.Name(), AccountOf: d.AccountOf, Spec: d.Spec, Permissions: d.Permissions, Datasets: d.Datasets, Folder: d.Folder, Files: d.Files, Stopped: d.Stopped}
 }
 
 func (p Plugin) HasItsOwnCode() bool { return len(p.Files) > 0 }
@@ -48,6 +50,7 @@ var Fields = []programs.Field{
 	{Name: "oauthClient", Type: "map", Description: "Your own OAuth app, for a server that doesn't register clients itself: clientIdKey and clientSecretKey name the secrets auth login <name> asks for, and redirectPort is the port of http://localhost:<port>/callback, which the app must allow."},
 	{Name: "accountOf", Type: "text", Description: "The plugin this one is another account of: the same server, with credentials of its own. Only name and description go beside it."},
 	{Name: "permissions", Type: "list of text", Description: "What the OS must allow the server before its tools can work (see Permissions below). {Titles} that use it need them too: while one isn't granted, they don't run."},
+	{Name: "datasets", Type: "list of text", Description: "The datasets its tools read or write (their names, as datasets list has them), with the `datasets files` commands (see guide datasets). {Titles} that use the plugin need them too: while one can't be used, they don't run."},
 	{Name: "description", Type: "text", Description: "What the server is for, shown by plugins list."},
 	{Name: "name", Type: "text", Description: "Its name; when given, it must be the folder's."},
 }

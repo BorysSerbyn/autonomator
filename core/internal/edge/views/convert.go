@@ -59,6 +59,7 @@ func dependencyRow(f engine.DependencyFacts) DependencyRow {
 		SignIn:     signInViewPtr(f.SignIn),
 		Stream:     streamViewPtr(f.Stream),
 		Plugin:     pluginViewPtr(f.Plugin),
+		Dataset:    datasetViewPtr(f.Dataset),
 	}
 }
 
@@ -164,6 +165,22 @@ func pluginView(f engine.PluginFacts) PluginView {
 		Warnings:     f.Warnings,
 		Dependencies: dependencyRows(f.Dependencies),
 		Dependents:   dependents(f.Dependents),
+	}
+}
+
+func datasetView(f engine.DatasetFacts) DatasetView {
+	return DatasetView{
+		Name:        f.Name,
+		Path:        f.Path,
+		Description: f.Description,
+		Source:      f.Source,
+		Version:     f.Version,
+		Keeps:       whatItKeeps(f.Kinds),
+		Folder:      f.Folder,
+		Trusted:     f.Trusted,
+		Changes:     f.Changes,
+		Problems:    f.Problems,
+		Dependents:  dependents(f.Dependents),
 	}
 }
 

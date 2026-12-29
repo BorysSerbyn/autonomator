@@ -66,6 +66,8 @@ func (r *DependencyRow) Qualify(o Origin) {
 		qualifyProblems(o, &r.Plugin.Problems)
 	case r.Automation != nil:
 		r.Automation.Qualify(o)
+	case r.Dataset != nil:
+		qualifyProblems(o, &r.Dataset.Problems)
 	}
 }
 

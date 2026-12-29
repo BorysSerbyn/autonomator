@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "datasets-files-list.schema.json",
+  "$defs": {
+    "DatasetFile": {
+      "properties": {
+        "kind": {
+          "type": "string",
+          "description": "Kind is which of the dataset's kinds of file it is."
+        },
+        "path": {
+          "type": "string",
+          "description": "Path is its path in the dataset, which the other datasets files commands take."
+        },
+        "size": {
+          "type": "integer",
+          "description": "Size is in bytes."
+        },
+        "modifiedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ModifiedAt is when it was last written."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "kind",
+        "path",
+        "size",
+        "modifiedAt"
+      ],
+      "description": "DatasetFile is one row of `datasets files list --json`."
+    }
+  },
+  "items": {
+    "$ref": "#/$defs/DatasetFile"
+  },
+  "type": "array",
+  "title": "autono datasets files list --json"
+}

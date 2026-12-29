@@ -169,6 +169,8 @@ func showTrust(cmd *cobra.Command, out views.HookView) {
 			describeExternalApp(cmd, *row.App)
 		case row.Plugin != nil && row.TrustedToo:
 			describePlugin(cmd.OutOrStdout(), *row.Plugin)
+		case row.Dataset != nil && row.TrustedToo:
+			describeDataset(cmd.OutOrStdout(), *row.Dataset)
 		case row.SignIn != nil && !row.SignIn.SignedIn:
 			signIns = append(signIns, "`"+row.SignIn.Fix+"`")
 		}

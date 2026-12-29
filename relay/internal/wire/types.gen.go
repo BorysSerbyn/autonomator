@@ -65,6 +65,20 @@ type Confirm struct {
 	Text  string `json:"text"`
 }
 
+type DatasetView struct {
+	Name        string            `json:"name"`
+	Path        string            `json:"path,omitempty"`
+	Description string            `json:"description,omitempty"`
+	Source      string            `json:"source,omitempty"`
+	Version     int               `json:"version,omitempty"`
+	Keeps       []Fact            `json:"keeps,omitempty"`
+	Folder      string            `json:"folder,omitempty"`
+	Trusted     bool              `json:"trusted"`
+	Changes     []string          `json:"changes,omitempty"`
+	Problems    []RunStatusReason `json:"problems,omitempty"`
+	Dependents  []DependentRow    `json:"dependents,omitempty"`
+}
+
 type DependencyRow struct {
 	Name           string          `json:"name"`
 	Called         string          `json:"called"`
@@ -79,6 +93,7 @@ type DependencyRow struct {
 	Stream         *StreamView     `json:"stream,omitempty"`
 	Plugin         *PluginView     `json:"plugin,omitempty"`
 	Automation     *HookView       `json:"automation,omitempty"`
+	Dataset        *DatasetView    `json:"dataset,omitempty"`
 }
 
 type DependentRow struct {

@@ -145,6 +145,8 @@ func trustedTooText(r DependencyRow, of string) string {
 			}
 		}
 		return strings.Join(all, " ")
+	case "dataset":
+		return "Its dataset, " + name + ", is trusted with it: it decides what can be written to it, and how long that's kept."
 	}
 	return "Its " + r.Called + ", " + name + ", is trusted with it."
 }

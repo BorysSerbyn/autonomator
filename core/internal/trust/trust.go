@@ -80,6 +80,7 @@ func (Program) noun() string     { return "a program" }
 func (Stream) noun() string      { return "a stream" }
 func (ExternalApp) noun() string { return "an app" }
 func (Plugin) noun() string      { return "a plugin" }
+func (Dataset) noun() string     { return "a dataset" }
 
 func (s Surface) changes(old part) []string {
 	was, _ := old.(Surface)
@@ -153,6 +154,37 @@ func (p Plugin) changes(was part) []string {
 	return out
 }
 
+type Dataset struct {
+	Version     int               `json:"version"`
+	Kinds       map[string]string `json:"kinds"`
+	Description string            `json:"description"`
+}
+
+func (d Dataset) changes(was part) []string {
+	old, _ := was.(Dataset)
+	var out []string
+	if d.Version != old.Version {
+		out = append(out, fmt.Sprintf("is version %d now, not %d", d.Version, old.Version))
+	}
+	for _, kind := range slices.Sorted(maps.Keys(d.Kinds)) {
+		switch sum, kept := old.Kinds[kind]; {
+		case !kept:
+			out = append(out, "keeps "+kind+" now")
+		case sum != d.Kinds[kind]:
+			out = append(out, "has other rules for "+kind)
+		}
+	}
+	for _, kind := range slices.Sorted(maps.Keys(old.Kinds)) {
+		if _, keeps := d.Kinds[kind]; !keeps {
+			out = append(out, "no longer keeps "+kind)
+		}
+	}
+	if len(out) == 0 && d.Description != old.Description {
+		out = append(out, describedAnew)
+	}
+	return out
+}
+
 type Trigger struct {
 	Stream string              `json:"stream"`
 	Type   string              `json:"type,omitempty"`
@@ -204,6 +236,7 @@ type Approval struct {
 	Stream      *Stream      `json:"stream,omitempty"`
 	ExternalApp *ExternalApp `json:"externalApp,omitempty"`
 	Plugin      *Plugin      `json:"plugin,omitempty"`
+	Dataset     *Dataset     `json:"dataset,omitempty"`
 }
 
 func (a Approval) Secrets() []string {
@@ -228,6 +261,8 @@ func (a Approval) action() part {
 		return *a.ExternalApp
 	case a.Plugin != nil:
 		return *a.Plugin
+	case a.Dataset != nil:
+		return *a.Dataset
 	}
 	return nil
 }

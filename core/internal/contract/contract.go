@@ -354,6 +354,7 @@ var componentNames = map[string]string{
 	"prompts.Param":                "Parameter",
 	"programs.Execution":           "ProgramExecution",
 	"engine.Added":                 "AddedWithTemplate",
+	"datasets.Entry":               "DatasetFile",
 	"cli.Dismissed":                "DismissOutput",
 	"notifications.File":           "NotificationsFile",
 	"loginitems.Status":            "LoginItemsOutput",

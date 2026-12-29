@@ -10,6 +10,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/cli"
+	"github.com/BorysSerbyn/autonomator/core/internal/datasets"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/schedule"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
@@ -49,7 +50,7 @@ var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[cli.PathsOutput]():                  "PathsOutput is `paths --json`: where the app keeps its files.",
 	reflect.TypeFor[cli.PluginChange]():                 "PluginChange is the output of `plugins add/remove --json`.",
 	reflect.TypeFor[views.PluginCheck]():                "PluginCheck is one row of `plugins check --json`.",
-	reflect.TypeFor[cli.Change]():                       "Change is the output of what adds, changes or deletes an " + edge.Noun + ", stream or app (`" + edge.Tree + " create/update/delete/pause/resume`, `streams add/update/delete/pause/resume`, `apps add/update/delete`, with --json).",
+	reflect.TypeFor[cli.Change]():                       "Change is the output of what adds, changes or deletes an " + edge.Noun + ", stream, app or dataset (`" + edge.Tree + " create/update/delete/pause/resume`, `streams add/update/delete/pause/resume`, `apps add/update/delete`, `datasets add/update/remove`, with --json).",
 	reflect.TypeFor[views.Action]():                     "Action is something that can be done to an " + edge.Noun + " or stream now, with the command that does it.",
 	reflect.TypeFor[cli.RunOutput]():                    "RunOutput is `run --json` or `" + edge.Tree + " fire --json`: how the run went.",
 	reflect.TypeFor[cli.SkipOutput]():                   "SkipOutput is `templates skip --json`.",
@@ -59,6 +60,9 @@ var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[views.ExternalAppScript]():          "ExternalAppScript is an app's start or stop script, by its checksum.",
 	reflect.TypeFor[engine.Added]():                     "Added is one thing installing a template added.",
 	reflect.TypeFor[engine.ClickOutput]():               "ClickOutput is `notifications open --json`: what clicking a notification shows.",
+	reflect.TypeFor[views.DatasetView]():                "DatasetView is a dataset: what it keeps and where, whether it's trusted, and what relies on it.",
+	reflect.TypeFor[datasets.Entry]():                   "DatasetFile is one row of `datasets files list --json`.",
+	reflect.TypeFor[cli.DatasetFileChange]():            "DatasetFileChange is the output of `datasets files write/delete --json`.",
 	reflect.TypeFor[views.AppView]():                    "AppView is an app: its scripts, whether it's running and trusted, what keeps it from opening, and what needs or holds it.",
 	reflect.TypeFor[views.StreamView]():                 "StreamView is a stream: what it runs, its trust, the " + edge.EventNouns + " listening, and how it last went.",
 	reflect.TypeFor[views.HookView]():                   "HookView is an " + edge.Noun + " (a " + edge.ClockNoun + " or a " + edge.EventNoun + "): its file, what sets it off, its settings, trust, what it depends on, and how it last went; a trust review adds what trusting it approves.",

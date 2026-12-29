@@ -193,6 +193,71 @@
       ],
       "description": "Confirm is what to ask before taking an action."
     },
+    "DatasetView": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string",
+          "description": "Path is its dataset.yaml in the app's folders (absent while it isn't installed)."
+        },
+        "description": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string",
+          "description": "Source is its dataset.yaml as written (datasets show)."
+        },
+        "version": {
+          "type": "integer",
+          "description": "Version is the version of the dataset its dataset.yaml describes."
+        },
+        "keeps": {
+          "items": {
+            "$ref": "#/$defs/Fact"
+          },
+          "type": "array",
+          "description": "Keeps is each kind of file it keeps, by name: where files of that kind go, and how long they're kept."
+        },
+        "folder": {
+          "type": "string",
+          "description": "Folder is where its files are, apart from its dataset.yaml: updating or removing the dataset leaves them there."
+        },
+        "trusted": {
+          "type": "boolean",
+          "description": "Trusted is whether its dataset.yaml is what I trusted; until it is, nothing in it can be read or written."
+        },
+        "changes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Changes since it was last trusted."
+        },
+        "problems": {
+          "items": {
+            "$ref": "#/$defs/RunStatusReason"
+          },
+          "type": "array",
+          "description": "Problems are what's wrong with it, as status lists them for it, each with its fix."
+        },
+        "dependents": {
+          "items": {
+            "$ref": "#/$defs/DependentRow"
+          },
+          "type": "array",
+          "description": "Dependents are what runs that relies on it, itself or through a plugin."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "trusted"
+      ],
+      "description": "DatasetView is a dataset: what it keeps and where, whether it's trusted, and what relies on it."
+    },
     "DependencyRow": {
       "properties": {
         "name": {
@@ -200,7 +265,7 @@
         },
         "called": {
           "type": "string",
-          "description": "Called is what it is, in a word (app, permission, sign-in, stream,\nplugin, automation), for saying it: its view is the one field of the row set."
+          "description": "Called is what it is, in a word (app, permission, sign-in, stream,\nplugin, automation, dataset), for saying it: its view is the one field of the row set."
         },
         "off": {
           "type": "boolean",
@@ -244,6 +309,9 @@
         "automation": {
           "$ref": "#/$defs/HookView",
           "description": "Automation is one it relies on, whole: what that one depends on is in its\nown dependencies, and not in this list."
+        },
+        "dataset": {
+          "$ref": "#/$defs/DatasetView"
         }
       },
       "additionalProperties": false,

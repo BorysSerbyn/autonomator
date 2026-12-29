@@ -182,6 +182,13 @@ func (n *ExternalApp) tend(g *graph) {
 	g.describes(n, evaluating.Of4(n.status, n.file, &n.running, &n.claims, n.described))
 }
 
+func (n *Dataset) tend(g *graph) {
+	g.tendInstalled(n)
+	g.check(n, does("check the dataset "+n.name).shortly("check it"), n.checkFiles, every(time.Minute))
+	g.judges(n, evaluating.Of3(n.readsItsFile(g, n), &n.files, g.hooksGoing(n), n.judged))
+	g.describes(n, evaluating.Of3(n.status, n.file, &n.files, n.described))
+}
+
 func (n *remoteNode) tend(g *graph) {
 	g.stream(n, n.following(), n.follow)
 	g.sensor(n, does("reach "+n.name).shortly("reach it"), n.hear, onStream(n.following()))

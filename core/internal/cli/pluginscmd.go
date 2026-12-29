@@ -155,6 +155,11 @@ func newPluginsAddCmd() *cobra.Command {
 			for _, warn := range trial.Warnings {
 				fmt.Fprintf(w, "warning: %s\n", warn)
 			}
+			for _, row := range out.Dependencies {
+				if row.Dataset != nil {
+					fmt.Fprint(w, problemLines(row.Dataset.Problems))
+				}
+			}
 			return nil
 		}),
 	}
@@ -249,6 +254,11 @@ func newPluginsTrustCmd() *cobra.Command {
 					return err
 				}
 				describePlugin(cmd.OutOrStdout(), v)
+				for _, row := range v.Dependencies {
+					if row.Dataset != nil && row.TrustedToo {
+						describeDataset(cmd.OutOrStdout(), *row.Dataset)
+					}
+				}
 				describePermissions(cmd.OutOrStdout(), v.Dependencies)
 				return nil
 			}})
