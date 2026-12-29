@@ -23,7 +23,7 @@ type appNode struct {
 	started     hasStarted
 	heardAll    namedValue[bool]
 	today       *evaluating.Output[time.Time]
-	tells       namedValue[tellsEvaluators]
+	tells       whoTellsWhom
 	lastChanges lastChanges
 	topOfTheStatus
 	listsOfTheApp

@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
 )
 
@@ -13,7 +12,7 @@ func (n *appNode) keepsTheLastChanges(_ context.Context, _ *App, again tryAgain)
 	allThrough := false
 	n.g.writer.betweenChanges(func() {
 		allThrough = n.g.disp.AtRest(dispatch.Showing)
-		through = n.g.onTheirWay.Leave(allThrough)
+		through = passing.Within(n.leadsToTheStatus(), n.g.onTheirWay.Leave(allThrough))
 	})
 	if !allThrough {
 		again(evaluatorsShownEvery)
@@ -22,7 +21,16 @@ func (n *appNode) keepsTheLastChanges(_ context.Context, _ *App, again tryAgain)
 		return nil, nil
 	}
 	return func(n *appNode) error {
-		return n.lastChanges.holds(passing.Last(evaluating.TreeOf(n.watched), n.lastChanges.Load().each(), through))
+		return n.lastChanges.holds(passing.Last(n.lastChanges.Load().each(), through))
+	}, nil
+}
+
+func (n *appNode) forgetsWhatsGone(context.Context, *App, tryAgain) (ownChange[*appNode], error) {
+	if len(n.lastChanges.Load().each()) == 0 {
+		return nil, nil
+	}
+	return func(n *appNode) error {
+		return n.lastChanges.holds(passing.Within(n.leadsToTheStatus(), n.lastChanges.Load().each()))
 	}, nil
 }
 

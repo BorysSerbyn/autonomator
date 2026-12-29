@@ -89,16 +89,22 @@ func (c *Change) in(t evaluating.Tree) *Change {
 	return part
 }
 
-func Last(of evaluating.Tree, were, through []*Change) (last []*Change) {
-	for _, c := range slices.Concat(were, through) {
-		part := c.in(of)
-		if len(part.Ran) == 0 {
-			continue
+func Within(t evaluating.Tree, changes []*Change) (parts []*Change) {
+	for _, c := range changes {
+		part := c.in(t)
+		if whatChangedIsGone := len(c.Of) > 0 && len(part.Of) == 0; len(part.Ran) > 0 && !whatChangedIsGone {
+			parts = append(parts, part)
 		}
+	}
+	return parts
+}
+
+func Last(were, through []*Change) (last []*Change) {
+	for _, c := range slices.Concat(were, through) {
 		if newest := len(last) - 1; newest >= 0 && last[newest].Quiet {
 			last = last[:newest]
 		}
-		last = append(last, part)
+		last = append(last, c)
 	}
 	return slices.Clone(last[max(0, len(last)-Remembered):])
 }

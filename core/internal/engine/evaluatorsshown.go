@@ -23,7 +23,7 @@ func listenerFacts(name string, to []evaluating.Trigger) ListenerFacts {
 }
 
 func (g *graph) evaluatorsFacts() *EvaluatorsFacts {
-	tree := evaluating.TreeOf(g.theApp().watched)
+	tree := g.theApp().leadsToTheStatus()
 	facts := &EvaluatorsFacts{Shows: tree.Top, LastTick: theLastTick}
 	for n, e := range g.evaluated {
 		if !tree.Has[e.puts.Name()] {

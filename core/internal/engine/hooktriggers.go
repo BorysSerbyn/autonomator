@@ -234,7 +234,14 @@ type tellsEvaluators struct {
 	of        map[string][]Hook
 	each      int
 	newcomers []Hook
+	status    evaluating.Tree
 }
+
+type whoTellsWhom struct{ namedValue[tellsEvaluators] }
+
+const howEvaluatorsAreWired = "how the evaluators are wired"
+
+func (*whoTellsWhom) name() string { return howEvaluatorsAreWired }
 
 func (tellsEvaluators) Same(tellsEvaluators) bool { return false }
 

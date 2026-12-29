@@ -77,6 +77,12 @@ func TestWatchingTheEvaluatorsShowsWhatEachChangeWentThrough(t *testing.T) {
 	if done["automation:standup"] == 0 || done["core"] <= done["automation:standup"] {
 		t.Errorf("it reached the status of standup at %d and the app's at %d", done["automation:standup"], done["core"])
 	}
+	mustCLI(t, cfg, "automations", "delete", "standup")
+	hasStandup := func(n runstatus.Node) bool { return n.Key == "automation:standup" }
+	isThePause := func(is runstatus.Change) bool { return is.Key == c.Key }
+	for slices.ContainsFunc(is.Nodes, hasStandup) || slices.ContainsFunc(is.Graph.Evaluators.Changes, isThePause) {
+		is, _ = paused()
+	}
 }
 
 func TestTheEvaluatorsAreDrawnApartAndInPlainWords(t *testing.T) {

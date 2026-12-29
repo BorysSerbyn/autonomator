@@ -50,6 +50,7 @@ func (n *appNode) tend(g *graph) {
 	g.builder(n, does("make "+whatShouldExist), makeWhatShouldExist, changeToIts(n, whatShouldExist))
 	g.controller(n, does("subscribe the evaluators"), n.subscribesEvaluators, changeToIts(n, whatExists), changeToIts(n, thatItStarted))
 	g.controller(n, does("remember the last changes"), n.keepsTheLastChanges, changeToIts(n, aChangeOnItsWay)).turn = dispatch.Afterwards
+	g.controller(n, does("forget what's gone from the last changes"), n.forgetsWhatsGone, changeToIts(n, howEvaluatorsAreWired))
 	g.actuator(n, does("show the last changes"), said.Text{}, pace{}, showTheLastChanges, changeToIts(n, theLastChanges))
 	n.judgesTheWhole(g)
 	n.saysWhatDayItIs(g)
