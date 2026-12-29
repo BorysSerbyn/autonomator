@@ -166,6 +166,18 @@ func TestWhatWaitedAtACrashRunsThoughTheCatchUpHasNothingLeft(t *testing.T) {
 	if got := gotEvents(b, "open-meet"); !slices.Equal(got, []string{"1"}) {
 		t.Fatalf("it ran for %v", got)
 	}
+	timesToldItsOver := func() (times int) {
+		for _, n := range notificationsOf(t, b) {
+			if n.Title == "open-meet: Caught up 1 of 1" {
+				times++
+			}
+		}
+		return times
+	}
+	waitUntil(t, "told that the catch-up is over", func() bool { return timesToldItsOver() > 0 })
+	if times := timesToldItsOver(); times != 1 {
+		t.Fatalf("told %d times that the catch-up is over", times)
+	}
 }
 
 func TestAnEventLoggedBeforeACrashIsHandedOnAfterIt(t *testing.T) {

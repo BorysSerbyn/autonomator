@@ -38,7 +38,7 @@ func (n *automation) tend(g *graph) {
 	g.controller(n, does("cross off what automation "+n.name+" ran").shortly("cross off what it ran"), n.crossesOffWhatRan, changeToIts(itsHistory, theRuns))
 	whileItCatchesUp := changeTo(n).onlyWhile(evaluating.Of1(n.gapsRead(), gapsRead.catchesUp))
 	g.actuator(n, does("ask for what's left for automation "+n.name+" to run").shortly("ask for what's left to run"), said.Text{}, pace{}, n.asksForWhatsLeft, changeTo(itsHistory), whileItCatchesUp)
-	g.actuator(n, does("end the catch-up of automation "+n.name).shortly("end its catch-up"), said.Text{}, pace{}, n.endsAFinishedCatchUp, changeTo(itsHistory), whileItCatchesUp)
+	g.actuator(n, does("end the catch-up of automation "+n.name).shortly("end its catch-up"), said.Text{}, pace{}, n.endsAFinishedCatchUp, whileItCatchesUp)
 	g.prunes(n, does("prune the gaps of automation "+n.name).shortly("prune its gaps"), n.prune)
 	g.sensor(n, does("keep the place of automation "+n.name+" on the clock").shortly("keep its place on the clock"), n.keepsItsPlace, onStream(theClock)).triggers = evaluating.Of1(&n.definition, n.movesItsPlace)
 	n.pinger = g.sensor(n, does("read the ping address of automation "+n.name).shortly("read its ping address"), n.readPing, every(time.Minute).onlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hearsPings)))
