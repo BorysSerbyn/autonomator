@@ -1,5 +1,5 @@
 const evaluatorsDrawing = () => {
-  const narrow = matchMedia("(max-width: 560px)"), still = matchMedia("(prefers-reduced-motion: reduce)"), dark = matchMedia("(prefers-color-scheme: dark)");
+  const narrow = matchMedia("(max-width: 516px)"), still = matchMedia("(prefers-reduced-motion: reduce)"), dark = matchMedia("(prefers-color-scheme: dark)");
   const header = 40, roomiest = 1.15, stepTook = 170, beatEvery = 100, mostWaiting = 2;
   const comet = { pieces: 9, length: 70, fades: 160 }, flash = 620, empties = 420, settles = 900, ring = 520, faintFor = 1200;
 
@@ -521,7 +521,7 @@ const evaluatorsDrawing = () => {
   };
 
   const fit = (opening) => {
-    const g = stage(), { width, height } = size(), tall = narrow.matches, side = tall ? 8 : 20, across = (g.clientWidth - 2 * side) / width;
+    const g = stage(), { width, height } = size(), tall = narrow.matches, side = Math.min(20, Math.max(8, (g.clientWidth - width * now.wordsFrom) / 2)), across = (g.clientWidth - 2 * side) / width;
     const top = across < now.wordsFrom ? 14 : header + 4, below = tall ? (g.querySelector(".latest")?.offsetHeight ?? 0) + 8 : 14;
     const whole = Math.min(across, (g.clientHeight - top - below) / height);
     const zoom = clamp(Math.min(roomiest, opening ? Math.max(whole, Math.min(tall ? 1 : 0.74, across)) : whole));
