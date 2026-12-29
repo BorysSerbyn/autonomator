@@ -16,13 +16,20 @@ import (
 
 const ConnectMCPSetting = "mcp.connect"
 
-type ServeMCP func(ctx context.Context) (wait func(), err error)
+type ServeMCP func(ctx context.Context) (MCPServed, error)
+
+type MCPServed struct {
+	URL   string
+	Ended <-chan struct{}
+}
 
 type mcpEndpoint struct {
 	leafOfTheApp
 	tending
-	missing value[stamped[string]]
-	server  *Actuator
+	servedAt value[string]
+	missing  value[stamped[string]]
+	server   *Actuator
+	seer     *Sensor
 }
 
 func (g *graph) mcpEndpoint() *mcpEndpoint { return known(g, &mcpEndpoint{}) }
@@ -35,7 +42,7 @@ type mcpServer struct {
 	ctx   context.Context
 	stop  context.CancelFunc
 	mu    sync.Mutex
-	ended func()
+	now   MCPServed
 }
 
 func newMCPServer(ctx context.Context, start ServeMCP) *mcpServer {
@@ -44,46 +51,66 @@ func newMCPServer(ctx context.Context, start ServeMCP) *mcpServer {
 	return s
 }
 
-func (s *mcpServer) toServe() bool {
+func (s *mcpServer) servesAt() (url string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.start != nil && s.ended == nil
+	select {
+	case <-s.now.Ended:
+		return ""
+	default:
+		return s.now.URL
+	}
 }
 
-func (s *mcpServer) serve(context.Context) error {
-	ended, err := s.start(s.ctx)
+func (s *mcpServer) serve() error {
+	now, err := s.start(s.ctx)
 	if err != nil {
 		return err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.ended = ended
+	s.now = now
 	return nil
 }
 
 func (s *mcpServer) close() {
 	s.stop()
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.ended != nil {
-		s.ended()
+	ended := s.now.Ended
+	s.mu.Unlock()
+	if ended != nil {
+		<-ended
 	}
 }
 
 var serveMCPAgain = time.Minute
 
-func (*mcpEndpoint) serve(a *App) task {
-	if s := a.graph.mcp; s != nil && s.toServe() {
-		return task{do: s.serve}
+func (n *mcpEndpoint) serve(a *App) task {
+	s := a.graph.mcp
+	if s == nil || s.servesAt() != "" {
+		return task{}
 	}
-	return task{}
+	return task{do: func(ctx context.Context) error {
+		if err := s.serve(); err != nil {
+			return err
+		}
+		return a.graph.run(ctx, n.seer)
+	}}
+}
+
+func seeWhereMCPIsServed(_ context.Context, a *App, _ dispatch.Job) (ownChange[*mcpEndpoint], error) {
+	at := ""
+	if s := a.graph.mcp; s != nil {
+		at = s.servesAt()
+	}
+	return func(n *mcpEndpoint) error { return n.servedAt.holds(at) }, nil
 }
 
 const mcpEndpointEvery = 5 * time.Minute
 
 func readMCPEndpoint(ctx context.Context, a *App, j dispatch.Job) (ownChange[*mcpEndpoint], error) {
 	n, now := a.graph.mcpEndpoint(), time.Now()
-	check, readFor, err := a.mcpCheck()
+	check, readFor, err := n.itsCheck(a)
 	if err != nil || !byHand(j) && !n.missing.Load().due(now, mcpEndpointEvery, readFor) {
 		return nil, err
 	}
@@ -99,12 +126,25 @@ func (n *mcpEndpoint) connect(a *App) task {
 		return task{}
 	}
 	return task{do: func(ctx context.Context) error {
-		_, _, err := a.Layout.connectMCP(ctx)
+		want, served, err := n.registration(a)
+		if err != nil || !served {
+			return err
+		}
+		_, err = registry.ConnectMCP(ctx, a.LLMEnv(), want)
 		return err
 	}}
 }
 
-func (a *App) mcpCheck() (check func(context.Context) (string, error), readFor string, err error) {
+func (n *mcpEndpoint) registration(a *App) (want llm.MCPRegistration, served bool, err error) {
+	at := n.servedAt.Load()
+	if at == nil || *at == "" {
+		return want, false, nil
+	}
+	want, err = llm.AppMCPServer(*at, a.Layout.Config())
+	return want, err == nil, err
+}
+
+func (n *mcpEndpoint) itsCheck(a *App) (check func(context.Context) (string, error), readFor string, err error) {
 	nothing := func(context.Context) (string, error) { return "", nil }
 	if !a.Settings().Bool(ConnectMCPSetting) {
 		return nothing, "", nil
@@ -120,11 +160,8 @@ func (a *App) mcpCheck() (check func(context.Context) (string, error), readFor s
 	if !ok {
 		return nothing, "", nil
 	}
-	want, err := a.Layout.mcpRegistration()
-	if errors.Is(err, mcp.ErrNeverServed) {
-		return nothing, "", nil
-	}
-	if err != nil {
+	want, served, err := n.registration(a)
+	if err != nil || !served {
 		return nothing, "", err
 	}
 	return func(ctx context.Context) (string, error) { return c.Problem(ctx, want) }, fmt.Sprintf("%s %+v", b.Name(), want), nil
@@ -132,14 +169,11 @@ func (a *App) mcpCheck() (check func(context.Context) (string, error), readFor s
 
 func (o *CommandsOwn) ConnectMCP(ctx context.Context) (llm.MCPRegistration, []registry.Connected, error) {
 	defer o.asksToCheck(&mcpEndpoint{})
-	return o.Layout.connectMCP(ctx)
-}
-
-func (l Layout) connectMCP(ctx context.Context) (want llm.MCPRegistration, connected []registry.Connected, err error) {
-	if want, err = l.mcpRegistration(); err != nil {
+	want, err := o.Layout.mcpRegistration()
+	if err != nil {
 		return want, nil, err
 	}
-	connected, err = registry.ConnectMCP(ctx, l.agentCLIs(), want)
+	connected, err := registry.ConnectMCP(ctx, o.Layout.agentCLIs(), want)
 	return want, connected, err
 }
 

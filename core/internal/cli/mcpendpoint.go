@@ -15,25 +15,28 @@ import (
 const callsAnswered = 20 * time.Second
 
 func servingMCP(root *cobra.Command, exe, configPath string) engine.ServeMCP {
-	return func(ctx context.Context) (func(), error) {
+	return func(ctx context.Context) (served engine.MCPServed, err error) {
 		s := &autonomatorServer{root: root, exe: exe, configPath: configPath, base: ctx}
 		path := engine.LayoutOf(configPath).MCPEndpoint()
 		saved, _ := mcp.ReadEndpoint(path)
 		l, err := mcp.Listen(saved.URL, map[string]*sdk.Server{"": s.build(false), mcp.ReadOnlyPath: s.build(true)})
 		if err != nil {
-			return nil, err
+			return served, err
 		}
 		if err := l.Save(path); err != nil {
 			l.Close(0)
-			return nil, err
+			return served, err
 		}
-		done := make(chan struct{})
+		ended := make(chan struct{})
 		go func() {
-			<-ctx.Done()
+			select {
+			case <-ctx.Done():
+			case <-l.Ended():
+			}
 			l.Close(callsAnswered)
-			close(done)
+			close(ended)
 		}()
-		return func() { <-done }, nil
+		return engine.MCPServed{URL: l.URL, Ended: ended}, nil
 	}
 }
 

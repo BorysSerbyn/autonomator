@@ -48,9 +48,10 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		default:
 		}
 	}
-	server := newMCPServer(ctx, serve)
-	defer server.close()
-	live.mcp = server
+	if serve != nil {
+		live.mcp = newMCPServer(ctx, serve)
+		defer live.mcp.close()
+	}
 	if err := a.hold(live).settle(ctx); err != nil {
 		logf("loading what's installed: %v", err)
 	}

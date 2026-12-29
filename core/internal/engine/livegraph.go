@@ -23,7 +23,7 @@ type graph struct {
 	notifications *followed[*gathered, notifications.Which, *notifications.File]
 	followables   map[string]followable
 	underWay      passing.UnderWay
-	mcp           mcpServing
+	mcp           *mcpServer
 	saving        sync.Mutex
 	exists        existing.Things
 	untaken       untakenStates
@@ -37,11 +37,6 @@ type graph struct {
 type hooksOf struct {
 	things []statustree.Node
 	named  map[string]*dispatch.Hook
-}
-
-type mcpServing interface {
-	toServe() bool
-	serve(ctx context.Context) error
 }
 
 type untakenStates interface {

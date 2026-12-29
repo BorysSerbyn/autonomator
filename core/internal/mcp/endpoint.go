@@ -66,6 +66,7 @@ type Listener struct {
 	server  *http.Server
 	servers []*sdk.Server
 	posts   atomic.Int64
+	ended   chan struct{}
 }
 
 func Listen(savedURL string, servers map[string]*sdk.Server) (*Listener, error) {
@@ -78,7 +79,7 @@ func Listen(savedURL string, servers map[string]*sdk.Server) (*Listener, error) 
 	if err != nil {
 		return nil, err
 	}
-	l := &Listener{Endpoint: Endpoint{URL: "http://" + ln.Addr().String() + servedPath, Token: token}, ln: ln}
+	l := &Listener{Endpoint: Endpoint{URL: "http://" + ln.Addr().String() + servedPath, Token: token}, ln: ln, ended: make(chan struct{})}
 	mux := http.NewServeMux()
 	for path, srv := range servers {
 		l.servers = append(l.servers, srv)
@@ -96,9 +97,14 @@ func Listen(savedURL string, servers map[string]*sdk.Server) (*Listener, error) 
 		}
 		mux.ServeHTTP(w, r)
 	})}
-	go func() { _ = l.server.Serve(ln) }()
+	go func() {
+		defer close(l.ended)
+		_ = l.server.Serve(ln)
+	}()
 	return l, nil
 }
+
+func (l *Listener) Ended() <-chan struct{} { return l.ended }
 
 func listenLoopback(saved string) (net.Listener, error) {
 	if u, err := url.Parse(saved); err == nil && u.Port() != "" {

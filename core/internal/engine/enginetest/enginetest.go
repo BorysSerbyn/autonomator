@@ -442,6 +442,10 @@ type daemonRun struct {
 
 var running sync.Map
 
+func ServedMCP(ctx context.Context) engine.MCPServed {
+	return engine.MCPServed{URL: "http://127.0.0.1:1/mcp", Ended: ctx.Done()}
+}
+
 func RunDaemon(t testing.TB, cfg string, serve engine.ServeMCP) (stop func()) {
 	t.Helper()
 	StopDaemon(cfg)
@@ -451,10 +455,10 @@ func RunDaemon(t testing.TB, cfg string, serve engine.ServeMCP) (stop func()) {
 	graphed := make(chan struct{})
 	loaded := sync.OnceFunc(func() { close(graphed) })
 	go func() {
-		done <- a.Daemon(ctx, func(ctx context.Context) (func(), error) {
+		done <- a.Daemon(ctx, func(ctx context.Context) (engine.MCPServed, error) {
 			loaded()
 			if serve == nil {
-				return func() {}, nil
+				return ServedMCP(ctx), nil
 			}
 			return serve(ctx)
 		})
