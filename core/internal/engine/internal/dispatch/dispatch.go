@@ -87,7 +87,7 @@ func (d *Dispatcher) runsUnder() context.Context { return cmp.Or(d.ctx, context.
 func (d *Dispatcher) Take(jobs ...Job) {
 	var gone, repeated, replaced, late, full []*Job
 	var queued []Job
-	order := make([]*Job, 0, len(jobs))
+	order, once := make([]*Job, 0, len(jobs)), map[string]*Job{}
 	now := time.Now()
 	for i := range jobs {
 		j := &jobs[i]
@@ -97,9 +97,12 @@ func (d *Dispatcher) Take(jobs ...Job) {
 			continue
 		}
 		j.way = j.hook.way(j.Why)
-		if same := slices.IndexFunc(order, func(o *Job) bool { return j.Why.Empty() && o.Why.Empty() && o.Hook() == j.Hook() }); same >= 0 {
-			order[same].absorb(j)
-			continue
+		if j.Why.Empty() {
+			if same := once[j.Hook()]; same != nil {
+				same.absorb(j)
+				continue
+			}
+			once[j.Hook()] = j
 		}
 		order = append(order, j)
 	}
