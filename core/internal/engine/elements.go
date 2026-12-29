@@ -57,7 +57,7 @@ func (f *flow[In, Out]) stuck() *problem.Problem {
 var turnOf = map[runstatus.ElementKind]dispatch.Turn{runstatus.Sensor: dispatch.Anytime, runstatus.Controller: dispatch.Settling}
 
 func own[In input, Out output](g *graph, of thing, kind runstatus.ElementKind, d deed, on []In, act action[Out]) *flow[In, Out] {
-	f := &flow[In, Out]{g: g, failures: &of.tendedBy().failed, kind: kind, does: d, triggers: evaluating.Fixed(on), recorded: true}
+	f := &flow[In, Out]{g: g, failures: &of.tendedBy().failed, kind: kind, does: d, triggers: evaluating.Fixed(on)}
 	f.due = func(ev occurrence.Observed) (dispatch.Job, bool) {
 		if ev.Stream == string(stateChanges) {
 			return dispatch.Job{Why: occurrence.Of(f.Name(), occurrence.OnEvent)}, true

@@ -45,7 +45,6 @@ type flow[In input, Out output] struct {
 	triggers  evaluating.Input[[]In]
 	due       func(ev occurrence.Observed) (j dispatch.Job, due bool)
 	sealed    *dispatch.Hook
-	recorded  bool
 	unawaited bool
 }
 
@@ -104,7 +103,7 @@ func (f *flow[In, Out]) acts(ctx context.Context, j dispatch.Job, act action[Out
 	if err = errors.Join(err, failed); err != nil && f.pace.retryAfter > 0 {
 		j.Again(f.pace.retryAfter)
 	}
-	if f.recorded && (did || err != nil || f.whyFailed() != "") {
+	if f.failures != nil && (did || err != nil || f.whyFailed() != "") {
 		f.record(asked, notSaidYet(err))
 	}
 	return err
