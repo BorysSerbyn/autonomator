@@ -15,7 +15,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/waits"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/memory"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
@@ -116,32 +115,23 @@ func (n *automation) belowTheApp() placeBelowTheApp { return amongMyAutomations.
 
 func (n *automation) gone() bool { return !hasFile(n) && len(n.going()) > 0 }
 
-type inFlight = map[string]*automationDefinition
+func (n *automation) going() map[string]*automationDefinition { return goingAmong(n.itsUnwritten()) }
 
-func (n *automation) going() inFlight {
-	if m := n.inFlight.Load(); m != nil {
-		return *m
+func goingAmong(runs []*unwrittenRun) map[string]*automationDefinition {
+	going := map[string]*automationDefinition{}
+	for _, r := range runs {
+		if r.with != nil && !r.Ended() {
+			going[r.ID] = r.with
+		}
 	}
-	return nil
-}
-
-func (n *automation) started(id string, with *automationDefinition) {
-	now := map[string]*automationDefinition{id: with}
-	maps.Copy(now, n.going())
-	n.inFlight.Store(&now)
-}
-
-func (n *automation) finished(id string) {
-	now := maps.Clone(n.going())
-	delete(now, id)
-	n.inFlight.Store(&now)
+	return going
 }
 
 func (n *automation) shown() *automationDefinition {
 	return shownOf(n.definition.Load(), n.gone(), n.going())
 }
 
-func shownOf(def *automationDefinition, gone bool, going inFlight) *automationDefinition {
+func shownOf(def *automationDefinition, gone bool, going map[string]*automationDefinition) *automationDefinition {
 	if !gone {
 		return def
 	}
@@ -210,7 +200,7 @@ func (n *automation) wrongAs(def *automationDefinition, why *unloaded, present b
 }
 
 func (n *automation) Implies() desired.Says {
-	says := itself(n, len(n.going()) > 0).Needing(n.needs()...).Hearing(streamKey + whatsAskedFor)
+	says := itself(n, len(n.itsUnwritten()) > 0).Needing(n.needs()...).Needing(desired.Line{To: historyKey + n.name}).Hearing(streamKey + whatsAskedFor)
 	if def := n.shown(); def != nil && def.On != nil {
 		if of, _ := n.g.streamCalled(def.On.Stream); of != nil && n.g.app.hearsBuiltIn(def.On.Stream) {
 			says = says.Hearing(of.Key())
@@ -227,23 +217,13 @@ func (n *automation) needs() Dependencies {
 	return dependenciesOf(n.g.app, def.Definition)
 }
 
-const rateWindow = time.Hour
-
-var automationRuns = archive.Keep[history.Entry]{Newest: 3, Within: rateWindow, Until: func(e history.Entry) bool { return !stillOpen(e.Run) }, As: func(e history.Entry) history.Entry {
-	kept := history.Entry{Run: e.Run, Unpriced: e.Unpriced, Counted: e.Counted}
-	if r := e.Result; r != nil {
-		kept.Result = &llm.Result{Backend: r.Backend, CostUSD: r.CostUSD}
-	}
-	return kept
-}}
-
 func keepsTime(def *automationDefinition) bool {
 	return def.runs() && (def.Config.Schedule != "" || def.Config.Expect.Set())
 }
 
 type automation struct {
 	installedWith[automationDefinition, *automationDefinition]
-	inFlight   value[inFlight]
+	unwritten  namedValue[pointers[*unwrittenRun]]
 	settings   value[map[string]string]
 	memories   value[memory.List]
 	paused     value[pause]
@@ -270,25 +250,21 @@ func newAutomation(name string) *automation {
 
 func (n *automation) joined(g *graph) {
 	n.FromFile.joined(g)
-	runs, err := history.Runs(g.app.Layout.History(), n.name, automationRuns)
-	if err != nil {
-		logf("%s: its runs can't all be read: %v", n.name, err)
-	}
+	var err error
 	if n.gaps, err = gaps.Open(g.app.Layout.Gaps(n.name)); err != nil {
 		logf("%s: its gaps can't all be read: %v", n.name, err)
 	}
 	if n.waits, err = waits.Open(g.app.Layout.Waiting(n.name)); err != nil {
 		logf("%s: the events that wait for it can't all be read: %v", n.name, err)
 	}
-	g.tells(n, theRuns, runs, whoeverNamesIt)
 	g.tells(n, theGaps, n.gaps, whoeverNamesIt)
 	g.tellsWhatMoved(n, "the gaps taken", n.gaps, anyone, n.gaps.Taken)
-	n.automator = &Automator{keptRuns: keptRuns{n.name, runs}}
+	n.automator = &Automator{keptRuns: keptRuns{hook: n.name}}
 }
 
 func (a *App) runsOf(name string) (*archive.Archive[history.Entry], error) {
-	if n := a.graph.automation(name); n != nil {
-		return n.automator.runs, nil
+	if n := known(a.graph, &runHistory{name: name}); n != nil {
+		return n.runs, nil
 	}
 	return history.Runs(a.Layout.History(), name, archive.Keep[history.Entry]{})
 }
@@ -304,6 +280,13 @@ func (a *App) runEntry(id string) (*history.Entry, error) {
 	hook, _, err := history.Split(id)
 	if err != nil {
 		return nil, err
+	}
+	if n := a.graph.automation(hook); n != nil {
+		for _, r := range n.itsUnwritten() {
+			if r.ID == id {
+				return new(r.Shown()), nil
+			}
+		}
 	}
 	runs, err := a.runsOf(hook)
 	if err != nil {
@@ -368,7 +351,7 @@ const automationKey = "automation:"
 
 func (n *automation) Key() string { return automationKey + n.name }
 
-func (n *automation) filed(err error) { n.unfiled.saved(n.name+"'s run history", err) }
+func (n *automation) filed(err error) { n.unfiled.saved("what "+n.name+" still has to run", err) }
 
 func (n *automation) waitingNotices() *waitingNotices { return &n.waiting }
 
@@ -419,13 +402,6 @@ func (n *automation) standsAlone() (RunConfig, bool) {
 		return RunConfig{}, false
 	}
 	return def.Config, def.Config.StandsAlone
-}
-
-func (n *automation) gapRan(run runstatus.Run) error {
-	if _, alone := n.standsAlone(); !alone && n.runnable() != nil {
-		return nil
-	}
-	return n.gaps.Ended(run)
 }
 
 func (n *automation) openGaps(now time.Time) []runstatus.Gap {

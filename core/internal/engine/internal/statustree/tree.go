@@ -19,6 +19,11 @@ type UserDefined interface {
 	DefinedByAFile()
 }
 
+type OnlySpeaksUp interface {
+	Node
+	SaysNothingWhileWell()
+}
+
 type Verdict struct {
 	Problems   []problem.Problem
 	OnNothing  bool

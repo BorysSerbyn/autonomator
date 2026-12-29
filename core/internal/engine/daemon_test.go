@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -85,15 +86,28 @@ func TestWhatTheDaemonSees(t *testing.T) {
 	}
 }
 
-func TestADaemonStartingEndsTheRunsItFindsGoing(t *testing.T) {
+func TestAHistoryEndsTheRunACrashCutOffAndLeavesTheOneGoingAlone(t *testing.T) {
 	a := testApp(t)
-	writePrompt(t, a, "backup", "")
-	writePrompt(t, a, "sync", "")
-	recordRan(t, a, "backup", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning})
-	recordRan(t, a, "sync", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeQueued})
-	a.recordInterrupted()
-	for name, why := range map[string]string{"backup": "during the run", "sync": "while the run waited for its turn"} {
-		if run := lastRunOf(a, name); run.Outcome != runstatus.OutcomeFailed || !strings.HasSuffix(run.Reason, why) {
+	for _, name := range []string{"backup", "sync", "going"} {
+		writePrompt(t, a, name, "")
+	}
+	of := func(name string) *runHistory { return loaded(a).automation(name).history() }
+	leaves := func(name string, outcome runstatus.Outcome) {
+		run := runstatus.Run{Hook: name, StartedAt: time.Now(), Outcome: outcome, Deadline: new(time.Now().Add(time.Hour))}
+		if name == "going" {
+			recordRan(t, a, name, run)
+		} else if err := a.change(&changeOf[*runHistory]{of(name), func(n *runHistory) error { return n.files(history.Entry{Run: run}) }}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	leaves("backup", runstatus.OutcomeRunning)
+	leaves("sync", runstatus.OutcomeQueued)
+	leaves("going", runstatus.OutcomeRunning)
+	for name, why := range map[string]string{"backup": "during the run", "sync": "while the run waited for its turn", "going": ""} {
+		if err := decidedNow(a, of(name), of(name).writesDown); err != nil {
+			t.Fatal(err)
+		}
+		if run := of(name).lastRun(); (run.Outcome == runstatus.OutcomeFailed) != (why != "") || !strings.HasSuffix(run.Reason, why) {
 			t.Fatalf("%s: %+v", name, run)
 		}
 	}

@@ -54,23 +54,13 @@ func caughtUpBy(t *testing.T, a *App, name string) (told string) {
 }
 
 func TestARunOnAnEventTheDaemonDiedBeforeEndingCanBeCaughtUp(t *testing.T) {
-	for died, leave := range map[string]func(a *App, occ occurrence.Actual){
-		"during it": func(a *App, occ occurrence.Actual) {
-			recordRun(a, occ, runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning})
-		},
-		"while it waited": func(a *App, occ occurrence.Actual) {
-			recordRun(a, occ, runstatus.Run{StartedAt: time.Now(), QueuedAt: new(time.Now()), Outcome: runstatus.OutcomeQueued})
-		},
-	} {
-		t.Run(died, func(t *testing.T) {
-			a := testApp(t)
-			addOnEvents(t, a, "notes", "routine.yaml", recordingHook+"each-run: stands-alone\n", "cat >> got.jsonl\n")
-			leave(a, occurrence.Of("notes", occurrence.OnEvent, event("m1", "meeting.started", time.Now())))
-			caughtUpBy(t, a, "notes")
-			if got := gotEvents(a, "notes"); !slices.Equal(got, []string{"m1"}) {
-				t.Fatalf("caught up with %+v", got)
-			}
-		})
+	a := testApp(t)
+	addOnEvents(t, a, "notes", "routine.yaml", recordingHook+"each-run: stands-alone\n", "cat >> got.jsonl\n")
+	recordRun(a, occurrence.Of("notes", occurrence.OnEvent, event("m1", "meeting.started", time.Now())), runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning, Deadline: new(time.Now())})
+	a = a.reloaded(t)
+	caughtUpBy(t, a, "notes")
+	if got := gotEvents(a, "notes"); !slices.Equal(got, []string{"m1"}) {
+		t.Fatalf("caught up with %+v", got)
 	}
 }
 
@@ -250,5 +240,25 @@ func TestACatchUpTheDaemonStoppedInGoesOnWhenItStarts(t *testing.T) {
 	})
 	if h := statusHook(b, "sheet"); h.CatchingUp != nil || h.Gaps != 0 {
 		t.Fatalf("after: %+v", h)
+	}
+}
+
+func TestACatchUpIsOverWithItsLastGapWhateverElseRuns(t *testing.T) {
+	a := testApp(t)
+	writePrompt(t, a, "sheet", "autonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\n")
+	writePrompt(t, a, "other", "")
+	m := &fakeModel{gate: make(chan struct{}), started: make(chan struct{})}
+	useModel(t, a, m)
+	hourlyGaps(t, a, "sheet", 1)
+	listen(t, a)
+	defer close(m.gate)
+	askedToRun(a, "other")
+	<-m.started
+	x := a.graph.automation("sheet")
+	must(t, a.requestCatchUp("sheet", nil))
+	must(t, a.change(&dismissedGaps{Name: "sheet", Occurrences: []string{x.gaps.Taken()[0].Occurrence}, At: time.Now()}))
+	waitUntil(t, "its end", func() bool { return x.gaps.CatchingUp() == nil })
+	if told := notificationsOf(t, a); len(told) != 1 || !strings.Contains(told[0].Title, "Caught up 0 of ") {
+		t.Fatalf("told %+v", told)
 	}
 }

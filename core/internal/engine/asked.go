@@ -64,7 +64,7 @@ func (p *pipeline) stopAsked(ctx context.Context, name string) (Stopped, error) 
 	}
 	ctx, cancel := context.WithTimeout(ctx, stopWait+p.stopGrace(name))
 	defer cancel()
-	waiting := p.a.graph.drop(name, stoppedWhileWaiting) > 0
+	waiting := p.a.graph.drop(name, stoppedWhileWaiting)+x.turnsAwayWhatWaits(stoppedWhileWaiting) > 0
 	running := p.disp.Stop(ctx, name, ErrStopped)
 	if !waiting && !running && !catching {
 		return Stopped{}, errors.New(name + " isn't running")
@@ -75,7 +75,7 @@ func (p *pipeline) stopAsked(ctx context.Context, name string) (Stopped, error) 
 	if catching {
 		return Stopped{Outcome: runstatus.OutcomeStopped, Reason: "its catch-up stopped; the gaps it didn't run stay gaps"}, nil
 	}
-	if run := x.automator.LastRun(); run != nil && !cmp.Or(run.QueuedAt, &run.StartedAt).After(asked) {
+	if run := x.lastRun(); run != nil && !cmp.Or(run.QueuedAt, &run.StartedAt).After(asked) {
 		return Stopped{Outcome: run.Outcome, Reason: run.Reason}, nil
 	}
 	return Stopped{Outcome: runstatus.OutcomeStopped}, nil

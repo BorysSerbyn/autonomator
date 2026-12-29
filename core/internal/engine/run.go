@@ -7,11 +7,9 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 
@@ -58,28 +56,34 @@ type automationRun struct {
 func (n *automation) carriesOut(ctx context.Context, j dispatch.Job) error {
 	r := &automationRun{g: n.g, n: n, def: n.runnable(), occ: j.Why, ask: askedBy(j), log: logWriter{n.name}, queuedAt: j.QueuedAt}
 	if r.occ.CatchesUp() {
-		def, gap, still := n.toCatchUpOn(ctx, j)
-		if !still {
+		def, gap, owed, unread := n.toCatchUpOn(ctx, j)
+		if !owed {
 			return ctx.Err()
 		}
 		occ, err := recall(n.g.app, def.Definition, gap)
+		if unread != nil {
+			err = fmt.Errorf("it may have run already, as the run history since it was asked for can't be read: %w", unread)
+		}
 		if err != nil {
 			logf("%s: %s failed: %v", n.name, gap.Occurrence, err)
 			now := time.Now()
 			run := taskOutcome(now, now, err)
 			run.Hook, run.Origin, run.Occurrence, run.For = n.name, occurrence.CatchUp, gap.Occurrence, &gap.At
-			fileRun(n.g.app, history.Entry{Run: run})
+			ends(n.g.app, history.Entry{Run: run})
 			return nil
 		}
 		r.def, r.occ = def, occ
 	}
 	if cameByItself(j) {
-		r.admitted, r.entry = true, n.automator.open(runstatus.Run{OccurrenceID: r.occ.ID(), QueuedAt: j.QueuedAt})
+		r.admitted = true
+		if u := n.openRun(runstatus.Run{OccurrenceID: r.occ.ID(), QueuedAt: j.QueuedAt}); u != nil {
+			r.entry = u.Entry
+		}
 	}
 	switch {
 	case r.def == nil && r.admitted:
 		err := n.notRunnable()
-		recordRun(n.g.app, r.occ, runOutcome(r.entry.StartedAt, time.Now(), err))
+		r.finish(runOutcome(r.entry.StartedAt, time.Now(), err))
 		return err
 	case r.def == nil:
 		return notRun(n.g.app, j, n.notRunnable())
@@ -232,8 +236,12 @@ func (r refusal) Unwrap() error { return r.error }
 
 func (r *automationRun) neverBegan(ctx context.Context, called time.Time, err error) error {
 	var no refusal
-	switch itself := r.admitted || r.occ.CatchesUp(); {
-	case daemonStops(ctx) && itself && !r.dryRun:
+	switch {
+	case daemonStops(ctx) && (r.admitted || r.occ.CatchesUp()) && !r.dryRun:
+		r.n.changes(func(n *automation) error {
+			n.forgetsRuns(func(u *unwrittenRun) bool { return u.ID == r.entry.ID })
+			return nil
+		})
 		return errNextStart
 	case errors.As(err, &no):
 		return r.refused(no.error)
@@ -259,7 +267,7 @@ func (r *automationRun) live(run runstatus.Run) history.Entry {
 	run.SessionID, run.Folder, run.QueuedAt, run.Backend, run.Extra = r.entry.SessionID, r.entry.Folder, r.queuedAt, r.entry.Backend, r.entry.Extra
 	run.ID = cmp.Or(run.ID, r.entry.ID)
 	e := r.entry
-	e.Run, e.Events = forOccurrence(run, r.occ), r.occ.Observed()
+	e.Run, e.Events, e.EventsNotKept = forOccurrence(run, r.occ), r.occ.Observed(), 0
 	return e
 }
 
@@ -280,8 +288,11 @@ func (r *automationRun) record(run runstatus.Run) error {
 }
 
 func (r *automationRun) finish(run runstatus.Run) {
-	if !r.dryRun {
-		fileRun(r.g.app, r.live(run))
+	if r.dryRun {
+		return
+	}
+	if recorded := ends(r.g.app, r.live(run)); r.ask != nil {
+		r.ask.recorded = recorded
 	}
 }
 
@@ -358,21 +369,17 @@ func (c *runChanged) apply(g *graph) error {
 	if n == nil {
 		return errForgotten(c.Hook)
 	}
-	_, stamp, _ := strings.Cut(c.ID, "/")
-	e, err := n.automator.runs.Get(stamp)
-	if errors.Is(err, archive.ErrNone) {
-		return nil
+	for _, r := range n.itsUnwritten() {
+		if r.ID != c.ID || r.Ended() {
+			continue
+		}
+		e := r.Entry
+		e.Backend, e.SessionID = cmp.Or(c.Backend, e.Backend), cmp.Or(c.SessionID, e.SessionID)
+		if res := c.Produced; res != nil {
+			e.Inputs, e.Result, e.Program = res.Inputs, res.Agent, res.Program
+		}
+		n.notes(e, nil)
 	}
-	if err != nil {
-		n.filed(err)
-		return nil
-	}
-	e.Backend, e.SessionID = cmp.Or(c.Backend, e.Backend), cmp.Or(c.SessionID, e.SessionID)
-	if res := c.Produced; res != nil {
-		e.Inputs, e.Result, e.Program = res.Inputs, res.Agent, res.Program
-	}
-	_, err = n.automator.file(e)
-	n.filed(err)
 	return nil
 }
 
@@ -387,43 +394,29 @@ func forOccurrence(run runstatus.Run, o occurrence.Actual) runstatus.Run {
 func notRun(a *App, j dispatch.Job, why error) error {
 	ask := askedBy(j)
 	ask.answer(nil, why)
-	switch {
-	case a.graph.automation(j.Hook()) == nil:
-	case (j.QueuedAt != nil || j.Why.IsATime()) && ask.shows(j.Why):
-		recordTurn(a, j, stoppedWaiting(j.QueuedAt, why.Error()))
-	case j.Kept != "":
-		a.graph.passesOver(j)
+	switch n := a.graph.automation(j.Hook()); {
+	case n == nil:
+	case cameByItself(j):
+		n.turnsAway(j, stoppedWaiting(j.QueuedAt, why.Error()))
+	case j.QueuedAt != nil && ask.shows(j.Why):
+		ends(a, entryFor(j.Why, stoppedWaiting(j.QueuedAt, why.Error())))
 	}
 	return why
-}
-
-func recordRun(a *App, occ occurrence.Actual, run runstatus.Run) {
-	recordTurn(a, dispatch.Job{Why: occ}, run)
-}
-
-func recordTurn(a *App, j dispatch.Job, run runstatus.Run) {
-	if a.graph.automation(j.Hook()) != nil {
-		files(a, &ranEnded{Entry: entryFor(j.Why, run), Of: j})
-	}
 }
 
 func entryFor(occ occurrence.Actual, run runstatus.Run) history.Entry {
 	return history.Entry{Run: forOccurrence(run, occ), Events: occ.Observed()}
 }
 
-func fileRun(a *App, e history.Entry) {
-	ended := &ranEnded{Entry: e}
+func ends(a *App, e history.Entry) (recorded func(ctx context.Context) error) {
 	if r := e.Result; r != nil {
-		ended.Entry.Unpriced = r.Unpriced()
+		e.Unpriced = r.Unpriced()
 	}
-	ended.Spend = spentOn(e)
-	files(a, ended)
-}
-
-func files(a *App, ended *ranEnded) {
-	if err := a.graph.writer.apply(ended); err != nil {
+	recorded, err := a.graph.writer.applied(context.Background(), &ranEnded{e})
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record run status:", err)
 	}
+	return recorded
 }
 
 func runOutcome(started, finished time.Time, runErr error) runstatus.Run {
@@ -452,28 +445,15 @@ func (g *graph) overBudget(occ occurrence.Actual, log io.Writer) string {
 	return ""
 }
 
-type ranEnded struct {
-	Entry history.Entry
-	Of    dispatch.Job
-	Spend *spend
-}
+type ranEnded struct{ Entry history.Entry }
 
 func (c *ranEnded) apply(g *graph) error {
-	if c.Spend != nil {
-		g.backend().spend(*c.Spend)
-	}
 	n := g.automation(c.Entry.Hook)
 	if n == nil {
 		return errForgotten(c.Entry.Hook)
 	}
-	if c.Of.Kept != "" {
-		c.Entry = entryFor(n.waitsFor(c.Of), c.Entry.Run)
-	}
-	filed, err := n.file(c.Entry)
-	c.Entry = filed
-	n.finished(c.Entry.ID)
-	n.filed(err)
-	return n.caughtUp()
+	n.notes(c.Entry, nil)
+	return nil
 }
 
 func errForgotten(name string) error { return fmt.Errorf("%s was deleted while it ran", name) }
@@ -489,14 +469,6 @@ func (c *ranRun) apply(g *graph) error {
 	if n == nil || c.with != nil && !g.theApp().shouldExist(n) {
 		return fmt.Errorf("nothing named %q is installed", c.Name)
 	}
-	filed, err := n.file(c.Entry)
-	c.Entry = filed
-	n.filed(err)
-	if c.with != nil && err != nil && c.Entry.Origin == occurrence.OnEvent {
-		return fmt.Errorf("not run, as it can't be put on record that it began: %w", err)
-	}
-	if c.with != nil {
-		n.started(c.Entry.ID, c.with)
-	}
+	c.Entry = n.notes(c.Entry, c.with)
 	return nil
 }

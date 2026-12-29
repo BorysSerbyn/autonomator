@@ -220,7 +220,7 @@ func (a *App) export(x *exportAct) (*exported, error) {
 			return nil, err
 		}
 	}
-	if c.Runs, err = history.List(a.Layout.History(), f); err != nil {
+	if c.Runs, err = history.List(a.Layout.History(), f, a.graph.runsNow()...); err != nil {
 		return nil, err
 	}
 	c.read(a.graph)

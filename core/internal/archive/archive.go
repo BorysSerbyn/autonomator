@@ -27,7 +27,9 @@ type Keep[E any] struct {
 	Within time.Duration
 	While  func(E) bool
 	Until  func(E) bool
+	BackTo func(E) bool
 	As     func(E) E
+	OnDisk bool
 }
 
 type Archive[E Entry[E]] struct {
@@ -35,6 +37,7 @@ type Archive[E Entry[E]] struct {
 	keep Keep[E]
 	mu   sync.RWMutex
 	kept []E
+	lost []Filing
 	says []func()
 }
 
@@ -49,17 +52,19 @@ func Open[E Entry[E]](dir string, keep Keep[E]) (*Archive[E], error) {
 	a := &Archive[E]{dir: dir, keep: keep}
 	filed, err := a.Listed()
 	errs := []error{err}
-	now := time.Now()
+	now, reached := time.Now(), keep.BackTo == nil
 	for i, f := range slices.Backward(filed) {
 		recent := a.recent(len(filed)-1-i, f.At, now)
-		if !recent && keep.While == nil {
+		if !recent && reached && keep.While == nil {
 			continue
 		}
 		e, err := a.read(f.ID)
-		switch {
-		case err != nil:
-			errs = append(errs, err)
-		case recent || keep.While(e):
+		if err != nil {
+			a.lost, errs = append(a.lost, f), append(errs, err)
+			continue
+		}
+		reached = reached || keep.BackTo(e)
+		if recent || a.passes(e) {
 			a.kept = append(a.kept, a.held(e))
 		}
 	}
@@ -89,28 +94,32 @@ func (a *Archive[E]) Append(e E) (E, error) {
 	defer a.changed()
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	e = a.named(e)
+	e = a.named(e, nowhere)
 	return e, a.file(e)
 }
 
-func (a *Archive[E]) Named(e E) E {
+func (a *Archive[E]) Named(e E, elsewhere func(id string) bool) E {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	return a.named(e)
+	return a.named(e, elsewhere)
 }
 
-func (a *Archive[E]) named(e E) E {
+func nowhere(string) bool { return false }
+
+func (a *Archive[E]) named(e E, elsewhere func(id string) bool) E {
+	free := func(id string) bool {
+		taken, _ := a.has(id)
+		return !taken && !elsewhere(id)
+	}
 	id, at := e.Filed()
-	if taken, _ := a.has(id); id != "" && !taken {
+	if id != "" && free(id) {
 		return e
 	}
 	at = at.Truncate(time.Second)
-	for {
-		if taken, _ := a.has(stamp(at)); !taken {
-			return e.FiledAs(stamp(at))
-		}
+	for !free(stamp(at)) {
 		at = at.Add(1)
 	}
+	return e.FiledAs(stamp(at))
 }
 
 func (a *Archive[E]) Refile(e E) error {
@@ -164,6 +173,9 @@ func (a *Archive[E]) file(e E) error {
 			err = atomicfile.WriteJSON(a.path(id), e)
 		}
 	}
+	if err != nil && a.keep.OnDisk {
+		return err
+	}
 	id, _ := e.Filed()
 	if i := a.index(id); i >= 0 {
 		a.kept = slices.Delete(a.kept, i, i+1)
@@ -178,12 +190,16 @@ func (a *Archive[E]) forget(now time.Time) {
 	kept := a.kept[:0]
 	for i, e := range a.kept {
 		_, at := e.Filed()
-		if a.recent(len(a.kept)-1-i, at, now) || a.keep.While != nil && a.keep.While(e) || a.keep.Until != nil && !a.keep.Until(e) {
+		if a.recent(len(a.kept)-1-i, at, now) || a.passes(e) {
 			kept = append(kept, e)
 		}
 	}
 	clear(a.kept[len(kept):])
 	a.kept = kept
+}
+
+func (a *Archive[E]) passes(e E) bool {
+	return a.keep.While != nil && a.keep.While(e) || a.keep.Until != nil && !a.keep.Until(e)
 }
 
 func (a *Archive[E]) recent(newer int, at, now time.Time) bool {
@@ -213,6 +229,7 @@ func (a *Archive[E]) unkeep(id string) {
 	if i := a.index(id); i >= 0 {
 		a.kept = slices.Delete(a.kept, i, i+1)
 	}
+	a.lost = slices.DeleteFunc(a.lost, func(f Filing) bool { return f.ID == id })
 }
 
 func (a *Archive[E]) DropAll() error {
@@ -293,6 +310,47 @@ func (a *Archive[E]) From(at time.Time) ([]E, error) {
 		}
 	}
 	return out, errors.Join(errs...)
+}
+
+func (a *Archive[E]) Since(at time.Time, each func(*E)) error {
+	if a.eachKeptSince(at, each) {
+		return nil
+	}
+	filed, err := a.From(at)
+	for i := range filed {
+		each(&filed[i])
+	}
+	return err
+}
+
+func (a *Archive[E]) eachKeptSince(at time.Time, each func(*E)) (all bool) {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	if time.Since(at) >= a.keep.Within || slices.ContainsFunc(a.lost, func(f Filing) bool { return !f.At.Before(at.Truncate(time.Second)) }) {
+		return false
+	}
+	from, _ := slices.BinarySearchFunc(a.kept, at, func(e E, at time.Time) int {
+		_, when := e.Filed()
+		return when.Compare(at)
+	})
+	for i := range a.kept[from:] {
+		each(&a.kept[from+i])
+	}
+	return true
+}
+
+func (a *Archive[E]) EachKept(do func(*E)) {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	for i := range a.kept {
+		do(&a.kept[i])
+	}
+}
+
+func (a *Archive[E]) Empty() bool {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return len(a.kept) == 0 && len(a.lost) == 0
 }
 
 func (a *Archive[E]) Listed() ([]Filing, error) {

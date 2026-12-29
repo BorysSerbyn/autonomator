@@ -41,6 +41,7 @@ var nodeKinds = map[string]runstatus.GraphKind{
 	"permission":     {Title: "Permission", Icon: edge.IconLock},
 	"app":            {Title: "App", Icon: edge.IconWindow},
 	remotePrefix:     {Title: "Remote", Icon: edge.IconServer},
+	historyPrefix:    {Title: "History", Icon: edge.IconClock},
 }
 
 var manyRelyOn = map[string]runstatus.GraphKind{
@@ -52,6 +53,7 @@ const (
 	headKey          = "core"
 	automationPrefix = "automation"
 	remotePrefix     = "remote"
+	historyPrefix    = "history"
 )
 
 func kindOf(key string) runstatus.GraphKind {
@@ -89,7 +91,7 @@ func groupsBelowHead(nodes []runstatus.Node) map[string]legendGroup {
 			groups[n.Key] = sharedGroup
 		case isOfKind(n.Key, remotePrefix):
 			groups[n.Key] = remoteGroup
-		case internal[n.Key]:
+		case internal[n.Key], isOfKind(n.Key, historyPrefix):
 			groups[n.Key] = internalGroup
 		default:
 			groups[n.Key] = automationGroup

@@ -138,8 +138,8 @@ func (s *story) whatDidIt(atTheStart bool) string {
 	for _, c := range s.by {
 		is := &didIt{parts: map[string][]string{}, began: c.Began}
 		is.changed(c.Of, s.ledTo)
-		if last := len(each) - 1; last >= 0 && slices.Equal(each[last].of, is.of) {
-			each[last].changed(c.Of, s.ledTo)
+		if at := slices.IndexFunc(each, func(d *didIt) bool { return slices.Equal(d.of, is.of) }); at >= 0 {
+			each[at].changed(c.Of, s.ledTo)
 		} else {
 			each = append(each, is)
 		}

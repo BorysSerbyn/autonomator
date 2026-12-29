@@ -108,11 +108,17 @@ type acting func(a *App) task
 type task struct {
 	request string
 	do      func(ctx context.Context) error
+	noting  Mutation
 }
 
 func (g *graph) actuator(of thing, d deed, fix said.Text, p pace, act acting, first fromStateChange, more ...fromStateChange) *Actuator {
 	h := own(g, of, runstatus.Actuator, d, append([]fromStateChange{first}, more...), func(_ context.Context, a *App, _ dispatch.Job) (toOutside, error) {
 		t := act(a)
+		if t.noting != nil {
+			return toOutside{t.request, func(_ context.Context, tell func(news) error) (bool, error) {
+				return true, tell(news{noting: t.noting})
+			}}, nil
+		}
 		if t.do == nil {
 			return toOutside{request: t.request}, nil
 		}

@@ -34,13 +34,21 @@ func (n *appStream) tend(g *graph) {
 func (n *automation) tend(g *graph) {
 	n.automates(g)
 	g.tendInstalled(n)
-	g.prunes(n, does("prune the history of automation "+n.name).shortly("prune its history"), n.prune)
+	itsHistory := &runHistory{name: n.name}
+	g.controller(n, does("cross off what automation "+n.name+" ran").shortly("cross off what it ran"), n.crossesOffWhatRan, changeToIts(itsHistory, theRuns))
+	g.actuator(n, does("ask for what's left for automation "+n.name+" to run").shortly("ask for what's left to run"), said.Text{}, pace{}, n.asksForWhatsLeft, changeTo(itsHistory), changeTo(n).onlyWhile(evaluating.Of1(n.gapsRead(), gapsRead.catchesUp)))
+	g.prunes(n, does("prune the gaps of automation "+n.name).shortly("prune its gaps"), n.prune)
 	g.sensor(n, does("keep the place of automation "+n.name+" on the clock").shortly("keep its place on the clock"), n.keepsItsPlace, onStream(theClock)).triggers = evaluating.Of1(&n.definition, n.movesItsPlace)
-	g.actuator(n, does("ask for what automation "+n.name+" catches up on").shortly("ask for what it catches up on"), said.Text{}, pace{}, n.asksToCatchUp, changeTo(n).onlyWhile(evaluating.Of1(n.gapsRead(), gapsRead.catchesUp)))
 	n.pinger = g.sensor(n, does("read the ping address of automation "+n.name).shortly("read its ping address"), n.readPing, every(time.Minute).onlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hearsPings)))
 	g.check(n, does("check the folder automation "+n.name+" runs in").shortly("check its folder"), n.checkFolder, every(time.Minute).onlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hasAFolder)))
 	g.actuator(n, does("make the ping address of automation "+n.name).shortly("make its ping address"), said.Text{}, pace{retryAfter: pingIDRetry}, makePing(n), changeTo(n).onlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hearsPings)))
 	g.judgesAutomation(n)
+}
+
+func (n *runHistory) tend(g *graph) {
+	g.controller(n, does("write down what automation "+n.name+" ran").shortly("write down what it ran"), n.writesDown, fromStateChange{part: partOf(n.of, theUnwritten), of: n.of})
+	g.prunes(n, does("prune the history of automation "+n.name).shortly("prune it"), n.prune)
+	g.judges(n, evaluating.Of2(&n.unfiled.why, g.hooksGoing(n), n.judged))
 }
 
 func (n *appNode) tend(g *graph) {
@@ -93,6 +101,7 @@ func (n *backendNode) tend(g *graph) {
 	g.check(n, does("check the backend"), readBackend, every(time.Minute))
 	n.counter = g.sensor(n, does("check plan usage"), readUsage, every(occurrence.TickEvery))
 	g.prunes(n, does("prune the week's spend"), pruneSpend)
+	g.controller(n, does("count what runs cost"), n.countsWhatRunsCost, anyThing(isAHistory))
 	g.controller(n, does("heed new settings"), n.heedsSettings, changeTo(&configFile{}))
 	g.judges(n, evaluating.Of5(&n.reading, &n.outdated, &n.usage, &n.unspent.why, g.hooksGoing(n), backendJudged))
 	g.describes(n, evaluating.Of1(&n.reading, n.described))
@@ -175,7 +184,6 @@ func (n *dataFolder) tend(g *graph) {
 	g.actuator(n, does("stop for the newer version that converted the data folder").shortly("stop for the newer version that converted it"), said.Text{}, pace{}, n.stopForTheNewer, changeTo(n).onlyWhile(evaluating.Of1(&n.newer, isKept)))
 	g.check(n, does("check the data folder"), readDataFolder, every(5*time.Minute))
 	n.looker = g.sensor(n, does("look at which files are there"), lookAtFiles, onStream(watchingMyFiles))
-	g.prunes(n, does("prune the history of what's gone"), pruneGoneHistory)
 	g.actuator(n, does("delete the state files of what's gone"), said.Text{}, pace{retryAfter: savingRetry}, deleteGoneStateFiles, changeTo(&appNode{}))
 	g.judges(n, evaluating.Of3(&n.newer, &n.reading, g.hooksGoing(n), dataFolderJudged))
 }

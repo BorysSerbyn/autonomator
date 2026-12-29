@@ -66,7 +66,7 @@ func TestTheLogSaysWhatTurnedEachOneRed(t *testing.T) {
 	whatsAbove := map[string][]string{"one": {", core: status → red\n", "core: status with the remotes → red\n"}, "two": {": status → red\n", " more ran\n"}}
 	for _, name := range []string{"one", "two"} {
 		said, at := ended(name, runstatus.OutcomeFailed), 0
-		for _, next := range append([]string{"status: automation:" + name, "turned red: automation:" + name + ", once automation:" + name + ": runs", " changed at ",
+		for _, next := range append([]string{"status: automation:" + name, "turned red: automation:" + name + ", once automation:" + name + ": unwritten changed at ",
 			"\n    +", ": how its runs go → something new\n", ": verdict → something new\n", "automation:" + name}, whatsAbove[name]...) {
 			found := strings.Index(said[at:], next)
 			if found < 0 {
@@ -108,7 +108,7 @@ func TestNothingIsLoggedRedBeforeTheAppShowsIt(t *testing.T) {
 	}
 	g.hasHeardAll()
 	g.disp.Wait()
-	if said := logged(); !strings.Contains(said, "turned red: automation:one, once automation:one: runs") || strings.Contains(said, "automation:two") {
+	if said := logged(); !strings.Contains(said, "turned red: automation:one, once automation:one: unwritten") || strings.Contains(said, "automation:two") {
 		t.Errorf("once it isn't grey, one is red and two isn't:\n%s", said)
 	}
 }
@@ -207,7 +207,7 @@ func (w listening) checks(things ...statustree.Node) {
 func (w listening) stopped(name, by string, outcome runstatus.Outcome) {
 	w.t.Helper()
 	err := w.runs(name)
-	if run := w.a.graph.automation(name).automator.LastRun(); err == nil || run.StoppedBy != by || run.Outcome != outcome {
+	if run := w.a.graph.automation(name).lastRun(); err == nil || run.StoppedBy != by || run.Outcome != outcome {
 		w.t.Fatalf("%s: %v, recorded as %+v", name, err, run)
 	}
 }

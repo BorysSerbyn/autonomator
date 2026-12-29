@@ -40,7 +40,8 @@ func newStatusCmd() *cobra.Command {
 			"status is worked out: its state, the evaluators that hear it, and the way up to the app's, with the last changes that went through it. --hide and --show " +
 			"pick the groups drawn. graph hides two at first: the internal ones (what's there without anything I installed) and the shared ones (what so many rely on that their lines swamp the drawing, such as the backend). loops shows only those two: on the graph, what a hidden node leads to hangs from what leads to it (a hidden remote takes its automations with it), and the legend still " +
 			"lists its group, with the word --hide and --show take for it. evaluators leaves nothing out: a hidden group is one line, those two at first; --open names one thing to draw in full, and --tall draws it all for a narrow window. --local leaves out its " +
-			"remotes, as serve does: only this core's own tree. Past validUntil the " +
+			"remotes, as serve does: only this core's own tree. An " + edge.Noun + "'s history says nothing while all is well: only loops and evaluators " +
+			"list it then, or asking for it by its key. Past validUntil the " +
 			"daemon isn't responding; with graph, loops or evaluators there's no validUntil. --watch prints it " +
 			"again, one JSON line each time it changes, until stopped (frontends follow it so). --check has the daemon check " +
 			"everything again first (every sign-in, permission, server, the backend, …), shows all unless --detail says otherwise, and fails if " +

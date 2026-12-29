@@ -26,7 +26,6 @@ func (h *Hook) AdmittedBy(a Admission) *Hook {
 
 type Admission interface {
 	Admits(ctx context.Context, j Job) (why occurrence.Actual, admitted bool)
-	Repeated(j Job)
 	Replaced(j Job)
 	Late(j Job)
 	Full(j Job)
@@ -36,7 +35,6 @@ type Admission interface {
 type open struct{}
 
 func (open) Admits(_ context.Context, j Job) (occurrence.Actual, bool) { return j.Why, true }
-func (open) Repeated(Job)                                              {}
 func (open) Replaced(Job)                                              {}
 func (open) Late(Job)                                                  {}
 func (open) Full(Job)                                                  {}
@@ -68,6 +66,8 @@ type Job struct {
 	awaited    []awaiting
 	waitsUntil time.Time
 	again      *time.Duration
+	turnedAway bool
+	askedAgain []Job
 }
 
 func (j Job) Hook() string { return j.Why.Hook() }

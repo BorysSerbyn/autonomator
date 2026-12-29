@@ -90,7 +90,7 @@ func TestPruneKeepsByAgeAndCountButNeverInsideTheCatchUpWindow(t *testing.T) {
 	window := map[string]time.Time{"standup": local.Add(90 * time.Minute)}
 	for _, hook := range []string{"standup", "digest"} {
 		runs, _ := Runs(dir, hook, archive.Keep[Entry]{})
-		drops, err := Pruned(runs, Retention{Before: local.Add(30 * time.Minute), Most: 2, CatchUpFrom: window[hook]})
+		drops, err := Pruned(runs, Retention{Before: local.Add(30 * time.Minute), Most: 2, NeededFrom: window[hook]})
 		if err == nil {
 			err = runs.Drop(drops...)
 		}

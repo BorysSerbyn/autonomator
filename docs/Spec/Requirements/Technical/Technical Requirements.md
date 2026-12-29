@@ -120,7 +120,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 - **Records** keep the inputs, each tool call with its arguments and result (4 KiB a call, 64 KiB a run), tokens, the final text, or a program's output. What looks like a secret is removed before anything is saved
 - **Timeout**: 20 minutes unless it says, from when the run starts, not while it waits. One still going 5 minutes past it is shown as stuck
 - **After sleep**, nothing starts for 15 seconds, for the network
-- **Marked handled before it runs**, so a crash never runs the same occurrence twice. A run the daemon was stopped in is failed as interrupted. An event is handled once its run is on record as begun, so one whose run hadn't begun isn't lost
+- **Put on record as it begins**: a run doesn't wait for its record, which is written a moment after it began, under a millisecond at rest. A crash in that moment runs it again at the next start; otherwise a crash never runs the same occurrence twice. A run the daemon was stopped in is failed as interrupted, and one that hadn't begun runs at the next start. While a run can't be put on record, its automation lets nothing more through by itself; if the daemon stops before it can, that run's record is lost, and one that a crash cut off runs again
 
 ## Notifications
 - **`notify_me(title, body?, url?, urgent?, acknowledge?)`** is the tool, given to a prompt that lists it; programs use `PA_NOTIFY`

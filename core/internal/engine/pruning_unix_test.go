@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -25,13 +26,17 @@ func TestATimeWhoseRunGoesBeforeTheFirstTickDoesntComeDueAgain(t *testing.T) {
 	recordRun(a, occurrence.At("monthly", occurrence.OnEvent, at), runstatus.Run{StartedAt: at, FinishedAt: &finished, Outcome: runstatus.OutcomeSuccess})
 	a = a.reloaded(t)
 	n := loaded(a).automation("monthly")
-	ran := func() []archive.Filing { return ok(n.automator.runs.Listed())(t) }
+	ran := func() []archive.Filing { return ok(n.history().runs.Listed())(t) }
 	if len(ran()) != 1 {
 		t.Fatalf("before: %+v", ran())
 	}
-	change := ok(n.prune(t.Context(), a, nil))(t)
-	if err := a.change(&changeOf[*automation]{n, change}); err != nil || len(ran()) != 0 {
-		t.Fatalf("kept past its days: %v %+v", err, ran())
+	for range 2 {
+		if err := errors.Join(decidedNow(a, n.history(), n.history().prune), decidedNow(a, n, n.prune)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(ran()) != 0 {
+		t.Fatalf("kept past its days: %+v", ran())
 	}
 	p := pipelineOf(t, a)
 	ticksOn(t, p)(time.Now())

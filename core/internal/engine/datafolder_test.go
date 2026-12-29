@@ -5,7 +5,6 @@ package engine
 import (
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -14,26 +13,25 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func TestARunNamesItsAutomationOnlyWhenWhatCantBeSavedChanges(t *testing.T) {
+func TestAHistoryThatCantBeSavedSaysSoOnceAndWritesItAllDownWhenItCan(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "p", "autonomator.schedule: \"0 * * * *\"\nautonomator.outcome: {done: It went., nothingToDo: []}\n")
 	folder := filepath.Join(a.Layout.History(), "p")
 	if err := os.MkdirAll(folder, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	var named [][]string
-	a.graph.afterEachChange(func(changed []string, _ bool) {
-		named = append(named, changed)
-	})
+	its := loaded(a).automation("p").history()
 	ran := func() {
 		now := time.Now()
 		if err := a.graph.writer.apply(&ranRun{Name: "p", Entry: history.Entry{Run: runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeSuccess}}}); err != nil {
 			t.Fatal(err)
 		}
+		_ = decidedNow(a, its, its.writesDown)
 	}
 	if err := os.Chmod(folder, 0o500); err != nil {
 		t.Fatal(err)
@@ -49,12 +47,30 @@ func TestARunNamesItsAutomationOnlyWhenWhatCantBeSavedChanges(t *testing.T) {
 	if err := os.Chmod(folder, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	named = named[:2]
 	ran()
-	ran()
-	key := a.graph.automation("p").Key()
-	if want := [][]string{{key}, nil, {key}, nil}; !reflect.DeepEqual(named, want) {
-		t.Fatalf("named: %q, want %q", named, want)
+	if runs := ok(its.runs.Listed())(t); len(runs) != 3 || its.cantBeSaved() {
+		t.Fatalf("written down once it can be: %+v", runs)
+	}
+}
+
+func TestWhatARunCostIsCountedOnceThoughItsHistoryCantBeSaved(t *testing.T) {
+	a := testApp(t)
+	writePrompt(t, a, "p", "")
+	listen(t, a)
+	its, now, folder := a.graph.automation("p").history(), time.Now(), filepath.Join(a.Layout.History(), "p")
+	must(t, os.MkdirAll(filepath.Dir(folder), 0o700))
+	must(t, os.WriteFile(folder, nil, 0o600))
+	for i := range 2 {
+		at := now.Add(time.Duration(i) * time.Second)
+		must(t, a.graph.writer.applyAndAwait(t.Context(), &ranEnded{history.Entry{Run: runstatus.Run{Hook: "p", StartedAt: at, FinishedAt: &at, Outcome: runstatus.OutcomeSuccess}, Result: &llm.Result{Backend: "api", CostUSD: 2}}}))
+		if spent := a.graph.backend().spending(); !its.cantBeSaved() || len(spent) != i+1 {
+			t.Fatalf("after run %d: %+v", i+1, spent)
+		}
+	}
+	must(t, os.Remove(folder))
+	must(t, a.graph.writer.applyAndAwait(t.Context(), &changeOf[*runHistory]{its, ok(its.writesDown(t.Context(), a, func(time.Duration) {}))(t)}))
+	if spent := a.graph.backend().spending(); its.cantBeSaved() || len(spent) != 2 {
+		t.Fatalf("once written down: %+v", spent)
 	}
 }
 

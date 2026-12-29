@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/waits"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -11,6 +12,7 @@ import (
 const (
 	aRun     = "run"
 	aCatchUp = "catch up"
+	aWait    = "wait"
 	theRun   = "for"
 	theAsk   = "ask"
 )
@@ -28,8 +30,16 @@ func askingToCatchUp(hook string, gap runstatus.Gap) occurrence.Observed {
 	return asking(aCatchUp, gap.Occurrence, gap.At, why, gap)
 }
 
+func askingForWhatWaits(hook string, r waits.Run) occurrence.Observed {
+	why := r.For(hook)
+	return asking(aWait, r.ID(), why.At(), why, r)
+}
+
 func jobAsked(ev occurrence.Observed) dispatch.Job {
 	why, _ := ev.Data[theRun].(occurrence.Actual)
+	if r, waits := ev.Data[theAsk].(waits.Run); waits {
+		return dispatch.Job{Why: why, Kept: r.ID(), QueuedAt: &r.Since}
+	}
 	return dispatch.Job{Why: why, Ask: ev.Data[theAsk]}
 }
 

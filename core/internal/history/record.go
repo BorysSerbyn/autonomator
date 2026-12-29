@@ -45,7 +45,7 @@ type Summary struct {
 	CostUSD   float64 `json:"costUsd,omitempty" desc:"CostUSD is the run's cost at API list prices: runs on Anthropic's API only (a Claude\nplan's runs have no cost)."`
 }
 
-func (e Entry) shown() Entry {
+func (e Entry) Shown() Entry {
 	e.Health, e.Reason = e.Outcome.Health(), words.Clip(e.Reason, words.LineCap)
 	return e
 }

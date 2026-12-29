@@ -2,11 +2,9 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
@@ -29,65 +27,25 @@ func pruneNotices(_ context.Context, a *App, _ tryAgain) (ownChange[*notifyTool]
 	return func(n *notifyTool) error { return n.notices().Drop(aged...) }, err
 }
 
-func (n *automation) prune(_ context.Context, a *App, _ tryAgain) (ownChange[*automation], error) {
-	now := time.Now()
-	var from time.Time
-	if def := n.runnable(); def != nil && def.Config.gapWindow() != 0 {
-		from = now.Add(-def.Config.gapWindow())
+func (n *runHistory) prune(_ context.Context, a *App, _ tryAgain) (ownChange[*runHistory], error) {
+	vals, now := a.Settings(), time.Now()
+	keep := history.Retention{Before: now.AddDate(0, 0, -vals.Int("history.retention-days")), Most: vals.Int("history.max-runs")}
+	if of := n.whose(); of != nil {
+		keep.NeededFrom = of.needsItsHistoryFrom(now)
 	}
-	aged, unread := a.agedRuns(n.name, now, from)
-	aged = slices.DeleteFunc(aged, func(id string) bool {
-		return slices.ContainsFunc(n.automator.runs.Kept(), func(e history.Entry) bool { return stillOpen(e.Run) && e.ID == n.name+"/"+id })
-	})
-	stale, unlisted := n.staleGaps(now)
-	err := errors.Join(unread, unlisted)
-	if len(aged)+len(stale) == 0 {
+	aged, err := history.Pruned(n.runs, keep)
+	if len(aged) == 0 {
 		return nil, err
 	}
-	return func(n *automation) error {
-		return errors.Join(n.dropRuns(aged), n.gaps.Drop(stale...))
-	}, err
-}
-
-func (n *automation) dropRuns(ids []string) error {
-	if len(ids) == 0 {
-		return nil
+	stays := map[string]bool{}
+	for _, e := range n.runs.Kept() {
+		stays[e.ID] = !n.isDoneWith(e)
 	}
-	n.moveTo(n.place().PastItsRuns(n.resumes))
-	return n.automator.runs.Drop(ids...)
-}
-
-func pruneGoneHistory(_ context.Context, a *App, _ tryAgain) (ownChange[*dataFolder], error) {
-	gone := map[string][]string{}
-	hooks, err := history.Hooks(a.Layout.History())
-	for _, hook := range hooks {
-		if a.graph.automation(hook) == nil {
-			aged, unread := a.agedRuns(hook, time.Now(), time.Time{})
-			if err = errors.Join(err, unread); len(aged) > 0 {
-				gone[hook] = aged
-			}
-		}
-	}
-	if len(gone) == 0 {
+	aged = slices.DeleteFunc(aged, func(id string) bool { return stays[n.name+"/"+id] })
+	if len(aged) == 0 {
 		return nil, err
 	}
-	return func(*dataFolder) (err error) {
-		for hook, aged := range gone {
-			if a.graph.automation(hook) != nil {
-				continue
-			}
-			runs, opened := history.Runs(a.Layout.History(), hook, archive.Keep[history.Entry]{})
-			err = errors.Join(err, opened, runs.Drop(aged...))
-		}
-		return err
-	}, err
-}
-
-func (a *App) agedRuns(hook string, now, catchUpFrom time.Time) ([]string, error) {
-	vals := a.Settings()
-	runs, opened := a.runsOf(hook)
-	ids, read := history.Pruned(runs, history.Retention{Before: now.AddDate(0, 0, -vals.Int("history.retention-days")), Most: vals.Int("history.max-runs"), CatchUpFrom: catchUpFrom})
-	return ids, errors.Join(opened, read)
+	return func(n *runHistory) error { return n.runs.Drop(aged...) }, err
 }
 
 func pruneLog[T thing](of T, log func(T) *stateAndLog) deciding[T] {

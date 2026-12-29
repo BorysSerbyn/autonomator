@@ -11,7 +11,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -22,14 +21,13 @@ import (
 )
 
 const (
-	theRuns = "runs"
 	theGaps = "gaps"
 
 	startGrace = 2 * time.Minute
 )
 
 func (g *graph) judgesAutomation(n *automation) {
-	set := g.evaluator(n, HowItsSet, evaluating.Of5(&n.definition, &n.unloaded, &n.inFlight, &n.trusted, &n.paused, n.howItsSet))
+	set := g.evaluator(n, HowItsSet, evaluating.Of5(&n.definition, &n.unloaded, &n.unwritten, &n.trusted, &n.paused, n.howItsSet))
 	n.runsGo = g.evaluator(n, HowItsRunsGo, evaluating.Of5(set, n.runsRead(), n.gapsRead(), &n.clockPlace, g.theTime(), n.howItsRunsGo))
 	facts := g.evaluator(n, WhatElseItKnows, evaluating.Of5(set, &n.folderIs, &n.ping, &n.waiting.held, &n.unfiled.why, n.whatElseItKnows))
 	g.judges(n, evaluating.Of5(set, n.runsGo, facts, &n.taken, g.hooksGoing(n), n.judged))
@@ -54,11 +52,8 @@ func (is automationSet) runnable() *automationDefinition {
 	return is.def
 }
 
-func (n *automation) howItsSet(def *automationDefinition, why *unloaded, flying *inFlight, rec *trust.Record, paused *pause) automationSet {
-	var going inFlight
-	if flying != nil {
-		going = *flying
-	}
+func (n *automation) howItsSet(def *automationDefinition, why *unloaded, unwritten *pointers[*unwrittenRun], rec *trust.Record, paused *pause) automationSet {
+	going := goingAmong(unwritten.each())
 	there := def != nil || why != nil
 	is := automationSet{gone: !there && len(going) > 0, enabled: there && paused == nil, neverTrusted: rec == nil, outdated: map[string]string{}}
 	is.def = shownOf(def, is.gone, going)
@@ -83,18 +78,6 @@ func (n *automation) howItsSet(def *automationDefinition, why *unloaded, flying 
 		}
 	}
 	return is
-}
-
-type runsRead struct {
-	last     *runstatus.Run
-	unpriced string
-}
-
-func (n *automation) runsRead() evaluating.Input[runsRead] {
-	return evaluating.State(partOf(n.Key(), theRuns), func() runsRead {
-		priced, _ := n.automator.runs.Newest(func(e history.Entry) bool { return e.Result != nil })
-		return runsRead{n.automator.LastRun(), priced.Unpriced}
-	})
 }
 
 type gapsRead struct {
@@ -162,8 +145,8 @@ func (n *automation) howItsRunsGo(is automationSet, runs runsRead, kept gapsRead
 		out.problems = append(out.problems, problem.Problem{What: said.T(n.name + ": " + out.gaps), Severity: problem.Attention,
 			Fix: said.T(said.Cmd(Hooks.Name(), "catch-up", n.name))})
 	}
-	if runs.unpriced != "" {
-		out.problems = append(out.problems, problem.Problem{What: said.T(n.name + "'s runs aren't counted toward the LLM budget: no price is known for " + runs.unpriced), Severity: problem.Attention,
+	if runs.priced.Unpriced != "" {
+		out.problems = append(out.problems, problem.Problem{What: said.T(n.name + "'s runs aren't counted toward the LLM budget: no price is known for " + runs.priced.Unpriced), Severity: problem.Attention,
 			Fix: said.T("run it on a model with a known price, or update "+product.Name+": `", said.Cmd("update"), "`")})
 	}
 	return out
@@ -184,7 +167,7 @@ func (n *automation) whatElseItKnows(is automationSet, folder *folderRead, ping 
 			out.inItsFile = append(out.inItsFile, *ping.unkept)
 		}
 	}
-	out.others = notSaved(unfiled, "the run history of "+n.name+" can't be saved")
+	out.others = notSaved(unfiled, "what "+n.name+" still has to run can't be saved")
 	for i := range out.others {
 		out.others[i].PassesPause = true
 	}

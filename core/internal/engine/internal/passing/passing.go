@@ -68,12 +68,15 @@ func (c *Change) in(t evaluating.Tree) (part *Change, shows bool) {
 			part.Of = append(part.Of, piece)
 		}
 	}
-	for i, r := range c.Ran {
-		if t.Has[r.Evaluator] && !slices.ContainsFunc(c.Ran[i+1:], func(later Ran) bool { return later.Evaluator == r.Evaluator }) {
+	ranLater := map[string]bool{}
+	for _, r := range slices.Backward(c.Ran) {
+		if t.Has[r.Evaluator] && !ranLater[r.Evaluator] {
+			ranLater[r.Evaluator] = true
 			part.Ran = append(part.Ran, r)
 			part.Quiet = part.Quiet && (!r.Moved || r.Evaluator == t.Top)
 		}
 	}
+	slices.Reverse(part.Ran)
 	whatChangedIsGone := len(c.Of) > 0 && len(part.Of) == 0
 	return part, len(part.Ran) > 0 && !whatChangedIsGone
 }

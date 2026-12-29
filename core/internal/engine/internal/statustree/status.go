@@ -122,7 +122,7 @@ func (s *Status) preference(name string) int {
 var notCheckedYet = said.T("Not checked yet")
 
 func (s *Status) Snapshot(grey bool) *runstatus.Snapshot {
-	out := &runstatus.Snapshot{Status: runstatus.Status{SchemaVersion: runstatus.SchemaVersion}, Held: map[string]bool{}}
+	out := &runstatus.Snapshot{Status: runstatus.Status{SchemaVersion: runstatus.SchemaVersion}, Held: map[string]bool{}, Silent: map[string]bool{}}
 	walk([]*Status{s}, func(s *Status) bool {
 		node := s.Describe()
 		if grey {
@@ -131,6 +131,9 @@ func (s *Status) Snapshot(grey bool) *runstatus.Snapshot {
 		out.Nodes = append(out.Nodes, node)
 		if grey || s.busy() || s.unchecked {
 			out.Held[s.Of.Key()] = true
+		}
+		if _, only := s.Of.(OnlySpeaksUp); only && len(s.Problems) == 0 {
+			out.Silent[s.Of.Key()] = true
 		}
 		if s.Row != nil {
 			out.Rows = append(out.Rows, *s.Row)

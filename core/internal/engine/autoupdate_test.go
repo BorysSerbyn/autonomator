@@ -62,7 +62,7 @@ func TestUpdatesInstallThemselves(t *testing.T) {
 		t.Fatalf("while running: started %v, waiting %q", started, waiting())
 	}
 	finished := now
-	running.Outcome, running.FinishedAt = runstatus.OutcomeSuccess, &finished
+	running.ID, running.Outcome, running.FinishedAt = lastRunOf(a, "standup").ID, runstatus.OutcomeSuccess, &finished
 	recordRan(t, a, "standup", running)
 
 	blocked = "a development build"

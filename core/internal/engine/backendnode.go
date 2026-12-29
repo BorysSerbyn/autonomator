@@ -255,8 +255,8 @@ type spend struct {
 func (s spend) Filed() (string, time.Time) { return s.ID, s.StartedAt }
 func (s spend) FiledAs(id string) spend    { s.ID = id; return s }
 
-func spentOn(e history.Entry) *spend {
-	if r := e.Result; r != nil && r.CostUSD > 0 {
+func spentOn(e *history.Entry) *spend {
+	if r := e.Result; costMoney(e) {
 		return &spend{Run: usage.Run{StartedAt: e.StartedAt, CostUSD: r.CostUSD}, Backend: cmp.Or(r.Backend, e.Backend)}
 	}
 	return nil
@@ -276,9 +276,38 @@ func (n *backendNode) joined(g *graph) {
 
 func (n *backendNode) spends() *archive.Archive[spend] { return n.spent.Load() }
 
-func (n *backendNode) spend(s spend) {
-	_, err := n.spends().Append(s)
-	n.unspent.saved("what a run cost", err)
+func (n *backendNode) uncounted() (more []spend) {
+	counted := n.spending()
+	count := func(e *history.Entry) {
+		s := spentOn(e)
+		if s != nil && time.Since(s.StartedAt) < usage.Week && !slices.ContainsFunc(counted, s.isFor) && !slices.ContainsFunc(more, s.isFor) {
+			more = append(more, *s)
+		}
+	}
+	for _, h := range all[*runHistory](n.g) {
+		h.runs.EachKept(count)
+		for _, e := range h.itsRuns() {
+			count(e)
+		}
+	}
+	return more
+}
+
+func (s spend) isFor(as spend) bool {
+	return s.StartedAt.Equal(as.StartedAt) && s.CostUSD == as.CostUSD && s.Backend == as.Backend
+}
+
+func (n *backendNode) countsWhatRunsCost(context.Context, *App, tryAgain) (ownChange[*backendNode], error) {
+	if len(n.uncounted()) == 0 {
+		return nil, nil
+	}
+	return func(n *backendNode) error {
+		for _, s := range n.uncounted() {
+			_, err := n.spends().Append(s)
+			n.unspent.saved("what a run cost", err)
+		}
+		return nil
+	}, nil
 }
 
 func (n *backendNode) spending() []spend { return n.spends().Kept() }

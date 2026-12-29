@@ -61,7 +61,7 @@ func TestANeedNotReadYetLetsNothingRunOrBeTrusted(t *testing.T) {
 	}
 	gap := n.gaps.Taken()[0]
 	readable()
-	if _, taken, still := n.toCatchUpOn(ctx, jobAsked(askingToCatchUp(n.name, gap))); !still || !taken.At.Equal(gap.At) {
+	if _, taken, still, _ := n.toCatchUpOn(ctx, jobAsked(askingToCatchUp(n.name, gap))); !still || !taken.At.Equal(gap.At) {
 		t.Errorf("its catch-up doesn't wait for the app it needs to be read, and go on: %+v", taken)
 	}
 	if _, err := g.review(Hooks, "backup"); err != nil || !n.assess().runs() {
@@ -341,7 +341,9 @@ func TestWhatOnlyADeletedAutomationsRunNeededGoesAsTheRunEnds(t *testing.T) {
 	path := trustedProgram(t, a, "backup", "needs: [ghost]\n", "true\n").Path()
 	g, n := a.graph, a.graph.automation("backup")
 	run := history.Entry{Run: runstatus.Run{ID: "backup/2026-01-01T000000Z", Hook: "backup", StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess}}
-	n.started(run.ID, n.definition.Load())
+	going := run
+	going.Outcome = runstatus.OutcomeRunning
+	n.notes(going, n.definition.Load())
 	if err := os.RemoveAll(filepath.Dir(path)); err != nil {
 		t.Fatal(err)
 	}
@@ -356,6 +358,7 @@ func TestWhatOnlyADeletedAutomationsRunNeededGoesAsTheRunEnds(t *testing.T) {
 	if err := g.writer.apply(&ranEnded{Entry: run}); err != nil || !slices.Contains(heard, n.Key()) {
 		t.Fatalf("its end told %q: %v", heard, err)
 	}
+	hearsWhatRan(a, "backup")
 	if err := g.settle(t.Context()); err != nil || g.has("app:ghost") {
 		t.Fatalf("what only it needed is still there: %v", err)
 	}

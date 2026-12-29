@@ -44,7 +44,7 @@ func TestASettingWithABadValueFallsBackAndTheConfigAloneSaysSo(t *testing.T) {
 	if ps := verdictNow(a.graph.config()).Problems; len(ps) != 1 || !strings.Contains(ps[0].What.String(), "history.max-runs") {
 		t.Fatalf("want the bad value on the config, got %+v", ps)
 	}
-	if err := ranNamed(a, "prune the history of what's gone"); err != nil {
+	if err := ranNamed(a, "prune the notifications"); err != nil {
 		t.Fatalf("pruning repeats the config's problem: %v", err)
 	}
 }

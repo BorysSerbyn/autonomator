@@ -22,7 +22,14 @@ func (s *subscribedTo) listeners() (out []statustree.Node) {
 }
 
 func (s *subscribedTo) hasLost(g *graph) bool {
-	return slices.ContainsFunc(s.listeners(), func(n statustree.Node) bool { return g.exists.At(n.Key()) != n })
+	if l := s.list.Load(); l != nil {
+		for n := range l.of {
+			if g.exists.At(n.Key()) != n {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (g *graph) triggersOn(of thing, stream string) (on []trigger) {

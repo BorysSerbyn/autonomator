@@ -41,7 +41,7 @@ what's told of the evaluators: evaluatorfacts.go
 remembering the last changes: lastchanges.go
 rows: rows.go
 the lists: lists.go
-automations: automation.go pingid.go hookstore.go runconfig.go trigger.go llm.go program.go readiness.go lastrun.go automationjudged.go
+automations: automation.go unwrittenruns.go pingid.go hookstore.go runconfig.go trigger.go llm.go program.go readiness.go lastrun.go automationjudged.go
 the app's node: appnode.go desiredgraph.go realgraph.go
 the main loop: mainloop.go
 the status: status.go
@@ -56,9 +56,10 @@ external apps: externalapp.go holds.go claiming.go
 program dependencies: programdependencies.go
 daemon: daemon.go daemonsocket.go pipeline.go asked.go permissionrequests.go daemonstop_*.go
 runs: run.go runask.go admission.go turn.go
+an automation's history: runhistory.go
 what's asked for: whatsaskedfor.go
 gaps: gaps.go catchup.go
-what an automation does next: hearing.go catchingup.go
+what an automation does next: hearing.go catchingup.go crossingoff.go
 trust: trust.go
 permissions: permissions.go
 wakes: wakes.go
@@ -83,4 +84,4 @@ the client: client.go dialing.go
 memories: memories.go
 words: words.go
 wiring: wiring.go
-migrations: migrate.go newerversion.go migrateformerfiles.go migratenotify.go migrateremotecopies.go migratesetupnotifications.go migratenames.go migratestreams.go migratesettings.go migrateprompts.go migrateprocess.go migrateprocess_*.go migraterunnables.go migratestores.go migraterecords.go migraterunfacts.go migratestatusfile.go migratestate.go migratelocks.go migrateapprecords.go migratepermissions.go migratewrites.go migratenotificationwords.go migratefollowed.go migratedaemonfiles.go migratereactors.go migrategapmarks.go migrateappevents.go migrateclock.go migrategapsfromhistory.go migratestreamstate.go migrateinbox.go migrateopenreds.go migratestatefiles.go migrateownstate.go migrateprogramdata.go migrateprogramsecrets.go migratememories.go migraterebuilt.go migratestreamlogs.go migratestatejson.go migrateheardpings.go migrateelements.go migrateremotefiles.go migratepluginfolders.go
+migrations: migrate.go newerversion.go migrateformerfiles.go migratenotify.go migrateremotecopies.go migratesetupnotifications.go migratenames.go migratestreams.go migratesettings.go migrateprompts.go migrateprocess.go migrateprocess_*.go migraterunnables.go migratestores.go migraterecords.go migraterunfacts.go migratestatusfile.go migratestate.go migratelocks.go migrateapprecords.go migratepermissions.go migratewrites.go migratenotificationwords.go migratefollowed.go migratedaemonfiles.go migratereactors.go migrategapmarks.go migrateappevents.go migrateclock.go migrategapsfromhistory.go migratestreamstate.go migrateinbox.go migrateopenreds.go migratestatefiles.go migrateownstate.go migrateprogramdata.go migrateprogramsecrets.go migratememories.go migraterebuilt.go migratestreamlogs.go migratestatejson.go migrateheardpings.go migrateelements.go migrateremotefiles.go migratepluginfolders.go migratewaitingruns.go

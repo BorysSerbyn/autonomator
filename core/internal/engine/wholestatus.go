@@ -35,7 +35,7 @@ type drawable struct {
 
 type drawnStatus struct {
 	*runstatus.Snapshot
-	nodes func() []byte
+	nodes, thatSpeak func() []byte
 }
 
 func whole(all, own *statustree.Status, grey bool) *wholeStatus {
@@ -58,11 +58,16 @@ func (w *wholeStatus) Same(as *wholeStatus) bool {
 
 func drawn(s *statustree.Status, grey bool) *drawnStatus {
 	d := &drawnStatus{Snapshot: s.Snapshot(grey)}
-	d.nodes = sync.OnceValue(func() []byte {
-		nodes, _ := json.Marshal(d.Nodes)
-		return nodes
-	})
+	d.nodes = encodedOnce(func() []runstatus.Node { return d.Nodes })
+	d.thatSpeak = encodedOnce(d.WhatSpeaks)
 	return d
+}
+
+func encodedOnce(nodes func() []runstatus.Node) func() []byte {
+	return sync.OnceValue(func() []byte {
+		encoded, _ := json.Marshal(nodes())
+		return encoded
+	})
 }
 
 func (d *drawnStatus) at(when time.Time) *runstatus.Snapshot {
@@ -103,10 +108,13 @@ func (w *pushedStatus) partFor(v StatusQuery) (*encodedStatus, error) {
 	}
 	d := is()
 	s := &encodedStatus{Status: d.Status, forTheDrawings: forTheDrawings{&w.devMode, w.evaluators}, until: w.until}
-	if v.Detail == runstatus.DetailMinimum {
+	switch {
+	case v.Detail == runstatus.DetailMinimum:
 		s.Nodes, _ = json.Marshal(d.Nodes[:1])
-	} else {
+	case v.Detail.ShowsHowItWorks():
 		s.Nodes = d.nodes()
+	default:
+		s.Nodes = d.thatSpeak()
 	}
 	if !v.Detail.Drawn() {
 		s.ValidUntil = &w.until

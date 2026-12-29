@@ -25,7 +25,7 @@ func ticked(t testing.TB, a *App, name string, at time.Time) {
 		if _, stale := j.Why.Stale(at, n.runnable().Config.Staleness); stale {
 			recordMissed(a, j, droppedRun(nil, "not run"))
 		} else {
-			a.graph.passesOver(j)
+			n.changes(func(n *automation) error { return n.noted(entryFor(j.Why, runstatus.Run{})) })
 		}
 	}
 }

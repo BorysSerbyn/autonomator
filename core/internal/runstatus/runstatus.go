@@ -223,6 +223,8 @@ func (d Detail) Drawn() bool {
 	return d == DetailGraph || d == DetailLoops || d == DetailEvaluators
 }
 
+func (d Detail) ShowsHowItWorks() bool { return d == DetailLoops || d == DetailEvaluators }
+
 type NodeStatus struct {
 	Health Health `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is the worst of what it passes up, itself and below (error, or\nattention while nothing is wrong but something waits for me); ok while\nit's on and fine; none while it's off: an automation paused, or nothing\non below what has automations below it."`
 	Idling bool   `json:"idling" desc:"Idling is true while it and everything below it are idle: false while\na run of an automation at or below it is going (not stuck) or queued."`
@@ -416,6 +418,12 @@ type Run struct {
 	ReasonSays   said.Text  `json:"reasonSays,omitzero" desc:"ReasonSays is Reason as a value (its kind and what it's about), when the\ncore gave it one; frontends read Reason."`
 	StoppedBy    string     `json:"stoppedBy,omitempty" desc:"StoppedBy is the key of the node whose problem stopped the run (a\nsign-in, the backend), when it wasn't one of its own."`
 	Health       Health     `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=none" desc:"Health is its outcome's: error for one that didn't succeed (failed,\nneeded a sign-in, missed, skipped), ok otherwise; frontends colour by it\nalone."`
+}
+
+func (r Run) Ended() bool { return r.Outcome != OutcomeRunning && r.Outcome != OutcomeQueued }
+
+func (r Run) Began() bool {
+	return r.Outcome != OutcomeQueued && (r.Outcome != OutcomeRunning || r.Deadline != nil)
 }
 
 func (r Run) WhileRunning(what string) string {
