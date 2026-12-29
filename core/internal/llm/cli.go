@@ -324,22 +324,18 @@ func isFile(p string) bool {
 	return err == nil && !info.IsDir()
 }
 
-func FindCLI[P any](e Env, look func() (string, error), at func(ctx context.Context, path, cacheFile string) (P, error)) (string, P, error) {
+func FindCLI[P Versioned](e Env, look func() (string, error), speaks Protocols[P]) (*InstalledCLI, P, error) {
 	var none P
 	path, err := look()
 	if err != nil {
-		if info, err := os.Stat(e.LoginPath); e.SaveLoginPath != nil && (err != nil || time.Since(info.ModTime()) > time.Minute) {
-			_ = e.SaveLoginPath(e.LoginPath)
-		}
-		if path, err = look(); err != nil {
-			return "", none, err
-		}
+		return nil, none, err
 	}
-	protocol, err := at(context.Background(), path, e.CLIVersions)
+	is, err := installedAt(context.Background(), path, e.KnownCLI)
 	if err != nil {
-		return "", none, err
+		return is, none, err
 	}
-	return path, protocol, nil
+	protocol, err := speaks.For(is.Version)
+	return is, protocol, err
 }
 
 func CLIProblem(name string, err, notFound error, install ...string) said.Text {

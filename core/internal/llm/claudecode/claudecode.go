@@ -159,12 +159,17 @@ type backend struct {
 
 func New(e llm.Env) llm.Backend { return &backend{env: e} }
 
-func (b *backend) find() (string, Protocol, error) {
-	return llm.FindCLI(b.env, FindClaude, Protocols.At)
+func (b *backend) find() (*llm.InstalledCLI, Protocol, error) {
+	return llm.FindCLI(b.env, FindClaude, Protocols)
+}
+
+func (b *backend) CLI() (*llm.InstalledCLI, bool) {
+	is, _, err := b.find()
+	return is, errors.Is(err, ErrNoClaude)
 }
 
 func (b *backend) claudeCode() (*ClaudeCode, error) {
-	path, protocol, err := b.find()
+	is, protocol, err := b.find()
 	if err != nil {
 		return nil, err
 	}
@@ -172,7 +177,7 @@ func (b *backend) claudeCode() (*ClaudeCode, error) {
 	if err != nil {
 		return nil, fmt.Errorf("can't read the Claude Code token: %w", err)
 	}
-	return &ClaudeCode{Path: path, OAuthToken: token, Protocol: protocol}, nil
+	return &ClaudeCode{Path: is.Path, OAuthToken: token, Protocol: protocol}, nil
 }
 
 func (*backend) Name() string { return Name }
@@ -217,8 +222,11 @@ func (*backend) Keys() []llm.Key {
 }
 
 func (b *backend) MCP() (llm.MCPConfig, bool) {
-	path, protocol, err := b.find()
-	return mcpConfig(path, protocol, product.Command), err == nil
+	is, protocol, err := b.find()
+	if err != nil {
+		return llm.MCPConfig{}, false
+	}
+	return mcpConfig(is.Path, protocol, product.Command), true
 }
 
 func mcpConfig(path string, p Protocol, name string) llm.MCPConfig {

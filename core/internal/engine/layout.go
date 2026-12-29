@@ -91,7 +91,6 @@ func (l Layout) PlanUsage() string { return l.in("plan-usage.json") }
 
 func (l Layout) StatusLine() string { return l.in("statusline.json") }
 
-func (l Layout) CLIVersions() string { return l.in("cli-versions.json") }
 
 func (l Layout) LoginPath() string { return l.in("login-path") }
 

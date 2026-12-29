@@ -15,6 +15,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -26,6 +27,7 @@ type backendNode struct {
 	tending
 	reading  value[backendReading]
 	outdated value[bool]
+	cli      value[stamped[backendCLI]]
 	usage    value[stamped[measured]]
 	spent    value[archive.Archive[spend]]
 	unspent  unsaved
@@ -66,18 +68,57 @@ type backendReading struct {
 	statusLineMissing bool
 }
 
+type backendCLI struct {
+	is      *llm.InstalledCLI
+	missing bool
+}
+
+const cliVersionEvery = time.Hour
+
+func (g *graph) backendsCLIIsMissing() evaluating.Input[bool] {
+	return evaluating.State(partOf((&backendNode{}).Key(), "cli"), func() bool {
+		b := g.backend()
+		if b == nil {
+			return false
+		}
+		read := b.cli.Load()
+		return read != nil && read.Value.missing
+	})
+}
+
+func (n *backendNode) withItsCLI(env llm.Env, now time.Time) (llm.Env, stamped[backendCLI]) {
+	read := n.cli.Load()
+	if read.due(now, cliVersionEvery, "") || env.KnownCLI != nil && env.KnownCLI.Unread != "" {
+		env.KnownCLI, read = nil, &stamped[backendCLI]{At: now}
+	}
+	b, err := registry.Select(env)
+	if err != nil {
+		return env, *read
+	}
+	at := read.At
+	is, missing := b.CLI()
+	if is != env.KnownCLI {
+		at = now
+	}
+	env.KnownCLI = is
+	return env, stamped[backendCLI]{Value: backendCLI{is, missing}, At: at}
+}
+
 func readBackend(_ context.Context, a *App, _ dispatch.Job) (ownChange[*backendNode], error) {
 	r, asked := backendReading{}, a.Settings()
-	b, err := a.Backend()
+	env, cli := a.graph.backend().withItsCLI(a.LLMEnv(), time.Now())
+	b, err := registry.Select(env)
 	if err == nil {
 		r.state, r.settings, r.able = llm.StateOf(b), b.Info().Settings, b.Able()
 		r.reads, r.app = slices.Concat(r.settings, b.Info().Optional), b.App()
 		r.chosen, err = a.backendChosen()
 	}
 	r.err, r.readFor = err, chosenIn(asked, r.reads)
-	r.statusLineMissing, err = a.statusLineMissing()
+	if b != nil {
+		r.statusLineMissing, err = statusLineMissing(b, env)
+	}
 	return func(n *backendNode) error {
-		return errors.Join(n.reading.holds(r), n.isAwaited())
+		return errors.Join(n.cli.holds(cli), n.reading.holds(r), n.isAwaited())
 	}, err
 }
 

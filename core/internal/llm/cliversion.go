@@ -2,7 +2,6 @@ package llm
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -11,10 +10,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 )
 
 type Version []int
@@ -89,14 +85,6 @@ func (ps Protocols[P]) For(v Version) (p P, err error) {
 	return p, &TooOldError{CLI: ps.CLI, Have: v, Need: ps.Oldest().Since(), Update: ps.Update}
 }
 
-func (ps Protocols[P]) At(ctx context.Context, path, cacheFile string) (p P, err error) {
-	v, err := InstalledVersion(ctx, path, cacheFile)
-	if err != nil {
-		return p, err
-	}
-	return ps.For(v)
-}
-
 type TooOldError struct {
 	CLI        string
 	Have, Need Version
@@ -107,42 +95,17 @@ func (e *TooOldError) Error() string {
 	return fmt.Sprintf("%s %s is too old: this app needs %s or later (update it with %s)", e.CLI, e.Have, e.Need, e.Update)
 }
 
-const (
-	versionTTL      = time.Hour
-	versionErrorTTL = time.Minute
-)
-
-type cachedVersion struct {
-	Stamp   string    `json:"stamp"`
-	Version string    `json:"version,omitempty"`
-	Error   string    `json:"error,omitempty"`
-	At      time.Time `json:"at"`
+type InstalledCLI struct {
+	Path, Stamp string
+	Version     Version
+	Unread      string
 }
 
-func (c cachedVersion) fresh(stamp string, now time.Time) bool {
-	ttl := versionTTL
-	if c.Error != "" {
-		ttl = versionErrorTTL
+func (is *InstalledCLI) couldBeRead() error {
+	if is.Unread != "" {
+		return errors.New(is.Unread)
 	}
-	return c.Stamp == stamp && !c.At.After(now) && now.Sub(c.At) < ttl
-}
-
-func (c cachedVersion) result() (Version, error) {
-	if c.Error != "" {
-		return nil, errors.New(c.Error)
-	}
-	return ParseVersion(c.Version)
-}
-
-var cliVersions = struct {
-	sync.Mutex
-	m map[string]cachedVersion
-}{m: map[string]cachedVersion{}}
-
-func forgetVersions() {
-	cliVersions.Lock()
-	cliVersions.m = map[string]cachedVersion{}
-	cliVersions.Unlock()
+	return nil
 }
 
 var runVersion = func(ctx context.Context, path string) ([]byte, error) {
@@ -158,68 +121,27 @@ func SetVersionForTests(version func(name string) (string, error)) (undo func())
 		v, err := version(strings.TrimSuffix(base, filepath.Ext(base)))
 		return []byte(v), err
 	}
-	forgetVersions()
-	return func() {
-		runVersion = saved
-		forgetVersions()
-	}
+	return func() { runVersion = saved }
 }
 
-func InstalledVersion(ctx context.Context, path, cacheFile string) (Version, error) {
+func installedAt(ctx context.Context, path string, known *InstalledCLI) (*InstalledCLI, error) {
 	info, err := os.Stat(path)
 	if err != nil {
 		return nil, err
 	}
 	stamp := fmt.Sprint(info.ModTime().UnixNano(), info.Size())
-	now := time.Now()
-	cliVersions.Lock()
-	c, ok := cliVersions.m[path]
-	cliVersions.Unlock()
-	if !ok && cacheFile != "" {
-		c, ok = readVersionCache(cacheFile)[path]
+	if known != nil && known.Path == path && known.Stamp == stamp {
+		return known, known.couldBeRead()
 	}
-	if ok && c.fresh(stamp, now) {
-		return c.result()
-	}
-	c = cachedVersion{Stamp: stamp, At: now}
+	is := &InstalledCLI{Path: path, Stamp: stamp}
 	out, err := runVersion(ctx, path)
-	var v Version
 	if err == nil {
-		v, err = ParseVersion(string(out))
+		is.Version, err = ParseVersion(string(out))
 	}
 	if err != nil {
-		err = fmt.Errorf("%s --version: %w", filepath.Base(path), err)
-		if ctx.Err() != nil {
-			return nil, err
-		}
-		c.Error = err.Error()
-	} else {
-		c.Version = v.String()
+		is.Unread = fmt.Sprintf("%s --version: %v", filepath.Base(path), err)
 	}
-	cliVersions.Lock()
-	cliVersions.m[path] = c
-	cliVersions.Unlock()
-	if cacheFile != "" {
-		writeVersionCache(cacheFile, path, c)
-	}
-	return v, err
-}
-
-func readVersionCache(file string) map[string]cachedVersion {
-	m := map[string]cachedVersion{}
-	if b, err := os.ReadFile(file); err == nil {
-		_ = json.Unmarshal(b, &m)
-	}
-	return m
-}
-
-func writeVersionCache(file, path string, c cachedVersion) {
-	_ = atomicfile.UpdateJSON(file, func(p string) (map[string]cachedVersion, error) {
-		return readVersionCache(p), nil
-	}, func(m map[string]cachedVersion) error {
-		m[path] = c
-		return nil
-	})
+	return is, is.couldBeRead()
 }
 
 func RunCLI(ctx context.Context, name, path string, args ...string) ([]byte, error) {

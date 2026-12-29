@@ -25,6 +25,7 @@ type Backend interface {
 	New() (Runner, error)
 	Info() Info
 	App() string
+	CLI() (is *InstalledCLI, missing bool)
 	Able() Able
 	Ready() (problem said.Text, signIn string)
 	ReachModel(ctx context.Context, model string) *Problem
@@ -66,10 +67,10 @@ type Info struct {
 }
 
 type Env struct {
-	ReadSettings                       func() (settings.Values, error)
-	Secrets                            secrets.Store
-	CLIVersions, LoginPath, StatusLine string
-	SaveLoginPath                      func(path string) error
+	ReadSettings func() (settings.Values, error)
+	Secrets      secrets.Store
+	KnownCLI     *InstalledCLI
+	StatusLine   string
 }
 
 func (e Env) Settings() (settings.Values, error) {
@@ -199,6 +200,8 @@ type Unsupported struct{}
 func (Unsupported) Info() Info { return Info{} }
 
 func (Unsupported) App() string { return "" }
+
+func (Unsupported) CLI() (is *InstalledCLI, missing bool) { return nil, false }
 
 func (Unsupported) Able() Able { return AbleToRunAll{} }
 

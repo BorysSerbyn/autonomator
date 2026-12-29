@@ -120,7 +120,7 @@ func (n *backendNode) tend(g *graph) {
 }
 
 func (n *loginShell) tend(g *graph) {
-	g.check(n, does("read the login shell's PATH"), readLoginPath, every(time.Hour))
+	g.check(n, does("read the login shell's PATH"), readLoginPath, every(time.Hour), every(time.Minute).onlyWhile(g.backendsCLIIsMissing()))
 	n.keeper = g.actuator(n, does("use the login shell's PATH"), said.Text{}, pace{retryAfter: loginPathAgain}, n.use, changeTo(n))
 	g.judges(n, evaluating.Of2(&n.read, g.hooksGoing(n), loginShellJudged))
 }

@@ -23,39 +23,41 @@ func TestVersions(t *testing.T) {
 	}
 }
 
-func TestInstalledVersionCached(t *testing.T) {
+func TestAKnownVersionIsAskedForAgainOnlyOnceTheCLIIsAnother(t *testing.T) {
 	calls, version := 0, "2.1.331 (Claude Code)"
-	fake := func(name string) (string, error) {
+	t.Cleanup(SetVersionForTests(func(string) (string, error) {
 		calls++
-		if name != "claude" {
-			return "", errors.New("unknown")
+		if version == "" {
+			return "", errors.New("exit status 1")
 		}
 		return version, nil
+	}))
+	path, ctx := filepath.Join(t.TempDir(), "claude"), context.Background()
+	if _, err := installedAt(ctx, path, nil); err == nil {
+		t.Error("a missing binary has a version")
 	}
-	t.Cleanup(SetVersionForTests(fake))
-	dir := t.TempDir()
-	path, cache := filepath.Join(dir, "claude"), filepath.Join(dir, "cli-versions.json")
-	if err := os.WriteFile(path, []byte("one"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	ctx := context.Background()
-	for range 2 {
-		if v, err := InstalledVersion(ctx, path, cache); err != nil || v.String() != "2.1.331" {
-			t.Fatalf("%v, %v", v, err)
+	is := func(body string) {
+		if err := os.WriteFile(path, []byte(body), 0o700); err != nil {
+			t.Fatal(err)
 		}
 	}
-	SetVersionForTests(fake)
-	if v, _ := InstalledVersion(ctx, path, cache); v.String() != "2.1.331" || calls != 1 {
-		t.Fatalf("ran claude --version %d times", calls)
+	is("one")
+	known, err := installedAt(ctx, path, nil)
+	if err != nil || known.Version.String() != "2.1.331" {
+		t.Fatalf("%+v, %v", known, err)
+	}
+	if again, err := installedAt(ctx, path, known); err != nil || again != known || calls != 1 {
+		t.Fatalf("ran claude --version %d times: %+v, %v", calls, again, err)
 	}
 	version = "2.2.0"
-	if err := os.WriteFile(path, []byte("updated"), 0o700); err != nil {
-		t.Fatal(err)
+	is("updated")
+	if known, err = installedAt(ctx, path, known); err != nil || known.Version.String() != "2.2.0" || calls != 2 {
+		t.Fatalf("after an update: %+v (%d runs), %v", known, calls, err)
 	}
-	if v, _ := InstalledVersion(ctx, path, cache); v.String() != "2.2.0" || calls != 2 {
-		t.Fatalf("after an update: %v (%d runs)", v, calls)
-	}
-	if _, err := InstalledVersion(ctx, filepath.Join(dir, "gone"), cache); err == nil {
-		t.Error("a missing binary has a version")
+	version = ""
+	is("broken by an update")
+	known, err = installedAt(ctx, path, known)
+	if _, still := installedAt(ctx, path, known); err == nil || still == nil || still.Error() != err.Error() || calls != 3 {
+		t.Fatalf("one that doesn't say: %v, then %v (%d runs)", err, still, calls)
 	}
 }

@@ -167,18 +167,23 @@ type backend struct {
 
 func New(e llm.Env) llm.Backend { return &backend{env: e} }
 
-func (b *backend) find() (string, Protocol, error) {
-	return llm.FindCLI(b.env, FindCodex, Protocols.At)
+func (b *backend) find() (*llm.InstalledCLI, Protocol, error) {
+	return llm.FindCLI(b.env, FindCodex, Protocols)
+}
+
+func (b *backend) CLI() (*llm.InstalledCLI, bool) {
+	is, _, err := b.find()
+	return is, errors.Is(err, ErrNoCodex)
 }
 
 func (*backend) Name() string { return Name }
 
 func (b *backend) New() (llm.Runner, error) {
-	path, protocol, err := b.find()
+	is, protocol, err := b.find()
 	if err != nil {
 		return nil, err
 	}
-	return &llm.CLI{Tool: &Codex{Path: path, Protocol: protocol}}, nil
+	return &llm.CLI{Tool: &Codex{Path: is.Path, Protocol: protocol}}, nil
 }
 
 func (*backend) Info() llm.Info {
@@ -193,13 +198,13 @@ func (able) AgentModel(model string) (string, error) { return Model(model) }
 func (able) CheckBuiltins(names []string) error { return CheckCodexBuiltins(names) }
 
 func (b *backend) Ready() (said.Text, string) {
-	path, protocol, err := b.find()
+	is, protocol, err := b.find()
 	if err != nil {
 		return llm.CLIProblem("Codex", err, ErrNoCodex, "codex", "https://developers.openai.com/codex/cli", Protocols.Newest().LoginCommand()), ""
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if problem, err := CodexLoginStatus(ctx, path, protocol); err == nil && problem != "" {
+	if problem, err := CodexLoginStatus(ctx, is.Path, protocol); err == nil && problem != "" {
 		return said.T("Codex isn't signed in (" + problem + "): run `" + protocol.LoginCommand() + "` in a terminal"), ""
 	}
 	return said.Text{}, ""
@@ -211,8 +216,11 @@ func (*backend) Keys() []llm.Key {
 }
 
 func (b *backend) MCP() (llm.MCPConfig, bool) {
-	path, protocol, err := b.find()
-	return mcpConfig(path, protocol), err == nil
+	is, protocol, err := b.find()
+	if err != nil {
+		return llm.MCPConfig{}, false
+	}
+	return mcpConfig(is.Path, protocol), true
 }
 
 func mcpConfig(path string, p Protocol) llm.MCPConfig {

@@ -49,7 +49,6 @@ func TestMain(m *testing.M) {
 	}
 	undo := fakeCLIsOnPath()
 	codex.CodexLoginStatus = func(context.Context, string, codex.Protocol) (string, error) { return "", nil }
-	saveLoginPath = func(string) error { return nil }
 	readLoginShellPath = func() (string, error) { return "", nil }
 	measureUsage = func(context.Context, *App, usageAsked) (usage.Report, error) { return usage.Report{}, nil }
 	readLatestRelease = func(context.Context, *App) (*releaseRead, error) { return nil, nil }
