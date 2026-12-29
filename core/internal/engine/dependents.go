@@ -69,14 +69,6 @@ func dependencyRows(needs []dependsOn, untrusted ...problem.Problem) []Dependenc
 	return rows
 }
 
-func (g *graph) asOfNow(rows []DependencyFacts) {
-	for _, r := range rows {
-		if r.Stream != nil {
-			g.streamAsOfNow(r.Stream)
-		}
-	}
-}
-
 type dependent struct {
 	by  pausable
 	off bool

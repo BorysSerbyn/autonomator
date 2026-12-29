@@ -37,7 +37,7 @@ type backendNode struct {
 
 func (g *graph) backend() *backendNode { return known(g, &backendNode{}) }
 
-func (*backendNode) Name() string   { return "backend" }
+func (*backendNode) Name() string   { return theBackend }
 func (*backendNode) called() string { return "LLM" }
 
 func (n *backendNode) saysWhatsUsed(g *graph) {
@@ -84,6 +84,13 @@ func (g *graph) backendsCLIIsMissing() evaluating.Input[bool] {
 		read := b.cli.Load()
 		return read != nil && read.Value.missing
 	})
+}
+
+func (n *backendNode) knownCLI() *llm.InstalledCLI {
+	if read := n.cli.Load(); read != nil {
+		return read.Value.is
+	}
+	return nil
 }
 
 func (n *backendNode) withItsCLI(env llm.Env, now time.Time) (llm.Env, stamped[backendCLI]) {

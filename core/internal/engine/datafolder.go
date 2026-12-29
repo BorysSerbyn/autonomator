@@ -183,6 +183,11 @@ func dataFolderJudged(newer *error, converted *conversion, f *folderReading, hoo
 	return hooks.shownIn(statustree.Verdict{Problems: slices.Concat(newerProblems(newer), converted.problems(), f.problems())})
 }
 
+type conversion struct {
+	failed   error
+	leftAsIs []string
+}
+
 func (g *graph) startsFrom(is conversion) {
 	_ = g.writer.apply(&changeOf[*dataFolder]{g.dataFolder(), func(n *dataFolder) error { return n.converted.holds(is) }})
 }

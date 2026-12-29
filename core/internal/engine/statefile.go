@@ -84,22 +84,6 @@ func (g *graph) writeState(key string, is []byte) error {
 	return nil
 }
 
-func (g *graph) keepsWhatCantBeRead(key, path string, stays bool) error {
-	was, why := os.ReadFile(path)
-	if errors.Is(why, fs.ErrNotExist) {
-		return nil
-	}
-	read := why == nil
-	if read {
-		why = g.readsAs(key, was)
-	}
-	if why == nil {
-		return nil
-	}
-	l := g.app.Layout
-	return l.setAside(path, read && stays, l.called(path)+" couldn't be read, so it starts afresh: "+why.Error())
-}
-
 func (g *graph) saveEach() map[string]error {
 	keys := g.savedKeys()
 	for _, key := range g.app.Layout.savedKeys() {

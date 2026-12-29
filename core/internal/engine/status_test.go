@@ -462,7 +462,10 @@ func TestWhatsShownAndWhatsAskedForAreTheSameInEveryDetail(t *testing.T) {
 
 func TestEachSettingTheUsageIsMeasuredByHasItMeasuredAgain(t *testing.T) {
 	was, measured := measureUsage, 0
-	measureUsage = func(context.Context, *App, usageAsked) (usage.Measured, error) { measured++; return usage.Measured{}, nil }
+	measureUsage = func(context.Context, *App, usageAsked) (usage.Measured, error) {
+		measured++
+		return usage.Measured{}, nil
+	}
 	t.Cleanup(func() { measureUsage = was })
 	a := testApp(t)
 	read := func() int {

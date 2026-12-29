@@ -52,6 +52,22 @@ func (g *graph) readSaved() error {
 	return g.changesSaved(func(is atomicfile.States) error { maps.Copy(is, read); return nil })
 }
 
+func (g *graph) keepsWhatCantBeRead(key, path string, stays bool) error {
+	was, why := os.ReadFile(path)
+	if errors.Is(why, fs.ErrNotExist) {
+		return nil
+	}
+	read := why == nil
+	if read {
+		why = g.readsAs(key, was)
+	}
+	if why == nil {
+		return nil
+	}
+	l := g.app.Layout
+	return l.setAside(path, read && stays, l.called(path)+" couldn't be read, so it starts afresh: "+why.Error())
+}
+
 func isEntries(raw []byte) error { return json.Unmarshal(raw, new(map[string]json.RawMessage)) }
 
 func (g *graph) readsAs(key string, raw []byte) error {
@@ -66,7 +82,9 @@ func (g *graph) readsAs(key string, raw []byte) error {
 	return another.restore(atomicfile.States{key: raw}, key)
 }
 
-func newLike(o savedThing) savedThing { return reflect.New(reflect.TypeOf(o).Elem()).Interface().(savedThing) }
+func newLike(o savedThing) savedThing {
+	return reflect.New(reflect.TypeOf(o).Elem()).Interface().(savedThing)
+}
 
 type savedUntaken struct{ value[atomicfile.States] }
 

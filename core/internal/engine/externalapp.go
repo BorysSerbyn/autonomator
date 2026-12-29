@@ -236,7 +236,9 @@ type runningRead struct {
 	at      time.Time
 }
 
-func (r runningRead) Same(as runningRead) bool { return r.running == as.running && r.unread == as.unread }
+func (r runningRead) Same(as runningRead) bool {
+	return r.running == as.running && r.unread == as.unread
+}
 
 func (r *runningRead) answered() bool { return r != nil && r.unread == "" }
 

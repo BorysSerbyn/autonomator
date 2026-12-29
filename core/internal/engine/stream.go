@@ -252,6 +252,14 @@ func (q *streamAsked) answer(_ context.Context, g *graph) (any, error) {
 	return *v, nil
 }
 
+func (g *graph) asOfNow(rows []DependencyFacts) {
+	for _, r := range rows {
+		if r.Stream != nil {
+			g.streamAsOfNow(r.Stream)
+		}
+	}
+}
+
 func (g *graph) streamAsOfNow(is *StreamFacts) {
 	if s := known(g, newStream(is.Name)); s != nil {
 		is.LastPollAt, is.LastEventAt = cmp.Or(s.held.Load(), &streams.StreamState{}).LastPollAt, s.log().LastEventAt()

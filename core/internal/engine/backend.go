@@ -19,12 +19,15 @@ func (a *App) LLMEnv() llm.Env {
 
 func (l Layout) agentCLIs() llm.Env { return llm.Env{StatusLine: l.StatusLine()} }
 
+const theBackend = "backend"
+
+type knowsItsCLI interface{ knownCLI() *llm.InstalledCLI }
+
 func (a *App) knownCLI() *llm.InstalledCLI {
-	if a.graph == nil || a.graph.backend() == nil {
-		return nil
-	}
-	if read := a.graph.backend().cli.Load(); read != nil {
-		return read.Value.is
+	if a.graph != nil {
+		if n, there := a.graph.exists.At(theBackend).(knowsItsCLI); there {
+			return n.knownCLI()
+		}
 	}
 	return nil
 }

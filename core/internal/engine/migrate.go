@@ -197,11 +197,6 @@ func joined(err error) []error {
 	return []error{err}
 }
 
-type conversion struct {
-	failed   error
-	leftAsIs []string
-}
-
 func (a *App) convertsWhatWasLeft() conversion {
 	is := conversion{a.converts(), a.Layout.leftUnconverted()}
 	if is.failed != nil {
