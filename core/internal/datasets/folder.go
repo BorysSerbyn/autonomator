@@ -28,25 +28,35 @@ func versionFolder(version int) string { return "v" + strconv.Itoa(version) }
 
 func (f Folder) Of(version int) string { return filepath.Join(string(f), versionFolder(version)) }
 
-func (f Folder) Version() (int, error) {
+func (f Folder) Version(last int) (int, error) {
+	holding, err := f.versions()
+	switch {
+	case len(holding) == 0:
+		return 0, err
+	case len(holding) > 1 && slices.Contains(holding, last) && !f.wasConverted(last):
+		return last, err
+	}
+	return holding[0], err
+}
+
+func (f Folder) versions() (holding []int, err error) {
 	all, err := os.ReadDir(string(f))
 	if errors.Is(err, fs.ErrNotExist) {
-		return 0, nil
+		return nil, nil
 	}
-	var versions []int
 	for _, e := range all {
 		v, _ := strconv.Atoi(strings.TrimPrefix(e.Name(), "v"))
-		if v > 0 && e.IsDir() && e.Name() == versionFolder(v) {
-			versions = append(versions, v)
+		if v < 1 || !e.IsDir() || e.Name() != versionFolder(v) {
+			continue
 		}
-	}
-	slices.Sort(versions)
-	for _, v := range slices.Backward(versions) {
-		if holds, unread := holdsAFile(f.Of(v)); holds || unread != nil {
-			return v, unread
+		holds, unread := holdsAFile(f.Of(v))
+		if holds || unread != nil {
+			holding = append(holding, v)
 		}
+		err = errors.Join(err, unread)
 	}
-	return 0, err
+	slices.SortFunc(holding, func(a, b int) int { return b - a })
+	return holding, err
 }
 
 func holdsAFile(dir string) (holds bool, err error) {
@@ -97,7 +107,11 @@ func writable(dir string) error {
 }
 
 func (f Folder) within(d Definition, do func(root *os.Root) error) error {
-	root, err := os.OpenRoot(f.Of(d.Version))
+	return inside(f.Of(d.Version), do)
+}
+
+func inside(dir string, do func(root *os.Root) error) error {
+	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return err
 	}
@@ -165,7 +179,7 @@ func (f Folder) Stage(content []byte) (staged string, err error) {
 	if err := os.MkdirAll(string(f), 0o700); err != nil {
 		return "", err
 	}
-	to, err := os.CreateTemp(string(f), ".writing-*")
+	to, err := os.CreateTemp(string(f), writing+"*")
 	if err != nil {
 		return "", err
 	}
@@ -180,16 +194,14 @@ func (f Folder) Stage(content []byte) (staged string, err error) {
 func (f Folder) Unstage(staged string) { _ = os.Remove(filepath.Join(string(f), staged)) }
 
 func (f Folder) Place(d Definition, file, staged string) error {
-	root, err := os.OpenRoot(string(f))
-	if err != nil {
-		return err
-	}
-	defer func() { _ = root.Close() }()
-	to := path.Join(versionFolder(d.Version), file)
+	return inside(string(f), func(root *os.Root) error { return moveTo(root, staged, path.Join(versionFolder(d.Version), file)) })
+}
+
+func moveTo(root *os.Root, from, to string) error {
 	if err := root.MkdirAll(path.Dir(to), 0o700); err != nil {
 		return err
 	}
-	return root.Rename(staged, to)
+	return root.Rename(from, to)
 }
 
 func (f Folder) Delete(d Definition, file string) error {
@@ -200,9 +212,13 @@ func (f Folder) Delete(d Definition, file string) error {
 		if err := root.Remove(file); err != nil {
 			return err
 		}
-		for dir := path.Dir(file); dir != "." && root.Remove(dir) == nil; {
-			dir = path.Dir(dir)
-		}
+		removeEmptied(root, path.Dir(file))
 		return nil
 	}))
+}
+
+func removeEmptied(root *os.Root, dir string) {
+	for dir != "." && root.Remove(dir) == nil {
+		dir = path.Dir(dir)
+	}
 }

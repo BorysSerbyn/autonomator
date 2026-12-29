@@ -57,7 +57,7 @@ Each left out keeps the default.
 - **Pausing one** stops it, and it and the hooks on it are red until it's resumed. Its last error stays until it prints an event or I dismiss it
 
 ## Trust
-- **Nothing runs for real that I haven't trusted**: a prompt with its servers, its tools, the built-in ones included, and its folder; a program or a stream with its exact files, checked each time it starts; a plugin with its file and the code that names; a dataset with its file; a hook with what it acts on too. A change to any of these takes the trust away until I review it again. A change to a prompt's words, schedule, model or other settings doesn't
+- **Nothing runs for real that I haven't trusted**: a prompt with its servers, its tools, the built-in ones included, and its folder; a program or a stream with its exact files, checked each time it starts; a plugin with its file and the code that names; a dataset with its file and its conversion script; a hook with what it acts on too. A change to any of these takes the trust away until I review it again. A change to a prompt's words, schedule, model or other settings doesn't
 - **Dry runs**: a prompt's needs no trust; a program's does, since it runs the program
 - **One review, one yes**: it says what the thing can do, with its write tools apart from its read tools, and covers the streams, apps, datasets and automations it depends on, and its plugins not yet trusted, each shown with what it runs. It turns on only the one I chose, and names each automation below that's still paused. It warns when a hook that can write acts on outside data
 - **A plugin I add by command is trusted as it's added**, since adding it runs it. One I put there by hand waits for my yes, and until then nothing of it runs, its check included. A change to a plugin takes the trust from its accounts too
@@ -81,11 +81,14 @@ Each left out keeps the default.
 - **Held closed**: a program can have an app quit while it runs, for work the app mustn't be open for. The app opens again after the last such run, if it was running before the first, and even if a run died. If it doesn't quit, the run fails and nothing is forced. If it can't be opened again, that's a problem until it can. A run that needs it waits, and a stream that needs it stops without turning red
 
 ## Datasets
-- **A dataset is files that automations share**. I say which kinds of file it keeps, and the format of each. It's optional: an automation can keep its data some other way
+- **A dataset is files that automations share**. I say which kinds of file it keeps, the format of each, and how long it's kept. It's optional: an automation can keep its data some other way
 - **Four operations, for whoever uses it**: list, read, write and delete one file. A write that doesn't fit is refused, saying why, whoever makes it
 - **A program uses one directly, a prompt only through a plugin of mine**, which has its own tools and instructions. The app gives a prompt no tools for it
-- **One that's missing, broken, untrusted or can't be written to** is red, and what uses it doesn't run
-- **Updating or removing one never deletes what's in it**, and one still in use isn't removed
+- **It deletes a file once its time is over**, counted from when it was last written, wherever in the dataset it lies
+- **A new version can bring a script that converts what's there**, once I trust it. What uses the dataset waits until that's done. The files as they were are kept for 30 days, and a script that fails changes nothing
+- **What got in some other way and doesn't fit is set aside**: the dataset is red but works. It's deleted when its time is over, or stays until I remove it if its kind can't be told. Rules I change without a new version move nothing: the dataset is red until they fit what's there
+- **One that's missing, broken, untrusted, not converted or can't be written to** is red, and what uses it doesn't run. One that only can't be written to can still be read
+- **Updating or removing one never deletes what's in it**, and one still in use isn't removed. Once it's removed, nothing deletes its files when their time is over
 
 ## Permissions
 - **Known before the first run**: what runs code (a plugin, a program, a stream) declares the OS permissions it needs. A prompt needs its plugins', and notifications if it uses `notify_me`. The app needs notifications itself, while its own are on

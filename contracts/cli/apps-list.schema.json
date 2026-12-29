@@ -110,7 +110,7 @@
       "required": [
         "path"
       ],
-      "description": "ExternalAppScript is an app's start or stop script, by its checksum."
+      "description": "ExternalAppScript is a script of an app or a dataset, by its checksum."
     },
     "RunStatusReason": {
       "properties": {

@@ -256,6 +256,8 @@ func guideValues() map[string]string {
 		"untrustedClose":   engine.UntrustedClose,
 		"eventBlock":       engine.EventBlockTag,
 		"datasetFileLimit": fmt.Sprint(datasets.MaxSize >> 10),
+		"datasetCopyKept":  settings.DurationText(datasets.CopyKept),
+		"convertsWithin":   settings.DurationText(engine.ConvertsWithin),
 		"appEnv":           programs.AppEnv,
 		"configEnv":        programs.ConfigEnv,
 		"loopFactor":       fmt.Sprint(engine.LoopFactor),

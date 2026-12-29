@@ -101,6 +101,8 @@ When one automation works on what another supplies, only the supplier knows whet
 ## Decision: a dataset takes care of itself
 Several automations need the same data, so it belongs to none of them: it's a thing of its own, and they rely on it. What fits in it is for its author to say, and it holds everyone to that. The only way anything outside touches it is by listing, reading, writing or deleting a file; everything else it does by itself, as its file says. It knows nothing of who should have written to it: that's what [[#Decision: an automation can rely on automations|relying on an automation]] is for.
 
+A file set aside keeps its time limit: when I say what's on my screen is kept two weeks, that holds wherever it ended up. It makes the dataset red without stopping it, so one stray file doesn't stop everything that uses it. While it's being converted the dataset is a quiet yellow, though what isn't ready is otherwise no problem: it can take an hour, and what waits should say why.
+
 A prompt reaches it through a plugin that I write, so that there's a place for my own instructions on reading and writing.
 
 ### Rejected

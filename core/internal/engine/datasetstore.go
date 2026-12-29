@@ -21,23 +21,29 @@ type datasetDefinition struct {
 func (x *datasetDefinition) Store() Store                      { return Datasets }
 func (x *datasetDefinition) Section() string                   { return Datasets.Name() }
 func (x *datasetDefinition) secrets() []programs.Secret        { return nil }
-func (x *datasetDefinition) executables() map[string]string    { return nil }
 func (x *datasetDefinition) turnOn(*App) (TurnOn, error)       { return TurnOn{}, nil }
 func (x *datasetDefinition) approved() (trust.Approval, error) { return x.Approval, nil }
+
+func (x *datasetDefinition) executables() map[string]string {
+	if x.Migrate == "" {
+		return nil
+	}
+	return map[string]string{x.Migrate: x.Checksum}
+}
 
 func approvedDataset(d datasets.Definition, err error) (Installation, error) {
 	if err != nil {
 		return nil, err
 	}
-	is := &trust.Dataset{Version: d.Version, Kinds: map[string]string{}, Description: programs.ChecksumText(d.Source())}
+	is := &trust.Dataset{Version: d.Version, Kinds: map[string]string{}, Migrate: d.Checksum, Description: programs.ChecksumText(d.Source())}
 	for _, k := range d.Kinds {
-		is.Kinds[k.Name] = programs.ChecksumText(strings.Join([]string{k.Path, k.Keep, k.Schema}, "\n"))
+		is.Kinds[k.Name] = programs.ChecksumText(strings.Join([]string{k.Path, k.KeptFor(), k.Schema}, "\n"))
 	}
 	return &datasetDefinition{d, trust.Approval{Dataset: is}}, nil
 }
 
-func (x *datasetDefinition) placed(l Layout, _ string) (Installation, error) {
-	return approvedDataset(datasets.Placed(Datasets.folder(l), x.Definition))
+func (x *datasetDefinition) placed(l Layout, staged string) (Installation, error) {
+	return approvedDataset(datasets.Placed(Datasets.folder(l), x.Definition, staged))
 }
 
 func (x *datasetDefinition) define(ctx context.Context, a *App, staged string, replace bool, _ io.Writer) (Defined, error) {
@@ -69,7 +75,7 @@ func (s *datasetStore) parse(name, from string, raw []byte) (Installation, error
 func (s *datasetStore) remove(l Layout, name string) error { return datasets.Delete(s.dir(l), name) }
 
 func (s *datasetStore) deleted(a *App, o definedByFile) said.Text {
-	return said.T("Removed the dataset " + o.Name() + ". What's in it stays in " + string(a.Layout.DatasetFiles(o.Name())) + ".")
+	return said.T("Removed the dataset " + o.Name() + ". What's in it stays in " + string(a.Layout.DatasetFiles(o.Name())) + ", and nothing deletes it any more when its time is over: delete that folder if you don't need it.")
 }
 
 func (s *datasetStore) inUse(g *graph, name string) error {

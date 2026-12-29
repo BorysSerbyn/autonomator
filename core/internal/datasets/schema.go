@@ -109,18 +109,38 @@ func CheckSize(size int64) error {
 	return nil
 }
 
+type rules struct {
+	of      Definition
+	schemas map[string]*jsonschema.Resolved
+}
+
+func (d Definition) rules() rules { return rules{d, map[string]*jsonschema.Resolved{}} }
+
 func (d Definition) Fits(file string, content []byte) (Kind, error) {
-	k, err := d.kindOfFile(file)
+	return d.rules().fits(file, content)
+}
+
+func (r rules) fits(file string, content []byte) (Kind, error) {
+	k, err := r.of.kindOfFile(file)
 	if err != nil {
 		return k, err
 	}
-	if err := k.fits(content); err != nil {
+	if err := r.fitsKind(k, content); err != nil {
 		return k, fmt.Errorf("%s doesn't fit %s: %w", file, k.Name, err)
 	}
 	return k, nil
 }
 
-func (k Kind) fits(content []byte) error {
+func (r rules) schemaOf(k Kind) (*jsonschema.Resolved, error) {
+	if known := r.schemas[k.Name]; known != nil {
+		return known, nil
+	}
+	schema, err := resolved([]byte(k.Schema))
+	r.schemas[k.Name] = schema
+	return schema, err
+}
+
+func (r rules) fitsKind(k Kind, content []byte) error {
 	if err := CheckSize(int64(len(content))); err != nil {
 		return fmt.Errorf("it %w", err)
 	}
@@ -131,7 +151,7 @@ func (k Kind) fits(content []byte) error {
 	if err := json.Unmarshal(content, &is); err != nil {
 		return fmt.Errorf("it isn't JSON: %w", err)
 	}
-	schema, err := resolved([]byte(k.Schema))
+	schema, err := r.schemaOf(k)
 	if err != nil {
 		return err
 	}

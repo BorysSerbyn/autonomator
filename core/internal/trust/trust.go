@@ -157,6 +157,7 @@ func (p Plugin) changes(was part) []string {
 type Dataset struct {
 	Version     int               `json:"version"`
 	Kinds       map[string]string `json:"kinds"`
+	Migrate     string            `json:"migrate,omitempty"`
 	Description string            `json:"description"`
 }
 
@@ -178,6 +179,15 @@ func (d Dataset) changes(was part) []string {
 		if _, keeps := d.Kinds[kind]; !keeps {
 			out = append(out, "no longer keeps "+kind)
 		}
+	}
+	switch {
+	case d.Migrate == old.Migrate:
+	case d.Migrate == "":
+		out = append(out, "no longer has a migrate script")
+	case old.Migrate == "":
+		out = append(out, "runs a migrate script now")
+	default:
+		out = append(out, "has another migrate script")
 	}
 	if len(out) == 0 && d.Description != old.Description {
 		out = append(out, describedAnew)

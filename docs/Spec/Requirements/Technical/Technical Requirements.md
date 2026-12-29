@@ -102,9 +102,10 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 - **Trust covers** its `plugin.yaml`, its command when that's in the folder, and each script its `args` name there (a file with a script's extension, or none); for an account, its plugin's too. A change to one, or a link that leads elsewhere, takes the trust away. The modules a script loads and the data it writes aren't covered
 
 ## Datasets
-- **`dataset.yaml`** is read strictly: a `version`, and under `files` each kind of file, with its `path`, its `schema` (JSON Schema) and how long to `keep` it. A schema keyword that nothing would check is refused
+- **`dataset.yaml`** is read strictly: a `version`, and under `files` each kind of file, with its `path`, its `schema` (JSON Schema) and how long to `keep` it: `forever`, or a time of at least an hour. A schema keyword that nothing would check is refused
+- **`migrate`** is the script that converts an earlier version's files. It's given that version's number, runs in a folder with a copy of them, and has an hour. What it leaves has to fit
 - **What uses one** names it under `datasets`, in `automation.yaml` or `plugin.yaml`; an account uses its plugin's
-- **Its files are JSON**, at most 512 KB each, reached by `autono datasets files`
+- **Its files are JSON**, at most 512 KB each, aged by their modified time and reached by `autono datasets files`
 - **A local plugin is given `PA_APP` and `PA_CONFIG`**, as a program is, so it can run the CLI
 
 ## Templates

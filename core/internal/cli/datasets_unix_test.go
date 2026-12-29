@@ -72,7 +72,7 @@ func TestADatasetTakesOnlyWhatFitsAndOutlivesItsDescription(t *testing.T) {
 	mustCLI(t, cfg, "datasets", "files", "delete", "days", "days/tue.json")
 	cliFails(t, cfg, "has no file days/tue.json", "datasets", "files", "delete", "days", "days/tue.json")
 
-	mustCLI(t, cfg, "datasets", "remove", "days")
+	cliSays(t, cfg, "nothing deletes it any more", "datasets", "remove", "days")
 	cliFails(t, cfg, "no dataset", "datasets", "files", "list", "days")
 	addDataset(t, cfg, "days")
 	if left := paths(); !slices.Equal(left, []string{"day days/mon.json"}) {
@@ -116,6 +116,10 @@ func TestAProgramRunsOnlyWhileItsDatasetCanBeUsed(t *testing.T) {
 	}
 	folder := cliJSON[views.DatasetView](t, cfg, "datasets", "show", "days").Folder
 	must(t, os.MkdirAll(folder, 0o700))
+	mustCLI(t, cfg, "run", "diary")
+	if out, err := writesDay(t, cfg, "days/sun.json", `{"text": "a"}`); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
 	must(t, os.Chmod(folder, 0o500))
 	t.Cleanup(func() { _ = os.Chmod(folder, 0o700) })
 	if out, err := writesDay(t, cfg, "days/mon.json", `{"text": "a"}`); err == nil {
@@ -125,6 +129,9 @@ func TestAProgramRunsOnlyWhileItsDatasetCanBeUsed(t *testing.T) {
 		t.Fatalf("with a dataset that can't be written: %q", is)
 	}
 	cliFails(t, cfg, "can't be written to", "run", "diary")
+	cliFails(t, cfg, "can't be written to", "datasets", "files", "delete", "days", "days/sun.json")
+	cliSays(t, cfg, "days/sun.json", "datasets", "files", "list", "days")
+	cliSays(t, cfg, `{"text": "a"}`, "datasets", "files", "read", "days", "days/sun.json")
 	must(t, os.Chmod(folder, 0o700))
 	mustCLI(t, cfg, "run", "diary")
 }
