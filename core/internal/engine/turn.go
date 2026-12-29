@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 func claimFor(ns []need, by statustree.Node, holds bool) (*appsClaimed, error) {
@@ -22,3 +23,5 @@ func claimFor(ns []need, by statustree.Node, holds bool) (*appsClaimed, error) {
 }
 
 var ErrStopped = errors.New("stopped on request")
+
+var stoppedWhileWaiting = said.T("stopped on request (", said.Cmd("stop"), ") while waiting for its turn").String()

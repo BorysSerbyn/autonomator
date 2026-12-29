@@ -97,6 +97,8 @@ func (n *automation) carriesOut(ctx context.Context, j dispatch.Job) error {
 	switch {
 	case errors.Is(err, ErrStopped):
 		logf("%s: stopped", name)
+	case errors.Is(err, errNextStart):
+		logf("%s: %v", name, err)
 	case err != nil:
 		logf("%s: failed: %v", name, err)
 	default:
@@ -117,44 +119,11 @@ func (n *automation) notRunnable() error {
 }
 
 func (r *automationRun) run(ctx context.Context) error {
-	called, occ := time.Now(), r.occ
-	var release func()
-	for {
-		if err := r.g.disp.OnceBuilt(ctx); err != nil {
-			return r.noTurn(ctx, called, err)
-		}
-		if r.def = r.n.runnable(); r.def == nil {
-			return r.refused(r.n.notRunnable())
-		}
-		if err := r.n.mayRun(r.def, r.dryRun); err != nil {
-			return r.refused(err)
-		}
-		r.entry.Folder, r.entry.Extra = r.def.Config.WorkFolder, r.extra
-		needed := actionDependencies(r.def.Definition)
-		r.checksWhatStops(ctx, needed)
-		if err := needsAre(r.n, needed, isChecked); err != nil {
-			return r.refused(err)
-		}
-		if p := r.n.folderProblem(); p != nil {
-			return r.refused(p.Err())
-		}
-		c, err := claimFor(needsOf(edgesTo(r.n, needed)), r.n, !r.dryRun)
-		if err != nil {
-			return r.ended(ctx, called, err)
-		}
-		release, err = r.g.takeTurn(ctx, c, func(reason string) {
-			if r.queuedAt == nil {
-				r.queuedAt = &called
-			}
-			_ = r.record(runstatus.Run{StartedAt: *r.queuedAt, Outcome: runstatus.OutcomeQueued, Reason: reason})
-		})
-		if err != nil {
-			return r.noTurn(ctx, called, err)
-		}
-		if evaluating.Same(r.n.runnable(), r.def) {
-			break
-		}
-		release()
+	occ := r.occ
+	called := time.Now()
+	release, err := r.turn(ctx, called)
+	if err != nil {
+		return r.neverBegan(ctx, called, err)
 	}
 	defer release()
 	r.started = time.Now()
@@ -177,11 +146,55 @@ func (r *automationRun) run(ctx context.Context) error {
 	}
 	runCtx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
-	err := carryOut(runCtx, r.g.app, r.context())
+	err = carryOut(runCtx, r.g.app, r.context())
 	if err != nil && ctx.Err() == nil && errors.Is(runCtx.Err(), context.DeadlineExceeded) {
 		err = fmt.Errorf("timed out after %s (%s): %w", settings.DurationText(r.def.Config.Timeout), r.def.Key("timeout"), err)
 	}
 	return r.ended(ctx, started, err)
+}
+
+func (r *automationRun) turn(ctx context.Context, called time.Time) (release func(), err error) {
+	for {
+		if err := r.g.disp.OnceBuilt(ctx); err != nil {
+			return nil, err
+		}
+		if r.def = r.n.runnable(); r.def == nil {
+			return nil, refusal{r.n.notRunnable()}
+		}
+		if err := r.n.mayRun(r.def, r.dryRun); err != nil {
+			return nil, refusal{err}
+		}
+		r.entry.Folder, r.entry.Extra = r.def.Config.WorkFolder, r.extra
+		needed := actionDependencies(r.def.Definition)
+		r.checksWhatStops(ctx, needed)
+		if err := needsAre(r.n, needed, isChecked); err != nil {
+			return nil, refusal{err}
+		}
+		if p := r.n.folderProblem(); p != nil {
+			return nil, refusal{p.Err()}
+		}
+		c, err := claimFor(needsOf(edgesTo(r.n, needed)), r.n, !r.dryRun)
+		if err != nil {
+			return nil, err
+		}
+		release, err = r.g.takeTurn(ctx, c, func(reason string) {
+			if r.queuedAt == nil {
+				r.queuedAt = &called
+			}
+			_ = r.record(runstatus.Run{StartedAt: *r.queuedAt, Outcome: runstatus.OutcomeQueued, Reason: reason})
+		})
+		if err != nil {
+			return nil, err
+		}
+		switch err := ctx.Err(); {
+		case err != nil:
+			release()
+			return nil, err
+		case evaluating.Same(r.n.runnable(), r.def):
+			return release, nil
+		}
+		release()
+	}
 }
 
 func (r *automationRun) checksWhatStops(ctx context.Context, needed Dependencies) {
@@ -207,13 +220,29 @@ func (r *automationRun) checksWhatStops(ctx context.Context, needed Dependencies
 	}
 }
 
-func (r *automationRun) noTurn(ctx context.Context, called time.Time, err error) error {
-	if ctx.Err() == nil || errors.Is(context.Cause(ctx), ErrStopped) {
-		return r.ended(ctx, called, err)
+func daemonStops(ctx context.Context) bool {
+	return ctx.Err() != nil && !errors.Is(context.Cause(ctx), ErrStopped)
+}
+
+var errNextStart = errors.New("not run: the daemon stopped before its turn, and it runs at the next start")
+
+type refusal struct{ error }
+
+func (r refusal) Unwrap() error { return r.error }
+
+func (r *automationRun) neverBegan(ctx context.Context, called time.Time, err error) error {
+	var no refusal
+	switch itself := r.admitted || r.occ.CatchesUp(); {
+	case daemonStops(ctx) && itself && !r.dryRun:
+		return errNextStart
+	case errors.As(err, &no):
+		return r.refused(no.error)
+	case daemonStops(ctx):
+		now := time.Now()
+		r.finish(runstatus.Run{StartedAt: called, FinishedAt: &now, Outcome: runstatus.OutcomeMissed, Reason: notStartedReason})
+		return errors.New("missed: " + notStartedReason)
 	}
-	now := time.Now()
-	r.finish(runstatus.Run{StartedAt: called, FinishedAt: &now, Outcome: runstatus.OutcomeMissed, Reason: notStartedReason})
-	return errors.New("missed: " + notStartedReason)
+	return r.ended(ctx, called, err)
 }
 
 func (r *automationRun) refused(err error) error {
@@ -360,7 +389,7 @@ func notRun(a *App, j dispatch.Job, why error) error {
 	ask.answer(nil, why)
 	switch {
 	case a.graph.automation(j.Hook()) == nil:
-	case j.QueuedAt != nil && ask.shows(j.Why):
+	case (j.QueuedAt != nil || j.Why.IsATime()) && ask.shows(j.Why):
 		recordTurn(a, j, stoppedWaiting(j.QueuedAt, why.Error()))
 	case j.Kept != "":
 		a.graph.passesOver(j)
@@ -443,7 +472,7 @@ func (c *ranEnded) apply(g *graph) error {
 	filed, err := n.file(c.Entry)
 	c.Entry = filed
 	n.finished(c.Entry.ID)
-	n.filed(errors.Join(err, n.gapRan(c.Entry.Run)))
+	n.filed(err)
 	return n.caughtUp()
 }
 

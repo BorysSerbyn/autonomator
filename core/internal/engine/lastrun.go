@@ -14,6 +14,14 @@ const stuckGrace = 5 * time.Minute
 
 const maxRunDuration = 25 * time.Minute
 
+func stillOpen(run runstatus.Run) bool {
+	return run.Outcome == runstatus.OutcomeRunning || run.Outcome == runstatus.OutcomeQueued
+}
+
+func hasYetToBegin(run runstatus.Run) bool {
+	return run.Outcome == runstatus.OutcomeQueued || run.Outcome == runstatus.OutcomeRunning && run.Deadline == nil
+}
+
 func stuck(run runstatus.Run, now time.Time) bool {
 	if run.Outcome != runstatus.OutcomeRunning {
 		return false
@@ -29,7 +37,7 @@ func runningNow(run *runstatus.Run, now time.Time) bool {
 }
 
 func busy(r runstatus.Ran) bool {
-	return r.LastRun != nil && (r.LastRun.Outcome == runstatus.OutcomeRunning || r.LastRun.Outcome == runstatus.OutcomeQueued)
+	return r.LastRun != nil && stillOpen(*r.LastRun)
 }
 
 func runTrouble(name string, last *runstatus.Run, now time.Time) (what said.Text, run string) {

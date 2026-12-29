@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"cmp"
 	"context"
 	"time"
 
@@ -26,6 +27,7 @@ func (h *Hook) AdmittedBy(a Admission) *Hook {
 type Admission interface {
 	Admits(ctx context.Context, j Job) (why occurrence.Actual, admitted bool)
 	Repeated(j Job)
+	Replaced(j Job)
 	Late(j Job)
 	Full(j Job)
 	Queued(j Job)
@@ -35,6 +37,7 @@ type open struct{}
 
 func (open) Admits(_ context.Context, j Job) (occurrence.Actual, bool) { return j.Why, true }
 func (open) Repeated(Job)                                              {}
+func (open) Replaced(Job)                                              {}
 func (open) Late(Job)                                                  {}
 func (open) Full(Job)                                                  {}
 func (open) Queued(Job)                                                {}
@@ -76,7 +79,7 @@ func (j Job) Again(after time.Duration) {
 }
 
 func (j *Job) absorb(o *Job) {
-	j.Why = j.Why.With(o.Why)
+	j.Why, j.Kept = j.Why.With(o.Why), cmp.Or(o.Kept, j.Kept)
 	j.awaited = append(j.awaited, o.awaited...)
 	j.waitsNoLongerThan(o.waitsUntil)
 }
