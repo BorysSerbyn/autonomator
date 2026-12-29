@@ -111,7 +111,14 @@ func (i Item) DueSince() time.Time {
 	if i.CatchesUp() {
 		return i.Gap.CatchUp.StartedAt
 	}
-	return occurrence.Earlier(i.Since, i.For("").Earliest())
+	since := i.Since
+	if i.Time != nil {
+		since = occurrence.Earlier(since, *i.Time)
+	}
+	for _, ev := range i.Events {
+		since = occurrence.Earlier(since, ev.At)
+	}
+	return since
 }
 
 func (i Item) IsOver() bool { return i.Time == nil && len(i.Events) == 0 }
@@ -138,13 +145,13 @@ func (i Item) Without(others []Item) Item {
 
 func (i Item) wasFor(e *history.Entry) bool {
 	if i.Time != nil {
-		return e.Occurrence == i.Key() && e.Origin != occurrence.Manual
+		return e.Origin != occurrence.Manual && e.Occurrence == i.Key()
 	}
 	return i.wasWholeIn(e) || slices.ContainsFunc(e.Events, i.hasEvent)
 }
 
 func (i Item) wasWholeIn(e *history.Entry) bool {
-	return e.Occurrence == i.Key() && (len(e.Events) == 0 || e.EventsNotKept > 0 || occurrence.CatchesUp(e.Origin))
+	return (len(e.Events) == 0 || e.EventsNotKept > 0 || occurrence.CatchesUp(e.Origin)) && e.Occurrence == i.Key()
 }
 
 func (i Item) split(e *history.Entry) (done, left Item) {
@@ -181,12 +188,12 @@ func (i Item) isAsked(origin string) bool {
 
 func (i Item) IsSettledBy(e *history.Entry) bool {
 	switch {
-	case !e.Ended() || !i.wasFor(e):
+	case !e.Ended():
 		return false
 	case i.Waits():
-		return i.isAsked(e.Origin) && !e.StartedAt.Before(i.DueSince())
+		return i.isAsked(e.Origin) && !e.StartedAt.Before(i.DueSince()) && i.wasFor(e)
 	}
-	return i.open() && filedAt(i.Gap.Run).Before(filedAt(e.ID))
+	return i.open() && i.wasFor(e) && filedAt(i.Gap.Run).Before(filedAt(e.ID))
 }
 
 func filedAt(run string) time.Time {
