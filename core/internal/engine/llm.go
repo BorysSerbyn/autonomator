@@ -27,7 +27,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
-	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 type ToolsChecked struct {
@@ -428,12 +427,6 @@ func runPrompt(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 			}
 		}
 		out, err = attempt()
-	}
-	var limit *llm.PlanLimitError
-	if errors.As(err, &limit) {
-		if rerr := usage.RecordLimitHit(a.Layout.PlanUsage(), limit.Window, limit.ResetsAt, time.Now()); rerr != nil {
-			logTo(rc.log, "warning: recording the Claude plan limit: %v", rerr)
-		}
 	}
 	if out != nil && out.SessionID != "" {
 		err = errors.Join(err, rc.note("", out.SessionID))

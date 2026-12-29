@@ -12,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
@@ -24,6 +25,7 @@ type Entry struct {
 	Program       *programs.Execution   `json:"program,omitempty" desc:"Program is how a program's run went, for runs that got as far as\nstarting it."`
 	Events        []occurrence.Observed `json:"events,omitempty" desc:"Events are what a run on events was for: the event (a batch: the\nevents) its stream printed, or the sample it was run with; a batch's\nnewest, up to EventsCap of them."`
 	EventsNotKept int                   `json:"eventsNotKept,omitempty" desc:"EventsNotKept is how many of a batch's oldest events weren't kept, past EventsCap."`
+	PlanLimit     *usage.LimitHit       `json:"planLimit,omitempty" desc:"PlanLimit is the limit of the Claude plan a prompt's run was stopped by."`
 	Unpriced      string                `json:"unpriced,omitempty" desc:"Unpriced is the model a prompt's run used that has no price, so its cost isn't known."`
 	Counted       bool                  `json:"counted,omitempty" desc:"Counted is true for a run its rate counts: one the daemon let through\non its schedule or its events, or dropped for its rate or for the runs\nof it waiting already."`
 }

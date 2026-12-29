@@ -15,24 +15,28 @@ import (
 
 const PlanUsageMaxAge = 10 * time.Minute
 
-func (a *App) measuredUsage(ctx context.Context, asked usageAsked, now time.Time) (usage.Report, error) {
+func (a *App) measuredUsage(ctx context.Context, asked usageAsked, now time.Time) (is usage.Measured, err error) {
+	n := a.graph.backend()
 	b, ok := registry.Get(asked.backend, a.LLMEnv())
 	if !ok {
-		return usage.Report{}, fmt.Errorf("no backend %q", asked.backend)
+		return is, fmt.Errorf("no backend %q", asked.backend)
 	}
-	return b.Usage().Measure(ctx, usage.Inputs{Now: now, PlanPath: a.Layout.PlanUsage(), MaxAge: PlanUsageMaxAge, LimitPercent: asked.percent, Budgets: asked.budgets,
+	statusLine, err := usage.StatusLineSaw(a.Layout.StatusLineUsage())
+	if err != nil {
+		return is, err
+	}
+	return b.Usage().Measure(ctx, usage.Inputs{Now: now, Plan: n.plan(), StatusLine: statusLine, LimitsHit: n.limitsHit(),
+		MaxAge: PlanUsageMaxAge, LimitPercent: asked.percent, Budgets: asked.budgets,
 		Fetch: b.PlanUsage,
-		Runs: func(since time.Time) ([]usage.Run, error) {
-			return a.graph.backend().spentOn(b.Name(), since), nil
-		}})
+		Runs:  func(since time.Time) ([]usage.Run, error) { return n.spentOn(b.Name(), since), nil }})
 }
 
 func (o *CommandsOwn) RecordStatusLine(in []byte, now time.Time) (mine string) {
 	protocol, err := claudecode.ForStatusLine(in)
 	if err != nil {
 		protocol = claudecode.Protocols.Oldest()
-	} else if session, weekly, err := protocol.StatusLineUsage(in); err == nil {
-		_ = usage.RecordStatusLine(o.Layout.PlanUsage(), session, weekly, now)
+	} else if sees, err := protocol.StatusLineUsage(in); err == nil {
+		_ = usage.RecordStatusLine(o.Layout.StatusLineUsage(), sees, now)
 	}
 	format, err := protocol.StatusLine()
 	if err != nil {
@@ -81,7 +85,7 @@ func (n *backendNode) spentOn(backend string, since time.Time) []usage.Run {
 	return runs
 }
 
-var measureUsage = func(ctx context.Context, a *App, asked usageAsked) (usage.Report, error) {
+var measureUsage = func(ctx context.Context, a *App, asked usageAsked) (usage.Measured, error) {
 	return a.measuredUsage(ctx, asked, time.Now())
 }
 
@@ -93,20 +97,20 @@ func readUsage(ctx context.Context, a *App, j dispatch.Job) (ownChange[*backendN
 		return nil, err
 	}
 	n, now := a.graph.backend(), time.Now()
-	var planned, spent time.Time
-	if info, err := os.Stat(a.Layout.PlanUsage()); err == nil {
-		planned = info.ModTime()
+	var seen, spent time.Time
+	if info, err := os.Stat(a.Layout.StatusLineUsage()); err == nil {
+		seen = info.ModTime()
 	}
 	if ss := n.spending(); len(ss) > 0 {
 		spent = ss[len(ss)-1].StartedAt
 	}
-	readFor := fmt.Sprint(asked, planned.UnixNano(), spent.UnixNano())
+	readFor := fmt.Sprint(asked, seen.UnixNano(), spent.UnixNano(), n.limitsHit().Latest())
 	if !byHand(j) && !n.usage.Load().due(now, usageEvery, readFor) {
 		return nil, nil
 	}
-	r, err := measureUsage(ctx, a, asked)
+	is, err := measureUsage(ctx, a, asked)
 	if err != nil {
 		return nil, err
 	}
-	return func(n *backendNode) error { return n.usage.holds(stamped[measured]{measured{r, asked}, readFor, now}) }, nil
+	return func(n *backendNode) error { return n.usage.holds(stamped[measured]{measured{is, asked}, readFor, now}) }, nil
 }

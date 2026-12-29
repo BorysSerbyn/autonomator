@@ -206,7 +206,7 @@ func usageAskedIn(vals settings.Values) (usageAsked, error) {
 }
 
 type measured struct {
-	usage.Report
+	usage.Measured
 	by usageAsked
 }
 
@@ -317,21 +317,40 @@ func (n *backendNode) joined(g *graph) {
 
 func (n *backendNode) spends() *archive.Archive[spend] { return n.spent.Load() }
 
+func (n *backendNode) eachRun(do func(*history.Entry)) {
+	for h := range all[*runHistory](n.g) {
+		h.runs.EachKept(do)
+		for _, e := range h.itsRuns() {
+			do(e)
+		}
+	}
+}
+
 func (n *backendNode) uncounted() (more []spend) {
 	counted := n.spending()
-	count := func(e *history.Entry) {
+	n.eachRun(func(e *history.Entry) {
 		s := spentOn(e)
 		if s != nil && time.Since(s.StartedAt) < usage.Week && !slices.ContainsFunc(counted, s.isFor) && !slices.ContainsFunc(more, s.isFor) {
 			more = append(more, *s)
 		}
-	}
-	for h := range all[*runHistory](n.g) {
-		h.runs.EachKept(count)
-		for _, e := range h.itsRuns() {
-			count(e)
-		}
-	}
+	})
 	return more
+}
+
+func (n *backendNode) plan() (p usage.Plan) {
+	if read := n.usage.Load(); read != nil {
+		p = read.Value.Plan
+	}
+	return p
+}
+
+func (n *backendNode) limitsHit() (hit usage.Windows) {
+	n.eachRun(func(e *history.Entry) {
+		if e.PlanLimit != nil && e.FinishedAt != nil {
+			hit = hit.OrLater(e.PlanLimit.Windows(*e.FinishedAt))
+		}
+	})
+	return hit
 }
 
 func (s spend) isFor(as spend) bool {

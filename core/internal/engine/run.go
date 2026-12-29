@@ -18,11 +18,13 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
+	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 func runNow(a *App, d automations.Definition, ev *occurrence.Observed, now time.Time) (occurrence.Actual, error) {
@@ -286,6 +288,24 @@ func (r *automationRun) finish(run runstatus.Run) {
 	}
 }
 
+func (r *automationRun) hits(limit *usage.LimitHit) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.entry.PlanLimit = limit
+}
+
+func planLimitIn(err error) *usage.LimitHit {
+	var limit *llm.PlanLimitError
+	if !errors.As(err, &limit) {
+		return nil
+	}
+	hit := &usage.LimitHit{Window: limit.Window}
+	if !limit.ResetsAt.IsZero() {
+		hit.ResetsAt = &limit.ResetsAt
+	}
+	return hit
+}
+
 func (r *automationRun) ended(ctx context.Context, started time.Time, err error) error {
 	run := runOutcome(started, time.Now(), err)
 	switch {
@@ -301,6 +321,7 @@ func (r *automationRun) ended(ctx context.Context, started time.Time, err error)
 	if errors.As(err, &reauth) {
 		run.StoppedBy = r.g.refusedBy(ctx, reauth.Server)
 	}
+	r.hits(planLimitIn(err))
 	r.finish(run)
 	if r.res == nil {
 		r.res = &RunResult{}
