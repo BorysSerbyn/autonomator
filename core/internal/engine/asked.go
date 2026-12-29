@@ -35,9 +35,7 @@ func (p *pipeline) runAsked(ctx context.Context, q RunAsked, log io.Writer) (*Ru
 	if !q.Detach {
 		ask := newRunAsk(ctx, occ, q.DryRun, q.Extra, log)
 		a.graph.asks(ctx, ask)
-		ran, err := ask.wait(ctx)
-		_ = a.graph.settle(ctx)
-		return ran, err
+		return ask.wait(ctx)
 	}
 	ask := newRunAsk(p.ctx, occ, q.DryRun, q.Extra, logWriter{d.Name()})
 	a.graph.asks(ctx, ask)

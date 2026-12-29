@@ -296,8 +296,11 @@ func (r *automationRun) record(run runstatus.Run) error {
 }
 
 func (r *automationRun) finish(run runstatus.Run) {
-	if !r.dryRun {
-		ends(r.g.app, r.live(run))
+	if r.dryRun {
+		return
+	}
+	if settled := ends(r.g.app, r.live(run)); r.ask != nil {
+		r.ask.settled = settled
 	}
 }
 
@@ -413,13 +416,15 @@ func entryFor(occ occurrence.Actual, run runstatus.Run) history.Entry {
 	return history.Entry{Run: forOccurrence(run, occ), Events: occ.Observed()}
 }
 
-func ends(a *App, e history.Entry) {
+func ends(a *App, e history.Entry) (settled func(ctx context.Context) error) {
 	if r := e.Result; r != nil {
 		e.Unpriced = r.Unpriced()
 	}
-	if err := a.graph.writer.apply(&ranEnded{e}); err != nil {
+	settled, err := a.graph.writer.applied(context.Background(), &ranEnded{e})
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record run status:", err)
 	}
+	return settled
 }
 
 func runOutcome(started, finished time.Time, runErr error) runstatus.Run {
