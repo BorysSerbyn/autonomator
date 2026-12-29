@@ -172,8 +172,8 @@ type smallColumns struct{ mark, only, end, wide float64 }
 
 func (l *layout) small(g graph) {
 	w := min(l.width, 1000)
-	more := max(0, w-741)
-	x := smallColumns{mark: 244 + more*.15, only: 368 + more*.38, wide: 278 + more*.2}
+	more, less := max(0, w-741), max(0, 741-w)
+	x := smallColumns{mark: 244 + more*.15, only: 368 + more*.38, wide: 278 + more*.2 - less}
 	if x.end = w - 10 - x.wide/2; l.tall {
 		w = min(l.width, 380)
 		x = smallColumns{mark: w - 50, only: w/2 + 10, end: w / 2, wide: w - 24}

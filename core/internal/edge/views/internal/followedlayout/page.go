@@ -6,7 +6,7 @@ const (
 	columnFrom, columnWide, columnHead, columnRow = 1060.0, 236.0, 31.0, 40.0
 	legendHigh, changesHigh, iconsBelow           = 36.0, 38.0, 715.0
 
-	tallBelow                                  = 735.0
+	tallBelow                                  = 728.0
 	headingsHigh, tallHeadingsHigh, noHeadings = 42.0, 26.0, 6.0
 )
 

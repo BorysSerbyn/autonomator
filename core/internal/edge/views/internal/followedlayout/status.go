@@ -569,7 +569,10 @@ func (l *statusLayout) whoElseHears() {
 	if whole == nil {
 		return
 	}
-	x := whole.X + whole.Width/2 + 9
+	x, widestWord := whole.X+whole.Width/2+9, 0.0
+	for _, who := range whoElseHears {
+		widestWord = max(widestWord, lettering.Width(who.label+" ↗", smallTextSize))
+	}
 	for i, who := range whoElseHears {
 		m := mark{FollowedMark: runstatus.FollowedMark{Key: "told: " + who.key, Kind: told, Stays: true, Hint: runstatus.Hint{Label: who.label, Says: []string{who.says}}}}
 		if who.to != "" {
@@ -578,7 +581,7 @@ func (l *statusLayout) whoElseHears() {
 		}
 		down, right := (float64(i)-1)*10, 7.0
 		if !l.tall {
-			down, right = (float64(i)-1.45)*17, 14
+			down, right = (float64(i)-1.45)*17, min(14, l.width-x-8-widestWord-4)
 		}
 		is := l.disc(m, x+right, whole.Y+down, 3)
 		if !l.tall {
