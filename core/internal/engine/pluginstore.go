@@ -157,7 +157,7 @@ func (s *pluginStore) deleted(_ *App, o definedByFile) said.Text {
 
 func (s *pluginStore) inUse(g *graph, name string) error {
 	var accounts []string
-	for _, p := range installed[*Plugin](g) {
+	for p := range installed[*Plugin](g) {
 		if def := p.definedAs(); def != nil && def.AccountOf == name {
 			accounts = append(accounts, p.name)
 		}

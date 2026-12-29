@@ -15,6 +15,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -36,7 +37,7 @@ func startedAgain(t *testing.T, b *App, hook string) {
 	t.Helper()
 	startDaemon(t, b, hook)
 	waitUntil(t, "nothing waiting for its turn", func() bool {
-		return len(b.graph.automation(hook).waits.Runs()) == 0 && !b.graph.disp.Busy(hook)
+		return len(b.graph.toDo(hook).items.Waiting()) == 0 && !b.graph.disp.Busy(hook)
 	})
 }
 
@@ -67,7 +68,7 @@ func TestWhatWaitedAtACrashAndCantRunAfterItIsLetGoOf(t *testing.T) {
 			} else {
 				setEnabled(t, a, "open-meet", false)
 				p.prints("cal", []occurrence.Observed{event("4", "meeting.started", time.Now())})
-				if left := len(a.graph.automation("open-meet").waits.Runs()); left != 3 {
+				if left := len(a.graph.toDo("open-meet").items.Waiting()); left != 3 {
 					t.Fatalf("%d wait, once one came while it's paused", left)
 				}
 				waitUntil(t, "its pause saved", func() bool {
@@ -139,12 +140,12 @@ func TestABatchThatBeganBeforeACrashIsntRunAgainHoweverBig(t *testing.T) {
 		p.prints("cal", []occurrence.Observed{ev})
 	}
 	stillWaiting := t.TempDir()
-	must(t, os.CopyFS(stillWaiting, os.DirFS(a.Layout.Waiting("triage"))))
+	must(t, os.CopyFS(stillWaiting, os.DirFS(a.Layout.ToDo("triage"))))
 	close(m.gate)
 	waitOutcome(t, a, "triage", runstatus.OutcomeSuccess)
-	waitUntil(t, "what waited let go of", func() bool { return len(a.graph.automation("triage").waits.Runs()) == 0 })
+	waitUntil(t, "what waited let go of", func() bool { return len(a.graph.toDo("triage").items.Waiting()) == 0 })
 	b := whatACrashLeaves(t, a)
-	must(t, os.CopyFS(b.Layout.Waiting("triage"), os.DirFS(stillWaiting)))
+	must(t, os.CopyFS(b.Layout.ToDo("triage"), os.DirFS(stillWaiting)))
 	startedAgain(t, b, "triage")
 	if outcomes, _ := ranFor(t, b, "triage"); outcomes[runstatus.OutcomeSuccess] != 1 || len(outcomes) != 1 {
 		t.Fatalf("the batch: %v", outcomes)
@@ -157,12 +158,14 @@ func TestWhatWaitedAtACrashRunsThoughTheCatchUpHasNothingLeft(t *testing.T) {
 	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook+"each-run: stands-alone\n", "cat >> got.jsonl\n")
 	missedAt(t, a, "open-meet", hoursAgo(3))
 	must(t, a.change(&catchUpRequested{Name: "open-meet", At: time.Now()}))
-	n, now := a.graph.automation("open-meet"), time.Now()
-	must(t, n.gaps.Ended(runstatus.Run{ID: "open-meet/" + archive.Stamp(now), Origin: occurrence.CatchUp, Occurrence: n.gaps.Taken()[0].Occurrence, StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeSuccess}))
-	ok(n.waits.Add(event("1", "meeting.started", now), now))(t)
+	now, items := time.Now(), a.graph.toDo("open-meet").items
+	gap := items.Due()[0]
+	caughtUp := entryFor(gap.For("open-meet"), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeSuccess}).FiledAs(archive.Stamp(now))
+	ok(items.Ran(gap, &caughtUp, true))(t)
+	must(t, items.Add(todo.ForEvent(event("1", "meeting.started", now), now)))
 	b := whatACrashLeaves(t, a)
 	startedAgain(t, b, "open-meet")
-	waitUntil(t, "its catch-up over", func() bool { return b.graph.automation("open-meet").gaps.CatchingUp() == nil })
+	waitUntil(t, "its catch-up over", func() bool { return !b.graph.toDo("open-meet").catchesUp() })
 	if got := gotEvents(b, "open-meet"); !slices.Equal(got, []string{"1"}) {
 		t.Fatalf("it ran for %v", got)
 	}
@@ -200,8 +203,8 @@ func TestAnEventLoggedBeforeACrashIsHandedOnAfterIt(t *testing.T) {
 			must(t, a.graph.writer.apply(&streamReading{Name: c.stream, Read: streams.Read{At: time.Now(), Events: evs}}))
 			b := whatACrashLeaves(t, a)
 			if c.handedOn {
-				must(t, a.graph.writer.apply(&handedOn{stream: c.stream, evs: evs, given: [][]dispatch.Job{given(a.graph.subscribersOf(c.stream).to[anyPart], evs[0])}}))
-				must(t, os.CopyFS(b.Layout.Waiting("acts"), os.DirFS(a.Layout.Waiting("acts"))))
+				takesIn(a, "acts", evs...)
+				must(t, os.CopyFS(b.Layout.ToDo("acts"), os.DirFS(a.Layout.ToDo("acts"))))
 			}
 			p.disp.Wait()
 			if c.want == runstatus.OutcomeMissed {
@@ -209,7 +212,7 @@ func TestAnEventLoggedBeforeACrashIsHandedOnAfterIt(t *testing.T) {
 			}
 			startDaemon(t, b, "acts")
 			waitOutcome(t, b, "acts", c.want)
-			waitUntil(t, "nothing waiting", func() bool { return len(b.graph.automation("acts").waits.Runs()) == 0 && !b.graph.disp.Busy("acts") })
+			waitUntil(t, "nothing waiting", func() bool { return len(b.graph.toDo("acts").items.Waiting()) == 0 && !b.graph.disp.Busy("acts") })
 			if outcomes, ran := ranFor(t, b, "acts"); outcomes[c.want] != 1 || !slices.Equal(ran, []string{"1"}) {
 				t.Fatalf("%v for %v", outcomes, ran)
 			}
@@ -245,21 +248,17 @@ func TestAnEventForAnAutomationThatAlreadyActsWaitsBesideItsRunOrNotAtAll(t *tes
 	addOnEvents(t, a, "triage", "triage.prompt", "---\nautonomator.on: {stream: cal}\nautonomator.batch: true\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
 	listen(t, a)
 	n := a.graph.automation("triage")
-	waits := func(ev occurrence.Observed) []dispatch.Job {
-		c := &handedOn{evs: []occurrence.Observed{ev}, given: [][]dispatch.Job{{{Why: occurrence.Of("triage", occurrence.OnEvent, ev)}}}}
-		must(t, a.graph.writer.apply(c))
-		return c.jobs
-	}
-	first := waits(event("1", "meeting.started", time.Now()))
-	if _, admitted := (admission{n}).Admits(t.Context(), first[0]); !admitted {
+	waits := func(ev occurrence.Observed) { takesIn(a, "triage", ev) }
+	waits(event("1", "meeting.started", time.Now()))
+	if _, admitted := (admission{n}).Admits(t.Context(), jobAsked(askingFor("triage", n.toDo().items.Waiting()[0]))); !admitted {
 		t.Fatal("the first wasn't let through")
 	}
-	second := waits(event("2", "meeting.started", time.Now()))
-	if len(second) != 1 || len(n.waits.Runs()) != 2 {
-		t.Fatalf("an event joined a run already let through: %d waiting", len(n.waits.Runs()))
+	waits(event("2", "meeting.started", time.Now()))
+	if len(n.toDo().items.Waiting()) != 2 {
+		t.Fatalf("an event joined a run already let through: %d waiting", len(n.toDo().items.Waiting()))
 	}
-	if again := waits(event("2", "meeting.started", time.Now())); len(again) != 0 || len(n.waits.Runs()[1].Events) != 1 {
-		t.Fatalf("an event waits twice: %+v", n.waits.Runs())
+	if waits(event("2", "meeting.started", time.Now())); len(n.toDo().items.Waiting()[1].Events) != 1 {
+		t.Fatalf("an event waits twice: %+v", n.toDo().items.Waiting())
 	}
 }
 
@@ -273,16 +272,58 @@ func TestWhileItsHistoryCantBeSavedARunGoesOnToItsEndOnceAndWhatComesAfterItWait
 	writeFile(t, inTheWay, "")
 	for i, id := range []string{"1", "2"} {
 		p.prints("cal", []occurrence.Observed{event(id, "meeting.started", time.Now())})
-		waitUntil(t, "its history not being saved", func() bool { return its.cantBeSaved() && len(n.waits.Runs()) == i && !p.disp.Busy("open-meet") })
+		waitUntil(t, "its history not being saved", func() bool {
+			return its.cantBeSaved() && len(n.toDo().items.Waiting()) == i && !p.disp.Busy("open-meet")
+		})
 		if got := gotEvents(a, "open-meet"); !slices.Equal(got, []string{"1"}) {
 			t.Fatalf("it ran for %v", got)
 		}
 	}
 	must(t, os.Remove(inTheWay))
 	must(t, decidedNow(a, its, its.writesDown))
-	waitUntil(t, "both written down", func() bool { return len(n.waits.Runs())+len(n.itsUnwritten()) == 0 })
+	waitUntil(t, "both written down", func() bool { return len(n.toDo().items.Waiting())+len(n.itsUnwritten()) == 0 })
 	if outcomes, ran := ranFor(t, a, "open-meet"); outcomes[runstatus.OutcomeSuccess] != 2 || !slices.Equal(ran, []string{"1", "2"}) {
 		t.Fatalf("once it can be saved: %v for %v", outcomes, ran)
+	}
+}
+
+func TestAnEventThatCantBePutOnTheListIsHandedOnAgain(t *testing.T) {
+	a := testApp(t)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
+	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook, "cat >> got.jsonl\n")
+	p, n := listen(t, a), a.graph.automation("open-meet")
+	started(a, "cal")
+	inTheWay := a.Layout.ToDo("open-meet")
+	must(t, os.MkdirAll(a.Layout.ToDos(), 0o700))
+	writeFile(t, inTheWay, "")
+	p.prints("cal", []occurrence.Observed{event("1", "meeting.started", time.Now())})
+	if left := a.graph.streamLog("cal").ToHandOn(); len(left) != 1 || n.toDo().unfiled.why.Load() == nil {
+		t.Fatalf("not on the list, it's still to hand on: %v; the list says %v", left, n.toDo().unfiled.why.Load())
+	}
+	must(t, os.Remove(inTheWay))
+	b := whatACrashLeaves(t, a)
+	startedAgain(t, b, "open-meet")
+	waitUntil(t, "its run", func() bool { return slices.Equal(gotEvents(b, "open-meet"), []string{"1"}) })
+	waitUntil(t, "it's handed on", func() bool { return len(b.graph.streamLog("cal").ToHandOn()) == 0 })
+}
+
+func TestFiftyWaitBehindARunAndMoreAreMissed(t *testing.T) {
+	a := testApp(t)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
+	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook+"rate: 3600\n", "cat >> got.jsonl\n"+untilExists("go"))
+	p := listen(t, a)
+	burst := make([]occurrence.Observed, MaxWaiting+10)
+	for i := range burst {
+		burst[i] = event(fmt.Sprint(i), "meeting.started", time.Now())
+	}
+	p.prints("cal", burst)
+	missed := func() int { outcomes, _ := ranFor(t, a, "open-meet"); return outcomes[runstatus.OutcomeMissed] }
+	waitUntil(t, "those that are too many missed while the first runs", func() bool { return missed() == 9 })
+	writeFile(t, filepath.Join(a.Layout.ProgramData("open-meet"), "go"), "")
+	p.disp.Wait()
+	waitUntil(t, "the rest", func() bool { return len(gotEvents(a, "open-meet")) == MaxWaiting+1 })
+	if missed() != 9 {
+		t.Fatalf("%d missed", missed())
 	}
 }
 
@@ -296,12 +337,14 @@ func TestWhatWaitsForItsHistoryToBeSavedCanBeStopped(t *testing.T) {
 	writeFile(t, inTheWay, "")
 	for i, id := range []string{"1", "2"} {
 		p.prints("cal", []occurrence.Observed{event(id, "meeting.started", time.Now())})
-		waitUntil(t, "its history not being saved", func() bool { return its.cantBeSaved() && len(n.waits.Runs()) == i && !p.disp.Busy("open-meet") })
+		waitUntil(t, "its history not being saved", func() bool {
+			return its.cantBeSaved() && len(n.toDo().items.Waiting()) == i && !p.disp.Busy("open-meet")
+		})
 	}
 	if out, err := p.stopAsked(t.Context(), "open-meet"); err != nil || out.Outcome != runstatus.OutcomeStopped {
 		t.Fatalf("stopped: %+v %v", out, err)
 	}
-	waitUntil(t, "nothing waiting any more", func() bool { return len(n.waits.Runs()) == 0 })
+	waitUntil(t, "nothing waiting any more", func() bool { return len(n.toDo().items.Waiting()) == 0 })
 	must(t, os.Remove(inTheWay))
 	must(t, decidedNow(a, its, its.writesDown))
 	waitUntil(t, "both written down", func() bool { return len(n.itsUnwritten()) == 0 })
@@ -324,7 +367,7 @@ func TestNothingComesByItselfBeforeItsHistoryIsThere(t *testing.T) {
 		}
 	}
 	a.graph.writer.betweenChanges(func() { exist.Becomes(but) })
-	if _, admitted := (admission{n}).Admits(t.Context(), first); admitted || len(n.waits.Runs()) != 1 {
-		t.Fatalf("admitted: %v, with %d waiting", admitted, len(n.waits.Runs()))
+	if _, admitted := (admission{n}).Admits(t.Context(), first); admitted || len(n.toDo().items.Waiting()) != 1 {
+		t.Fatalf("admitted: %v, with %d waiting", admitted, len(n.toDo().items.Waiting()))
 	}
 }

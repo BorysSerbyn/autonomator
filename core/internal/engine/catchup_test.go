@@ -256,8 +256,8 @@ func TestACatchUpIsOverWithItsLastGapWhateverElseRuns(t *testing.T) {
 	<-m.started
 	x := a.graph.automation("sheet")
 	must(t, a.requestCatchUp("sheet", nil))
-	must(t, a.change(&dismissedGaps{Name: "sheet", Occurrences: []string{x.gaps.Taken()[0].Occurrence}, At: time.Now()}))
-	waitUntil(t, "its end", func() bool { return x.gaps.CatchingUp() == nil })
+	must(t, a.change(&dismissedGaps{Name: "sheet", Occurrences: []string{x.toDo().items.Due()[0].Key()}, At: time.Now()}))
+	waitUntil(t, "its end", func() bool { return x.toDo().items.CatchingUp() == nil })
 	if told := notificationsOf(t, a); len(told) != 1 || !strings.Contains(told[0].Title, "Caught up 0 of ") {
 		t.Fatalf("told %+v", told)
 	}

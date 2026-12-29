@@ -29,10 +29,7 @@ func pruneNotices(_ context.Context, a *App, _ tryAgain) (ownChange[*notifyTool]
 
 func (n *runHistory) prune(_ context.Context, a *App, _ tryAgain) (ownChange[*runHistory], error) {
 	vals, now := a.Settings(), time.Now()
-	keep := history.Retention{Before: now.AddDate(0, 0, -vals.Int("history.retention-days")), Most: vals.Int("history.max-runs")}
-	if of := n.whose(); of != nil {
-		keep.NeededFrom = of.needsItsHistoryFrom(now)
-	}
+	keep := history.Retention{Before: now.AddDate(0, 0, -vals.Int("history.retention-days")), Most: vals.Int("history.max-runs"), NeededFrom: n.g.toDo(n.name).needsItsHistoryFrom(now)}
 	aged, err := history.Pruned(n.runs, keep)
 	if len(aged) == 0 {
 		return nil, err

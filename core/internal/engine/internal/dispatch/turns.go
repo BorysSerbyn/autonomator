@@ -2,6 +2,7 @@ package dispatch
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"time"
 )
@@ -40,14 +41,11 @@ func (d *Dispatcher) goes(at position, more int) {
 
 const WaitsAtMost = time.Second
 
-type goesFirst struct {
-	now         time.Time
-	all, waited position
-}
+type goesFirst struct{ all, waited position }
 
 func (d *Dispatcher) goesFirst() goesFirst {
 	last := position{turn: Acting + 1}
-	is := goesFirst{time.Now(), last, last}
+	is := goesFirst{last, last}
 	for at := range d.going {
 		if at.before(is.all) {
 			is.all = at
@@ -56,26 +54,31 @@ func (d *Dispatcher) goesFirst() goesFirst {
 			is.waited = at
 		}
 	}
-	for _, j := range d.held {
-		at := j.way.position()
+	for at := range d.held {
 		if at.before(is.all) {
-			is.all = at
+			is.all = at.position
 		}
-		if at.before(is.waited) && j.waitedEnough(is.now) {
-			is.waited = at
+		if at.waitedEnough && at.before(is.waited) {
+			is.waited = at.position
 		}
 	}
 	return is
 }
 
-func (f goesFirst) goesBefore(j *Job) bool {
-	at := j.way.position()
-	return f.all.before(at) && (f.waited.before(at) || !j.waitedEnough(f.now))
+func (f goesFirst) goesBefore(at place) bool {
+	return f.all.before(at.position) && (!at.waitedEnough || f.waited.before(at.position))
 }
 
 func (d *Dispatcher) hasToWait(j *Job) bool {
-	return !d.closing && j.way.Turn > Settling && d.goesFirst().goesBefore(j)
+	return !d.closing && j.way.Turn > Settling && d.goesFirst().goesBefore(j.placeAt(time.Now()))
 }
+
+type place struct {
+	position
+	waitedEnough bool
+}
+
+func (j *Job) placeAt(now time.Time) place { return place{j.way.position(), j.waitedEnough(now)} }
 
 func (j *Job) waitedEnough(now time.Time) bool {
 	return !j.waitsUntil.IsZero() && !now.Before(j.waitsUntil)
@@ -115,23 +118,41 @@ func (d *Dispatcher) SetOff(by context.Context, jobs ...Job) {
 	d.Take(jobs...)
 }
 
-func (d *Dispatcher) heldOf(hook string) int {
-	return slices.IndexFunc(d.held, func(h *Job) bool { return h.Hook() == hook })
-}
-
 func (d *Dispatcher) hold(j *Job) {
 	now := time.Now()
+	t := d.target(j.Hook())
+	if was := d.letsGo(t); was != nil {
+		was.absorb(j)
+		j = was
+	}
 	j.waitsNoLongerThan(now.Add(d.waitsAtMost()))
-	if i := d.heldOf(j.Hook()); i >= 0 {
-		d.held[i].absorb(j)
+	t.held = j
+	d.holdsAt(j.placeAt(now), j)
+	if until := j.waitsUntil; until.After(now) {
+		d.looksAgainAt(until)
 	} else {
-		d.held = append(d.held, j)
+		d.looksAgainAt(now.Add(d.waitsAtMost()))
 	}
-	until := j.waitsUntil
-	if j.waitedEnough(now) {
-		until = now.Add(d.waitsAtMost())
+}
+
+func (d *Dispatcher) holdsAt(at place, j *Job) {
+	if d.held == nil {
+		d.held = map[place]map[*Job]bool{}
 	}
-	d.looksAgainAt(until)
+	if d.held[at] == nil {
+		d.held[at] = map[*Job]bool{}
+	}
+	d.held[at][j], j.heldAt = true, at
+}
+
+func (d *Dispatcher) letsGo(t *target) (was *Job) {
+	if was = t.held; was != nil {
+		t.held = nil
+		if delete(d.held[was.heldAt], was); len(d.held[was.heldAt]) == 0 {
+			delete(d.held, was.heldAt)
+		}
+	}
+	return was
 }
 
 func (d *Dispatcher) looksAgainAt(at time.Time) {
@@ -164,9 +185,13 @@ func (d *Dispatcher) waitedEnough(round int) {
 			d.goes(t.running.way.position(), -1)
 		}
 	}
-	now := time.Now()
-	for _, j := range d.held {
-		j.waitsNoLongerThan(now)
+	now, held := time.Now(), d.held
+	d.held = nil
+	for _, jobs := range held {
+		for j := range jobs {
+			j.waitsNoLongerThan(now)
+			d.holdsAt(j.placeAt(now), j)
+		}
 	}
 	d.letGoWhatCan()
 	if len(d.held) > 0 {
@@ -178,17 +203,16 @@ func (d *Dispatcher) letGoWhatCan() {
 	for len(d.held) > 0 {
 		var goes []*Job
 		first := d.goesFirst()
-		d.held = slices.DeleteFunc(d.held, func(j *Job) bool {
-			if !d.closing && first.goesBefore(j) {
-				return false
+		for at, jobs := range d.held {
+			if d.closing || !first.goesBefore(at) {
+				goes = slices.AppendSeq(goes, maps.Keys(jobs))
 			}
-			goes = append(goes, j)
-			return true
-		})
+		}
 		if len(goes) == 0 {
 			return
 		}
 		for _, j := range goes {
+			d.letsGo(d.target(j.Hook()))
 			d.place(j)
 		}
 	}
@@ -244,7 +268,7 @@ func (d *Dispatcher) runsOut(left time.Duration, hook string, j *Job) (stuck boo
 	defer d.mu.Unlock()
 	t := d.targets[hook]
 	switch {
-	case t.running != j:
+	case t == nil || t.running != j:
 		return false
 	case left > 0:
 		d.countsDown(left, hook, j)

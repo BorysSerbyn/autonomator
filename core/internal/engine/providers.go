@@ -49,7 +49,7 @@ type providersListed struct{}
 
 func (*providersListed) answer(_ context.Context, g *graph) (any, error) {
 	out := []Provider{}
-	for _, n := range g.providersSetUp() {
+	for n := range g.providersSetUp() {
 		out = append(out, n.listed())
 	}
 	return out, nil
@@ -169,7 +169,7 @@ func (g *graph) toChooseFrom(st settings.State) settings.State {
 			add(kind, settings.BackendHelp[kind])
 			continue
 		}
-		for _, n := range g.providersSetUp() {
+		for n := range g.providersSetUp() {
 			if p := n.listed(); p.Kind == kind {
 				add(n.name, api.Named(p.URL))
 			}

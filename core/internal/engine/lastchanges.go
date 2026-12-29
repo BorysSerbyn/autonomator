@@ -24,7 +24,7 @@ func (n *appNode) remembersWhatsOver(context.Context, *App, tryAgain) (ownChange
 	}
 	return func(n *appNode) error {
 		were := n.lastChanges.Load().All()
-		last, _ := passing.Last(n.leadsToTheStatus(), slices.Concat(were, n.g.underWay.TakesOutWhatsOver()))
+		last := passing.Last(n.leadsToTheStatus(), slices.Concat(were, n.g.underWay.TakesOutWhatsOver()))
 		if slices.Equal(last, were) {
 			return nil
 		}

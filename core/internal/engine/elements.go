@@ -36,45 +36,41 @@ func (f *flow[In, Out]) inForceAs() evaluating.Input[*runstatus.Element] {
 	})
 }
 
-const howItsHooksRan = "how its hooks ran"
-
 func (f *flow[In, Out]) goes(of thing) evaluating.Input[hookGoes] {
-	ran := evaluating.State(partOf(of.Key(), howItsHooksRan), f.failure)
-	return evaluating.Of3(f.inForceAs(), ran, &of.tendedBy().stuck, func(as *runstatus.Element, failed *problem.Problem, stuck *[]string) hookGoes {
+	return evaluating.Of3(f.inForceAs(), &of.tendedBy().failed, &of.tendedBy().stuck, func(as *runstatus.Element, failed *failedHooks, stuck *[]string) hookGoes {
+		why := failed.why(f.Name())
 		switch {
-		case isAmong(f.hook, stuck):
+		case isAmong(f.Name(), stuck):
 			return hookGoes{as, f.stuck()}
-		case as == nil:
-			return hookGoes{}
+		case as != nil && why != "":
+			return hookGoes{as, f.failure(why)}
 		}
-		return hookGoes{as, failed}
+		return hookGoes{as: as}
 	})
 }
 
 func (f *flow[In, Out]) stuck() *problem.Problem {
-	return &problem.Problem{What: said.T("it's stuck: it began to " + f.hook + " more than " + settings.DurationText(f.does.atMost) + " ago and hasn't finished"),
+	return &problem.Problem{What: said.T("it's stuck: it began to " + f.Name() + " more than " + settings.DurationText(f.does.atMost) + " ago and hasn't finished"),
 		Fix: said.T("if the computer is asking you for something, such as to unlock the Keychain or keyring, answer it; if not, ", restartTheDaemon()), Severity: problem.Error, PassesPause: true}
 }
 
 var turnOf = map[runstatus.ElementKind]dispatch.Turn{runstatus.Sensor: dispatch.Anytime, runstatus.Controller: dispatch.Settling}
 
 func own[In input, Out output](g *graph, of thing, kind runstatus.ElementKind, d deed, on []In, act action[Out]) *flow[In, Out] {
-	f := &flow[In, Out]{keptRuns: runsInMemory(d.name), g: g, kind: kind, does: d, triggers: evaluating.Fixed(on), recorded: true,
-		fails: problem.Problem{Severity: problem.Attention, Quiet: true, PassesPause: true}}
+	f := &flow[In, Out]{g: g, failures: &of.tendedBy().failed, kind: kind, does: d, triggers: evaluating.Fixed(on)}
 	f.due = func(ev occurrence.Observed) (dispatch.Job, bool) {
 		if ev.Stream == string(stateChanges) {
-			return dispatch.Job{Why: occurrence.Of(f.hook, occurrence.OnEvent)}, true
+			return dispatch.Job{Why: occurrence.Of(f.Name(), occurrence.OnEvent)}, true
 		}
-		return dispatch.Job{Why: occurrence.Of(f.hook, occurrence.OnEvent, ev)}, true
+		return dispatch.Job{Why: occurrence.Of(f.Name(), occurrence.OnEvent, ev)}, true
 	}
-	g.tellsWhatMoved(of, howItsHooksRan, f.runs, whoeverNamesIt, f.failure)
 	var known bool
 	if f.turn, known = turnOf[kind]; !known {
 		f.turn = dispatch.Acting
 	}
 	of.tendedBy().hooks = append(of.tendedBy().hooks, f)
 	f.sealing(func(why occurrence.Actual) dispatch.Way {
-		return dispatch.Way{Turn: f.turn, Merges: true, Unawaited: f.unawaited, AtMost: d.atMost, OnlyIdle: !f.hearsEachTick() && slices.ContainsFunc(why.Observed(), func(ev occurrence.Observed) bool { return ev.Stream == theClock })}
+		return dispatch.Way{Turn: f.turn, Merges: true, Unawaited: f.unawaited, AtMost: f.does.atMost, OnlyIdle: !f.hearsEachTick() && slices.ContainsFunc(why.Observed(), func(ev occurrence.Observed) bool { return ev.Stream == theClock })}
 	}, act)
 	return f
 }
@@ -124,7 +120,7 @@ func (g *graph) actuator(of thing, d deed, fix said.Text, p pace, act acting, fi
 		}
 		return toOutside{t.request, func(ctx context.Context, _ func(news) error) (bool, error) { return true, t.do(ctx) }}, nil
 	})
-	h.pace, h.fails = p, problem.Problem{Severity: problem.Error, PassesPause: true, Fix: fix}
+	h.pace, h.fix = p, fix
 	return h
 }
 
@@ -208,7 +204,7 @@ func (g *graph) taker[T takesWhatsItsOwn](of T, d deed, from thing, take decidin
 		_, there := of.toTakeIn()
 		return there
 	}
-	hears := changeTo(from).bringing(func(string) bool { return waiting() || taker.failed() })
+	hears := changeTo(from).bringing(func(string) bool { return waiting() || taker.whyFailed() != "" })
 	taker = g.builder(of, d, func(ctx context.Context, a *App, again tryAgain) (ownChange[T], error) {
 		if !waiting() {
 			return nil, nil

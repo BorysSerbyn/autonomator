@@ -117,7 +117,7 @@ func (*signInsToStore) answer(_ context.Context, g *graph) (any, error) {
 
 func (g *graph) checkWhatsDue(ctx context.Context) error {
 	var checks []Hook
-	for _, n := range all[thing](g) {
+	for n := range all[thing](g) {
 		if of, says := n.(interface{ dueChecks() []Hook }); says {
 			checks = append(checks, of.dueChecks()...)
 		} else if !isChecked(n) && n.check() != nil {
@@ -161,7 +161,7 @@ func (*signInsAsked) answer(_ context.Context, g *graph) (any, error) {
 
 func (a *App) signIns() *signin.Set {
 	set := a.signInsBeside()
-	for _, o := range installed[needsTrust](a.graph) {
+	for o := range installed[needsTrust](a.graph) {
 		x := o.defined()
 		if x == nil || len(x.secrets()) == 0 {
 			continue
@@ -186,7 +186,7 @@ type signsIn interface {
 }
 
 func (a *App) signInsOfProviders() (list []signin.SignIn) {
-	for _, n := range installed[signsIn](a.graph) {
+	for n := range installed[signsIn](a.graph) {
 		list = append(list, n.signIns()...)
 	}
 	return list

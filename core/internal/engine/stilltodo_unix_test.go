@@ -16,10 +16,11 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
 func copyOfTheData(t *testing.T, a *App) *App {
@@ -61,7 +62,7 @@ func TestWhereverTheDaemonDiesATimeRunsOnceAndItsGapStays(t *testing.T) {
 		if err := a.change(&catchUpRequested{Name: "sheet", At: time.Now()}); err != nil {
 			t.Fatal(err)
 		}
-		waitUntil(t, "it caught up", func() bool { return a.graph.automation("sheet").gaps.CatchingUp() == nil })
+		waitUntil(t, "it caught up", func() bool { return a.graph.toDo("sheet").items.CatchingUp() == nil })
 	}
 	comesDue := func(t *testing.T, a *App) {
 		tick := ticksOf(t, a)
@@ -96,7 +97,7 @@ func TestWhereverTheDaemonDiesATimeRunsOnceAndItsGapStays(t *testing.T) {
 				left = append(left, copyOfTheData(t, a))
 			}
 			n.history().runs.Tells(dies)
-			n.gaps.Tells(dies)
+			n.toDo().items.Tells(dies)
 			c.goes(t, a)
 			copying.Lock()
 			dead := slices.Clone(left)
@@ -110,7 +111,7 @@ func TestWhereverTheDaemonDiesATimeRunsOnceAndItsGapStays(t *testing.T) {
 					startDaemon(t, b, "sheet")
 					n := b.graph.automation("sheet")
 					waitUntil(t, "nothing left to do", func() bool {
-						return n.gaps.CatchingUp() == nil && !b.graph.disp.Busy("sheet") && !slices.ContainsFunc(n.history().runs.Kept(), func(e history.Entry) bool { return !e.Ended() })
+						return n.toDo().items.CatchingUp() == nil && !b.graph.disp.Busy("sheet") && !slices.ContainsFunc(n.history().runs.Kept(), func(e history.Entry) bool { return !e.Ended() })
 					})
 					ran := map[string]int{}
 					written, _ := os.ReadFile(filepath.Join(b.Layout.ProgramData("sheet"), "ran"))
@@ -120,7 +121,7 @@ func TestWhereverTheDaemonDiesATimeRunsOnceAndItsGapStays(t *testing.T) {
 					runs := ok(history.List(b.Layout.History(), history.Filter{Hook: "sheet"}))(t)
 					for _, at := range times {
 						worked := slices.ContainsFunc(runs, func(r history.Summary) bool { return r.Occurrence == at && r.Outcome == runstatus.OutcomeSuccess })
-						open := slices.ContainsFunc(n.gaps.Shown(), func(g runstatus.Gap) bool { return g.Occurrence == at })
+						open := slices.ContainsFunc(n.toDo().items.Gaps(), func(g runstatus.Gap) bool { return g.Occurrence == at })
 						if ran[at] > 1 || worked == open || yetToBegin && ran[at] == 0 {
 							t.Errorf("%s ran %d times; it worked: %v, it's a gap: %v", at, ran[at], worked, open)
 						}
@@ -136,7 +137,7 @@ func TestWhatWaitedAsTheDaemonStoppedRunsOnceOrIsRecordedWithItsGapWhateverChang
 	ticks := func(t *testing.T, p *pipeline) {
 		tick := ticksOn(t, p)
 		tick(due.Add(-time.Minute))
-		waitUntil(t, "its place on the clock", func() bool { return p.a.graph.automation("acts").place().Listening != nil })
+		waitUntil(t, "its place on the clock", func() bool { return p.a.graph.toDo("acts").isAt().Listening != nil })
 		tick(due.Add(time.Minute))
 	}
 	kinds := map[string]struct {
@@ -218,9 +219,7 @@ func TestWhatWaitedAsTheDaemonStoppedRunsOnceOrIsRecordedWithItsGapWhateverChang
 				waitUntil(t, "it waiting for its turn", func() bool {
 					return a.graph.automation("acts").hasUnwritten(func(r *unwrittenRun) bool { return r.Outcome == runstatus.OutcomeQueued })
 				})
-				if waits := a.graph.automation("acts").waits.Runs(); (len(waits) == 1) == (kind == "a catch-up") {
-					t.Fatalf("what waits, on record: %+v", waits)
-				}
+				waitUntil(t, "it being on the list", func() bool { return len(a.graph.toDo("acts").items.Due()) == 1 })
 				if c.waiting != nil {
 					c.waiting(t, a)
 				}
@@ -244,8 +243,8 @@ func TestWhatWaitedAsTheDaemonStoppedRunsOnceOrIsRecordedWithItsGapWhateverChang
 					return len(its) == 1 && its[0].Ended() && (its[0].Outcome == runstatus.OutcomeSuccess) == c.runs
 				})
 				ran, _ := os.ReadFile(filepath.Join(b.Layout.ProgramData("acts"), "ran"))
-				left := ok(gaps.Open(b.Layout.Gaps("acts")))(t)
-				gap := slices.ContainsFunc(left.Shown(), func(g runstatus.Gap) bool { return g.Occurrence == k.key })
+				left := ok(todo.Open(b.Layout.ToDo("acts")))(t)
+				gap := slices.ContainsFunc(left.Gaps(), func(g runstatus.Gap) bool { return g.Occurrence == k.key })
 				times := 0
 				if c.runs {
 					times = 1
@@ -275,7 +274,7 @@ func TestATimeStopsWaitingOnlyOnceALaterOneReplacesIt(t *testing.T) {
 	n := c.a.graph.automation("sheet")
 	waiting := func() string {
 		var times []string
-		for _, r := range n.waits.Runs() {
+		for _, r := range n.toDo().items.Waiting() {
 			times = append(times, r.Time.Local().Format("15"))
 		}
 		return strings.Join(times, " ")
@@ -284,12 +283,11 @@ func TestATimeStopsWaitingOnlyOnceALaterOneReplacesIt(t *testing.T) {
 	c.at(hoursAgo(5).Add(time.Minute))
 	waitUntil(t, "the first run", func() bool { return len(c.ran()) == 1 })
 	c.at(hoursAgo(4).Add(time.Minute))
-	n.changes(func(n *automation) error { _, err := n.timeGetsInLine(hoursAgo(3)); return err })
-	if got := waiting(); got != hours(5, 4, 3) || len(c.gaps()) != 0 {
-		t.Fatalf("before the later one is handed over, %q wait, and its gaps are %v", got, c.gaps())
+	if got := waiting(); got != hours(5, 4) || len(c.gaps()) != 0 {
+		t.Fatalf("while the first runs, %q wait, and its gaps are %v", got, c.gaps())
 	}
-	c.at(hoursAgo(2).Add(time.Minute))
-	if got := waiting(); got != hours(5, 3, 2) || !slices.Equal(c.gaps(), []string{hours(4)}) {
+	c.at(hoursAgo(3).Add(time.Minute))
+	if got := waiting(); got != hours(5, 3) || !slices.Equal(c.gaps(), []string{hours(4)}) {
 		t.Fatalf("once a later one replaced it, %q wait, and its gaps are %v", got, c.gaps())
 	}
 	c.goes()
@@ -303,7 +301,7 @@ func TestATimeThatComesAsTheDaemonStopsWaitsOnRecord(t *testing.T) {
 	stop()
 	n := a.graph.automation("acts")
 	_, admitted := admission{n}.Admits(ctx, waitsInLine(a, dispatch.Job{Why: occurrence.At("acts", occurrence.OnEvent, hoursAgo(0))}))
-	if waits := n.waits.Runs(); admitted || len(waits) != 1 || !waits[0].Time.Equal(hoursAgo(0)) {
+	if waits := n.toDo().items.Waiting(); admitted || len(waits) != 1 || !waits[0].Time.Equal(hoursAgo(0)) {
 		t.Fatalf("admitted: %v, on record: %+v", admitted, waits)
 	}
 }
@@ -406,4 +404,35 @@ func TestATimeThatPassesWhileItsBlockedIsAGapAndOneWhileItsPausedIsNot(t *testin
 			}
 		})
 	}
+}
+
+type lockedKeyring struct {
+	secrets.Store
+	unlocked context.Context
+	isAsked  func()
+}
+
+func (k lockedKeyring) Get(string) (string, error) {
+	k.isAsked()
+	<-k.unlocked.Done()
+	return "", secrets.ErrLocked
+}
+
+func TestAnEventIsActedOnThoughTheKeyringNeverAnswersAsTheDaemonStarts(t *testing.T) {
+	a := testApp(t)
+	addStream(t, a, "news", "executable: ./watch\nmode: live\n", "echo '{\"id\":\"1\",\"type\":\"came\"}'\nexec sleep 100\n")
+	addOnEvents(t, a, "reads", "automation.yaml", "executable: ./act\nwrites: false\non: {stream: news, type: came}\n", "cat > /dev/null\n")
+	asked, isAsked := context.WithCancel(t.Context())
+	unlocked, unlocks := context.WithTimeout(t.Context(), 15*time.Second)
+	defer unlocks()
+	b := a.reloaded(t)
+	b.Plugins.Secrets = lockedKeyring{b.Plugins.Secrets, unlocked, isAsked}
+	daemonUntil(t, b, "the event acted on", func() bool {
+		runs := ok(history.List(b.Layout.History(), history.Filter{Hook: "reads"}))(t)
+		acted := asked.Err() != nil && len(runs) == 1 && runs[0].Outcome == runstatus.OutcomeSuccess
+		if acted {
+			unlocks()
+		}
+		return acted
+	})
 }

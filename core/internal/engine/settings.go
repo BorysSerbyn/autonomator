@@ -78,14 +78,14 @@ func (q *settingsAsked) answer(_ context.Context, g *graph) (any, error) {
 	if q.Scope != AutomationSettings {
 		states, err := g.appSettings()
 		out.States, errs = append(out.States, states...), append(errs, err)
-		for _, n := range installed[*providerNode](g) {
+		for n := range g.providersSetUp() {
 			if broken(n); n.says() != nil {
 				add(g.providerSettings(n.name))
 			}
 		}
 	}
 	if q.Scope != AppSettings {
-		for _, n := range installed[configurable](g) {
+		for n := range installed[configurable](g) {
 			broken(n)
 			add(n.values())
 		}

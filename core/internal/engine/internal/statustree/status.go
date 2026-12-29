@@ -158,6 +158,7 @@ func (s *Status) Describe() runstatus.Node {
 	for _, p := range s.Problems {
 		node.Problems = append(node.Problems, reason(p))
 	}
+	node.Below = slices.Grow(node.Below, len(s.Below))
 	for _, b := range s.Below {
 		node.Below = append(node.Below, b.Of.Key())
 	}

@@ -32,7 +32,7 @@ func (a *App) backendNamed(name string) llm.Backend {
 }
 
 func (a *App) needsNoProvider() bool {
-	return !a.Settings().Bool(settings.NeedsProvider) && len(a.graph.providersSetUp()) == 0
+	return !a.Settings().Bool(settings.NeedsProvider) && !anyOf(a.graph.providersSetUp(), func(*providerNode) bool { return true })
 }
 
 func (a *App) NoModel() *problem.Problem {

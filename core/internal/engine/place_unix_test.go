@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
@@ -37,14 +38,16 @@ func (c *onTheClock) starts() {
 
 func (c *onTheClock) dies() {
 	c.t.Helper()
+	dead := c.a.graph
 	c.a = c.a.reloaded(c.t)
+	dead.writer.betweenChanges(func() { dead.theApp().exists.Becomes(map[string]statustree.Node{}) })
 	c.starts()
 }
 
 func (c *onTheClock) at(now time.Time) {
 	c.t.Helper()
 	c.tick(now)
-	waitUntil(c.t, "its place noted", func() bool { return !c.p.disp.Busy("keep the place of automation sheet on the clock") })
+	waitUntil(c.t, "its place noted", func() bool { return !c.p.disp.Busy("take in what automation sheet has to run") })
 }
 
 func (c *onTheClock) goes() {
@@ -95,10 +98,13 @@ const hourly = "schedule: \"0 * * * *\"\nstaleness: 100h\n"
 func TestATimeHandedOverBeforeTheDaemonDiesRunsOnceItsBack(t *testing.T) {
 	c := runsHourly(t, hourly)
 	c.at(hoursAgo(5).Add(-time.Minute))
-	j, due := c.a.graph.automation("sheet").comesDue(occurrence.Observed{Type: occurrence.Ticked, Stream: theClock, Data: occurrence.Tick{Since: hoursAgo(5).Add(-time.Minute), At: hoursAgo(3).Add(time.Minute)}.Data()})
-	if !due {
-		t.Fatal("handed over nothing")
+	c.p.stop()
+	takesIn(c.a, "sheet", occurrence.Observed{Type: occurrence.Ticked, Stream: theClock, Data: occurrence.Tick{Since: hoursAgo(5).Add(-time.Minute), At: hoursAgo(3).Add(time.Minute)}.Data()})
+	waits := c.a.graph.toDo("sheet").items.Waiting()
+	if len(waits) != 1 {
+		t.Fatalf("it took in %+v", waits)
 	}
+	j := jobAsked(askingFor("sheet", waits[0]))
 	c.dies()
 	c.goes()
 	c.at(hoursAgo(3).Add(2 * time.Minute))
@@ -128,6 +134,21 @@ func TestTimesThatComeWhileItRunsAreOneRunAndGaps(t *testing.T) {
 	c.has(hours(5, 3), hours(4))
 }
 
+func TestARunThatOutlastsManyOfItsTimesIsFollowedByTheLatest(t *testing.T) {
+	c := runsHourly(t, hourly)
+	c.at(hoursAgo(60).Add(-time.Minute))
+	c.at(hoursAgo(60).Add(time.Minute))
+	waitUntil(t, "the first run", func() bool { return len(c.ran()) == 1 })
+	for ago := 59; ago > 0; ago-- {
+		c.at(hoursAgo(ago).Add(time.Minute))
+	}
+	c.goes()
+	waitUntil(t, "the latest", func() bool { return len(c.ran()) == 2 && !c.p.disp.Busy("sheet") })
+	if got := strings.Join(c.ran(), " "); got != hours(60, 1) || len(c.gaps()) != 58 {
+		t.Fatalf("it ran for %q, with %d gaps", got, len(c.gaps()))
+	}
+}
+
 func TestWhatWaitedWhenTheDaemonDiedRunsOnceItsBack(t *testing.T) {
 	c := runsHourly(t, hourly)
 	c.at(hoursAgo(5).Add(-time.Minute))
@@ -135,7 +156,6 @@ func TestWhatWaitedWhenTheDaemonDiedRunsOnceItsBack(t *testing.T) {
 	waitUntil(t, "the first run", func() bool { return len(c.ran()) == 1 })
 	c.at(hoursAgo(4).Add(time.Minute))
 	c.at(hoursAgo(3).Add(time.Minute))
-	c.p.disp.Drop("sheet")
 	c.dies()
 	c.goes()
 	c.at(hoursAgo(3).Add(2 * time.Minute))
@@ -219,17 +239,17 @@ func TestAWindowMissedAsTheDaemonDiesIsToldOnce(t *testing.T) {
 		}
 	}
 	through(hoursAgo(5).Add(5 * time.Minute))
-	place := a.graph.automation("check").place()
+	place := a.graph.toDo("check").isAt()
 	through(hoursAgo(5).Add(12 * time.Minute))
 	if got := gotEvents(a, "check"); len(got) != 1 {
 		t.Fatalf("told %q", got)
 	}
-	a.graph.automation("check").moveTo(place)
+	a.graph.toDo("check").moveTo(place)
 	through(hoursAgo(5).Add(14 * time.Minute))
 	if got := gotEvents(a, "check"); len(got) != 1 {
 		t.Fatalf("told again: %q", got)
 	}
-	if now := a.graph.automation("check").place(); now.Expected.Equal(*place.Expected) {
+	if now := a.graph.toDo("check").isAt(); now.Expected.Equal(*place.Expected) {
 		t.Fatal("its place isn't noted again")
 	}
 }

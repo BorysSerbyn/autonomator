@@ -86,7 +86,7 @@ func wanted(occurrence.Observed) bool { return true }
 func handOn(t *testing.T, log streams.Log) {
 	t.Helper()
 	for _, ev := range log.ToHandOn() {
-		if err := log.HandsOn(ev.ID, func(time.Time) error { return nil }); err != nil {
+		if err := log.HandedOn(ev.ID); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -155,7 +155,7 @@ func shipped() ([]templates.Template, error) {
 
 func (a *App) installRecords(list []templates.Template) map[string]installs.Record {
 	recs := map[string]installs.Record{}
-	for _, o := range all[needsTrust](a.graph) {
+	for o := range all[needsTrust](a.graph) {
 		if !hasFile(o) {
 			continue
 		}

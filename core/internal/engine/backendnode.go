@@ -291,7 +291,7 @@ func (n *backendNode) uncounted() (more []spend) {
 			more = append(more, *s)
 		}
 	}
-	for _, h := range all[*runHistory](n.g) {
+	for h := range all[*runHistory](n.g) {
 		h.runs.EachKept(count)
 		for _, e := range h.itsRuns() {
 			count(e)

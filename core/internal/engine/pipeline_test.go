@@ -216,7 +216,7 @@ func TestPausingAStreamLeavesARoutineQueuedBehindItsWork(t *testing.T) {
 	p := listen(t, a)
 	p.prints("inbox", []occurrence.Observed{{ID: "1", Type: "email.received", At: time.Now(), Stream: "inbox"}})
 	<-m.started
-	p.disp.Take(dispatch.Job{Why: occurrence.At("standup", occurrence.OnEvent, time.Now())})
+	waitsInLine(a, dispatch.Job{Why: occurrence.At("standup", occurrence.OnEvent, time.Now())})
 	if _, err := asked(a).SetEnabled(Streams, "inbox", false); err != nil {
 		t.Fatal(err)
 	}
@@ -302,7 +302,7 @@ func TestStoppingARunWaitingForItsTurn(t *testing.T) {
 }
 
 func submit(p *pipeline, name string, evs ...occurrence.Observed) {
-	p.disp.Take(dispatch.Job{Why: occurrence.Of(name, occurrence.OnEvent, evs...)})
+	takesIn(p.a, name, evs...)
 	p.disp.Wait()
 }
 
@@ -430,6 +430,7 @@ func TestMissedScheduledRunRecordedOnce(t *testing.T) {
 	morning := time.Date(2026, 11, 18, 9, 0, 0, 0, time.Local)
 	tick(morning)
 	tick(morning.Add(3 * time.Hour))
+	p.disp.Wait()
 	a = a.reloaded(t)
 	tick = ticksOn(t, pipelineOf(t, a))
 	tick(morning.Add(3*time.Hour + time.Minute))
@@ -552,7 +553,7 @@ func TestPausingOrStoppingDropsWaitingEvents(t *testing.T) {
 			if how == "shutdown" {
 				waits = 2
 			}
-			if left := a.graph.automation("open-meet").waits.Runs(); len(left) != waits {
+			if left := a.graph.automation("open-meet").toDo().items.Waiting(); len(left) != waits {
 				t.Fatalf("after the %s, what still waits: %+v", how, left)
 			}
 		})
@@ -606,7 +607,7 @@ func TestAnEventItsStreamPrintedIsHeardThoughTheStreamStopsWhileItWaits(t *testi
 			case <-time.After(5 * time.Second):
 				t.Fatal("a controller that hangs holds the stop back")
 			}
-			waitUntil(t, "the event kept for the next start", func() bool { return len(a.graph.automation("open-meet").waits.Runs()) == 1 })
+			waitUntil(t, "the event kept for the next start", func() bool { return len(a.graph.automation("open-meet").toDo().items.Waiting()) == 1 })
 			free()
 			p.disp.Wait()
 			if run := lastRunOf(a, "open-meet"); run != nil {
@@ -656,8 +657,8 @@ func TestSayingARunWaitsAfterItRanLeavesItAsItRan(t *testing.T) {
 	addStream(t, a, "inbox", "executable: ./watch\nmode: live\n", "true\n")
 	addOnEvents(t, a, "triage", "triage.prompt", "---\nautonomator.on: {stream: inbox}\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
 	p := listen(t, a)
-	j := dispatch.Job{Why: occurrence.Of("triage", occurrence.OnEvent, occurrence.Observed{ID: "1", Type: "email.received", At: time.Now(), Stream: "inbox"}), QueuedAt: new(time.Now())}
-	p.disp.Take(j)
+	j := waitsInLine(a, dispatch.Job{Why: occurrence.Of("triage", occurrence.OnEvent, occurrence.Observed{ID: "1", Type: "email.received", At: time.Now(), Stream: "inbox"})})
+	j.QueuedAt = new(time.Now())
 	p.disp.Wait()
 	admission{a.graph.automation("triage")}.Queued(j)
 	if runs := ok(history.List(a.Layout.History(), history.Filter{Hook: "triage"}))(t); len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeSuccess {

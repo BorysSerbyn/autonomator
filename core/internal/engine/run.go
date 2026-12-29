@@ -55,29 +55,17 @@ type automationRun struct {
 
 func (n *automation) carriesOut(ctx context.Context, j dispatch.Job) error {
 	r := &automationRun{g: n.g, n: n, def: n.runnable(), occ: j.Why, ask: askedBy(j), log: logWriter{n.name}, queuedAt: j.QueuedAt}
-	if r.occ.CatchesUp() {
-		def, gap, owed, unread := n.toCatchUpOn(ctx, j)
-		if !owed {
-			return ctx.Err()
-		}
-		occ, err := recall(n.g.app, def.Definition, gap)
-		if unread != nil {
-			err = fmt.Errorf("it may have run already, as the run history since it was asked for can't be read: %w", unread)
-		}
-		if err != nil {
-			logf("%s: %s failed: %v", n.name, gap.Occurrence, err)
-			now := time.Now()
-			run := taskOutcome(now, now, err)
-			run.Hook, run.Origin, run.Occurrence, run.For = n.name, occurrence.CatchUp, gap.Occurrence, &gap.At
-			ends(n.g.app, history.Entry{Run: run})
-			return nil
-		}
-		r.def, r.occ = def, occ
-	}
-	if cameByItself(j) {
+	if j.Why.Origin() != occurrence.Manual {
 		r.admitted = true
 		if u := n.openRun(runstatus.Run{OccurrenceID: r.occ.ID(), QueuedAt: j.QueuedAt}); u != nil {
 			r.entry = u.Entry
+		}
+	}
+	if i, asked := n.toDo().items.CatchesUpOn(r.occ.Key()); asked && r.occ.CatchesUp() {
+		var err error
+		if r.occ, err = i.Recall(n.name, n.g.app.runEntry); err != nil {
+			logf("%s: %s failed: %v", n.name, i.Key(), err)
+			return r.refused(err)
 		}
 	}
 	switch {
@@ -132,7 +120,7 @@ func (r *automationRun) run(ctx context.Context) error {
 	defer release()
 	r.started = time.Now()
 	started := r.started
-	if _, stale := occ.Stale(started, r.def.Config.Staleness); stale && r.admitted {
+	if _, stale := occ.Stale(started, r.def.Config.Staleness); stale && r.admitted && !occ.CatchesUp() {
 		reason := fmt.Sprintf("got its turn at %s, past its staleness (other runs took longer); not run", started.Format("15:04"))
 		r.finish(runstatus.Run{StartedAt: started, FinishedAt: &started, Outcome: runstatus.OutcomeMissed, Reason: reason})
 		return errors.New("missed: " + reason)
@@ -237,11 +225,13 @@ func (r refusal) Unwrap() error { return r.error }
 func (r *automationRun) neverBegan(ctx context.Context, called time.Time, err error) error {
 	var no refusal
 	switch {
-	case daemonStops(ctx) && (r.admitted || r.occ.CatchesUp()) && !r.dryRun:
-		r.n.changes(func(n *automation) error {
+	case daemonStops(ctx) && r.admitted:
+		if err := r.g.writer.apply(&changeOf[*automation]{r.n, func(n *automation) error {
 			n.forgetsRuns(func(u *unwrittenRun) bool { return u.ID == r.entry.ID })
 			return nil
-		})
+		}}); err != nil {
+			logf("%s: %v", r.n.name, err)
+		}
 		return errNextStart
 	case errors.As(err, &no):
 		return r.refused(no.error)
@@ -254,7 +244,7 @@ func (r *automationRun) neverBegan(ctx context.Context, called time.Time, err er
 }
 
 func (r *automationRun) refused(err error) error {
-	if r.entry.ID != "" || r.occ.CatchesUp() {
+	if r.entry.ID != "" {
 		now := time.Now()
 		r.finish(taskOutcome(now, now, err))
 	}
@@ -395,9 +385,7 @@ func notRun(a *App, j dispatch.Job, why error) error {
 	ask := askedBy(j)
 	ask.answer(nil, why)
 	switch n := a.graph.automation(j.Hook()); {
-	case n == nil:
-	case cameByItself(j):
-		n.turnsAway(j, stoppedWaiting(j.QueuedAt, why.Error()))
+	case n == nil || ask == nil:
 	case j.QueuedAt != nil && ask.shows(j.Why):
 		ends(a, entryFor(j.Why, stoppedWaiting(j.QueuedAt, why.Error())))
 	}

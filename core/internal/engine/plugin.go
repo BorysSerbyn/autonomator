@@ -72,7 +72,7 @@ func (p *Plugin) stopped() said.Text {
 
 func (g *graph) pluginsListed() []plugins.Plugin {
 	var out []plugins.Plugin
-	for _, p := range installed[*Plugin](g) {
+	for p := range installed[*Plugin](g) {
 		out = append(out, p.runs())
 	}
 	return out
@@ -345,7 +345,7 @@ func (c *Client) PluginViews(names ...string) ([]PluginFacts, error) {
 func (q *pluginsAsked) answer(_ context.Context, g *graph) (any, error) {
 	users := g.dependents()
 	out := []PluginFacts{}
-	for _, p := range installed[*Plugin](g) {
+	for p := range installed[*Plugin](g) {
 		if len(q.Names) == 0 || slices.Contains(q.Names, p.name) {
 			out = append(out, p.view(users))
 		}

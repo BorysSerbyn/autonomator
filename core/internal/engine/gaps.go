@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -37,21 +37,21 @@ func (q *gapsAsked) answer(_ context.Context, g *graph) (any, error) {
 	if _, alone := n.standsAlone(); q.StandAlone && !alone {
 		return nil, errSupersedes(q.Name)
 	}
-	shown := n.openGaps(q.Now)
+	shown := n.toDo().openGaps(q.Now)
 	if len(q.Backfill) == 0 {
 		return shown, nil
 	}
 	backfill, err := g.app.backfillGaps(q.Name, q.Backfill)
 	for _, e := range backfill {
-		if !slices.ContainsFunc(shown, func(s runstatus.Gap) bool { return s.Occurrence == e.Occurrence }) {
-			shown = append(shown, e.Gap)
+		if !slices.ContainsFunc(shown, func(s runstatus.Gap) bool { return s.Occurrence == e.Key() }) {
+			shown = append(shown, e.Shown())
 		}
 	}
 	slices.SortStableFunc(shown, func(x, y runstatus.Gap) int { return x.At.Compare(y.At) })
 	return shown, err
 }
 
-func (a *App) backfillGaps(hook string, at []time.Time) ([]gaps.Entry, error) {
+func (a *App) backfillGaps(hook string, at []time.Time) ([]todo.Item, error) {
 	if len(at) == 0 {
 		return nil, nil
 	}
@@ -66,16 +66,16 @@ func (a *App) backfillGaps(hook string, at []time.Time) ([]gaps.Entry, error) {
 			ran[e.Occurrence] = e.Run
 		}
 	}
-	var out []gaps.Entry
+	var out []todo.Item
 	for _, t := range at {
-		e := gaps.Missed(t, occurrence.Backfill)
-		run, ok := ran[e.Occurrence]
+		e := todo.Missed(t, time.Now(), occurrence.Backfill)
+		run, ok := ran[e.Key()]
 		switch {
 		case !ok:
 		case run.Outcome == runstatus.OutcomeSuccess:
 			continue
 		default:
-			e = e.Ran(run)
+			e = e.Failed(run)
 		}
 		out = append(out, e)
 	}
@@ -182,12 +182,11 @@ func (q *runEntryAsked) answer(_ context.Context, g *graph) (any, error) {
 }
 
 func (a *App) dismissedOf(name string) map[string]bool {
-	log, _ := a.gapsOf(name)
-	all, _ := log.All()
+	all, _ := a.graph.toDo(name).items.All()
 	dismissed := map[string]bool{}
-	for _, e := range all {
-		if e.Dismissed {
-			dismissed[e.Occurrence] = true
+	for _, i := range all {
+		if i.Gap != nil && i.Gap.Dismissed {
+			dismissed[i.Key()] = true
 		}
 	}
 	return dismissed
@@ -204,5 +203,5 @@ func (c *dismissedGaps) apply(g *graph) error {
 	if err != nil {
 		return err
 	}
-	return n.gaps.Dismiss(c.Occurrences, c.At)
+	return n.toDo().items.Dismiss(c.Occurrences, c.At)
 }

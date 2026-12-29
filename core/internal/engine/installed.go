@@ -237,7 +237,7 @@ func (g *graph) installationIn(s Store, name string) (needsTrust, Installation, 
 
 func (g *graph) missing(s fileStore, name string) error {
 	var have []string
-	for _, o := range installed[definedByFile](g) {
+	for o := range installed[definedByFile](g) {
 		if o.fromFile().store == s && o.says() != nil {
 			have = append(have, o.Name())
 		}

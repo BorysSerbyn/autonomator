@@ -91,7 +91,8 @@ var migrations = []migration{
 	redsOnTheirThings,
 	remotesAsFiles,
 	pluginsInFolders,
-	whatsStillToDoIsAnItem,
+	retired,
+	whatsLeftToRunIsAList,
 	apiAsAProvider,
 	apfelOffOllamasPort,
 }
@@ -374,7 +375,7 @@ func (a *App) formerRecords() (map[string]installs.Record, error) {
 		return nil, err
 	}
 	if a.graph != nil {
-		for _, o := range all[needsTrust](a.graph) {
+		for o := range all[needsTrust](a.graph) {
 			if rec := o.installed().template.Load(); rec != nil {
 				f.Installs[o.Name()] = *rec
 			}
@@ -637,7 +638,7 @@ func editKey(text, key string, edit func(value string) string) string {
 func (g *graph) edit(key string, change func(saved json.RawMessage) (json.RawMessage, error)) error {
 	return g.changesSaved(func(is atomicfile.States) (err error) {
 		raw := is[key]
-		o, kept := g.exists.At(key).(needsTrust)
+		o, kept := g.exists.At(key).(savedThing)
 		if kept {
 			if raw, err = json.Marshal(o.saved()); err != nil {
 				return err

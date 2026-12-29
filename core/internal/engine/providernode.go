@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"iter"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -92,7 +94,7 @@ func (g *graph) provider(name string) *providerNode {
 	return n
 }
 
-func (g *graph) providersSetUp() []*providerNode { return installed[*providerNode](g) }
+func (g *graph) providersSetUp() iter.Seq[*providerNode] { return installed[*providerNode](g) }
 
 func (a *App) connectionOf(name string) (to api.Connection, why *llm.Problem) {
 	n := a.graph.provider(name)
