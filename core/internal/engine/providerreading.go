@@ -210,6 +210,18 @@ func (n *providerNode) connectionProblem(def *providerDefinition, r *providerRea
 	return nil
 }
 
+func (n *providerNode) broken() *problem.Problem {
+	def, r := n.definition.Load(), n.reading.Load()
+	if !r.isOf(def) {
+		return nil
+	}
+	for _, p := range problem.Errors(n.connectionProblem(def, r, n.served.Load())) {
+		p.On = n
+		return &p
+	}
+	return nil
+}
+
 func usageProblems(r *providerReading, read *stamped[measured]) (out []problem.Problem) {
 	if read == nil {
 		return nil

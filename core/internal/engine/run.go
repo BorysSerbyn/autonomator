@@ -183,6 +183,10 @@ func (r *automationRun) turn(ctx context.Context, called time.Time) (release fun
 			release()
 			return nil, err
 		case evaluating.Same(r.n.runnable(), r.def):
+			if err := r.n.providerWorks(ctx, r.def); err != nil {
+				release()
+				return nil, err
+			}
 			return release, nil
 		}
 		release()

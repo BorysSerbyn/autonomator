@@ -28,6 +28,21 @@ func (n *automation) provider() *providerNode {
 	return nil
 }
 
+func (n *automation) providerWorks(ctx context.Context, def *automationDefinition) error {
+	on := n.provider()
+	if def.Prompt == nil || on == nil || on.broken() == nil {
+		return nil
+	}
+	_ = n.g.run(ctx, on.asker)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if p := on.broken(); p != nil {
+		return unmetError{*p, on}
+	}
+	return nil
+}
+
 func (a *App) backendFor(name string) (llm.Backend, error) {
 	if _, err := a.settingsRead(); err != nil {
 		return nil, err
