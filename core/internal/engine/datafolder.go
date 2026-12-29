@@ -144,8 +144,16 @@ func (n *dataFolder) storesHaving(like fileStore, name string) []fileStore {
 	return slices.DeleteFunc(namesakes(like), func(s fileStore) bool { return is[s.key(name)] == "" })
 }
 
+var aFileAsksForToo map[string][]string
+
 func (n *dataFolder) Implies() desired.Says {
 	names := slices.AppendSeq(slices.Collect(maps.Keys(n.untaken.all())), maps.Keys(n.onDisk().things))
+	for key := range n.onDisk().things {
+		kind, name, _ := strings.Cut(key, ":")
+		for _, too := range aFileAsksForToo[kind+":"] {
+			names = append(names, too+name)
+		}
+	}
 	if left := n.histories.Load(); left != nil {
 		for _, name := range *left {
 			names = append(names, historyKey+name)

@@ -29,6 +29,7 @@ func init() {
 		kindsOfThings = append(kindsOfThings, kindOfThing{s.key(""), func(name string) thing { return s.node(name) }})
 	}
 	kindsOfThings = append(kindsOfThings, kindOfThing{signInKey, func(name string) thing { return &SignIn{name: name} }}, kindOfThing{historyKey, func(name string) thing { return &runHistory{name: name, of: automationKey + name} }}, kindOfThing{permissionKey, func(name string) thing { return &Permission{id: name} }})
+	aFileAsksForToo = map[string][]string{automationKey: {historyKey}}
 	whatRefuses = partsOf(func() thing { return &dataFolder{} }, func() thing { return &clockStream{} })
 	bootGraph = partsOf(
 		func() thing { return &notifyTool{} }, func() thing { return &backendNode{} }, func() thing { return &dataFolder{} }, func() thing { return &configFile{} }, func() thing { return &loginShell{} }, func() thing { return &clockStream{} }, func() thing { return &mcpEndpoint{} }, func() thing { return &appUpdate{} }, func() thing { return &pingAddresses{} }, func() thing { return &permissionSystem{} },
