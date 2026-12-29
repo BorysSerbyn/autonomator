@@ -7,10 +7,14 @@ import (
 	"strings"
 )
 
+type Installer struct{ Command, Name, Site string }
+
 type KnownAPI struct {
 	Name, Connection   string
+	Title, Pitch       string
 	Server, URL, Model string
 	About, Install     string
+	With               Installer
 	App                fs.FS
 	Context            int
 }
@@ -22,9 +26,19 @@ func (k KnownAPI) Needs() (app string) {
 	return k.Server
 }
 
+func (k KnownAPI) Scripts() (names []string) {
+	files, _ := fs.Glob(k.App, "*")
+	return slices.DeleteFunc(files, func(name string) bool { return name == "app.yaml" })
+}
+
+func (k KnownAPI) Script(name string) string {
+	text, _ := fs.ReadFile(k.App, name)
+	return string(text)
+}
+
 var KnownAPIs = append([]KnownAPI{
-	{Name: "Anthropic's API", Connection: "anthropic", URL: AnthropicURL},
-	{Name: "Ollama on this machine", Connection: "ollama", Server: "Ollama", URL: OllamaURL},
+	{Name: "Anthropic's API", Title: "Anthropic's API", Pitch: "Claude models, paid per token.", Connection: "anthropic", URL: AnthropicURL},
+	{Name: "Ollama on this machine", Title: "Ollama", Pitch: "Models of your own, on this computer.", Connection: "ollama", Server: "Ollama", URL: OllamaURL},
 }, onThisMachine()...)
 
 const (
@@ -82,6 +96,26 @@ func Named(c Connection) string {
 		}
 	}
 	return "The model API at " + c.URL
+}
+
+func runsOn(c Connection) string {
+	if c.URL == "" {
+		return ""
+	}
+	if k, known := ServedBy(c.App); known {
+		return k.Name
+	}
+	on := OpenAICompat{BaseURL: c.URL}.Host()
+	if Protocol(c.URL) == AnthropicProtocol {
+		on = "Anthropic's API, paid per token"
+	}
+	if c.Model == "" {
+		return on
+	}
+	if Protocol(c.URL) == AnthropicProtocol {
+		return c.Model + " on " + on
+	}
+	return c.Model + " at " + on
 }
 
 func knownContext(url, model string) int {

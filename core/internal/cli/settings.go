@@ -81,9 +81,6 @@ func newSettingsCmd() *cobra.Command {
 				if s.NotImplemented {
 					desc = notImplemented + " " + desc
 				}
-				if s.Inactive != "" {
-					desc = "[" + s.Inactive + "] " + desc
-				}
 				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", s.Key, format(s.Value, s.Setting), def, desc)
 			}
 			return tw.Flush()

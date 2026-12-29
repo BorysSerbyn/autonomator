@@ -85,6 +85,7 @@ func TestPluginPathsStayInside(t *testing.T) {
 
 func TestRoutineToolsChecked(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
+	enginetest.RunOn(t, cfg, "claude-code", nil)
 	enginetest.Daemon(t, cfg)
 	mustCLI(t, cfg, "plugins", "add", "fx", "--dir", pluginFolder(t, "good"))
 	file := filepath.Join(filepath.Dir(cfg), "routines", "r.prompt")

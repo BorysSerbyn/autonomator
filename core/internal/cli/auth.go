@@ -21,6 +21,10 @@ func newAuthCmd() *cobra.Command {
 	return cmd
 }
 
+type SignedInOutput struct {
+	Name string `json:"name" desc:"Name is what was signed in to, or whose key was stored (else the command fails)."`
+}
+
 func newAuthLoginCmd() *cobra.Command {
 	var browser, noBrowser bool
 	var kind string
@@ -28,8 +32,8 @@ func newAuthLoginCmd() *cobra.Command {
 		Use: "login <server|provider|claude-code|" + edge.Noun + "|stream>",
 		Short: "Sign in to a server (browser for remote servers; paste credentials for local ones; " +
 			"a provider's name stores its API's key, optional unless it's Anthropic's; " +
-			"`claude-code` stores a `claude setup-token` token, optional; an " + edge.Noun + "'s (a program's) or stream's name " +
-			"stores its secrets; codex keeps its own sign-in: `codex login`)",
+			"`claude-code` stores a `claude setup-token` token, optional, and with --browser signs in to Claude Code itself; `codex` signs in to Codex itself; an " + edge.Noun + "'s (a program's) or stream's name " +
+			"stores its secrets)",
 		Long: "Signs in to a server. OAuth servers open the browser; on a server, or with --no-browser, the address " +
 			"is printed instead, to open in a browser on any machine, and the address the browser ended on (or the " +
 			"code it shows) is pasted back. Keys and tokens are pasted into the terminal " +
@@ -37,7 +41,11 @@ func newAuthLoginCmd() *cobra.Command {
 			"system's secret store (for frontends without a terminal).",
 		Args: cobra.ExactArgs(1),
 		RunE: withCommandsOwn(func(cmd *cobra.Command, own *engine.CommandsOwn, args []string) error {
-			ui, err := newTerminalUI(newPrompt(cmd), browser, noBrowser)
+			p := newPrompt(cmd)
+			if wantsJSON(cmd) {
+				p.out = cmd.ErrOrStderr()
+			}
+			ui, err := newTerminalUI(p, browser, noBrowser)
 			if err != nil {
 				return err
 			}
@@ -45,19 +53,30 @@ func newAuthLoginCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			x, stores := signIns.Find(args[0])
+			if signsIn, itself := own.SignsItselfIn(args[0]); itself && (browser || !stores || x.Elsewhere != "") {
+				if err := signsIn(cmd.Context(), cmd.ErrOrStderr()); err != nil {
+					return fmt.Errorf("signing in to %s: %w", args[0], err)
+				}
+				return emit(cmd, SignedInOutput{Name: args[0]}, "Signed in to "+args[0]+".")
+			}
 			if kind == edge.EventNoun {
 				kind = "program"
 			}
-			if s, ok := signIns.Find(args[0]); ok && kind != "" && s.Kind != kind {
-				return fmt.Errorf("%s is a %s sign-in, not %s", args[0], s.Kind, kind)
+			if stores && kind != "" && x.Kind != kind {
+				return fmt.Errorf("%s is a %s sign-in, not %s", args[0], x.Kind, kind)
 			}
-			return signIns.Login(cmd.Context(), args[0], ui)
+			if err := signIns.Login(cmd.Context(), args[0], ui); err != nil || !wantsJSON(cmd) {
+				return err
+			}
+			return writeJSON(cmd.OutOrStdout(), SignedInOutput{Name: args[0]})
 		}),
 	}
 	cmd.Flags().BoolVar(&browser, "browser", false, "enter keys and tokens on a local page in the browser instead of the terminal")
 	cmd.Flags().BoolVar(&noBrowser, "no-browser", false, "print the sign-in address instead of opening it, and paste back where the browser ended up")
 	cmd.Flags().StringVar(&kind, "kind", "", "the kind of sign-in the name names (program or stream for their own secrets): checked against it")
 	cmd.MarkFlagsMutuallyExclusive("browser", "no-browser")
+	jsonFlag(cmd.Flags(), SignedInOutput{})
 	return cmd
 }
 

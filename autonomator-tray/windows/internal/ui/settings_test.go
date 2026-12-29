@@ -18,14 +18,13 @@ func newSettingsFor(t *testing.T, replies map[string]string) (*Settings, *fakeCL
 func TestSettingsControlsPerType(t *testing.T) {
 	s, _ := newSettingsFor(t, map[string]string{"settings list --scope app --json": "@settings.json"})
 	c := s.Content()
-	mustShow(t, c, "llm", "history", "runs", "update", "memories", "budget", "3 settings",
+	mustShow(t, c, "llm", "history", "runs", "update", "memories", "providers", "claude-code", "anthropic", "3 settings",
 		"backend", "What runs your automations.",
 		"Ollama on this machine",
-		"usage-limit", "only used with llm.backend claude-code", "retention-days", "failure-notifications")
-	mustNotShow(t, c, "window-usd")
-	test.Tap(rowOf(t, c, "budget"))
-	mustShow(t, s.Content(), "window-usd", "weekly-usd")
-
+		"retention-days", "failure-notifications")
+	mustNotShow(t, c, "budget-window-usd")
+	test.Tap(rowOf(t, c, "anthropic"))
+	mustShow(t, s.Content(), "budget-window-usd", "budget-weekly-usd")
 }
 
 func TestSettingsSetAndReset(t *testing.T) {

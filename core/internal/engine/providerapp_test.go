@@ -11,58 +11,63 @@ import (
 	"time"
 )
 
-func TestTheBackendIsRedWhileItsAppIsClosed(t *testing.T) {
+func TestAProvidersClosedAppIsAProblemOnlyWhileAnAutomationUsesIt(t *testing.T) {
 	a := testApp(t)
 	shortAppWait(t)
 	open := filepath.Join(t.TempDir(), "open")
 	addApp(t, a, "server", "[ -e '"+open+"' ]\n", "touch '"+open+"'\n", true)
 	writePrompt(t, a, "brief", "autonomator.outcome: {done: Done, nothingToDo: []}\n")
+	setEnabled(t, a, "brief", false)
+	addProvider(t, a, "mine", map[string]string{"url": "http://localhost:1/v1", "model": "small", "app": "server"})
 	set := func(key, value string) {
 		t.Helper()
 		if _, err := asked(a).SetSetting(key, value); err != nil {
 			t.Fatal(err)
 		}
 	}
-	addProvider(t, a, "mine", map[string]string{"url": "http://localhost:1/v1"})
 	set("llm.backend", "mine")
-	set("providers.mine.app", "server")
+	pipelineOf(t, a)
 	look := func() {
 		t.Helper()
-		if err := sensedNow(a, a.graph.backend(), readBackend); err != nil {
+		providerChecked(t, a)
+		e := a.graph.externalApp("server")
+		if err := a.graph.run(t.Context(), e.checker); err != nil {
 			t.Fatal(err)
 		}
 		told(t, a)
-		e := a.graph.externalApp("server")
-		if err := sensedNow(a, e, e.read); err != nil {
-			t.Fatal(err)
-		}
 	}
-	const closed = "the model backend needs the app server running, and it isn't"
+	const closed = "the provider mine needs the app server running, and it isn't"
 	red := func() bool {
 		t.Helper()
 		return problemSaying(judgedStatus(t, a, time.Now()).Reaching(), closed) != nil
 	}
+	look()
+	if keepAppOpen(a, "server"); red() || exists(open) {
+		t.Fatalf("no automation that's on uses it: red %t, open %t", red(), exists(open))
+	}
+	set("apps.keep-open", "false")
+	setEnabled(t, a, "brief", true)
 	look()
 	if !red() {
 		t.Fatalf("closed, and not red: %+v", judgedStatus(t, a, time.Now()).Reaching())
 	}
 	brief, _ := a.InstalledAutomation("brief")
 	if ps := a.Assess(brief).Problems(); len(ps) != 1 || ps[0].What.String() != closed || ps[0].Blocks || !ps[0].Quiet {
-		t.Fatalf("a prompt has its backend's problem, which doesn't stop the run that opens the app: %+v", ps)
+		t.Fatalf("a prompt has its provider's problem, which doesn't stop the run that opens the app: %+v", ps)
 	}
-	keepAppOpen(a, "server")
+	set("apps.keep-open", "true")
 	look()
-	if red() {
+	if red() || !exists(open) {
 		t.Fatal("open again, and still red")
 	}
-	if _, err := asked(a).Delete(Apps, "server"); err == nil || !strings.Contains(err.Error(), "needed by the model backend") {
-		t.Fatalf("deleted the app the backend needs: %v", err)
+	if _, err := asked(a).Delete(Apps, "server"); err == nil || !strings.Contains(err.Error(), "needed by the provider mine") {
+		t.Fatalf("deleted the app a provider needs: %v", err)
 	}
 	set("providers.mine.app", "")
 	_ = os.Remove(open)
 	look()
 	if keepAppOpen(a, "server"); red() || exists(open) {
-		t.Fatal("no longer the backend's app, and still its problem")
+		t.Fatal("no longer the provider's app, and still its problem")
 	}
 }
 
@@ -91,13 +96,11 @@ func TestAnAppThatClosesAgainAtOnceIsReopened(t *testing.T) {
 	}
 }
 
-func TestTheBackendsAppIsOpenedByTheTimeItsSet(t *testing.T) {
+func TestTheAppOfAProviderInUseIsOpenedByTheTimeItsSet(t *testing.T) {
 	a := testApp(t)
 	open := filepath.Join(t.TempDir(), "open")
 	addApp(t, a, "server", "[ -e '"+open+"' ]\n", "touch '"+open+"'\n", true)
-	if err := sensedNow(a, a.graph.backend(), readBackend); err != nil {
-		t.Fatal(err)
-	}
+	writePrompt(t, a, "brief", "autonomator.outcome: {done: Done, nothingToDo: []}\n")
 	slowed(t, a, 60*time.Millisecond, "keep server open")
 	addProvider(t, a, "mine", map[string]string{"url": "http://localhost:1/v1"})
 	for _, set := range [][2]string{{"llm.backend", "mine"}, {"providers.mine.app", "server"}} {
@@ -106,6 +109,6 @@ func TestTheBackendsAppIsOpenedByTheTimeItsSet(t *testing.T) {
 		}
 	}
 	if r := a.graph.externalApp("server").running.Load(); !exists(open) || r == nil || !*r {
-		t.Fatal("set as the backend's app, and not open by then")
+		t.Fatal("set as the provider's app, and not open by then")
 	}
 }

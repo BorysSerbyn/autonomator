@@ -126,9 +126,31 @@
     },
     "^providers\\.[a-z0-9][a-z0-9-]*\\.app$": {
       "default": "",
-      "description": "The app that serves its URL on this machine (`apps list` names them): it's kept open, and the backend is red while it's closed. Empty: none, the server is looked after elsewhere. In the provider's own file, providers/<name>.yaml, as `app`.",
+      "description": "The app that serves its URL on this machine (`apps list` names them): it's kept open while an automation that's on runs on this provider. Empty: none, the server is looked after elsewhere. In the provider's own file, providers/<name>.yaml, as `app`.",
       "type": "string",
       "x-type": "string"
+    },
+    "^providers\\.[a-z0-9][a-z0-9-]*\\.budget-weekly-usd$": {
+      "default": 20,
+      "description": "What runs may spend on it in the rolling 7 days (0: no limit); past it, scheduled runs on it don't start. In the provider's own file, providers/<name>.yaml, as `budget-weekly-usd`.",
+      "minimum": 0,
+      "type": "number",
+      "x-type": "number",
+      "x-unit": "USD"
+    },
+    "^providers\\.[a-z0-9][a-z0-9-]*\\.budget-window$": {
+      "default": "5h",
+      "description": "Length of its rolling short budget window, at most 7 days. In the provider's own file, providers/<name>.yaml, as `budget-window`.",
+      "type": "string",
+      "x-type": "duration"
+    },
+    "^providers\\.[a-z0-9][a-z0-9-]*\\.budget-window-usd$": {
+      "default": 2,
+      "description": "What runs may spend on it in the rolling short window (0: no limit); past it, scheduled runs on it don't start. In the provider's own file, providers/<name>.yaml, as `budget-window-usd`.",
+      "minimum": 0,
+      "type": "number",
+      "x-type": "number",
+      "x-unit": "USD"
     },
     "^providers\\.[a-z0-9][a-z0-9-]*\\.context$": {
       "default": 0,
@@ -152,9 +174,18 @@
     },
     "^providers\\.[a-z0-9][a-z0-9-]*\\.url$": {
       "default": "",
-      "description": "The URL of its API. Anthropic's (https://api.anthropic.com) speaks its own protocol and its runs count toward the llm.budget.* budgets at list prices; any other URL speaks the OpenAI-compatible one: OpenAI's (https://api.openai.com/v1), DeepSeek, Kimi, or your own server such as Ollama (http://localhost:11434/v1), llama.cpp's llama-server, vLLM or LM Studio (experimental, untested); those runs have no list price. Its key: `auth login <name>` (Ollama needs none), which goes to this server only. In the provider's own file, providers/<name>.yaml, as `url`.",
+      "description": "The URL of its API. Anthropic's (https://api.anthropic.com) speaks its own protocol and its runs count toward its budgets at list prices; any other URL speaks the OpenAI-compatible one: OpenAI's (https://api.openai.com/v1), DeepSeek, Kimi, or your own server such as Ollama (http://localhost:11434/v1), llama.cpp's llama-server, vLLM or LM Studio (experimental, untested); those runs have no list price. Its key: `auth login <name>` (Ollama needs none), which goes to this server only. In the provider's own file, providers/<name>.yaml, as `url`.",
       "type": "string",
       "x-type": "string"
+    },
+    "^providers\\.[a-z0-9][a-z0-9-]*\\.usage-limit$": {
+      "default": 90,
+      "description": "Scheduled runs on it don't start while the Claude plan's 5-hour or weekly usage is above this share (they're recorded as skipped); runs started by hand still run. A run that hits the plan's limit stops scheduled runs until it resets. In the provider's own file, providers/<name>.yaml, as `usage-limit`.",
+      "maximum": 100,
+      "minimum": 0,
+      "type": "number",
+      "x-type": "percent",
+      "x-unit": "%"
     }
   },
   "properties": {
@@ -192,42 +223,11 @@
       "type": "string",
       "x-type": "string"
     },
-    "llm.budget.weekly-usd": {
-      "default": 20,
-      "description": "Spend on Anthropic's API allowed in the rolling 7 days (0: no limit); past it, scheduled runs don't start.",
-      "minimum": 0,
-      "type": "number",
-      "x-type": "number",
-      "x-unit": "USD"
-    },
-    "llm.budget.window": {
-      "default": "5h",
-      "description": "Length of the rolling short budget window (runs on Anthropic's API), at most 7 days.",
-      "type": "string",
-      "x-type": "duration"
-    },
-    "llm.budget.window-usd": {
-      "default": 2,
-      "description": "Spend on Anthropic's API allowed in the rolling short window (0: no limit); past it, scheduled runs don't start.",
-      "minimum": 0,
-      "type": "number",
-      "x-type": "number",
-      "x-unit": "USD"
-    },
     "llm.needs-provider": {
       "default": true,
       "description": "Whether having no provider enabled is a problem. Off, for a machine that only runs programs and streams, it isn't one. It has no effect while one is enabled.",
       "type": "boolean",
       "x-type": "bool"
-    },
-    "llm.usage-limit": {
-      "default": 90,
-      "description": "Scheduled runs don't start while the Claude plan's 5-hour or weekly usage is above this share (they're recorded as skipped); runs started by hand still run. A run that hits the plan's limit stops scheduled runs until it resets.",
-      "maximum": 100,
-      "minimum": 0,
-      "type": "number",
-      "x-type": "percent",
-      "x-unit": "%"
     },
     "mcp.connect": {
       "default": true,
@@ -289,10 +289,6 @@
   "x-order": [
     "llm.backend",
     "llm.needs-provider",
-    "llm.usage-limit",
-    "llm.budget.window",
-    "llm.budget.window-usd",
-    "llm.budget.weekly-usd",
     "history.retention-days",
     "history.max-runs",
     "notifications.retention-days",

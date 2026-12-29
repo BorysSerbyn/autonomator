@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -372,6 +373,13 @@ func CLIProblem(name string, err, notFound error, install ...string) said.Text {
 		return said.T(text)
 	}
 	return said.F("%s can't be used: %s", name, err)
+}
+
+func SignsInWith(ctx context.Context, says io.Writer, forget *Cache, path string, env []string, args ...string) error {
+	defer forget.Forget()
+	cmd := exec.CommandContext(ctx, path, args...)
+	cmd.Env, cmd.Stdout, cmd.Stderr = env, says, says
+	return RunInGroup(cmd)
 }
 
 type Cache struct {

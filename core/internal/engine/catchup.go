@@ -95,7 +95,7 @@ func (q *catchUpPlanned) answer(ctx context.Context, g *graph) (any, error) {
 		plan.Take, plan.Left = plan.Take[:CatchUpMax], len(plan.Take)-CatchUpMax
 	}
 	if q.Check && c.UsesModel {
-		plan.Warning = g.backend().overBudget()
+		plan.Warning = g.automation(q.Name).overLimit()
 	}
 	return plan, nil
 }
@@ -149,7 +149,7 @@ func (g *graph) mayCatchUp(def *automationDefinition) error {
 	if err := n.mayRun(def, false); err != nil {
 		return err
 	}
-	if err := needsAre(n, actionDependencies(def.Definition), takenIn); err != nil {
+	if err := needsAre(n, n.actionNeeds(def.Definition), takenIn); err != nil {
 		return err
 	}
 	var stream []problem.Problem

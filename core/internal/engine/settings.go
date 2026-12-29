@@ -80,7 +80,7 @@ func (q *settingsAsked) answer(_ context.Context, g *graph) (any, error) {
 		out.States, errs = append(out.States, states...), append(errs, err)
 		for n := range g.providersSetUp() {
 			if broken(n); n.says() != nil {
-				add(g.providerSettings(n.name))
+				out.States = append(out.States, n.definition.Load().Set()...)
 			}
 		}
 	}

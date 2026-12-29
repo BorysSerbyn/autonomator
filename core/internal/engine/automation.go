@@ -99,22 +99,11 @@ func stopGraceOf(d automations.Definition) time.Duration {
 	return 0
 }
 
-func unusable(a *App, d automations.Definition) *problem.Problem {
-	if d.Prompt != nil {
-		return a.NoModel()
-	}
-	return nil
-}
-
 func actionDependencies(d automations.Definition) Dependencies {
 	if d.Prompt != nil {
 		return promptDependencies(*d.Prompt)
 	}
 	return programDependencies(d.Name(), *d.Program)
-}
-
-func dependenciesOf(a *App, d automations.Definition) Dependencies {
-	return append(actionDependencies(d), triggerDependencies(a, d)...)
 }
 
 func (n *automation) fileProblems(def *automationDefinition, folder *folderRead) []problem.Problem {

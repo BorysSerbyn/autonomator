@@ -8,6 +8,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
@@ -216,7 +217,15 @@ func (n *automation) needs() Dependencies {
 	if def == nil {
 		return nil
 	}
-	return dependenciesOf(n.g.app, def.Definition)
+	return append(n.actionNeeds(def.Definition), triggerDependencies(n.g.app, def.Definition)...)
+}
+
+func (n *automation) actionNeeds(d automations.Definition) (needs Dependencies) {
+	needs = actionDependencies(d)
+	if is := n.attached.Load(); d.Prompt != nil && is != nil && is.provider != "" {
+		needs.Add(providerKey+is.provider, false)
+	}
+	return needs
 }
 
 func keepsTime(def *automationDefinition) bool {
@@ -229,6 +238,7 @@ type automation struct {
 	settings   value[map[string]string]
 	memories   value[memory.List]
 	paused     value[pause]
+	attached   value[attachment]
 	automator  *Automator
 	runsGo     *evaluating.Output[runsGo]
 	row        *evaluating.Output[row[HookFacts]]
@@ -372,8 +382,8 @@ func (n *automation) standsAlone() (RunConfig, bool) {
 }
 
 func (n *automation) mayRun(def *automationDefinition, dryRun bool) error {
-	if p := unusable(n.g.app, def.Definition); p != nil {
-		return p.Err()
+	if is := n.attached.Load(); def.Prompt != nil && is != nil && is.why != nil {
+		return is.why.Err()
 	}
 	if def.BadSetting != nil || (dryRun && !def.Config.DryRunsNeedTrust) {
 		return nil

@@ -17,6 +17,8 @@ func onThisMachine() []KnownAPI {
 	}
 	return []KnownAPI{{
 		Name:       "Apple Intelligence on this Mac, through apfel",
+		Title:      "Apple Intelligence",
+		Pitch:      "The small model built into macOS, through an app called apfel.",
 		Connection: "apple",
 		Server:     ApfelServer,
 		URL:        ApfelURL,
@@ -26,6 +28,7 @@ func onThisMachine() []KnownAPI {
 			"It's experimental and untested here. The model is small and holds 4096 or 8192 tokens in all, so it suits " +
 			"short prompts with few tools.",
 		Install: "brew install apfel",
+		With:    Installer{Command: "brew", Name: "Homebrew", Site: "brew.sh"},
 		App:     Apfel(),
 	}}
 }

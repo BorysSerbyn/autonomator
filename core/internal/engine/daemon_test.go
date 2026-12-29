@@ -38,6 +38,7 @@ func TestWhatTheDaemonSees(t *testing.T) {
 	}
 	a := NewApp(LayoutOf(cfg), secrets.NewMemory())
 	withGraph(a)
+	hasAProvider(t, a)
 	for key, value := range map[string]string{"automations.good.timeout": "90m", "automations.good.effort": "high"} {
 		if _, err := asked(a).SetSetting(key, value); err != nil {
 			t.Fatal(err)

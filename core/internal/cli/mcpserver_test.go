@@ -19,6 +19,8 @@ import (
 	"testing"
 	"time"
 
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/cli/internal/browser"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
@@ -34,7 +36,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/testhome"
 	"github.com/BorysSerbyn/autonomator/core/internal/watch"
 	"github.com/BorysSerbyn/autonomator/core/serve"
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 const cliEnv = "AUTONO_TEST_AS_CLI"

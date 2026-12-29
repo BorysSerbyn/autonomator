@@ -3,8 +3,13 @@ package engine
 import (
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
@@ -222,3 +227,56 @@ type AsOf[T any] struct {
 }
 
 func asOf[T any](is T, day time.Time) *AsOf[T] { return &AsOf[T]{is, day} }
+
+type Provider struct {
+	Name, Path, Description, Kind string
+	Title, RunsOn, NoLimit        string
+	Enabled, InUse, Experimental  bool
+	URL, Model, App, KeepAlive    string
+	Context                       int
+	Settings                      []settings.State
+	Health                        runstatus.Health
+	Checked                       bool
+	Problems                      []SetupProblem
+	UsedBy                        []string
+	SignIn                        ProviderSignIn
+	Models                        []string
+	Usage                         *usage.Report
+}
+
+type ProviderSignIn struct {
+	Own       bool
+	SignedOut bool
+	Unknown   bool
+	KeyStored bool
+}
+
+func (p Provider) To() api.Connection {
+	return api.Connection{URL: p.URL, Model: p.Model, Context: p.Context, App: p.App, KeepAlive: p.KeepAlive}
+}
+
+type ProviderOffer struct {
+	Name, Kind, URL, App string
+	Title, About         string
+	Experimental         bool
+	State                llm.State
+	Served               llm.Served
+	AppInstalled         bool
+	Added                []string
+	NameProblem          string
+}
+
+type ServerTried struct {
+	URL, Host, Name string
+	Added           []string
+	NameProblem     string
+	Served          llm.Served
+}
+
+func setupProblems(ps []problem.Problem) []SetupProblem {
+	out := []SetupProblem{}
+	for _, p := range ps {
+		out = append(out, SetupProblem{Reason: p.Reason(), FixSaid: p.Fix})
+	}
+	return out
+}

@@ -42,7 +42,6 @@ type Setting struct {
 	Max            *float64          `json:"max,omitempty"`
 	NotImplemented bool              `json:"notImplemented,omitempty" desc:"NotImplemented marks a setting declared ahead of the feature that uses it:\nit can be set, but has no effect yet."`
 	Unlisted       bool              `json:"unlisted,omitempty" desc:"Unlisted is a setting that settings list leaves out: it's set by its name."`
-	Backend        string            `json:"backend,omitempty" desc:"Backend is the kind of llm.backend it applies to (api: any provider); empty: every backend."`
 }
 
 const PingsPort = "pings.port"
@@ -82,24 +81,6 @@ var Registry = []Setting{
 		Key: NeedsProvider, Type: TypeBool, Default: true, Unlisted: true,
 		Description: "Whether having no provider enabled is a problem. Off, for a machine that only runs programs and streams, it isn't one. " +
 			"It has no effect while one is enabled.",
-	},
-	{
-		Key: "llm.usage-limit", Type: TypePercent, Default: 90.0, Min: ptr(0), Max: ptr(100), Unit: "%", Backend: "claude-code",
-		Description: "Scheduled runs don't start while the Claude plan's 5-hour or weekly usage is above this share " +
-			"(they're recorded as skipped); runs started by hand still run. A run that hits the plan's limit stops " +
-			"scheduled runs until it resets.",
-	},
-	{
-		Key: "llm.budget.window", Type: TypeDuration, Default: "5h", Backend: ModelAPI,
-		Description: "Length of the rolling short budget window (runs on Anthropic's API), at most 7 days.",
-	},
-	{
-		Key: "llm.budget.window-usd", Type: TypeNumber, Default: 2.0, Min: ptr(0), Unit: "USD", Backend: ModelAPI,
-		Description: "Spend on Anthropic's API allowed in the rolling short window (0: no limit); past it, scheduled runs don't start.",
-	},
-	{
-		Key: "llm.budget.weekly-usd", Type: TypeNumber, Default: 20.0, Min: ptr(0), Unit: "USD", Backend: ModelAPI,
-		Description: "Spend on Anthropic's API allowed in the rolling 7 days (0: no limit); past it, scheduled runs don't start.",
 	},
 	{
 		Key: "history.retention-days", Type: TypeInt, Default: 90, Min: ptr(1), Unit: "days",

@@ -257,18 +257,28 @@ func (b *backend) server() (g Genkit, p *llm.Problem, signIn string) {
 	return g, nil, ""
 }
 
-func (b *backend) Served(ctx context.Context) (s llm.Served) {
+func (b *backend) Served(ctx context.Context) llm.Served {
 	g, err := b.load()
-	if err == nil {
-		s.Models, s.Listed, err = g.Server().Models(ctx)
-	}
 	if err != nil {
+		return llm.Served{Problem: err.Error()}
+	}
+	return g.Server().Served(ctx)
+}
+
+func (c OpenAICompat) Served(ctx context.Context) (s llm.Served) {
+	var err error
+	if s.Models, s.Listed, err = c.Models(ctx); err != nil {
 		s.Problem = err.Error()
 	}
 	if needs := (*NeedsKeyError)(nil); errors.As(err, &needs) {
 		s.NeedsKey, s.KeyRefused = true, needs.Refused
 	}
+	_, s.Unreachable = errors.AsType[*NoAnswerError](err)
 	return s
+}
+
+func (OpenAICompat) Serves(ids []string, model string) bool {
+	return slices.Contains(ids, model) || !strings.Contains(model, ":") && slices.Contains(ids, model+":latest")
 }
 
 func (b *backend) Name() string { return b.name }
@@ -283,7 +293,7 @@ func (b *backend) New() (llm.Runner, error) {
 
 func (b *backend) Info() llm.Info {
 	model := Setting(b.name, ModelField)
-	return llm.Info{Settings: []string{Setting(b.name, URLField), model}, ModelProviders: []string{llm.AnthropicProvider, llm.OpenAIProvider},
+	return llm.Info{RunsOn: runsOn(b.to), NoLimit: "Its runs have no list price, so there's no budget to set.", Settings: []string{Setting(b.name, URLField), model}, ModelProviders: []string{llm.AnthropicProvider, llm.OpenAIProvider},
 		DefaultModel: model + ", which also runs every model not named for its protocol; else the prompt's own"}
 }
 

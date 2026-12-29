@@ -110,8 +110,7 @@ func TestUsageLimitBudget(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
 	enginetest.UseAPI(t, &enginetest.Backend{As: "api", Costs: []float64{1, 0.5}})
-	enginetest.RunOn(t, cfg, "anthropic", map[string]string{"url": api.AnthropicURL})
-	enginetest.Set(t, cfg, "llm.budget.window-usd", "1")
+	enginetest.RunOn(t, cfg, "anthropic", map[string]string{"url": api.AnthropicURL, "budget-window-usd": "1"})
 	enginetest.SaveRun(t, a, history.Entry{Run: runstatus.Run{Hook: "r", Origin: occurrence.Manual, StartedAt: time.Now().Add(-time.Minute), Outcome: runstatus.OutcomeSuccess},
 		Result: &llm.Result{Backend: "api", CostUSD: 0.25}})
 	enginetest.Daemon(t, cfg)

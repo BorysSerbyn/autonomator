@@ -28,9 +28,7 @@ func TestAPromptWhoseNothingToDoASmallModelCantReportIsWarnedAbout(t *testing.T)
 				t.Fatal(err)
 			}
 		}
-		if err := sensedNow(a, a.graph.backend(), readBackend); err != nil {
-			t.Fatal(err)
-		}
+		providerChecked(t, a)
 		told(t, a)
 		if warned("plain") != tc.plain || warned("shaped") != tc.shape {
 			t.Errorf("context %s: warned about plain %v, shaped %v", tc.context, warned("plain"), warned("shaped"))

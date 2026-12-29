@@ -646,7 +646,7 @@ func TestHistoryReadAgainForWhatItLeftAddsNothingTwice(t *testing.T) {
 	if left := a.Layout.LeftAsIs(); len(left) == 0 || !strings.Contains(left[0], "not a run") && !strings.Contains(left[0], "can't be read") {
 		t.Fatalf("left %q", left)
 	}
-	if runs := a.graph.backend().spentOn("api", started.Add(-time.Minute)); len(runs) != 1 || runs[0].CostUSD != 2 {
+	if runs := a.graph.spending().on("anthropic", started.Add(-time.Minute)); len(runs) != 1 || runs[0].CostUSD != 2 {
 		t.Fatalf("spend: %+v", runs)
 	}
 	if gaps := ok(asked(a).Gaps("sheet", time.Now()))(t); len(gaps) != 0 {

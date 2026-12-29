@@ -40,6 +40,7 @@ func (n *automation) tend(g *graph) {
 	n.pinger = g.sensor(n, does("read the ping address of automation "+n.name).shortly("read its ping address"), n.readPing, every(time.Minute).onlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hearsPings)))
 	g.check(n, does("check the folder automation "+n.name+" runs in").shortly("check its folder"), n.checkFolder, every(time.Minute).onlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hasAFolder)))
 	g.actuator(n, does("make the ping address of automation "+n.name).shortly("make its ping address"), said.Text{}, pace{retryAfter: pingIDRetry}, makePing(n), changeTo(n).onlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hearsPings)))
+	g.builder(n, does("attach a provider to automation "+n.name).shortly("attach a provider"), n.attachesAProvider, changeTo(n), changeTo(&configFile{}), whateverChanges(n, isAProvider))
 	g.judgesAutomation(n)
 }
 
@@ -76,6 +77,7 @@ func (n *appNode) tend(g *graph) {
 	n.gathersNotifications(g)
 	n.lists(g)
 	n.listsRemotes(g)
+	n.listsProviders(g)
 	n.saysWhatsLeftToSetUp(g)
 	g.reporter(n, does(LogsTheStatus), g.toLog, outputOf(n.whole).onlyWhile(evaluating.Of1(&n.running, isKept)))
 	g.reporter(n, does(NotifiesOfTheStatus), g.toNotify, outputOf(n.whole).onlyWhile(evaluating.Of1(&n.running, isKept)))
@@ -87,7 +89,8 @@ func (n *appNode) tend(g *graph) {
 
 func (n *configFile) tend(g *graph) {
 	g.taker(n, does("take in the config file").shortly(takeInIts), &dataFolder{}, takeConfig, n.rewritten(n))
-	g.judges(n, evaluating.Of3(&n.content, &n.taken, g.hooksGoing(n), configJudged))
+	g.controller(n, does("heed whether prompts have a provider"), n.heedsWhatsSetUp, changeTo(n), whateverChanges(n, isAProvider))
+	g.judges(n, evaluating.Of4(&n.content, &n.taken, &n.noProvider, g.hooksGoing(n), configJudged))
 }
 
 func (n *notifyTool) tend(g *graph) {
@@ -108,15 +111,10 @@ func (n *appUpdate) tend(g *graph) {
 	n.saysWhereItStands(g)
 }
 
-func (n *backendNode) tend(g *graph) {
-	g.check(n, does("check the backend"), readBackend, every(time.Minute))
-	n.counter = g.sensor(n, does("check plan usage"), readUsage, every(occurrence.TickEvery))
+func (n *spending) tend(g *graph) {
 	g.prunes(n, does("prune the week's spend"), pruneSpend)
 	g.controller(n, does("count what runs cost"), n.countsWhatRunsCost, anyThing(isAHistory))
-	g.controller(n, does("heed new settings"), n.heedsSettings, changeTo(&configFile{}), whateverChanges(n, isAProvider))
-	g.judges(n, evaluating.Of5(&n.reading, &n.outdated, &n.usage, &n.unspent.why, g.hooksGoing(n), backendJudged))
-	g.describes(n, evaluating.Of1(&n.reading, n.described))
-	n.saysWhatsUsed(g)
+	g.judges(n, evaluating.Of2(&n.unspent.why, g.hooksGoing(n), spendingJudged))
 }
 
 func (n *loginShell) tend(g *graph) {
@@ -192,7 +190,11 @@ func (n *remoteNode) tend(g *graph) {
 func (n *providerNode) tend(g *graph) {
 	g.takesInItsFile(n)
 	g.keepsStateFile(n, "provider "+n.name)
-	g.judges(n, evaluating.Of3(&n.unloaded, &n.taken, g.hooksGoing(n), n.judged))
+	n.tendsItself(g)
+	set := g.evaluator(n, HowItsSet, evaluating.Of4(&n.definition, &n.unloaded, &n.taken, &n.paused, howAProviderIsSet))
+	g.judges(n, evaluating.Of6(set, &n.reading, &n.served, &n.usage, &n.usedBy, g.hooksGoing(n), n.judged))
+	n.shown = n.row(set)
+	g.describes(n, evaluating.Fixed(DependencyFacts{}))
 }
 
 func (n *dataFolder) tend(g *graph) {

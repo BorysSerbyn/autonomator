@@ -25,10 +25,6 @@ func settingRow(win fyne.Window, s contract.SettingState, label, problem string,
 	if s.NotImplemented {
 		tags.Add(tag("Not implemented", theme.ColorNameWarning))
 	}
-	if s.Inactive != "" {
-		name.Importance = widget.LowImportance
-		tags.Add(tag(s.Inactive, ""))
-	}
 	words := lines(tags)
 	if s.Description != "" {
 		words.Add(secondary(s.Description))
@@ -49,7 +45,7 @@ func settingRow(win fyne.Window, s contract.SettingState, label, problem string,
 		}
 		controls.Add(container.NewCenter(r))
 	}
-	for _, c := range control(win, s, label, busy || s.NotImplemented || s.Inactive != "", set) {
+	for _, c := range control(win, s, label, busy || s.NotImplemented, set) {
 		controls.Add(container.NewCenter(c))
 	}
 	if s.Unit != "" {

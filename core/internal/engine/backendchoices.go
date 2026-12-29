@@ -79,9 +79,7 @@ func (g *graph) apiChoice(known api.KnownAPI) BackendChoice {
 			return n.choice()
 		}
 	}
-	c := newChoice(providers.Free(known.Connection, func(name string) bool {
-		return g.provider(name) != nil || g.app.providerNameFree(name) != nil
-	}), known.Name)
+	c := newChoice(g.freeName(known.Connection), known.Name)
 	c.App, c.Fields = known.Needs(), known.Fields()
 	return c
 }
@@ -91,12 +89,15 @@ func newChoice(name, help string) BackendChoice {
 }
 
 func (n *providerNode) choice() BackendChoice {
-	p := n.listed()
-	c := BackendChoice{Name: n.name, App: p.App, Help: settings.BackendHelp[p.Kind]}
-	if p.Kind == settings.ModelAPI {
-		c.Help = api.Named(p.To())
+	kind, to := settings.BackendKind(n.name), api.Connection{}
+	if def := n.definition.Load(); def != nil {
+		to = def.API
 	}
-	if !p.Enabled {
+	c := BackendChoice{Name: n.name, App: to.App, Help: settings.BackendHelp[kind]}
+	if kind == settings.ModelAPI {
+		c.Help = api.Named(to)
+	}
+	if !n.enabled() {
 		c.Help += " (disabled)"
 	}
 	return c

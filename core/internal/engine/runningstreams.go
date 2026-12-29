@@ -69,19 +69,3 @@ func ready(n statustree.Node) bool {
 }
 
 func (s *Stream) whatItRunsOn() []statustree.Node { return append(s.listeners(), s) }
-
-func changeBelow(of thing, tops func() []statustree.Node) fromStateChange {
-	return whateverChanges(of, func(part string) bool {
-		return slices.ContainsFunc(tops(), func(n statustree.Node) bool { return reliesOn(n, part) })
-	})
-}
-
-func whateverChanges(shownOn thing, brings func(part string) bool) fromStateChange {
-	t := anyThing(brings)
-	t.of = shownOn.Key()
-	return t
-}
-
-func reliesOn(n statustree.Node, part string) bool {
-	return n.Key() == part || slices.ContainsFunc(nodesBelow(n), func(b statustree.Node) bool { return reliesOn(b, part) })
-}

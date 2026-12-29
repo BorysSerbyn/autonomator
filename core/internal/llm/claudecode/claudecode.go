@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"regexp"
@@ -186,7 +187,8 @@ func (b *backend) New() (llm.Runner, error) {
 }
 
 func (*backend) Info() llm.Info {
-	return llm.Info{ModelProviders: []string{llm.AnthropicProvider}, DefaultModel: "Claude Code's default", Builtins: Protocols.Newest().Builtins()}
+	return llm.Info{Title: "Claude Code", RunsOn: "Your Claude plan", About: "Runs on your Claude plan.",
+		ModelProviders: []string{llm.AnthropicProvider}, DefaultModel: "Claude Code's default", Builtins: Protocols.Newest().Builtins()}
 }
 func (*backend) Able() llm.Able     { return able{} }
 func (*backend) Usage() usage.Meter { return usage.PlanMeter{} }
@@ -198,10 +200,45 @@ func (able) AgentModel(model string) (string, error) { return ClaudeModel(model)
 func (able) CheckBuiltins(names []string) error { return CheckClaudeBuiltins(names) }
 
 func (b *backend) Ready() (said.Text, string) {
-	if _, _, err := b.find(); err != nil {
+	cc, err := b.claudeCode()
+	if err != nil {
 		return llm.CLIProblem("Claude Code", err, ErrNoClaude, "claude", "https://claude.com/claude-code"), ""
 	}
+	if b.env.Anew {
+		login.Forget()
+	}
+	problem, _ := login.Get(cc.Path+"\n"+cc.OAuthToken, func() (string, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if in, err := SignedIn(ctx, cc); err != nil || in {
+			return "", nil
+		}
+		return "Claude Code isn't signed in", nil
+	})
+	if problem != "" {
+		return said.T(problem), Name
+	}
 	return said.Text{}, ""
+}
+
+var login llm.Cache
+
+var SignedIn = func(ctx context.Context, cc *ClaudeCode) (bool, error) {
+	cmd := exec.CommandContext(ctx, cc.Path, cc.protocol().SignedInArgs()...)
+	cmd.Env = cc.env()
+	out, err := cmd.Output()
+	if exit := (*exec.ExitError)(nil); err != nil && !errors.As(err, &exit) {
+		return false, err
+	}
+	return cc.protocol().SignedIn(out)
+}
+
+func (b *backend) SignsIn(ctx context.Context, says io.Writer) error {
+	path, protocol, err := b.find()
+	if err != nil {
+		return err
+	}
+	return llm.SignsInWith(ctx, says, &login, path, os.Environ(), protocol.SignInArgs()...)
 }
 
 func (b *backend) PlanUsage(ctx context.Context) ([]usage.Limit, error) {

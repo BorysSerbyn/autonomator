@@ -147,3 +147,19 @@ type judged struct {
 	verdict     *evaluating.Output[statustree.Verdict]
 	status      *evaluating.Output[*statustree.Status]
 }
+
+func changeBelow(of thing, tops func() []statustree.Node) fromStateChange {
+	return whateverChanges(of, func(part string) bool {
+		return slices.ContainsFunc(tops(), func(n statustree.Node) bool { return reliesOn(n, part) })
+	})
+}
+
+func reliesOn(n statustree.Node, part string) bool {
+	return n.Key() == part || slices.ContainsFunc(nodesBelow(n), func(b statustree.Node) bool { return reliesOn(b, part) })
+}
+
+func whateverChanges(shownOn thing, brings func(part string) bool) fromStateChange {
+	t := anyThing(brings)
+	t.of = shownOn.Key()
+	return t
+}

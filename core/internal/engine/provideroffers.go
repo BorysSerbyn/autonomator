@@ -1,0 +1,88 @@
+package engine
+
+import (
+	"cmp"
+	"context"
+	"os/exec"
+	"sync"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
+	"github.com/BorysSerbyn/autonomator/core/internal/providers"
+	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+)
+
+func (g *graph) providerOffers(ctx context.Context) []ProviderOffer {
+	_ = g.settle(ctx)
+	env := g.app.LLMEnv()
+	env.Anew = true
+	each := make([]ProviderOffer, 0, len(registry.Names())+len(api.KnownAPIs))
+	var looks []func(*ProviderOffer)
+	for _, b := range registry.All(env) {
+		about := b.Info()
+		o := ProviderOffer{Name: b.Name(), Kind: b.Name(), Title: about.Title, About: about.About, Experimental: about.Experimental}
+		if n := g.provider(b.Name()); n != nil {
+			o.Added = []string{n.name}
+		} else if err := g.app.providerNameFree(b.Name()); err != nil {
+			o.NameProblem = err.Error()
+		}
+		each = append(each, o)
+		looks = append(looks, func(o *ProviderOffer) { o.State = llm.StateOf(b) })
+	}
+	for _, known := range api.KnownAPIs {
+		each = append(each, ProviderOffer{Name: g.freeName(known.Connection), Kind: settings.ModelAPI, URL: known.URL, App: known.Needs(), Title: known.Title, About: known.Pitch,
+			Experimental: api.Protocol(known.URL) != api.AnthropicProtocol, Added: g.providersOver(known)})
+		looks = append(looks, func(o *ProviderOffer) {
+			if o.App != "" {
+				_, err := exec.LookPath(o.App)
+				o.AppInstalled = err == nil
+			} else if api.Protocol(o.URL) != api.AnthropicProtocol {
+				o.Served = servedWithNoKey(ctx, o.Name, o.URL)
+			}
+		})
+	}
+	var looking sync.WaitGroup
+	for i, look := range looks {
+		looking.Go(func() { look(&each[i]) })
+	}
+	looking.Wait()
+	return each
+}
+
+func servedWithNoKey(ctx context.Context, name, url string) llm.Served {
+	if on, serves := registry.OverAnAPI(name, api.Connection{URL: url}, llm.Env{Secrets: secrets.NewMemory()}).(llm.ServesModels); serves {
+		return whatItServes(ctx, on)
+	}
+	return llm.Served{}
+}
+
+func (g *graph) freeName(name string) string {
+	return providers.Free(name, func(name string) bool { return g.provider(name) != nil || g.app.providerNameFree(name) != nil })
+}
+
+func (g *graph) providersOver(known api.KnownAPI) (names []string) {
+	for n := range g.providersSetUp() {
+		if def := n.definition.Load(); def != nil && settings.BackendKind(n.name) == settings.ModelAPI && known.Is(def.API) {
+			names = append(names, n.name)
+		}
+	}
+	return names
+}
+
+func (g *graph) triesServer(ctx context.Context, url, name string) (ServerTried, error) {
+	at := api.OpenAICompat{BaseURL: url}
+	if err := at.CheckURL(); err != nil {
+		return ServerTried{}, err
+	}
+	_ = g.settle(ctx)
+	is := ServerTried{URL: url, Host: at.Host(), Name: cmp.Or(name, g.freeName(providers.NameFor(url))), Added: g.providersOver(api.KnownAPI{URL: url})}
+	if err := g.app.providerNameFree(is.Name); err != nil {
+		is.NameProblem = err.Error()
+	} else if g.provider(is.Name) != nil {
+		is.NameProblem = "there's already a provider called " + is.Name
+	}
+	is.Served = servedWithNoKey(ctx, is.Name, url)
+	return is, nil
+}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -47,8 +48,10 @@ func (s *appStore) inUse(g *graph, name string) error {
 	if !there {
 		return nil
 	}
-	if g.backend().needsRunning(e) {
-		return said.Errorf("%s is needed by the model backend: change that first (`%s`)", name, said.Cmd("setup", "--backend"))
+	for p := range g.providersSetUp() {
+		if p.hasLine(line{e, false}) {
+			return said.Errorf("%s is needed by the provider %s: change that first (`%s`), or remove it", name, p.name, said.Cmd("settings", "reset", api.Setting(p.name, api.AppField)))
+		}
 	}
 	users := g.dependents().on(e)
 	if by := namesOf(users, false); len(by) > 0 {

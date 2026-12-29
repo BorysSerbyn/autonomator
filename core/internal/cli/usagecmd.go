@@ -8,10 +8,11 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
-	"github.com/spf13/cobra"
 )
 
 func newUsageCmd() *cobra.Command {
@@ -19,11 +20,11 @@ func newUsageCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "usage",
 		Short: "LLM usage against its limit: the Claude plan's usage (claude-code) or spend on Anthropic's API (api); none on codex",
-		Long: "On a Claude plan (claude-code), the plan's 5-hour and weekly usage against llm.usage-limit, as " +
+		Long: "On a Claude plan (claude-code), the plan's 5-hour and weekly usage against its provider's usage-limit, as " +
 			"Claude Code's /usage reports it (read again when the last reading is over 10 minutes old; no tokens " +
-			"used); the app never works out a cost for this backend. On Anthropic's API, what runs spent at " +
+			"used); the app never works out a cost for it. On Anthropic's API, what runs spent at " +
 			"list prices against the " +
-			"llm.budget.* budgets. Past the limit, scheduled runs don't start and are recorded as skipped; runs " +
+			"budgets of that provider (budget-window-usd, budget-weekly-usd). `providers list` has the usage of each provider. Past the limit, scheduled runs don't start and are recorded as skipped; runs " +
 			"started by hand still run. On codex, or api on an OpenAI-compatible API, the app has no usage to read, so there's no limit (kind none).",
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
@@ -45,7 +46,7 @@ func newUsageCmd() *cobra.Command {
 			case usage.KindPlan:
 				printPlan(w, r)
 			case usage.KindNone:
-				fmt.Fprintln(w, "No usage limit with this backend: the app can't read its usage, and its runs have no cost.")
+				fmt.Fprintln(w, "No usage limit with this provider: the app can't read its usage, and its runs have no cost.")
 			default:
 				printBudget(w, r)
 			}

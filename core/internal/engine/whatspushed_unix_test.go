@@ -291,7 +291,7 @@ func TestAStatusThatCantBeWorkedOutIsShownNoMoreUntilItCan(t *testing.T) {
 	}
 	setEnabled(t, a, "standup", false)
 	a.graph.disp.Wait()
-	const paused = "status: automation:standup error → none"
+	const paused = "status: automation:standup attention → none"
 	if strings.Contains(logged(), paused) {
 		t.Fatalf("logged from a status there wasn't: %s", logged())
 	}

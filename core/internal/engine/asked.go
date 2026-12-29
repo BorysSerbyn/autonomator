@@ -109,7 +109,10 @@ func (x *settingChanged) act(ctx context.Context, d *daemon, _ io.Writer) (any, 
 }
 
 func (x *providerSet) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	return d.live.app.setProviderHere(ctx, x)
+	if err := d.live.app.setProviderHere(ctx, x); err != nil {
+		return nil, err
+	}
+	return d.live.providerRow(x.Name)
 }
 
 func (x *templateInstallAct) act(ctx context.Context, d *daemon, log io.Writer) (any, error) {
@@ -196,10 +199,14 @@ func (x *appOpenAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, erro
 type usageAct struct{}
 
 func (*usageAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	if err := d.live.run(ctx, d.live.backend().counter); err != nil {
+	n := d.live.chosenProvider()
+	if n == nil {
+		return usage.Report{Kind: usage.KindNone, Windows: []usage.Window{}}, nil
+	}
+	if err := d.live.run(ctx, n.counter); err != nil {
 		return nil, err
 	}
-	if r := d.live.backend().usage.Load(); r != nil {
+	if r := n.usage.Load(); r != nil {
 		return r.Value.Report, nil
 	}
 	return nil, errors.New("the usage isn't read yet")
@@ -281,14 +288,24 @@ func (c *Client) CheckedHookViews(ctx context.Context, names ...string) ([]HookF
 	return requested[[]HookFacts](ctx, c, &hooksCheckAct{Names: names}, io.Discard)
 }
 
+type BackendState struct {
+	llm.State
+	Chosen bool
+}
+
 type backendAct struct{}
 
 func (*backendAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	if err := d.live.run(ctx, d.live.backend().checker); err != nil {
+	if n := d.live.chosenProvider(); n != nil {
+		if err := d.live.run(ctx, n.checker); err != nil {
+			return nil, err
+		}
+	}
+	b, err := d.live.app.Backend()
+	if err != nil {
 		return nil, err
 	}
-	r := d.live.backend().reading.Load()
-	return BackendState{State: r.state, Chosen: r.state.Name != ""}, r.err
+	return BackendState{State: llm.StateOf(b), Chosen: b.Name() != ""}, nil
 }
 
 func (c *Client) BackendState(ctx context.Context) (BackendState, error) {
@@ -329,4 +346,34 @@ func (c *Client) InspectTrust(ctx context.Context, name string, v *HookFacts) er
 	r, err := requested[reached](ctx, c, &reachAct{name}, io.Discard)
 	v.CheckedTools, v.ToolsError, v.Warnings = r.CheckedTools, r.ToolsError, append(v.Warnings, r.Warnings...)
 	return err
+}
+
+type providersCheckAct struct{ Name string }
+
+func (x *providersCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	return d.live.checksProviders(ctx, x.Name)
+}
+
+func (c *Client) CheckProviders(ctx context.Context, name string) ([]Provider, error) {
+	return requested[[]Provider](ctx, c, &providersCheckAct{name}, io.Discard)
+}
+
+type providerOffersAct struct{}
+
+func (*providerOffersAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	return d.live.providerOffers(ctx), nil
+}
+
+func (c *Client) ProviderOffers(ctx context.Context) ([]ProviderOffer, error) {
+	return requested[[]ProviderOffer](ctx, c, &providerOffersAct{}, io.Discard)
+}
+
+type serverTryAct struct{ URL, Name string }
+
+func (x *serverTryAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	return d.live.triesServer(ctx, x.URL, x.Name)
+}
+
+func (c *Client) TryServer(ctx context.Context, url, name string) (ServerTried, error) {
+	return requested[ServerTried](ctx, c, &serverTryAct{url, name}, io.Discard)
 }

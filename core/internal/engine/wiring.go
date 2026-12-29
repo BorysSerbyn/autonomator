@@ -24,7 +24,7 @@ func init() {
 	templateForms = []templates.Form{promptStore, Streams.(templates.Form), Apps.(templates.Form)}
 	requests = []any{&notificationsAsked{}, &notificationAsked{}, &followedAsked{}, &remotesListed{}, &providersListed{}, &configuredAsked{}, &pluginsToConnect{}, &signInsToStore{}, &settingsAsked{}, &settingAsked{}, &memoriesAsked{}, &templatesListed{}, &templatePlanned{}, &templateUpdatesAsked{}, &runsPageAsked{}, &runEntryAsked{}, &hookAsked{}, &hooksListed{}, &streamAsked{}, &streamsListed{}, &appAsked{}, &appsListed{}, &pluginsAsked{}, &signInsAsked{}, &permissionsAsked{}, &reviewAsked{}, &untrustedAsked{}, &dependentsAsked{}, &catchUpPlanned{}, &gapsAsked{}, &updateAsked{},
 		&dismissedGaps{}, &trusted{}, &notified{}, &delivered{}, &releaseRead{}, &updateStarting{}, &acknowledged{}, &catchUpRequested{}, &dismissedStreamError{}, &settingChanged{}, &memoryAdded{}, &memoryRemoved{}, &memoryEdited{}, &memoriesCompacted{}, &turnedOn{}, &remoteSet{}, &providerSet{}, &backendChoicesAsked{}, &apiChoiceAsked{},
-		&deleteAct{}, &stopAct{}, &checkAct{}, &exportAct{}, &catchUpAct{}, &permissionAct{}, &runAct{}, &appOpenAct{}, &pluginsCheckAct{}, &hooksCheckAct{}, &servedAct{}, &acknowledgeAct{}, &usageAct{}, &setupAct{}, &backendAct{}, &reachAct{}, &compactAct{}, &defineAct{}, &reviewAct{}, &templateInstallAct{}, &templatesOverrideAct{}, &templatesSkipAct{}}
+		&deleteAct{}, &stopAct{}, &checkAct{}, &exportAct{}, &catchUpAct{}, &permissionAct{}, &runAct{}, &appOpenAct{}, &providersCheckAct{}, &providerOffersAct{}, &serverTryAct{}, &pluginsCheckAct{}, &hooksCheckAct{}, &servedAct{}, &acknowledgeAct{}, &usageAct{}, &setupAct{}, &backendAct{}, &reachAct{}, &compactAct{}, &defineAct{}, &reviewAct{}, &templateInstallAct{}, &templatesOverrideAct{}, &templatesSkipAct{}}
 	templateOf = shippedAs
 	kindsOfThings = append(kindsOfThings, kindOfThing{prefix: remoteKey, named: func(name string) thing { return Remotes.node(name) }}, kindOfThing{prefix: providerKey, named: func(name string) thing { return Providers.node(name) }, state: Providers.Name()}, kindOfThing{prefix: signInKey, named: func(name string) thing { return &SignIn{name: name} }}, kindOfThing{prefix: permissionKey, named: func(name string) thing { return &Permission{id: name} }},
 		kindOfThing{prefix: historyKey, named: func(name string) thing { return &runHistory{name: name, of: automationKey + name} }, comesTo: automationKey, folder: Layout.History},
@@ -36,7 +36,7 @@ func init() {
 	}
 	whatRefuses = partsOf(func() thing { return &dataFolder{} }, func() thing { return &clockStream{} })
 	bootGraph = partsOf(
-		func() thing { return &notifyTool{} }, func() thing { return &backendNode{} }, func() thing { return &dataFolder{} }, func() thing { return &configFile{} }, func() thing { return &loginShell{} }, func() thing { return &clockStream{} }, func() thing { return &mcpEndpoint{} }, func() thing { return &appUpdate{} }, func() thing { return &pingAddresses{} }, func() thing { return &permissionSystem{} },
+		func() thing { return &notifyTool{} }, func() thing { return &spending{} }, func() thing { return &dataFolder{} }, func() thing { return &configFile{} }, func() thing { return &loginShell{} }, func() thing { return &clockStream{} }, func() thing { return &mcpEndpoint{} }, func() thing { return &appUpdate{} }, func() thing { return &pingAddresses{} }, func() thing { return &permissionSystem{} },
 		func() thing {
 			return &appStream{name: appevents.Stream.Name, lines: func(g *graph) source { return always(g.appEventLines) }}
 		},

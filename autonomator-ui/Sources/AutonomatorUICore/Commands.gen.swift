@@ -56,14 +56,14 @@ extension CLI {
         return call(Components.Schemas.Change.self, arguments, trailing: trailing)
     }
 
-    public func authLogin(_ name: String, browser: Bool = false, kind: String? = nil, noBrowser: Bool = false) -> Failure? {
+    public func authLogin(_ name: String, browser: Bool = false, kind: String? = nil, noBrowser: Bool = false) -> Result<Components.Schemas.SignedInOutput, Failure> {
         var arguments: [String] = ["auth", "login"]
         if browser { arguments.append("--browser") }
         if let value = kind { arguments += ["--kind", value] }
         if noBrowser { arguments.append("--no-browser") }
         var trailing: [String] = []
         trailing.append(name)
-        return perform(arguments, trailing: trailing)
+        return call(Components.Schemas.SignedInOutput.self, arguments, trailing: trailing)
     }
 
     public func authLogout(_ name: String) -> Failure? {
@@ -431,7 +431,7 @@ extension CLI {
         return call(Components.Schemas.PluginView.self, arguments, trailing: trailing)
     }
 
-    public func providersAdd(_ name: String, url: String? = nil, app: String? = nil, context: Int? = nil, keepAlive: String? = nil, model: String? = nil, replace: Bool = false) -> Result<Components.Schemas.Provider, Failure> {
+    public func providersAdd(_ name: String, url: String? = nil, app: String? = nil, context: Int? = nil, keepAlive: String? = nil, model: String? = nil, replace: Bool = false) -> Result<Components.Schemas.ProviderView, Failure> {
         var arguments: [String] = ["providers", "add"]
         if let value = app { arguments += ["--app", value] }
         if let value = context { arguments += ["--context", String(value)] }
@@ -441,7 +441,14 @@ extension CLI {
         var trailing: [String] = []
         trailing.append(name)
         if let value = url { trailing.append(value) }
-        return call(Components.Schemas.Provider.self, arguments, trailing: trailing)
+        return call(Components.Schemas.ProviderView.self, arguments, trailing: trailing)
+    }
+
+    public func providersCheck(_ name: String? = nil) -> Result<[Components.Schemas.ProviderView], Failure> {
+        var arguments: [String] = ["providers", "check"]
+        var trailing: [String] = []
+        if let value = name { trailing.append(value) }
+        return callEach(Components.Schemas.ProviderView.self, arguments, trailing: trailing)
     }
 
     public func providersDisable(_ name: String) -> Failure? {
@@ -458,10 +465,24 @@ extension CLI {
         return perform(arguments, trailing: trailing)
     }
 
-    public func providersList() -> Result<[Components.Schemas.Provider], Failure> {
+    public func providersInstall(_ name: String, yes: Bool = false) -> Result<Components.Schemas.ProviderInstall, Failure> {
+        var arguments: [String] = ["providers", "install"]
+        if yes { arguments.append("--yes") }
+        var trailing: [String] = []
+        trailing.append(name)
+        return call(Components.Schemas.ProviderInstall.self, arguments, trailing: trailing)
+    }
+
+    public func providersList() -> Result<[Components.Schemas.ProviderView], Failure> {
         var arguments: [String] = ["providers", "list"]
         var trailing: [String] = []
-        return callEach(Components.Schemas.Provider.self, arguments, trailing: trailing)
+        return callEach(Components.Schemas.ProviderView.self, arguments, trailing: trailing)
+    }
+
+    public func providersOffers() -> Result<[Components.Schemas.ProviderOfferView], Failure> {
+        var arguments: [String] = ["providers", "offers"]
+        var trailing: [String] = []
+        return callEach(Components.Schemas.ProviderOfferView.self, arguments, trailing: trailing)
     }
 
     public func providersRemove(_ name: String) -> Failure? {
@@ -469,6 +490,14 @@ extension CLI {
         var trailing: [String] = []
         trailing.append(name)
         return perform(arguments, trailing: trailing)
+    }
+
+    public func providersTry(_ url: String, name: String? = nil) -> Result<Components.Schemas.ServerTriedView, Failure> {
+        var arguments: [String] = ["providers", "try"]
+        if let value = name { arguments += ["--name", value] }
+        var trailing: [String] = []
+        trailing.append(url)
+        return call(Components.Schemas.ServerTriedView.self, arguments, trailing: trailing)
     }
 
     public func remotesAdd(_ name: String, destination: String, command: String? = nil, replace: Bool = false) -> Result<Components.Schemas.RemoteAdded, Failure> {

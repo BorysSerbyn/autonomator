@@ -56,10 +56,6 @@
           "type": "boolean",
           "description": "Unlisted is a setting that settings list leaves out: it's set by its name."
         },
-        "backend": {
-          "type": "string",
-          "description": "Backend is the kind of llm.backend it applies to (api: any provider); empty: every backend."
-        },
         "value": true,
         "isDefault": {
           "type": "boolean"
@@ -70,10 +66,6 @@
         },
         "defaultText": {
           "type": "string"
-        },
-        "inactive": {
-          "type": "string",
-          "description": "Inactive says why the setting has no effect now: it's for another\nllm.backend than the one in use."
         }
       },
       "additionalProperties": false,

@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "providers-try.schema.json",
+  "properties": {
+    "url": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string",
+      "description": "Name is what it would be called: the one given, or one suggested from its URL. NameProblem says why it can't be."
+    },
+    "nameProblem": {
+      "type": "string"
+    },
+    "answers": {
+      "type": "boolean",
+      "description": "Answers is whether a model API answers there; Text says what was found in a line."
+    },
+    "needsKey": {
+      "type": "boolean"
+    },
+    "models": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "description": "Models are the ones it has, as far as it says so without a key."
+    },
+    "added": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "description": "Added are the providers that have this URL already."
+    },
+    "text": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "url",
+    "name",
+    "answers",
+    "needsKey",
+    "models",
+    "added",
+    "text"
+  ],
+  "title": "autono providers try --json",
+  "description": "ServerTriedView is `providers try --json`: what a URL answered before it's added."
+}

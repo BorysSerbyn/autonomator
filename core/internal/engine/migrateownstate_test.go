@@ -31,7 +31,7 @@ func TestWhatTheConfigFileSetForAnAutomationMovesToItsStateFile(t *testing.T) {
   hooks.backup.staleness: 1h
   hooks.looping.rate: 3
   # mine
-  llm.usage-limit: 40
+  history.retention-days: 40
   routines.brief.builtinTools: [Read, Bash]
   hooks.gone.timeout: 5m
   routines.brief.params.notes: null
@@ -55,7 +55,7 @@ func TestWhatTheConfigFileSetForAnAutomationMovesToItsStateFile(t *testing.T) {
 		t.Errorf("what was set for one whose file is gone: %s", e)
 	}
 	cfg := string(ok(os.ReadFile(a.Layout.Config()))(t))
-	if want := "settings:\n# mine\nllm.usage-limit: 40\nroutines.brief.params.notes: null"; strings.ReplaceAll(strings.TrimSpace(cfg), "    ", "") != want {
+	if want := "settings:\n# mine\nhistory.retention-days: 40\nroutines.brief.params.notes: null"; strings.ReplaceAll(strings.TrimSpace(cfg), "    ", "") != want {
 		t.Errorf("the config file:\n%s", cfg)
 	}
 	if p := verdictNow(a.graph.config()).Problems; len(p) != 1 || !strings.Contains(p[0].Fix.String(), "settings set automations.brief.params.notes") {

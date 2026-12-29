@@ -10,6 +10,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 type appNode struct {
@@ -31,6 +32,8 @@ type appNode struct {
 	notifications *evaluating.Output[*gathered]
 	toSetUp       *evaluating.Output[*[]SetupProblem]
 	remotes       *evaluating.Output[*AsOf[[]runstatus.Remote]]
+	providers     *evaluating.Output[*AsOf[[]Provider]]
+	used          *evaluating.Output[*AsOf[usage.Report]]
 }
 
 const thatItBegan = "that it began"
@@ -99,4 +102,10 @@ func (n *appNode) Implies() (says desired.Says) {
 
 func setupProblem(what, fix said.Text, severity problem.Severity) problem.Problem {
 	return problem.Problem{What: what, Fix: fix, Severity: severity, Setup: true, Opens: runstatus.Target{Action: "show-setup"}}
+}
+
+func blockingSetup(what, fix said.Text) problem.Problem {
+	p := setupProblem(what, fix, problem.Error)
+	p.Blocks = true
+	return p
 }

@@ -1,28 +1,12 @@
 package engine
 
 import (
-	"context"
-	"fmt"
-	"os"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
-
-const PlanUsageMaxAge = 10 * time.Minute
-
-func (a *App) measuredUsage(ctx context.Context, asked usageAsked, now time.Time) (usage.Report, error) {
-	b := a.backendNamed(asked.backend)
-	return b.Usage().Measure(ctx, usage.Inputs{Now: now, PlanPath: a.Layout.PlanUsage(), MaxAge: PlanUsageMaxAge, LimitPercent: asked.percent, Budgets: asked.budgets,
-		Fetch: b.PlanUsage,
-		Runs: func(since time.Time) ([]usage.Run, error) {
-			return a.graph.backend().spentOn(settings.BackendKind(b.Name()), since), nil
-		}})
-}
 
 func (o *CommandsOwn) RecordStatusLine(in []byte, now time.Time) (mine string) {
 	protocol, err := claudecode.ForStatusLine(in)
@@ -57,7 +41,7 @@ func (o *CommandsOwn) SetStatusLine(command string) (StatusLineOutput, error) {
 	if err != nil {
 		return StatusLineOutput{}, err
 	}
-	o.asksToCheck(&backendNode{})
+	o.asksToCheck(Providers.node(claudecode.Name))
 	out := StatusLineOutput{}
 	out.Installed, _ = statusline.Installed(format)
 	out.Wraps, _ = statusline.Original(format, o.Layout.StatusLine())
@@ -68,42 +52,11 @@ func (o *CommandsOwn) UninstallStatusLine() error {
 	return claudecode.UninstallStatusLine(o.Layout.agentCLIs())
 }
 
-func (n *backendNode) spentOn(kind string, since time.Time) []usage.Run {
-	runs := []usage.Run{}
-	for _, s := range n.spending() {
-		if settings.BackendKind(s.Backend) == kind && !s.StartedAt.Before(since) {
-			runs = append(runs, s.Run)
-		}
-	}
-	return runs
-}
-
-var measureUsage = func(ctx context.Context, a *App, asked usageAsked) (usage.Report, error) {
-	return a.measuredUsage(ctx, asked, time.Now())
-}
-
-const usageEvery = 5 * time.Minute
-
-func readUsage(ctx context.Context, a *App, j dispatch.Job) (ownChange[*backendNode], error) {
-	asked, err := a.usageAsked()
+func (a *App) statusLineMissing() (bool, error) {
+	format, err := claudecode.StatusLine(a.Layout.agentCLIs())
 	if err != nil {
-		return nil, err
+		return false, nil
 	}
-	n, now := a.graph.backend(), time.Now()
-	var planned, spent time.Time
-	if info, err := os.Stat(a.Layout.PlanUsage()); err == nil {
-		planned = info.ModTime()
-	}
-	if ss := n.spending(); len(ss) > 0 {
-		spent = ss[len(ss)-1].StartedAt
-	}
-	readFor := fmt.Sprint(asked, planned.UnixNano(), spent.UnixNano())
-	if !byHand(j) && !n.usage.Load().due(now, usageEvery, readFor) {
-		return nil, nil
-	}
-	r, err := measureUsage(ctx, a, asked)
-	if err != nil {
-		return nil, err
-	}
-	return func(n *backendNode) error { return n.usage.holds(stamped[measured]{measured{r, asked}, readFor, now}) }, nil
+	installed, err := statusline.Installed(format)
+	return err == nil && !installed, err
 }

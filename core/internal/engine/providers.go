@@ -7,56 +7,12 @@ import (
 	"io"
 	"slices"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/providers"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
-
-type Provider struct {
-	Name        string             `json:"name"`
-	Path        string             `json:"path" desc:"Path is its file."`
-	Description string             `json:"description,omitempty"`
-	InUse       bool               `json:"inUse" desc:"InUse is whether prompts run on it (it's llm.backend)."`
-	Kind        string             `json:"kind" desc:"Kind is what runs prompts on it: claude-code, codex, or api, a model API."`
-	Enabled     bool               `json:"enabled" desc:"Enabled is false while it's disabled: nothing can run on it, and its file stays."`
-	URL         string             `json:"url,omitempty"`
-	Model       string             `json:"model,omitempty"`
-	Context     int                `json:"context,omitempty"`
-	App         string             `json:"app,omitempty"`
-	KeepAlive   string             `json:"keepAlive,omitempty"`
-	Problems    []runstatus.Reason `json:"problems,omitempty" desc:"Problems are why its file doesn't load."`
-}
-
-func (p Provider) To() api.Connection {
-	return api.Connection{URL: p.URL, Model: p.Model, Context: p.Context, App: p.App, KeepAlive: p.KeepAlive}
-}
-
-func (n *providerNode) listed() Provider {
-	p := Provider{Name: n.name, Kind: settings.BackendKind(n.name), Enabled: n.paused.Load() == nil, Path: n.store.file(n.g.app.Layout, n.name), InUse: n.g.app.Settings().String(settings.BackendSetting) == n.name,
-		Problems: problem.Reasons(verdictNow(n).Problems)}
-	if def := n.definition.Load(); def != nil {
-		p.Description, p.URL, p.Model, p.Context, p.App, p.KeepAlive = def.Description(), def.API.URL, def.API.Model, def.API.Context, def.API.App, def.API.KeepAlive
-	}
-	return p
-}
-
-type providersListed struct{}
-
-func (*providersListed) answer(_ context.Context, g *graph) (any, error) {
-	out := []Provider{}
-	for n := range g.providersSetUp() {
-		out = append(out, n.listed())
-	}
-	return out, nil
-}
-
-func (c *Client) Providers() ([]Provider, error) {
-	return answered[[]Provider](c, &providersListed{})
-}
 
 type providerSet struct {
 	Name    string
@@ -72,24 +28,20 @@ func (c *Client) EnableProvider(name string, on bool) error {
 	if _, err := c.SetEnabled(Providers, name, on); err != nil {
 		return err
 	}
-	c.asksToCheck()
+	c.asksToCheck(Providers.node(name))
 	return nil
 }
 
-func (a *App) setProviderHere(ctx context.Context, x *providerSet) (Provider, error) {
+func (a *App) setProviderHere(ctx context.Context, x *providerSet) error {
 	if err := a.providerNameFree(x.Name); err != nil {
-		return Provider{}, err
+		return err
 	}
 	if settings.BackendKind(x.Name) == settings.ModelAPI {
 		if err := (api.OpenAICompat{BaseURL: x.Fields[api.URLField]}).CheckURL(); err != nil {
-			return Provider{}, err
+			return err
 		}
 	}
-	err := a.writesProvider(ctx, x.Name, x.Replace, func(dir string) error { return providers.Write(dir, x.Name, x.Fields) })
-	if err != nil {
-		return Provider{}, err
-	}
-	return a.graph.provider(x.Name).listed(), nil
+	return a.writesProvider(ctx, x.Name, x.Replace, func(dir string) error { return providers.Write(dir, x.Name, x.Fields) })
 }
 
 func (a *App) providerNameFree(name string) error {
@@ -187,4 +139,8 @@ func (a *App) servedBy(ctx context.Context, name string) (llm.Served, error) {
 		return llm.Served{}, errNoModels
 	}
 	return s.Served(ctx), nil
+}
+
+func (g *graph) chosenProvider() *providerNode {
+	return g.provider(g.app.Settings().String(settings.BackendSetting))
 }

@@ -23,14 +23,14 @@ func TestPlan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := AssessPlan(p, 50, now)
-	if !r.Over || !strings.Contains(r.Reason, "5-hour usage is at 62%, past llm.usage-limit (50%)") || r.FetchedAt == nil {
+	r := AssessPlan(p, Limits{Percent: 50}, now)
+	if !r.Over || !strings.Contains(r.Reason, "5-hour usage is at 62%, past its limit (50%)") || r.FetchedAt == nil {
 		t.Errorf("over 50%%: %+v", r)
 	}
 	if len(r.Models) != 1 || r.Models[0].Model != "Fable" {
 		t.Errorf("models: %+v", r.Models)
 	}
-	if r := AssessPlan(p, 80, now); r.Over {
+	if r := AssessPlan(p, Limits{Percent: 80}, now); r.Over {
 		t.Errorf("a single model's weekly limit applied: %+v", r)
 	}
 	_, _ = Refresh(path, 10*time.Minute, now.Add(5*time.Minute), fetch)
@@ -41,12 +41,12 @@ func TestPlan(t *testing.T) {
 	if reads != 2 {
 		t.Errorf("an old reading wasn't read again (%d reads)", reads)
 	}
-	if r := AssessPlan(p, 50, now.Add(3*time.Hour)); r.Over || *r.Windows[0].UsedPercent != 0 {
+	if r := AssessPlan(p, Limits{Percent: 50}, now.Add(3*time.Hour)); r.Over || *r.Windows[0].UsedPercent != 0 {
 		t.Errorf("after the reset: %+v", r)
 	}
 	failing := func() ([]Limit, error) { return nil, errors.New("rate limited") }
 	p, _ = Refresh(path, 10*time.Minute, now.Add(30*time.Minute), failing)
-	if r := AssessPlan(p, 50, now.Add(30*time.Minute)); !r.Over || r.ReadError != "rate limited" {
+	if r := AssessPlan(p, Limits{Percent: 50}, now.Add(30*time.Minute)); !r.Over || r.ReadError != "rate limited" {
 		t.Errorf("after a failed read: %+v", r)
 	}
 	if p.CantRead() {
@@ -66,14 +66,14 @@ func TestPlan(t *testing.T) {
 		t.Errorf("readable after an answer without a report: %+v", p)
 	}
 	empty, _ := Refresh(filepath.Join(t.TempDir(), "p.json"), time.Minute, now, failing)
-	if r := AssessPlan(empty, 50, now); r.Over {
+	if r := AssessPlan(empty, Limits{Percent: 50}, now); r.Over {
 		t.Errorf("unknown plan: %+v", r)
 	}
 	if err := RecordLimitHit(path, "weekly", now.Add(24*time.Hour), now); err != nil {
 		t.Fatal(err)
 	}
 	p, _ = LoadPlan(path)
-	if r := AssessPlan(p, 100, now); !r.Over || !strings.Contains(r.Reason, "weekly limit is reached") {
+	if r := AssessPlan(p, Limits{Percent: 100}, now); !r.Over || !strings.Contains(r.Reason, "weekly limit is reached") {
 		t.Errorf("limit hit: %+v", r)
 	}
 	_ = RecordLimitHit(path, "session", time.Time{}, now)
@@ -92,14 +92,14 @@ func TestAssessBudget(t *testing.T) {
 		{now.Add(-6 * time.Hour), 3},
 		{now.Add(-8 * 24 * time.Hour), 50},
 	}
-	r := AssessBudget(runs, b, now)
+	r := AssessBudget(runs, Limits{Budgets: b}, now)
 	if r.Kind != "budget" || !r.Over || !strings.Contains(r.Reason, "last 5h is $1.10, past its $1.00 budget") {
 		t.Errorf("over the short window: %+v", r)
 	}
 	if w := r.Windows[1]; w.Length != "7d" || *w.SpentUSD < 4.09 || *w.SpentUSD > 4.11 || w.Over {
 		t.Errorf("week: %+v", w)
 	}
-	if r := AssessBudget(runs, Budgets{Window: 5 * time.Hour}, now); r.Over {
+	if r := AssessBudget(runs, Limits{Budgets: Budgets{Window: 5 * time.Hour}}, now); r.Over {
 		t.Errorf("no budgets: %+v", r)
 	}
 }

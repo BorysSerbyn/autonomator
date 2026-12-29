@@ -74,7 +74,7 @@ func TestJudgingAPromptOnTheAPIReadsNoSecret(t *testing.T) {
 	store := &countedSecrets{Store: a.Plugins.Secrets, gets: map[string]int{}}
 	b := NewApp(a.Layout, store)
 	withGraph(b)
-	if err := b.graph.run(t.Context(), b.graph.backend().checker); err != nil || len(store.gets) == 0 {
+	if err := b.graph.run(t.Context(), b.graph.chosenProvider().checker); err != nil || len(store.gets) == 0 {
 		t.Fatalf("the backend's check read no key: %v", err)
 	}
 	store.gets = map[string]int{}

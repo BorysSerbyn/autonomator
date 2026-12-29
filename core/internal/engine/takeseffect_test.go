@@ -326,9 +326,7 @@ func TestAPromptIsntJudgedByTheBackendChosenBefore(t *testing.T) {
 	}
 	read := func() {
 		t.Helper()
-		if err := sensedNow(a, a.graph.backend(), readBackend); err != nil {
-			t.Fatal(err)
-		}
+		providerChecked(t, a)
 	}
 	takesTheProviderAway(t, a)
 	read()
@@ -336,8 +334,8 @@ func TestAPromptIsntJudgedByTheBackendChosenBefore(t *testing.T) {
 		t.Fatalf("with no backend: %v %+v", shown, notices)
 	}
 	choosesByHand(t, a, "claude-code")
-	if shown, notices := red(); shown || len(notices) != 0 || saysOf(t, a, "backend") != "Not checked yet" {
-		t.Fatalf("the new one not read yet: %v %+v, and it says %q", shown, notices, saysOf(t, a, "backend"))
+	if shown, notices := red(); shown || len(notices) != 0 || saysOf(t, a, "provider:claude-code") != "Not checked yet" {
+		t.Fatalf("the new one not read yet: %v %+v, and it says %q", shown, notices, saysOf(t, a, "provider:claude-code"))
 	}
 	read()
 	if shown, notices := red(); shown || len(notices) != 0 {
@@ -368,7 +366,7 @@ func TestWhatComesBeforeAnEditMadeByHandIsCheckedStillRuns(t *testing.T) {
 	setEnabled(t, a, "brief", true)
 	setEnabled(t, a, "sorter", true)
 	takesTheProviderAway(t, a)
-	_ = sensedNow(a, a.graph.backend(), readBackend)
+	providerChecked(t, a)
 	p := pipelineOf(t, a)
 	tick, hour := ticksOn(t, p), time.Now().Truncate(time.Hour)
 	tick(hour.Add(-time.Minute))
@@ -380,7 +378,7 @@ func TestWhatComesBeforeAnEditMadeByHandIsCheckedStillRuns(t *testing.T) {
 	if err := a.TrustNow("brief"); err != nil {
 		t.Fatal(err)
 	}
-	if !verdictNow(a.graph.backend()).DueACheck || saysOf(t, a, "automation:brief") != "Not checked yet" {
+	if !verdictNow(a.graph.chosenProvider()).DueACheck || saysOf(t, a, "automation:brief") != "Not checked yet" {
 		t.Fatalf("checked before anything checked them: brief says %q", saysOf(t, a, "automation:brief"))
 	}
 	hear(p, "cal", event("standup", "meeting.started", time.Now()))
@@ -403,9 +401,9 @@ func TestABackendWhoseSettingsJustChangedHoldsNothingBack(t *testing.T) {
 	useModel(t, a, &fakeModel{gate: answers})
 	addOnEvents(t, a, "brief", "brief.prompt", "---\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
 	takesTheProviderAway(t, a)
-	_ = sensedNow(a, a.graph.backend(), readBackend)
+	providerChecked(t, a)
 	choosesByHand(t, a, "claude-code")
-	if !verdictNow(a.graph.backend()).DueACheck {
+	if !verdictNow(a.graph.chosenProvider()).DueACheck {
 		t.Fatal("read before anything read it")
 	}
 	listening{t, a}.ran("brief")

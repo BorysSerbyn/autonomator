@@ -14,10 +14,13 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
 )
 
@@ -25,15 +28,28 @@ func isAnAPI(name string) bool { return settings.BackendKind(name) == settings.M
 
 func fieldsOf(name string) []settings.Field {
 	if isAnAPI(name) {
-		return api.Fields
+		return slices.Concat(api.Fields, usage.BudgetFields)
+	}
+	if b, there := registry.Get(name, llm.Env{}); there && b.Usage().Kind() == usage.KindPlan {
+		return usage.PlanFields
 	}
 	return nil
+}
+
+func applies(field settings.Setting, to api.Connection) bool {
+	budgeted := slices.ContainsFunc(usage.BudgetFields, func(f settings.Field) bool { return strings.HasSuffix(field.Key, "."+f.Name) })
+	return !budgeted || api.Protocol(to.URL) == api.AnthropicProtocol
 }
 
 type Definition struct {
 	installation.File
 	API      api.Connection
+	Limits   usage.Limits
 	Settings settings.Values
+}
+
+func (d Definition) Set() []settings.State {
+	return slices.DeleteFunc(d.Settings.States(), func(st settings.State) bool { return !applies(st.Setting, d.API) })
 }
 
 type fileKeys struct {
@@ -103,7 +119,7 @@ func Parse(name, path, source string) (Definition, error) {
 	if err != nil {
 		return Definition{}, err
 	}
-	return Definition{File: file, Settings: vals, API: api.ConnectionIn(vals, func(field string) string { return api.Setting(name, field) })}, nil
+	return Definition{File: file, Settings: vals, Limits: usage.LimitsIn(vals, api.Setting(name, "")), API: api.ConnectionIn(vals, func(field string) string { return api.Setting(name, field) })}, nil
 }
 
 func fieldNamed(of, name string) (settings.Setting, error) {

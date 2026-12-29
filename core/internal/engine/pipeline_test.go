@@ -365,14 +365,12 @@ func useModel(t *testing.T, a *App, m llm.Runner) {
 		return &modelBackend{Backend: claudecode.New(e), m: m}
 	}))
 	choosesByHand(t, a, "claude-code")
-	if err := sensedNow(a, a.graph.backend(), readBackend); err != nil {
-		t.Fatal(err)
-	}
+	providerChecked(t, a)
 }
 
 func choosesByHand(t *testing.T, a *App, backend string) {
 	t.Helper()
-	if err := errors.Join(providers.Write(a.Layout.Providers(), backend, nil), (settings.Store{Path: a.Layout.Config()}).Set("llm.backend", backend), a.graph.settle(t.Context()), decidedNow(a, a.graph.backend(), a.graph.backend().heedsSettings)); err != nil {
+	if err := errors.Join(providers.Write(a.Layout.Providers(), backend, nil), (settings.Store{Path: a.Layout.Config()}).Set("llm.backend", backend), a.graph.settle(t.Context())); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -381,7 +379,7 @@ func takesTheProviderAway(t *testing.T, a *App) {
 	t.Helper()
 	config := settings.Store{Path: a.Layout.Config()}
 	if err := errors.Join(os.RemoveAll(a.Layout.Providers()), config.Reset("llm.backend"), config.Set("llm.needs-provider", "false"),
-		a.graph.settle(t.Context()), decidedNow(a, a.graph.backend(), a.graph.backend().heedsSettings)); err != nil {
+		a.graph.settle(t.Context())); err != nil {
 		t.Fatal(err)
 	}
 }

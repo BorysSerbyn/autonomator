@@ -10,7 +10,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -104,6 +103,13 @@ func withBody(req *http.Request, body []byte) *http.Request {
 	return r
 }
 
+func (c OpenAICompat) Host() string {
+	if u, err := url.Parse(c.BaseURL); err == nil && u.Host != "" {
+		return u.Host
+	}
+	return c.BaseURL
+}
+
 func (c OpenAICompat) CheckURL() error {
 	if c.BaseURL == "" {
 		return errors.New("its URL isn't set")
@@ -130,19 +136,38 @@ func (e *NeedsKeyError) Error() string {
 	return fmt.Sprintf("the server at %s needs an API key (HTTP %d): `%s auth login %s`", e.BaseURL, e.Status, product.Command, e.Connected)
 }
 
+type NoAnswerError struct{ BaseURL, Hint string }
+
+func (e *NoAnswerError) Error() string { return "nothing answers at " + e.BaseURL + e.Hint }
+
+func (c OpenAICompat) asksForModels(ctx context.Context) (*http.Request, error) {
+	base, anthropic := strings.TrimSuffix(c.BaseURL, "/"), Protocol(c.BaseURL) == AnthropicProtocol
+	path := "/models"
+	if anthropic {
+		base, path = strings.TrimSuffix(base, "/v1"), "/v1/models?limit=1000"
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+path, nil)
+	switch {
+	case err != nil:
+	case anthropic:
+		req.Header.Set("anthropic-version", "2023-06-01")
+		req.Header.Set("x-api-key", c.APIKey)
+	case c.APIKey != "":
+		req.Header.Set("Authorization", "Bearer "+c.APIKey)
+	}
+	return req, err
+}
+
 func (c OpenAICompat) Models(ctx context.Context) (ids []string, ok bool, err error) {
 	ctx, cancel := context.WithTimeout(ctx, ProbeTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(c.BaseURL, "/")+"/models", nil)
+	req, err := c.asksForModels(ctx)
 	if err != nil {
 		return nil, false, err
 	}
-	if c.APIKey != "" {
-		req.Header.Set("Authorization", "Bearer "+c.APIKey)
-	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return nil, false, fmt.Errorf("nothing answers at %s%s", c.BaseURL, c.hint())
+		return nil, false, &NoAnswerError{c.BaseURL, c.hint()}
 	}
 	defer func() { _ = resp.Body.Close() }()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
@@ -174,7 +199,7 @@ func (c OpenAICompat) Probe(ctx context.Context, model string) error {
 	if err != nil || !ok {
 		return err
 	}
-	if slices.Contains(ids, model) || (!strings.Contains(model, ":") && slices.Contains(ids, model+":latest")) {
+	if c.Serves(ids, model) {
 		return nil
 	}
 	has := "it has none"

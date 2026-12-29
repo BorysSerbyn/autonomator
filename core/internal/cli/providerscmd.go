@@ -1,10 +1,12 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -13,6 +15,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 func newProvidersCmd() *cobra.Command {
@@ -28,7 +31,7 @@ func newProvidersCmd() *cobra.Command {
 			"A file put there is a provider added, an edit is taken in, and a file deleted is a provider removed. One that's disabled keeps its file, and nothing can run on it. " +
 			"Each has a key of its own (`auth login <name>`), a model API's kept for the server its url names: change the url, and it needs its key again.",
 	}
-	cmd.AddCommand(newProvidersAddCmd(), newProvidersRemoveCmd(), newProvidersEnableCmd(true), newProvidersEnableCmd(false), newProvidersListCmd())
+	cmd.AddCommand(newProvidersAddCmd(), newProvidersRemoveCmd(), newProvidersEnableCmd(true), newProvidersEnableCmd(false), newProvidersListCmd(), newProvidersCheckCmd(), newProvidersOffersCmd(), newProvidersTryCmd(), newProvidersInstallCmd())
 	return cmd
 }
 
@@ -60,7 +63,7 @@ func newProvidersAddCmd() *cobra.Command {
 				return err
 			}
 			if wantsJSON(cmd) {
-				return writeJSON(cmd.OutOrStdout(), added)
+				return writeJSON(cmd.OutOrStdout(), views.Provider(added, time.Now()))
 			}
 			w := cmd.OutOrStdout()
 			fmt.Fprintf(w, "Added %s (%s).\n", added.Name, added.Path)
@@ -78,7 +81,7 @@ func newProvidersAddCmd() *cobra.Command {
 	add.Flags().StringVar(&keepAlive, api.KeepAliveField, "", "how long its server keeps the model loaded after a request (default 1m)")
 	add.Flags().IntVar(&context, api.ContextField, 0, "how many tokens the model holds, prompt and answer together (0: not known)")
 	add.Flags().BoolVar(&replace, "replace", false, "replace the provider of that name")
-	jsonFlag(add.Flags(), engine.Provider{})
+	jsonFlag(add.Flags(), views.ProviderView{})
 	return add
 }
 
@@ -118,46 +121,144 @@ func newProvidersRemoveCmd() *cobra.Command {
 }
 
 func newProvidersListCmd() *cobra.Command {
+	var watch bool
 	list := &cobra.Command{
 		Use:         "list",
 		Annotations: readOnly(),
-		Short:       "List the providers, and which of them prompts run on",
+		Short:       "List the providers: how each does, what runs on it, how much of it is used, and its settings",
 		Args:        cobra.NoArgs,
 		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, _ []string) error {
+			if watch {
+				ctx, say := eachOnALine(cmd.Context(), cmd.OutOrStdout())
+				client.WatchProviders(ctx, sayOrWhyNot(say, func(is engine.AsOf[[]engine.Provider]) []views.ProviderView { return views.Providers(is.Is, is.Day) }))
+				return nil
+			}
 			rows, err := client.Providers()
 			if err != nil {
 				return err
 			}
-			if wantsJSON(cmd) {
-				return writeJSON(cmd.OutOrStdout(), rows)
-			}
-			printProviders(cmd.OutOrStdout(), rows)
-			return nil
+			return emitProviders(cmd, rows)
 		}),
 	}
-	jsonFlag(list.Flags(), []engine.Provider{})
+	watchFlag(list, &watch)
+	jsonFlag(list.Flags(), []views.ProviderView{})
 	return list
 }
 
-func printProviders(w io.Writer, rows []engine.Provider) {
+func newProvidersCheckCmd() *cobra.Command {
+	check := &cobra.Command{
+		Use:         "check [<name>]",
+		Annotations: readOnly(),
+		Short:       "Check every enabled provider (or the one named) now: its sign-in or key, whether its server answers, its models and its usage",
+		Args:        cobra.MaximumNArgs(1),
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
+			rows, err := client.CheckProviders(cmd.Context(), strings.Join(args, ""))
+			if err != nil {
+				return err
+			}
+			if err := emitProviders(cmd, rows); err != nil {
+				return err
+			}
+			for _, r := range rows {
+				if len(r.Problems) > 0 {
+					return reported(errors.New("not every provider is well"))
+				}
+			}
+			return nil
+		}),
+	}
+	jsonFlag(check.Flags(), []views.ProviderView{})
+	return check
+}
+
+func newProvidersOffersCmd() *cobra.Command {
+	offers := &cobra.Command{
+		Use:         "offers",
+		Annotations: readOnly(),
+		Short:       "What can be added as a provider on this computer: what was found of each, and the command that adds it",
+		Args:        cobra.NoArgs,
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, _ []string) error {
+			found, err := client.ProviderOffers(cmd.Context())
+			if err != nil {
+				return err
+			}
+			offers := views.ProviderOffers(found)
+			var text []string
+			for _, o := range offers {
+				text = append(text, strings.TrimRight(fmt.Sprintf("%-20s %-28s %s", o.Title, o.State, o.About), " "))
+				if o.CanAdd && len(o.Add) > 0 {
+					text = append(text, "  add it: "+product.Command+" "+strings.Join(o.Add, " "))
+				}
+			}
+			return emit(cmd, offers, strings.Join(text, "\n"))
+		}),
+	}
+	jsonFlag(offers.Flags(), []views.ProviderOfferView{})
+	return offers
+}
+
+func newProvidersTryCmd() *cobra.Command {
+	var name string
+	try := &cobra.Command{
+		Use:         "try <url>",
+		Annotations: readOnly(),
+		Short:       "Look at a model API before adding it: whether it answers, whether it wants a key, its models, and a name for it",
+		Long:        "Asks the server at the URL which models it has. No key is sent, whatever is stored here. Nothing is added.",
+		Args:        cobra.ExactArgs(1),
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
+			found, err := client.TryServer(cmd.Context(), args[0], name)
+			if err != nil {
+				return err
+			}
+			v := views.ServerTried(found)
+			text := v.Text
+			if len(v.Models) > 0 {
+				text += "\n  " + strings.Join(v.Models, "\n  ")
+			}
+			switch {
+			case v.NameProblem != "":
+				text += "\n" + words.Capitalize(v.NameProblem) + "."
+			case v.Answers:
+				text += fmt.Sprintf("\nAdd it: %s providers add %s %s", product.Command, v.Name, v.URL)
+			}
+			return emit(cmd, v, text)
+		}),
+	}
+	try.Flags().StringVar(&name, "name", "", "the name to add it under: says whether it can have it")
+	jsonFlag(try.Flags(), views.ServerTriedView{})
+	return try
+}
+
+func emitProviders(cmd *cobra.Command, rows []engine.Provider) error {
+	shown := views.Providers(rows, time.Now())
+	if wantsJSON(cmd) {
+		return writeJSON(cmd.OutOrStdout(), shown)
+	}
+	printProviders(cmd.OutOrStdout(), shown)
+	return nil
+}
+
+func printProviders(w io.Writer, rows []views.ProviderView) {
 	if len(rows) == 0 {
-		fmt.Fprintf(w, "No providers: `%s setup --backend` adds one.\n", product.Command)
+		fmt.Fprintf(w, "No providers: `%s providers offers` says what can be added.\n", product.Command)
 		return
 	}
 	for _, r := range rows {
-		now := ""
-		switch {
-		case !r.Enabled:
-			now = "disabled"
-		case r.InUse:
-			now = "in use"
-		}
-		fmt.Fprintln(w, strings.TrimRight(fmt.Sprintf("%-16s %-8s %s  %s", r.Name, now, r.URL, r.Model), " "))
+		fmt.Fprintf(w, "%-16s %-16s %s\n", r.Name, r.HealthText, r.Subtitle)
 		if r.Description != "" {
 			fmt.Fprintf(w, "  %s\n", r.Description)
 		}
+		if r.InUse {
+			fmt.Fprintln(w, "  Your prompts run on it")
+		}
+		if r.Usage != nil && r.Usage.Percent != nil {
+			fmt.Fprintf(w, "  Used: %s\n", r.Usage.Text)
+		}
 		for _, p := range r.Problems {
-			fmt.Fprintf(w, "  %s\n    fix: %s\n", p.Text, p.Fix)
+			fmt.Fprintf(w, "  %s\n", p.Text)
+			if p.Fix != "" {
+				fmt.Fprintf(w, "    fix: %s\n", p.Fix)
+			}
 		}
 	}
 }
