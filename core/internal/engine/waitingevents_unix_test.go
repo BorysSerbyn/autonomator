@@ -140,6 +140,7 @@ func TestABatchThatBeganBeforeACrashIsntRunAgainHoweverBig(t *testing.T) {
 	must(t, os.CopyFS(stillWaiting, os.DirFS(a.Layout.Waiting("triage"))))
 	close(m.gate)
 	waitOutcome(t, a, "triage", runstatus.OutcomeSuccess)
+	waitUntil(t, "what waited let go of", func() bool { return len(a.graph.automation("triage").waits.Runs()) == 0 })
 	b := whatACrashLeaves(t, a)
 	must(t, os.CopyFS(b.Layout.Waiting("triage"), os.DirFS(stillWaiting)))
 	startedAgain(t, b, "triage")
