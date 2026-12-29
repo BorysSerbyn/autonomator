@@ -53,6 +53,42 @@ func TestATimeThatPassesWhileWhatItReliesOnIsRedIsAGapOnlyIfEachRunCounts(t *tes
 	}
 }
 
+func TestAfterAFailureWhatReliesOnItWaitsUntilOneOfItsRunsSucceeds(t *testing.T) {
+	a := testApp(t)
+	trustedProgram(t, a, "analysis", "", "true\n")
+	trustedProgram(t, a, "report", "relies-on: [analysis]\n", "true\n")
+	setEnabled(t, a, "analysis", true)
+	setEnabled(t, a, "report", true)
+	began := time.Now().Add(-time.Hour)
+	for i, c := range []struct {
+		ran   runstatus.Outcome
+		waits bool
+	}{
+		{runstatus.OutcomeStopped, false},
+		{runstatus.OutcomeFailed, true},
+		{runstatus.OutcomeStopped, true},
+		{runstatus.OutcomeRunning, true},
+		{runstatus.OutcomeSuccess, false},
+		{runstatus.OutcomeRunning, false},
+	} {
+		at := began.Add(time.Duration(i) * time.Minute)
+		run := runstatus.Run{StartedAt: at, Outcome: c.ran}
+		if c.ran == runstatus.OutcomeRunning {
+			run.Deadline = new(time.Now().Add(time.Hour))
+		} else {
+			run.FinishedAt = &at
+		}
+		recordRan(t, a, "analysis", run)
+		held := a.graph.automation("report").heldBack()
+		if e := entryOf(t, a, "report"); (held != nil) != c.waits || (e.Health == runstatus.HealthError) != c.waits {
+			t.Fatalf("%d, once analysis is %s: held back by %v, and %s", i, c.ran, held, e.Health)
+		}
+		if c.ran != runstatus.OutcomeFailed && entryOf(t, a, "analysis").Health == runstatus.HealthError {
+			t.Fatalf("%d, once it's %s, analysis itself is still red", i, c.ran)
+		}
+	}
+}
+
 func TestARunWaitingAsWhatItReliesOnTurnsRedEndsWithNoFailure(t *testing.T) {
 	a := testApp(t)
 	trustedProgram(t, a, "analysis", "", "true\n")

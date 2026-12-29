@@ -196,3 +196,7 @@ func (n *runHistory) lastRun() *runstatus.Run {
 }
 
 func isALastRun(e history.Entry) bool { return !occurrence.CatchesUp(e.Origin) }
+
+func settlesHowItGoes(e history.Entry) bool {
+	return isALastRun(e) && e.Ended() && e.Outcome != runstatus.OutcomeStopped
+}

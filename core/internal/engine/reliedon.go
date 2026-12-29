@@ -45,10 +45,10 @@ func (a *App) checkCircle(d automations.Definition) error {
 	return nil
 }
 
-func reliesOnPaused(name string, offered []any) (ps []problem.Problem) {
+func reliesOnNoSupply(name string, offered []any) (ps []problem.Problem) {
 	for _, o := range offered {
-		if p, paused := o.(pausedOffer); paused {
-			ps = append(ps, problem.Problem{What: said.T(name + " relies on " + p.name + ", which is paused"), Fix: p.resume, Severity: problem.Error})
+		if from, is := o.(noSupply); is {
+			ps = append(ps, from.said(name+" relies on "+from.name+", which "))
 		}
 	}
 	return ps
