@@ -455,7 +455,7 @@ func (w *followedLegendRenderer) draw(width float32) (wide float32) {
 		if r.graph.Here {
 			tone = "accent"
 		}
-		i := canvas.NewImageFromResource(theme.NewColoredResource(graphIcon(r.graph.Icon), tones[tone]))
+		i := canvas.NewImageFromResource(theme.NewColoredResource(NamedIcon(r.graph.Icon), tones[tone]))
 		i.FillMode, i.Translucency = canvas.ImageFillContain, 1-alpha
 		return put(i, x, middle, fyne.NewSquareSize(size))
 	}

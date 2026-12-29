@@ -5,19 +5,27 @@ import (
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 func Setup(ps []engine.SetupProblem) SetupOutput {
-	out := SetupOutput{Problems: make([]SetupProblem, len(ps)), Open: runstatus.Target{Action: "show-app"}}
+	out := SetupOutput{Problems: make([]SetupProblem, len(ps)), Open: landing()}
 	if len(ps) > 0 {
-		out.Open.Action, out.Badge = "show-setup", fmt.Sprintf("%d to do", len(ps))
+		out.Open, out.Badge = runstatus.Target{Action: "show-setup"}, fmt.Sprintf("%d to do", len(ps))
 	}
 	for i, p := range ps {
 		out.Problems[i] = SetupProblem{Reason: p.Reason, Actions: fixActions(p.FixSaid)}
 	}
 	return out
+}
+
+func landing() runstatus.Target {
+	if product.Landing == "" {
+		return runstatus.Target{Action: "show-app"}
+	}
+	return runstatus.Target{Action: "show-page", Page: product.Landing}
 }
 
 var fixVerbs = map[string]string{

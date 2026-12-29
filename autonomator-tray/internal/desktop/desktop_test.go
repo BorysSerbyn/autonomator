@@ -109,6 +109,9 @@ func TestOpenAsksTheRunningTray(t *testing.T) {
 	if err := askOpen(o, "dev.acme.Tray"); err == nil {
 		t.Fatal("asked no one, and it worked")
 	}
+	if p := objectPath("com.acme.acme-auto.Tray"); p != "/com/acme/acme_auto/Tray" || !p.IsValid() {
+		t.Fatalf("a name with a dash: path %s", p)
+	}
 	if p := objectPath("dev.acme.Tray"); p != "/dev/acme/Tray" || !p.IsValid() {
 		t.Fatal(p)
 	}

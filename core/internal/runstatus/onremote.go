@@ -2,7 +2,7 @@ package runstatus
 
 import "slices"
 
-var thisAppsOwnPages = []string{"show-app", "show-setup", "show-updates"}
+var thisAppsOwnPages = []string{"show-app", "show-setup", "show-updates", "show-page"}
 
 func OnRemote(remote string, why Reason) Reason {
 	why.Text, why.Fix, why.Setup, why.Target = remote+": "+why.Text, doneOn(remote, why.Fix), false, why.OnRemote(remote)

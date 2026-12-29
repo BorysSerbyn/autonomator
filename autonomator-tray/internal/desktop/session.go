@@ -101,8 +101,10 @@ func Dispatch(ch <-chan *dbus.Signal, ev Events) {
 }
 
 func objectPath(name string) dbus.ObjectPath {
-	return dbus.ObjectPath("/" + strings.ReplaceAll(name, ".", "/"))
+	return dbus.ObjectPath("/" + strings.ReplaceAll(interfaceName(name), ".", "/"))
 }
+
+func interfaceName(busName string) string { return strings.ReplaceAll(busName, "-", "_") }
 
 type opener struct{ open func() }
 
@@ -115,7 +117,7 @@ func (s *Session) Serve(name string, open func()) error {
 	if name == "" {
 		return nil
 	}
-	return s.Conn.Export(opener{open: open}, objectPath(name), name)
+	return s.Conn.Export(opener{open: open}, objectPath(name), interfaceName(name))
 }
 
 func (s *Session) AskOpen(name string) error {
@@ -128,5 +130,5 @@ func (s *Session) AskOpen(name string) error {
 func askOpen(obj caller, name string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
-	return obj.CallWithContext(ctx, name+".Open", dbus.FlagNoAutoStart).Err
+	return obj.CallWithContext(ctx, interfaceName(name)+".Open", dbus.FlagNoAutoStart).Err
 }

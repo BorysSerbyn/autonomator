@@ -292,7 +292,7 @@ func (r *graphRenderer) build() {
 		}
 		node := graphNode{RunStatusNode: n, health: theme.Color(colour),
 			backdrop: canvas.NewCircle(color.Transparent), dot: canvas.NewCircle(color.Transparent),
-			icon: canvas.NewImageFromResource(graphIcon(n.Drawn.Icon)), name: canvas.NewText("", color.Transparent)}
+			icon: canvas.NewImageFromResource(NamedIcon(n.Drawn.Icon)), name: canvas.NewText("", color.Transparent)}
 		node.icon.FillMode = canvas.ImageFillContain
 		node.name.TextSize = theme.CaptionTextSize()
 		node.name.Alignment = fyne.TextAlignCenter

@@ -179,7 +179,7 @@ func TestTheMenu(t *testing.T) {
 		if c.line != "" {
 			s = status(t, c.line)
 		}
-		got := Menu("Acme Autonomator", "2.1.0", s, c.rows, fresh, false, updatesItem(nil))
+		got := Menu("Acme Autonomator", "2.1.0", s, c.rows, nil, fresh, false, updatesItem(nil))
 		if !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s:\n got %+v\nwant %+v", c.name, got, c.want)
 		}
@@ -192,7 +192,7 @@ func TestTheMenuShowsTheFirstTenRowsAndTheCountBeyond(t *testing.T) {
 		entries = append(entries, contract.RunStatusEntry{Name: fmt.Sprintf("r%02d", i), Health: "ok"})
 	}
 	var got []string
-	for _, it := range Menu("Acme", "1.0", status(t, lineOK), listed(entries...), fresh, true, updatesItem(nil))[5].Submenu[2:] {
+	for _, it := range Menu("Acme", "1.0", status(t, lineOK), listed(entries...), nil, fresh, true, updatesItem(nil))[5].Submenu[2:] {
 		got = append(got, it.Text)
 	}
 	want := []string{}

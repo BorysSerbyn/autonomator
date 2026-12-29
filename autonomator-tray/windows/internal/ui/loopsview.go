@@ -259,7 +259,7 @@ func (d *loopsDrawing) circle(group, key string, x, y, size float64, heavy bool)
 }
 
 func (d *loopsDrawing) icon(group, name string, x, y, size float64, colour fyne.ThemeColorName, from float32) {
-	icon := canvas.NewImageFromResource(theme.NewColoredResource(graphIcon(name), colour))
+	icon := canvas.NewImageFromResource(theme.NewColoredResource(NamedIcon(name), colour))
 	icon.FillMode = canvas.ImageFillContain
 	d.add(group, func(v *graphView, gone bool) {
 		was := icon.Translucency

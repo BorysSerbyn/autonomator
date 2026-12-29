@@ -182,6 +182,6 @@ Where things live, and what the parts may know of each other. These come from th
 
 **20. What I add is a file or a folder of its own, and the code defines none of it.** That's any automation, stream, app, plugin or remote I add: dropping one in the data folder adds it, and taking it out removes it. The config file holds only preferences. The core names nothing I add, and the app's own features never go through one.
 
-**21. Only `core/autonomator` and `core/serve` are public.** Keep them small and change them deliberately; `core/serve` imports only the standard library. A package only one other uses goes in that one's `internal/`, and `internal/mcp` knows nothing of plugins, secrets, the engine or the CLI. Nothing app-specific is a literal: names come from `autonomator.App`.
+**21. Only `core/autonomator`, `core/serve` and what an app draws its own pages with (`appwindow`, and `AutonomatorApp` in Swift) are public.** Keep them small and change them deliberately; `core/serve` imports only the standard library. A package only one other uses goes in that one's `internal/`, and `internal/mcp` knows nothing of plugins, secrets, the engine or the CLI. Nothing app-specific is a literal: names come from `autonomator.App`.
 
 **22. Events and occurrences live in one package, `internal/occurrence`,** with all schedule arithmetic. An occurrence is one time an automation is due. The clock knows nothing of who hears it.

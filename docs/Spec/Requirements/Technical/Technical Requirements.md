@@ -4,8 +4,8 @@ What something outside the code relies on: files, formats, protocols, their limi
 
 ## The core, and apps built on it
 - **One Go binary**, `autono`: the engine, the daemon and the CLI
-- **An app built on it** is a Go module that requires this one, with its own main package and templates. It says its name, command, folder, bundle prefix, where its releases are, who signs them and where its bugs go (`autonomator.App`), and hands that to `autonomator.Main`
-- **What other modules may import** is `core/autonomator` and `core/serve`, the client of [[#`autono serve`|the serve protocol]], which needs only the standard library
+- **An app built on it** is a Go module that requires this one, with its own main package and templates. It says its name, command, folder, bundle prefix, where its releases are, who signs them, where its bugs go, which pages it adds and which one it opens on (`autonomator.App`), and hands that to `autonomator.Main`
+- **What other modules may import** is `core/autonomator`; `core/serve`, the client of [[#`autono serve`|the serve protocol]], which needs only the standard library; and, to draw pages of its own, `autonomator-tray/windows/appwindow` and the Swift library `AutonomatorApp`. A page is given a way to run the CLI and to follow what a command prints, which stops when the page is left
 
 ## The data folder
 Everything the app keeps is in the per-user config folder (`~/Library/Application Support/autonomator` on macOS, `~/.config/autonomator` on Linux, `%APPDATA%\autonomator` on Windows). `--config` points at another config file, whose folder is then the data folder.
