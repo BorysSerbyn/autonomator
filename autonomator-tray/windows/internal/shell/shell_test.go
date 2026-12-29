@@ -173,7 +173,7 @@ func TestTheGraphOpensFromTheAutomationsBar(t *testing.T) {
 			return
 		}
 		asked, follows = append(asked, strings.Join(args, " ")), append(follows, ctx)
-		on([]byte(`{"schemaVersion":5,"nodes":[{"key":"core","status":{"health":"ok"}}],"graph":{"views":[{"detail":"loops","title":"Control loops"}]}}`))
+		on([]byte(`{"schemaVersion":5,"nodes":[{"key":"core","status":{"health":"ok"}}],"graph":{"views":[{"detail":"graph","title":"Relies on"},{"detail":"loops","title":"Control loops"}]}}`))
 	}
 	s.Show(tray.Window{Kind: tray.AutomationWindow, Name: "standup"})
 	if len(s.bar.Objects) != 2 {

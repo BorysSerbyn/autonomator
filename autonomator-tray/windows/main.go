@@ -22,6 +22,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/windows/internal/instance"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/windows/internal/nav"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/windows/internal/shell"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/windows/internal/stillness"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/windows/internal/ui"
 )
 
@@ -102,6 +103,7 @@ func run(dir string, which tray.Window) error {
 
 	c := cli.CLI{Path: info.CLI, Command: info.Command}
 	ui.AppName = info.Name
+	ui.PrefersStillness = stillness.Preferred
 	a := fyneapp.NewWithID(id + ".windows")
 	if icon := appIcon(info.Icons); icon != nil {
 		a.SetIcon(icon)
