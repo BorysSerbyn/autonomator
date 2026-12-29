@@ -56,7 +56,6 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		logf("loading what's installed: %v", err)
 	}
 	d.pl = newPipeline(ctx, a)
-	settled := live.begins(ctx)
 	if err := live.run(ctx, live.mcpEndpoint().server); err != nil {
 		logf("can't serve MCP: %v", err)
 	}
@@ -65,17 +64,19 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 	asked.daemon = d
 	toRead, stopReading := context.WithCancel(ctx)
 	var reading sync.WaitGroup
-	reading.Go(func() { d.readEverything(toRead, settled) })
 	defer func() {
 		stopReading()
 		reading.Wait()
 	}()
 
+	read := live.asksFor(toRead, live.readingHooks()...)
 	takeUp := live.streamsToHandOn()
 	reading.Go(func() { takeUp(d.pl.waits) })
 	if err := live.runStreams(ctx, d.pl.runner); err != nil {
 		logf("starting the streams: %v", err)
 	}
+	settled := live.begins(ctx)
+	reading.Go(func() { d.hearsAll(toRead, read, settled) })
 	asked.started()
 	select {
 	case <-ctx.Done():
@@ -116,8 +117,8 @@ func (d *daemon) readNow(ctx context.Context) error {
 	return d.live.run(ctx, d.live.readingHooks()...)
 }
 
-func (d *daemon) readEverything(ctx context.Context, settled func(context.Context) error) {
-	if err := errors.Join(settled(ctx), d.readNow(ctx)); ctx.Err() != nil {
+func (d *daemon) hearsAll(ctx context.Context, read, settled func(context.Context) error) {
+	if err := errors.Join(read(ctx), settled(ctx)); ctx.Err() != nil {
 		return
 	} else if err != nil {
 		logf("reading everything as the daemon started: %v", err)

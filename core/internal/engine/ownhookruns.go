@@ -14,7 +14,12 @@ import (
 )
 
 func (g *graph) run(ctx context.Context, hooks ...Hook) error {
-	return errors.Join(g.disp.Awaiting(ctx, byHandNow(hooks...)...)(ctx), g.disp.OnceBuilt(ctx))
+	return g.asksFor(ctx, hooks...)(ctx)
+}
+
+func (g *graph) asksFor(ctx context.Context, hooks ...Hook) (ran func(ctx context.Context) error) {
+	ended := g.disp.Awaiting(ctx, byHandNow(hooks...)...)
+	return func(ctx context.Context) error { return errors.Join(ended(ctx), g.disp.OnceBuilt(ctx)) }
 }
 
 func byHandNow(hooks ...Hook) []dispatch.Job {
