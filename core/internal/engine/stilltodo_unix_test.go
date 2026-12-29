@@ -172,7 +172,7 @@ func TestWhatWaitedAsTheDaemonStoppedRunsOnceOrIsRecordedWithItsGapWhateverChang
 		}},
 		"it was paused": {only: "an event a time", off: func(t *testing.T, a *App) { setEnabled(t, a, "acts", false) }},
 		"its program was edited": {off: func(t *testing.T, a *App) {
-			writeExe(t, filepath.Dir(installed(t, a)), "act", "echo edited >> ran\n")
+			writeExe(t, filepath.Dir(installed(t, a)), "act", "echo \"$PA_FOR\" >> ran # edited\n")
 		}},
 		"its file no longer loads": {only: "an event a time", off: func(t *testing.T, a *App) {
 			writeFile(t, installed(t, a), "executable: [")
@@ -204,7 +204,7 @@ func TestWhatWaitedAsTheDaemonStoppedRunsOnceOrIsRecordedWithItsGapWhateverChang
 				a := testApp(t)
 				photosApp(t, a)
 				addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "sleep 60\n")
-				addOnEvents(t, a, "acts", "program.yaml", "executable: ./act\nwrites: false\nneeds: [photos]\neach-run: stands-alone\nstaleness: 100h\n"+k.trigger, "echo ran >> ran\n")
+				addOnEvents(t, a, "acts", "program.yaml", "executable: ./act\nwrites: false\nneeds: [photos]\neach-run: stands-alone\nstaleness: 100h\n"+k.trigger, "echo \"$PA_FOR\" >> ran\n")
 				ctx, stop := context.WithCancel(context.Background())
 				t.Cleanup(stop)
 				p := begun(t, newPipeline(ctx, a))
@@ -243,8 +243,12 @@ func TestWhatWaitedAsTheDaemonStoppedRunsOnceOrIsRecordedWithItsGapWhateverChang
 				ran, _ := os.ReadFile(filepath.Join(b.Layout.ProgramData("acts"), "ran"))
 				left := ok(gaps.Open(b.Layout.Gaps("acts")))(t)
 				gap := slices.ContainsFunc(left.Shown(), func(g runstatus.Gap) bool { return g.Occurrence == k.key })
-				if c.runs != (string(ran) == "ran\n") || gap == c.runs {
-					t.Fatalf("it ran %q; it's a gap: %v", ran, gap)
+				times := 0
+				if c.runs {
+					times = 1
+				}
+				if got := strings.Count(string(ran), due.Format(time.RFC3339)); got != times || gap == c.runs {
+					t.Fatalf("it ran %d times (%q); it's a gap: %v", got, ran, gap)
 				}
 			})
 		}
@@ -260,6 +264,44 @@ func TestARunWhoseTurnComesAsTheDaemonStopsDoesntBegin(t *testing.T) {
 	r := &automationRun{g: a.graph, n: n, def: n.runnable(), occ: occurrence.At("acts", occurrence.OnEvent, hoursAgo(0)), admitted: true, log: os.Stderr}
 	if err := r.run(ctx); !errors.Is(err, errNextStart) || lastRunOf(a, "acts") != nil {
 		t.Fatalf("%v, recorded as %+v", err, lastRunOf(a, "acts"))
+	}
+}
+
+func TestATimeStopsWaitingOnlyOnceALaterOneReplacesIt(t *testing.T) {
+	c := runsHourly(t, hourly)
+	n := c.a.graph.automation("sheet")
+	waiting := func() string {
+		var times []string
+		for _, r := range n.waits.Runs() {
+			times = append(times, r.Time.Local().Format("15"))
+		}
+		return strings.Join(times, " ")
+	}
+	c.at(hoursAgo(5).Add(-time.Minute))
+	c.at(hoursAgo(5).Add(time.Minute))
+	waitUntil(t, "the first run", func() bool { return len(c.ran()) == 1 })
+	c.at(hoursAgo(4).Add(time.Minute))
+	n.changes(func(n *automation) error { _, err := n.timeGetsInLine(hoursAgo(3)); return err })
+	if got := waiting(); got != hours(4, 3) || len(c.gaps()) != 0 {
+		t.Fatalf("before the later one is handed over, %q wait, and its gaps are %v", got, c.gaps())
+	}
+	c.at(hoursAgo(2).Add(time.Minute))
+	if got := waiting(); got != hours(3, 2) || !slices.Equal(c.gaps(), []string{hours(4)}) {
+		t.Fatalf("once a later one replaced it, %q wait, and its gaps are %v", got, c.gaps())
+	}
+	c.goes()
+	c.p.disp.Wait()
+}
+
+func TestATimeThatComesAsTheDaemonStopsWaitsOnRecord(t *testing.T) {
+	a := testApp(t)
+	addOnEvents(t, a, "acts", "program.yaml", "executable: ./act\nwrites: false\n"+hourly, "true\n")
+	ctx, stop := context.WithCancel(context.Background())
+	stop()
+	n := a.graph.automation("acts")
+	_, admitted := admission{n}.Admits(ctx, dispatch.Job{Why: occurrence.At("acts", occurrence.OnEvent, hoursAgo(0))})
+	if waits := n.waits.Runs(); admitted || len(waits) != 1 || !waits[0].Time.Equal(hoursAgo(0)) {
+		t.Fatalf("admitted: %v, on record: %+v", admitted, waits)
 	}
 }
 

@@ -45,23 +45,24 @@ func (n *automation) getsInLine(j dispatch.Job) (inLine dispatch.Job, itself boo
 }
 
 func (n *automation) timeGetsInLine(at time.Time) (waits.Run, error) {
-	var errs []error
-	for _, r := range n.waits.Runs() {
-		if r.Time != nil && r.Time.Before(at) && n.automator.open(runstatus.Run{OccurrenceID: r.For(n.name).ID()}).ID == "" {
-			errs = append(errs, n.timePasses(*r.Time), n.waits.Drop(r))
-		}
-	}
 	r, err := n.waits.AddTime(at, time.Now())
-	errs = append(errs, err, n.noted(entryFor(r.For(n.name), runstatus.Run{})))
+	err = errors.Join(err, n.noted(entryFor(r.For(n.name), runstatus.Run{})))
 	n.moveTo(n.place().PastItsRuns(n.resumes))
-	return r, errors.Join(errs...)
+	return r, err
 }
 
-func (n *automation) timePasses(at time.Time) error {
-	if n.listener().Keeps == 0 {
-		return nil
+type replacedByLater struct{ j dispatch.Job }
+
+func (c *replacedByLater) apply(g *graph) error {
+	n, err := g.automationNamed(c.j.Hook())
+	if err != nil {
+		return err
 	}
-	return n.passes([]time.Time{at})
+	if n.listener().Keeps > 0 {
+		err = n.passes([]time.Time{c.j.Why.At()})
+	}
+	n.filed(errors.Join(err, n.waits.Over(c.j.Why.Key())))
+	return nil
 }
 
 func (k *keptRuns) letThrough(occurrence string) bool {

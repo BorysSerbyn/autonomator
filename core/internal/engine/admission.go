@@ -185,6 +185,12 @@ func (is admission) Repeated(j dispatch.Job) {
 	}
 }
 
+func (is admission) Replaced(j dispatch.Job) {
+	if err := is.n.g.writer.apply(&replacedByLater{j}); err != nil {
+		logf("%s: couldn't note that a later time replaced %s: %v", is.n.name, j.Why.ID(), err)
+	}
+}
+
 func (is admission) Late(j dispatch.Job) {
 	late, _ := j.Why.Stale(j.At, 0)
 	log, reason := j.Why.MissedText(late)
