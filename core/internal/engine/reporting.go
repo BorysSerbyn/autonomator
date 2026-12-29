@@ -23,6 +23,7 @@ func (g *graph) reporter[V any](of thing, d deed, tells func(evaluating.Moved[V]
 					if told, err = true, tell(n); err != nil {
 						break
 					}
+					g.writer.betweenChanges(func() { g.onTheirWay.Reached(d.name, is.At) })
 				}
 			}
 			return told, err
@@ -66,7 +67,7 @@ func toWhoFollows[V comparable, Q, Part any](what *followed[V, Q, Part]) func(ev
 }
 
 func (g *graph) toTheWatch(is evaluating.Moved[watched]) news {
-	shows := &pushedStatus{is.Is, is.At}
+	shows := &pushedStatus{watched: is.Is, at: is.At}
 	if last, _ := g.watching.shown(); last != nil && last.whole == is.Is.whole {
 		shows.at = last.at
 	}

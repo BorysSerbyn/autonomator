@@ -17,14 +17,14 @@ import (
 
 var watchRetry = time.Second
 
-func (c *Client) Status(ctx context.Context, v StatusQuery) (*runstatus.Status, error) {
+func (c *Client) Status(ctx context.Context, v StatusQuery) (*StatusFacts, error) {
 	return c.ask(ctx, askStatus, argsFor(v))
 }
 
-func (c *Client) WatchStatus(ctx context.Context, v StatusQuery, each func(*runstatus.Status)) error {
+func (c *Client) WatchStatus(ctx context.Context, v StatusQuery, each func(*StatusFacts)) error {
 	ctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
-	follow(ctx, c, askWatch, v, aHangingDaemonIsDown, func(why error) {
+	follow(ctx, c, asksFor(v.Detail), v, aHangingDaemonIsDown, func(why error) {
 		if errors.Is(why, errDaemonDown) {
 			each(daemonDown())
 		} else {
@@ -39,6 +39,10 @@ func (c *Client) WatchStatus(ctx context.Context, v StatusQuery, each func(*runs
 
 func (c *Client) WatchOwnNotifications(ctx context.Context, each func(*notifications.File)) {
 	follow(ctx, c, askNotifications, notifications.Which{Whose: runstatus.Whose{Own: true}}, silentUntilThereAreNews, func(error) {}, each)
+}
+
+func (c *Client) WatchLastChange(ctx context.Context, each func(began time.Time)) {
+	follow(ctx, c, askLastChange, struct{}{}, silentUntilThereAreNews, func(error) {}, func(began *time.Time) { each(*began) })
 }
 
 const (
@@ -77,7 +81,7 @@ func followAll[T any](ctx context.Context, c *Client, what string, each func(T, 
 	}, func(is *T) { each(*is, nil) })
 }
 
-func (c *Client) ask(ctx context.Context, command string, args map[string]any) (*runstatus.Status, error) {
+func (c *Client) ask(ctx context.Context, command string, args map[string]any) (*StatusFacts, error) {
 	out, err := c.askFor(ctx, command, args, io.Discard)
 	if errors.Is(err, errDaemonDown) {
 		return daemonDown(), nil
@@ -85,13 +89,13 @@ func (c *Client) ask(ctx context.Context, command string, args map[string]any) (
 	if err != nil {
 		return nil, err
 	}
-	var s runstatus.Status
+	var s StatusFacts
 	return &s, json.Unmarshal(out, &s)
 }
 
-func daemonDown() *runstatus.Status {
+func daemonDown() *StatusFacts {
 	why := []runstatus.Reason{problem.Problem{What: said.T("the daemon isn't running, or stopped responding"), Fix: said.T(said.Cmd("login-items", "start")),
 		Severity: problem.Error, Opens: runstatus.Target{Action: "show-app"}}.Reason()}
-	return &runstatus.Status{SchemaVersion: runstatus.SchemaVersion, Nodes: []runstatus.Node{{Key: "core",
-		Status: runstatus.NodeStatus{Health: runstatus.HealthError, Idling: true}, Problems: why, Target: runstatus.Target{Action: "show-app"}}}}
+	return &StatusFacts{Status: runstatus.Status{SchemaVersion: runstatus.SchemaVersion, Nodes: []runstatus.Node{{Key: "core",
+		Status: runstatus.NodeStatus{Health: runstatus.HealthError, Idling: true}, Problems: why, Target: runstatus.Target{Action: "show-app"}}}}}
 }

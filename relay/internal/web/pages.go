@@ -87,7 +87,7 @@ type page struct {
 	Older    string
 	Views    []viewLink
 	Reasons  []Reason
-	Script   string
+	Scripts  []string
 }
 
 type updateView struct {
@@ -277,7 +277,8 @@ var templates = func() map[string]*template.Template {
 	funcs := template.FuncMap{"short": short, "ago": ago, "took": took, "tint": tint, "dotLabel": dotLabel,
 		"dot":   func(health string, running bool) dot { return dot{health, running} },
 		"half":  func(size float64) float64 { return size / 2 },
-		"asset": asset, "glyph": func(icon string) string { return asset(graphIcons) + "#" + icon }}
+		"asset": asset, "glyph": func(icon string) string { return asset(graphIcons) + "#" + icon },
+		"icons": func() string { return asset(graphIcons) }}
 	m := map[string]*template.Template{}
 	for _, name := range []string{"signin", "cores", "core", "runs", "run", "problem", "notifications", "graph"} {
 		m[name] = template.Must(template.New("").Funcs(funcs).ParseFS(pwa.Templates, "layout.html", name+".html"))

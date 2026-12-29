@@ -119,8 +119,8 @@ func (s *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 		if q.Check && d.refused == nil && d.readNow(ctx) == nil {
 			d.live.hasHeardAll()
 		}
-		out, err = d.live.watching.partNow(q)
-	case req.Command == askWatch:
+		out, err = d.live.followedAt(q.Detail).partNow(q)
+	case req.Command == askWatch, req.Command == askEvaluators:
 	case d.refused != nil:
 		err = d.refused
 	case d.live.followables[req.Command] != nil:

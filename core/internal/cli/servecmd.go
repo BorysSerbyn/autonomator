@@ -93,8 +93,8 @@ func serveSession(ctx context.Context, root *cobra.Command, exe, config string, 
 		Poll: time.Second, Ping: 15 * time.Second,
 		Status: followed(ctx, func(ctx context.Context, each func(*runstatus.Status)) {
 			_ = sysenv.Every(ctx, time.Second, func(time.Time) error {
-				_ = client.WatchStatus(ctx, engine.StatusQuery{Own: true, Detail: runstatus.DetailAll}, func(s *runstatus.Status) {
-					each(views.StatusAt(s, runstatus.DetailAll, views.Hiding{}))
+				_ = client.WatchStatus(ctx, engine.StatusQuery{Own: true, Detail: runstatus.DetailAll}, func(s *engine.StatusFacts) {
+					each(views.StatusAt(s, runstatus.DetailAll, views.HowDrawn{}))
 				})
 				return nil
 			})
@@ -102,6 +102,7 @@ func serveSession(ctx context.Context, root *cobra.Command, exe, config string, 
 		Automations:   followedRows(ctx, client.WatchHooks, hooks),
 		Streams:       followedRows(ctx, client.WatchStreams, streams),
 		Notifications: followed(ctx, client.WatchOwnNotifications),
+		LastChange:    followed(ctx, client.WatchLastChange),
 		Run: func(ctx context.Context, command string, args map[string]any, extra []string) (remote.Ran, error) {
 			t := tools[command]
 			if err := t.checkArgs(args); err != nil {

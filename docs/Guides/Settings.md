@@ -28,6 +28,7 @@ autono settings reset llm.backend         # back to the default
 | `mcp.connect` | `true` | Connect Claude Code (or Codex), when it's the backend, to the app's MCP server, so its sessions can use the app. Off, its config is left as it is. |
 | `apps.keep-open` | `true` | Keep open the apps that routines, hooks and streams need (iMCP, say): the daemon runs an app's start script while one that's on needs it and it isn't running. Off, a closed one stays closed until a run opens what it needs first. `plugins.open-apps` was its name |
 | `remotes.other-apps` | `true` | Whether a remote can be another app built on the same engine, when it speaks the same protocol; off, only this app. See [[Guides/Remotes\|Remotes]] |
+| `app.dev-mode` | `false` | Show how the app works inside: the graph page also offers its **Control loops** and its **Evaluators** |
 | `memories.max-chars` | `4000` | How much each memories file may hold |
 | `update.auto` | `true` | Install new releases by themselves, as soon as no routine or hook is running (also the switch in **Updates**); see [[Guides/Getting started#Update\|Update]] |
 | `update.source-dir` | | The checkout `update` builds from when no release has a download for this machine (empty: the one this build came from) |

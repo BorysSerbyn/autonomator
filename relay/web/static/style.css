@@ -60,6 +60,7 @@ main { max-width: 640px; margin: 0 auto; padding: 0 var(--page) 32px; }
 .switch a.pending { opacity: .5; }
 .switch svg { width: 15px; height: 15px; fill: currentColor; }
 .live { font-size: var(--fs-cap); color: var(--secondary); display: flex; align-items: center; gap: 5px; }
+@media (max-width: 480px) { .switch a { padding: 0 8px; } .switch svg, .bar:has(.switch) .spacer { display: none; } .bar:has(.switch) .back { flex: 1; } .bar:has(.switch) .live { font-size: 0; } }
 .live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
 
 h1.hero { display: flex; align-items: center; gap: 10px; --dot: 14px; }
@@ -139,7 +140,8 @@ h1.hero .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-s
 body:has(main.graph-page) { position: fixed; inset: 0; display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
 main.graph-page { flex: 1; min-height: 0; width: 100%; max-width: none; padding: 0; display: flex; flex-direction: column; }
 .graph { flex: 1; min-height: 0; position: relative; overflow: hidden; }
-.graph svg.drawing { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.graph .drawing { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.drawing.motion { pointer-events: none; }
 .drawing .edges path { fill: none; stroke: var(--tertiary); stroke-width: 1; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
 .drawing .edges path.lit { stroke: var(--blue); stroke-width: 2; }
 .drawing.focused .edges path:not(.lit) { opacity: .35; }
@@ -198,7 +200,44 @@ main.graph-page { flex: 1; min-height: 0; width: 100%; max-width: none; padding:
 .sheet .sub .dot { --dot: 8px; position: relative; top: -1px; }
 .sheet .close { flex: none; width: 32px; height: 32px; margin: -2px -6px 0 0; border: 0; border-radius: 50%; padding: 0; display: grid; place-items: center; color: var(--secondary); background: var(--fill); }
 .sheet .open { margin-top: 12px; padding: 11px; text-align: center; }
-.sheet .open[hidden] { display: none; }
+.sheet :is(.open, .glyph)[hidden] { display: none; }
+.sheet .says p { margin: 3px 0 0; color: var(--secondary); font-size: var(--fs-sub); }
+
+.graph[data-view="evaluators"] { --second: light-dark(#6e6e73, #a1a1a6); --third: light-dark(#9a9aa0, #76767c); --line: light-dark(#c9c9ce, #4b4b50); --faint: light-dark(#dcdce0, #38383c); }
+.latest { position: absolute; right: max(12px, env(safe-area-inset-right)); bottom: 68px; width: 270px; padding: 9px 6px 6px; border-radius: 12px; background: var(--bar); backdrop-filter: blur(18px) saturate(160%); -webkit-backdrop-filter: blur(18px) saturate(160%); box-shadow: inset 0 0 0 1px var(--separator); font-size: var(--fs-foot); }
+.latest h2 { margin: 0 6px 4px; font-size: 11px; font-weight: 600; color: var(--second); }
+.latest ol { list-style: none; margin: 0; padding: 0; position: relative; max-height: calc(var(--shown) + 70px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--third) transparent; }
+.latest li + li { margin-top: 1px; }
+.latest button { display: block; width: 100%; padding: 4px 6px; border: 0; border-radius: 6px; font: inherit; color: inherit; text-align: left; background: none; cursor: pointer; }
+.latest button:hover { background: var(--fill); }
+.latest .top { display: flex; align-items: baseline; gap: 6px; }
+.latest b, .latest i { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.latest b { flex: none; max-width: 110px; font-weight: 500; }
+.latest i { flex: 1; min-width: 0; font-style: normal; font-size: 11px; color: var(--second); }
+.latest time { margin-left: auto; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--third); }
+.latest .did { display: grid; grid-template-columns: 26px 1fr; gap: 7px; margin-top: 5px; font-size: 11.5px; }
+.latest .did svg { width: 26px; height: 12px; margin-top: 1px; fill: var(--blue); stroke: var(--blue); }
+.latest .did.same svg { fill: var(--card); stroke-width: 1.3; }
+.latest small { display: block; margin-top: 5px; font-size: 11px; color: var(--third); }
+.latest button:not([aria-current="true"]) :is(.did, small), .latest [aria-current="true"] i { display: none; }
+.latest [aria-current="true"] { background: color-mix(in srgb, var(--blue) 11%, transparent); }
+.latest [aria-current="true"] b { max-width: none; font-weight: 600; }
+.pointed { position: absolute; z-index: 1; max-width: 290px; padding: 8px 10px; border-radius: 8px; background: var(--card); box-shadow: 0 0 0 1px var(--separator), 0 2px 10px rgb(0 0 0 / .16); font-size: var(--fs-foot); pointer-events: none; }
+.pointed[hidden] { display: none; }
+.pointed b { font-weight: 600; }
+.pointed p { margin: 3px 0 0; font-size: var(--fs-cap); color: var(--second); }
+.pointed p.is { color: var(--label); }
+.pointed .dot { --dot: 8px; display: inline-block; margin-right: 6px; }
+@media (max-height: 780px) { .latest:not(:hover, :focus-within) ol { max-height: calc(var(--shown) + 10px); } }
+@media (min-width: 517px) {
+  .graph[data-view="evaluators"] .zoom { top: auto; bottom: 12px; flex-direction: row; }
+  .graph[data-view="evaluators"] .zoom button + button { border-top: 0; border-left: .5px solid var(--separator); }
+}
+@media (max-width: 516px) {
+  .graph[data-view="evaluators"] .zoom, .latest h2 { display: none; }
+  .latest ol { max-height: calc(var(--shown) + 10px); }
+  .latest { left: 0; right: 0; bottom: 0; width: auto; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); border-radius: 0; background: var(--card); box-shadow: inset 0 1px 0 var(--separator); }
+}
 
 .marks { flex: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; margin: 0; padding: 8px var(--page); list-style: none; font-size: var(--fs-cap); color: var(--secondary); border-top: .5px solid var(--separator); }
 .marks li { display: flex; align-items: center; gap: 5px; }

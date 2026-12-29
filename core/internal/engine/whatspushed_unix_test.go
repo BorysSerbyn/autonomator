@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -19,11 +21,13 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -512,7 +516,7 @@ func TestAWatchHearsEachTickWhateverItShows(t *testing.T) {
 		ctx, stop := context.WithCancel(t.Context())
 		heard := make(chan *encodedStatus)
 		go func() {
-			_ = a.graph.watching.follow(ctx, argsFor(StatusQuery{Detail: detail}), func(is any, _ error) error {
+			_ = a.graph.followables[asksFor(detail)].follow(ctx, argsFor(StatusQuery{Detail: detail}), func(is any, _ error) error {
 				select {
 				case heard <- is.(*encodedStatus):
 				case <-ctx.Done():
@@ -521,6 +525,7 @@ func TestAWatchHearsEachTickWhateverItShows(t *testing.T) {
 			})
 		}()
 		first := <-heard
+		a.graph.disp.Wait()
 		now = now.Add(30 * time.Second)
 		tick(now)
 		select {
@@ -532,5 +537,103 @@ func TestAWatchHearsEachTickWhateverItShows(t *testing.T) {
 			t.Errorf("%s: a tick wasn't heard, so whoever watches takes the daemon for gone", detail)
 		}
 		stop()
+	}
+}
+
+func TestOnlyWhatChangesTheStatusTakesAPlaceAmongTheLastChanges(t *testing.T) {
+	a := testApp(t)
+	tick := ticksOn(t, pipelineOf(t, a))
+	now := time.Now().Truncate(time.Second)
+	remembered := func() (began []time.Time, quiet int) {
+		a.graph.disp.Wait()
+		for _, c := range a.graph.theApp().lastChanges.Load().each() {
+			if c.Quiet {
+				quiet++
+			} else {
+				began = append(began, c.Began)
+			}
+		}
+		return began, quiet
+	}
+	ticks := func() { now = now.Add(30 * time.Second); tick(now) }
+	ticks()
+	remembered()
+	ticks()
+	before, _ := remembered()
+	if len(before) == 0 {
+		t.Fatal("it remembers nothing of the start")
+	}
+	unused := a.graph.permission("camera")
+	for name, changes := range map[string]func(){
+		"a tick": ticks,
+		"an unused permission": func() {
+			now = now.Add(time.Second)
+			worked(t, a.graph.writer.apply(&changeOf[*Permission]{unused, func(p *Permission) error {
+				return p.state.holds(permissionState{permissions.Status(now.String()), now})
+			}}))
+		},
+	} {
+		for range passing.Remembered + 1 {
+			changes()
+			remembered()
+		}
+		if after, quiet := remembered(); !reflect.DeepEqual(after, before) || quiet > 1 {
+			t.Errorf("%s: of %d changes to the status it remembers %d, and %d that did nothing to it", name, len(before), len(after), quiet)
+		}
+	}
+}
+
+func TestAChangeThatLeavesTheStatusAsItWasIsToldOnce(t *testing.T) {
+	a := testApp(t)
+	tick := ticksOn(t, pipelineOf(t, a))
+	now := time.Now().Truncate(time.Second)
+	tick(now)
+	a.graph.disp.Wait()
+	heard := make(chan time.Time, 10)
+	go func() {
+		_ = a.graph.followables[askLastChange].follow(t.Context(), nil, func(began any, _ error) error {
+			heard <- began.(time.Time)
+			return nil
+		})
+	}()
+	last := <-heard
+	for range 2 {
+		now = now.Add(30 * time.Second)
+		tick(now)
+		a.graph.disp.Wait()
+		select {
+		case began := <-heard:
+			if !began.After(last) {
+				t.Fatalf("told of the change of %s after that of %s", began, last)
+			}
+			last = began
+		case <-time.After(5 * time.Second):
+			t.Fatal("a tick wasn't told of")
+		}
+	}
+	a.graph.lastChange.shows(last)
+	select {
+	case began := <-heard:
+		t.Errorf("the change of %s was told of again", began)
+	case <-time.After(2 * evaluatorsShownEvery):
+	}
+}
+
+func TestRememberingAChangeBeginsNoOther(t *testing.T) {
+	a := testApp(t)
+	pipelineOf(t, a)
+	app := a.graph.theApp()
+	remembered := partOf(app.Key(), theLastChanges)
+	for _, e := range a.graph.evaluated {
+		if slices.ContainsFunc(inputsNow(e.hook), func(in evaluating.Trigger) bool { return in.Piece == remembered }) {
+			t.Fatalf("%s hears of the last changes, and each time it runs is one more of them, without end", e.puts.Name())
+		}
+	}
+	a.graph.disp.Wait()
+	is := pointers[*passing.Change]{{Began: time.Now()}}
+	worked(t, a.graph.writer.apply(&changeOf[*appNode]{app, func(n *appNode) error { return n.lastChanges.holds(is) }}))
+	a.graph.disp.Wait()
+	if now := app.lastChanges.Load().each(); !is.Same(now) {
+		t.Errorf("remembering one change made it %d", len(now))
 	}
 }

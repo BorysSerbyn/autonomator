@@ -119,7 +119,7 @@ func TestDoctorSeesASignInMadeAfterTheDaemonStarted(t *testing.T) {
 		t.Fatal(err)
 	}
 	s, err := NewClient(a.Layout).Status(context.Background(), StatusQuery{Check: true, Detail: runstatus.DetailAll})
-	if err != nil || published(s, "automation:backup").Status.Health == runstatus.HealthError || slices.ContainsFunc(s.Reaching(), func(r runstatus.Reason) bool { return strings.Contains(r.Text, "isn't signed in") }) {
+	if err != nil || published(&s.Status, "automation:backup").Status.Health == runstatus.HealthError || slices.ContainsFunc(s.Reaching(), func(r runstatus.Reason) bool { return strings.Contains(r.Text, "isn't signed in") }) {
 		t.Fatalf("status --check didn't check the sign-in again first: %+v %v", s, err)
 	}
 }

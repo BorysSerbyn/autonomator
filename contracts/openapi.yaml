@@ -2505,13 +2505,13 @@ components:
         graph:
           $ref: '#/components/schemas/RunStatusGraph'
           description: |-
-            Graph is how to draw Nodes, with detail graph or loops: each node's Drawn
+            Graph is how to draw Nodes, with detail graph, loops or evaluators: each node's Drawn
             is its place in it.
         nodes:
           description: |-
             Nodes are the tree: the one asked about first (core, the app, unless
             a head is named), then with any other detail than minimum every node below it,
-            each once. Each has its status and a summary; with all, graph or loops also its own
+            each once. Each has its status and a summary; with all, graph, loops or evaluators also its own
             problems and those below it that reach it.
           items:
             $ref: '#/components/schemas/RunStatusNode'
@@ -2527,6 +2527,36 @@ components:
       required:
         - schemaVersion
         - nodes
+      type: object
+    RunStatusArrival:
+      additionalProperties: false
+      properties:
+        at:
+          type: integer
+        key:
+          type: string
+      required:
+        - key
+        - at
+      type: object
+    RunStatusArrow:
+      additionalProperties: false
+      properties:
+        open:
+          type: boolean
+        size:
+          type: number
+        x:
+          description: |-
+            X and Y are the centre of a small arrowhead without a line, Size wide:
+            pointing down when what it's on is Open, right when it's closed.
+          type: number
+        "y":
+          type: number
+      required:
+        - x
+        - "y"
+        - size
       type: object
     RunStatusCatchingUp:
       additionalProperties: false
@@ -2549,6 +2579,67 @@ components:
         - done
         - failed
         - left
+      type: object
+    RunStatusChange:
+      additionalProperties: false
+      properties:
+        at:
+          description: At is the time it began, in words ("14:01:36").
+          type: string
+        changed:
+          description: |-
+            Changed, New and Same say what it did, each beside the mark it explains:
+            a piece of state, an evaluator that's filled, and one with a "=". New and
+            Same are absent when no evaluator did that.
+          type: string
+        key:
+          description: 'Key names it: the same change has the same one in every message.'
+          type: string
+        name:
+          description: |-
+            Name is the thing that changed, and What the part of it ("whether it's
+            paused").
+          type: string
+        new:
+          type: string
+        play:
+          $ref: '#/components/schemas/RunStatusPlay'
+        quiet:
+          description: |-
+            Quiet is true for one with nothing new in it, such as a tick of the
+            clock: played paler, leaving no mark, and never listed.
+          type: boolean
+        same:
+          type: string
+        took:
+          description: Took says how many evaluators ran, and how long it really took.
+          type: string
+        what:
+          type: string
+      required:
+        - key
+        - at
+        - name
+        - what
+        - changed
+        - took
+        - play
+      type: object
+    RunStatusColumn:
+      additionalProperties: false
+      properties:
+        says:
+          description: Says is what the column holds, written smaller under Title.
+          type: string
+        title:
+          type: string
+        x:
+          description: X is its middle.
+          type: number
+      required:
+        - title
+        - says
+        - x
       type: object
     RunStatusDrawn:
       additionalProperties: false
@@ -2591,6 +2682,13 @@ components:
             - graph
             - loop
           type: string
+        joined:
+          description: |-
+            Joined are the lines to light where it's pointed at, with detail
+            evaluators, as a Mark's are.
+          items:
+            type: integer
+          type: array
         key:
           description: 'Key names it among all that''s drawn: a node''s is the node''s own.'
           type: string
@@ -2611,6 +2709,18 @@ components:
           description: |-
             Opens is what clicking it opens: its target, when that's something other
             than the app's window the graph is drawn in; absent when it opens nothing.
+        says:
+          description: |-
+            Says is what to add to Label and Summary where it's pointed at, with
+            detail evaluators, a paragraph each.
+          items:
+            type: string
+          type: array
+        size:
+          description: |-
+            Size is the width of the circle it is, with detail evaluators; absent
+            where every node is the graph's IconSize.
+          type: number
         summary:
           type: string
         title:
@@ -2706,6 +2816,149 @@ components:
         - size
         - words
       type: object
+    RunStatusEvaluators:
+      additionalProperties: false
+      properties:
+        changes:
+          description: |-
+            Changes are the last ones that went through it, the newest first. To show
+            what happens: play each whose Key wasn't in the message before, one after
+            another, and only the newest when they come faster than they can be
+            played. On opening, play the newest that isn't Quiet. Whatever a change
+            reaches keeps the look it had in the message before until its light
+            arrives.
+          items:
+            $ref: '#/components/schemas/RunStatusChange'
+          type: array
+        columns:
+          description: |-
+            Columns say what's drawn at each X, in one line across the top that
+            stays there, at one size, however far the drawing is moved or zoomed.
+          items:
+            $ref: '#/components/schemas/RunStatusColumn'
+          type: array
+        each:
+          description: |-
+            Each is every evaluator but the things' statuses, which are the Nodes'
+            Drawn. One without Words is drawn small, and one of a closed group's row
+            stands for all of the group's.
+          items:
+            $ref: '#/components/schemas/RunStatusMark'
+          type: array
+        ends:
+          description: |-
+            Ends are where the status is told, besides the watch: the log and the
+            notifications.
+          items:
+            $ref: '#/components/schemas/RunStatusMark'
+          type: array
+        head:
+          $ref: '#/components/schemas/RunStatusTitle'
+          description: |-
+            Head is the app's name and its status in words, beside its circle: the
+            first of Nodes' Drawn.
+        joints:
+          description: Joints are where lines meet, each a small dot.
+          items:
+            $ref: '#/components/schemas/RunStatusPoint'
+          type: array
+        lines:
+          description: Lines go from what's heard to what hears it, drawn under everything else.
+          items:
+            $ref: '#/components/schemas/RunStatusFlow'
+          type: array
+        ran:
+          $ref: '#/components/schemas/RunStatusRanWords'
+        rows:
+          description: |-
+            Rows are its lines from the top: each group's, and each thing's, read from
+            its state on the left to its status on the right.
+          items:
+            $ref: '#/components/schemas/RunStatusRow'
+          type: array
+        state:
+          description: |-
+            State are the pieces of state: each a dot, or a bar for all of a closed
+            row's.
+          items:
+            $ref: '#/components/schemas/RunStatusMark'
+          type: array
+        wordsFrom:
+          description: |-
+            WordsFrom is the zoom from which its Texts can be read: below it none is
+            written, but a Title's Away is, where there is one.
+          type: number
+      required:
+        - wordsFrom
+        - columns
+        - rows
+        - head
+        - state
+        - each
+        - ends
+        - lines
+        - joints
+        - ran
+        - changes
+      type: object
+    RunStatusFill:
+      additionalProperties: false
+      properties:
+        evaluator:
+          description: Evaluator is the Key of the one that ran.
+          type: string
+        fades:
+          description: Fades is when its "=" is gone again; absent when it stays.
+          type: integer
+        from:
+          description: |-
+            From and To are when it starts to fill, as the first light arrives, and
+            when it's done.
+          type: integer
+        new:
+          description: |-
+            New is true when its output was new: it stays filled. Otherwise it
+            empties, and has a "=" beside it.
+          type: boolean
+        to:
+          type: integer
+      required:
+        - evaluator
+        - from
+        - to
+      type: object
+    RunStatusFlow:
+      additionalProperties: false
+      properties:
+        faint:
+          description: Faint is true for one drawn thinner and paler than the rest.
+          type: boolean
+        from:
+          description: 'From and To are the Keys of what it goes between: marks, or nodes.'
+          type: string
+        health:
+          description: |-
+            Health is the colour it's drawn in over the rest, when what comes along
+            it is a status that's red or yellow.
+          enum:
+            - error
+            - attention
+          type: string
+        points:
+          description: 'Points are its route: where it starts, and where each stretch of it ends.'
+          items:
+            $ref: '#/components/schemas/RunStatusLinePoint'
+          type: array
+        to:
+          type: string
+        unseen:
+          description: |-
+            Unseen is true for one that isn't drawn, though what it goes between is
+            joined by it all the same: only lights are seen along it.
+          type: boolean
+      required:
+        - points
+      type: object
     RunStatusFrame:
       additionalProperties: false
       properties:
@@ -2782,6 +3035,11 @@ components:
     RunStatusGraph:
       additionalProperties: false
       properties:
+        evaluators:
+          $ref: '#/components/schemas/RunStatusEvaluators'
+          description: |-
+            Evaluators is the rest of the drawing, with detail evaluators: how the
+            nodes' statuses are worked out, and what changed them last.
         height:
           type: number
         iconSize:
@@ -2792,7 +3050,8 @@ components:
         legend:
           description: |-
             Legend is each group a node below the head is in, once, in the graph's
-            order of groups, hidden ones included. Of a remote's tree, only the
+            order of groups, hidden ones included. With detail evaluators the groups
+            are Rows of the drawing, and nothing else shows the legend. Of a remote's tree, only the
             remote and its automations are in one. With detail loops, only the groups
             of things that would be drawn.
           items:
@@ -2811,7 +3070,9 @@ components:
         views:
           description: |-
             Views are the drawings there are, to switch between: this one, and what
-            else the same nodes can be drawn as.
+            else the same nodes can be drawn as. Only the first while dev mode (app.dev-mode)
+            is off: no switch then, and one that shows another goes back to it. None
+            while the daemon doesn't say, so whatever is shown stays.
           items:
             $ref: '#/components/schemas/RunStatusGraphView'
           type: array
@@ -2873,6 +3134,7 @@ components:
           enum:
             - graph
             - loops
+            - evaluators
           type: string
         icon:
           description: |-
@@ -2915,11 +3177,20 @@ components:
       properties:
         name:
           description: |-
-            Name names its symbol, as a node's icon does: the clock, a stream (wave)
-            or a change to a thing (arrow).
+            Name names its symbol, as a node's icon does. With what triggers an
+            element: the clock, a stream (wave) or a change to a thing (arrow).
           enum:
+            - home
             - clock
+            - bolt
             - wave
+            - key
+            - plug
+            - lock
+            - window
+            - server
+            - wrench
+            - circle
             - arrow
           type: string
         size:
@@ -2965,7 +3236,8 @@ components:
           type: string
         shown:
           description: |-
-            Shown is false while the group is hidden: its nodes aren't drawn, and
+            Shown is false while the group is hidden: its nodes aren't drawn
+            (with evaluators they're on one line), and
             on the graph what they lead to hangs from what leads to them; a hidden remote takes
             its automations with it.
           type: boolean
@@ -2983,6 +3255,37 @@ components:
         - title
         - word
         - shown
+      type: object
+    RunStatusLight:
+      additionalProperties: false
+      properties:
+        fades:
+          description: Fades is when the line is unmarked again; absent when it stays marked.
+          type: integer
+        from:
+          description: From and To are when it leaves and arrives.
+          type: integer
+        health:
+          description: |-
+            Health is its colour when it brings a status; absent when it brings
+            anything else.
+          enum:
+            - ok
+            - error
+            - attention
+            - none
+          type: string
+        line:
+          description: |-
+            Line is the one it runs along, by its place in Lines, from 0. The line
+            stays marked in its colour until the next change that isn't Quiet.
+          type: integer
+        to:
+          type: integer
+      required:
+        - line
+        - from
+        - to
       type: object
     RunStatusLine:
       additionalProperties: false
@@ -3123,6 +3426,53 @@ components:
         - each
         - key
       type: object
+    RunStatusMark:
+      additionalProperties: false
+      properties:
+        group:
+          description: Group is the Word of the legend entry it's in; absent for the app's own.
+          type: string
+        height:
+          type: number
+        joined:
+          description: |-
+            Joined are the Lines to light where it's pointed at, with what they go
+            between, by their places from 0: all that lead to it, and all it leads
+            to, followed from one to the next. The rest dims.
+          items:
+            type: integer
+          type: array
+        key:
+          description: Key names it among all that's drawn, as Lines and Changes do.
+          type: string
+        label:
+          description: |-
+            Label and Says are what to show where it's pointed at, Says a paragraph
+            each.
+          type: string
+        says:
+          items:
+            type: string
+          type: array
+        width:
+          type: number
+        words:
+          $ref: '#/components/schemas/RunStatusText'
+        x:
+          description: |-
+            X and Y are its centre. Its ends are round: one as wide as high is a
+            circle.
+          type: number
+        "y":
+          type: number
+      required:
+        - key
+        - x
+        - "y"
+        - width
+        - height
+        - label
+      type: object
     RunStatusNode:
       additionalProperties: false
       properties:
@@ -3134,9 +3484,10 @@ components:
         drawn:
           $ref: '#/components/schemas/RunStatusDrawn'
           description: |-
-            Drawn is where and how it's drawn, with detail graph or loops; absent
-            while its group is hidden, for what else than automations is below a
-            remote, and with loops for a thing no loop is about.
+            Drawn is where and how it's drawn, with detail graph, loops or evaluators;
+            absent while its group is hidden, for what else than automations is below a
+            remote, and with loops for a thing no loop is about. With evaluators it's
+            where its status is, and only what's below a remote has none.
         judgesItself:
           description: |-
             JudgesItself is true for a node that has a verdict of its own, whatever
@@ -3252,6 +3603,57 @@ components:
         - words
         - hatch
       type: object
+    RunStatusPlay:
+      additionalProperties: false
+      properties:
+        ends:
+          description: Ends are those told of it.
+          items:
+            $ref: '#/components/schemas/RunStatusArrival'
+          type: array
+        fills:
+          items:
+            $ref: '#/components/schemas/RunStatusFill'
+          type: array
+        lights:
+          items:
+            $ref: '#/components/schemas/RunStatusLight'
+          type: array
+        state:
+          description: |-
+            State are the Keys of the pieces of state that changed: they light up
+            first.
+          items:
+            type: string
+          type: array
+        statuses:
+          description: Statuses are the nodes whose status was worked out again.
+          items:
+            $ref: '#/components/schemas/RunStatusArrival'
+          type: array
+        steps:
+          description: |-
+            Steps are the moments to show in place of all that moves, where less
+            motion is asked for, each once and in order: at each, a line is marked
+            from when its light leaves.
+          items:
+            type: integer
+          type: array
+        took:
+          description: |-
+            Took is how long it plays, slowed down to be seen. All its times are in
+            milliseconds from its start.
+          type: integer
+        turns:
+          description: |-
+            Turns are when what stays in place looks different, each once and in
+            order: between two of them only what moves has to be drawn again.
+          items:
+            type: integer
+          type: array
+      required:
+        - took
+      type: object
     RunStatusPoint:
       additionalProperties: false
       properties:
@@ -3262,6 +3664,41 @@ components:
       required:
         - x
         - "y"
+      type: object
+    RunStatusPress:
+      additionalProperties: false
+      properties:
+        flag:
+          description: |-
+            Flag is what status takes to draw it so: hide closes the group Word to
+            one line and show opens it, each in place of the other; open opens the
+            row of the thing Word, in place of any other, and with no Word closes it.
+          enum:
+            - hide
+            - show
+            - open
+          type: string
+        word:
+          type: string
+      required:
+        - flag
+      type: object
+    RunStatusRanWords:
+      additionalProperties: false
+      properties:
+        new:
+          description: |-
+            New, Same and Not are a last paragraph for where an evaluator is pointed
+            at, by the last change played: its Fill was New, wasn't, or it had none.
+          type: string
+        not:
+          type: string
+        same:
+          type: string
+      required:
+        - new
+        - same
+        - not
       type: object
     RunStatusReason:
       additionalProperties: false
@@ -3403,6 +3840,51 @@ components:
       required:
         - name
         - state
+      type: object
+    RunStatusRow:
+      additionalProperties: false
+      properties:
+        frame:
+          $ref: '#/components/schemas/RunStatusFrame'
+          description: Frame is drawn around the open row.
+        group:
+          description: Group is the Word of the legend entry it's in; absent for the clock's.
+          type: string
+        height:
+          type: number
+        key:
+          description: 'Key names it among the rows, whichever are open: a thing''s is its node''s.'
+          type: string
+        label:
+          description: |-
+            Label and Says are what to show where it's pointed at, Says a paragraph
+            each; absent when there's nothing to add.
+          type: string
+        press:
+          $ref: '#/components/schemas/RunStatusPress'
+          description: Press is what pressing it does; absent when that's nothing.
+        says:
+          items:
+            type: string
+          type: array
+        title:
+          $ref: '#/components/schemas/RunStatusTitle'
+        width:
+          type: number
+        x:
+          description: |-
+            X and Y are its top left corner: pointing or pressing anywhere in it, but
+            on a mark, is on the row.
+          type: number
+        "y":
+          type: number
+      required:
+        - key
+        - x
+        - "y"
+        - width
+        - height
+        - title
       type: object
     RunStatusRun:
       additionalProperties: false
@@ -3575,6 +4057,53 @@ components:
           type: string
       required:
         - action
+      type: object
+    RunStatusText:
+      additionalProperties: false
+      properties:
+        align:
+          description: |-
+            Align is what of it is at X: its center or its right end; absent for its
+            left.
+          enum:
+            - center
+            - right
+          type: string
+        bold:
+          type: boolean
+        faint:
+          description: Faint is true for what's said beside something else, in a paler colour.
+          type: boolean
+        size:
+          description: Size is its font size.
+          type: number
+        text:
+          type: string
+        x:
+          description: X is its left end, or what Align says, and Y its middle.
+          type: number
+        "y":
+          type: number
+      required:
+        - text
+        - x
+        - "y"
+        - size
+      type: object
+    RunStatusTitle:
+      additionalProperties: false
+      properties:
+        arrow:
+          $ref: '#/components/schemas/RunStatusArrow'
+        away:
+          $ref: '#/components/schemas/RunStatusTitle'
+          description: Away is what to draw in its place below WordsFrom, with --tall.
+        icon:
+          $ref: '#/components/schemas/RunStatusIcon'
+        words:
+          items:
+            $ref: '#/components/schemas/RunStatusText'
+          type: array
       type: object
     RunStatusWaker:
       additionalProperties: false

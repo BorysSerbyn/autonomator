@@ -31,6 +31,7 @@ type shownGraph struct {
 	asked   []string
 	drawing *contract.RunStatus
 	loops   *contract.RunStatus
+	each    *contract.RunStatus
 	tell    func(*contract.RunStatus)
 }
 
@@ -51,15 +52,11 @@ func showGraph(t *testing.T, size fyne.Size) *shownGraph {
 		}
 		return cli.ParseStatus(b)
 	}
-	s := &shownGraph{t: t, drawing: read("graph.json"), loops: read("loops.json")}
+	s := &shownGraph{t: t, drawing: read("graph.json"), loops: read("loops.json"), each: read("evaluators.json")}
 	follow := func(_ context.Context, on func([]byte), args ...string) {
 		s.asked = append(s.asked, strings.Join(args, " "))
 		s.tell = statuses(on)
-		if args[3] == "loops" {
-			s.tell(s.loops)
-			return
-		}
-		s.tell(s.drawing)
+		s.tell(map[string]*contract.RunStatus{"graph": s.drawing, "loops": s.loops, "evaluators": s.each}[args[3]])
 	}
 	g := NewGraph(follow, func(w tray.Window) { s.opened = append(s.opened, w) })
 	s.Graph = g

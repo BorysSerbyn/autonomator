@@ -1001,7 +1001,9 @@ type StatusFlags struct {
 	Detail string
 	Hide   []string
 	Local  bool
+	Open   string
 	Show   []string
+	Tall   bool
 }
 
 func (c CLI) Status(name string, f StatusFlags) (contract.RunStatus, error) {
@@ -1018,8 +1020,14 @@ func (c CLI) Status(name string, f StatusFlags) (contract.RunStatus, error) {
 	if f.Local {
 		args = append(args, "--local")
 	}
+	if f.Open != "" {
+		args = append(args, "--open", f.Open)
+	}
 	for _, v := range f.Show {
 		args = append(args, "--show", v)
+	}
+	if f.Tall {
+		args = append(args, "--tall")
 	}
 	var trailing []string
 	if name != "" {

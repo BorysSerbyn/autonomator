@@ -16,14 +16,10 @@ import (
 )
 
 const (
-	zoomStep      = 1.25
-	minZoom       = 0.1
-	maxZoom       = 4
 	readableZoom  = 0.5
 	wordedZoom    = 0.5
 	loopsZoom     = 0.7
 	namedZoom     = 1
-	wheelNotch    = 25
 	graphMargin   = 24
 	edgeWidth     = 1
 	litEdgeWidth  = 2.5
@@ -38,10 +34,8 @@ type graphView struct {
 	widget.BaseWidget
 	open func(contract.RunStatusTarget)
 
+	movable
 	status  *contract.RunStatus
-	zoom    float32
-	origin  fyne.Position
-	moved   bool
 	hovered string
 	group   string
 	targets []graphTarget
@@ -59,7 +53,7 @@ type graphTarget struct {
 }
 
 func newGraphView(opening graphOpening, open func(contract.RunStatusTarget)) *graphView {
-	v := &graphView{opening: opening, open: open, zoom: 1}
+	v := &graphView{opening: opening, open: open, movable: movable{zoom: 1}}
 	v.ExtendBaseWidget(v)
 	return v
 }
@@ -105,10 +99,6 @@ func (v *graphView) target(key string) (graphTarget, bool) {
 		return graphTarget{}, false
 	}
 	return v.targets[i], true
-}
-
-func (v *graphView) onScreen(x, y float64) fyne.Position {
-	return fyne.NewPos(v.origin.X+float32(x)*v.zoom, v.origin.Y+float32(y)*v.zoom)
 }
 
 func (v *graphView) at(p fyne.Position) (graphTarget, bool) {
@@ -168,18 +158,13 @@ func (v *graphView) showWhole() {
 	v.Refresh()
 }
 
-func clampZoom(z float32) float32 { return min(max(z, minZoom), maxZoom) }
-
 func (v *graphView) zoomBy(factor float32) {
 	size := v.Size()
 	v.zoomAround(factor, fyne.NewPos(size.Width/2, size.Height/2))
 }
 
 func (v *graphView) zoomAround(factor float32, p fyne.Position) {
-	zoom := clampZoom(v.zoom * factor)
-	scale := zoom / v.zoom
-	v.origin = fyne.NewPos(p.X-(p.X-v.origin.X)*scale, p.Y-(p.Y-v.origin.Y)*scale)
-	v.zoom, v.moved = zoom, true
+	v.zoomedAround(factor, p)
 	v.Refresh()
 }
 
@@ -193,7 +178,7 @@ func (v *graphView) Scrolled(ev *fyne.ScrollEvent) {
 }
 
 func (v *graphView) Dragged(ev *fyne.DragEvent) {
-	v.origin, v.moved = v.origin.Add(ev.Dragged), true
+	v.movedBy(ev.Dragged)
 	v.Refresh()
 }
 
@@ -228,6 +213,8 @@ func (v *graphView) Tapped(ev *fyne.PointEvent) {
 		v.open(*t.Opens)
 	}
 }
+
+func (v *graphView) left() {}
 
 func (v *graphView) MinSize() fyne.Size { return fyne.NewSize(200, 200) }
 

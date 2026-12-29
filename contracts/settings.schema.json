@@ -126,6 +126,12 @@
     }
   },
   "properties": {
+    "app.dev-mode": {
+      "default": false,
+      "description": "Also show how the app works inside: the graph page then offers its control loops and its evaluators, beside what everything relies on.",
+      "type": "boolean",
+      "x-type": "bool"
+    },
     "apps.keep-open": {
       "default": true,
       "description": "Keep open the apps that automations and streams need (iMCP, say): the daemon runs an app's start script when it isn't running and something that's on needs it. Off, a closed one stays closed until a run opens the apps it needs first.",
@@ -299,6 +305,7 @@
     "pings.port",
     "apps.keep-open",
     "remotes.other-apps",
+    "app.dev-mode",
     "update.auto",
     "update.source-dir",
     "memories.max-chars"

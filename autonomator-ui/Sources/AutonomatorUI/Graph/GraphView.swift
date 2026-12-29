@@ -13,12 +13,14 @@ final class GraphModel: ObservableObject, Page {
     @Published private(set) var wanted = GraphSide.graph
     @Published private(set) var side: GraphSide? = .graph
     @Published private(set) var views: [Components.Schemas.RunStatusGraphView] = []
+    @Published private(set) var player = EvaluatorsPlayer()
     @Published private var sides = Dictionary(
         uniqueKeysWithValues: GraphSide.allCases.map { ($0, Shown(groups: GraphGroups(of: $0))) })
     private let cli: CLI
     let reveal = Reveal()
     private let turning = Reveal()
     private var following: Following?
+    private var heldForOpening: GraphViewport?
 
     init(cli: CLI) {
         self.cli = cli
@@ -27,6 +29,8 @@ final class GraphModel: ObservableObject, Page {
     var status: RunStatus? { side.flatMap { sides[$0]?.status } }
     var drawing: GraphDrawing? { status?.graph }
     var nodes: [StatusNode] { status?.nodes.filter { $0.drawn != nil } ?? [] }
+
+    var evaluators: EvaluatorsDrawing? { side == .evaluators ? player.now : nil }
 
     var viewport: GraphViewport? {
         get { side.flatMap { sides[$0]?.viewport } }
@@ -55,6 +59,30 @@ final class GraphModel: ObservableObject, Page {
         load()
     }
 
+    func press(_ press: EvaluatorsPress, in size: CGSize) {
+        guard side == .evaluators else { return }
+        if press.flag != .open {
+            viewport = nil
+        } else if viewport == nil {
+            heldForOpening = shown(in: size)
+            viewport = heldForOpening
+        }
+        sides[.evaluators]?.groups.press(press)
+        wanted = .evaluators
+        left()
+        load()
+    }
+
+    func resized() {
+        if sides[.evaluators]?.viewport == heldForOpening { sides[.evaluators]?.viewport = nil }
+    }
+
+    func replay(_ change: String) { player.replay(change, at: Date()) }
+
+    func advance(to date: Date) { player.advance(to: date) }
+
+    func keepStill(_ still: Bool) { player.still = still }
+
     func left() {
         turning.leave()
         following?.stop()
@@ -66,9 +94,10 @@ final class GraphModel: ObservableObject, Page {
     private func follow(answered: @escaping @MainActor () -> Void) {
         guard let asked = sides[wanted]?.groups else { return }
         following = Following.status(cli: cli, arguments: asked.arguments) { [weak self] status in
+            let evaluators = status.flatMap(EvaluatorsDrawing.init)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    self?.followed(status, asked: asked)
+                    self?.followed(status, evaluators, asked: asked)
                     answered()
                 }
             }
@@ -76,21 +105,26 @@ final class GraphModel: ObservableObject, Page {
         following?.start()
     }
 
-    private func followed(_ status: RunStatus?, asked: GraphGroups) {
+    private func followed(_ status: RunStatus?, _ evaluators: EvaluatorsDrawing?, asked: GraphGroups) {
         guard sides[asked.side]?.groups == asked else { return }
         sides[asked.side]?.status = status
-        if let drawing = status?.graph { views = drawing.views }
+        if asked.side == .evaluators { player.comes(evaluators, at: Date()) }
+        guard let offered = status?.graph?.views, !offered.isEmpty else { return }
+        views = offered
+        let sides = offered.compactMap { GraphSide(rawValue: $0.detail.rawValue) }
+        if !sides.contains(wanted), let first = sides.first { turn(to: first) }
     }
 
     func shown(in size: CGSize) -> GraphViewport? {
         guard viewport == nil else { return viewport }
         guard let side, let drawing, let room = room(in: size) else { return nil }
+        if let evaluators { return .fitting(evaluators, in: room, opening: true) }
         return .opening(side, drawing, in: room)
     }
 
     func fit(in size: CGSize) {
         guard let drawing, let room = room(in: size) else { return }
-        viewport = .fitting(drawing, in: room)
+        viewport = evaluators.map { .fitting($0, in: room) } ?? .fitting(drawing, in: room)
     }
 
     func zoom(by factor: CGFloat, in size: CGSize) {
@@ -107,7 +141,7 @@ struct GraphSwitch: View {
     @ObservedObject var model: GraphModel
 
     var body: some View {
-        if !model.views.isEmpty {
+        if model.views.count > 1 {
             Picker("View", selection: Binding(get: { model.wanted }, set: { model.turn(to: $0) })) {
                 ForEach(model.views, id: \.detail) { view in
                     if let side = GraphSide(rawValue: view.detail.rawValue) { Text(view.title).tag(side) }
@@ -127,8 +161,10 @@ struct GraphView: View {
     @State private var area = CGSize.zero
     @State private var hovered: String?
     @State private var hoveredGroup: String?
+    @State private var hoveredRow: String?
     @State private var dragFrom: GraphViewport?
     @State private var pinchFrom: GraphViewport?
+    @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         GeometryReader { geometry in
@@ -136,7 +172,10 @@ struct GraphView: View {
                 .frame(width: geometry.size.width, height: geometry.size.height)
                 .overlay(alignment: .bottom) { panels.padding(12) }
                 .onAppear { area = geometry.size }
-                .onChange(of: geometry.size) { _, size in area = size }
+                .onChange(of: geometry.size) { _, size in
+                    area = size
+                    model.resized()
+                }
         }
         .clipped()
         .background(Color(nsColor: .windowBackgroundColor))
@@ -144,7 +183,9 @@ struct GraphView: View {
         .onChange(of: model.side) {
             hovered = nil
             hoveredGroup = nil
+            hoveredRow = nil
         }
+        .onChange(of: still, initial: true) { model.keepStill(still) }
     }
 
     private var panels: some View {
@@ -152,7 +193,11 @@ struct GraphView: View {
             if let loops = model.drawing?.loops { LoopsKey(kinds: loops.key).layoutPriority(1) }
             Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: 8) {
-                if let drawing = model.drawing { legend(drawing) }
+                if model.evaluators != nil {
+                    LatestChanges(player: model.player, roomy: area.height >= 680, replay: model.replay)
+                } else if let drawing = model.drawing, !drawing.legend.isEmpty {
+                    legend(drawing)
+                }
                 zoomButtons
             }
             .fixedSize()
@@ -181,15 +226,28 @@ struct GraphView: View {
             .keyboardShortcut("=")
         }
         .buttonStyle(.borderless)
-        .disabled(model.drawing == nil)
+        .disabled(model.drawing.map { $0.nothing != nil } ?? true)
         .graphPanel()
     }
 
     @ViewBuilder private func surface(in size: CGSize) -> some View {
         if model.side == nil {
             ProgressView()
+        } else if let nothing = model.drawing?.nothing {
+            Text(nothing).foregroundStyle(.secondary)
         } else if let drawing = model.drawing {
-            if let viewport = model.shown(in: size) { drawn(drawing, viewport) }
+            if let viewport = model.shown(in: size) {
+                Group {
+                    if let evaluators = model.evaluators {
+                        stage(evaluators, viewport)
+                    } else {
+                        drawn(drawing, viewport)
+                    }
+                }
+                .gesture(pan(viewport))
+                .simultaneousGesture(pinch(viewport))
+                .overlay(ScrollWheel { event, point in scrolled(event, at: point) })
+            }
         } else {
             ContentUnavailableView {
                 Label("Not Responding", systemImage: "exclamationmark.triangle")
@@ -247,11 +305,86 @@ struct GraphView: View {
                 .allowsHitTesting(false)
             }
         }
-        .gesture(pan(viewport))
-        .simultaneousGesture(pinch(viewport))
-        .overlay(ScrollWheel { event, point in scrolled(event, at: point) })
-        .overlay {
-            if let nothing = drawing.nothing { Text(nothing).foregroundStyle(.secondary) }
+    }
+
+    private func stage(_ evaluators: EvaluatorsDrawing, _ viewport: GraphViewport) -> some View {
+        let mark = evaluators.mark(hovered)
+        let row = evaluators.row(hoveredRow)
+        return ZStack(alignment: .topLeading) {
+            EvaluatorsStage(
+                player: model.player, viewport: viewport, pointed: mark?.key, pointedRow: mark == nil ? row?.key : nil,
+                advance: model.advance
+            )
+            .contentShape(Rectangle())
+            .onContinuousHover { phase in
+                switch phase {
+                case .active(let point):
+                    let on = evaluators.pointed(at: point, in: viewport) { words in
+                        let weight = words.bold == true ? NSFont.Weight.semibold : .regular
+                        let font = NSFont.systemFont(ofSize: words.size, weight: weight)
+                        return (words.text as NSString).size(withAttributes: [.font: font]).width
+                    }
+                    (hovered, hoveredRow) = (on.mark?.key, on.row?.key)
+                case .ended: (hovered, hoveredRow) = (nil, nil)
+                }
+            }
+            .accessibilityChildren { spoken(evaluators, viewport) }
+            if dragFrom == nil {
+                if let mark {
+                    Under(mark: onScreen(mark.frame, viewport)) {
+                        EvaluatorsCard(
+                            label: mark.label,
+                            says: mark.says + [evaluators.ran(mark, in: model.player.marked)].compactMap { $0 },
+                            node: mark.node)
+                    }
+                    .allowsHitTesting(false)
+                } else if let row, let label = row.label {
+                    let state = evaluators.evaluators.state.first?.x ?? row.x
+                    let box = CGRect(x: state, y: row.y, width: 0, height: row.height)
+                    Under(mark: onScreen(box, viewport)) { EvaluatorsCard(label: label, says: row.says ?? []) }
+                        .allowsHitTesting(false)
+                }
+            }
+        }
+    }
+
+    private func onScreen(_ box: CGRect, _ viewport: GraphViewport) -> CGRect {
+        let size = CGSize(width: box.width * viewport.zoom, height: box.height * viewport.zoom)
+        return CGRect(origin: viewport.onScreen(x: box.minX, y: box.minY), size: size)
+    }
+
+    @ViewBuilder private func spoken(_ evaluators: EvaluatorsDrawing, _ viewport: GraphViewport) -> some View {
+        ForEach(evaluators.evaluators.rows, id: \.key) { row in
+            if let press = row.press {
+                Rectangle()
+                    .frame(width: row.width * viewport.zoom, height: row.height * viewport.zoom)
+                    .position(viewport.onScreen(x: row.x + row.width / 2, y: row.y + row.height / 2))
+                    .accessibilityLabel((row.title.words ?? []).map(\.text).joined(separator: ", "))
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { model.press(press, in: area) }
+            }
+        }
+        ForEach(evaluators.marks.filter { $0.kind == .status }, id: \.key) { mark in
+            Circle()
+                .frame(width: mark.frame.width * viewport.zoom, height: mark.frame.height * viewport.zoom)
+                .position(viewport.onScreen(x: mark.centre.x, y: mark.centre.y))
+                .accessibilityLabel(mark.label)
+                .accessibilityValue(mark.node?.drawn?.summary ?? "")
+                .accessibilityAddTraits(mark.node?.drawn?.opens == nil ? [] : .isButton)
+                .accessibilityAction { if let target = mark.node?.drawn?.opens { open(target.opens) } }
+        }
+    }
+
+    private func clicked() {
+        guard let evaluators = model.evaluators else {
+            if let target = pointedAt?.drawn.opens { open(target.opens) }
+            return
+        }
+        let mark = evaluators.mark(hovered)
+        if let target = mark?.node?.drawn?.opens {
+            open(target.opens)
+        } else if let press = evaluators.press(on: mark, evaluators.row(hoveredRow)) {
+            model.press(press, in: area)
         }
     }
 
@@ -320,7 +453,7 @@ struct GraphView: View {
                 model.viewport = from.panned(by: drag.translation)
             }
             .onEnded { _ in
-                if dragFrom == nil, let target = pointedAt?.drawn.opens { open(target.opens) }
+                if dragFrom == nil { clicked() }
                 dragFrom = nil
             }
     }
@@ -420,10 +553,18 @@ struct GraphNodeView: View {
 }
 
 extension View {
-    func graphPanel() -> some View {
-        padding(10)
+    func graphPanel(padding: CGFloat = 10) -> some View {
+        self.padding(padding)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.primary.opacity(0.1)))
+    }
+
+    func graphCard() -> some View {
+        padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.primary.opacity(0.1)))
+            .shadow(color: .black.opacity(0.15), radius: 6, y: 2)
     }
 }
 
@@ -442,11 +583,7 @@ struct GraphCard: View {
                 Text("Click to open").font(.caption).foregroundStyle(.tertiary)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.primary.opacity(0.1)))
-        .shadow(color: .black.opacity(0.15), radius: 6, y: 2)
+        .graphCard()
     }
 }
 
@@ -493,10 +630,14 @@ struct ScrollWheel: NSViewRepresentable {
             monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
                 guard let self, event.window === self.window else { return event }
                 let point = self.convert(event.locationInWindow, from: nil)
-                guard self.bounds.contains(point) else { return event }
+                guard self.bounds.contains(point), !self.scrollsOnItsOwn(under: event) else { return event }
                 self.scrolled(event, point)
                 return nil
             }
+        }
+
+        private func scrollsOnItsOwn(under event: NSEvent) -> Bool {
+            window?.contentView?.hitTest(event.locationInWindow)?.enclosingScrollView !== enclosingScrollView
         }
     }
 }

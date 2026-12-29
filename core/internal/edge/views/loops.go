@@ -30,7 +30,7 @@ var (
 	noActuatorNoVerdict = "no actuator, no verdict"
 )
 
-func drawLoops(s *runstatus.Status, h Hiding) {
+func drawLoops(s *runstatus.Status, h HowDrawn) {
 	if len(s.Nodes) == 0 {
 		return
 	}
@@ -48,7 +48,7 @@ func drawLoops(s *runstatus.Status, h Hiding) {
 	shown := slices.DeleteFunc(slices.Clone(s.Nodes), func(n runstatus.Node) bool { return hidden[n.Key] })
 	laid := looplayout.Draw(loopsOf(shown, s.Nodes, groups), "outside")
 	laid.Key = loopsKey
-	s.Graph = &runstatus.Graph{IconSize: looplayout.ThingSize, Width: laid.Width, Height: laid.Height, Views: graphViews, Legend: hiding.legend(tended), Loops: &laid.Loops}
+	s.Graph = &runstatus.Graph{IconSize: looplayout.ThingSize, Width: laid.Width, Height: laid.Height, Legend: hiding.legend(tended), Loops: &laid.Loops}
 	switch {
 	case len(laid.Each) > 0:
 	case len(tended) > 0:

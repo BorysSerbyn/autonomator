@@ -17,31 +17,48 @@ import (
 )
 
 func main() {
-	if len(os.Args) != 4 {
-		fmt.Fprintln(os.Stderr, "usage: coupling <module dir> <package pattern> <concepts file>")
+	if len(os.Args) < 4 || len(os.Args)%2 != 0 {
+		fmt.Fprintln(os.Stderr, "usage: coupling <module dir> (<package pattern> <concepts file>)...")
 		os.Exit(2)
 	}
-	problems, err := check(os.Args[1], os.Args[2], os.Args[3])
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "coupling:", err)
-		os.Exit(2)
+	cycles, misplaced := 0, 0
+	var found []string
+	for of := range slices.Chunk(os.Args[2:], 2) {
+		is, err := check(os.Args[1], of[0], of[1])
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "coupling:", err)
+			os.Exit(2)
+		}
+		for _, p := range slices.Concat(is.misplaced, is.cycles) {
+			fmt.Println(p)
+		}
+		cycles, misplaced = cycles+len(is.cycles), misplaced+len(is.misplaced)
+		says := fmt.Sprintf("%s has %s between concepts", of[0], counted(len(is.cycles), "cycle"))
+		if len(is.misplaced) > 0 {
+			says += fmt.Sprintf(" and %s without exactly one concept", counted(len(is.misplaced), "file"))
+		}
+		found = append(found, says)
 	}
-	cycle, unassigned := false, false
-	for _, p := range problems {
-		fmt.Println(p)
-		cycle = cycle || strings.HasPrefix(p, "cycle:")
-		unassigned = unassigned || !strings.HasPrefix(p, "cycle:")
-	}
-	if cycle {
+	if cycles > 0 {
 		fmt.Println("\n" + cycleAdvice)
 	}
-	if unassigned {
+	if misplaced > 0 {
 		fmt.Println("\n" + fileAdvice)
 	}
-	if len(problems) == 0 {
-		fmt.Println("coupling: no cycles between concepts, and every file has one")
-	}
+	fmt.Println("\ncoupling: " + strings.Join(found, "; "))
 }
+
+func counted(n int, what string) string {
+	switch n {
+	case 0:
+		return "no " + what + "s"
+	case 1:
+		return "1 " + what
+	}
+	return fmt.Sprintf("%d %ss", n, what)
+}
+
+type problems struct{ misplaced, cycles []string }
 
 const cycleAdvice = `A cycle between concepts means a boundary is in the wrong place. Don't move a function or add an
 allow-list entry just to make this pass. Reflect first:
@@ -99,21 +116,20 @@ func (c concepts) of(file string) []string {
 
 type link struct{ from, to string }
 
-func check(dir, pattern, conceptsPath string) ([]string, error) {
+func check(dir, pattern, conceptsPath string) (is problems, err error) {
 	c, err := readConcepts(conceptsPath)
 	if err != nil {
-		return nil, err
+		return is, err
 	}
 	pkgs, err := load(dir, pattern)
 	if err != nil {
-		return nil, err
+		return is, err
 	}
-	var problems []string
 	conceptOf := map[string]string{}
 	pkgDir := filepath.Dir(pkgs[0].GoFiles[0])
 	entries, err := os.ReadDir(pkgDir)
 	if err != nil {
-		return nil, err
+		return is, err
 	}
 	for _, e := range entries {
 		f := e.Name()
@@ -122,11 +138,11 @@ func check(dir, pattern, conceptsPath string) ([]string, error) {
 		}
 		switch in := c.of(f); len(in) {
 		case 0:
-			problems = append(problems, "no concept: "+f)
+			is.misplaced = append(is.misplaced, "no concept: "+f)
 		case 1:
 			conceptOf[f] = in[0]
 		default:
-			problems = append(problems, fmt.Sprintf("in more than one concept: %s (%s)", f, strings.Join(in, ", ")))
+			is.misplaced = append(is.misplaced, fmt.Sprintf("in more than one concept: %s (%s)", f, strings.Join(in, ", ")))
 		}
 	}
 	uses, seen := map[link]map[string]int{}, map[string]bool{}
@@ -166,9 +182,9 @@ func check(dir, pattern, conceptsPath string) ([]string, error) {
 			to := cycle[(i+1)%len(cycle)]
 			fmt.Fprintf(&b, "\n  %s -> %s: %s", from, to, top(uses[link{from, to}]))
 		}
-		problems = append(problems, b.String())
+		is.cycles = append(is.cycles, b.String())
 	}
-	return problems, nil
+	return is, nil
 }
 
 var systems = []string{"darwin", "linux", "windows"}

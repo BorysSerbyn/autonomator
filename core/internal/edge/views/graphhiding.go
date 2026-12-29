@@ -24,15 +24,23 @@ var (
 )
 
 var hiddenAtFirst = map[runstatus.Detail][]legendGroup{
-	runstatus.DetailGraph: {internalGroup, sharedGroup},
-	runstatus.DetailLoops: {automationGroup, remoteGroup},
+	runstatus.DetailGraph:      {internalGroup, sharedGroup},
+	runstatus.DetailLoops:      {automationGroup, remoteGroup},
+	runstatus.DetailEvaluators: {internalGroup, sharedGroup},
 }
 
-type Hiding struct{ Hide, Show []string }
+type HowDrawn struct {
+	Hide, Show []string
+	Open       string
+	Tall       bool
+}
 
-func (h Hiding) Check(detail runstatus.Detail) error {
+func (h HowDrawn) Check(detail runstatus.Detail) error {
 	if !detail.Drawn() && len(h.Hide)+len(h.Show) > 0 {
-		return errors.New("--hide and --show go with --detail graph or loops")
+		return errors.New("--hide and --show go with --detail graph, loops or evaluators")
+	}
+	if detail != runstatus.DetailEvaluators && (h.Open != "" || h.Tall) {
+		return errors.New("--open and --tall go with --detail evaluators")
 	}
 	var words []string
 	for _, g := range legendGroups {
@@ -49,7 +57,7 @@ func (h Hiding) Check(detail runstatus.Detail) error {
 	return nil
 }
 
-func (h Hiding) of(detail runstatus.Detail) hiddenGroups {
+func (h HowDrawn) of(detail runstatus.Detail) hiddenGroups {
 	hidden := hiddenGroups{}
 	for _, g := range legendGroups {
 		hidden[g] = slices.Contains(h.Hide, g.word) || slices.Contains(hiddenAtFirst[detail], g) && !slices.Contains(h.Show, g.word)

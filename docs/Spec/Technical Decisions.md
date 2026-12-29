@@ -262,6 +262,8 @@ Everything else that's followed (the lists, notifications, setup, usage, how an 
 
 `status` doesn't wait for a push: it calls the same functions, down to the state. A watch only shows what it's pushed, so it can be a moment behind, about a second at most. After a start both are grey until everything has been heard once: the app doesn't say all is well before it has looked. When an evaluator fails there's no status, as what the status is made of can't be a problem on it.
 
+The app remembers the last few changes that went through its evaluators, as state on its own node, so they can be shown. No evaluator may listen to that, or it would go round without end.
+
 ### Rejected
 - **Working out the whole status at every change**: simple, but every change costs as much as everything I've installed
 - **One stream that all evaluators push to and hear**: what each one hears is hidden in how the stream sorts it
@@ -305,7 +307,7 @@ What differs by OS is in files of its own, in the core as in the scripts that bu
 - **A separate app for notifications**: a second process to keep alive and judge
 
 ## Decision: the core draws the graph view
-The core lays the graph out and the frontends only draw it, so a colour or a line is never worked out twice, and every frontend, the relay included, shows the same drawing. It grows outwards from the app, what a thing needs a ring further out than the thing, so it shows which way a dependency goes. The page's other view, the control loops, is laid out by the core the same way, from what each element declares in code: its thing, its kind and what triggers it. So it shows nothing the code doesn't say, and a loop that nothing closes shows as open.
+The core lays the graph out and the frontends only draw it, so a colour or a line is never worked out twice, and every frontend, the relay included, shows the same drawing. It grows outwards from the app, what a thing needs a ring further out than the thing, so it shows which way a dependency goes. The page's other view, the control loops, is laid out by the core the same way, from what each element declares in code: its thing, its kind and what triggers it. So it shows nothing the code doesn't say, and a loop that nothing closes shows as open. The evaluators are drawn from their triggers in the same way, and the core works out how each change plays through them too.
 
 ### Rejected
 - **Rows, top to bottom**: the first row is dozens of things wide

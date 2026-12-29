@@ -151,6 +151,11 @@ var Registry = []Setting{
 			"Off, only this app.",
 	},
 	{
+		Key: "app.dev-mode", Type: TypeBool, Default: false,
+		Description: "Also show how the app works inside: the graph page then offers its control loops and its evaluators, " +
+			"beside what everything relies on.",
+	},
+	{
 		Key: "update.auto", Type: TypeBool, Default: true,
 		Description: "Install new releases by themselves, as soon as nothing is running (the daemon checks " +
 			"every hour). " +

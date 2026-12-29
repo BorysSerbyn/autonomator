@@ -144,8 +144,7 @@ contracts: ## Regenerate contracts/ (CLI reference, output schemas, settings sch
 	cd core && go run ./cmd/gencontracts ../contracts
 
 coupling: ## Check the engine's and the CLI's concepts (concepts.txt in each): no cycles between them, every file in exactly one
-	cd tools/coupling && go run . ../../core ./internal/engine ../../core/internal/engine/concepts.txt; \
-	  go run . ../../core ./internal/cli ../../core/internal/cli/concepts.txt
+	cd tools/coupling && go run . ../../core ./internal/engine ../../core/internal/engine/concepts.txt ./internal/cli ../../core/internal/cli/concepts.txt
 
 writes: ## Check that nothing but the writer writes a node in the engine (writers.txt names what else may, and why), that an action changes nothing itself, that every hook is a flow, that an element's change is only of its own thing, and that a judgement reads only its own node (judgements.txt names what else is read, and why)
 	cd tools/writes && go run . ../../core ./internal/engine ../../core/internal/engine/writers.txt ../../core/internal/engine/judgements.txt

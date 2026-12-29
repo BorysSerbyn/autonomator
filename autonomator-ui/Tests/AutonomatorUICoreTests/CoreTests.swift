@@ -153,6 +153,23 @@ import Testing
     #expect(buffer.isEmpty)
 }
 
+@Test func followingHearsWhatACommandPrintsAsItExits() async throws {
+    let script = FileManager.default.temporaryDirectory.appending(path: "autonomator-ui-test-\(UUID().uuidString)")
+    try "#!/bin/sh\n(sleep 0.5; echo last) &\n".write(to: script, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+    let (lines, heard) = AsyncStream.makeStream(of: Data?.self)
+    let following = Following(cli: CLI(executable: script), arguments: []) { heard.yield($0) }
+    following.start()
+    let givenUp = Task {
+        try await Task.sleep(for: .seconds(4))
+        heard.finish()
+    }
+    var first = lines.makeAsyncIterator()
+    #expect(await first.next() == Data("last".utf8))
+    givenUp.cancel()
+    following.stop()
+}
+
 private func fakeCLI(failStop: Bool = false) throws -> (CLI, URL) {
     let dir = FileManager.default.temporaryDirectory.appending(path: "autonomator-ui-test-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

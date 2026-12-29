@@ -14,7 +14,7 @@ const HeartbeatTTL = 2 * occurrence.TickEvery
 func (n *appNode) judgesTheWhole(g *graph) {
 	g.judges(n, evaluating.Of2(g.hooksGoing(n), g.whatExists(), n.judged), butRemotes)
 	n.whole = g.evaluator(n, "status with the remotes", evaluating.Of3(n.status, statusesAlong(&n.lines, onlyRemotes), n.grey(), n.withRemotes))
-	n.watched = g.evaluator(n, "what the watch shows", evaluating.Of2(n.whole, g.theTime(), lastingFrom))
+	n.watched = g.evaluator(n, "what the watch shows", evaluating.Of3(n.whole, g.theTime(), g.devMode(), lastingFrom))
 }
 
 func (n *appNode) grey() evaluating.Input[bool] {
@@ -54,8 +54,14 @@ func (n *appNode) withRemotes(own *statustree.Status, remotes []*statustree.Stat
 	return whole(statustree.StatusOf(n, own.Verdict, slices.Concat(own.Below, remotes)), own, grey)
 }
 
-func lastingFrom(is *wholeStatus, ticked time.Time) watched {
-	return watched{is, ticked.Add(HeartbeatTTL)}
+func lastingFrom(is *wholeStatus, ticked time.Time, devMode bool) watched {
+	return watched{is, ticked.Add(HeartbeatTTL), devMode}
+}
+
+const devModeSetting = "app.dev-mode"
+
+func (g *graph) devMode() evaluating.Input[bool] {
+	return evaluating.State(partOf((&configFile{}).Key(), "content"), func() bool { return g.app.Settings().Bool(devModeSetting) })
 }
 
 func (g *graph) statusNow() (watched, error) {

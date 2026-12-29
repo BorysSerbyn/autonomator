@@ -45,6 +45,13 @@ func whole(all, own *statustree.Status, grey bool) *wholeStatus {
 	return &wholeStatus{drawnOnce(all), drawnOnce(own), grey}
 }
 
+func (w *wholeStatus) Health() runstatus.Health {
+	if w == nil || w.grey {
+		return runstatus.HealthNone
+	}
+	return w.all.Health()
+}
+
 func (w *wholeStatus) Same(as *wholeStatus) bool {
 	return w == as || w.grey == as.grey && w.all.Same(as.all.Status)
 }
@@ -64,8 +71,19 @@ func (d *drawnStatus) at(when time.Time) *runstatus.Snapshot {
 	return &is
 }
 
+type StatusFacts struct {
+	runstatus.Status
+	forTheDrawings
+}
+
+type forTheDrawings struct {
+	DevMode    *bool            `json:"devMode,omitempty"`
+	Evaluators *EvaluatorsFacts `json:"evaluators,omitempty"`
+}
+
 type encodedStatus struct {
 	runstatus.Status
+	forTheDrawings
 	Nodes json.RawMessage `json:"nodes"`
 	until time.Time
 }
@@ -84,7 +102,7 @@ func (w *pushedStatus) partFor(v StatusQuery) (*encodedStatus, error) {
 		is = func() *drawnStatus { return drawn(head, w.whole.grey) }
 	}
 	d := is()
-	s := &encodedStatus{Status: d.Status, until: w.until}
+	s := &encodedStatus{Status: d.Status, forTheDrawings: forTheDrawings{&w.devMode, w.evaluators}, until: w.until}
 	if v.Detail == runstatus.DetailMinimum {
 		s.Nodes, _ = json.Marshal(d.Nodes[:1])
 	} else {
@@ -97,13 +115,19 @@ func (w *pushedStatus) partFor(v StatusQuery) (*encodedStatus, error) {
 }
 
 type watched struct {
-	whole *wholeStatus
-	until time.Time
+	whole   *wholeStatus
+	until   time.Time
+	devMode bool
 }
 
-func (w watched) Same(as watched) bool { return w.whole == as.whole && w.until.Equal(as.until) }
+func (w watched) Health() runstatus.Health { return w.whole.Health() }
+
+func (w watched) Same(as watched) bool {
+	return w.whole == as.whole && w.until.Equal(as.until) && w.devMode == as.devMode
+}
 
 type pushedStatus struct {
 	watched
-	at time.Time
+	at         time.Time
+	evaluators *EvaluatorsFacts
 }

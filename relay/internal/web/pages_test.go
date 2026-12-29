@@ -47,6 +47,7 @@ func newCores(t *testing.T) *cores {
 		}
 		return &fakeserve.Serve{Unreachable: errors.New("connection refused")}
 	}, s.Changed)
+	s.Cores.Evaluated = s.Evaluated
 	s.Cores.Backoff = time.Millisecond
 	c.relay = newRelay(t, s)
 	_, c.cookie = c.signIn("correct horse battery")
@@ -187,6 +188,12 @@ func TestChanges(t *testing.T) {
 		}
 		if event == "changed" && data == "homelab" {
 			break
+		}
+	}
+	c.fake.Send(wire.Message{Type: "evaluated"})
+	for event, data := next(); event != "evaluated" || data != "homelab"; event, data = next() {
+		if event != "ping" {
+			t.Fatalf("a change that left the status as it was is told as %s %s", event, data)
 		}
 	}
 	for pings < 2 {
@@ -377,14 +384,14 @@ func TestControlLoops(t *testing.T) {
 					"elements": [{"key": "read the wakes", "icon": "eye", "title": "Sensor", "x": 30, "y": 110, "label": "Sensor · read the wakes", "summary": "Woken by watch for wakes", "name": {"lines": ["read the", "wakes"], "x": 30, "y": 130}}],
 					"end": {"x": 130, "y": 110, "size": 10, "words": {"lines": ["no actuator,", "no verdict"], "x": 130, "y": 126}}}]}}}`)
 	})
-	page := body(c.do("GET", "/cores/homelab/loops?hide=remote&other=show%3Dinternal", "", c.cookie))
+	page := body(c.do("GET", "/cores/homelab/loops?hide=remote&graph=show%3Dinternal", "", c.cookie))
 	if last := c.fake.Asked()[len(c.fake.Asked())-1]; !reflect.DeepEqual(last.Args, map[string]any{"detail": "loops", "hide": []any{"remote"}}) {
 		t.Fatalf("%+v", last)
 	}
 	for _, want := range []string{
 		`data-label="Stream · the clock" data-summary="Next: 02:00" data-health="ok"`, `data-label="Sensor · read the wakes" data-summary="Woken by watch for wakes" data-health=""`,
 		`<path d="M30 160L30 140" class="heavy arrow"/><path d="M58 50C30 50 30 54 30 99" class=""/>`, `<rect class="hatch" x="52" y="160" width="148"`, `data-key="read the wakes"`, `<text x="30" y="143.5">wakes</text>`, `<text x="130" y="139.5">no verdict</text>`, `#eye"/></svg>Sensor</li>`,
-		`href="/cores/homelab/graph?other=hide%3Dremote&amp;show=internal"`, `href="/cores/homelab/loops?hide=remote&amp;hide=internal&amp;other=show%3Dinternal"`,
+		`href="/cores/homelab/graph?loops=hide%3Dremote&amp;show=internal"`, `href="/cores/homelab/loops?graph=show%3Dinternal&amp;hide=remote&amp;hide=internal"`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("no %s in %s", want, page)
@@ -394,4 +401,56 @@ func TestControlLoops(t *testing.T) {
 	c.has(t, "/cores/homelab/loops?hide=remote", 200, "homelab runs Autonomator 6.1.0, which can't draw this yet.")
 	c.fake.Set(func(s *fakeserve.Serve) { s.Failures["status"] = "serve doesn't run status" })
 	c.has(t, "/cores/homelab/loops", 200, "homelab didn't send its graph: serve doesn't run status.")
+}
+
+func TestEvaluators(t *testing.T) {
+	c := newCores(t)
+	var earlier strings.Builder
+	for i := range 19 {
+		fmt.Fprintf(&earlier, `, {"key": "earlier-%d", "at": "14:00:00", "name": "standup", "what": "its runs", "changed": "", "took": "", "play": {"took": 1}}`, i)
+	}
+	c.fake.Set(func(s *fakeserve.Serve) {
+		s.Answers["status"] = json.RawMessage(`{"nodes": [{"key": "core", "status": {"health": "ok", "idling": true}, "drawn": {"key": "core", "icon": "home", "x": 90, "y": 30, "size": 54, "joined": [3, 5], "label": "Autonomator", "summary": "All good"}},
+			{"key": "automation:standup", "name": "standup", "status": {"health": "ok", "idling": false}, "drawn": {"key": "automation:standup", "icon": "clock", "title": "Routine", "x": 80, "y": 50, "size": 10,
+				"label": "Routine · standup", "summary": "Running", "opens": {"action": "show-run", "routine": "standup"}}}],
+			"graph": {"width": 200, "height": 180, "iconSize": 54, "views": [{"icon": "graph", "title": "Relies on", "detail": "graph"}, {"icon": "loop", "title": "Control loops", "detail": "loops"}, {"icon": "sliders", "title": "Evaluators", "detail": "evaluators"}],
+			"legend": [{"icon": "gear", "title": "Internal", "word": "internal", "shown": false}],
+			"evaluators": {"wordsFrom": 0.5, "columns": [], "head": {}, "state": [], "each": [], "ends": [], "lines": [], "joints": [], "ran": {"new": "", "same": "", "not": ""},
+				"rows": [{"key": "group:internal", "x": 0, "y": 0, "width": 9, "height": 9, "title": {"words": [{"text": "Internal", "x": 1, "y": 1, "size": 12}]}, "press": {"flag": "show", "word": "internal"}},
+					{"key": "automation:standup", "x": 0, "y": 9, "width": 9, "height": 9, "title": {"arrow": {"x": 1, "y": 1, "size": 7, "open": true}, "words": [{"text": "standup", "x": 1, "y": 9, "size": 12}]}, "press": {"flag": "open"}}],
+				"changes": [{"key": "b", "quiet": true, "at": "14:02:00", "name": "the clock", "what": "its last tick", "changed": "", "took": "", "play": {"took": 900}},
+					{"key": "a", "at": "14:01:36", "name": "standup", "what": "its runs", "changed": "Changed: its runs", "new": "2 worked out something new", "took": "2 of 9 evaluators ran", "play": {"took": 3000, "turns": [300], "steps": [300]}}` + earlier.String() + `]}}}`)
+	})
+	page := body(c.do("GET", "/cores/homelab/evaluators?graph=hide%3Dremote&open=automation:standup&tall=1", "", c.cookie))
+	if last := c.fake.Asked()[len(c.fake.Asked())-1]; !reflect.DeepEqual(last.Args, map[string]any{"detail": "evaluators", "open": "automation:standup", "tall": true}) {
+		t.Fatalf("%+v", last)
+	}
+	for _, want := range []string{
+		`href="/cores/homelab/evaluators?graph=hide%3Dremote&amp;open=automation%3Astandup&amp;show=internal&amp;tall=1" data-row="group:internal"`,
+		`href="/cores/homelab/evaluators?graph=hide%3Dremote&amp;tall=1" data-row="automation:standup" data-in-place aria-expanded="true"`,
+		`href="/cores/homelab/graph?evaluators=open%3Dautomation%253Astandup%26tall%3D1&amp;hide=remote"`,
+		`<a href="/cores/homelab/automations/standup" data-key="automation:standup">Routine · standup: Running</a>`, `data-change="a"`, `<span>2 worked out something new</span>`, `"idling":false`, `"joined":[3,5]`, `data-change="earlier-18"`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("no %s in %s", want, page)
+		}
+	}
+	if strings.Contains(page, `data-change="b"`) {
+		t.Error("a quiet change is listed")
+	}
+	c.fake.Set(func(s *fakeserve.Serve) {
+		s.Answers["status"] = json.RawMessage(`{"nodes": [], "graph": {"width": 0, "height": 0, "iconSize": 0, "views": [], "legend": [], "nothing": "There's nothing to draw."}}`)
+	})
+	if page := body(c.do("GET", "/cores/homelab/evaluators", "", c.cookie)); !strings.Contains(page, "nothing to draw.") || strings.Contains(page, `class="drawing"`) || strings.Contains(page, `class="zoom"`) {
+		t.Errorf("with nothing to draw there's something to move and zoom: %s", page)
+	}
+	c.fake.Set(func(s *fakeserve.Serve) {
+		s.Answers["status"] = json.RawMessage(`{"nodes": [], "graph": {"width": 1, "height": 1, "iconSize": 54, "views": [{"icon": "graph", "title": "Relies on", "detail": "graph"}], "legend": []}}`)
+	})
+	if res := c.do("GET", "/cores/homelab/evaluators?graph=hide%3Dremote", "", c.cookie); res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/cores/homelab/graph?hide=remote" {
+		t.Errorf("a view that's no longer offered goes to %d %s", res.StatusCode, res.Header.Get("Location"))
+	}
+	if page := body(c.do("GET", "/cores/homelab/graph", "", c.cookie)); strings.Contains(page, `class="switch"`) {
+		t.Error("one view has a switch")
+	}
 }

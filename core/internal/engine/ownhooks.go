@@ -115,8 +115,9 @@ func restartTheDaemon() said.Text {
 }
 
 type evaluates struct {
-	hook *Evaluator
-	puts evaluating.Heard
+	hook   *Evaluator
+	puts   evaluating.Heard
+	health func() runstatus.Health
 }
 
 type evaluators struct {

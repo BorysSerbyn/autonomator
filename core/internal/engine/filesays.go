@@ -8,7 +8,7 @@ import (
 )
 
 func (in *installedWith[D, P]) readsItsFile(g *graph, of thing) *evaluating.Output[fileSays[D]] {
-	in.file = g.evaluator(of, "what its file says", evaluating.Of4(&in.definition, &in.unloaded, &in.trusted, &in.taken, in.whatItsFileSays))
+	in.file = g.evaluator(of, WhatItsFileSays, evaluating.Of4(&in.definition, &in.unloaded, &in.trusted, &in.taken, in.whatItsFileSays))
 	return in.file
 }
 
