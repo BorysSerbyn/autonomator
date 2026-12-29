@@ -2,6 +2,7 @@ package engine
 
 import (
 	"cmp"
+	"encoding/json"
 	"slices"
 	"time"
 
@@ -23,12 +24,15 @@ func listenerFacts(name string, to []evaluating.Trigger) ListenerFacts {
 }
 
 func (g *graph) evaluatorsFacts() *EvaluatorsFacts {
-	tree := g.theApp().leadsToTheStatus()
-	facts := &EvaluatorsFacts{Shows: tree.Top, LastTick: theLastTick}
-	for n, e := range g.evaluated {
-		if !tree.Has[e.puts.Name()] {
-			continue
+	facts := &EvaluatorsFacts{LastTick: theLastTick}
+	for _, e := range g.ends {
+		is := EndFacts{Word: e.word, Shows: e.shows.Name(), Reached: e.reached.Name()}
+		if e.shown != nil {
+			is.Shown, _ = json.Marshal(e.shown())
 		}
+		facts.Ends = append(facts.Ends, is)
+	}
+	for n, e := range g.evaluated {
 		w := e.puts.Wired()
 		facts.Each = append(facts.Each, EvaluatorFacts{listenerFacts(e.puts.Name(), w.Hears), n.Key(), w.Step, e.health()})
 	}
@@ -39,27 +43,30 @@ func (g *graph) evaluatorsFacts() *EvaluatorsFacts {
 		for _, r := range n.tendedBy().reporters {
 			var to []evaluating.Trigger
 			for _, out := range r.listensTo() {
-				if tree.Has[out.Name()] {
-					to = append(to, evaluating.Trigger{Output: out})
-				}
+				to = append(to, evaluating.Trigger{Output: out})
 			}
-			if len(to) > 0 {
-				facts.Reporters = append(facts.Reporters, listenerFacts(r.Name(), to))
-			}
+			facts.Reporters = append(facts.Reporters, listenerFacts(r.Name(), to))
 		}
 	}
-	_, changes := passing.Last(tree, g.theApp().lastChanges.Load().All())
-	for _, c := range slices.Backward(changes) {
+	for _, c := range slices.Backward(g.theApp().lastChanges.Load().All()) {
 		facts.Changes = append(facts.Changes, changeFacts(c))
 	}
 	return facts
 }
 
 func changeFacts(c *passing.Change) ChangeFacts {
-	is := ChangeFacts{Began: c.Began, Quiet: c.Quiet, State: c.Of, Told: c.Told}
-	for _, r := range c.Ran {
-		is.Ran = append(is.Ran, RanFacts{Evaluator: r.Evaluator, After: r.At.Sub(c.Began), New: r.Moved, Health: r.Health})
+	is := ChangeFacts{Began: c.Began, State: c.Of, Told: c.Told}
+	if !c.Because.IsZero() {
+		is.Because = &c.Because
 	}
+	ranLater := map[string]bool{}
+	for _, r := range slices.Backward(c.Ran) {
+		if !ranLater[r.Evaluator] {
+			ranLater[r.Evaluator] = true
+			is.Ran = append(is.Ran, RanFacts{Evaluator: r.Evaluator, After: r.At.Sub(c.Began), New: r.Moved, Health: r.Health})
+		}
+	}
+	slices.Reverse(is.Ran)
 	return is
 }
 

@@ -8,6 +8,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -22,6 +23,7 @@ type graph struct {
 	lastChange    *followed[time.Time, struct{}, time.Time]
 	notifications *followed[*gathered, notifications.Which, *notifications.File]
 	followables   map[string]followable
+	ends          []end
 	underWay      passing.UnderWay
 	mcp           mcpServing
 	saving        sync.Mutex
@@ -35,6 +37,12 @@ type graph struct {
 	hooksNamed    atomic.Pointer[hooksOf]
 	runner        atomic.Pointer[streams.Runner]
 	stopsFor      func(newer error)
+}
+
+type end struct {
+	word           string
+	shows, reached evaluating.Heard
+	shown          func() any
 }
 
 type hooksOf struct {

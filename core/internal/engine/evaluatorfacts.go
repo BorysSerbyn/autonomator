@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -19,12 +20,30 @@ const (
 	NotifiesOfTheStatus = "notify of status changes"
 )
 
+const (
+	EndStatus        = "status"
+	EndSetup         = "setup"
+	EndAutomations   = "automations"
+	EndStreams       = "streams"
+	EndNotifications = "notifications"
+	EndRemotes       = "remotes"
+	EndUpdates       = "updates"
+	EndUsage         = "usage"
+)
+
 type EvaluatorsFacts struct {
-	Shows     string           `json:"shows"`
+	Ends      []EndFacts       `json:"ends"`
 	LastTick  string           `json:"lastTick"`
 	Each      []EvaluatorFacts `json:"each"`
 	Reporters []ListenerFacts  `json:"reporters"`
 	Changes   []ChangeFacts    `json:"changes"`
+}
+
+type EndFacts struct {
+	Word    string          `json:"word"`
+	Shows   string          `json:"shows"`
+	Reached string          `json:"reached"`
+	Shown   json.RawMessage `json:"shown,omitempty"`
 }
 
 type ListenerFacts struct {
@@ -41,11 +60,11 @@ type EvaluatorFacts struct {
 }
 
 type ChangeFacts struct {
-	Began time.Time  `json:"began"`
-	Quiet bool       `json:"quiet,omitempty"`
-	State []string   `json:"state,omitempty"`
-	Ran   []RanFacts `json:"ran,omitempty"`
-	Told  []string   `json:"told,omitempty"`
+	Began   time.Time  `json:"began"`
+	Because *time.Time `json:"because,omitempty"`
+	State   []string   `json:"state,omitempty"`
+	Ran     []RanFacts `json:"ran,omitempty"`
+	Told    []string   `json:"told,omitempty"`
 }
 
 type RanFacts struct {

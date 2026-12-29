@@ -57,7 +57,21 @@ var (
 
 const evenMilliseconds = 10
 
+func ofTheStatus(facts *engine.EvaluatorsFacts) (*engine.EvaluatorsFacts, engine.EndFacts) {
+	led, part := whatLeadsTo(engine.EndStatus, facts), *facts
+	whole := facts.Ends[slices.IndexFunc(facts.Ends, func(e engine.EndFacts) bool { return e.Word == engine.EndStatus })]
+	part.Each = slices.DeleteFunc(slices.Clone(facts.Each), func(e engine.EvaluatorFacts) bool { return !led[e.Name] })
+	part.Changes = nil
+	for i, c := range facts.Changes {
+		if is, cameIn := led.partOf(c); cameIn && (i == 0 || reaches(is, whole)) {
+			part.Changes = append(part.Changes, is)
+		}
+	}
+	return &part, whole
+}
+
 type evaluatorsDrawn struct {
+	whole    engine.EndFacts
 	facts    *engine.EvaluatorsFacts
 	nodes    map[string]runstatus.Node
 	groups   map[string]legendGroup
@@ -76,7 +90,8 @@ func drawEvaluators(s *runstatus.Status, facts *engine.EvaluatorsFacts, h HowDra
 		s.Graph = &runstatus.Graph{Legend: []runstatus.LegendGroup{}, Nothing: "There's nothing to draw until the daemon responds."}
 		return
 	}
-	d := &evaluatorsDrawn{facts: facts, nodes: byKey(s.Nodes), groups: groupsBelowHead(s.Nodes), each: map[string]*evaluatorlayout.Evaluator{}, listened: map[string][]string{}, said: stateWordsOf(facts), health: map[string]runstatus.Health{}}
+	facts, whole := ofTheStatus(facts)
+	d := &evaluatorsDrawn{facts: facts, whole: whole, nodes: byKey(s.Nodes), groups: groupsBelowHead(s.Nodes), each: map[string]*evaluatorlayout.Evaluator{}, listened: map[string][]string{}, said: stateWordsOf(facts), health: map[string]runstatus.Health{}}
 	closed := h.of(runstatus.DetailEvaluators)
 	d.laid = evaluatorlayout.Draw(d.drawing(s.Nodes, closed, h))
 	d.laid.Ran = ranWords
@@ -134,7 +149,7 @@ func (d *evaluatorsDrawn) drawing(nodes []runstatus.Node, closed hiddenGroups, h
 		App:   evaluatorlayout.App{Thing: *things[head.Key], Summary: head.Summary},
 		Clock: evaluatorlayout.Clock{Tick: d.facts.LastTick, Name: "The clock's last tick", Icon: edge.IconClock}}
 	drawing.App.Name = product.Name
-	drawing.App.Shows = d.each[d.facts.Shows]
+	drawing.App.Shows = d.each[d.whole.Shows]
 	for _, r := range d.facts.Reporters {
 		if end, told := reporterEnds[r.Name]; told {
 			for _, out := range r.Outputs {
@@ -348,7 +363,8 @@ func (d *evaluatorsDrawn) coloured() {
 
 func (d *evaluatorsDrawn) changes() {
 	for _, went := range d.facts.Changes {
-		c := evaluatorlayout.Change{State: went.State, Told: went.Told, Quiet: went.Quiet, Ran: map[string]evaluatorlayout.Run{}}
+		quiet := !reaches(went, d.whole)
+		c := evaluatorlayout.Change{State: went.State, Told: went.Told, Quiet: quiet, Ran: map[string]evaluatorlayout.Run{}}
 		fresh, took := 0, time.Duration(0)
 		for _, r := range went.Ran {
 			c.Ran[r.Evaluator] = evaluatorlayout.Run{New: r.New, Health: r.Health}
@@ -357,7 +373,7 @@ func (d *evaluatorsDrawn) changes() {
 			}
 		}
 		name, what := d.whatChanged(c.State)
-		is := runstatus.Change{Key: went.Began.UTC().Format(time.RFC3339Nano), At: went.Began.Local().Format(time.TimeOnly), Quiet: went.Quiet,
+		is := runstatus.Change{Key: went.Began.UTC().Format(time.RFC3339Nano), At: went.Began.Local().Format(time.TimeOnly), Quiet: quiet,
 			Name: name, What: what, Changed: "Changed: " + what, Took: fmt.Sprintf("%d of %d evaluators ran, in %s", len(c.Ran), len(d.each), milliseconds(took)), Play: d.laid.Play(c)}
 		if fresh > 0 {
 			is.New = fmt.Sprintf("%d worked out something new and passed it on", fresh)

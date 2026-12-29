@@ -234,7 +234,6 @@ type tellsEvaluators struct {
 	of        map[string][]Hook
 	each      int
 	newcomers []Hook
-	status    evaluating.Tree
 }
 
 type whoTellsWhom struct{ namedValue[tellsEvaluators] }

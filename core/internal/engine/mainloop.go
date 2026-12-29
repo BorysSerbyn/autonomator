@@ -21,9 +21,9 @@ type mainLoop struct {
 	began    time.Time
 }
 
-func (l *mainLoop) newChange() *passing.Change {
+func (l *mainLoop) newChange(by context.Context) *passing.Change {
 	l.began = occurrence.Later(time.Now(), l.began.Add(1))
-	return &passing.Change{Began: l.began}
+	return &passing.Change{Began: l.began, Because: passing.WhatCaused(by)}
 }
 
 func (g *graph) buildsItself(boot []part) *graph {
@@ -54,7 +54,7 @@ func (g *graph) begins(ctx context.Context) (settled func(ctx context.Context) e
 func (l *mainLoop) heardChanges(by context.Context, said []change) (heeded func(ctx context.Context) error) {
 	state := l.g.subscribedTo(string(stateChanges))
 	evaluators := l.g.theApp().tells.Load()
-	is := l.newChange()
+	is := l.newChange(by)
 	cause := l.g.disp.NewCause(is, l.g.theApp().onceOver())
 	var shows []dispatch.Job
 	if evaluators != l.told {

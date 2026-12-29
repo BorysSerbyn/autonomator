@@ -541,17 +541,18 @@ func TestAWatchHearsEachTickWhateverItShows(t *testing.T) {
 	}
 }
 
-func TestOnlyWhatChangesTheStatusTakesAPlaceAmongTheLastChanges(t *testing.T) {
+func TestOnlyWhatChangesSomethingShownTakesAPlaceAmongTheLastChanges(t *testing.T) {
 	a := testApp(t)
 	tick := ticksOn(t, pipelineOf(t, a))
 	now := time.Now().Truncate(time.Second)
 	remembered := func() (began []time.Time, quiet int) {
 		a.graph.disp.Wait()
-		for _, c := range a.graph.evaluatorsFacts().Changes {
-			if c.Quiet {
-				quiet++
-			} else {
+		facts := a.graph.evaluatorsFacts()
+		for _, c := range facts.Changes {
+			if slices.ContainsFunc(facts.Ends, func(e EndFacts) bool { return reachesTheEnd(c, e) }) {
 				began = append(began, c.Began)
+			} else {
+				quiet++
 			}
 		}
 		return began, quiet
@@ -579,8 +580,55 @@ func TestOnlyWhatChangesTheStatusTakesAPlaceAmongTheLastChanges(t *testing.T) {
 			remembered()
 		}
 		if after, quiet := remembered(); !reflect.DeepEqual(after, before) || quiet > 1 {
-			t.Errorf("%s: of %d changes to the status it remembers %d, and %d that did nothing to it", name, len(before), len(after), quiet)
+			t.Errorf("%s: of %d changes to what's shown it remembers %d, and %d that did nothing to it", name, len(before), len(after), quiet)
 		}
+	}
+}
+
+func reachesTheEnd(c ChangeFacts, e EndFacts) bool {
+	return slices.ContainsFunc(c.Ran, func(r RanFacts) bool { return r.New && r.Evaluator == e.Reached })
+}
+
+func TestTheLastChangeOfEachThingThatsFollowedIsRemembered(t *testing.T) {
+	a := testApp(t)
+	writePrompt(t, a, "standup", "")
+	g := a.graph
+	pipelineOf(t, a)
+	g.disp.Wait()
+	lastTo := func(word string) (is ChangeFacts) {
+		facts := g.evaluatorsFacts()
+		if len(facts.Changes) > passing.Remembered+len(facts.Ends) {
+			t.Fatalf("it remembers %d changes", len(facts.Changes))
+		}
+		end := facts.Ends[slices.IndexFunc(facts.Ends, func(e EndFacts) bool { return e.Word == word })]
+		for _, c := range facts.Changes {
+			if reachesTheEnd(c, end) {
+				return c
+			}
+		}
+		t.Fatalf("it remembers nothing of the last change to the %s", word)
+		return is
+	}
+	worked(t, g.writer.apply(&changeOf[*appUpdate]{g.appUpdate(), func(n *appUpdate) error {
+		return n.release.holds(update.Reading{At: time.Now(), Latest: "v99.0.0"})
+	}}))
+	g.disp.Wait()
+	released := lastTo(EndUpdates)
+	for i := range passing.Remembered + 1 {
+		worked(t, g.writer.apply(&changeOf[*automation]{g.automation("standup"), func(n *automation) error {
+			if i%2 == 0 {
+				return n.paused.holds(pause{})
+			}
+			n.paused.Store(nil)
+			return nil
+		}}))
+		g.disp.Wait()
+	}
+	if is := lastTo(EndUpdates); !is.Began.Equal(released.Began) {
+		t.Errorf("after many others, the last change to the updates is %+v, not %+v", is, released)
+	}
+	if is := lastTo(EndStatus); !is.Began.After(released.Began) {
+		t.Errorf("the last change to the status is still %+v", is)
 	}
 }
 
