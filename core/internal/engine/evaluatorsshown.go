@@ -6,22 +6,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
-
-func listenerFacts(name string, to []evaluating.Trigger) ListenerFacts {
-	l := ListenerFacts{Name: name}
-	for _, t := range to {
-		if t.Output != nil {
-			l.Outputs = append(l.Outputs, t.Name())
-		} else if !slices.Contains(l.State, t.Piece) {
-			l.State = append(l.State, t.Piece)
-		}
-	}
-	return l
-}
 
 func (g *graph) evaluatorsFacts() *EvaluatorsFacts {
 	facts := &EvaluatorsFacts{LastTick: theLastTick}
@@ -34,20 +21,19 @@ func (g *graph) evaluatorsFacts() *EvaluatorsFacts {
 	}
 	for n, e := range g.evaluated {
 		w := e.puts.Wired()
-		facts.Each = append(facts.Each, EvaluatorFacts{listenerFacts(e.puts.Name(), w.Hears), n.Key(), w.Step, e.health()})
+		is := EvaluatorFacts{Name: e.puts.Name(), Of: n.Key(), Step: w.Step, Health: e.health()}
+		for _, t := range w.Hears {
+			if t.Output != nil {
+				is.Outputs = append(is.Outputs, t.Name())
+			} else if !slices.Contains(is.State, t.Piece) {
+				is.State = append(is.State, t.Piece)
+			}
+		}
+		facts.Each = append(facts.Each, is)
 	}
 	slices.SortFunc(facts.Each, func(a, b EvaluatorFacts) int {
 		return cmp.Or(cmp.Compare(a.Step, b.Step), cmp.Compare(a.Name, b.Name))
 	})
-	for _, n := range all[thing](g) {
-		for _, r := range n.tendedBy().reporters {
-			var to []evaluating.Trigger
-			for _, out := range r.listensTo() {
-				to = append(to, evaluating.Trigger{Output: out})
-			}
-			facts.Reporters = append(facts.Reporters, listenerFacts(r.Name(), to))
-		}
-	}
 	for _, c := range slices.Backward(g.theApp().lastChanges.Load().All()) {
 		facts.Changes = append(facts.Changes, changeFacts(c))
 	}
@@ -55,7 +41,7 @@ func (g *graph) evaluatorsFacts() *EvaluatorsFacts {
 }
 
 func changeFacts(c *passing.Change) ChangeFacts {
-	is := ChangeFacts{Began: c.Began, State: c.Of, Told: c.Told}
+	is := ChangeFacts{Began: c.Began, State: c.Of}
 	if !c.Because.IsZero() {
 		is.Because = &c.Because
 	}

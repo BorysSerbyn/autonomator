@@ -15,7 +15,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -637,7 +636,6 @@ type hangs struct {
 	tending
 	begins value[bool]
 	until  chan struct{}
-	tells  atomic.Int64
 }
 
 func (*hangs) Key() string  { return "hangs" }
@@ -654,7 +652,6 @@ func (n *hangs) tend(g *graph) {
 		if n.begins.Load() == nil {
 			return news{}
 		}
-		n.tells.Add(1)
 		<-n.until
 		return news{lines: []string{"told"}}
 	}, outputOf(g.theApp().whole))
@@ -676,36 +673,28 @@ func TestChangesAtTheSameTimeAreRememberedApartAndNoneWaitsForWhatHangs(t *testi
 		worked(t, g.writer.apply(&changeOf[*automation]{g.automation(name), func(n *automation) error { return n.paused.holds(pause{}) }}))
 	}
 	changesNow := func() []ChangeFacts { return ok(g.evaluatedNow())(t).evaluators.Changes }
-	ranFor := func(name string) (ran []string, told bool) {
+	ranFor := func(name string) (ran []string) {
 		for _, c := range changesNow() {
 			if slices.Equal(c.State, []string{automationKey + name + ": paused"}) {
 				for _, r := range c.Ran {
 					ran = append(ran, r.Evaluator)
 				}
-				return ran, slices.Contains(c.Told, "tell")
+				return ran
 			}
 		}
-		return nil, false
+		return nil
 	}
 	pauses("digest")
 	pauses("standup")
 	for name, other := range map[string]string{"digest": "standup", "standup": "digest"} {
-		until(t, "remembered that "+name+" was paused", func() bool { ran, _ := ranFor(name); return len(ran) > 0 })
-		ran, told := ranFor(name)
-		if told || !slices.Contains(ran, automationKey+name+": status") || !slices.Contains(ran, "core: status") || slices.ContainsFunc(ran, func(e string) bool { return strings.HasPrefix(e, automationKey+other) }) {
-			t.Errorf("while something hangs, pausing %s went through %q (told: %t)", name, ran, told)
+		until(t, "remembered that "+name+" was paused", func() bool { return len(ranFor(name)) > 0 })
+		ran := ranFor(name)
+		if !slices.Contains(ran, automationKey+name+": status") || !slices.Contains(ran, "core: status") || slices.ContainsFunc(ran, func(e string) bool { return strings.HasPrefix(e, automationKey+other) }) {
+			t.Errorf("while something hangs, pausing %s went through %q", name, ran)
 		}
 	}
-	until(t, "telling", func() bool { return n.tells.Load() > 0 })
-	moved, _ := g.lastChange.shown()
 	close(n.until)
-	until(t, "what was told late to be pushed", func() bool { now, _ := g.lastChange.shown(); return now.After(moved) })
 	g.disp.Wait()
-	for _, name := range []string{"digest", "standup"} {
-		if _, told := ranFor(name); !told {
-			t.Errorf("once it was told that %s was paused, that isn't remembered", name)
-		}
-	}
 }
 
 func TestAChangeThatLeavesTheStatusAsItWasIsToldOnce(t *testing.T) {

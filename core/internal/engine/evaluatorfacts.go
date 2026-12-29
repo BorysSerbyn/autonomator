@@ -37,11 +37,10 @@ const (
 )
 
 type EvaluatorsFacts struct {
-	Ends      []EndFacts       `json:"ends"`
-	LastTick  string           `json:"lastTick"`
-	Each      []EvaluatorFacts `json:"each"`
-	Reporters []ListenerFacts  `json:"reporters"`
-	Changes   []ChangeFacts    `json:"changes"`
+	Ends     []EndFacts       `json:"ends"`
+	LastTick string           `json:"lastTick"`
+	Each     []EvaluatorFacts `json:"each"`
+	Changes  []ChangeFacts    `json:"changes"`
 }
 
 type EndFacts struct {
@@ -51,17 +50,13 @@ type EndFacts struct {
 	Shown   json.RawMessage `json:"shown,omitempty"`
 }
 
-type ListenerFacts struct {
-	Name    string   `json:"name"`
-	State   []string `json:"state,omitempty"`
-	Outputs []string `json:"outputs,omitempty"`
-}
-
 type EvaluatorFacts struct {
-	ListenerFacts
-	Of     string           `json:"of"`
-	Step   int              `json:"step"`
-	Health runstatus.Health `json:"health,omitempty"`
+	Name    string           `json:"name"`
+	State   []string         `json:"state,omitempty"`
+	Outputs []string         `json:"outputs,omitempty"`
+	Of      string           `json:"of"`
+	Step    int              `json:"step"`
+	Health  runstatus.Health `json:"health,omitempty"`
 }
 
 type ChangeFacts struct {
@@ -69,7 +64,6 @@ type ChangeFacts struct {
 	Because *time.Time `json:"because,omitempty"`
 	State   []string   `json:"state,omitempty"`
 	Ran     []RanFacts `json:"ran,omitempty"`
-	Told    []string   `json:"told,omitempty"`
 }
 
 type RanFacts struct {

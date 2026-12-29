@@ -63,7 +63,7 @@ func TestANotificationKnowsWhichChangeItTellsOf(t *testing.T) {
 		t.Fatalf("one failed, and the changes are %+v", changes)
 	}
 	red := slices.IndexFunc(changes, func(c ChangeFacts) bool { return c.Began.Equal(*changes[notified].Because) })
-	if red < 0 || !slices.Contains(changes[red].Told, NotifiesOfTheStatus) || !slices.Contains(changes[red].State, automationKey+"one: unwritten") {
+	if red < 0 || !slices.Contains(changes[red].State, automationKey+"one: unwritten") {
 		t.Errorf("the notification is put down to %s, and the changes are %+v", changes[notified].Because, changes)
 	}
 }

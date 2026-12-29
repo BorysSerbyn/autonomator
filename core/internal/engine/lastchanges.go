@@ -39,23 +39,6 @@ func whatReachesThem(ends []end) (names []string) {
 	return names
 }
 
-type changesTold struct {
-	changes []*passing.Change
-	by      string
-}
-
-func (c *changesTold) apply(g *graph) error {
-	kept := &g.theApp().lastChanges
-	each := kept.Load().All()
-	for _, is := range c.changes {
-		is.Tells(c.by)
-	}
-	if !slices.ContainsFunc(c.changes, func(is *passing.Change) bool { return slices.Contains(each, is) }) {
-		return nil
-	}
-	return kept.holds(kept.Load().Now(each))
-}
-
 func showTheLastChanges(a *App) task {
 	return task{do: func(context.Context) error {
 		a.graph.evaluating.shows(nil)

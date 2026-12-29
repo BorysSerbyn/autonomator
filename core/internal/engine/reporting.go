@@ -29,7 +29,6 @@ func (g *graph) reporter[V any](of thing, d deed, tells func(evaluating.Moved[V]
 				n := tells(is, changesSoFar(ev))
 				if len(n.lines)+len(n.notices) > 0 {
 					told, n.because = true, changesOf(causesOf(ev))
-					n.noting = &changesTold{n.because, d.name}
 				}
 				if err = tell(n); err != nil {
 					break

@@ -14,7 +14,6 @@ type Change struct {
 	Because time.Time
 	Of      []string
 	Ran     []Ran
-	Told    []string
 }
 
 type Ran struct {
@@ -66,12 +65,6 @@ func Longest(changes, more []Change) []Change {
 		}
 	}
 	return changes
-}
-
-func (c *Change) Tells(reporter string) {
-	if !slices.Contains(c.Told, reporter) {
-		c.Told = append(c.Told, reporter)
-	}
 }
 
 const Remembered = 20
