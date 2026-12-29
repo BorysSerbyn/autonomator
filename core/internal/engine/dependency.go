@@ -141,16 +141,26 @@ type unmetError struct {
 
 func (e unmetError) Error() string { return e.Err().Error() }
 
-type pausedOffer struct {
-	name   string
-	resume said.Text
+type noSupply struct {
+	name, why string
+	fix       said.Text
+	quiet     bool
+}
+
+func (o noSupply) said(what string) problem.Problem {
+	return problem.Problem{What: said.T(what + o.why), Fix: o.fix, Severity: problem.Error, Quiet: o.quiet}
 }
 
 func whatHoldsBack(below []*statustree.Status) []problem.Problem {
 	red, off := statustree.WhatRunsBelow(below...)
+	for _, s := range below {
+		if !slices.Contains(off, s) {
+			off = append(off, s)
+		}
+	}
 	for _, o := range statustree.Offered(off) {
-		if p, paused := o.(pausedOffer); paused {
-			red = append(red, problem.Problem{What: said.T(p.name + " is paused"), Fix: p.resume, Severity: problem.Error})
+		if from, is := o.(noSupply); is {
+			red = append(red, from.said(from.name+" "))
 		}
 	}
 	return red

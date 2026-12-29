@@ -111,6 +111,7 @@ type runsGo struct {
 	next     *time.Time
 	soon     string
 	opens    runstatus.Target
+	unwell   *noSupply
 }
 
 func (n *automation) howItsRunsGo(is automationSet, runs runsRead, kept toDoRead, now time.Time) runsGo {
@@ -153,6 +154,8 @@ func (n *automation) howItsRunsGo(is automationSet, runs runsRead, kept toDoRead
 			p.Fix = said.T(said.Cmd("runs", "show", run))
 		}
 		out.problems = append(out.problems, p)
+	} else if was := runs.settled; was != nil && was.Outcome.Health() == runstatus.HealthError {
+		out.unwell = &noSupply{n.name, outcomeText(was.Outcome) + ", and hasn't succeeded since", said.T(said.Cmd("runs", "show", was.ID)), true}
 	}
 	if out.ran.Gaps > 0 {
 		out.problems = append(out.problems, problem.Problem{What: said.T(n.name + ": " + out.gaps), Severity: problem.Attention,
@@ -216,7 +219,9 @@ func (n *automation) judged(is automationSet, runs runsGo, facts automationFacts
 	v.Target = v.Target.Aimed("")
 	v.Untrusted = is.untrusted != nil
 	if is.installed && !is.enabled && is.pastRate == nil {
-		v.Offers = &statustree.Offer{Of: pausedOffer{n.name, said.T(said.Cmd(Hooks.Name(), "resume", n.name))}}
+		v.Offers = &statustree.Offer{Of: noSupply{n.name, "is paused", said.T(said.Cmd(Hooks.Name(), "resume", n.name)), false}}
+	} else if runs.unwell != nil {
+		v.Offers = &statustree.Offer{Of: *runs.unwell}
 	}
 	shown := automationShown{name: n.name, section: v.Target.Section, set: is, runs: runs, own: facts.inItsFile, circle: facts.circle}
 	for _, p := range []*problem.Problem{facts.circle, is.untrusted, is.wrong} {
@@ -246,7 +251,7 @@ func (a automationAndItsNeeds) Combined(offered []any) []problem.Problem {
 		return nil
 	}
 	_, notAllowed := allowed(a.name, a.def.Prompt, offeredIn(offered))
-	return slices.Concat(cantRunOn(a.def.Definition, a.def.Config, offered), triggerProblems(a.def.Definition, offered), notAllowed, reliesOnPaused(a.name, offered))
+	return slices.Concat(cantRunOn(a.def.Definition, a.def.Config, offered), triggerProblems(a.def.Definition, offered), notAllowed, reliesOnNoSupply(a.name, offered))
 }
 
 type automationShown struct {
