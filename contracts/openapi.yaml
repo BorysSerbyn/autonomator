@@ -2681,6 +2681,12 @@ components:
             - arrow
             - graph
             - loop
+            - history
+            - bell
+            - checklist
+            - get
+            - gauge
+            - done
           type: string
         joined:
           description: |-
@@ -3220,6 +3226,12 @@ components:
             - arrow
             - graph
             - loop
+            - history
+            - bell
+            - checklist
+            - get
+            - gauge
+            - done
           type: string
         press:
           $ref: '#/components/schemas/RunStatusFollowedAsked'
@@ -3264,6 +3276,33 @@ components:
       additionalProperties: false
       properties:
         name:
+          description: Name is one of those of a Graph's Icon.
+          enum:
+            - home
+            - clock
+            - bolt
+            - wave
+            - gear
+            - key
+            - plug
+            - lock
+            - window
+            - server
+            - wrench
+            - circle
+            - eye
+            - sliders
+            - hand
+            - person
+            - arrow
+            - graph
+            - loop
+            - history
+            - bell
+            - checklist
+            - get
+            - gauge
+            - done
           type: string
         of:
           description: 'Of is the mark or the row it''s part of: it moves and dims with it.'
@@ -3958,6 +3997,12 @@ components:
             - arrow
             - graph
             - loop
+            - history
+            - bell
+            - checklist
+            - get
+            - gauge
+            - done
           type: string
         title:
           description: |-
@@ -4003,6 +4048,12 @@ components:
             - arrow
             - graph
             - loop
+            - history
+            - bell
+            - checklist
+            - get
+            - gauge
+            - done
           type: string
         title:
           description: |-
@@ -4076,6 +4127,12 @@ components:
             - arrow
             - graph
             - loop
+            - history
+            - bell
+            - checklist
+            - get
+            - gauge
+            - done
           type: string
         shown:
           description: |-

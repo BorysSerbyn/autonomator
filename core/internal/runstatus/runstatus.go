@@ -176,7 +176,7 @@ type LegendGroup struct {
 }
 
 type GraphKind struct {
-	Icon  string `json:"icon" jsonschema:"enum=home,enum=clock,enum=bolt,enum=wave,enum=gear,enum=key,enum=plug,enum=lock,enum=window,enum=server,enum=wrench,enum=circle,enum=eye,enum=sliders,enum=hand,enum=person,enum=arrow,enum=graph,enum=loop" desc:"Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."`
+	Icon  string `json:"icon" jsonschema:"enum=home,enum=clock,enum=bolt,enum=wave,enum=gear,enum=key,enum=plug,enum=lock,enum=window,enum=server,enum=wrench,enum=circle,enum=eye,enum=sliders,enum=hand,enum=person,enum=arrow,enum=graph,enum=loop,enum=history,enum=bell,enum=checklist,enum=get,enum=gauge,enum=done" desc:"Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."`
 	Title string `json:"title" desc:"Title names it: a node's kind (\"Routine\", \"Sign-in\"), a legend's\ngroup (\"Automation\", \"Shared\"), an element's (\"Sensor\"), or a view of\nthe graph."`
 }
 

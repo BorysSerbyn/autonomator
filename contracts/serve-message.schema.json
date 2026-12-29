@@ -290,7 +290,13 @@
             "person",
             "arrow",
             "graph",
-            "loop"
+            "loop",
+            "history",
+            "bell",
+            "checklist",
+            "get",
+            "gauge",
+            "done"
           ],
           "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
         },
@@ -894,7 +900,13 @@
             "person",
             "arrow",
             "graph",
-            "loop"
+            "loop",
+            "history",
+            "bell",
+            "checklist",
+            "get",
+            "gauge",
+            "done"
           ],
           "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
         },
@@ -960,7 +972,35 @@
     "RunStatusFollowedIcon": {
       "properties": {
         "name": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "home",
+            "clock",
+            "bolt",
+            "wave",
+            "gear",
+            "key",
+            "plug",
+            "lock",
+            "window",
+            "server",
+            "wrench",
+            "circle",
+            "eye",
+            "sliders",
+            "hand",
+            "person",
+            "arrow",
+            "graph",
+            "loop",
+            "history",
+            "bell",
+            "checklist",
+            "get",
+            "gauge",
+            "done"
+          ],
+          "description": "Name is one of those of a Graph's Icon."
         },
         "x": {
           "type": "number",
@@ -1686,7 +1726,13 @@
             "person",
             "arrow",
             "graph",
-            "loop"
+            "loop",
+            "history",
+            "bell",
+            "checklist",
+            "get",
+            "gauge",
+            "done"
           ],
           "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
         },
@@ -1725,7 +1771,13 @@
             "person",
             "arrow",
             "graph",
-            "loop"
+            "loop",
+            "history",
+            "bell",
+            "checklist",
+            "get",
+            "gauge",
+            "done"
           ],
           "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
         },
@@ -1814,7 +1866,13 @@
             "person",
             "arrow",
             "graph",
-            "loop"
+            "loop",
+            "history",
+            "bell",
+            "checklist",
+            "get",
+            "gauge",
+            "done"
           ],
           "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
         },

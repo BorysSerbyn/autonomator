@@ -122,7 +122,7 @@ type FollowedMark struct {
 }
 
 type FollowedIcon struct {
-	Name  string  `json:"name"`
+	Name  string  `json:"name" jsonschema:"enum=home,enum=clock,enum=bolt,enum=wave,enum=gear,enum=key,enum=plug,enum=lock,enum=window,enum=server,enum=wrench,enum=circle,enum=eye,enum=sliders,enum=hand,enum=person,enum=arrow,enum=graph,enum=loop,enum=history,enum=bell,enum=checklist,enum=get,enum=gauge,enum=done" desc:"Name is one of those of a Graph's Icon."`
 	X     float64 `json:"x" desc:"X and Y are its middle."`
 	Y     float64 `json:"y"`
 	Size  float64 `json:"size"`
