@@ -86,7 +86,7 @@ func Told(heard *runstatus.Snapshot, told Memory) []Notice {
 func Logged(was, is *runstatus.Snapshot, starting bool) (lines []string, red TurnedRed) {
 	red, before := WhatTurnedRed(was, is), nodesOf(was)
 	for _, n := range is.Nodes {
-		if (starting || is.Held[n.Key]) && !red.has(n.Key) {
+		if (starting || is.Held[n.Key]) && !red.Has(n.Key) {
 			continue
 		}
 		old, known := before[n.Key]

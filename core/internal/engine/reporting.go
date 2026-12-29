@@ -10,6 +10,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/stories"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -49,7 +50,7 @@ func (g *graph) toLog(is evaluating.Moved[*wholeStatus], causes []*dispatch.Caus
 	starting := is.Was == nil || is.Was.grey
 	lines, red := reporters.Logged(is.Was.beneathTheGrey(), is.Is.beneathTheGrey(), starting)
 	if red.Any() {
-		lines = append(lines, red.Story(g.partsOf(causes), g.whatLeadsTo(red.Itself)))
+		lines = append(lines, stories.Of(red, g.partsOf(causes), g.whatLeadsTo(red.Itself)))
 	}
 	return news{lines: lines}
 }

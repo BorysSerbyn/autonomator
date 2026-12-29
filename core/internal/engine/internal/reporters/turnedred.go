@@ -8,14 +8,13 @@ import (
 )
 
 type TurnedRed struct {
-	Itself, WithIt []string
-	already        []string
-	atTheStart     bool
+	Itself, WithIt, RedAlready []string
+	AtTheStart                 bool
 }
 
 func (r TurnedRed) Any() bool { return len(r.Itself) > 0 }
 
-func (r TurnedRed) has(key string) bool {
+func (r TurnedRed) Has(key string) bool {
 	return slices.Contains(r.Itself, key) || slices.Contains(r.WithIt, key)
 }
 
@@ -32,21 +31,21 @@ func WhatTurnedRed(was, is *runstatus.Snapshot) (r TurnedRed) {
 		itsOwn[n.Key] = redOnes(n) > redOnes(old)
 		turned[n.Key] = itsOwn[n.Key] || !isRed(old)
 	}
-	r.atTheStart = was == nil
+	r.AtTheStart = was == nil
 	for _, n := range is.Nodes {
 		switch {
 		case !turned[n.Key]:
 		case itsOwn[n.Key] || !slices.ContainsFunc(n.Below, func(below string) bool { return turned[below] }):
 			r.Itself = append(r.Itself, n.Key)
 			if redOnes(n) == 0 {
-				r.already = append(r.already, redBelow(n)...)
+				r.RedAlready = append(r.RedAlready, redBelow(n)...)
 			}
 		default:
 			r.WithIt = append(r.WithIt, n.Key)
 		}
 	}
-	slices.Sort(r.already)
-	r.already = slices.Compact(r.already)
+	slices.Sort(r.RedAlready)
+	r.RedAlready = slices.Compact(r.RedAlready)
 	return r
 }
 

@@ -117,7 +117,7 @@ func TestWhatTurnedRedIsWhatIsNewlySo(t *testing.T) {
 		"the same one, said anew":     {tree(plugin), tree(otherwise), nil, nil, nil},
 		"red before the start":        {nil, tree(plugin), []string{"automation:cal"}, nil, nil},
 	} {
-		if r := WhatTurnedRed(c.was, c.is); !slices.Equal(r.Itself, c.itself) || !slices.Equal(r.WithIt, c.with) || !slices.Equal(r.already, c.needed) {
+		if r := WhatTurnedRed(c.was, c.is); !slices.Equal(r.Itself, c.itself) || !slices.Equal(r.WithIt, c.with) || !slices.Equal(r.RedAlready, c.needed) {
 			t.Errorf("%s: %+v", what, r)
 		}
 	}

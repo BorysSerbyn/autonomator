@@ -1,4 +1,4 @@
-package reporters
+package stories
 
 import (
 	"cmp"
@@ -9,27 +9,28 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func (r TurnedRed) Story(changes []*passing.Change, ledTo evaluating.Led) string {
+func Of(red reporters.TurnedRed, changes []*passing.Change, ledTo evaluating.Led) string {
 	changes = whatLed(changes, ledTo)
-	lines := []string{"turned red: " + strings.Join(r.Itself, ", ")}
+	lines := []string{"turned red: " + strings.Join(red.Itself, ", ")}
 	if len(changes) > 0 {
-		lines[0] += ", once " + r.whatChanged(changes[0], ledTo)
+		lines[0] += ", once " + whatChanged(red, changes[0], ledTo)
 	}
-	if len(r.already) > 0 {
-		lines = append(lines, "red already, and needed by it: "+strings.Join(r.already, ", "))
+	if len(red.RedAlready) > 0 {
+		lines = append(lines, "red already, and needed by it: "+strings.Join(red.RedAlready, ", "))
 	}
-	if len(r.WithIt) > 0 {
-		lines = append(lines, "with it: "+strings.Join(r.WithIt, ", "))
+	if len(red.WithIt) > 0 {
+		lines = append(lines, "with it: "+strings.Join(red.WithIt, ", "))
 	}
 	for i, c := range changes {
 		if i > 0 {
-			lines = append(lines, "then "+r.whatChanged(c, ledTo))
+			lines = append(lines, "then "+whatChanged(red, c, ledTo))
 		}
 	}
-	steps, others := r.steps(changes, ledTo)
+	steps, others := stepsOf(red, changes, ledTo)
 	for _, s := range steps {
 		lines = append(lines, s.after(changes[0].Began))
 	}
@@ -50,7 +51,7 @@ func whatLed(changes []*passing.Change, ledTo evaluating.Led) []*passing.Change 
 	return led
 }
 
-func (r TurnedRed) whatChanged(c *passing.Change, ledTo evaluating.Led) string {
+func whatChanged(red reporters.TurnedRed, c *passing.Change, ledTo evaluating.Led) string {
 	at := " at " + c.Began.Format("15:04:05.000")
 	var things []string
 	parts := map[string][]string{}
@@ -69,7 +70,7 @@ func (r TurnedRed) whatChanged(c *passing.Change, ledTo evaluating.Led) string {
 			things[i] = thing + ": " + strings.Join(parts[thing], ", ")
 		}
 		return some(things, "; ") + " changed" + at
-	case r.atTheStart:
+	case red.AtTheStart:
 		return "the app started" + at
 	}
 	return "what the app is made of changed" + at
@@ -81,14 +82,14 @@ type step struct {
 	first, last time.Time
 }
 
-func (r TurnedRed) steps(changes []*passing.Change, ledTo evaluating.Led) (steps []*step, others int) {
+func stepsOf(red reporters.TurnedRed, changes []*passing.Change, ledTo evaluating.Led) (steps []*step, others int) {
 	all, led := &passing.Change{}, map[string]bool{}
 	for _, c := range changes {
 		aPieceLed := slices.ContainsFunc(c.Of, func(piece string) bool { return ledTo[piece] })
 		for _, ran := range c.Ran {
 			all.Through(ran)
 			thing, _ := cutLast(ran.Evaluator)
-			if ran.Moved && (ran.Health == runstatus.HealthError || ledTo[ran.Evaluator] && (aPieceLed || r.has(thing))) {
+			if ran.Moved && (ran.Health == runstatus.HealthError || ledTo[ran.Evaluator] && (aPieceLed || red.Has(thing))) {
 				led[ran.Evaluator] = true
 			}
 		}
@@ -145,4 +146,3 @@ func cutLast(name string) (thing, part string) {
 	at := strings.LastIndex(name, ": ")
 	return name[:at], name[at+2:]
 }
-
