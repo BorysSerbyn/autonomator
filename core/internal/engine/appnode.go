@@ -25,6 +25,7 @@ type appNode struct {
 	today       *evaluating.Output[time.Time]
 	tells       whoTellsWhom
 	lastChanges lastChanges
+	rememberer  *Controller
 	topOfTheStatus
 	listsOfTheApp
 	notifications *evaluating.Output[*gathered]
@@ -58,7 +59,7 @@ func (n *appNode) isShown() bool { return n.started.Load() != nil }
 const theLastChanges = "the last changes"
 
 type lastChanges struct {
-	namedValue[pointers[*passing.Change]]
+	namedValue[passing.Kept]
 }
 
 func (*lastChanges) name() string { return theLastChanges }

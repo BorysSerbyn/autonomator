@@ -262,13 +262,14 @@ Everything else that's followed (the lists, notifications, setup, usage, how an 
 
 `status` doesn't wait for a push: it calls the same functions, down to the state. A watch only shows what it's pushed, so it can be a moment behind, about a second at most. After a start both are grey until everything has been heard once: the app doesn't say all is well before it has looked. When an evaluator fails there's no status, as what the status is made of can't be a problem on it.
 
-The app remembers the last few changes that went through its evaluators, as state on its own node, so they can be shown. No evaluator may listen to that, or it would go round without end.
+The app remembers the last few changes that went through its evaluators, as state on its own node, so they can be shown. Each change carries its own record through the evaluators, so two at the same time are shown apart. No evaluator may listen to that state, or it would go round without end.
 
 ### Rejected
 - **Working out the whole status at every change**: simple, but every change costs as much as everything I've installed
 - **One stream that all evaluators push to and hear**: what each one hears is hidden in how the stream sorts it
 - **Working out what a function depends on by watching what it reads**: the list is no longer written anywhere
 - **An evaluator that waits until all its inputs are in**: one slow input holds up the rest
+- **One record beside the main loop for whatever is going through**: changes at the same time became one
 
 ## Decision: what the colours mean
 Red means something can't do its job, so it's shown before a run fails and not after, and I can fix it first. Yellow means something wants me and nothing is broken, so red never hides behind something to read. What each covers is in [[Spec/Requirements/Functional/Functional Requirements#Status|Status]].

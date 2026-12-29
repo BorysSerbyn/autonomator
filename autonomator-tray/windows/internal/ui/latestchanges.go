@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image/color"
+	"slices"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -15,7 +16,9 @@ import (
 )
 
 const (
-	latestListed   = 3
+	latestMore     = 70
+	latestPeek     = 10
+	latestGap      = 1
 	latestWidth    = 262
 	latestTextSize = 11.5
 	latestMark     = 26
@@ -27,44 +30,65 @@ const (
 
 func unlaid(objects ...fyne.CanvasObject) *fyne.Container { return &fyne.Container{Objects: objects} }
 
+type latestList struct {
+	scroll *container.Scroll
+	shown  string
+	at     float32
+}
+
+func newLatestList() *latestList { return &latestList{scroll: container.NewVScroll(unlaid())} }
+
+func (l *latestList) lists(rows []*latestRow, beyond float32) {
+	each, top, from := container.New(layout.NewCustomPaddedVBoxLayout(latestGap)), float32(0), float32(0)
+	on := rows[max(0, slices.IndexFunc(rows, func(r *latestRow) bool { return r.shown }))]
+	for _, r := range rows {
+		if r == on {
+			from = top
+		}
+		each.Add(r)
+		top += r.MinSize().Height + latestGap
+	}
+	all, tall := each.MinSize(), on.MinSize().Height
+	size := fyne.NewSize(all.Width, min(all.Height, tall+beyond))
+	each.Resize(all)
+	l.scroll.Content = each
+	l.scroll.SetMinSize(size)
+	l.scroll.Resize(size)
+	if on.change.Key != l.shown || from != l.at {
+		l.scroll.Offset.Y = max(from+tall-size.Height, min(from, l.scroll.Offset.Y))
+	}
+	l.shown, l.at = on.change.Key, from
+	l.scroll.Refresh()
+}
+
 func latestChanges(v *evaluatorsView) fyne.CanvasObject {
 	if v.now == nil {
 		return unlaid()
 	}
-	rows, width, shown := container.New(layout.NewCustomPaddedVBoxLayout(1)), float32(latestWidth), v.shown()
+	width, beyond := float32(latestWidth), float32(latestMore)
 	if v.narrow {
 		width = v.size.Width - latestBeside - overlaid(container.NewStack()).MinSize().Width
 	}
-	var listed []change
+	if v.narrow || v.size.Height < latestRoom {
+		beyond = latestPeek
+	}
+	var rows []*latestRow
 	for _, c := range v.now.Changes {
-		if !c.Quiet && len(listed) < latestListed {
-			listed = append(listed, v.now.changes[c.Key])
+		if !c.Quiet {
+			rows = append(rows, newLatestRow(c, c.Key == v.shown(), width-2*latestPad, func() { v.replayed(c.Key) }))
 		}
 	}
-	has := func(key string) bool {
-		for _, c := range listed {
-			if c.Key == key {
-				return true
-			}
-		}
-		return false
-	}
-	alone := v.narrow || v.size.Height < latestRoom
-	for i, c := range listed {
-		if on := c.Key == shown; !alone || on || i == 0 && !has(shown) {
-			rows.Add(newLatestRow(c.RunStatusChange, on, width-2*latestPad, func() { v.replayed(c.Key) }))
-		}
-	}
-	if len(rows.Objects) == 0 {
+	if len(rows) == 0 {
 		return unlaid()
 	}
+	v.latest.lists(rows, beyond)
 	if v.narrow {
-		strip := overlaid(padded(latestPad, latestPad, latestPad, latestPad, rows))
+		strip := overlaid(padded(latestPad, latestPad, latestPad, latestPad, v.latest.scroll))
 		v.below = strip.MinSize().Height + latestBelow
 		return container.New(asWideAsGiven{}, strip)
 	}
 	title := said("Latest changes", 11, true, theme.ColorNamePlaceHolder)
-	return right(overlaid(padded(8, latestPad, latestPad, latestPad, container.New(layout.NewCustomPaddedVBoxLayout(4), padded(0, 0, latestPad, 0, title), rows))))
+	return right(overlaid(padded(8, latestPad, latestPad, latestPad, container.New(layout.NewCustomPaddedVBoxLayout(4), padded(0, 0, latestPad, 0, title), v.latest.scroll))))
 }
 
 type asWideAsGiven struct{}

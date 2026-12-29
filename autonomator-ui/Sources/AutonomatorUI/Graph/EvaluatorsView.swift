@@ -422,20 +422,45 @@ struct Under: Layout {
 }
 
 struct LatestChanges: View {
+    private struct Shown: Equatable {
+        let key: String?
+        let place: Int?
+        let height: CGFloat
+    }
+
     let player: EvaluatorsPlayer
     let roomy: Bool
     let replay: (String) -> Void
+    @State private var all: CGFloat = 0
+    @State private var shown: CGFloat = 0
 
-    private static let listed = 3
     private static let width: CGFloat = 262
+    private static let more: CGFloat = 60
+    private static let peek: CGFloat = 10
 
     var body: some View {
         if !rows.isEmpty {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text("Latest changes").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    .padding(.horizontal, 6).padding(.bottom, 2)
-                ForEach(rows, id: \.key) { change in
-                    LatestChange(change: change.told, shown: change.key == player.shown) { replay(change.key) }
+                    .padding(.horizontal, 6)
+                ScrollViewReader { list in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 1) {
+                            ForEach(rows, id: \.key) { change in
+                                LatestChange(change: change.told, shown: change.key == player.shown) {
+                                    replay(change.key)
+                                }
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                                    if change.key == first { shown = height }
+                                }
+                            }
+                        }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { all = $0 }
+                    }
+                    .frame(height: min(all, shown + (roomy ? Self.more : Self.peek)))
+                    .onChange(of: Shown(key: player.shown, place: place, height: shown)) { _, now in
+                        if let key = now.key { list.scrollTo(key) }
+                    }
                 }
             }
             .frame(width: Self.width)
@@ -443,11 +468,11 @@ struct LatestChanges: View {
         }
     }
 
-    private var rows: [EvaluatorsChange] {
-        let latest = Array(player.now?.changes.filter { !$0.quiet }.prefix(Self.listed) ?? [])
-        guard !roomy else { return latest }
-        return latest.first { $0.key == player.shown }.map { [$0] } ?? Array(latest.prefix(1))
-    }
+    private var rows: [EvaluatorsChange] { player.now?.changes.filter { !$0.quiet } ?? [] }
+
+    private var place: Int? { rows.firstIndex { $0.key == player.shown } }
+
+    private var first: String? { place == nil ? rows.first?.key : player.shown }
 }
 
 private struct LatestChange: View {

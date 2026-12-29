@@ -17,9 +17,17 @@ const (
 	theCauses = "causes"
 )
 
-func causesOf(ev occurrence.Observed) []*dispatch.Cause {
-	causes, _ := ev.Data[theCauses].([]*dispatch.Cause)
+func causesOf(ev occurrence.Observed) []dispatch.Cause {
+	causes, _ := ev.Data[theCauses].([]dispatch.Cause)
 	return causes
+}
+
+func changesOf(causes []dispatch.Cause) []*passing.Change {
+	changes := make([]*passing.Change, len(causes))
+	for i, c := range causes {
+		changes[i] = c.Is().(*passing.Change)
+	}
+	return changes
 }
 
 func (g *graph) evaluator[V any](of thing, name string, works evaluating.Function[V]) *evaluating.Output[V] {
@@ -40,8 +48,8 @@ func (g *graph) evaluator[V any](of thing, name string, works evaluating.Functio
 				logf("%s can't be worked out: %v", out.Name(), err)
 			}
 			ran, causes := passing.Ran{Evaluator: out.Name(), At: time.Now(), Moved: moved, Health: healthOf(to.Is)}, g.disp.CausesOf(ctx)
-			for _, c := range causes {
-				c.Is.(*passing.Change).Through(ran)
+			for _, c := range changesOf(causes) {
+				c.Through(ran)
 			}
 			if moved {
 				is = toWhoListens{out.Wired().HeardBy, putOut(out.Name(), to, causes)}
@@ -94,7 +102,7 @@ func (in inputs) Given(*evaluating.Look) (once []fromInput, known bool) {
 	return once, true
 }
 
-func putOut[V any](name string, is evaluating.Moved[V], causes []*dispatch.Cause) occurrence.Observed {
+func putOut[V any](name string, is evaluating.Moved[V], causes []dispatch.Cause) occurrence.Observed {
 	return occurrence.Observed{ID: is.At.Format(time.RFC3339Nano), At: is.At, Stream: name, Data: map[string]any{theOutput: is, theCauses: causes}}
 }
 

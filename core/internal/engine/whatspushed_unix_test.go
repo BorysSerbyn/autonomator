@@ -547,7 +547,7 @@ func TestOnlyWhatChangesTheStatusTakesAPlaceAmongTheLastChanges(t *testing.T) {
 	now := time.Now().Truncate(time.Second)
 	remembered := func() (began []time.Time, quiet int) {
 		a.graph.disp.Wait()
-		for _, c := range a.graph.theApp().lastChanges.Load().each() {
+		for _, c := range a.graph.evaluatorsFacts().Changes {
 			if c.Quiet {
 				quiet++
 			} else {
@@ -602,7 +602,7 @@ func (n *hangs) tend(g *graph) {
 		}
 		return nil, nil
 	}, changeTo(n))
-	g.reporter(n, does("tell"), func(evaluating.Moved[*wholeStatus], []*dispatch.Cause) news {
+	g.reporter(n, does("tell"), func(evaluating.Moved[*wholeStatus], []*passing.Change) news {
 		if n.begins.Load() == nil {
 			return news{}
 		}
@@ -627,9 +627,10 @@ func TestChangesAtTheSameTimeAreRememberedApartAndNoneWaitsForWhatHangs(t *testi
 	pauses := func(name string) {
 		worked(t, g.writer.apply(&changeOf[*automation]{g.automation(name), func(n *automation) error { return n.paused.holds(pause{}) }}))
 	}
+	changesNow := func() []ChangeFacts { return ok(g.evaluatedNow())(t).evaluators.Changes }
 	ranFor := func(name string) (ran []string, told bool) {
-		for _, c := range g.theApp().lastChanges.Load().each() {
-			if slices.Equal(c.Of, []string{automationKey + name + ": paused"}) {
+		for _, c := range changesNow() {
+			if slices.Equal(c.State, []string{automationKey + name + ": paused"}) {
 				for _, r := range c.Ran {
 					ran = append(ran, r.Evaluator)
 				}
@@ -648,12 +649,50 @@ func TestChangesAtTheSameTimeAreRememberedApartAndNoneWaitsForWhatHangs(t *testi
 		}
 	}
 	until(t, "telling", func() bool { return n.tells.Load() > 0 })
+	moved, _ := g.lastChange.shown()
 	close(n.until)
+	until(t, "what was told late to be pushed", func() bool { now, _ := g.lastChange.shown(); return now.After(moved) })
 	g.disp.Wait()
 	for _, name := range []string{"digest", "standup"} {
 		if _, told := ranFor(name); !told {
 			t.Errorf("once it was told that %s was paused, that isn't remembered", name)
 		}
+	}
+}
+
+func TestAChangeThatLeavesTheStatusAsItWasIsToldOnce(t *testing.T) {
+	a := testApp(t)
+	tick := ticksOn(t, pipelineOf(t, a))
+	now := time.Now().Truncate(time.Second)
+	tick(now)
+	a.graph.disp.Wait()
+	heard := make(chan time.Time, 10)
+	go func() {
+		_ = a.graph.followables[askLastChange].follow(t.Context(), nil, func(began any, _ error) error {
+			heard <- began.(time.Time)
+			return nil
+		})
+	}()
+	last := <-heard
+	for range 2 {
+		now = now.Add(30 * time.Second)
+		tick(now)
+		a.graph.disp.Wait()
+		select {
+		case began := <-heard:
+			if !began.After(last) {
+				t.Fatalf("told of the change of %s after that of %s", began, last)
+			}
+			last = began
+		case <-time.After(5 * time.Second):
+			t.Fatal("a tick wasn't told of")
+		}
+	}
+	a.graph.lastChange.shows(last)
+	select {
+	case began := <-heard:
+		t.Errorf("the change of %s was told of again", began)
+	case <-time.After(2 * evaluatorsShownEvery):
 	}
 }
 
@@ -668,10 +707,10 @@ func TestRememberingAChangeBeginsNoOther(t *testing.T) {
 		}
 	}
 	a.graph.disp.Wait()
-	is := pointers[*passing.Change]{{Began: time.Now()}}
-	worked(t, a.graph.writer.apply(&changeOf[*appNode]{app, func(n *appNode) error { return n.lastChanges.holds(is) }}))
+	is := []*passing.Change{{Began: time.Now()}}
+	worked(t, a.graph.writer.apply(&changeOf[*appNode]{app, func(n *appNode) error { return n.lastChanges.holds(n.lastChanges.Load().Now(is)) }}))
 	a.graph.disp.Wait()
-	if now := app.lastChanges.Load().each(); !is.Same(now) {
+	if now := app.lastChanges.Load().All(); !slices.Equal(is, now) {
 		t.Errorf("remembering one change made it %d", len(now))
 	}
 }

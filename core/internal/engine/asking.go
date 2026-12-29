@@ -41,6 +41,10 @@ func (c *Client) WatchOwnNotifications(ctx context.Context, each func(*notificat
 	follow(ctx, c, askNotifications, notifications.Which{Whose: runstatus.Whose{Own: true}}, silentUntilThereAreNews, func(error) {}, each)
 }
 
+func (c *Client) WatchLastChange(ctx context.Context, each func(moved time.Time)) {
+	follow(ctx, c, askLastChange, struct{}{}, silentUntilThereAreNews, func(error) {}, func(moved *time.Time) { each(*moved) })
+}
+
 const (
 	aHangingDaemonIsDown    = 45 * time.Second
 	silentUntilThereAreNews = time.Duration(math.MaxInt64)

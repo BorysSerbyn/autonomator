@@ -17,18 +17,13 @@ func Of(red reporters.TurnedRed, changes []*passing.Change, ledTo evaluating.Led
 	changes = whatLed(changes, ledTo)
 	lines := []string{"turned red: " + strings.Join(red.Itself, ", ")}
 	if len(changes) > 0 {
-		lines[0] += ", once " + whatChanged(red, changes[0], ledTo)
+		lines[0] += ", once " + whatDidIt(red, changes, ledTo)
 	}
 	if len(red.RedAlready) > 0 {
 		lines = append(lines, "red already, and needed by it: "+strings.Join(red.RedAlready, ", "))
 	}
 	if len(red.WithIt) > 0 {
 		lines = append(lines, "with it: "+strings.Join(red.WithIt, ", "))
-	}
-	for i, c := range changes {
-		if i > 0 {
-			lines = append(lines, "then "+whatChanged(red, c, ledTo))
-		}
 	}
 	steps, others := stepsOf(red, changes, ledTo)
 	for _, s := range steps {
@@ -49,6 +44,17 @@ func whatLed(changes []*passing.Change, ledTo evaluating.Led) []*passing.Change 
 	}
 	slices.SortFunc(led, func(a, b *passing.Change) int { return a.Began.Compare(b.Began) })
 	return led
+}
+
+func whatDidIt(red reporters.TurnedRed, changes []*passing.Change, ledTo evaluating.Led) string {
+	var each []string
+	for _, c := range changes {
+		each = append(each, whatChanged(red, c, ledTo))
+	}
+	if len(each) == 1 {
+		return each[0]
+	}
+	return some(each, " or ") + ", or more than one of these"
 }
 
 func whatChanged(red reporters.TurnedRed, c *passing.Change, ledTo evaluating.Led) string {

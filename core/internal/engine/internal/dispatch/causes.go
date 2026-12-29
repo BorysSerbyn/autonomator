@@ -5,56 +5,42 @@ import (
 	"slices"
 )
 
-type Cause struct {
-	Is any
-	waiter
+type Cause struct{ *waiter }
+
+func (d *Dispatcher) NewCause(is any, thenComes Job) Cause {
+	return Cause{&waiter{follows: true, is: is, done: make(chan struct{}), over: func() { d.runs.Go(func() { d.Take(thenComes) }) }}}
 }
 
-func NewCause(is any) *Cause {
-	c := &Cause{is, waiter{follows: true, done: make(chan struct{})}}
-	c.cause = c
-	return c
+func (c Cause) Is() any { return c.is }
+
+func (c Cause) IsOver() bool {
+	select {
+	case <-c.done:
+		return true
+	default:
+		return false
+	}
 }
 
-func (j Job) CausedBy(causes ...*Cause) Job {
+func (j Job) CausedBy(causes ...Cause) Job {
 	j.awaited = slices.Clone(j.awaited)
 	for _, c := range causes {
-		if c.beginsUnlessOver() {
-			j.awaited = append(j.awaited, awaiting{waiter: &c.waiter})
-		}
+		c.begins(1)
+		j.awaited = append(j.awaited, awaiting{waiter: c.waiter})
 	}
 	return j
 }
 
-func (c *Cause) beginsUnlessOver() bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	select {
-	case <-c.done:
-		return false
-	default:
-		c.left++
-		return true
-	}
-}
-
-func (d *Dispatcher) CausesOf(ctx context.Context) []*Cause {
+func (d *Dispatcher) CausesOf(ctx context.Context) []Cause {
 	by, _ := d.awaitedBy(ctx)
 	return causesIn(by)
 }
 
-func causesIn(by []awaiting) (causes []*Cause) {
+func causesIn(by []awaiting) (causes []Cause) {
 	for _, w := range by {
-		if w.cause != nil {
-			causes = append(causes, w.cause)
+		if w.is != nil {
+			causes = append(causes, Cause{w.waiter})
 		}
 	}
 	return causes
-}
-
-func (d *Dispatcher) OnceNothingIsLeftOf(c *Cause, do func()) {
-	d.runs.Go(func() {
-		<-c.done
-		do()
-	})
 }

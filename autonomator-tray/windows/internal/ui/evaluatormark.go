@@ -83,7 +83,7 @@ func marksIn(s *contract.RunStatus) []evaluatorMark {
 	var marks []evaluatorMark
 	for _, n := range s.Nodes {
 		if d := n.Drawn; d != nil {
-			marks = append(marks, evaluatorMark{RunStatusMark: contract.RunStatusMark{Key: n.Key, Group: d.Group, X: d.X, Y: d.Y, Width: d.Size, Height: d.Size, Label: d.Label, Says: d.Says},
+			marks = append(marks, evaluatorMark{RunStatusMark: contract.RunStatusMark{Key: n.Key, Group: d.Group, X: d.X, Y: d.Y, Width: d.Size, Height: d.Size, Label: d.Label, Says: d.Says, Joined: d.Joined},
 				summary: d.Summary, status: n.Status, opens: d.Opens, icon: d.Icon, paint: paintStatus, moves: statusMoves})
 		}
 	}
@@ -169,7 +169,7 @@ func (l look) filled(key string) (full, strength float64, ran, same bool) {
 	case since < emptyFor && l.moving:
 		return 1 - since/emptyFor, 0.9, true, true
 	}
-	return 0, 0, true, l.shown == nil || !l.shown.Quiet || since == math.Inf(1) || since < faintFor
+	return 0, 0, true, !hasFaded(l.at, f.Fades)
 }
 
 func evaluatorMoves(m evaluatorMark, l look) bool {
@@ -277,32 +277,16 @@ func paintStatus(p *painter, m evaluatorMark, l look) {
 
 type connected struct {
 	keys  map[string]bool
-	lines map[int]bool
+	lines []int
 }
 
 func (c *connected) has(key string) bool { return c != nil && c.keys[key] }
 
 func (d *evaluatorsDrawn) connected(key string) *connected {
-	c := &connected{keys: map[string]bool{key: true}, lines: map[int]bool{}}
-	ends := func(l contract.RunStatusFlow) (string, string) { return l.From, l.To }
-	back := func(l contract.RunStatusFlow) (string, string) { return l.To, l.From }
-	for _, way := range []func(contract.RunStatusFlow) (string, string){ends, back} {
-		follow, been := []string{key}, map[string]bool{key: true}
-		for len(follow) > 0 {
-			from := follow[0]
-			follow = follow[1:]
-			for i, l := range d.Lines {
-				near, far := way(l)
-				if near != from {
-					continue
-				}
-				c.lines[i] = true
-				if far != "" && !been[far] {
-					been[far], c.keys[far] = true, true
-					follow = append(follow, far)
-				}
-			}
-		}
+	m, _ := d.mark(key)
+	c := &connected{keys: map[string]bool{key: true}, lines: m.Joined}
+	for _, i := range m.Joined {
+		c.keys[d.Lines[i].From], c.keys[d.Lines[i].To] = true, true
 	}
 	return c
 }

@@ -58,8 +58,11 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("visibilitychange", () => stale && refresh());
 addEventListener("pageshow", (e) => e.persisted && refresh());
-new EventSource("/events").addEventListener("changed", (e) => {
-  if (stale || (core && e.data !== core)) return;
+const events = new EventSource("/events");
+const refreshOn = (event, concerns) => events.addEventListener(event, (e) => {
+  if (stale || (core && e.data !== core) || !concerns()) return;
   stale = true;
   setTimeout(refresh, 1000);
 });
+refreshOn("changed", () => true);
+refreshOn("evaluated", () => document.querySelector('.graph[data-view="evaluators"]'));

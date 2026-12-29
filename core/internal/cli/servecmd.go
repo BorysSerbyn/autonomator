@@ -102,6 +102,7 @@ func serveSession(ctx context.Context, root *cobra.Command, exe, config string, 
 		Automations:   followedRows(ctx, client.WatchHooks, hooks),
 		Streams:       followedRows(ctx, client.WatchStreams, streams),
 		Notifications: followed(ctx, client.WatchOwnNotifications),
+		LastChange:    followed(ctx, client.WatchLastChange),
 		Run: func(ctx context.Context, command string, args map[string]any, extra []string) (remote.Ran, error) {
 			t := tools[command]
 			if err := t.checkArgs(args); err != nil {

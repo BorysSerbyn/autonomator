@@ -195,7 +195,7 @@ struct GraphView: View {
             VStack(alignment: .trailing, spacing: 8) {
                 if model.evaluators != nil {
                     LatestChanges(player: model.player, roomy: area.height >= 680, replay: model.replay)
-                } else if let drawing = model.drawing {
+                } else if let drawing = model.drawing, !drawing.legend.isEmpty {
                     legend(drawing)
                 }
                 zoomButtons
@@ -226,13 +226,15 @@ struct GraphView: View {
             .keyboardShortcut("=")
         }
         .buttonStyle(.borderless)
-        .disabled(model.drawing == nil)
+        .disabled(model.drawing.map { $0.nothing != nil } ?? true)
         .graphPanel()
     }
 
     @ViewBuilder private func surface(in size: CGSize) -> some View {
         if model.side == nil {
             ProgressView()
+        } else if let nothing = model.drawing?.nothing {
+            Text(nothing).foregroundStyle(.secondary)
         } else if let drawing = model.drawing {
             if let viewport = model.shown(in: size) {
                 Group {
@@ -245,9 +247,6 @@ struct GraphView: View {
                 .gesture(pan(viewport))
                 .simultaneousGesture(pinch(viewport))
                 .overlay(ScrollWheel { event, point in scrolled(event, at: point) })
-                .overlay {
-                    if let nothing = drawing.nothing { Text(nothing).foregroundStyle(.secondary) }
-                }
             }
         } else {
             ContentUnavailableView {
@@ -335,7 +334,7 @@ struct GraphView: View {
                     Under(mark: onScreen(mark.frame, viewport)) {
                         EvaluatorsCard(
                             label: mark.label,
-                            says: mark.says + [evaluators.ran(mark, in: model.player.shown)].compactMap { $0 },
+                            says: mark.says + [evaluators.ran(mark, in: model.player.marked)].compactMap { $0 },
                             node: mark.node)
                     }
                     .allowsHitTesting(false)
@@ -631,10 +630,14 @@ struct ScrollWheel: NSViewRepresentable {
             monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
                 guard let self, event.window === self.window else { return event }
                 let point = self.convert(event.locationInWindow, from: nil)
-                guard self.bounds.contains(point) else { return event }
+                guard self.bounds.contains(point), !self.scrollsOnItsOwn(under: event) else { return event }
                 self.scrolled(event, point)
                 return nil
             }
+        }
+
+        private func scrollsOnItsOwn(under event: NSEvent) -> Bool {
+            window?.contentView?.hitTest(event.locationInWindow)?.enclosingScrollView !== enclosingScrollView
         }
     }
 }
