@@ -10,36 +10,42 @@ import (
 	"github.com/BorysSerbyn/autonomator/relay/internal/keeper"
 )
 
+type event struct{ name, core string }
+
 type hub struct {
 	mu   sync.Mutex
-	subs map[chan string]struct{}
+	subs map[chan event]struct{}
 }
 
-func (s *Server) Changed(c keeper.Core) {
-	s.events.mu.Lock()
-	defer s.events.mu.Unlock()
-	for ch := range s.events.subs {
+func (s *Server) Changed(c keeper.Core) { s.events.tell(event{"changed", c.Name}) }
+
+func (s *Server) Evaluated(core string) { s.events.tell(event{"evaluated", core}) }
+
+func (h *hub) tell(e event) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for ch := range h.subs {
 		select {
-		case ch <- c.Name:
+		case ch <- e:
 		default:
-			delete(s.events.subs, ch)
+			delete(h.subs, ch)
 			close(ch)
 		}
 	}
 }
 
-func (h *hub) subscribe() chan string {
+func (h *hub) subscribe() chan event {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.subs == nil {
-		h.subs = map[chan string]struct{}{}
+		h.subs = map[chan event]struct{}{}
 	}
-	ch := make(chan string, 64)
+	ch := make(chan event, 64)
 	h.subs[ch] = struct{}{}
 	return ch
 }
 
-func (h *hub) unsubscribe(ch chan string) {
+func (h *hub) unsubscribe(ch chan event) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if _, ok := h.subs[ch]; ok {
@@ -68,8 +74,8 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-r.Context().Done():
 			return
-		case c, ok := <-ch:
-			if !ok || !send("changed", c) {
+		case e, ok := <-ch:
+			if !ok || !send(e.name, e.core) {
 				return
 			}
 		case <-ping.C:

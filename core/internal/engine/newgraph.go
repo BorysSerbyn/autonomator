@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"time"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 )
 
@@ -10,7 +12,9 @@ func newGraph() *graph {
 	g.watching = followedAs(g.watchedNow, (*pushedStatus).partFor)
 	g.evaluating = followedAs(g.evaluatedNow, (*pushedStatus).partFor)
 	g.evaluating.pace = evaluatorsShownEvery
-	g.followables = map[string]followable{askWatch: g.watching, askEvaluators: g.evaluating}
+	g.lastChange = followedAs(func() (time.Time, error) { return g.theApp().lastChangeBegan(), nil }, allOfIt[time.Time])
+	g.lastChange.pace = evaluatorsShownEvery
+	g.followables = map[string]followable{askWatch: g.watching, askEvaluators: g.evaluating, askLastChange: g.lastChange}
 	g.disp = &dispatch.Dispatcher{Hook: g.named, Gone: g.notThere, StuckOrNot: g.saysStuckOrNot}
 	return g
 }

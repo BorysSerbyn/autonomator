@@ -38,14 +38,15 @@ type kept struct {
 }
 
 type Keeper struct {
-	paths   config.Paths
-	Backoff time.Duration
-	Notify  func(context.Context, push.Message) bool
-	Grace   time.Duration
-	Later   func(time.Duration, func()) (stop func() bool)
-	mu      sync.Mutex
-	cores   map[string]*kept
-	changed func(Core)
+	paths     config.Paths
+	Backoff   time.Duration
+	Notify    func(context.Context, push.Message) bool
+	Evaluated func(core string)
+	Grace     time.Duration
+	Later     func(time.Duration, func()) (stop func() bool)
+	mu        sync.Mutex
+	cores     map[string]*kept
+	changed   func(Core)
 }
 
 func New(paths config.Paths, remotes map[string]config.Remote, transport func(config.Remote) serve.Transport, changed func(Core)) *Keeper {
@@ -191,6 +192,8 @@ func (k *Keeper) heard(kc *kept, m wire.Message) {
 		k.update(kc, func(c *Core) { c.Hooks = hooks })
 	case m.Type == "notification" && m.Notification != nil:
 		k.heardNotification(kc, *m.Notification)
+	case m.Type == "evaluated" && k.Evaluated != nil:
+		k.Evaluated(kc.core.Name)
 	}
 }
 

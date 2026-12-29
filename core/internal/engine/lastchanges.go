@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
@@ -37,6 +38,14 @@ func (n *appNode) forgetsWhatsGone(context.Context, *App, tryAgain) (ownChange[*
 func showTheLastChanges(a *App) task {
 	return task{do: func(context.Context) error {
 		a.graph.evaluating.shows(nil)
+		a.graph.lastChange.shows(a.graph.theApp().lastChangeBegan())
 		return nil
 	}}
+}
+
+func (n *appNode) lastChangeBegan() (at time.Time) {
+	if each := n.lastChanges.Load().each(); len(each) > 0 {
+		at = each[len(each)-1].Began
+	}
+	return at
 }
