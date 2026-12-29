@@ -33,7 +33,7 @@ type Dispatcher struct {
 	working bool
 	closing bool
 	going   map[position]int
-	held    []*Job
+	held    map[position]*heldTogether
 	limit   *time.Timer
 	limitAt time.Time
 	round   int
@@ -51,6 +51,7 @@ type target struct {
 	idle      chan struct{}
 	queued    *Job
 	pending   []*Job
+	held      *Job
 	later     chan struct{}
 }
 
@@ -283,7 +284,7 @@ func (d *Dispatcher) finished(j *Job, err error, byWorker bool) {
 	}
 	d.letGoWhatCan()
 	d.saysWhenBuilt()
-	if !t.busy && t.later == nil {
+	if !t.busy && t.held == nil && t.later == nil {
 		delete(d.targets, hook)
 	}
 	d.mu.Unlock()
@@ -344,13 +345,9 @@ func (d *Dispatcher) Drop(name string) (dropped []Job) {
 		t.ended(d)
 	}
 	t.queued, t.pending = nil, nil
-	d.held = slices.DeleteFunc(d.held, func(h *Job) bool {
-		if h.Hook() == name {
-			drop(h)
-			return true
-		}
-		return false
-	})
+	if h := d.letsGo(t); h != nil {
+		drop(h)
+	}
 	return dropped
 }
 

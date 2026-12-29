@@ -4,6 +4,8 @@ import (
 	"context"
 	"slices"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 type Turn int
@@ -56,25 +58,23 @@ func (d *Dispatcher) goesFirst() goesFirst {
 			is.waited = at
 		}
 	}
-	for _, j := range d.held {
-		at := j.way.position()
+	for at, h := range d.held {
 		if at.before(is.all) {
 			is.all = at
 		}
-		if at.before(is.waited) && j.waitedEnough(is.now) {
+		if at.before(is.waited) && h.waitedEnough(is.now) {
 			is.waited = at
 		}
 	}
 	return is
 }
 
-func (f goesFirst) goesBefore(j *Job) bool {
-	at := j.way.position()
-	return f.all.before(at) && (f.waited.before(at) || !j.waitedEnough(f.now))
+func (f goesFirst) goesBefore(at position, waits interface{ waitedEnough(now time.Time) bool }) bool {
+	return f.all.before(at) && (f.waited.before(at) || !waits.waitedEnough(f.now))
 }
 
 func (d *Dispatcher) hasToWait(j *Job) bool {
-	return !d.closing && j.way.Turn > Settling && d.goesFirst().goesBefore(j)
+	return !d.closing && j.way.Turn > Settling && d.goesFirst().goesBefore(j.way.position(), j)
 }
 
 func (j *Job) waitedEnough(now time.Time) bool {
@@ -115,22 +115,39 @@ func (d *Dispatcher) SetOff(by context.Context, jobs ...Job) {
 	d.Take(jobs...)
 }
 
-func (d *Dispatcher) heldOf(hook string) int {
-	return slices.IndexFunc(d.held, func(h *Job) bool { return h.Hook() == hook })
+type heldTogether struct {
+	jobs  []*Job
+	until time.Time
+}
+
+func (h *heldTogether) waitedEnough(now time.Time) bool { return !now.Before(h.until) }
+
+func (d *Dispatcher) heldWith(j *Job) *heldTogether {
+	if d.held == nil {
+		d.held = map[position]*heldTogether{}
+	}
+	at := j.way.position()
+	if d.held[at] == nil {
+		d.held[at] = &heldTogether{until: j.waitsUntil}
+	}
+	return d.held[at]
 }
 
 func (d *Dispatcher) hold(j *Job) {
 	now := time.Now()
 	j.waitsNoLongerThan(now.Add(d.waitsAtMost()))
-	if i := d.heldOf(j.Hook()); i >= 0 {
-		d.held[i].absorb(j)
-	} else {
-		d.held = append(d.held, j)
-	}
 	until := j.waitsUntil
 	if j.waitedEnough(now) {
 		until = now.Add(d.waitsAtMost())
 	}
+	t := d.target(j.Hook())
+	if was := d.letsGo(t); was != nil {
+		was.absorb(j)
+		j = was
+	}
+	t.held = j
+	h := d.heldWith(j)
+	h.jobs, h.until = append(h.jobs, j), occurrence.Earlier(h.until, j.waitsUntil)
 	d.looksAgainAt(until)
 }
 
@@ -165,8 +182,11 @@ func (d *Dispatcher) waitedEnough(round int) {
 		}
 	}
 	now := time.Now()
-	for _, j := range d.held {
-		j.waitsNoLongerThan(now)
+	for _, h := range d.held {
+		h.until = now
+		for _, j := range h.jobs {
+			j.waitsNoLongerThan(now)
+		}
 	}
 	d.letGoWhatCan()
 	if len(d.held) > 0 {
@@ -178,21 +198,33 @@ func (d *Dispatcher) letGoWhatCan() {
 	for len(d.held) > 0 {
 		var goes []*Job
 		first := d.goesFirst()
-		d.held = slices.DeleteFunc(d.held, func(j *Job) bool {
-			if !d.closing && first.goesBefore(j) {
-				return false
+		for at, h := range d.held {
+			if d.closing || !first.goesBefore(at, h) {
+				goes = append(goes, h.jobs...)
+				delete(d.held, at)
 			}
-			goes = append(goes, j)
-			return true
-		})
+		}
 		if len(goes) == 0 {
 			return
 		}
 		for _, j := range goes {
+			d.target(j.Hook()).held = nil
 			d.place(j)
 		}
 	}
 	d.stopsLooking()
+}
+
+func (d *Dispatcher) letsGo(t *target) (was *Job) {
+	if was = t.held; was != nil {
+		h := d.heldWith(was)
+		h.jobs = slices.DeleteFunc(h.jobs, func(j *Job) bool { return j == was })
+		if len(h.jobs) == 0 {
+			delete(d.held, was.way.position())
+		}
+		t.held = nil
+	}
+	return was
 }
 
 func (d *Dispatcher) waitsAtMost() time.Duration {

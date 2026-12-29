@@ -54,6 +54,22 @@ func TestWhatWaitedBehindItsOwnRunWaitsForAnEarlierTurnToo(t *testing.T) {
 	}
 }
 
+func TestAHookDroppedWhileItWaitsForItsTurnNeverRunsWhereverItsTurnMovedTo(t *testing.T) {
+	r := newRecorder()
+	r.d.WaitsAtMost = time.Minute
+	settles := r.gate("settles")
+	r.d.Take(inTurn("one", "settles", Settling), inTurn("shows", "shows", Showing), inTurn("goes", "first", Showing))
+	r.d.Take(job("goes", "latest", Way{Merges: true, OnlyLatest: true, Turn: Acting}))
+	if dropped := r.d.Drop("goes"); len(dropped) != 1 || label(dropped[0]) != "latest" {
+		t.Fatalf("dropped %+v", dropped)
+	}
+	close(settles)
+	r.d.Wait()
+	if ran, _ := r.got(); !slices.Equal(ran, []string{"settles", "shows"}) {
+		t.Fatalf("ran %q", ran)
+	}
+}
+
 func TestAHookThatHangsHoldsTheLaterTurnsBackOnce(t *testing.T) {
 	r := newRecorder()
 	r.d.WaitsAtMost = 100 * time.Millisecond
