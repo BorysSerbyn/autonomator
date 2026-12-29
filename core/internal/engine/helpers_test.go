@@ -29,8 +29,18 @@ import (
 
 func testApp(t testing.TB) *App {
 	t.Helper()
-	a := NewApp(LayoutOf(filepath.Join(t.TempDir(), "config.yaml")), secrets.NewMemory())
-	return withGraph(a)
+	a := withGraph(NewApp(LayoutOf(filepath.Join(t.TempDir(), "config.yaml")), secrets.NewMemory()))
+	endsBeforeItsFolder(t, a.graph)
+	return a
+}
+
+func endsBeforeItsFolder(t testing.TB, g *graph) {
+	ctx, stop := context.WithCancel(context.Background())
+	g.disp.RunsUnder(ctx)
+	t.Cleanup(func() {
+		stop()
+		g.disp.Close()
+	})
 }
 
 func withGraph(a *App) *App {
@@ -497,8 +507,9 @@ func problemSaying(ps []runstatus.Reason, text string) *runstatus.Reason {
 
 func (a *App) reloaded(t *testing.T) *App {
 	t.Helper()
-	b := NewApp(a.Layout, a.Plugins.Secrets)
-	return withGraph(b)
+	b := withGraph(NewApp(a.Layout, a.Plugins.Secrets))
+	endsBeforeItsFolder(t, b.graph)
+	return b
 }
 
 func published(s *runstatus.Status, key string) runstatus.Node {
