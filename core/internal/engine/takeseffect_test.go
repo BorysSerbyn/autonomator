@@ -286,15 +286,23 @@ func TestAFolderThatDoesntAnswerIsSaidOnlyWhenNothingIsKnownOfIt(t *testing.T) {
 	if err := a.graph.checkWhatsDue(t.Context()); err != nil || n.folderUnchecked() || n.folderProblem() != nil {
 		t.Fatalf("read once it's asked for: unread %t, %+v", n.folderUnchecked(), n.folderProblem())
 	}
-	within, is := folderAnswersWithin, isFolder
-	folderAnswersWithin, isFolder = time.Millisecond, func(ctx context.Context, _ string) (bool, error) { <-ctx.Done(); return false, ctx.Err() }
-	t.Cleanup(func() { folderAnswersWithin, isFolder = within, is })
+	within, look, looks, mounted := folderAnswersWithin, lookForFolder, 0, make(chan bool, 1)
+	folderAnswersWithin, lookForFolder = time.Millisecond, func(string) <-chan bool { looks++; return mounted }
+	t.Cleanup(func() { folderAnswersWithin, lookForFolder = within, look })
 	if err := a.graph.run(t.Context(), n.checker); err == nil || n.folderProblem() != nil {
 		t.Fatalf("a folder that was there is said gone once it's slow: %v, %+v", err, n.folderProblem())
 	}
 	n.folderIs.Store(nil)
 	if err := a.graph.run(t.Context(), n.checker); err != nil || n.folderProblem() == nil || !strings.Contains(n.folderProblem().What.String(), "didn't answer") {
 		t.Fatalf("never read, and it doesn't say so: %v, %+v", err, n.folderProblem())
+	}
+	before := looks
+	if err := a.graph.run(t.Context(), n.checker); err == nil || looks != before {
+		t.Fatalf("looked for again, while the last look had no answer: %v, %d looks after %d", err, looks, before)
+	}
+	mounted <- true
+	if err := a.graph.run(t.Context(), n.checker); err != nil || looks != before || n.folderProblem() != nil {
+		t.Fatalf("once it answers: %v, %+v, %d looks after %d", err, n.folderProblem(), looks, before)
 	}
 }
 

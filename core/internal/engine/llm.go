@@ -172,6 +172,11 @@ func reachOf(ctx context.Context, a *App, d *automationDefinition) (r reached) {
 type folderRead struct {
 	path  string
 	wrong string
+	still <-chan bool
+}
+
+func (read folderRead) Same(as folderRead) bool {
+	return read.path == as.path && read.wrong == as.wrong
 }
 
 func (n *automation) folder() string { return n.definition.Load().folder() }
@@ -197,25 +202,33 @@ const noFolder = "doesn't exist"
 
 var folderAnswersWithin = 5 * time.Second
 
-var isFolder = sysenv.IsFolder
+var lookForFolder = sysenv.LookForFolder
 
-func (n *automation) checkFolder(ctx context.Context, _ *App, _ dispatch.Job) (ownChange[*automation], error) {
-	read := folderRead{path: n.folder()}
+func (n *automation) checkFolder(ctx context.Context, _ *App, _ dispatch.Job) (_ ownChange[*automation], err error) {
+	read, was := folderRead{path: n.folder()}, n.folderIs.Load()
 	if read.path == "" {
 		return nil, nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, folderAnswersWithin)
-	defer cancel()
-	switch is, unanswered := isFolder(ctx, read.path); {
-	case unanswered != nil:
-		read.wrong = "didn't answer within " + folderAnswersWithin.String()
-		if !n.folderUnchecked() {
-			return nil, errors.New("its folder " + read.path + " " + read.wrong)
-		}
-	case !is:
-		read.wrong = noFolder
+	look := lookForFolder
+	if was != nil && was.path == read.path && was.still != nil {
+		look = func(string) <-chan bool { return was.still }
 	}
-	return func(n *automation) error { return n.folderIs.holds(read) }, nil
+	answers := look(read.path)
+	select {
+	case is := <-answers:
+		if !is {
+			read.wrong = noFolder
+		}
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-time.After(folderAnswersWithin):
+		read.still, read.wrong = answers, "didn't answer within "+folderAnswersWithin.String()
+		if !n.folderUnchecked() {
+			err = errors.New("its folder " + read.path + " " + read.wrong)
+			read.wrong = was.wrong
+		}
+	}
+	return func(n *automation) error { return n.folderIs.holds(read) }, err
 }
 
 func (n *automation) folderProblem() *problem.Problem {

@@ -1,24 +1,12 @@
 package sysenv
 
-import (
-	"context"
-	"os"
+import "os"
 
-	"golang.org/x/sync/singleflight"
-)
-
-var stat = os.Stat
-
-var looking singleflight.Group
-
-func IsFolder(ctx context.Context, path string) (bool, error) {
-	select {
-	case looked := <-looking.DoChan(path, func() (any, error) {
-		info, err := stat(path)
-		return err == nil && info.IsDir(), nil
-	}):
-		return looked.Val.(bool), nil
-	case <-ctx.Done():
-		return false, ctx.Err()
-	}
+func LookForFolder(path string) (isThere <-chan bool) {
+	answer := make(chan bool, 1)
+	go func() {
+		info, err := os.Stat(path)
+		answer <- err == nil && info.IsDir()
+	}()
+	return answer
 }
