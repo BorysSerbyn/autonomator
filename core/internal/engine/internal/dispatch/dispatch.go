@@ -248,7 +248,7 @@ func (d *Dispatcher) work() {
 		}
 		sort.SliceStable(d.queue, func(a, b int) bool { return first(d.queue[a], d.queue[b]) })
 		j := d.queue[0]
-		d.queue = d.queue[1:]
+		d.queue = slices.Delete(d.queue, 0, 1)
 		d.target(j.Hook()).queued = nil
 		d.mu.Unlock()
 		d.finished(j, d.runOne(j), true)
@@ -276,7 +276,7 @@ func (d *Dispatcher) finished(j *Job, err error, byWorker bool) {
 		t.pending = nil
 	case len(t.pending) > 0:
 		next := t.pending[0]
-		t.pending = t.pending[1:]
+		t.pending = slices.Delete(t.pending, 0, 1)
 		queued = d.start(t, next, byWorker)
 	case *j.again > 0 && !d.closing:
 		d.later(t, *j, *j.again)
