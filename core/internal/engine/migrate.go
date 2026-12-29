@@ -92,6 +92,7 @@ var migrations = []migration{
 	pluginsInFolders,
 	retired,
 	whatsLeftToRunIsAList,
+	nothingKeptBesideTheGraph,
 }
 
 func retired(*App, secrets.Store) error { return nil }
