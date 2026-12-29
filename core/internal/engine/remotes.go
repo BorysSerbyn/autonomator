@@ -37,10 +37,6 @@ type RemoteAdded struct {
 	AuthorizedKeys string `json:"authorizedKeys"`
 }
 
-type RemotesCheck struct {
-	Remotes []runstatus.Remote `json:"remotes"`
-}
-
 type followedAsked struct{}
 
 func (*followedAsked) answer(_ context.Context, g *graph) (any, error) {
@@ -219,28 +215,26 @@ type checkedRemote struct {
 	failure, executable string
 }
 
-func (c *Client) CheckRemotes(ctx context.Context, name string) (RemotesCheck, error) {
-	out := RemotesCheck{Remotes: []runstatus.Remote{}}
+func (c *Client) CheckRemotes(ctx context.Context, name string) ([]runstatus.Remote, error) {
 	remotes, err := c.Remotes()
 	if err != nil {
-		return out, err
+		return nil, err
 	}
 	otherApps, err := c.otherApps()
 	if err != nil {
-		return out, err
+		return nil, err
 	}
 	if name != "" {
 		if remotes, err = named(remotes, name); err != nil {
-			return out, err
+			return nil, err
 		}
 	}
-	for _, r := range remotes {
+	for i, r := range remotes {
 		if at, err := addressOf(r); err == nil {
-			r = checkRemote(ctx, r, at, otherApps).Remote
+			remotes[i] = checkRemote(ctx, r, at, otherApps).Remote
 		}
-		out.Remotes = append(out.Remotes, r)
 	}
-	return out, nil
+	return remotes, nil
 }
 
 const remoteStatusWait = 30 * time.Second

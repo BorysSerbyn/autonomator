@@ -2282,16 +2282,32 @@ components:
         - state
         - authorizedKeys
       type: object
-    RemotesCheck:
+    RemotesView:
       additionalProperties: false
-      description: RemotesCheck is each remote as it answered now.
+      description: 'RemotesView is the remotes: each as the daemon last saw it (`remotes list --json`) or as it answered now (`remotes check --json`), and all of them in a line.'
       properties:
+        count:
+          description: Count says how many there are ("7 remotes", "None").
+          type: string
+        health:
+          description: Health is the worst of their problems'; absent when none has one.
+          enum:
+            - error
+            - attention
+          type: string
         remotes:
           items:
             $ref: '#/components/schemas/RunStatusRemote'
           type: array
+        summary:
+          description: |-
+            Summary says what's wrong among them in a line: the worst problem of the
+            only remote that has any, else how many have ("2 have problems"); absent
+            when none has.
+          type: string
       required:
         - remotes
+        - count
       type: object
     ReportOutput:
       additionalProperties: false

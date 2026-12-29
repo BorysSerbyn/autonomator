@@ -61,7 +61,7 @@ func TestWhatTheCoreSaysFitsThePage(t *testing.T) {
 	stream := `{"name":"homelab:inbox","remote":"homelab","health":"error","summary":"` + long + `","dependents":[{"name":"homelab:backup"}],"problems":[{"text":"` + long + `","health":"error","action":"show-remotes"}]}`
 	f := newFakeCLI(t, map[string]string{
 		"streams show --json -- homelab:inbox": stream,
-		"remotes list --json":                  `[{"name":"homelab","destination":"me@homelab","state":"connected","problems":[{"text":"` + long + `","fix":"` + long + `","health":"attention","action":"show-remotes"}]}]`,
+		"remotes list --json":                  `{"count":"1 remote","health":"attention","summary":"` + long + `","remotes":[{"name":"homelab","destination":"me@homelab","state":"connected","problems":[{"text":"` + long + `","fix":"` + long + `","health":"attention","action":"show-remotes"}]}]}`,
 		"settings list --scope app --json":     "[]",
 	})
 	win := window(t)
@@ -70,6 +70,7 @@ func TestWhatTheCoreSaysFitsThePage(t *testing.T) {
 	inbox := NewStream(f.CLI, win, now, "homelab:inbox", func() {}, func(string) {})
 	inbox.UpdateRows(rows)
 	settings := NewSettings(f.CLI, win, f.follow, f.follow, now, "Acme Autonomator")
+	settings.ShowRemotes()
 	for name, page := range map[string]interface {
 		Load()
 		Content() fyne.CanvasObject

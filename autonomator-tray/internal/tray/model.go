@@ -103,7 +103,7 @@ func Target(t contract.RunStatusTarget) Action {
 	case "show-notifications":
 		return show(NotificationsWindow)
 	case "show-remotes":
-		return show(SettingsWindow)
+		return Action{Kind: ShowWindow, Window: Window{Kind: SettingsWindow, Remotes: true}}
 	}
 	return show(AutomationsWindow)
 }

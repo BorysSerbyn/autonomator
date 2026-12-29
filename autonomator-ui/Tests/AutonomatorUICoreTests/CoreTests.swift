@@ -750,7 +750,7 @@ private func row(_ name: String, _ extra: String = "") throws -> HookView {
     let status = try RunStatus.decode(Data(json.utf8))
     #expect(
         status.reaching.map(\.target) == [
-            .show(.automation("standup"), run: "standup/r1"), .show(.settings),
+            .show(.automation("standup"), run: "standup/r1"), .show(.settings, remotes: true),
             .show(.automation("homelab:digest"), run: "homelab:digest/r2"), .show(.automation("nas:backup")),
         ])
     #expect(

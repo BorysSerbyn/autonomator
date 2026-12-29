@@ -1,8 +1,6 @@
 package ui
 
 import (
-	"strings"
-
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
@@ -13,70 +11,50 @@ import (
 
 type remotes struct {
 	cli     cli.CLI
+	win     fyne.Window
 	async   Async
-	redraw  func()
+	resized func()
 	confirm func(title, message, action string, yes func())
 
-	rows     *fyne.Container
-	problem  string
+	view     *fyne.Container
+	list     contract.RemotesView
+	unlisted string
+	open     bool
 	checking bool
-
-	name, destination, command string
-	adding                     bool
-	added                      *contract.RemoteAdded
+	problem  string
 }
 
-func newRemotes(c cli.CLI, win fyne.Window, async Async, redraw func()) *remotes {
-	return &remotes{cli: c, async: async, redraw: redraw, confirm: confirmDialog(win), rows: container.NewVBox()}
+func newRemotes(c cli.CLI, win fyne.Window, async Async, resized func()) *remotes {
+	return &remotes{cli: c, win: win, async: async, resized: resized, confirm: confirmDialog(win), view: container.NewStack()}
 }
 
 func (r *remotes) followed(line []byte) {
-	list, err := cli.Parse[[]contract.RunStatusRemote](line)
-	r.show(list, errText(err))
+	list, err := cli.Parse[contract.RemotesView](line)
+	r.list, r.unlisted = list, errText(err)
+	r.draw()
 }
 
-func (r *remotes) show(list []contract.RunStatusRemote, unlisted string) {
-	var rows []fyne.CanvasObject
-	if len(list) == 0 && unlisted == "" {
-		rows = append(rows, divider(), padded(0, 0, rowInset-8, rowInset-8, quiet("No remotes.")))
-	}
-	for _, rm := range list {
-		rows = append(rows, divider(), r.row(rm))
-	}
-	if unlisted != "" {
-		rows = append(rows, padded(0, 0, rowInset, rowInset, errorRow(unlisted)))
-	}
-	r.rows.Objects = rows
-	r.rows.Refresh()
+func (r *remotes) unfold() {
+	r.open = true
+	r.draw()
+}
+
+func (r *remotes) toggle() {
+	r.open = !r.open
+	r.draw()
 }
 
 func (r *remotes) check() {
 	r.checking = true
-	r.redraw()
+	r.draw()
 	r.async(func() func() {
-		out, err := r.cli.RemotesCheck("")
+		list, err := r.cli.RemotesCheck("")
 		return func() {
 			r.checking, r.problem = false, errText(err)
 			if err == nil {
-				r.show(out.Remotes, "")
+				r.list, r.unlisted = list, ""
 			}
-			r.redraw()
-		}
-	})
-}
-
-func (r *remotes) add() {
-	r.adding, r.added = true, nil
-	r.redraw()
-	name, destination, command := strings.TrimSpace(r.name), strings.TrimSpace(r.destination), strings.TrimSpace(r.command)
-	r.async(func() func() {
-		out, err := r.cli.RemotesAdd(name, destination, cli.RemotesAddFlags{Command: command})
-		return func() {
-			r.adding, r.problem = false, errText(err)
-			if err == nil {
-				r.added, r.name, r.destination, r.command = &out, "", "", ""
-			}
-			r.redraw()
+			r.draw()
 		}
 	})
 }
@@ -87,7 +65,7 @@ func (r *remotes) remove(name string) {
 			err := r.cli.RemotesRemove(name)
 			return func() {
 				r.problem = errText(err)
-				r.redraw()
+				r.draw()
 			}
 		})
 	})
@@ -100,24 +78,59 @@ func errText(err error) string {
 	return err.Error()
 }
 
-func (r *remotes) view() fyne.CanvasObject {
-	checkButton := widget.NewButton("Check", r.check)
-	if r.checking {
-		checkButton.SetText("Checking…")
-		checkButton.Disable()
+func (r *remotes) draw() {
+	objects := []fyne.CanvasObject{r.line()}
+	if r.open {
+		objects = append(objects, r.rows()...)
 	}
-	checkButton.Importance = widget.LowImportance
-	objects := []fyne.CanvasObject{cardTitle("Remotes", checkButton), r.rows}
-	if r.problem != "" {
-		objects = append(objects, padded(0, 0, rowInset, rowInset, errorRow(r.problem)))
+	r.view.Objects = []fyne.CanvasObject{card(false, objects...)}
+	r.resized()
+}
+
+func (r *remotes) line() fyne.CanvasObject {
+	health, summary := r.list.Health, r.list.Summary
+	if r.unlisted != "" {
+		health, summary = "error", r.unlisted
 	}
-	objects = append(objects, divider(), r.form())
-	if a := r.added; a != nil {
-		objects = append(objects, padded(0, 8, rowInset-8, rowInset-8, lines(
-			secondary("On the remote, put this before your key's line in ~/.ssh/authorized_keys:"),
-			withCopy(mono(a.AuthorizedKeys), a.AuthorizedKeys))))
+	title := widget.NewLabelWithStyle("Remotes", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	about := container.NewStack()
+	if summary != "" {
+		said := widget.NewLabel(summary)
+		whole := container.NewBorder(nil, nil, healthDot(health, false, 8), nil, said)
+		about.Add(trailing(whole, whole.MinSize().Width+1))
+		said.Truncation = fyne.TextTruncateEllipsis
 	}
-	return card(false, objects...)
+	line := newDisclosure(r.open, true, r.toggle, container.NewBorder(nil, nil, title, quiet(r.list.Count), about))
+	line.copies = []copyItem{{"Copy Problem", summary}}
+
+	buttons := container.NewHBox()
+	if r.open {
+		check := widget.NewButton("Check", r.check)
+		if r.checking {
+			check.SetText("Checking…")
+		}
+		enableIf(check, !r.checking && len(r.list.Remotes) > 0)
+		buttons.Add(container.NewCenter(check))
+	}
+	add := widget.NewButton("Add…", func() { newAddRemote(r.cli, r.win, r.async).show() })
+	buttons.Add(container.NewCenter(add))
+	return container.NewBorder(nil, nil, nil, padded(0, 0, 0, rowInset-8, buttons), line)
+}
+
+func (r *remotes) rows() []fyne.CanvasObject {
+	var rows []fyne.CanvasObject
+	for _, message := range []string{r.unlisted, r.problem} {
+		if message != "" {
+			rows = append(rows, padded(0, 0, rowInset, rowInset, errorRow(message)))
+		}
+	}
+	if len(r.list.Remotes) == 0 && r.unlisted == "" {
+		rows = append(rows, divider(), padded(0, 0, rowInset-8, rowInset-8, quiet("No remotes.")))
+	}
+	for _, rm := range r.list.Remotes {
+		rows = append(rows, divider(), r.row(rm))
+	}
+	return rows
 }
 
 func (r *remotes) row(rm contract.RunStatusRemote) fyne.CanvasObject {
@@ -132,22 +145,4 @@ func (r *remotes) row(rm contract.RunStatusRemote) fyne.CanvasObject {
 	remove := widget.NewButton("Remove…", func() { r.remove(name) })
 	remove.Importance = widget.LowImportance
 	return padded(4, 4, rowInset-8, rowInset-8, container.NewBorder(nil, nil, nil, container.NewCenter(remove), body))
-}
-
-func (r *remotes) form() fyne.CanvasObject {
-	field := func(placeholder string, value *string) *widget.Entry {
-		e := widget.NewEntry()
-		e.SetPlaceHolder(placeholder)
-		e.SetText(*value)
-		e.OnChanged = func(s string) { *value = s }
-		return e
-	}
-	addButton := widget.NewButton("Add", r.add)
-	if r.adding {
-		addButton.SetText("Adding…")
-		addButton.Disable()
-	}
-	fields := container.NewGridWithColumns(3, field("Name", &r.name), field("user@host", &r.destination),
-		field("Command (optional)", &r.command))
-	return padded(4, 8, rowInset-8, rowInset-8, container.NewBorder(nil, nil, nil, addButton, fields))
 }

@@ -196,7 +196,7 @@ The app can be managed without a terminal, and everything the UI does is in the 
 - **Control loops**: each thing stands above a line marked outside: its sensors come up from the line, its actuators go back down to it, and its controllers sit above it. A thing that judges itself ends at a figure of me, told by the status; a loop that nothing closes is drawn heavy and left open. Things tended alike share a frame, and an arrow from one thing to another says its change triggers the other. Only control loop elements are drawn, never an automation's own run. The legend hides and shows its groups here too, each view keeping its own choice, and this one opens showing only Internal and Shared
 - **Evaluators**: how the status is worked out, from the state on one side, through the evaluators, to the app's own status. Each change plays through it as it happens: what ran, what came out the same and so went no further, and how it ended. The latest 20 can be played again. When nothing happens, nothing moves
 - **Setup**: each thing left that only I can do, with a button that does it
-- **Settings**: start at login, usage, remotes, each with its problems and their fixes, and every app-wide setting
+- **Settings**: start at login, usage, remotes, folded to a line that says how many and what's wrong, and opened to see each with its problems and their fixes, and every app-wide setting
 - **Updates**: the installed version and a newer one with their notes, automatic updates on or off, what an update is doing, and why one failed or waits
 - **Copying**: any status, reason, error or output can be copied
 

@@ -2,7 +2,7 @@ import Foundation
 
 public typealias Remote = Components.Schemas.RunStatusRemote
 public typealias RemoteAdded = Components.Schemas.RemoteAdded
-public typealias RemotesCheck = Components.Schemas.RemotesCheck
+public typealias RemotesView = Components.Schemas.RemotesView
 
 public protocol RemoteRow {
     var remote: String? { get }

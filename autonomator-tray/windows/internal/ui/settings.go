@@ -38,8 +38,9 @@ type Settings struct {
 func NewSettings(c cli.CLI, win fyne.Window, follow, followAside Follow, async Async, appName string) *Settings {
 	s := &Settings{cli: c, win: win, follow: follow, followAside: followAside, async: async, appName: appName,
 		errors: map[string]string{}, expanded: map[string]bool{}}
-	s.remotes = newRemotes(c, win, async, s.refresh)
 	s.scroll = container.NewVScroll(container.NewVBox())
+	s.remotes = newRemotes(c, win, async, func() { s.scroll.Refresh() })
+	s.remotes.draw()
 	return s
 }
 
@@ -52,6 +53,8 @@ func (s *Settings) Load() {
 	})
 	s.read()
 }
+
+func (s *Settings) ShowRemotes() { s.remotes.unfold() }
 
 func (s *Settings) read() {
 	s.generation++
@@ -171,7 +174,7 @@ func (s *Settings) render() fyne.CanvasObject {
 		return container.NewVBox(banner("No settings", s.loadError))
 	}
 	box := container.NewVBox(card(false, s.startAtLogin()), card(false, usageView(s.usage, s.usageError)...),
-		s.remotes.view())
+		s.remotes.view)
 	for _, g := range keyTree(s.settings) {
 		box.Add(s.groupView(g))
 	}

@@ -231,6 +231,13 @@ type SetupOutput struct {
 	Open     runstatus.Target `json:"open" desc:"Open is what opening the app shows: setup while a setup problem is open\n(show-setup), else the app's main window (show-app)."`
 }
 
+type RemotesView struct {
+	Remotes []runstatus.Remote `json:"remotes"`
+	Count   string             `json:"count" desc:"Count says how many there are (\"7 remotes\", \"None\")."`
+	Health  runstatus.Health   `json:"health,omitempty" jsonschema:"enum=error,enum=attention" desc:"Health is the worst of their problems'; absent when none has one."`
+	Summary string             `json:"summary,omitempty" desc:"Summary says what's wrong among them in a line: the worst problem of the\nonly remote that has any, else how many have (\"2 have problems\"); absent\nwhen none has."`
+}
+
 type Section struct {
 	Name       string          `json:"name" jsonschema:"enum=automations,enum=streams,enum=notifications" desc:"Name is the section's, as views' section says it."`
 	Noun       string          `json:"noun" desc:"Noun is what one of its things is called (\"routine\", \"hook\",\n\"stream\"), for sentences such as a bug report's."`

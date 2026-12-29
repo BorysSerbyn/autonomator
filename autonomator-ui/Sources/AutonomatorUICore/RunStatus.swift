@@ -61,7 +61,7 @@ extension RunStatus {
 
 public enum Target: Equatable, Sendable {
     case url(URL)
-    case show(Destination, run: String? = nil, gaps: Bool = false, review: Bool = false)
+    case show(Destination, run: String? = nil, gaps: Bool = false, review: Bool = false, remotes: Bool = false)
 
     public init(
         action: String, url: String?, routine: String?, run: String?, gaps: Bool?, review: Bool?, stream: String?
@@ -81,7 +81,7 @@ public enum Target: Equatable, Sendable {
         case "show-updates": self = .show(.updates)
         case "show-setup": self = .show(.setup)
         case "show-notifications": self = .show(.notifications)
-        case "show-remotes": self = .show(.settings)
+        case "show-remotes": self = .show(.settings, remotes: true)
         default: self = .show(.automations)
         }
     }
