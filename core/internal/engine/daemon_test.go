@@ -104,7 +104,7 @@ func TestAHistoryEndsTheRunACrashCutOffAndLeavesTheOneGoingAlone(t *testing.T) {
 	leaves("sync", runstatus.OutcomeQueued)
 	leaves("going", runstatus.OutcomeRunning)
 	for name, why := range map[string]string{"backup": "during the run", "sync": "while the run waited for its turn", "going": ""} {
-		if err := decidedNow(a, of(name), of(name).endsWhatWasCutOff); err != nil {
+		if err := decidedNow(a, of(name), of(name).writesDown); err != nil {
 			t.Fatal(err)
 		}
 		if run := of(name).lastRun(); (run.Outcome == runstatus.OutcomeFailed) != (why != "") || !strings.HasSuffix(run.Reason, why) {

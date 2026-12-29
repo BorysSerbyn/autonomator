@@ -151,8 +151,12 @@ func TestWhatWasFiledSinceATimeIsAllFoundHoweverLittleIsKeptAndSaysWhatItCantRea
 			t.Fatal(err)
 		}
 	}
+	sinceIn := func(a *archive.Archive[note], ago time.Duration) (since []note, err error) {
+		err = a.Since(now.Add(-ago), func(n *note) { since = append(since, *n) })
+		return since, err
+	}
 	for ago, want := range map[time.Duration]int{20 * time.Minute: 1, 30 * time.Minute: 2, 3 * time.Hour: 3, 9 * time.Hour: 4} {
-		if since, err := a.Since(now.Add(-ago)); err != nil || len(since) != want {
+		if since, err := sinceIn(a, ago); err != nil || len(since) != want {
 			t.Errorf("since %v ago: %v %v, want %d", ago, ids(since), err, want)
 		}
 	}
@@ -164,13 +168,13 @@ func TestWhatWasFiledSinceATimeIsAllFoundHoweverLittleIsKeptAndSaysWhatItCantRea
 	if err == nil {
 		t.Fatal("a damaged entry goes unsaid")
 	}
-	if since, err := reopened.Since(now.Add(-30 * time.Minute)); err == nil || len(since) != 1 {
+	if since, err := sinceIn(reopened, 30*time.Minute); err == nil || len(since) != 1 {
 		t.Errorf("with one it can't read: %v %v", ids(since), err)
 	}
 	if err := reopened.Drop(newest.ID); err != nil {
 		t.Fatal(err)
 	}
-	if since, err := reopened.Since(now.Add(-30 * time.Minute)); err != nil || len(since) != 1 {
+	if since, err := sinceIn(reopened, 30*time.Minute); err != nil || len(since) != 1 {
 		t.Errorf("once that's gone: %v %v", ids(since), err)
 	}
 }

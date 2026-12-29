@@ -46,7 +46,9 @@ func (r Run) holds(ev occurrence.Observed) bool {
 func (r Run) Full() bool { return len(r.Events) == occurrence.MaxBatch }
 
 func (r Run) Without(done []occurrence.Observed) Run {
-	r.Events = slices.DeleteFunc(slices.Clone(r.Events), Run{Events: done}.holds)
+	if isDone := (Run{Events: done}).holds; slices.ContainsFunc(r.Events, isDone) {
+		r.Events = slices.DeleteFunc(slices.Clone(r.Events), isDone)
+	}
 	return r
 }
 

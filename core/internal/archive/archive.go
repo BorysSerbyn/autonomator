@@ -312,24 +312,39 @@ func (a *Archive[E]) From(at time.Time) ([]E, error) {
 	return out, errors.Join(errs...)
 }
 
-func (a *Archive[E]) Since(at time.Time) ([]E, error) {
-	if kept, all := a.keptSince(at); all {
-		return kept, nil
+func (a *Archive[E]) Since(at time.Time, each func(*E)) error {
+	if a.eachKeptSince(at, each) {
+		return nil
 	}
-	return a.From(at)
+	filed, err := a.From(at)
+	for i := range filed {
+		each(&filed[i])
+	}
+	return err
 }
 
-func (a *Archive[E]) keptSince(at time.Time) (kept []E, all bool) {
+func (a *Archive[E]) eachKeptSince(at time.Time, each func(*E)) (all bool) {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 	if time.Since(at) >= a.keep.Within || slices.ContainsFunc(a.lost, func(f Filing) bool { return !f.At.Before(at.Truncate(time.Second)) }) {
-		return nil, false
+		return false
 	}
 	from, _ := slices.BinarySearchFunc(a.kept, at, func(e E, at time.Time) int {
 		_, when := e.Filed()
 		return when.Compare(at)
 	})
-	return slices.Clone(a.kept[from:]), true
+	for i := range a.kept[from:] {
+		each(&a.kept[from+i])
+	}
+	return true
+}
+
+func (a *Archive[E]) EachKept(do func(*E)) {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	for i := range a.kept {
+		do(&a.kept[i])
+	}
 }
 
 func (a *Archive[E]) Empty() bool {

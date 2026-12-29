@@ -63,13 +63,14 @@ func (n *automation) resumes(since time.Time) time.Time {
 }
 
 func (n *automation) recorded(missed occurrence.Observed, opened time.Time) bool {
-	since, err := n.ranSince(opened)
+	has := n.waits.Holds(missed)
+	err := n.ranSince(opened, func(e *history.Entry) {
+		has = has || slices.ContainsFunc(e.Events, func(ev occurrence.Observed) bool { return ev.Stream == missed.Stream && ev.ID == missed.ID })
+	})
 	if err != nil {
 		logf("%s: its runs since %s can't all be read, for what it was told it missed: %v", n.name, opened.Format(time.RFC3339), err)
 	}
-	return n.waits.Holds(missed) || slices.ContainsFunc(since, func(e history.Entry) bool {
-		return slices.ContainsFunc(e.Events, func(ev occurrence.Observed) bool { return ev.Stream == missed.Stream && ev.ID == missed.ID })
-	})
+	return has
 }
 
 func (n *automation) movesItsPlace(def *automationDefinition) []fromOutside {

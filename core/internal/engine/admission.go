@@ -150,7 +150,7 @@ func (n *automation) puts(occ occurrence.Actual, e history.Entry) {
 }
 
 func (n *automation) counted(now time.Time) (attempts, started int) {
-	count := func(e history.Entry) {
+	count := func(e *history.Entry) {
 		if e.Counted && now.Sub(e.StartedAt) < rateWindow {
 			attempts++
 			if e.Outcome.Started() {
@@ -159,13 +159,13 @@ func (n *automation) counted(now time.Time) (attempts, started int) {
 		}
 	}
 	for _, t := range n.itsTurns() {
-		count(t.Entry)
+		count(&t.Entry)
 	}
-	for _, e := range n.history().runs.Kept() {
+	n.history().runs.EachKept(func(e *history.Entry) {
 		if !n.hasTurn(func(t *turn) bool { return t.ID == e.ID }) {
 			count(e)
 		}
-	}
+	})
 	return attempts, started
 }
 

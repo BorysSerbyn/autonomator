@@ -4,27 +4,10 @@ import (
 	"context"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 func (is gapsRead) catchesUp() bool { return is.catchingUp != nil }
-
-func (n *automation) asksToCatchUp(*App) task {
-	if n.history().cantBeSaved() {
-		return task{}
-	}
-	var evs []occurrence.Observed
-	for _, gap := range n.gaps.Taken() {
-		if owed, _ := n.stillOwed(gap); owed {
-			evs = append(evs, askingToCatchUp(n.name, gap))
-		}
-	}
-	if n.hasCaughtUp() {
-		evs = append(evs, askingToCatchUp(n.name, runstatus.Gap{}))
-	}
-	return n.asksFor(evs)
-}
 
 func (n *automation) toCatchUpOn(ctx context.Context, j dispatch.Job) (def *automationDefinition, gap runstatus.Gap, owed bool, unread error) {
 	def = n.runnable()

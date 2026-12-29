@@ -39,7 +39,7 @@ type runHistory struct {
 
 type whatRuns interface {
 	present() bool
-	runsNow() []history.Entry
+	runsNow() []*history.Entry
 	stillReads(now time.Time) (since time.Time, resumesFrom string)
 }
 
@@ -51,7 +51,7 @@ func (n *runHistory) whose() whatRuns {
 	return of
 }
 
-func (n *runHistory) itsRuns() []history.Entry {
+func (n *runHistory) itsRuns() []*history.Entry {
 	if of := n.whose(); of != nil {
 		return of.runsNow()
 	}
@@ -59,7 +59,7 @@ func (n *runHistory) itsRuns() []history.Entry {
 }
 
 func (n *runHistory) isHeld(e history.Entry) bool {
-	return slices.ContainsFunc(n.itsRuns(), func(r history.Entry) bool { return r.ID == e.ID })
+	return slices.ContainsFunc(n.itsRuns(), func(r *history.Entry) bool { return r.ID == e.ID })
 }
 
 func (n *runHistory) Implies() desired.Says {
@@ -122,24 +122,30 @@ func (n *runHistory) has(id string) (history.Entry, bool) {
 	return n.runs.Newest(func(e history.Entry) bool { return e.ID == id })
 }
 
-func (n *runHistory) lacks(e history.Entry) bool {
+func (n *runHistory) lacks(e *history.Entry) bool {
 	has, kept := n.has(e.ID)
 	return e.Began() && (!kept || !has.Ended() && (e.Ended() || has.Backend != e.Backend || has.SessionID != e.SessionID))
 }
 
-func (n *runHistory) hasItsEnd(e history.Entry) bool { return e.Ended() && !n.lacks(e) }
+func (n *runHistory) hasItsEnd(e *history.Entry) bool { return e.Ended() && !n.lacks(e) }
 
 func (n *runHistory) cantBeSaved() bool { return n.unfiled.why.Load() != nil }
 
 func (n *runHistory) writesDown(_ context.Context, _ *App, again tryAgain) (ownChange[*runHistory], error) {
-	if !slices.ContainsFunc(n.itsRuns(), n.lacks) {
+	if !slices.ContainsFunc(n.itsRuns(), n.lacks) && len(n.cutOff()) == 0 {
 		return nil, nil
 	}
 	return func(n *runHistory) error {
 		for _, e := range n.itsRuns() {
-			if n.lacks(e) && n.files(e) != nil {
+			if n.lacks(e) && n.files(*e) != nil {
 				again(fileAgain)
-				break
+				return nil
+			}
+		}
+		for _, e := range n.cutOff() {
+			if n.files(n.endedByTheCrash(e)) != nil {
+				again(fileAgain)
+				return nil
 			}
 		}
 		return nil
@@ -157,35 +163,29 @@ func (n *runHistory) files(e history.Entry) error {
 	return err
 }
 
-func (n *runHistory) cutOff() []history.Entry {
-	return slices.DeleteFunc(n.runs.Kept(), func(e history.Entry) bool { return e.Ended() || n.isHeld(e) })
+func (n *runHistory) cutOff() (open []history.Entry) {
+	n.runs.EachKept(func(e *history.Entry) {
+		if !e.Ended() && !n.isHeld(*e) {
+			open = append(open, *e)
+		}
+	})
+	return open
 }
 
-func (n *runHistory) endsWhatWasCutOff(_ context.Context, _ *App, again tryAgain) (ownChange[*runHistory], error) {
-	if len(n.cutOff()) == 0 {
-		return nil, nil
+func (n *runHistory) endedByTheCrash(e history.Entry) history.Entry {
+	id, _ := e.Filed()
+	if whole, err := n.runs.Get(id); err == nil {
+		e = whole
+	} else {
+		logf("%s: what its run was for can't all be read: %v", e.ID, err)
 	}
-	return func(n *runHistory) error {
-		for _, e := range n.cutOff() {
-			id, _ := e.Filed()
-			if whole, err := n.runs.Get(id); err == nil {
-				e = whole
-			} else {
-				logf("%s: what its run was for can't all be read: %v", e.ID, err)
-			}
-			e.Reason, e.ReasonSays = "interrupted: the daemon stopped during the run", said.Text{}
-			if e.Outcome == runstatus.OutcomeQueued {
-				e.Reason = "interrupted: the daemon stopped while the run waited for its turn"
-			}
-			e.Origin, e.FinishedAt, e.Outcome = cmp.Or(e.Origin, occurrence.StoredClock), new(time.Now()), runstatus.OutcomeFailed
-			logf("%s: %s", n.name, e.Reason)
-			if n.files(e) != nil {
-				again(fileAgain)
-				break
-			}
-		}
-		return nil
-	}, nil
+	e.Reason, e.ReasonSays = "interrupted: the daemon stopped during the run", said.Text{}
+	if e.Outcome == runstatus.OutcomeQueued {
+		e.Reason = "interrupted: the daemon stopped while the run waited for its turn"
+	}
+	e.Origin, e.FinishedAt, e.Outcome = cmp.Or(e.Origin, occurrence.StoredClock), new(time.Now()), runstatus.OutcomeFailed
+	logf("%s: %s", n.name, e.Reason)
+	return e
 }
 
 func (n *runHistory) lastRun() *runstatus.Run {

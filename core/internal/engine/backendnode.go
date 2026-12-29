@@ -279,12 +279,12 @@ func (n *backendNode) spends() *archive.Archive[spend] { return n.spent.Load() }
 func (n *backendNode) uncounted() (more []spend) {
 	counted := n.spending()
 	for _, h := range all[*runHistory](n.g) {
-		for _, e := range h.runs.Kept() {
-			s := spentOn(e)
+		h.runs.EachKept(func(e *history.Entry) {
+			s := spentOn(*e)
 			if s != nil && time.Since(s.StartedAt) < usage.Week && !slices.ContainsFunc(counted, s.isFor) {
 				more = append(more, *s)
 			}
-		}
+		})
 	}
 	return more
 }

@@ -12,71 +12,64 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func (n *automation) letsGoOfWhatsWritten(context.Context, *App, tryAgain) (ownChange[*automation], error) {
-	its := n.history()
-	written := func(t *turn) bool { return its.hasItsEnd(t.Entry) }
-	if !n.hasTurn(written) {
-		return nil, nil
-	}
-	return func(n *automation) error {
-		n.forgetsTurns(written)
-		return nil
-	}, nil
-}
-
 type settled struct {
 	waited waits.Run
 	left   waits.Run
+	since  time.Time
 	some   bool
 	by     []runstatus.Run
 }
 
-func (n *automation) endedUnwritten() []history.Entry {
-	if !n.history().cantBeSaved() {
-		return nil
+func (n *automation) eachUnwritten(do func(*history.Entry)) {
+	if n.history().cantBeSaved() {
+		for _, e := range n.runsNow() {
+			do(e)
+		}
 	}
-	return slices.DeleteFunc(n.runsNow(), func(e history.Entry) bool { return !e.Ended() })
 }
 
-func (n *automation) whatRanOfWhatWaits() (all []settled) {
-	unwritten := n.endedUnwritten()
-	for _, r := range n.waits.Runs() {
-		ran, err := n.history().runs.Since(r.Earliest())
-		if err != nil {
-			logf("%s: what it ran since %s can't all be read: %v", n.name, r.Earliest().Format(time.RFC3339), err)
-		}
-		is := settled{waited: r, left: r, some: true}
-		for _, e := range slices.Concat(ran, unwritten) {
-			if !e.Ended() || !is.some {
+func (n *automation) whatRanOfWhatWaits() []settled {
+	waiting := n.waits.Runs()
+	if len(waiting) == 0 {
+		return nil
+	}
+	all, earliest := make([]settled, len(waiting)), waiting[0].Earliest()
+	for i, r := range waiting {
+		all[i] = settled{waited: r, left: r, since: r.Earliest(), some: true}
+		earliest = occurrence.Earlier(earliest, all[i].since)
+	}
+	settle := func(e *history.Entry) {
+		for i := range all {
+			is := &all[i]
+			if !e.Ended() || !is.some || e.StartedAt.Before(is.since) {
 				continue
 			}
-			left, some := leftBy(is.left, e)
-			if !some || len(left.Events) < len(is.left.Events) {
+			if left, some := leftBy(is.left, e); !some || len(left.Events) < len(is.left.Events) {
 				is.left, is.some, is.by = left, some, append(is.by, e.Run)
 			}
 		}
-		if len(is.by) > 0 {
-			all = append(all, is)
-		}
 	}
-	return all
+	if err := n.history().runs.Since(earliest, settle); err != nil {
+		logf("%s: what it ran since %s can't all be read: %v", n.name, earliest.Format(time.RFC3339), err)
+	}
+	n.eachUnwritten(settle)
+	return slices.DeleteFunc(all, func(is settled) bool { return len(is.by) == 0 })
 }
 
 func (n *automation) whatRanOfItsGaps() (runs []runstatus.Run) {
 	if len(n.gaps.Shown()) == 0 {
 		return nil
 	}
-	ran := append(n.history().runs.Kept(), n.endedUnwritten()...)
-	if c := n.gaps.CatchingUp(); c != nil && time.Since(c.StartedAt) > rateWindow {
-		since, err := n.history().runs.Since(c.StartedAt)
-		if err != nil {
-			logf("%s: what it ran since it began to catch up can't all be read: %v", n.name, err)
-		}
-		ran = append(ran, since...)
-	}
-	for _, e := range ran {
+	look := func(e *history.Entry) {
 		if e.Ended() && n.eachRunCounts(e.Run) && n.gaps.Lacks(e.Run) {
 			runs = append(runs, e.Run)
+		}
+	}
+	n.history().runs.EachKept(look)
+	n.eachUnwritten(look)
+	if c := n.gaps.CatchingUp(); c != nil && time.Since(c.StartedAt) > rateWindow {
+		if err := n.history().runs.Since(c.StartedAt, look); err != nil {
+			logf("%s: what it ran since it began to catch up can't all be read: %v", n.name, err)
 		}
 	}
 	return runs
@@ -88,7 +81,9 @@ func (n *automation) eachRunCounts(run runstatus.Run) bool {
 }
 
 func (n *automation) settlesWhatRan(_ context.Context, _ *App, again tryAgain) (ownChange[*automation], error) {
-	if len(n.whatRanOfWhatWaits())+len(n.whatRanOfItsGaps()) == 0 {
+	its := n.history()
+	written := func(t *turn) bool { return its.hasItsEnd(&t.Entry) }
+	if !n.hasTurn(written) && len(n.whatRanOfWhatWaits())+len(n.whatRanOfItsGaps()) == 0 {
 		return nil, nil
 	}
 	return func(n *automation) error {
@@ -105,6 +100,7 @@ func (n *automation) settlesWhatRan(_ context.Context, _ *App, again tryAgain) (
 		if n.filed(err); err != nil {
 			again(fileAgain)
 		}
+		n.forgetsTurns(written)
 		return nil
 	}, nil
 }
@@ -124,7 +120,7 @@ func (n *automation) settles(is settled) error {
 	return n.waits.Keep(is.left)
 }
 
-func (n *automation) asksForWhatWaits(*App) task {
+func (n *automation) asksForWhatsLeft(*App) task {
 	if n.history().cantBeSaved() {
 		return task{}
 	}
@@ -134,10 +130,14 @@ func (n *automation) asksForWhatWaits(*App) task {
 			evs = append(evs, askingForWhatWaits(n.name, left))
 		}
 	}
-	return n.asksFor(evs)
-}
-
-func (n *automation) asksFor(evs []occurrence.Observed) task {
+	for _, gap := range n.gaps.Taken() {
+		if owed, _ := n.stillOwed(gap); owed {
+			evs = append(evs, askingToCatchUp(n.name, gap))
+		}
+	}
+	if n.hasCaughtUp() {
+		evs = append(evs, askingToCatchUp(n.name, runstatus.Gap{}))
+	}
 	if len(evs) == 0 {
 		return task{}
 	}

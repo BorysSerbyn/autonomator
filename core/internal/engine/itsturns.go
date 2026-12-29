@@ -32,16 +32,18 @@ func (n *automation) hasTurn(is func(t *turn) bool) bool {
 	return slices.ContainsFunc(n.itsTurns(), is)
 }
 
-func (n *automation) runsNow() (now []history.Entry) {
+func (n *automation) runsNow() (now []*history.Entry) {
 	for _, t := range n.itsTurns() {
-		now = append(now, t.Entry)
+		now = append(now, &t.Entry)
 	}
 	return now
 }
 
 func (g *graph) runsNow() (now []history.Entry) {
 	for _, n := range all[*automation](g) {
-		now = append(now, n.runsNow()...)
+		for _, e := range n.runsNow() {
+			now = append(now, *e)
+		}
 	}
 	return now
 }
@@ -124,25 +126,23 @@ func (n *automation) lastRun() *runstatus.Run {
 	return latestOf(n.turns.Load(), []runsRead{n.history().read()}).last
 }
 
-func (n *automation) ranSince(at time.Time) (ran []history.Entry, err error) {
+func (n *automation) ranSince(at time.Time, each func(*history.Entry)) error {
 	for _, t := range n.itsTurns() {
 		if t.Began() && !t.StartedAt.Before(at) {
-			ran = append(ran, t.Entry)
+			each(&t.Entry)
 		}
 	}
-	recorded, err := n.history().runs.Since(at)
-	return append(ran, recorded...), err
+	return n.history().runs.Since(at, each)
 }
 
 func (n *automation) stillDue(r waits.Run) (left waits.Run, due bool, err error) {
-	ran, err := n.ranSince(r.Earliest())
-	for _, e := range ran {
-		r, due = leftBy(r, e)
-		if !due {
-			return r, false, err
+	left, due = r, true
+	err = n.ranSince(r.Earliest(), func(e *history.Entry) {
+		if due {
+			left, due = leftBy(left, e)
 		}
-	}
-	return r, true, err
+	})
+	return left, due, err
 }
 
 func (n *automation) itsDue(j dispatch.Job) (r waits.Run, due bool, err error) {
@@ -155,7 +155,7 @@ func (n *automation) itsDue(j dispatch.Job) (r waits.Run, due bool, err error) {
 	return n.stillDue(r)
 }
 
-func leftBy(r waits.Run, e history.Entry) (left waits.Run, some bool) {
+func leftBy(r waits.Run, e *history.Entry) (left waits.Run, some bool) {
 	if e.Origin != occurrence.OnEvent && e.Origin != occurrence.StoredClock {
 		return r, true
 	}
@@ -171,10 +171,11 @@ func (n *automation) stillOwed(gap runstatus.Gap) (owed bool, err error) {
 	if c == nil || !slices.ContainsFunc(n.gaps.Taken(), func(g runstatus.Gap) bool { return g.Occurrence == gap.Occurrence }) {
 		return false, nil
 	}
-	ran, err := n.ranSince(c.StartedAt)
-	return !slices.ContainsFunc(ran, func(e history.Entry) bool {
-		return occurrence.CatchesUp(e.Origin) && e.Occurrence == gap.Occurrence
-	}), err
+	caughtUp := false
+	err = n.ranSince(c.StartedAt, func(e *history.Entry) {
+		caughtUp = caughtUp || occurrence.CatchesUp(e.Origin) && e.Occurrence == gap.Occurrence
+	})
+	return !caughtUp, err
 }
 
 func (n *automation) stillReads(now time.Time) (since time.Time, resumesFrom string) {

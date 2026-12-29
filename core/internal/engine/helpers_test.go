@@ -303,7 +303,6 @@ func hearsWhatRan(a *App, name string) {
 	its := n.history()
 	_ = decidedNow(a, its, its.writesDown)
 	_ = decidedNow(a, n, n.settlesWhatRan)
-	_ = decidedNow(a, n, n.letsGoOfWhatsWritten)
 }
 
 func started(a *App, stream string) streams.Log {
