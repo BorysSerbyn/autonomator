@@ -63,7 +63,7 @@ type Job struct {
 	waitsUntil time.Time
 	again      *time.Duration
 	turnedAway bool
-	askedAgain []Job
+	askedAgain *Job
 }
 
 func (j Job) Hook() string { return j.Why.Hook() }

@@ -118,9 +118,7 @@ func (n *toDoList) asksForWhatsDue(*App) task {
 	}
 	var evs []occurrence.Observed
 	for _, i := range n.items.Due() {
-		if left, _ := of.leftOf(i); !left.IsOver() {
-			evs = append(evs, askingFor(n.name, i))
-		}
+		evs = append(evs, askingFor(n.name, i))
 	}
 	if len(evs) == 0 {
 		return task{}

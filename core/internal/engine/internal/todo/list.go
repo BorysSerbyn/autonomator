@@ -117,13 +117,14 @@ func (l List) Passed(i Item, counts bool) error {
 
 func (l List) Ran(i Item, e *history.Entry, counts bool) (is Item, err error) {
 	done, left := i.split(e)
-	done, stays := done.after(e, counts)
+	done, stays := done.Without(l.gapsOf(e.ID)).after(e, counts)
+	stays = stays && !done.IsOver()
 	switch {
-	case left.IsOver() && (!stays || i.Waits() && l.hasGapOf(e.ID, done)):
+	case left.IsOver() && !stays:
 		return left, l.a.Drop(i.id)
 	case left.IsOver():
 		return done, errors.Join(l.a.Change(done), l.keepsTheLatestGaps())
-	case stays && !l.hasGapOf(e.ID, done):
+	case stays:
 		_, err = l.a.Append(done.FiledAs(""))
 	}
 	if err != nil {
@@ -132,9 +133,8 @@ func (l List) Ran(i Item, e *history.Entry, counts bool) (is Item, err error) {
 	return left, l.a.Change(left)
 }
 
-func (l List) hasGapOf(run string, of Item) bool {
-	_, has := l.a.Newest(func(i Item) bool { return !i.Waits() && i.Gap.Run == run && i.HasAnyOf(of) })
-	return has
+func (l List) gapsOf(run string) []Item {
+	return l.those(func(i Item) bool { return !i.Waits() && i.Gap.Run == run })
 }
 
 func (l List) Gaps() []runstatus.Gap {

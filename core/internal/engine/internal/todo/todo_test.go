@@ -93,6 +93,22 @@ func TestARunSettlesEveryItemItWasForAndOnlyWhatItWasFor(t *testing.T) {
 	}
 }
 
+func TestABatchCutOffHalfwayIntoItsGapLosesNoneOfItsEventsWhenItFailsAgain(t *testing.T) {
+	one, two := meeting("1"), meeting("2")
+	gap := ForEvent(one, t0)
+	gap.Gap = &Gap{Origin: occurrence.OnEvent, Outcome: runstatus.OutcomeFailed, Run: "x/" + archive.Stamp(hour(1))}
+	l := InMemory()
+	for _, i := range []Item{gap, {Since: t0, Events: []occurrence.Observed{one, two}}} {
+		if err := l.Adopt(i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	settle(t, l, ranFor(occurrence.Of("x", occurrence.OnEvent, one, two), hour(2), runstatus.OutcomeFailed))
+	if got := whatIsOn(l); got != "1 is a gap (failed), 2 is a gap (failed)" {
+		t.Fatalf("left: %q", got)
+	}
+}
+
 func TestACatchUpHasTheEventsItsGapNames(t *testing.T) {
 	l := InMemory()
 	add(t, l, Item{Since: t0, Events: []occurrence.Observed{meeting("1"), meeting("2")}})

@@ -119,7 +119,7 @@ func (d *Dispatcher) Take(jobs ...Job) {
 		if has := d.has(t, j); has != nil {
 			has.awaited = append(has.awaited, j.awaited...)
 			j.awaited = nil
-			has.askedAgain = append(has.askedAgain, *j)
+			has.askedAgain = j
 			continue
 		}
 		if j.way.OnlyIdle && t.busy || d.closed() {
@@ -325,8 +325,8 @@ func (d *Dispatcher) finished(j *Job, err error, byWorker bool) {
 	d.saysWhenBuilt()
 	d.mu.Unlock()
 	announce(queued)
-	if j.turnedAway {
-		d.Take(j.askedAgain...)
+	if j.turnedAway && j.askedAgain != nil {
+		d.Take(*j.askedAgain)
 	}
 	if wasStuck {
 		d.stuckOrNot(hook)
