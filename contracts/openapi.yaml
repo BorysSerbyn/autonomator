@@ -2682,6 +2682,13 @@ components:
             - graph
             - loop
           type: string
+        joined:
+          description: |-
+            Joined are the lines to light where it's pointed at, with detail
+            evaluators, as a Mark's are.
+          items:
+            type: integer
+          type: array
         key:
           description: 'Key names it among all that''s drawn: a node''s is the node''s own.'
           type: string
@@ -2900,6 +2907,9 @@ components:
         evaluator:
           description: Evaluator is the Key of the one that ran.
           type: string
+        fades:
+          description: Fades is when its "=" is gone again; absent when it stays.
+          type: integer
         from:
           description: |-
             From and To are when it starts to fill, as the first light arrives, and
@@ -2924,10 +2934,7 @@ components:
           description: Faint is true for one drawn thinner and paler than the rest.
           type: boolean
         from:
-          description: |-
-            From and To are the Keys of what it goes between: marks, or nodes.
-            Pointing at one lights every line that leads to it, and every line it
-            leads to, followed from one to the next; the rest dims.
+          description: 'From and To are the Keys of what it goes between: marks, or nodes.'
           type: string
         health:
           description: |-
@@ -3252,6 +3259,9 @@ components:
     RunStatusLight:
       additionalProperties: false
       properties:
+        fades:
+          description: Fades is when the line is unmarked again; absent when it stays marked.
+          type: integer
         from:
           description: From and To are when it leaves and arrives.
           type: integer
@@ -3424,6 +3434,14 @@ components:
           type: string
         height:
           type: number
+        joined:
+          description: |-
+            Joined are the Lines to light where it's pointed at, with what they go
+            between, by their places from 0: all that lead to it, and all it leads
+            to, followed from one to the next. The rest dims.
+          items:
+            type: integer
+          type: array
         key:
           description: Key names it among all that's drawn, as Lines and Changes do.
           type: string
@@ -3613,11 +3631,26 @@ components:
           items:
             $ref: '#/components/schemas/RunStatusArrival'
           type: array
+        steps:
+          description: |-
+            Steps are the moments to show in place of all that moves, where less
+            motion is asked for, each once and in order: at each, a line is marked
+            from when its light leaves.
+          items:
+            type: integer
+          type: array
         took:
           description: |-
             Took is how long it plays, slowed down to be seen. All its times are in
             milliseconds from its start.
           type: integer
+        turns:
+          description: |-
+            Turns are when what stays in place looks different, each once and in
+            order: between two of them only what moves has to be drawn again.
+          items:
+            type: integer
+          type: array
       required:
         - took
       type: object

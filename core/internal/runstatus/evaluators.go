@@ -73,10 +73,11 @@ type Mark struct {
 	Words  *Text    `json:"words,omitempty"`
 	Label  string   `json:"label" desc:"Label and Says are what to show where it's pointed at, Says a paragraph\neach."`
 	Says   []string `json:"says,omitempty"`
+	Joined []int    `json:"joined,omitempty" desc:"Joined are the Lines to light where it's pointed at, with what they go\nbetween, by their places from 0: all that lead to it, and all it leads\nto, followed from one to the next. The rest dims."`
 }
 
 type Flow struct {
-	From   string      `json:"from,omitempty" desc:"From and To are the Keys of what it goes between: marks, or nodes.\nPointing at one lights every line that leads to it, and every line it\nleads to, followed from one to the next; the rest dims."`
+	From   string      `json:"from,omitempty" desc:"From and To are the Keys of what it goes between: marks, or nodes."`
 	To     string      `json:"to,omitempty"`
 	Points []LinePoint `json:"points" desc:"Points are its route: where it starts, and where each stretch of it ends."`
 	Faint  bool        `json:"faint,omitempty" desc:"Faint is true for one drawn thinner and paler than the rest."`
@@ -110,12 +111,15 @@ type Play struct {
 	Fills    []Fill    `json:"fills,omitempty"`
 	Statuses []Arrival `json:"statuses,omitempty" desc:"Statuses are the nodes whose status was worked out again."`
 	Ends     []Arrival `json:"ends,omitempty" desc:"Ends are those told of it."`
+	Turns    []int     `json:"turns,omitempty" desc:"Turns are when what stays in place looks different, each once and in\norder: between two of them only what moves has to be drawn again."`
+	Steps    []int     `json:"steps,omitempty" desc:"Steps are the moments to show in place of all that moves, where less\nmotion is asked for, each once and in order: at each, a line is marked\nfrom when its light leaves."`
 }
 
 type Light struct {
 	Line   int    `json:"line" desc:"Line is the one it runs along, by its place in Lines, from 0. The line\nstays marked in its colour until the next change that isn't Quiet."`
 	From   int    `json:"from" desc:"From and To are when it leaves and arrives."`
 	To     int    `json:"to"`
+	Fades  int    `json:"fades,omitempty" desc:"Fades is when the line is unmarked again; absent when it stays marked."`
 	Health Health `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its colour when it brings a status; absent when it brings\nanything else."`
 }
 
@@ -124,6 +128,7 @@ type Fill struct {
 	From      int    `json:"from" desc:"From and To are when it starts to fill, as the first light arrives, and\nwhen it's done."`
 	To        int    `json:"to"`
 	New       bool   `json:"new,omitempty" desc:"New is true when its output was new: it stays filled. Otherwise it\nempties, and has a \"=\" beside it."`
+	Fades     int    `json:"fades,omitempty" desc:"Fades is when its \"=\" is gone again; absent when it stays."`
 }
 
 type Arrival struct {

@@ -87,7 +87,7 @@ func drawEvaluators(s *runstatus.Status, facts *engine.EvaluatorsFacts, h HowDra
 	for i, n := range s.Nodes {
 		if at, ok := d.laid.Statuses[n.Key]; ok {
 			drawn := drawnNode(n, drawing{at: map[string]runstatus.Point{n.Key: {X: at.X, Y: at.Y}}}, nil)
-			drawn.Group, drawn.Size, drawn.Says = d.groups[n.Key].word, at.Width, d.statusSays(n)
+			drawn.Group, drawn.Size, drawn.Says, drawn.Joined = d.groups[n.Key].word, at.Width, d.statusSays(n), at.Joined
 			s.Nodes[i].Drawn = drawn
 		}
 	}
@@ -348,7 +348,7 @@ func (d *evaluatorsDrawn) coloured() {
 
 func (d *evaluatorsDrawn) changes() {
 	for _, went := range d.facts.Changes {
-		c := evaluatorlayout.Change{State: went.State, Told: went.Told, Ran: map[string]evaluatorlayout.Run{}}
+		c := evaluatorlayout.Change{State: went.State, Told: went.Told, Quiet: went.Quiet, Ran: map[string]evaluatorlayout.Run{}}
 		fresh, took := 0, time.Duration(0)
 		for _, r := range went.Ran {
 			c.Ran[r.Evaluator] = evaluatorlayout.Run{New: r.New, Health: r.Health}

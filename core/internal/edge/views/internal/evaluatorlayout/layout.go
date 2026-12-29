@@ -174,6 +174,7 @@ func Draw(d *Drawing) *Laid {
 	bottom := l.app()
 	slices.SortStableFunc(l.evaluators, func(a, b *Evaluator) int { return cmp.Compare(a.Step, b.Step) })
 	l.lines(buses)
+	l.joins()
 	for _, h := range []struct {
 		runstatus.Column
 		x float64

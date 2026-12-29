@@ -238,6 +238,13 @@
           "type": "array",
           "description": "Says is what to add to Label and Summary where it's pointed at, with\ndetail evaluators, a paragraph each."
         },
+        "joined": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array",
+          "description": "Joined are the lines to light where it's pointed at, with detail\nevaluators, as a Mark's are."
+        },
         "opens": {
           "$ref": "#/$defs/RunStatusTarget",
           "description": "Opens is what clicking it opens: its target, when that's something other\nthan the app's window the graph is drawn in; absent when it opens nothing."
@@ -443,6 +450,10 @@
         "new": {
           "type": "boolean",
           "description": "New is true when its output was new: it stays filled. Otherwise it\nempties, and has a \"=\" beside it."
+        },
+        "fades": {
+          "type": "integer",
+          "description": "Fades is when its \"=\" is gone again; absent when it stays."
         }
       },
       "additionalProperties": false,
@@ -457,7 +468,7 @@
       "properties": {
         "from": {
           "type": "string",
-          "description": "From and To are the Keys of what it goes between: marks, or nodes.\nPointing at one lights every line that leads to it, and every line it\nleads to, followed from one to the next; the rest dims."
+          "description": "From and To are the Keys of what it goes between: marks, or nodes."
         },
         "to": {
           "type": "string"
@@ -762,6 +773,10 @@
         "to": {
           "type": "integer"
         },
+        "fades": {
+          "type": "integer",
+          "description": "Fades is when the line is unmarked again; absent when it stays marked."
+        },
         "health": {
           "type": "string",
           "enum": [
@@ -971,6 +986,13 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "joined": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array",
+          "description": "Joined are the Lines to light where it's pointed at, with what they go\nbetween, by their places from 0: all that lead to it, and all it leads\nto, followed from one to the next. The rest dims."
         }
       },
       "additionalProperties": false,
@@ -1155,6 +1177,20 @@
           },
           "type": "array",
           "description": "Ends are those told of it."
+        },
+        "turns": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array",
+          "description": "Turns are when what stays in place looks different, each once and in\norder: between two of them only what moves has to be drawn again."
+        },
+        "steps": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array",
+          "description": "Steps are the moments to show in place of all that moves, where less\nmotion is asked for, each once and in order: at each, a line is marked\nfrom when its light leaves."
         }
       },
       "additionalProperties": false,

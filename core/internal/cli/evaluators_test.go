@@ -61,7 +61,11 @@ func TestWatchingTheEvaluatorsShowsWhatEachChangeWentThrough(t *testing.T) {
 	for _, s := range c.Play.Statuses {
 		done[s.Key] = s.At
 	}
+	changed := drawing.State[slices.IndexFunc(drawing.State, func(m runstatus.Mark) bool { return m.Key == c.Play.State[0] })]
 	for _, l := range c.Play.Lights {
+		if !slices.Contains(changed.Joined, l.Line) || !slices.Contains(c.Play.Steps, l.From) || !slices.Contains(c.Play.Turns, l.To) {
+			t.Errorf("a light at %d to %d runs along line %d, and what changed is joined to %d, shown at the steps %d and turning at %d", l.From, l.To, l.Line, changed.Joined, c.Play.Steps, c.Play.Turns)
+		}
 		line := drawing.Lines[l.Line]
 		if at, reached := done[line.From]; !reached || l.From < at || l.To <= l.From || l.To > c.Play.Took {
 			t.Errorf("a light leaves %q at %d, which was done at %d (reached: %t), and arrives at %d", line.From, l.From, at, reached, l.To)

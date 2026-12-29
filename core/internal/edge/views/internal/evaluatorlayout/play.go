@@ -11,12 +11,14 @@ const (
 	working, watchShown, atRest = 150.0, 500.0, 420.0
 	slowness                    = 1.25
 	shortestWay, longestWay     = 230.0, 900.0
+	quietStays                  = 1200
 )
 
 type Change struct {
 	State []string
 	Ran   map[string]Run
 	Told  []string
+	Quiet bool
 }
 
 type Run struct {
@@ -100,5 +102,52 @@ func (l *Laid) Play(c Change) runstatus.Play {
 		return cmp.Or(cmp.Compare(a.From, b.From), cmp.Compare(a.Evaluator, b.Evaluator))
 	})
 	play.Took = int(end + atRest)
+	if c.Quiet {
+		fades(&play)
+	}
+	play.Turns, play.Steps = turnsOf(play), stepsOf(play)
 	return play
+}
+
+func fades(p *runstatus.Play) {
+	for i := range p.Lights {
+		p.Lights[i].Fades = p.Lights[i].To + quietStays
+	}
+	for i := range p.Fills {
+		if !p.Fills[i].New {
+			p.Fills[i].Fades = p.Fills[i].To + quietStays
+		}
+	}
+}
+
+func turnsOf(p runstatus.Play) (at []int) {
+	for _, l := range p.Lights {
+		at = append(at, l.To, l.Fades)
+	}
+	for _, f := range p.Fills {
+		at = append(at, f.From, f.To, f.Fades)
+	}
+	return eachOnce(slices.DeleteFunc(append(at, arrivals(p)...), func(at int) bool { return at == 0 || at > p.Took }))
+}
+
+func stepsOf(p runstatus.Play) (at []int) {
+	for _, l := range p.Lights {
+		at = append(at, l.From)
+	}
+	for _, f := range p.Fills {
+		at = append(at, f.To)
+	}
+	return eachOnce(append(at, arrivals(p)...))
+}
+
+func arrivals(p runstatus.Play) (at []int) {
+	for _, a := range slices.Concat(p.Statuses, p.Ends) {
+		at = append(at, a.At)
+	}
+	return at
+}
+
+func eachOnce(at []int) []int {
+	slices.Sort(at)
+	return slices.Compact(at)
 }

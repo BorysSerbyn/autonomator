@@ -191,6 +191,7 @@ type Drawn struct {
 	Group   string   `json:"group,omitempty" desc:"Group is the Word of a node's legend entry; absent for the head, which\nhas none."`
 	Size    float64  `json:"size,omitempty" desc:"Size is the width of the circle it is, with detail evaluators; absent\nwhere every node is the graph's IconSize."`
 	Says    []string `json:"says,omitempty" desc:"Says is what to add to Label and Summary where it's pointed at, with\ndetail evaluators, a paragraph each."`
+	Joined  []int    `json:"joined,omitempty" desc:"Joined are the lines to light where it's pointed at, with detail\nevaluators, as a Mark's are."`
 	Opens   *Target  `json:"opens,omitempty" desc:"Opens is what clicking it opens: its target, when that's something other\nthan the app's window the graph is drawn in; absent when it opens nothing."`
 	Edges   []Edge   `json:"edges,omitempty" desc:"Edges are the lines down to the drawn nodes below it: one to each of\nBelow that's drawn, and for each that isn't (its group hidden), one to\neach drawn node it leads to."`
 }

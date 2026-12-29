@@ -330,6 +330,7 @@ type RunStatusDrawn struct {
 	Group   string           `json:"group,omitempty"`
 	Size    float64          `json:"size,omitempty"`
 	Says    []string         `json:"says,omitempty"`
+	Joined  []int            `json:"joined,omitempty"`
 	Opens   *RunStatusTarget `json:"opens,omitempty"`
 	Edges   []RunStatusEdge  `json:"edges,omitempty"`
 }
@@ -388,6 +389,7 @@ type RunStatusFill struct {
 	From      int    `json:"from"`
 	To        int    `json:"to"`
 	New       bool   `json:"new,omitempty"`
+	Fades     int    `json:"fades,omitempty"`
 }
 
 type RunStatusFlow struct {
@@ -456,6 +458,7 @@ type RunStatusLight struct {
 	Line   int    `json:"line"`
 	From   int    `json:"from"`
 	To     int    `json:"to"`
+	Fades  int    `json:"fades,omitempty"`
 	Health string `json:"health,omitempty"`
 }
 
@@ -503,6 +506,7 @@ type RunStatusMark struct {
 	Words  *RunStatusText `json:"words,omitempty"`
 	Label  string         `json:"label"`
 	Says   []string       `json:"says,omitempty"`
+	Joined []int          `json:"joined,omitempty"`
 }
 
 type RunStatusNode struct {
@@ -542,6 +546,8 @@ type RunStatusPlay struct {
 	Fills    []RunStatusFill    `json:"fills,omitempty"`
 	Statuses []RunStatusArrival `json:"statuses,omitempty"`
 	Ends     []RunStatusArrival `json:"ends,omitempty"`
+	Turns    []int              `json:"turns,omitempty"`
+	Steps    []int              `json:"steps,omitempty"`
 }
 
 type RunStatusPoint struct {
