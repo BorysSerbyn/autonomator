@@ -41,6 +41,7 @@ type tending struct {
 	starters  []Hook
 	reporters []Hook
 	stuck     namedValue[[]string]
+	failed    whichFailed
 	lines     value[pointers[line]]
 	evaluators
 	judged

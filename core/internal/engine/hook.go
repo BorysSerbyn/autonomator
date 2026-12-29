@@ -6,11 +6,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -37,13 +34,14 @@ type Hook interface {
 }
 
 type flow[In input, Out output] struct {
-	keptRuns
 	g         *graph
+	failures  *whichFailed
 	kind      runstatus.ElementKind
 	turn      dispatch.Turn
 	does      deed
-	fails     problem.Problem
+	fix       said.Text
 	pace      pace
+	last      lastRun
 	triggers  evaluating.Input[[]In]
 	due       func(ev occurrence.Observed) (j dispatch.Job, due bool)
 	sealed    *dispatch.Hook
@@ -51,7 +49,14 @@ type flow[In input, Out output] struct {
 	unawaited bool
 }
 
+type lastRun struct {
+	ended time.Time
+	asked string
+}
+
 type action[Out output] func(ctx context.Context, a *App, j dispatch.Job) (Out, error)
+
+func (f *flow[In, Out]) Name() string { return f.does.name }
 
 func (f *flow[In, Out]) inForce() bool {
 	return slices.ContainsFunc(evaluating.Now(f.triggers), func(t In) bool { return t.inForce() })
@@ -66,7 +71,7 @@ func (f *flow[In, Out]) forTheDispatcher() *dispatch.Hook { return f.sealed }
 func (f *flow[In, Out]) on() (all []trigger) {
 	for _, t := range evaluating.Now(f.triggers) {
 		if t.listensTo() == nil {
-			all = append(all, trigger{t.wants(), f, func(ev occurrence.Observed) bool { return t.inForce() && t.hears(f.hook, ev) }})
+			all = append(all, trigger{t.wants(), f, func(ev occurrence.Observed) bool { return t.inForce() && t.hears(f.Name(), ev) }})
 		}
 	}
 	return all
@@ -82,28 +87,25 @@ func (f *flow[In, Out]) listensTo() (outputs []evaluating.Heard) {
 }
 
 func (f *flow[In, Out]) sealing(way func(why occurrence.Actual) dispatch.Way, act action[Out]) {
-	f.sealed = dispatch.NewHook(f.hook, way, func(ctx context.Context, j dispatch.Job) error { return f.acts(ctx, j, act) })
+	f.sealed = dispatch.NewHook(f.Name(), way, func(ctx context.Context, j dispatch.Job) error { return f.acts(ctx, j, act) })
 }
 
 func (f *flow[In, Out]) acts(ctx context.Context, j dispatch.Job, act action[Out]) error {
-	last, started := f.LastRun(), time.Now()
-	if left := f.pace.left(last); left > 0 && !byHand(j) {
+	if left := f.pace.left(f.last); left > 0 && !byHand(j) {
 		j.Again(left)
 		return nil
 	}
 	out, err := act(ctx, f.g.app, j)
 	asked := out.asked()
-	if asked != "" && last != nil && last.Occurrence == asked {
+	if asked != "" && f.last.asked == asked {
 		return nil
 	}
 	did, failed := out.putOut(ctx, f.g)
 	if err = errors.Join(err, failed); err != nil && f.pace.retryAfter > 0 {
 		j.Again(f.pace.retryAfter)
 	}
-	if f.recorded && (did || err != nil || f.failed()) {
-		run := taskOutcome(started, time.Now(), notSaidYet(err))
-		run.Occurrence = asked
-		f.record(run)
+	if f.recorded && (did || err != nil || f.whyFailed() != "") {
+		f.record(asked, notSaidYet(err))
 	}
 	return err
 }
@@ -113,11 +115,11 @@ type pace struct {
 	retryAfter  time.Duration
 }
 
-func (p pace) left(last *runstatus.Run) time.Duration {
-	if p.atMostEvery == 0 || last == nil {
+func (p pace) left(last lastRun) time.Duration {
+	if p.atMostEvery == 0 {
 		return 0
 	}
-	return p.atMostEvery - time.Since(*last.FinishedAt)
+	return p.atMostEvery - time.Since(last.ended)
 }
 
 type deed struct {
@@ -168,43 +170,18 @@ func (o toOutside) putOut(ctx context.Context, g *graph) (did bool, err error) {
 	return o.do(ctx, g.tell)
 }
 
-type keptRuns struct {
-	hook string
-	runs *archive.Archive[history.Entry]
-}
-
-func (k *keptRuns) Name() string { return k.hook }
-
-func (k *keptRuns) LastRun() *runstatus.Run {
-	if k.runs == nil {
-		return nil
-	}
-	e, ok := k.runs.Newest(func(history.Entry) bool { return true })
-	if !ok {
-		return nil
-	}
-	return &e.Run
-}
-
-func (k *keptRuns) file(run runstatus.Run) error {
-	run.Hook = k.hook
-	_, err := k.runs.Append(history.Entry{Run: run})
-	return err
-}
-
-func (k *keptRuns) failed() bool {
-	run := k.LastRun()
-	return run != nil && run.Outcome == runstatus.OutcomeFailed
-}
-
 func taskOutcome(started, finished time.Time, err error) runstatus.Run {
 	run := runstatus.Run{StartedAt: started, FinishedAt: &finished, Outcome: runstatus.OutcomeSuccess}
 	if err != nil {
 		run.Outcome = runstatus.OutcomeFailed
-		run.Reason, run.ReasonSays = said.FromErr(err)
-		run.Reason = words.Clip(run.Reason, words.LineCap)
+		run.Reason, run.ReasonSays = reasonOf(err)
 	}
 	return run
+}
+
+func reasonOf(err error) (reason string, says said.Text) {
+	reason, says = said.FromErr(err)
+	return words.Clip(reason, words.LineCap), says
 }
 
 func byHand(j dispatch.Job) bool { return j.Why.Origin() == occurrence.Manual }

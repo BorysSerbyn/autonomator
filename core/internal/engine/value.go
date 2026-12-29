@@ -19,12 +19,12 @@ type (
 )
 
 type kept[V any] struct {
-	is    atomic.Pointer[V]
-	piece string
-	says  func()
+	is   atomic.Pointer[V]
+	told change
+	says func(change)
 }
 
-func (k *kept[V]) Triggers() []evaluating.Trigger { return []evaluating.Trigger{{Piece: k.piece}} }
+func (k *kept[V]) Triggers() []evaluating.Trigger { return []evaluating.Trigger{{Piece: k.told.piece}} }
 
 func (k *kept[V]) Given(*evaluating.Look) (*V, bool) { return k.Load(), true }
 
@@ -39,7 +39,7 @@ func (k *kept[V]) holds(v V) error {
 
 func (k *kept[V]) Swap(v *V) (was *V) {
 	if was = k.is.Swap(v); k.says != nil && !sameValue(was, v) {
-		k.says()
+		k.says(k.told)
 	}
 	return was
 }
@@ -55,9 +55,7 @@ type tells interface {
 	toldBy(piece string, says func(change))
 }
 
-func (k *kept[V]) tellsAs(is change, says func(change)) {
-	k.piece, k.says = is.piece, func() { says(is) }
-}
+func (k *kept[V]) tellsAs(is change, says func(change)) { k.told, k.says = is, says }
 
 func (f *value[V]) toldBy(piece string, says func(change)) { f.tellsAs(change{piece, anyone}, says) }
 func (f *ownValue[V]) toldBy(piece string, says func(change)) {

@@ -244,7 +244,7 @@ func newAutomation(name string) *automation {
 
 func (n *automation) joined(g *graph) {
 	n.FromFile.joined(g)
-	n.automator = &Automator{keptRuns: keptRuns{hook: n.name}}
+	n.automator = &Automator{failures: &n.failed, does: deed{name: n.name}}
 }
 
 func (a *App) runsOf(name string) (*archive.Archive[history.Entry], error) {

@@ -153,7 +153,7 @@ func TestAReporterThatFailsShowsOnTheAppAlone(t *testing.T) {
 		a.graph.disp.Close()
 		for _, name := range []string{"log status changes", "notify of status changes"} {
 			h, _ := hookNamed(a.graph, name).(*Reporter)
-			h.record(taskOutcome(time.Now(), time.Now(), errors.New("no")))
+			h.record("", errors.New("no"))
 		}
 		var shown []string
 		for _, r := range judgedStatus(t, a, time.Now()).Reaching() {

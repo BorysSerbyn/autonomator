@@ -66,8 +66,8 @@ func TestAnActuatorRunsAtItsPace(t *testing.T) {
 					if runs := int(runs.Load()); runs != s.runs {
 						t.Errorf("step %d: %d runs, not %d", i, runs, s.runs)
 					}
-					if h.failed() != s.failed {
-						t.Errorf("step %d: failed %v, not %v", i, h.failed(), s.failed)
+					if (h.whyFailed() != "") != s.failed {
+						t.Errorf("step %d: failed %v, not %v", i, h.whyFailed(), s.failed)
 					}
 				}
 				cancel()
@@ -97,8 +97,8 @@ func TestAStateFileIsWrittenAtOnceAfterATriggerThatChangedNothing(t *testing.T) 
 			_, err := os.Stat(file)
 			return err == nil
 		}
-		if !saved() || h.LastRun() != nil {
-			t.Fatalf("it was as it should be, and yet a run was recorded: %+v", h.LastRun())
+		if !saved() || h.last != (lastRun{}) {
+			t.Fatalf("it was as it should be, and yet a run was recorded: %+v", h.last)
 		}
 		for _, at := range []struct {
 			what string

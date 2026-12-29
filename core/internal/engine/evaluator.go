@@ -38,9 +38,9 @@ func changesSoFar(ev occurrence.Observed) []passing.Change {
 
 func (g *graph) evaluator[V any](of thing, name string, works evaluating.Function[V]) *evaluating.Output[V] {
 	out := evaluating.NewOutput(partOf(of.Key(), name), works)
-	f := &Evaluator{keptRuns: keptRuns{hook: out.Name()}, g: g, turn: dispatch.Showing, triggers: inputsOf(works)}
+	f := &Evaluator{g: g, does: deed{name: out.Name()}, turn: dispatch.Showing, triggers: inputsOf(works)}
 	f.due = func(ev occurrence.Observed) (dispatch.Job, bool) {
-		return dispatch.Job{Why: occurrence.Of(f.hook, occurrence.OnEvent)}.CausedBy(causesOf(ev)...), true
+		return dispatch.Job{Why: occurrence.Of(f.Name(), occurrence.OnEvent)}.CausedBy(causesOf(ev)...), true
 	}
 	f.sealing(func(occurrence.Actual) dispatch.Way {
 		return dispatch.Way{Turn: f.turn, Step: out.Wired().Step, Merges: true}
