@@ -21,6 +21,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -547,17 +548,17 @@ func TestTicksDontPushOutWhatChanged(t *testing.T) {
 		tick(now)
 		a.graph.disp.Wait()
 		for _, c := range a.graph.theApp().lastChanges.Load().each() {
-			if c.quiet {
+			if c.Quiet {
 				quiet++
 			} else {
-				began = append(began, c.began)
+				began = append(began, c.Began)
 			}
 		}
 		return began, quiet
 	}
 	changes()
 	before, _ := changes()
-	for range 2 * howManyAreKept {
+	for range 2 * passing.Remembered {
 		changes()
 	}
 	if after, quiet := changes(); len(before) == 0 || !reflect.DeepEqual(after, before) || quiet != 1 {
@@ -577,7 +578,7 @@ func TestRememberingAChangeBeginsNoOther(t *testing.T) {
 	}
 	a.graph.disp.Wait()
 	follower, anyoneElse := a.graph.writer.changesTo(remembered), a.graph.writer.changes()
-	is := pointers[*evaluatedChange]{{began: time.Now()}}
+	is := pointers[*passing.Change]{{Began: time.Now()}}
 	worked(t, a.graph.writer.apply(&changeOf[*appNode]{app, func(n *appNode) error { return n.lastChanges.holds(is) }}))
 	a.graph.disp.Wait()
 	select {

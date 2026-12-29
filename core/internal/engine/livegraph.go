@@ -8,6 +8,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -17,7 +18,7 @@ type graph struct {
 	app           *App
 	watching      *followed[*pushedStatus, StatusQuery, *encodedStatus]
 	evaluating    *followed[*pushedStatus, StatusQuery, *encodedStatus]
-	onTheirWay    changesOnTheirWay
+	onTheirWay    passing.OnTheirWay
 	notifications *followed[*gathered, notifications.Which, *notifications.File]
 	followables   map[string]followable
 	mcp           mcpServing
@@ -51,12 +52,13 @@ type untakenStates interface {
 }
 
 type writer struct {
-	g       *graph
-	mu      sync.Mutex
-	changed map[string]chan struct{}
-	heard   hears
-	saying  sync.Mutex
-	said    []change
+	g        *graph
+	mu       sync.Mutex
+	changed  chan struct{}
+	followed map[string]chan struct{}
+	heard    hears
+	saying   sync.Mutex
+	said     []change
 }
 
 type hears func(by context.Context, said []change) (heeded func(context.Context) error)

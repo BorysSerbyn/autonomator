@@ -42,6 +42,8 @@ func (g *graph) begins(ctx context.Context) (settled func(ctx context.Context) e
 	return settled
 }
 
+const aChangeOnItsWay = "a change on its way through the evaluators"
+
 func (l *mainLoop) heardChanges(by context.Context, said []change) (heeded func(ctx context.Context) error) {
 	state := l.g.subscribedTo(string(stateChanges))
 	evaluators := l.g.theApp().tells.Load()
@@ -71,7 +73,7 @@ func (l *mainLoop) heardChanges(by context.Context, said []change) (heeded func(
 		}
 	}
 	if len(shows) > 0 {
-		l.g.onTheirWay.enter(pieces, l.g.disp)
+		l.g.onTheirWay.Enter(pieces, l.g.disp.AtRest(dispatch.Showing))
 		onItsWay := partOf(theAppsKey, aChangeOnItsWay)
 		shows = append(shows, given(state.hearing(onItsWay), changed(onItsWay))...)
 	}

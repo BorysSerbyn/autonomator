@@ -6,6 +6,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -53,6 +54,14 @@ type hasStarted struct{ namedValue[bool] }
 func (*hasStarted) name() string { return thatItStarted }
 
 func (n *appNode) isShown() bool { return n.started.Load() != nil }
+
+const theLastChanges = "the last changes"
+
+type lastChanges struct {
+	followedValue[pointers[*passing.Change]]
+}
+
+func (*lastChanges) name() string { return theLastChanges }
 
 type part struct {
 	name string

@@ -7,6 +7,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -30,7 +31,7 @@ func (g *graph) evaluator[V any](of thing, name string, works evaluating.Functio
 			if err = failed; err != nil {
 				logf("%s can't be worked out: %v", out.Name(), err)
 			}
-			g.onTheirWay.set(ran{out.Name(), time.Now(), moved, healthOf(to.Is)})
+			g.onTheirWay.Through(passing.Ran{Evaluator: out.Name(), At: time.Now(), Moved: moved, Health: healthOf(to.Is)})
 			if moved {
 				is = toWhoListens{out.Wired().HeardBy, putOut(out.Name(), to)}
 			}

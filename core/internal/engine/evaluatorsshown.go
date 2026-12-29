@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -40,9 +41,17 @@ func (g *graph) evaluatorsFacts() *EvaluatorsFacts {
 		}
 	}
 	for _, c := range slices.Backward(g.theApp().lastChanges.Load().each()) {
-		facts.Changes = append(facts.Changes, c.facts())
+		facts.Changes = append(facts.Changes, changeFacts(c))
 	}
 	return facts
+}
+
+func changeFacts(c *passing.Change) ChangeFacts {
+	is := ChangeFacts{Began: c.Began, State: c.Of, Told: c.Told}
+	for _, r := range c.Ran {
+		is.Ran = append(is.Ran, RanFacts{Evaluator: r.Evaluator, After: r.At.Sub(c.Began), New: r.Moved, Health: r.Health})
+	}
+	return is
 }
 
 const evaluatorsShownEvery = 200 * time.Millisecond

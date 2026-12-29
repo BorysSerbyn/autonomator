@@ -23,7 +23,7 @@ func (g *graph) reporter[V any](of thing, d deed, tells func(evaluating.Moved[V]
 					if told, err = true, tell(n); err != nil {
 						break
 					}
-					g.writer.betweenChanges(func() { g.onTheirWay.reached(d.name, is.At) })
+					g.writer.betweenChanges(func() { g.onTheirWay.Reached(d.name, is.At) })
 				}
 			}
 			return told, err

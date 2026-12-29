@@ -28,8 +28,8 @@ func followedAs[V comparable, Q, Part any](now func() (V, error), part func(V, Q
 	return f
 }
 
-func (g *graph) followedAsState[V comparable, Q, Part any](piece string, now func() (V, error), part func(V, Q) (Part, error)) *followed[V, Q, Part] {
-	return &followed[V, Q, Part]{now: now, part: part, newest: func() (is V, next <-chan struct{}) { return is, g.writer.changesTo(piece) }}
+func followedAsState[V comparable, Q, Part any](changed func() <-chan struct{}, now func() (V, error), part func(V, Q) (Part, error)) *followed[V, Q, Part] {
+	return &followed[V, Q, Part]{now: now, part: part, newest: func() (is V, next <-chan struct{}) { return is, changed() }}
 }
 
 func (f *followed[V, Q, Part]) shows(is V) {
