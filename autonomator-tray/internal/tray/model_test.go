@@ -166,7 +166,7 @@ func TestTheMenu(t *testing.T) {
 			{Text: "core can't save its history", Health: "error", Action: window(AutomationsWindow, "")},
 			{Text: "standup failed", Health: "error", Action: onRun(AutomationWindow, "standup", "r1")},
 			{Text: "homelab: backup failed", Health: "error", Action: onRun(AutomationWindow, "homelab:backup", "homelab:r2")},
-			{Text: "nas can't be reached (since 2 minutes ago)", Health: "error", Action: window(SettingsWindow, "")},
+			{Text: "nas can't be reached (since 2 minutes ago)", Health: "error", Action: amongRemotes},
 		}, tail(MenuItem{Text: "No automations"})...)},
 		{"gaps: a yellow problem, opening its window on resolving them", lineGaps, nil, append([]MenuItem{
 			version,
@@ -209,6 +209,8 @@ func onRun(k WindowKind, name, run string) Action {
 	return Action{Kind: ShowWindow, Window: Window{Kind: k, Name: name, Run: run}}
 }
 
+var amongRemotes = Action{Kind: ShowWindow, Window: Window{Kind: SettingsWindow, Remotes: true}}
+
 func onGaps(k WindowKind, name string) Action {
 	return Action{Kind: ShowWindow, Window: Window{Kind: k, Name: name, Gaps: true}}
 }
@@ -228,7 +230,7 @@ func TestATargetOpensWhatItsActionSays(t *testing.T) {
 		{contract.RunStatusTarget{Action: "show-setup"}, window(SetupWindow, "")},
 		{contract.RunStatusTarget{Action: "show-updates"}, window(UpdatesWindow, "")},
 		{contract.RunStatusTarget{Action: "show-notifications"}, window(NotificationsWindow, "")},
-		{contract.RunStatusTarget{Action: "show-remotes", Remote: "nas"}, window(SettingsWindow, "")},
+		{contract.RunStatusTarget{Action: "show-remotes", Remote: "nas"}, amongRemotes},
 		{contract.RunStatusTarget{Action: "open-url", URL: "https://example.com/x"}, Action{Kind: OpenLink, URL: "https://example.com/x"}},
 		{contract.RunStatusTarget{Action: "show-app"}, window(AutomationsWindow, "")},
 	} {

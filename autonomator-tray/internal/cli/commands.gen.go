@@ -794,20 +794,20 @@ func (c CLI) RemotesAdd(name string, destination string, f RemotesAddFlags) (con
 	return out, c.answer(&out, args, trailing)
 }
 
-func (c CLI) RemotesCheck(name string) (contract.RemotesCheck, error) {
+func (c CLI) RemotesCheck(name string) (contract.RemotesView, error) {
 	args := []string{"remotes", "check"}
 	var trailing []string
 	if name != "" {
 		trailing = append(trailing, name)
 	}
-	var out contract.RemotesCheck
+	var out contract.RemotesView
 	return out, c.answer(&out, args, trailing)
 }
 
-func (c CLI) RemotesList() ([]contract.RunStatusRemote, error) {
+func (c CLI) RemotesList() (contract.RemotesView, error) {
 	args := []string{"remotes", "list"}
 	var trailing []string
-	var out []contract.RunStatusRemote
+	var out contract.RemotesView
 	return out, c.answer(&out, args, trailing)
 }
 

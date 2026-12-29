@@ -87,23 +87,18 @@ func newRemotesCmd() *cobra.Command {
 		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, _ []string) error {
 			if watch {
 				ctx, say := eachOnALine(cmd.Context(), cmd.OutOrStdout())
-				client.WatchRemotes(ctx, sayOrWhyNot(say, func(is engine.AsOf[[]runstatus.Remote]) []runstatus.Remote { return remoteViews(is.Is, is.Day) }))
+				client.WatchRemotes(ctx, sayOrWhyNot(say, func(is engine.AsOf[[]runstatus.Remote]) views.RemotesView { return views.Remotes(is.Is, is.Day) }))
 				return nil
 			}
 			remotes, err := client.Remotes()
 			if err != nil {
 				return err
 			}
-			rows := remoteViews(remotes, time.Now())
-			if wantsJSON(cmd) {
-				return writeJSON(cmd.OutOrStdout(), rows)
-			}
-			printRemotes(cmd.OutOrStdout(), rows)
-			return nil
+			return emitRemotes(cmd, remotes)
 		}),
 	}
 	watchFlag(list, &watch)
-	jsonFlag(list.Flags(), []runstatus.Remote{})
+	jsonFlag(list.Flags(), views.RemotesView{})
 
 	check := &cobra.Command{
 		Use:         "check [<name>]",
@@ -115,20 +110,14 @@ func newRemotesCmd() *cobra.Command {
 			if len(args) == 1 {
 				name = args[0]
 			}
-			out, err := client.CheckRemotes(cmd.Context(), name)
-			out.Remotes = remoteViews(out.Remotes, time.Now())
+			remotes, err := client.CheckRemotes(cmd.Context(), name)
 			if err != nil {
 				return err
 			}
-			if wantsJSON(cmd) {
-				err = writeJSON(cmd.OutOrStdout(), out)
-			} else {
-				printRemotes(cmd.OutOrStdout(), out.Remotes)
-			}
-			if err != nil {
+			if err := emitRemotes(cmd, remotes); err != nil {
 				return err
 			}
-			for _, r := range out.Remotes {
+			for _, r := range remotes {
 				if r.State != runstatus.RemoteConnected {
 					return reported(errors.New("not every remote answered"))
 				}
@@ -136,17 +125,18 @@ func newRemotesCmd() *cobra.Command {
 			return nil
 		}),
 	}
-	jsonFlag(check.Flags(), engine.RemotesCheck{})
+	jsonFlag(check.Flags(), views.RemotesView{})
 
 	cmd.AddCommand(add, remove, list, check)
 	return cmd
 }
 
-func remoteViews(rows []runstatus.Remote, now time.Time) []runstatus.Remote {
-	for i := range rows {
-		views.Remote(&rows[i], now)
+func emitRemotes(cmd *cobra.Command, remotes []runstatus.Remote) error {
+	if wantsJSON(cmd) {
+		return writeJSON(cmd.OutOrStdout(), views.Remotes(remotes, time.Now()))
 	}
-	return rows
+	printRemotes(cmd.OutOrStdout(), remotes)
+	return nil
 }
 
 func printRemotes(w io.Writer, rows []runstatus.Remote) {
