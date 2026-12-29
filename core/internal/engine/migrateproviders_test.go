@@ -171,3 +171,15 @@ func TestApfelLeavesOllamasPort(t *testing.T) {
 		})
 	}
 }
+
+func TestANewFolderLeavesTheKeysOfAnotherInstallAlone(t *testing.T) {
+	a := testApp(t)
+	worked(t, a.Plugins.Secrets.Set("anthropic-api-key", "sk-ant"))
+	if exists(a.Layout.Config()) {
+		t.Fatal("it has a config file")
+	}
+	a = a.asIfEarlier(t)
+	if got, _ := a.Plugins.Secrets.Get("anthropic-api-key"); got != "sk-ant" || len(providerFiles(t, a)) > 0 {
+		t.Errorf("the key: %q, the providers: %q", got, providerFiles(t, a))
+	}
+}
