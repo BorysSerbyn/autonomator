@@ -24,11 +24,11 @@ var formerSections = []FormerSection{
 	{Key: "remotes", Now: "remotes/<name>.yaml"},
 }
 
-const formerAPISettings = "llm.api."
+const FormerAPISettings = "llm.api."
 
 func FormerSettings(saved map[string]any) (there []FormerSection) {
 	for _, key := range slices.Sorted(maps.Keys(saved)) {
-		if strings.HasPrefix(key, formerAPISettings) {
+		if strings.HasPrefix(key, FormerAPISettings) {
 			there = append(there, FormerSection{Key: key, Now: "providers/<name>.yaml"})
 		}
 	}

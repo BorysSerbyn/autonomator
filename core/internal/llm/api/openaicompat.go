@@ -207,8 +207,10 @@ func (c OpenAICompat) plainError(err error) error {
 
 func (c OpenAICompat) hint() string {
 	var servers []string
-	for _, k := range knownAt(c.BaseURL) {
-		servers = append(servers, k.Server)
+	for _, k := range KnownAPIs {
+		if k.Is(Connection{URL: c.BaseURL}) {
+			servers = append(servers, k.Server)
+		}
 	}
 	if len(servers) == 0 {
 		return ""

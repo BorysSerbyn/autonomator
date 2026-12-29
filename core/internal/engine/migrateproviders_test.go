@@ -26,21 +26,35 @@ func providerFiles(t *testing.T, a *App) map[string]string {
 }
 
 func TestTheModelAPISetInTheConfigBecomesAProvider(t *testing.T) {
-	const anthropic, local = "anthropic-api-key", "local-api-key"
+	const anthropic, local, claude = "anthropic-api-key", "local-api-key", "claude-code-oauth-token"
+	const claudeFile = "description: Claude Code on your Claude subscription\n"
 	for name, tc := range map[string]struct {
 		config, becomes string
 		keys, moved     map[string]string
 		files           map[string]string
+		disabled        bool
 	}{
 		"nothing was set": {},
 		"set while on another backend": {
 			config:  "settings:\n    llm.backend: claude-code\n    llm.api.url: http://localhost:11434/v1\n    llm.api.model: qwen3:8b\n    llm.api.keep-alive: 5m\n",
 			becomes: "settings:\n    llm.backend: claude-code\n",
-			files:   map[string]string{"claude-code": "description: Claude Code on your Claude subscription\n", "ollama": "url: http://localhost:11434/v1\nmodel: qwen3:8b\nkeep-alive: 5m\n"},
+			files:   map[string]string{"claude-code": claudeFile, "ollama": "url: http://localhost:11434/v1\nmodel: qwen3:8b\nkeep-alive: 5m\n"},
 		},
 		"on none": {
 			config:  "settings:\n    llm.backend: none\n    llm.api.url: http://localhost:11434/v1\n",
 			becomes: "settings:\n    llm.needs-provider: false\n",
+			keys:    map[string]string{anthropic: "sk-ant", local: "sk-local", claude: "sk-oat"},
+			moved:   map[string]string{claude: "sk-oat", api.SecretKey("anthropic", api.AnthropicURL): "sk-ant", api.SecretKey("ollama", api.OllamaURL): "sk-local"},
+			files:   map[string]string{"anthropic": "url: https://api.anthropic.com\n", "claude-code": claudeFile, "ollama": "url: http://localhost:11434/v1\n"},
+
+			disabled: true,
+		},
+		"on codex, with a token for Claude Code": {
+			config:  "settings:\n    llm.backend: codex\n",
+			becomes: "settings:\n    llm.backend: codex\n",
+			keys:    map[string]string{claude: "sk-oat"},
+			moved:   map[string]string{claude: "sk-oat"},
+			files:   map[string]string{"claude-code": claudeFile, "codex": "description: OpenAI's Codex CLI\n"},
 		},
 		"on Anthropic's by default": {
 			config:  "settings:\n    history.retention-days: 7\n",
@@ -78,6 +92,14 @@ func TestTheModelAPISetInTheConfigBecomesAProvider(t *testing.T) {
 			}
 			if got := providerFiles(t, a); !maps.Equal(got, tc.files) {
 				t.Errorf("the files: %q", got)
+			}
+			for _, p := range ok(asked(a).Providers())(t) {
+				if p.Enabled == tc.disabled {
+					t.Errorf("%s: enabled %t", p.Name, p.Enabled)
+				}
+			}
+			if (a.Settings().String("llm.backend") == "") != (tc.config == "" || tc.disabled) || a.needsNoProvider() != tc.disabled {
+				t.Errorf("on %q, needing none: %t", a.Settings().String("llm.backend"), a.needsNoProvider())
 			}
 			for k := range tc.keys {
 				if _, err := a.Plugins.Secrets.Get(k); err == nil && tc.moved[k] == "" {
@@ -126,6 +148,17 @@ func TestAKeyThatCantBeReadIsMovedToItsProviderLater(t *testing.T) {
 	}
 	if left, config := a.Layout.LeftAsIs(), mustRead(t, a.Layout.Config()); len(left) > 0 || strings.Contains(config, "llm.api.") || len(providerFiles(t, a)) != 1 {
 		t.Errorf("left %q, %q\n%s", left, providerFiles(t, a), config)
+	}
+}
+
+func TestAKeyringThatCantBeReadIsSaidOnlyIfTheAPIWasUsed(t *testing.T) {
+	for config, left := range map[string]int{"llm.backend: codex": 0, "llm.backend: claude-code": 0, "llm.backend: none": 0, "llm.backend: api": 1, "history.retention-days: 7": 1} {
+		a := testApp(t)
+		writeFile(t, a.Layout.Config(), "settings:\n    "+config+"\n")
+		a.Plugins.Secrets = &lockable{Store: a.Plugins.Secrets, locked: true}
+		if a = asIfBefore(t, a, apiAsAProvider); len(a.Layout.LeftAsIs()) != left {
+			t.Errorf("%s: left %q", config, a.Layout.LeftAsIs())
+		}
 	}
 }
 

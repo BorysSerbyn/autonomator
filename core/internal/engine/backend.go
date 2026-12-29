@@ -18,11 +18,8 @@ func (a *App) Backend() (llm.Backend, error) {
 }
 
 func (a *App) backendNamed(name string) llm.Backend {
-	switch {
-	case a.needsNoProvider():
+	if a.needsNoProvider() {
 		return llm.NewNone()
-	case name == "":
-		return llm.NewNotChosen()
 	}
 	to, why := a.connectionOf(name)
 	if why != nil {
@@ -32,7 +29,11 @@ func (a *App) backendNamed(name string) llm.Backend {
 }
 
 func (a *App) needsNoProvider() bool {
-	return !a.Settings().Bool(settings.NeedsProvider) && !anyOf(a.graph.providersSetUp(), func(*providerNode) bool { return true })
+	return !a.Settings().Bool(settings.NeedsProvider) && !a.providerEnabled()
+}
+
+func (a *App) providerEnabled() bool {
+	return anyOf(a.graph.providersSetUp(), func(n *providerNode) bool { return n.paused.Load() == nil })
 }
 
 func (a *App) NoModel() *problem.Problem {

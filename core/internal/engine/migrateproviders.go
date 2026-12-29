@@ -3,13 +3,14 @@ package engine
 import (
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"regexp"
 	"slices"
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -22,22 +23,28 @@ const (
 	formerClaudeCode   = "claude-code"
 	formerCodex        = "codex"
 	formerNone         = "none"
-	formerAPISettings  = "llm.api."
-	formerAPIURL       = formerAPISettings + "url"
-	formerAPIModel     = formerAPISettings + "model"
-	formerAPIContext   = formerAPISettings + "context"
-	formerAPIApp       = formerAPISettings + "app"
-	formerAPIKeepAlive = formerAPISettings + "keep-alive"
+	formerAPIURL       = config.FormerAPISettings + "url"
+	formerAPIModel     = config.FormerAPISettings + "model"
+	formerAPIContext   = config.FormerAPISettings + "context"
+	formerAPIApp       = config.FormerAPISettings + "app"
+	formerAPIKeepAlive = config.FormerAPISettings + "keep-alive"
 	formerAnthropicURL = "https://api.anthropic.com"
 	formerOllamaURL    = "http://localhost:11434/v1"
 	formerAnthropicKey = "anthropic-api-key"
 	formerOpenAIKey    = "local-api-key"
 	formerAppleServer  = "apfel"
+	formerClaudeToken  = "claude-code-oauth-token"
 )
 
 var formerAPIFields = map[string]string{formerAPIURL: "url", formerAPIModel: "model", formerAPIContext: "context", formerAPIApp: "app", formerAPIKeepAlive: "keep-alive"}
 
 var formerAPILine = regexp.MustCompile(`(?m)^[ \t]*["']?llm\.(?:api\.|backend["']?[ \t]*:[ \t]*["']?\w)`)
+
+type formerInstall struct {
+	*App
+	secrets  secrets.Store
+	runsNone bool
+}
 
 func apiAsAProvider(a *App, s secrets.Store) error {
 	l := a.Layout
@@ -60,39 +67,43 @@ func apiAsAProvider(a *App, s secrets.Store) error {
 		}
 	}
 	backend := settings.Setting{}.Text(saved[settings.BackendSetting])
-	switch backend {
-	case formerNone:
-		return a.runsNoPrompts(given)
-	case formerClaudeCode, formerCodex:
-		if err := l.keepsAgent(backend); err != nil {
-			return leftAsIs(err)
-		}
+	was := formerInstall{App: a, secrets: s, runsNone: backend == formerNone || backend == "" && saved[settings.NeedsProvider] == false}
+	if unread != nil && !given && (was.runsNone || backend == formerClaudeCode || backend == formerCodex) {
+		logf("a key for %s, if this install has one, is left where it was, as it can't be read: %v", formerAnthropicURL, unread)
+		unread = nil
 	}
-	inUse := backend == formerAPI || backend == "" && (given || hasKey)
+	if err := was.keepsAgents(backend); err != nil {
+		return leftAsIs(err)
+	}
+	inUse := !was.runsNone && (backend == formerAPI || backend == "" && (given || hasKey))
 	var name string
 	if given || inUse {
-		if name, err = l.keepsConnection(fields); err != nil {
-			return leftAsIs(fmt.Errorf("the config's %s*: %w", formerAPISettings, err))
+		if name, err = was.keepsConnection(fields); err != nil {
+			return leftAsIs(fmt.Errorf("the config's %s*: %w", config.FormerAPISettings, err))
 		}
 	}
 	var left error
 	anthropic := fields
 	if api.Protocol(fields["url"]) != api.AnthropicProtocol {
 		anthropic = map[string]string{"url": formerAnthropicURL}
-		left = l.keepsKey(s, formerOpenAIKey, fields)
+		left = was.keepsKey(formerOpenAIKey, fields)
 	}
 	if hasKey {
-		left = errors.Join(left, l.keepsKey(s, formerAnthropicKey, anthropic))
+		left = errors.Join(left, was.keepsKey(formerAnthropicKey, anthropic))
 	}
 	if unread != nil {
 		left = errors.Join(left, fmt.Errorf("the key of %s: %w", formerAnthropicURL, unread))
 	}
-	if !inUse && !given {
+	if !inUse && !given && !was.runsNone {
 		return leftAsIs(left)
 	}
 	return errors.Join(leftAsIs(left), yamlfile.EditSection(l.Config(), "settings", func(section *yaml.Node) error {
-		if inUse {
+		switch {
+		case inUse:
 			yamlfile.Set(section, settings.BackendSetting, &yaml.Node{Kind: yaml.ScalarNode, Value: name})
+		case was.runsNone:
+			yamlfile.Delete(section, settings.BackendSetting)
+			yamlfile.Set(section, settings.NeedsProvider, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: "false"})
 		}
 		for key := range formerAPIFields {
 			if left == nil || key != formerAPIURL {
@@ -103,19 +114,6 @@ func apiAsAProvider(a *App, s secrets.Store) error {
 	}))
 }
 
-func (a *App) runsNoPrompts(apiSet bool) error {
-	if apiSet {
-		logf("%s was %s, so what the config file sets in %s* for a model API is dropped", settings.BackendSetting, formerNone, formerAPISettings)
-	}
-	return yamlfile.EditSection(a.Layout.Config(), "settings", func(section *yaml.Node) error {
-		for _, key := range append(slices.Collect(maps.Keys(formerAPIFields)), settings.BackendSetting) {
-			yamlfile.Delete(section, key)
-		}
-		yamlfile.Set(section, settings.NeedsProvider, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: "false"})
-		return nil
-	})
-}
-
 func storedIn(s secrets.Store, key string) (stored bool, err error) {
 	if s == nil {
 		return false, nil
@@ -124,12 +122,12 @@ func storedIn(s secrets.Store, key string) (stored bool, err error) {
 	return stored, err
 }
 
-func (l Layout) keepsKey(s secrets.Store, former string, of map[string]string) error {
-	stored, err := storedIn(s, former)
+func (was formerInstall) keepsKey(former string, of map[string]string) error {
+	stored, err := storedIn(was.secrets, former)
 	if err == nil && stored {
 		var name string
-		if name, err = l.keepsConnection(of); err == nil {
-			err = replaceSecret(s, former, api.SecretKey(name, of["url"]))
+		if name, err = was.keepsConnection(of); err == nil {
+			err = replaceSecret(was.secrets, former, api.SecretKey(name, of["url"]))
 		}
 	}
 	if err != nil {
@@ -138,21 +136,27 @@ func (l Layout) keepsKey(s secrets.Store, former string, of map[string]string) e
 	return nil
 }
 
-func (l Layout) keepsAgent(name string) error {
-	if exists(providers.Path(l.Providers(), name)) {
-		return nil
+func (was formerInstall) keepsAgents(backend string) error {
+	signedIn, _ := storedIn(was.secrets, formerClaudeToken)
+	for name, had := range map[string]bool{formerClaudeCode: signedIn || backend == formerClaudeCode, formerCodex: backend == formerCodex} {
+		if !had || exists(providers.Path(was.Layout.Providers(), name)) {
+			continue
+		}
+		if err := was.adds(name, nil); err != nil {
+			return fmt.Errorf("the provider %s: %w", name, err)
+		}
 	}
-	return providers.Write(l.Providers(), name, nil)
+	return nil
 }
 
-func (l Layout) keepsConnection(fields map[string]string) (name string, err error) {
-	dir := l.Providers()
-	there, err := providers.Names(dir)
+func (was formerInstall) keepsConnection(fields map[string]string) (name string, err error) {
+	l := was.Layout
+	there, err := providers.Names(l.Providers())
 	if err != nil {
 		return "", err
 	}
 	for _, name := range there {
-		if d, err := providers.ReadIn(dir, name); err == nil && d.API.URL == fields["url"] {
+		if d, err := providers.ReadIn(l.Providers(), name); err == nil && d.API.URL == fields["url"] {
 			return name, nil
 		}
 	}
@@ -161,7 +165,20 @@ func (l Layout) keepsConnection(fields map[string]string) (name string, err erro
 		base = "apple"
 	}
 	name = providers.Free(base, func(name string) bool { return slices.Contains(there, name) || l.signsInAs(name) })
-	return name, providers.Write(dir, name, fields)
+	return name, was.adds(name, fields)
+}
+
+func (was formerInstall) adds(name string, fields map[string]string) error {
+	l := was.Layout
+	if was.runsNone {
+		if was.graph != nil {
+			return errWaitsForStart
+		}
+		if err := atomicfile.WriteJSON(l.StateOf(providerKey+name), map[string]any{"paused": struct{}{}}); err != nil {
+			return err
+		}
+	}
+	return providers.Write(l.Providers(), name, fields)
 }
 
 func (l Layout) signsInAs(name string) bool {

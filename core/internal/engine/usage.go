@@ -85,7 +85,7 @@ var measureUsage = func(ctx context.Context, a *App, asked usageAsked) (usage.Re
 const usageEvery = 5 * time.Minute
 
 func readUsage(ctx context.Context, a *App, j dispatch.Job) (ownChange[*backendNode], error) {
-	asked, err := usageAskedIn(a.Settings())
+	asked, err := a.usageAsked()
 	if err != nil {
 		return nil, err
 	}

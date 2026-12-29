@@ -16,6 +16,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
 )
@@ -141,7 +142,12 @@ func Write(dir, name string, fields map[string]string) error {
 }
 
 func Set(dir, name, field, value string) error {
-	return edit(dir, name, false, func(file *yaml.Node) error { return put(file, name, field, value) })
+	return edit(dir, name, false, func(file *yaml.Node) error {
+		if err := put(file, name, field, value); err != nil || field != api.URLField {
+			return err
+		}
+		return (api.OpenAICompat{BaseURL: yamlfile.Get(file, field).Value}).CheckURL()
+	})
 }
 
 func Reset(dir, name, field string) error {
@@ -150,7 +156,7 @@ func Reset(dir, name, field string) error {
 			return err
 		}
 		if field == api.URLField {
-			return put(file, name, field, "")
+			return said.Errorf("%s needs a URL: set another (`%s`), or remove it (`%s`)", name, said.Cmd("settings", "set", api.Setting(name, field), "<url>"), said.Cmd("providers", "remove", name))
 		}
 		yamlfile.Delete(file, field)
 		return nil

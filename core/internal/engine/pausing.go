@@ -13,6 +13,9 @@ type pausable interface {
 
 func (c *Client) SetEnabled(s fileStore, name string, on bool) (path string, err error) {
 	done, err := asApplied(c, &turnedOn{Store: s.Name(), Name: name, On: on})
+	if err == nil {
+		c.asksToCheck()
+	}
 	return done.Path, err
 }
 

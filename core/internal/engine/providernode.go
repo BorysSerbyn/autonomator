@@ -2,6 +2,7 @@ package engine
 
 import (
 	"iter"
+	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
@@ -47,6 +48,9 @@ func (s *providerStore) node(name string) definedByFile {
 }
 
 func (s *providerStore) installFix(name string) said.Text {
+	if providers.Nameable(name) != nil {
+		return said.T("choose another backend: `", said.Cmd("setup", "--backend"), "`, or `", said.Cmd("settings", "set", settings.BackendSetting, "<backend>"), "`")
+	}
 	add := []string{"add", name}
 	if settings.BackendKind(name) == settings.ModelAPI {
 		add = append(add, "<url>")
@@ -64,6 +68,7 @@ func (s *providerStore) inUse(g *graph, name string) error {
 type providerNode struct {
 	fromFileWith[providerDefinition, *providerDefinition]
 	paused value[pause]
+	former value[[]string]
 }
 
 const providerKey = "provider:"
@@ -73,20 +78,55 @@ func (n *providerNode) Key() string { return providerKey + n.name }
 func (n *providerNode) pausing() *value[pause] { return &n.paused }
 
 type savedProvider struct {
-	Paused *pause `json:"paused,omitempty"`
+	Paused *pause   `json:"paused,omitempty"`
+	Keys   []string `json:"keys,omitempty"`
 }
 
 func (n *providerNode) saved() any {
-	if off := n.paused.Load(); off != nil {
-		return savedProvider{Paused: off}
+	v := savedProvider{Paused: n.paused.Load(), Keys: n.ownSecrets()}
+	if v.Paused == nil && len(v.Keys) == 0 {
+		return nil
 	}
-	return nil
+	return v
 }
 
 func (n *providerNode) restore(states atomicfile.States, key string) error {
 	v, err := atomicfile.Load[savedProvider](states, key)
 	n.paused.Store(v.Paused)
+	n.hadKeys(v.Keys)
 	return err
+}
+
+func (n *providerNode) take(x Definition, why *unloaded) {
+	had := n.ownSecrets()
+	n.fromFileWith.take(x, why)
+	n.hadKeys(had)
+}
+
+func (n *providerNode) hadKeys(keys []string) {
+	if len(keys) == 0 {
+		n.former.Store(nil)
+		return
+	}
+	n.former.Store(&keys)
+}
+
+func (n *providerNode) formerKeys(hadItsFile bool) (keys []string) {
+	if had := n.former.Load(); had != nil {
+		keys = slices.Clone(*had)
+	}
+	if hadItsFile {
+		now := n.keysNow()
+		keys = slices.DeleteFunc(keys, func(key string) bool { return slices.Contains(now, key) })
+	}
+	return keys
+}
+
+type formerKeysDeleted struct{ of *providerNode }
+
+func (c *formerKeysDeleted) apply(*graph) error {
+	c.of.former.Store(nil)
+	return nil
 }
 
 func (g *graph) provider(name string) *providerNode {
@@ -97,6 +137,9 @@ func (g *graph) provider(name string) *providerNode {
 func (g *graph) providersSetUp() iter.Seq[*providerNode] { return installed[*providerNode](g) }
 
 func (a *App) connectionOf(name string) (to api.Connection, why *llm.Problem) {
+	if name == "" {
+		return to, &llm.NotChosen
+	}
 	n := a.graph.provider(name)
 	p := &problem.Problem{What: said.T("isn't set up"), Fix: Providers.installFix(name)}
 	if n != nil {
@@ -129,7 +172,13 @@ func (n *providerNode) signIns() (list []signin.SignIn) {
 	return list
 }
 
-func (n *providerNode) ownSecrets() (keys []string) {
+func (n *providerNode) ownSecrets() []string {
+	keys := append(n.formerKeys(true), n.keysNow()...)
+	slices.Sort(keys)
+	return keys
+}
+
+func (n *providerNode) keysNow() (keys []string) {
 	for _, is := range n.signIns() {
 		for _, sec := range is.Secrets {
 			keys = append(keys, sec.Key)

@@ -38,13 +38,13 @@ func TestSetupAddsModelAPIsSideBySide(t *testing.T) {
 			t.Fatalf("%q: on %v, with %q, or it doesn't say %q:\n%s", answers, got.Value, there, says, out)
 		}
 	}
-	setup("api\n1\n\n", "API key", "anthropic", "anthropic")
+	setup("anthropic\n\n", "API key", "anthropic", "anthropic")
 	mustCLI(t, cfg, "settings", "set", "providers.anthropic.model", "claude-sonnet-5-5")
-	setup("api\n2\nn\n\n", "modelserver isn't installed", "anthropic", "anthropic")
-	setup("api\n2\ny\n\n", "", "anthropic", "anthropic")
+	setup("here\nn\n\n", "modelserver isn't installed", "anthropic", "anthropic")
+	setup("here\ny\n\n", "", "anthropic", "anthropic")
 	mustCLI(t, cfg, "apps", "trust", "modelserver", "--yes")
-	setup("api\n2\n\n\n", "built-in", "here", "anthropic", "here")
-	setup("api\n1\n", "no longer kept open", "anthropic", "anthropic", "here")
+	setup("here\n\n\n", "built-in", "here", "anthropic", "here")
+	setup("anthropic\n", "no longer kept open", "anthropic", "anthropic", "here")
 	setup("here\n\n", "built-in", "here", "anthropic", "here")
 	for key, want := range map[string]string{"providers.anthropic.url": api.AnthropicURL, "providers.anthropic.model": "claude-sonnet-5-5",
 		"providers.here.url": local.URL, "providers.here.model": local.Model, "providers.here.app": "modelserver"} {
@@ -52,4 +52,6 @@ func TestSetupAddsModelAPIsSideBySide(t *testing.T) {
 			t.Errorf("%s: %v, want %s", key, got.Value, want)
 		}
 	}
+	mustCLI(t, cfg, "settings", "set", "providers.here.url", "http://localhost:2/v1")
+	setup("here\n\n", "3. here         On this machine\n", "here", "anthropic", "here")
 }

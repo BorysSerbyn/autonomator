@@ -58,6 +58,7 @@ components:
             - trust
             - install
             - connect
+            - enable
             - show
             - set
           type: string

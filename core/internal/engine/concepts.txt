@@ -1,7 +1,7 @@
 app: app.go livegraph.go layout.go server.go
 usage: usage.go
 the provider: providernode.go
-providers: providers.go
+providers: providers.go backendchoices.go
 the model backend: backend.go
 what a backend is given: backendenv.go
 the backend's node: backendnode.go

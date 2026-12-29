@@ -80,8 +80,8 @@ var Registry = []Setting{
 	},
 	{
 		Key: NeedsProvider, Type: TypeBool, Default: true, Unlisted: true,
-		Description: "Whether having no provider set up is a problem. Off, for a machine that only runs programs and streams, it isn't one. " +
-			"It has no effect once there's a provider.",
+		Description: "Whether having no provider enabled is a problem. Off, for a machine that only runs programs and streams, it isn't one. " +
+			"It has no effect while one is enabled.",
 	},
 	{
 		Key: "llm.usage-limit", Type: TypePercent, Default: 90.0, Min: ptr(0), Max: ptr(100), Unit: "%", Backend: "claude-code",

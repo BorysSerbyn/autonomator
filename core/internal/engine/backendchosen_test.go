@@ -1,6 +1,9 @@
 package engine
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestHavingNoProviderIsSetupUnlessNoneIsNeeded(t *testing.T) {
 	a := testApp(t)
@@ -30,5 +33,20 @@ func TestHavingNoProviderIsSetupUnlessNoneIsNeeded(t *testing.T) {
 	addProvider(t, a, "mine", map[string]string{"url": "http://localhost:1/v1"})
 	if got := setup(); len(got) != 1 {
 		t.Fatalf("one is set up, so needing none has no effect: %v", got)
+	}
+	if _, err := asked(a).SetEnabled(Providers, "mine", false); err != nil {
+		t.Fatal(err)
+	}
+	if got := setup(); len(got) != 0 {
+		t.Fatalf("the only one is disabled, and none is needed: %v", got)
+	}
+}
+
+func TestABackendThatNoProviderCanBeIsFixedByChoosingAnother(t *testing.T) {
+	a := testApp(t)
+	for _, name := range []string{"api", "none"} {
+		if _, why := a.connectionOf(name); why == nil || strings.Contains(why.Fix.String(), "providers add") || !strings.Contains(why.Fix.String(), "setup --backend") {
+			t.Errorf("%s: %+v", name, why)
+		}
 	}
 }

@@ -187,7 +187,7 @@ func TestSetupBackendStep(t *testing.T) {
 	if got := setupWith(t, cfg, "", true); !strings.Contains(got, "[Enter: choose later]") || !strings.Contains(backend(), `"isDefault": true`) {
 		t.Fatalf("no answer chose a backend:\n%s\n%s", got, backend())
 	}
-	if got := setupWith(t, cfg, "9\n4\n", true); !strings.Contains(got, "9 isn't one of them") || !strings.Contains(backend(), `"value": false`) {
+	if got := setupWith(t, cfg, "9\nnone\n", true); !strings.Contains(got, "9 isn't one of them") || !strings.Contains(backend(), `"value": false`) {
 		t.Fatalf("choosing none:\n%s\n%s", got, backend())
 	}
 	if got := setupWith(t, cfg, "", false); strings.Contains(got, "Which backend") {
@@ -205,11 +205,21 @@ func TestSetupInteractiveAPI(t *testing.T) {
 	defer srv.Close()
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	enginetest.Daemon(t, cfg)
-	if out := setupWith(t, cfg, "2\n"+srv.URL+"/v1\nmine\n7\n2\n", false); !strings.Contains(out, "The server has:\n    1. qwen3:8b\n    2. llama3.2:3b\n") || !strings.Contains(out, "All set.") {
+	if out := setupWith(t, cfg, "api\nlocalhost:1\n"+srv.URL+"/v1\nmine\n7\n2\n", false); !strings.Contains(out, "isn't an http(s) URL") || !strings.Contains(out, "The server has:\n    1. qwen3:8b\n    2. llama3.2:3b\n") || !strings.Contains(out, "All set.") {
 		t.Errorf("a server's models:\n%s", out)
 	}
 	if m, _ := cli(t, cfg, "settings", "get", "providers.mine.model"); !strings.Contains(m, "llama3.2:3b") {
 		t.Errorf("model by number: %s", m)
+	}
+	mustCLI(t, cfg, "plugins", "add", "ollama", "--url", srv.URL, "--auth", "headers", "--header", "Authorization=Bearer {ollama-key}")
+	if out := setupWith(t, cfg, "ollama-2\n\n", true); !strings.Contains(out, "ollama-2") {
+		t.Errorf("a known API beside a plugin of its name:\n%s", out)
+	}
+	if out := setupWith(t, cfg, "api\nhttp://127.0.0.2:11434/v1\n\n\n", true); !strings.Contains(out, "[Enter: ollama-3]") {
+		t.Errorf("a server whose name a plugin has:\n%s", out)
+	}
+	if got := cliJSON[settingOut](t, cfg, "settings", "get", "llm.backend"); got.Value != "ollama-3" {
+		t.Errorf("on %v", got.Value)
 	}
 }
 

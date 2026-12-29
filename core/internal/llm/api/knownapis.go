@@ -51,33 +51,37 @@ func (k KnownAPI) Fields() map[string]string {
 	return fields
 }
 
-func ToStartFrom() []KnownAPI {
-	ready := slices.DeleteFunc(slices.Clone(KnownAPIs), func(k KnownAPI) bool { return k.App != nil })
-	return append(ready, KnownAPI{Name: "Another OpenAI-compatible server, by its URL", Connection: "custom"})
+func (k KnownAPI) Is(c Connection) bool {
+	return k.servedBy(c.App) || onItsOwn(k.URL) == onItsOwn(c.URL)
 }
 
-func Named(url string) string {
-	names := []string{}
-	for _, k := range knownAt(url) {
-		names = append(names, k.Name)
+func (k KnownAPI) servedBy(app string) bool { return app != "" && app == k.Needs() }
+
+func onItsOwn(server string) string {
+	return strings.TrimSuffix(strings.Replace(server, "://127.0.0.1", "://localhost", 1), "/")
+}
+
+func ServedBy(app string) (KnownAPI, bool) {
+	i := slices.IndexFunc(KnownAPIs, func(k KnownAPI) bool { return k.servedBy(app) })
+	if i < 0 {
+		return KnownAPI{}, false
 	}
-	switch {
-	case url == "":
+	return KnownAPIs[i], true
+}
+
+func Named(c Connection) string {
+	if c.URL == "" {
 		return "A model API, whose URL isn't set yet"
-	case len(names) == 0:
-		return "The model API at " + url
 	}
-	return strings.Join(names, ", or ")
-}
-
-func knownAt(url string) (known []KnownAPI) {
-	url = strings.TrimSuffix(strings.Replace(url, "://127.0.0.1", "://localhost", 1), "/")
+	if k, known := ServedBy(c.App); known {
+		return k.Name
+	}
 	for _, k := range KnownAPIs {
-		if k.URL == url {
-			known = append(known, k)
+		if k.Is(c) {
+			return k.Name
 		}
 	}
-	return known
+	return "The model API at " + c.URL
 }
 
 func knownContext(url, model string) int {

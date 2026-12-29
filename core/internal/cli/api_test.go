@@ -13,6 +13,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
+	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
@@ -90,6 +91,11 @@ func TestEachProviderSignsInWithItsOwnKey(t *testing.T) {
 	if stored("ollama", servers["ollama"]) != "" || stored("hosted", servers["hosted"]) != "sk-hosted" || stored("anthropic", servers["anthropic"]) != "sk-anthropic" {
 		t.Error("logging out of one provider touched another's key")
 	}
+	cliFails(t, cfg, "isn't an http(s) URL", "settings", "set", "providers.hosted.url", "htp:/typo")
+	cliFails(t, cfg, "hosted needs a URL", "settings", "reset", "providers.hosted.url")
+	if got := cliJSON[settingOut](t, cfg, "settings", "get", "providers.hosted.url"); got.Value != servers["hosted"] || stored("hosted", servers["hosted"]) != "sk-hosted" {
+		t.Errorf("a URL that can't work took %v, or the key it had", got.Value)
+	}
 	mustCLI(t, cfg, "settings", "set", "providers.hosted.url", "https://elsewhere.example.com/v1")
 	if stored("hosted", servers["hosted"]) != "" || stored("hosted", "https://elsewhere.example.com/v1") != "" {
 		t.Error("a provider that moved to another server kept its key, or took it along")
@@ -98,6 +104,30 @@ func TestEachProviderSignsInWithItsOwnKey(t *testing.T) {
 	mustCLI(t, cfg, "providers", "remove", "anthropic")
 	if stored("anthropic", servers["anthropic"]) != "" {
 		t.Error("a provider that's removed left its key")
+	}
+	byHand := func(text string) {
+		t.Helper()
+		a := enginetest.Load(t, cfg)
+		must(t, os.WriteFile(providers.Path(a.Layout.Providers(), "edited"), []byte(text), 0o600))
+		enginetest.FilesChanged(t, a)
+	}
+	const first, second = "https://first.example.com/v1", "https://second.example.com/v1"
+	for what, removed := range map[string]func(){
+		"moved by hand, then removed":  func() { byHand("url: " + second + "\n"); mustCLI(t, cfg, "providers", "remove", "edited") },
+		"broken by hand, then removed": func() { byHand("url: [\n"); mustCLI(t, cfg, "providers", "remove", "edited") },
+		"broken by hand, then replaced": func() {
+			byHand("url: [\n")
+			mustCLI(t, cfg, "providers", "add", "edited", second, "--replace")
+			mustCLI(t, cfg, "providers", "remove", "edited")
+		},
+	} {
+		mustCLI(t, cfg, "providers", "add", "edited", first)
+		if out, err := cliIn(t, cfg, "sk-first\n", "auth", "login", "edited"); err != nil || stored("edited", first) != "sk-first" {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		if removed(); stored("edited", first) != "" {
+			t.Errorf("%s: it left its key", what)
+		}
 	}
 
 	l, _ := net.Listen("tcp", "127.0.0.1:0")
@@ -130,8 +160,8 @@ func TestProviders(t *testing.T) {
 	if rows := cliJSON[[]engine.Provider](t, cfg, "providers", "list"); rows[0].Enabled {
 		t.Fatalf("disabled: %+v", rows)
 	}
-	if p := setupAbout(t, cfg, "the provider desk is disabled"); p == nil {
-		t.Errorf("what prompts run on is disabled, and setup says %+v", cliJSON[views.SetupOutput](t, cfg, "setup"))
+	if p := setupAbout(t, cfg, "the provider desk is disabled"); !hasAction(p, "enable", "providers", "enable", "desk") {
+		t.Errorf("what prompts run on is disabled, and setup doesn't offer to enable it: %+v", cliJSON[views.SetupOutput](t, cfg, "setup"))
 	}
 	stop()
 	enginetest.Daemon(t, cfg)
@@ -143,6 +173,12 @@ func TestProviders(t *testing.T) {
 		t.Errorf("enabled again: %+v", p)
 	}
 	mustCLI(t, cfg, "settings", "set", "llm.backend", "claude-code")
+	mustCLI(t, cfg, "providers", "disable", "desk")
+	mustCLI(t, cfg, "providers", "remove", "desk")
+	mustCLI(t, cfg, "providers", "add", "desk", "http://localhost:1/v1")
+	if rows := cliJSON[[]engine.Provider](t, cfg, "providers", "list"); !rows[1].Enabled {
+		t.Errorf("one added again is disabled, as the one removed was: %+v", rows)
+	}
 	mustCLI(t, cfg, "providers", "remove", "desk")
 	mustCLI(t, cfg, "settings", "reset", "llm.backend")
 	mustCLI(t, cfg, "providers", "remove", "claude-code")

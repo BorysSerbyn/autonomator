@@ -191,6 +191,7 @@ func (n *remoteNode) tend(g *graph) {
 
 func (n *providerNode) tend(g *graph) {
 	g.takesInItsFile(n)
+	g.keepsStateFile(n, "provider "+n.name)
 	g.judges(n, evaluating.Of3(&n.unloaded, &n.taken, g.hooksGoing(n), n.judged))
 }
 

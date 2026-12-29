@@ -160,13 +160,16 @@ func (n *backendNode) dueChecks() (due []Hook) {
 
 type usageAsked struct {
 	backend string
+	ready   bool
+	to      api.Connection
 	percent float64
 	budgets usage.Budgets
 }
 
-func usageAskedIn(vals settings.Values) (usageAsked, error) {
+func (a *App) usageAsked() (usageAsked, error) {
+	vals, asked := a.Settings(), a.backendAsked()
 	window, err := vals.Duration("llm.budget.window")
-	return usageAsked{vals.String(settings.BackendSetting), vals.Float("llm.usage-limit"),
+	return usageAsked{asked.name, asked.why == nil && !asked.noNeed, asked.to, vals.Float("llm.usage-limit"),
 		usage.Budgets{Window: window, WindowUSD: vals.Float("llm.budget.window-usd"), WeeklyUSD: vals.Float("llm.budget.weekly-usd")}}, err
 }
 
@@ -177,7 +180,7 @@ type measured struct {
 
 func (n *backendNode) measuredByOldSettings() bool {
 	read := n.usage.Load()
-	asked, err := usageAskedIn(n.g.app.Settings())
+	asked, err := n.g.app.usageAsked()
 	return read != nil && err == nil && read.Value.by != asked
 }
 

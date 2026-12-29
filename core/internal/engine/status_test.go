@@ -491,4 +491,21 @@ func TestEachSettingTheUsageIsMeasuredByHasItMeasuredAgain(t *testing.T) {
 			t.Errorf("%s changed, and it's measured %d times", key, n)
 		}
 	}
+	addProvider(t, a, "mine", map[string]string{"url": "http://localhost:1/v1"})
+	set := func(key, value string) error { _, err := asked(a).SetSetting(key, value); return err }
+	turned := func(on bool) error { _, err := asked(a).SetEnabled(Providers, "mine", on); return err }
+	worked(t, set("llm.backend", "mine"))
+	for _, c := range []struct {
+		what   string
+		change func() error
+	}{
+		{"it moved to Anthropic's API", func() error { return set("providers.mine.url", "https://api.anthropic.com") }},
+		{"it was disabled", func() error { return turned(false) }},
+		{"it was enabled", func() error { return turned(true) }},
+	} {
+		before := measured
+		if worked(t, c.change()); measured == before {
+			t.Errorf("%s, and a scheduled run could start by what was measured before", c.what)
+		}
+	}
 }

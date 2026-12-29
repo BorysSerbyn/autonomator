@@ -32,11 +32,11 @@ func forgetOnceGone(o needsTrust) changing[needsTrust] {
 		}) {
 			return nil, nil
 		}
-		return holdNothing, nil
+		return func(o needsTrust) error { return holdNothing(o) }, nil
 	}
 }
 
-func holdNothing(o needsTrust) error {
+func holdNothing(o savedFromFile) error {
 	if hasFile(o) {
 		return nil
 	}

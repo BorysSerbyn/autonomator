@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"slices"
-	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -100,23 +99,19 @@ func (a *App) providerNameFree(name string) error {
 
 func (a *App) writesProvider(ctx context.Context, name string, replace bool, write func(dir string) error) error {
 	_ = a.graph.settle(ctx)
-	was := a.graph.provider(name).secretsNow()
+	had := a.graph.provider(name) != nil
 	if err := a.writesItsFile(ctx, Providers, name, replace, func() error { return write(a.Layout.Providers()) }); err != nil {
 		return err
 	}
-	kept := a.graph.provider(name).secretsNow()
-	left := slices.DeleteFunc(was, func(key string) bool { return slices.Contains(kept, key) })
+	n := a.graph.provider(name)
+	left := n.formerKeys(had)
+	if len(left) == 0 {
+		return nil
+	}
 	if err := deleteSecrets(a.Plugins.Secrets, left); err != nil {
 		return fmt.Errorf("its file is written, but the key of the server it had can't be deleted: %w", err)
 	}
-	return nil
-}
-
-func (n *providerNode) secretsNow() []string {
-	if n == nil {
-		return nil
-	}
-	return n.ownSecrets()
+	return a.change(&formerKeysDeleted{n})
 }
 
 func (a *App) changeProviderHere(ctx context.Context, name, field, value string, reset bool) error {
@@ -150,47 +145,6 @@ func (g *graph) providerSetting(name, key string) (settings.State, error) {
 	return v.Get(key)
 }
 
-func (g *graph) toChooseFrom(st settings.State) settings.State {
-	st.Type, st.Enum, st.EnumHelp = settings.TypeEnum, nil, map[string]string{}
-	add := func(name, help string) {
-		n := g.provider(name)
-		switch {
-		case n == nil && g.app.providerNameFree(name) != nil:
-			return
-		case n == nil:
-			help += " (adds it as a provider)"
-		case n.paused.Load() != nil:
-			help += " (disabled)"
-		}
-		st.Enum, st.EnumHelp[name] = append(st.Enum, name), help
-	}
-	for _, kind := range settings.BackendKinds() {
-		if kind != settings.ModelAPI {
-			add(kind, settings.BackendHelp[kind])
-			continue
-		}
-		for n := range g.providersSetUp() {
-			if p := n.listed(); p.Kind == kind {
-				add(n.name, api.Named(p.URL))
-			}
-		}
-		for _, known := range api.ToStartFrom() {
-			if g.provider(known.Connection) == nil {
-				add(known.Connection, known.Name)
-			}
-		}
-	}
-	return st
-}
-
-func toStartWith(name string) map[string]string {
-	known := api.ToStartFrom()
-	if i := slices.IndexFunc(known, func(k api.KnownAPI) bool { return k.Connection == name }); i >= 0 {
-		return known[i].Fields()
-	}
-	return nil
-}
-
 func (g *graph) appSettings() ([]settings.State, error) {
 	v, err := g.app.settingsRead()
 	states := slices.DeleteFunc(v.States(), func(st settings.State) bool { return st.Unlisted })
@@ -212,21 +166,6 @@ func (g *graph) appSetting(key string) (settings.State, error) {
 		st = g.toChooseFrom(st)
 	}
 	return st, err
-}
-
-func (a *App) chooseBackendHere(ctx context.Context, name string) error {
-	_ = a.graph.settle(ctx)
-	st, err := a.graph.appSetting(settings.BackendSetting)
-	if err != nil {
-		return err
-	}
-	if _, err := st.Parse(name); err != nil {
-		return err
-	}
-	if name = strings.TrimSpace(name); a.graph.provider(name) != nil {
-		return nil
-	}
-	return a.writesProvider(ctx, name, false, func(dir string) error { return providers.Write(dir, name, toStartWith(name)) })
 }
 
 var errNoModels = errors.New("only a provider says which models it has")

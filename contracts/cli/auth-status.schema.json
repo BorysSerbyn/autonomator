@@ -29,6 +29,7 @@
             "trust",
             "install",
             "connect",
+            "enable",
             "show",
             "set"
           ]

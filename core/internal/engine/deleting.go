@@ -39,7 +39,7 @@ func (a *App) deleteHere(ctx context.Context, x deleteAct) (Deleted, error) {
 	if err != nil {
 		return done, err
 	}
-	if o, trusted := o.(needsTrust); trusted {
+	if o, keeps := o.(savedFromFile); keeps {
 		if err := a.change(&forgotten{o}); err != nil {
 			return done, fmt.Errorf("deleted %s, but not all it kept: %w", done.Path, err)
 		}
@@ -60,7 +60,7 @@ func (a *App) removesItsFile(ctx context.Context, s fileStore, name string, unle
 	return true, nil
 }
 
-type forgotten struct{ of needsTrust }
+type forgotten struct{ of savedFromFile }
 
 func (c *forgotten) apply(g *graph) error {
 	var waited []string

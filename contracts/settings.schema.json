@@ -216,7 +216,7 @@
     },
     "llm.needs-provider": {
       "default": true,
-      "description": "Whether having no provider set up is a problem. Off, for a machine that only runs programs and streams, it isn't one. It has no effect once there's a provider.",
+      "description": "Whether having no provider enabled is a problem. Off, for a machine that only runs programs and streams, it isn't one. It has no effect while one is enabled.",
       "type": "boolean",
       "x-type": "bool"
     },

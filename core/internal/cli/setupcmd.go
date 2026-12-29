@@ -21,7 +21,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
@@ -122,53 +121,17 @@ func setupBackend(cmd *cobra.Command, client *engine.Client, p *prompt, self fun
 	if b.Chosen && b.Problem.IsZero() && !askAgain {
 		return nil
 	}
-	there, err := client.Providers()
-	if err != nil {
+	name, err := chooseBackend(cmd, client, p, b, self)
+	if err != nil || name == "" {
 		return err
-	}
-	choices := backendChoices(there)
-	fmt.Fprintln(w, "  Which backend should run your "+edge.Nouns+"?")
-	for i, line := range engine.ChoiceLines(choices, "", "  ") {
-		fmt.Fprintf(w, "    %d. %s\n", i+1, line)
-	}
-	var apis []string
-	for _, k := range api.KnownAPIs {
-		apis = append(apis, k.Name)
-	}
-	fmt.Fprintf(w, "  With %s: %s, or any other by its URL.\n", settings.ModelAPI, strings.Join(apis, "; "))
-	enter := "[Enter keeps " + b.Name + "]"
-	if !b.Chosen {
-		enter = "[Enter: choose later]"
-	}
-	name := b.Name
-	for {
-		choice := strings.ToLower(p.Pick("  Number or name "+enter+":", choices.Enum))
-		if choice == "" {
-			break
-		}
-		if !slices.Contains(choices.Enum, choice) {
-			fmt.Fprintf(w, "  %q isn't one of them: a number from 1 to %d, or a name\n", choice, len(choices.Enum))
-			continue
-		}
-		if choice == settings.NoBackend {
-			return needNoProvider(cmd, client)
-		}
-		if name = choice; choice == settings.ModelAPI {
-			if name, err = addAPI(cmd, client, p, there, self); err != nil {
-				return err
-			}
-		}
-		break
-	}
-	if name == "" {
-		return nil
 	}
 	if name != b.Name {
 		if _, err := client.SetSetting(settings.BackendSetting, name); err != nil {
 			return err
 		}
 	}
-	if there, err = client.Providers(); err != nil {
+	there, err := client.Providers()
+	if err != nil {
 		return err
 	}
 	if i := slices.IndexFunc(there, func(p engine.Provider) bool { return p.Name == name }); i >= 0 {
@@ -188,6 +151,57 @@ func setupBackend(cmd *cobra.Command, client *engine.Client, p *prompt, self fun
 	return nil
 }
 
+func chooseBackend(cmd *cobra.Command, client *engine.Client, p *prompt, now engine.BackendState, self func(...string)) (name string, err error) {
+	choices, err := client.BackendChoices()
+	if err != nil {
+		return "", err
+	}
+	picks := settings.Setting{EnumHelp: map[string]string{}}
+	add := func(name, help string) { picks.Enum, picks.EnumHelp[name] = append(picks.Enum, name), help }
+	for _, c := range choices.Each {
+		add(c.Name, c.Help)
+	}
+	add(settings.ModelAPI, "Another model API, by its URL")
+	if choices.None {
+		add(settings.NoBackend, "No model: only programs and streams run")
+	}
+	fmt.Fprintln(p.out, "  Which backend should run your "+edge.Nouns+"?")
+	for i, line := range engine.ChoiceLines(picks, "", "  ") {
+		fmt.Fprintf(p.out, "    %d. %s\n", i+1, line)
+	}
+	enter := "[Enter keeps " + now.Name + "]"
+	if !now.Chosen {
+		enter = "[Enter: choose later]"
+	}
+	for {
+		answer := strings.ToLower(p.Pick("  Number or name "+enter+":", picks.Enum))
+		i := slices.IndexFunc(choices.Each, func(c engine.BackendChoice) bool { return c.Name == answer })
+		switch {
+		case answer == "":
+			return now.Name, nil
+		case !slices.Contains(picks.Enum, answer):
+			fmt.Fprintf(p.out, "  %q isn't one of them: a number from 1 to %d, or a name\n", answer, len(picks.Enum))
+			continue
+		case answer == settings.NoBackend:
+			return "", needNoProvider(cmd, client)
+		case answer == settings.ModelAPI:
+			return addAPI(client, p)
+		}
+		is := choices.Each[i]
+		if known, app := api.ServedBy(is.App); app {
+			if ready, err := prepareApp(cmd, client, p, known, self); err != nil {
+				return "", err
+			} else if !ready && is.New {
+				continue
+			}
+		}
+		if is.New {
+			_, err = client.AddProvider(is.Name, is.Fields, false)
+		}
+		return is.Name, err
+	}
+}
+
 func needNoProvider(cmd *cobra.Command, client *engine.Client) error {
 	if _, err := client.ChangeSetting(settings.BackendSetting, "", true); err != nil {
 		return err
@@ -197,34 +211,6 @@ func needNoProvider(cmd *cobra.Command, client *engine.Client) error {
 	}
 	fmt.Fprintln(cmd.OutOrStdout(), "  Only programs and streams run then, until there's a provider (`"+product.Command+" setup --backend`).")
 	return nil
-}
-
-func backendChoices(there []engine.Provider) settings.Setting {
-	choices := settings.Setting{EnumHelp: map[string]string{}}
-	add := func(name, help string) {
-		if i := slices.IndexFunc(there, func(p engine.Provider) bool { return p.Name == name }); i >= 0 && !there[i].Enabled {
-			help += " (disabled)"
-		}
-		choices.Enum, choices.EnumHelp[name] = append(choices.Enum, name), help
-	}
-	another := settings.BackendHelp[settings.ModelAPI]
-	for _, kind := range settings.BackendKinds() {
-		if kind != settings.ModelAPI {
-			add(kind, settings.BackendHelp[kind])
-			continue
-		}
-		for _, p := range there {
-			if p.Kind == kind {
-				add(p.Name, api.Named(p.URL))
-				another = "Another model API, added beside those above"
-			}
-		}
-		add(kind, another)
-	}
-	if len(there) == 0 {
-		add(settings.NoBackend, "No model: only programs and streams run")
-	}
-	return choices
 }
 
 func sayWhatStaysOpen(w io.Writer, there []engine.Provider, was, now string) {
@@ -239,50 +225,30 @@ func sayWhatStaysOpen(w io.Writer, there []engine.Provider, was, now string) {
 	}
 }
 
-func addAPI(cmd *cobra.Command, client *engine.Client, p *prompt, there []engine.Provider, self func(...string)) (added string, err error) {
-	w := p.out
-	fmt.Fprintln(w, "  Which model API?")
-	var names []string
-	for i, k := range api.KnownAPIs {
-		names = append(names, k.Name)
-		fmt.Fprintf(w, "    %d. %s\n", i+1, k.Name)
-	}
+func addAPI(client *engine.Client, p *prompt) (added string, err error) {
 	for {
-		answer := p.Pick("  Number, or the URL of any OpenAI-compatible one [Enter: none]:", names)
-		if answer == "" {
+		url := p.Ask("  The URL of an OpenAI-compatible one, or Anthropic's [Enter: none]:")
+		if url == "" {
 			return "", nil
 		}
-		known := api.KnownAPI{URL: answer, Connection: providers.NameFor(answer)}
-		if i := slices.Index(names, answer); i >= 0 {
-			known = api.KnownAPIs[i]
+		is, err := client.APIChoice(url)
+		switch {
+		case err != nil:
+			fmt.Fprintf(p.out, "  %s, e.g. %s\n", words.Capitalize(views.Worded(err).Error()), api.OllamaURL)
+		case is.New:
+			return addNamed(client, p, is)
+		default:
+			fmt.Fprintf(p.out, "  %s is that one already.\n", is.Name)
+			return is.Name, nil
 		}
-		if (api.OpenAICompat{BaseURL: known.URL}).CheckURL() != nil {
-			fmt.Fprintf(w, "  %q isn't an http(s) URL, e.g. %s\n", answer, api.OllamaURL)
-			continue
-		}
-		if known.App != nil {
-			if ready, err := prepareApp(cmd, client, p, known, self); err != nil {
-				return "", err
-			} else if !ready {
-				continue
-			}
-		}
-		if i := slices.IndexFunc(there, func(p engine.Provider) bool { return p.URL == known.URL }); i >= 0 {
-			fmt.Fprintf(w, "  %s is that one already.\n", there[i].Name)
-			return there[i].Name, nil
-		}
-		return addNamed(client, p, there, known)
 	}
 }
 
-func addNamed(client *engine.Client, p *prompt, there []engine.Provider, known api.KnownAPI) (string, error) {
-	free := providers.Free(known.Connection, func(name string) bool {
-		return slices.ContainsFunc(there, func(p engine.Provider) bool { return p.Name == name })
-	})
+func addNamed(client *engine.Client, p *prompt, is engine.BackendChoice) (string, error) {
 	for {
-		answer := strings.ToLower(p.Ask("  What should it be called here? [Enter: " + free + "]:"))
-		name := cmp.Or(answer, free)
-		_, err := client.AddProvider(name, known.Fields(), false)
+		answer := strings.ToLower(p.Ask("  What should it be called here? [Enter: " + is.Name + "]:"))
+		name := cmp.Or(answer, is.Name)
+		_, err := client.AddProvider(name, is.Fields, false)
 		if err == nil || answer == "" {
 			return name, err
 		}
