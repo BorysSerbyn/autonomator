@@ -89,10 +89,11 @@ const followedView = (root, { ask, open, went, icons }) => {
       asking = waitingToAsk;
       waitingToAsk = null;
       const is = await ask(asking);
-      if (is && !waitingToAsk) comes(is);
+      if (is && (!waitingToAsk || sameQuestion(waitingToAsk, asking))) comes(is);
     }
     asking = null;
   };
+  const sameQuestion = (a, b) => (a.graph ?? "") === (b.graph ?? "") && (a.change ?? "") === (b.change ?? "") && sameList(a.open, b.open);
   const sameList = (a = [], b = []) => a.length === b.length && a.every((x, i) => x === b[i]);
   const go = (next) => {
     const elsewhere = (next.graph ?? "") !== (question.graph ?? "");
@@ -136,7 +137,7 @@ const followedView = (root, { ask, open, went, icons }) => {
     }
     if (trail) trail = now.shown;
     const quietly = now.quiet && now.quiet.key !== was?.quiet?.key && was;
-    queue.push(...fresh);
+    queue = [...queue, ...fresh].filter((c) => seen.has(c.key));
     if (queue.length > mostWaiting) queue = queue.slice(-1);
     if (playNext || first) {
       const wait = first || still.matches ? 0 : 380;
@@ -456,13 +457,13 @@ const followedView = (root, { ask, open, went, icons }) => {
     for (const light of is?.lights ?? []) {
       const l = now.lines[light.line];
       if (at < light.from || at >= light.fades) continue;
-      const colour = light.health ? colours[light.health] : colours.accent, share = Math.min(1, (at - light.from) / (light.to - light.from));
+      const colour = light.health ? colours[light.health] : colours.accent, share = playing?.at !== undefined ? 1 : Math.min(1, (at - light.from) / (light.to - light.from));
       if (!l.unseen) {
         ctx.globalAlpha = (!lit || lit.lines.has(light.line) ? late : 0.22) * (isQuiet() ? Math.max(0, 1 - Math.max(0, at - light.to) / 600) : 1);
         trace(l, l.length * share);
         stroke(alpha(colour, isQuiet() ? 0.3 : 0.8), Math.max(1.7, l.width * 0.8));
       }
-      if (share === 1 || playing?.at !== undefined) continue;
+      if (share === 1) continue;
       ctx.globalAlpha = isQuiet() ? 0.45 : 1;
       const [x, y] = along(l, l.length * share);
       disc(x, y, 7.5);
@@ -635,7 +636,7 @@ const followedView = (root, { ask, open, went, icons }) => {
     }
     listed.append(part("h2", "", { textContent: title }), all);
     const one = button("one", () => shown && play(now.shown, true));
-    one.append(...[["b", shown?.name ?? "Nothing has come through"], ["i", shown?.what ?? ""], ["time", shown?.at ?? ""]].map(([tag, textContent]) => part(tag, "", { textContent })));
+    one.append(...[["b", shown?.name ?? none ?? ""], ["i", shown?.what ?? ""], ["time", shown?.at ?? ""]].map(([tag, textContent]) => part(tag, "", { textContent })));
     line.append(one, ...shown ? [chips(shown)] : [], button("many", () => {
       listOpen = !listOpen;
       changes.classList.toggle("open", listOpen);
