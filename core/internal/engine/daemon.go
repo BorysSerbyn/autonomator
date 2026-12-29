@@ -49,8 +49,9 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		}
 	}
 	if serve != nil {
-		live.mcp = newMCPServer(ctx, serve)
-		defer live.mcp.close()
+		server := newMCPServer(ctx, serve)
+		defer server.close()
+		live.mcp = server
 	}
 	if err := a.hold(live).settle(ctx); err != nil {
 		logf("loading what's installed: %v", err)
@@ -110,14 +111,21 @@ func refusing(ctx context.Context, a *App) *daemon {
 	d := &daemon{live: g, runsNothing: true}
 	a.holding(g, whatRefuses)
 	if err := g.disp.OnceBuilt(ctx); err == nil {
-		_ = g.run(ctx, g.dataFolder().versioner)
+		_ = d.readsWhichVersion(ctx)
 	}
 	_ = g.writer.apply(&changeOf[*appNode]{g.theApp(), func(n *appNode) error { return errors.Join(n.started.holds(true), n.heardAll.holds(true)) }})
 	return d
 }
 
+func (d *daemon) readsWhichVersion(ctx context.Context) error {
+	return d.live.run(ctx, d.live.dataFolder().versioner)
+}
+
 func (d *daemon) keepRefusing(ctx context.Context) error {
 	return sysenv.Every(ctx, occurrence.TickEvery, func(at time.Time) error {
+		if err := d.readsWhichVersion(ctx); err != nil {
+			logf("reading which version converted the data folder: %v", err)
+		}
 		if why := d.refuses(); errors.Is(why, errNoLongerRefuses) {
 			return why
 		}

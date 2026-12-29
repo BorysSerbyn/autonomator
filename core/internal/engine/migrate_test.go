@@ -908,9 +908,6 @@ func TestADaemonThatRefusesANewerVersionsDataStartsAgainOnceItCanUseIt(t *testin
 		t.Fatalf("a newer version's data: %v", err)
 	}
 	writeFile(t, a.Layout.Migrated(), converted)
-	if err := d.live.run(ctx, d.live.dataFolder().versioner); err != nil {
-		t.Fatal(err)
-	}
 	if err := d.keepRefusing(ctx); !errors.Is(err, errNoLongerRefuses) {
 		t.Fatalf("once it's this version's again, it stops with %v, so nothing would start it again", err)
 	}
