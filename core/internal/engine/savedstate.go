@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
@@ -41,17 +42,31 @@ func (l Layout) savedKeys() []string {
 
 func (g *graph) readSaved() error {
 	l, read := g.app.Layout, atomicfile.States{}
-	g.mu.Lock()
 	for key, raw := range l.savedOfThings() {
-		if path := l.StateOf(key); json.Unmarshal(raw, new(map[string]json.RawMessage)) != nil {
-			g.setAside(path, false, l.startsAfresh(path))
-			continue
+		if isEntries(raw) == nil {
+			read[key] = raw
+		} else if err := g.keepsWhatCantBeRead(key, l.StateOf(key), false); err != nil {
+			logf("%v", err)
 		}
-		read[key] = raw
 	}
-	g.mu.Unlock()
 	return g.changesSaved(func(is atomicfile.States) error { maps.Copy(is, read); return nil })
 }
+
+func isEntries(raw []byte) error { return json.Unmarshal(raw, new(map[string]json.RawMessage)) }
+
+func (g *graph) readsAs(key string, raw []byte) error {
+	if err := isEntries(raw); err != nil {
+		return err
+	}
+	o, mine := g.exists.At(key).(savedThing)
+	if !mine {
+		return nil
+	}
+	another := newLike(o)
+	return another.restore(atomicfile.States{key: raw}, key)
+}
+
+func newLike(o savedThing) savedThing { return reflect.New(reflect.TypeOf(o).Elem()).Interface().(savedThing) }
 
 type savedUntaken struct{ value[atomicfile.States] }
 
@@ -75,12 +90,6 @@ func (change untakenChange) apply(g *graph) error {
 
 func (g *graph) changesSaved(change untakenChange) error { return g.writer.apply(change) }
 
-func (g *graph) setAside(path string, copied bool, what string) {
-	if err := g.app.Layout.setAside(path, copied, what); err != nil {
-		g.refused[path] = err
-	}
-}
-
 func (g *graph) toSave(key string) ([]byte, error) {
 	g.writer.mu.Lock()
 	defer g.writer.mu.Unlock()
@@ -88,13 +97,6 @@ func (g *graph) toSave(key string) ([]byte, error) {
 }
 
 func (g *graph) saves(key string) ([]byte, error) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	path := g.app.Layout.StateOf(key)
-	if why := g.unreadable[path]; why != nil && g.refused[path] == nil {
-		g.setAside(path, true, strings.Join(why, "; ")+", so it starts afresh")
-	}
-	delete(g.unreadable, path)
 	var is any
 	if raw, held := g.untaken.all()[key]; held {
 		is = raw
@@ -102,8 +104,8 @@ func (g *graph) saves(key string) ([]byte, error) {
 	if o, mine := g.exists.At(key).(savedThing); mine {
 		is = o.saved()
 	}
-	if why := g.refused[path]; why != nil || is == nil {
-		return nil, why
+	if is == nil {
+		return nil, nil
 	}
 	return json.MarshalIndent(is, "", "  ")
 }

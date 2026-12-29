@@ -26,10 +26,7 @@ type graph struct {
 	mcp           mcpServing
 	saving        sync.Mutex
 	exists        existing.Things
-	mu            sync.Mutex
 	untaken       untakenStates
-	refused       map[string]error
-	unreadable    map[string][]string
 	writer        *writer
 	disp          *dispatch.Dispatcher
 	hooksNamed    atomic.Pointer[hooksOf]

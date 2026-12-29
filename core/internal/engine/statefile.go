@@ -64,14 +64,40 @@ func (g *graph) saveState(key string) error {
 	g.saving.Lock()
 	defer g.saving.Unlock()
 	is, differs, err := g.unsaved(key)
-	path := g.app.Layout.StateOf(key)
-	switch {
-	case err != nil || !differs:
+	if err != nil || !differs {
 		return err
-	case is == nil:
-		return os.Remove(path)
 	}
-	return atomicfile.Write(path, is)
+	return g.writeState(key, is)
+}
+
+func (g *graph) writeState(key string, is []byte) error {
+	path := g.app.Layout.StateOf(key)
+	if err := g.keepsWhatCantBeRead(key, path, is != nil); err != nil {
+		return err
+	}
+	if is != nil {
+		return atomicfile.Write(path, is)
+	}
+	if err := os.Remove(path); !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+func (g *graph) keepsWhatCantBeRead(key, path string, stays bool) error {
+	was, why := os.ReadFile(path)
+	if errors.Is(why, fs.ErrNotExist) {
+		return nil
+	}
+	read := why == nil
+	if read {
+		why = g.readsAs(key, was)
+	}
+	if why == nil {
+		return nil
+	}
+	l := g.app.Layout
+	return l.setAside(path, read && stays, l.called(path)+" couldn't be read, so it starts afresh: "+why.Error())
 }
 
 func (g *graph) saveEach() map[string]error {

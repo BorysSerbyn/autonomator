@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
@@ -171,10 +170,10 @@ func (g *graph) holdingAfter(changed []string, _ bool) {
 	}
 	kept := g.savedKeys()
 	for _, key := range append(g.app.Layout.savedKeys(), changed...) {
-		if is, err := g.saves(key); err == nil && is != nil && slices.Contains(changed, key) {
-			_ = atomicfile.Write(g.app.Layout.StateOf(key), is)
-		} else if err == nil && !kept[key] && slices.Contains(changed, g.theApp().Key()) {
-			_ = os.Remove(g.app.Layout.StateOf(key))
+		if gone := !kept[key] && slices.Contains(changed, g.theApp().Key()); gone || slices.Contains(changed, key) && g.exists.At(key) != nil {
+			if is, err := g.saves(key); err == nil {
+				_ = g.writeState(key, is)
+			}
 		}
 		if name, ok := strings.CutPrefix(key, automationKey); ok && slices.Contains(changed, key) && g.automation(name) != nil {
 			do(makePing(g.automation(name))(g.app))
