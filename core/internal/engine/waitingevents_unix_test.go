@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -147,6 +148,23 @@ func TestABatchThatBeganBeforeACrashIsntRunAgainHoweverBig(t *testing.T) {
 	startedAgain(t, b, "triage")
 	if outcomes, _ := ranFor(t, b, "triage"); outcomes[runstatus.OutcomeSuccess] != 1 || len(outcomes) != 1 {
 		t.Fatalf("the batch: %v", outcomes)
+	}
+}
+
+func TestWhatWaitedAtACrashRunsThoughTheCatchUpHasNothingLeft(t *testing.T) {
+	a := testApp(t)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
+	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook+"each-run: stands-alone\n", "cat >> got.jsonl\n")
+	missedAt(t, a, "open-meet", hoursAgo(3))
+	must(t, a.change(&catchUpRequested{Name: "open-meet", At: time.Now()}))
+	n, now := a.graph.automation("open-meet"), time.Now()
+	must(t, n.gaps.Ended(runstatus.Run{ID: "open-meet/" + archive.Stamp(now), Origin: occurrence.CatchUp, Occurrence: n.gaps.Taken()[0].Occurrence, StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeSuccess}))
+	ok(n.waits.Add(event("1", "meeting.started", now), now))(t)
+	b := whatACrashLeaves(t, a)
+	startedAgain(t, b, "open-meet")
+	waitUntil(t, "its catch-up over", func() bool { return b.graph.automation("open-meet").gaps.CatchingUp() == nil })
+	if got := gotEvents(b, "open-meet"); !slices.Equal(got, []string{"1"}) {
+		t.Fatalf("it ran for %v", got)
 	}
 }
 
