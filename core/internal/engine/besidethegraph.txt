@@ -1,0 +1,16 @@
+automationRun.mu: a run underway: what it leaves behind is in its history
+cli.changeLogMu: one line at a time in the log of what MCP changed
+engine.capping: how much is in the daemon's own log file, which nothing the app does follows from
+engine.logging: one line at a time in the daemon's log
+engine.shippedOnce: what comes with the app can't change while it runs, and is read once
+enginetest.*: tests only
+followed.mu: who's being shown something right now, and what they were last shown
+llm.runVersion: tests put another in its place
+mcpServer.mu: the server that's running: whether it serves is on the endpoint's node
+procgroup.*: the processes running now, so they end with this one
+product.Server: whether this install is a server's can't change while the app runs
+product.*: which app this is, said once as it starts
+programs.running: the programs running now, so stopping the app stops them
+registry.backends: the backends there are are fixed; tests put others in their place
+said.words: how a text is put into words, said once as the program starts
+sysenv.looking: a look at a folder that's underway, shared by whoever asks meanwhile
