@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
+	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
@@ -49,7 +51,7 @@ func TestACLIInstalledWhileTheAppRunsIsFoundThroughTheLoginShell(t *testing.T) {
 	if err := errors.Join((settings.Store{Path: a.Layout.Config()}).Set("llm.backend", "claude-code"), a.graph.settle(t.Context())); err != nil {
 		t.Fatal(err)
 	}
-	b, shell := a.graph.backend(), a.graph.loginShell()
+	b := a.graph.backend()
 	if err := sensedNow(a, b, readBackend); err != nil {
 		t.Fatal(err)
 	}
@@ -58,13 +60,28 @@ func TestACLIInstalledWhileTheAppRunsIsFoundThroughTheLoginShell(t *testing.T) {
 	}
 	readLoginShellPath = func() (string, error) { return installed, nil }
 	t.Cleanup(func() { readLoginShellPath = func() (string, error) { return "", nil } })
-	if err := sensedNow(a, shell, readLoginPath); err != nil {
+	d := &daemon{live: a.graph}
+	is, err := (&backendAct{}).act(t.Context(), d, nil)
+	if missing := evaluating.Now(a.graph.backendsCLIIsMissing()); err != nil || missing || !is.(BackendState).Problem.IsZero() {
+		t.Fatalf("asked for once it's installed: missing %v, %+v, %v", missing, is, err)
+	}
+}
+
+func TestConnectingMCPFindsACLIInAFolderNewToThePATH(t *testing.T) {
+	installed := filepath.SplitList(os.Getenv("PATH"))[0]
+	t.Setenv("PATH", t.TempDir())
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	readLoginShellPath = func() (string, error) { return installed, nil }
+	run := claudecode.Run
+	claudecode.Run = func(context.Context, string, ...string) error { return errors.New("claude was found") }
+	t.Cleanup(func() {
+		readLoginShellPath, claudecode.Run = func() (string, error) { return "", nil }, run
+	})
+	a := testApp(t)
+	if err := (mcp.Endpoint{URL: "http://127.0.0.1:1/mcp", Token: "token"}).Save(a.Layout.MCPEndpoint()); err != nil {
 		t.Fatal(err)
 	}
-	if err := shell.use(a).do(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if missing := evaluating.Now(a.graph.backendsCLIIsMissing()); missing || !b.reading.Load().state.Problem.IsZero() {
-		t.Fatalf("once it's installed: missing %v, %+v", missing, b.reading.Load().state)
+	if _, _, err := ownOf(a).ConnectMCP(t.Context()); err == nil || !strings.Contains(err.Error(), "claude was found") {
+		t.Fatalf("connecting: %v", err)
 	}
 }

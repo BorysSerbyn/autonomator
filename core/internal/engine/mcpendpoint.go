@@ -13,6 +13,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
+	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
 const ConnectMCPSetting = "mcp.connect"
@@ -84,7 +85,7 @@ func (n *mcpEndpoint) connect(a *App) task {
 		if err != nil || !served {
 			return err
 		}
-		_, err = registry.ConnectMCP(ctx, a.LLMEnv(), want)
+		_, err = registry.ConnectMCP(ctx, a.graph.backend().env(), want)
 		return err
 	}}
 }
@@ -106,7 +107,7 @@ func (n *mcpEndpoint) itsCheck(a *App) (check func(context.Context) (string, err
 	if !a.Layout.AtUsualPath() {
 		return nothing, "", nil
 	}
-	b, err := a.Backend()
+	b, err := a.graph.backend().chosen()
 	if err != nil {
 		return nothing, "", err
 	}
@@ -126,6 +127,9 @@ func (o *CommandsOwn) ConnectMCP(ctx context.Context) (llm.MCPRegistration, []re
 	want, err := o.Layout.mcpRegistration()
 	if err != nil {
 		return want, nil, err
+	}
+	if path, err := readLoginShellPath(); err == nil {
+		_ = sysenv.UseLoginShellPath(path)
 	}
 	connected, err := registry.ConnectMCP(ctx, llm.Env{}, want)
 	return want, connected, err
