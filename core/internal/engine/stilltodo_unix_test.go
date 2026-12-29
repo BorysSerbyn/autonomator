@@ -146,6 +146,7 @@ func TestWhatHadYetToBeginAsTheDaemonStoppedBeginsAtTheNextStart(t *testing.T) {
 			tick := ticksOn(t, p)
 			due := hoursAgo(0)
 			tick(due.Add(-time.Minute))
+			waitUntil(t, "its place on the clock", func() bool { return p.a.graph.automation("acts").place().Listening != nil })
 			tick(due)
 		}},
 		"a catch-up": {"schedule: \"0 * * * *\"\n", func(t *testing.T, p *pipeline) {
@@ -236,10 +237,9 @@ func TestAGapDismissedWhileALaterTimeWaitsStaysDismissedAfterAStop(t *testing.T)
 	if err := a.graph.writer.apply(&appsClaimed{by: newAutomation("backup"), hold: []*ExternalApp{a.graph.externalApp("photos")}}); err != nil {
 		t.Fatal(err)
 	}
-	tick := ticksOn(t, p)
-	tick(passed.Add(-time.Minute))
-	tick(waited.Add(time.Minute))
-	c := &onTheClock{t: t, a: a}
+	c := &onTheClock{t: t, a: a, p: p, tick: ticksOn(t, p)}
+	c.at(passed.Add(-time.Minute))
+	c.at(waited.Add(time.Minute))
 	waitUntil(t, "the time it passed being a gap", func() bool { return slices.Equal(c.gaps(), []string{passed.Local().Format("15")}) })
 	if err := a.change(&dismissedGaps{Name: "sheet", Occurrences: []string{occurrence.Key(passed)}, At: time.Now()}); err != nil {
 		t.Fatal(err)
