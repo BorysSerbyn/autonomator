@@ -44,6 +44,8 @@ type whatRuns interface {
 func (n *runHistory) Name() string { return n.name }
 func (n *runHistory) Key() string  { return historyKey + n.name }
 
+func (*runHistory) SaysNothingWhileWell() {}
+
 func (n *runHistory) whose() whatRuns {
 	of, _ := n.g.exists.At(n.of).(whatRuns)
 	return of

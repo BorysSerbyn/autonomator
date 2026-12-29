@@ -223,6 +223,8 @@ func (d Detail) Drawn() bool {
 	return d == DetailGraph || d == DetailLoops || d == DetailEvaluators
 }
 
+func (d Detail) ShowsHowItWorks() bool { return d == DetailLoops || d == DetailEvaluators }
+
 type NodeStatus struct {
 	Health Health `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is the worst of what it passes up, itself and below (error, or\nattention while nothing is wrong but something waits for me); ok while\nit's on and fine; none while it's off: an automation paused, or nothing\non below what has automations below it."`
 	Idling bool   `json:"idling" desc:"Idling is true while it and everything below it are idle: false while\na run of an automation at or below it is going (not stuck) or queued."`

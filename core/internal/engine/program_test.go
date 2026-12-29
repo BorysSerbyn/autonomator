@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -235,15 +236,32 @@ func TestARunWhoseHistoryCantBeSavedRunsAndTheDataFolderSaysSoUntilItCan(t *test
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(history, 0o700) })
+	among := func(detail runstatus.Detail) bool {
+		s, err := a.Status(context.Background(), engine.StatusQuery{Detail: detail})
+		if err != nil {
+			t.Fatal(err)
+		}
+		listed := slices.ContainsFunc(s.Nodes, func(n runstatus.Node) bool { return n.Key == "history:p" })
+		if below := slices.ContainsFunc(s.Nodes, func(n runstatus.Node) bool { return slices.Contains(n.Below, "history:p") }); below != listed {
+			t.Errorf("with detail %s, the history is listed: %v, and below its automation: %v", detail, listed, below)
+		}
+		return listed
+	}
 	unsaved := func() bool {
+		if !among(runstatus.DetailLoops) {
+			t.Error("the control loops don't show the history")
+		}
 		s, err := a.Status(context.Background(), engine.StatusQuery{Detail: runstatus.DetailAll})
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, why := range s.Reaching() {
 			if strings.HasPrefix(why.Text, "the run history of p can't be saved: ") {
-				return true
+				return among(runstatus.DetailAll) && among(runstatus.DetailGraph)
 			}
+		}
+		if among(runstatus.DetailAll) || among(runstatus.DetailGraph) {
+			t.Error("a history with nothing wrong is sent to an open app")
 		}
 		return false
 	}
