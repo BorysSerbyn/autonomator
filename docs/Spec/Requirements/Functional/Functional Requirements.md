@@ -57,22 +57,23 @@ Each left out keeps the default.
 - **Pausing one** stops it, and it and the hooks on it are red until it's resumed. Its last error stays until it prints an event or I dismiss it
 
 ## Trust
-- **Nothing runs for real that I haven't trusted**: a prompt with its servers, its tools, the built-in ones included, and its folder; a program or a stream with its exact files, checked each time it starts; a plugin with its file and the code that names; a dataset with its file and its conversion script; a hook with what it acts on too. A change to any of these takes the trust away until I review it again. A change to a prompt's words, schedule, model or other settings doesn't
+- **Nothing runs for real that I haven't trusted**: a prompt with its servers, its tools, the built-in ones included, the values it fixes for them, and its folder; a program or a stream with its exact files, checked each time it starts; a plugin with its file and the code that names; a dataset with its file and its conversion script; a hook with what it acts on too. A change to any of these takes the trust away until I review it again. A change to a prompt's words, schedule, model or other settings doesn't
 - **Dry runs**: a prompt's needs no trust; a program's does, since it runs the program
 - **One review, one yes**: it says what the thing can do, with its write tools apart from its read tools, and covers the streams, apps, datasets and automations it depends on, and its plugins not yet trusted, each shown with what it runs. It turns on only the one I chose, and names each automation below that's still paused. It warns when a hook that can write acts on outside data
 - **A plugin I add by command is trusted as it's added**, since adding it runs it. One I put there by hand waits for my yes, and until then nothing of it runs, its check included. A change to a plugin takes the trust from its accounts too
 - **Permissions are shown in the review but aren't part of trust**: the OS grants those
 
 ## Templates
-- **Shareable automations, streams and apps**, in the repository's `templates/`, some for a project's members. The app works with none. One that can't be read is skipped, saying why
-- **Installing one** gives me a copy that's mine to edit, asks for its parameters, and brings the stream or apps it needs. Only those for this OS are offered unless I ask for all. One can state a version, shown beside what I installed from it
-- **Updates to what I installed**: after an app update, one window lists each template that changed since I installed from it, with what changed, none ticked. Taking one replaces my copy, and says so when I edited it; one I leave isn't offered again until it changes again
+- **Shareable automations, streams, apps, plugins and datasets**, in the repository's `templates/`, some for a project's members. The app works with none. One that can't be read is skipped, saying why
+- **Installing one** gives me a copy that's mine to edit, asks for its parameters, and brings everything it needs, other automations included, none of it trusted yet. What's already there under a name it needs is kept, and one that fails is undone whole. Only those for this OS are offered unless I ask for all. One can state a version, shown beside what I installed from it
+- **Updates to what I installed**: after an app update, one window lists each template that changed since I installed from it, with what changed, none ticked. Taking one replaces my copy, and says so when I edited it, along with what it needs that changed or is new; one I leave isn't offered again until it changes again
 - **Taking one keeps what's mine**: its name, settings, parameters, memories, and its trust, since ticking it trusts the new version. Claude can list the changes but not take them
 
 ## Plugins
 - **A plugin is an MCP server I add**: remote, a local command, or a folder of mine. It's tried first, and nothing is added if it doesn't work. Removing it forgets its credentials
 - **Each is a folder of its own**: one I put there is picked up, an edit is taken in, and one I take out is removed. A mistake in one is that plugin's alone
 - **Accounts**: a second account of a plugin has its own name and credentials
+- **A prompt can fix a value for its plugin**, such as the one project it's about: the model isn't asked for it and can't change it, on any backend. Such a prompt can't have built-in tools that reach files or commands
 - **Sign-ins** are done once and refreshed unattended. One that can't be refreshed, or that the server turns down, shows as signed out, names its server, and is fixed from the CLI or the UI
 
 ## Apps

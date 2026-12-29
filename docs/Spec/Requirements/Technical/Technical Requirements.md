@@ -55,6 +55,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 - **What it relies on** is `relies-on`, a list of automations' names
 - **Names** are lowercase letters, digits and dashes
 - **Tools**: each tool a prompt lists must be offered by exactly one of its servers, or be named `server/tool`. The model sees the second kind as `server__tool`, the same on every backend
+- **What a prompt fixes** is `autonomator.fixed`: for each of its servers, arguments and their values. Every tool it lists from that server must take them, and the server gets them as ordinary arguments
 - **Inputs of every prompt**: `today`, `now`, `since` (the start of the previous workday) and `trigger`, worked out from the time the run is for, and its parameters; on events, `event` and `events` too
 - **The outcome contract**: a prompt says what done means and the only cases of nothing to do, and can name writes that must have succeeded. One without it can't be added; one already there runs, with a warning
 
@@ -109,7 +110,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 - **A local plugin is given `PA_APP` and `PA_CONFIG`**, as a program is, so it can run the CLI
 
 ## Templates
-- **A template is a prompt file, or a folder with `template.yaml`** and one description file, which decides what it installs. The folders above it are its tags, and `projects/<project>/` makes it that project's
+- **A template is a prompt file, or a folder with `template.yaml`** and one description file, which decides what it installs. What that file names is what comes with it. The folders above it are its tags, and `projects/<project>/` makes it that project's
 - **One can have a build**, run as it's installed
 - **Whether one changed** is judged by its content, not its version
 - **An app's own templates are checked** by `autonomator.CheckTemplates`: each loads, renders, and has what it needs
