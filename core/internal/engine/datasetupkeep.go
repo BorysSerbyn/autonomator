@@ -25,6 +25,7 @@ const (
 
 type datasetFiles struct {
 	in         datasets.Folder
+	readFor    string
 	version    int
 	unwritable string
 	aside      datasets.Aside
@@ -32,7 +33,7 @@ type datasetFiles struct {
 }
 
 func (is datasetFiles) Same(as datasetFiles) bool {
-	return is.look.Same(as.look) && is.in == as.in && is.version == as.version && is.unwritable == as.unwritable && is.aside == as.aside
+	return is.look.Same(as.look) && is.in == as.in && is.readFor == as.readFor && is.version == as.version && is.unwritable == as.unwritable && is.aside == as.aside
 }
 
 func (n *Dataset) goesBy(version int) *datasets.Definition {
@@ -50,6 +51,9 @@ func (n *Dataset) goesBy(version int) *datasets.Definition {
 
 func (n *Dataset) checkFiles(ctx context.Context, _ *App, _ dispatch.Job) (ownChange[*Dataset], error) {
 	is := datasetFiles{in: n.folder()}
+	if file := evaluating.Now(n.file); file.unusable == nil && !file.unread {
+		is.readFor = file.def.Source()
+	}
 	if was := n.files.Load(); was != nil {
 		is.look = was.look
 	}
@@ -83,6 +87,8 @@ type datasetStands struct {
 
 func (is *datasetFiles) standsWith(def datasets.Definition, letInBy *datasets.Definition) datasetStands {
 	switch {
+	case is.readFor != def.Source():
+		return datasetStands{unlooked: true}
 	case is.version != 0 && is.version < def.Version && def.Migrate != "":
 		return datasetStands{inTheWay: &problem.Problem{Severity: problem.Attention, Quiet: true,
 			What: said.T(fmt.Sprintf("is converting what's in it from version %d to %d, and can be used once that's done", is.version, def.Version))}}
@@ -146,7 +152,7 @@ func (n *Dataset) converts(*App) task {
 		return task{}
 	}
 	def, by := evaluating.Now(n.file), n.goesBy(is.version)
-	if def.unusable != nil || def.unread || is.version >= def.def.Version || def.def.Migrate == "" || by != nil && !is.look.AllFits(*by) {
+	if def.unusable != nil || def.unread || is.readFor != def.def.Source() || is.version >= def.def.Version || def.def.Migrate == "" || by != nil && !is.look.AllFits(*by) {
 		return task{}
 	}
 	to := def.def

@@ -115,6 +115,13 @@ func TestANewVersionConvertsWhatsThereOnceAndNothingUsesItMeanwhile(t *testing.T
 	if copied, _ := filepath.Glob(filepath.Join(d.folder, "copies", "v1-*", "files", "days", "mon.json")); len(copied) != 1 {
 		t.Fatalf("its copies: %v", copied)
 	}
+	mustCLI(t, d.cfg, "datasets", "update", "days", "--from", routineFiles(t, datasets.File, daysDataset, "", ""))
+	must(t, os.RemoveAll(filepath.Join(d.folder, "v2")))
+	d.puts("v1/days/mon.json", `{"text": "a"}`, time.Hour)
+	mustCLI(t, d.cfg, "datasets", "trust", "days", "--yes")
+	if health, is := d.is(); health != runstatus.HealthOK {
+		t.Fatalf("once it's put back as it was: %s, %s", health, is)
+	}
 }
 
 func TestAConversionThatFailsIsRedUntilItsPutRight(t *testing.T) {
