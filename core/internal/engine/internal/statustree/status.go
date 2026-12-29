@@ -122,8 +122,18 @@ func (s *Status) preference(name string) int {
 var notCheckedYet = said.T("Not checked yet")
 
 func (s *Status) Snapshot(grey bool) *runstatus.Snapshot {
-	out := &runstatus.Snapshot{Status: runstatus.Status{SchemaVersion: runstatus.SchemaVersion}, Held: map[string]bool{}, Silent: map[string]bool{}}
+	var all []*Status
+	rows := 0
 	walk([]*Status{s}, func(s *Status) bool {
+		all = append(all, s)
+		if s.Row != nil {
+			rows++
+		}
+		return true
+	})
+	out := &runstatus.Snapshot{Status: runstatus.Status{SchemaVersion: runstatus.SchemaVersion}, Held: map[string]bool{}, Silent: map[string]bool{}}
+	out.Nodes, out.Rows = slices.Grow(out.Nodes, len(all)), slices.Grow(out.Rows, rows)
+	for _, s := range all {
 		node := s.Describe()
 		if grey {
 			node = NotCheckedYet(node)
@@ -138,8 +148,7 @@ func (s *Status) Snapshot(grey bool) *runstatus.Snapshot {
 		if s.Row != nil {
 			out.Rows = append(out.Rows, *s.Row)
 		}
-		return true
-	})
+	}
 	return out
 }
 

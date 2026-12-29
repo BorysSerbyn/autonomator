@@ -97,7 +97,7 @@ func (h *health) changed(st *runstatus.Snapshot) bool {
 		}
 	}
 	changed := h.nodes != nil && health != h.told
-	h.told, h.nodes = health, map[string][]runstatus.Reason{}
+	h.told, h.nodes = health, make(map[string][]runstatus.Reason, len(st.Nodes))
 	for _, n := range st.Nodes {
 		h.nodes[n.Key] = n.Problems
 	}
