@@ -91,6 +91,7 @@ var migrations = []migration{
 	redsOnTheirThings,
 	remotesAsFiles,
 	pluginsInFolders,
+	whatsStillToDoIsAnItem,
 }
 
 func retired(*App, secrets.Store) error { return nil }
