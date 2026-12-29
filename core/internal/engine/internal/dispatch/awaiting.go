@@ -15,7 +15,8 @@ var errStillFollows = errors.New("what follows is still going on after a minute"
 
 type waiter struct {
 	follows bool
-	cause   *Cause
+	is      any
+	over    func()
 	done    chan struct{}
 	mu      sync.Mutex
 	left    int
@@ -41,6 +42,9 @@ func (w awaiting) ended(err error) {
 	}
 	if w.left--; w.left == 0 {
 		close(w.done)
+		if w.over != nil {
+			w.over()
+		}
 	}
 }
 

@@ -2,53 +2,59 @@ package engine
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
 )
 
-func (g *graph) remembers(c *passing.Change) {
-	_ = g.writer.apply(&changeOf[*appNode]{g.theApp(), func(n *appNode) error {
-		return n.lastChanges.holds(passing.Last(n.lastChanges.Load().each(), passing.Within(n.leadsToTheStatus(), []*passing.Change{c})))
-	}})
+const aChangeIsOver = "a change is over"
+
+func (n *appNode) onceOver() dispatch.Job {
+	j, _ := n.rememberer.comesDue(changed(partOf(n.Key(), aChangeIsOver)))
+	return j
 }
 
-type changesTold struct {
-	causes []*dispatch.Cause
-	by     string
-}
-
-func (c *changesTold) apply(g *graph) error {
-	last := g.theApp().lastChanges.Load().each()
-	for _, cause := range c.causes {
-		is := cause.Is.(*passing.Change)
-		is.Tells(c.by)
-		last = passing.Told(last, is, c.by)
-	}
-	return g.theApp().lastChanges.holds(last)
-}
-
-func (n *appNode) forgetsWhatsGone(context.Context, *App, tryAgain) (ownChange[*appNode], error) {
-	if len(n.lastChanges.Load().each()) == 0 {
+func (n *appNode) remembersWhatsOver(context.Context, *App, tryAgain) (ownChange[*appNode], error) {
+	anyOver := false
+	n.g.writer.betweenChanges(func() { anyOver = n.g.underWay.AnyOver() })
+	if !anyOver {
 		return nil, nil
 	}
 	return func(n *appNode) error {
-		return n.lastChanges.holds(passing.Within(n.leadsToTheStatus(), n.lastChanges.Load().each()))
+		were := n.lastChanges.Load().All()
+		last, _ := passing.Last(n.leadsToTheStatus(), slices.Concat(were, n.g.underWay.TakesOutWhatsOver()))
+		if slices.Equal(last, were) {
+			return nil
+		}
+		return n.lastChanges.holds(n.lastChanges.Load().Now(last))
 	}, nil
+}
+
+type changesTold struct {
+	changes []*passing.Change
+	by      string
+}
+
+func (c *changesTold) apply(g *graph) error {
+	kept := &g.theApp().lastChanges
+	each := kept.Load().All()
+	for _, is := range c.changes {
+		is.Tells(c.by)
+	}
+	if !slices.ContainsFunc(c.changes, func(is *passing.Change) bool { return slices.Contains(each, is) }) {
+		return nil
+	}
+	return kept.holds(kept.Load().Now(each))
 }
 
 func showTheLastChanges(a *App) task {
 	return task{do: func(context.Context) error {
 		a.graph.evaluating.shows(nil)
-		a.graph.lastChange.shows(a.graph.theApp().lastChangeBegan())
+		a.graph.lastChange.shows(a.graph.lastChangesMoved())
 		return nil
 	}}
 }
 
-func (n *appNode) lastChangeBegan() (at time.Time) {
-	if each := n.lastChanges.Load().each(); len(each) > 0 {
-		at = each[len(each)-1].Began
-	}
-	return at
-}
+func (g *graph) lastChangesMoved() time.Time { return g.theApp().lastChanges.Load().MovedAt() }

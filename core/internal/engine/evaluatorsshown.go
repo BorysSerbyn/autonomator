@@ -48,7 +48,8 @@ func (g *graph) evaluatorsFacts() *EvaluatorsFacts {
 			}
 		}
 	}
-	for _, c := range slices.Backward(g.theApp().lastChanges.Load().each()) {
+	_, changes := passing.Last(tree, g.theApp().lastChanges.Load().All())
+	for _, c := range slices.Backward(changes) {
 		facts.Changes = append(facts.Changes, changeFacts(c))
 	}
 	return facts

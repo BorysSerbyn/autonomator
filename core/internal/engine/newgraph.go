@@ -12,7 +12,7 @@ func newGraph() *graph {
 	g.watching = followedAs(g.watchedNow, (*pushedStatus).partFor)
 	g.evaluating = followedAs(g.evaluatedNow, (*pushedStatus).partFor)
 	g.evaluating.pace = evaluatorsShownEvery
-	g.lastChange = followedAs(func() (time.Time, error) { return g.theApp().lastChangeBegan(), nil }, allOfIt[time.Time])
+	g.lastChange = followedAs(func() (time.Time, error) { return g.lastChangesMoved(), nil }, allOfIt[time.Time])
 	g.lastChange.pace = evaluatorsShownEvery
 	g.followables = map[string]followable{askWatch: g.watching, askEvaluators: g.evaluating, askLastChange: g.lastChange}
 	g.disp = &dispatch.Dispatcher{Hook: g.named, Gone: g.notThere, StuckOrNot: g.saysStuckOrNot}

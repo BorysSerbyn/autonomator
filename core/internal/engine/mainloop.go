@@ -55,7 +55,7 @@ func (l *mainLoop) heardChanges(by context.Context, said []change) (heeded func(
 	state := l.g.subscribedTo(string(stateChanges))
 	evaluators := l.g.theApp().tells.Load()
 	is := l.newChange()
-	cause := dispatch.NewCause(is)
+	cause := l.g.disp.NewCause(is, l.g.theApp().onceOver())
 	var shows []dispatch.Job
 	if evaluators != l.told {
 		l.told, shows = evaluators, dueOn(evaluators.newcomers, justSubscribed, cause)
@@ -81,7 +81,7 @@ func (l *mainLoop) heardChanges(by context.Context, said []change) (heeded func(
 		}
 	}
 	if len(shows) > 0 {
-		l.g.disp.OnceNothingIsLeftOf(cause, func() { l.g.remembers(is) })
+		l.g.underWay.Begins(is, cause.IsOver)
 	}
 	ended := l.g.disp.AwaitingWhatFollows(by, jobs...)
 	l.g.disp.Take(shows...)
@@ -91,9 +91,9 @@ func (l *mainLoop) heardChanges(by context.Context, said []change) (heeded func(
 	}
 }
 
-func dueOn(hooks []Hook, part string, cause *dispatch.Cause) (jobs []dispatch.Job) {
+func dueOn(hooks []Hook, part string, cause dispatch.Cause) (jobs []dispatch.Job) {
 	ev := changed(part)
-	ev.Data = map[string]any{theCauses: []*dispatch.Cause{cause}}
+	ev.Data = map[string]any{theCauses: []dispatch.Cause{cause}}
 	for _, h := range hooks {
 		if j, due := h.comesDue(ev); due {
 			jobs = append(jobs, j)
