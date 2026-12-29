@@ -99,7 +99,6 @@ func TestWhatAChangeTurnsRedStaysAsItWasUntilItsLightArrives(t *testing.T) {
 		t.Fatal("the app's circle turned before the light got to it")
 	}
 	pass(100 * time.Millisecond)
-	t.Log(view.playing, view.passing, view.waiting, view.elapsed(view.clock()), before, shows(), arrives, view.now.marks[circle.Key].Health, view.now.Shown.Key)
 	if shows() == before {
 		t.Fatal("the light got to the app's circle, and it didn't turn")
 	}
