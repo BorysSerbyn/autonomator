@@ -35,7 +35,7 @@ type ProviderView struct {
 	UsedByText   string             `json:"usedByText"`
 	Usage        *ProviderUsage     `json:"usage,omitempty" desc:"Usage is how much of it is used, once it was read."`
 	SignIn       ProviderSignInView `json:"signIn"`
-	Settings     []ProviderSetting  `json:"settings" desc:"Settings are the ones that apply to it, in the order to show them."`
+	Settings     []ProviderSetting  `json:"settings" desc:"Settings are the ones that matter for it, in the order to show them. The settings command lists them all."`
 	Actions      Actions            `json:"actions" desc:"Actions are what can be done to it now: check, enable or disable, and remove."`
 	URL          string             `json:"url,omitempty"`
 	Model        string             `json:"model,omitempty"`
@@ -69,18 +69,21 @@ type ProviderSetting struct {
 	Choices     []string `json:"choices,omitempty" desc:"Choices are values to offer: the models its server has. Another can be typed."`
 }
 
-type settingWords struct{ field, label, help, placeholder string }
+type settingWords struct {
+	field, label, help, placeholder string
+	onlyServers                     bool
+}
 
 var providerSettingWords = []settingWords{
-	{usage.LimitField, "Usage limit", "Past this share of the 5-hour or weekly limit, scheduled runs don't start. Runs you start still do.", ""},
-	{usage.WindowBudgetField, "Budget in the short window", "Past either budget, scheduled runs don't start. 0: no limit.", ""},
-	{usage.WeeklyBudgetField, "Budget in any 7 days", "0: no limit.", ""},
-	{usage.WindowField, "Short window's length", "At most 7 days.", ""},
-	{api.URLField, "URL", "The server's address. Its key is for this server only: another URL needs its key again.", ""},
-	{api.ModelField, "Default model", "For " + edge.Nouns + " that name none of its models.", "Each " + edge.Noun + "'s own"},
-	{api.ContextField, "Context size", "How much the model holds at once, prompt and answer together. 0: not known.", ""},
-	{api.KeepAliveField, "Keep loaded", "How long the server keeps the model in memory after a run. Ollama heeds it.", "The server's own"},
-	{api.AppField, "App that serves it", "Kept open while an " + edge.Noun + " that's on uses this provider.", "None"},
+	{usage.LimitField, "Usage limit", "Past this share of the 5-hour or weekly limit, scheduled runs don't start. Runs you start still do.", "", false},
+	{usage.WindowBudgetField, "Budget in any ", "Past either budget, scheduled runs don't start. 0: no limit.", "", false},
+	{usage.WeeklyBudgetField, "Budget in any 7 days", "0: no limit.", "", false},
+	{usage.WindowField, "Short budget's length", "At most 7 days.", "", false},
+	{api.URLField, "URL", "The server's address. Its key is for this server only: another URL needs its key again.", "", true},
+	{api.ModelField, "Default model", "For " + edge.Nouns + " that name none of its models.", "Each " + edge.Noun + "'s own", false},
+	{api.ContextField, "Context size", "How much the model holds at once, prompt and answer together. 0: not known.", "", true},
+	{api.KeepAliveField, "Keep loaded", "How long the server keeps the model in memory after a run. Ollama heeds it.", "The server's own", true},
+	{api.AppField, "App that serves it", "Kept open while an " + edge.Noun + " that's on uses this provider.", "None", true},
 }
 
 func Providers(rows []engine.Provider, now time.Time) []ProviderView {
@@ -101,6 +104,7 @@ func Provider(p engine.Provider, now time.Time) ProviderView {
 	v.Subtitle = strings.TrimPrefix(v.RunsOn+" · "+v.UsedByText, " · ")
 	for _, sp := range p.Problems {
 		is := SetupProblem{Reason: sp.Reason, Actions: fixActions(sp.FixSaid)}
+		is.Text = words.Capitalize(is.Text)
 		for i, a := range is.Actions {
 			if a.Name == "sign-in" && p.Kind == settings.ModelAPI {
 				is.Actions[i].Label = addKey
@@ -185,6 +189,8 @@ func providerSignIn(p engine.Provider) ProviderSignInView {
 		label := addKey
 		if p.SignIn.KeyStored {
 			v.State, label = "Stored", "Replace Key…"
+		} else if p.SignIn.Unknown {
+			v.State = "Can't be read"
 		}
 		v.Actions = append(v.Actions, signInAction(p.Name, label))
 	case p.Checked:
@@ -213,18 +219,34 @@ func providerSignIn(p engine.Provider) ProviderSignInView {
 
 func providerSettings(p engine.Provider) []ProviderSetting {
 	out := []ProviderSetting{}
+	anthropics := api.Protocol(p.URL) == api.AnthropicProtocol
 	for _, w := range providerSettingWords {
+		if anthropics && w.onlyServers {
+			continue
+		}
 		i := slices.IndexFunc(p.Settings, func(st settings.State) bool { return st.Key == api.Setting(p.Name, w.field) })
 		if i < 0 {
 			continue
 		}
 		is := ProviderSetting{State: p.Settings[i], Label: w.label, Help: w.help, Placeholder: w.placeholder}
-		if w.field == api.ModelField {
+		switch w.field {
+		case api.ModelField:
 			is.Choices = p.Models
+		case usage.WindowBudgetField:
+			is.Label += valueOf(p, usage.WindowField)
 		}
 		out = append(out, is)
 	}
 	return out
+}
+
+func valueOf(p engine.Provider, field string) string {
+	for _, st := range p.Settings {
+		if st.Key == api.Setting(p.Name, field) {
+			return st.ValueText
+		}
+	}
+	return ""
 }
 
 func providerUsage(p engine.Provider, now time.Time) *ProviderUsage {
@@ -339,6 +361,8 @@ func offerState(o engine.ProviderOffer) string {
 		return "Running, " + counted(len(o.Served.Models), "model")
 	case o.Kind == settings.ModelAPI:
 		return "Not running"
+	case o.NotInstalled:
+		return "Not installed"
 	case o.State.SignIn != "":
 		return "Installed, not signed in"
 	case !o.State.Problem.IsZero():

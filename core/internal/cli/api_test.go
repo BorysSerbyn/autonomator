@@ -159,17 +159,18 @@ func TestProviders(t *testing.T) {
 	if rows := cliJSON[[]views.ProviderView](t, cfg, "providers", "list"); rows[0].Enabled {
 		t.Fatalf("disabled: %+v", rows)
 	}
-	if p := setupAbout(t, cfg, "the provider desk is disabled"); !hasAction(p, "enable", "providers", "enable", "desk") {
-		t.Errorf("what prompts run on is disabled, and setup doesn't offer to enable it: %+v", cliJSON[views.SetupOutput](t, cfg, "setup"))
-	}
+	a := enginetest.Load(t, cfg)
+	enginetest.WritePrompt(t, a.Layout.Automations(), "r", "---\nautonomator.schedule: \"0 0 1 1 *\"\n---\nGo. {{> memories}}\n")
+	enginetest.FilesChanged(t, a)
+	cliSays(t, cfg, "providers enable desk", "automations", "show", "r")
 	stop()
 	enginetest.Daemon(t, cfg)
 	if rows := cliJSON[[]views.ProviderView](t, cfg, "providers", "list"); rows[0].Enabled {
 		t.Fatalf("a restart enabled it: %+v", rows)
 	}
 	mustCLI(t, cfg, "providers", "enable", "desk")
-	if p := setupAbout(t, cfg, "desk is disabled"); p != nil {
-		t.Errorf("enabled again: %+v", p)
+	if out := mustCLI(t, cfg, "automations", "show", "r"); strings.Contains(out, "disabled") {
+		t.Errorf("enabled again: %s", out)
 	}
 	mustCLI(t, cfg, "settings", "set", "llm.backend", "claude-code")
 	mustCLI(t, cfg, "providers", "disable", "desk")

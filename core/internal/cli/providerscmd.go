@@ -23,7 +23,7 @@ func newProvidersCmd() *cobra.Command {
 		Use:   "providers",
 		Short: "What prompts can run on here: Claude Code, Codex and model APIs, side by side",
 		Long: "What prompts can run on here, side by side. Each is a file of its own, providers/<name>.yaml in the data folder (`" + product.Command + " paths`). " +
-			"One named claude-code or codex is Claude Code or Codex, and holds only a description; any other is a model API:\n\n" +
+			"One named claude-code or codex is Claude Code or Codex, and holds only a description and Claude Code's usage-limit; any other is a model API:\n\n" +
 			"  url: " + api.OllamaURL + "   # its API\n" +
 			"  model: qwen3:8b\n" +
 			"  description: The computer under the desk\n\n" +
@@ -42,7 +42,7 @@ func newProvidersAddCmd() *cobra.Command {
 	add := &cobra.Command{
 		Use:   "add <name> [<url>]",
 		Short: "Add a provider: claude-code, codex, or any other name with the URL of its model API (Anthropic's, or any OpenAI-compatible one)",
-		Long: "Writes its file, providers/<name>.yaml (`" + product.Command + " providers --help` says what goes in one). It doesn't change what prompts run on: `" +
+		Long: "Writes its file, providers/<name>.yaml (`" + product.Command + " providers --help` says what goes in one), and checks it. It doesn't change what prompts run on: `" +
 			product.Command + " settings set " + settings.BackendSetting + " <name>` does.",
 		Example: "  " + product.Command + " providers add ollama " + api.OllamaURL + " --model qwen3:8b\n" +
 			"  " + product.Command + " providers add anthropic " + api.AnthropicURL + "\n" +
@@ -62,16 +62,21 @@ func newProvidersAddCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			rows, err := client.CheckProviders(cmd.Context(), added.Name)
+			if err != nil {
+				return err
+			}
+			shown := views.Provider(rows[0], time.Now())
 			if wantsJSON(cmd) {
-				return writeJSON(cmd.OutOrStdout(), views.Provider(added, time.Now()))
+				return writeJSON(cmd.OutOrStdout(), shown)
 			}
 			w := cmd.OutOrStdout()
 			fmt.Fprintf(w, "Added %s (%s).\n", added.Name, added.Path)
 			if !added.InUse {
 				fmt.Fprintf(w, "Run your prompts on it: %s settings set %s %s\n", product.Command, settings.BackendSetting, added.Name)
 			}
-			if added.Kind == settings.ModelAPI {
-				fmt.Fprintf(w, "Store its key, if it needs one: %s auth login %s\n", product.Command, added.Name)
+			for _, p := range shown.Problems {
+				fmt.Fprintf(w, "%s\n  fix: %s\n", p.Text, p.Fix)
 			}
 			return nil
 		}),

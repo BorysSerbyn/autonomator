@@ -15,7 +15,7 @@ func (n *providerNode) row(set evaluating.Input[setProvider]) evaluating.Input[*
 	read := evaluating.Of4(&n.reading, &n.served, &n.usage, &n.usedBy, func(r *providerReading, served *servedRead, used *stamped[measured], by *pointers[string]) Provider {
 		p := Provider{UsedBy: slices.Clone(by.each())}
 		if r != nil {
-			p.SignIn = ProviderSignIn{Own: r.signsItselfIn, SignedOut: r.state.SignIn != "", Unknown: r.state.SignIn == "" && !r.state.Problem.IsZero(), KeyStored: r.keyStored}
+			p.SignIn = ProviderSignIn{Own: r.signsItselfIn, SignedOut: r.state.SignIn != "", Unknown: r.unreadSignIn, KeyStored: r.keyStored}
 		}
 		if served != nil {
 			p.URL, p.Models = served.For, served.Value.Models

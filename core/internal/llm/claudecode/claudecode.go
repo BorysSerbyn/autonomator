@@ -37,7 +37,7 @@ func (b *ClaudeCode) protocol() Protocol {
 
 func (*ClaudeCode) Name() string { return "claude-code" }
 
-var ErrNoClaude = errors.New("claude-code backend: the `claude` CLI isn't on PATH (https://claude.com/claude-code)")
+var ErrNoClaude error = &llm.NotInstalledError{Text: "claude-code backend: the `claude` CLI isn't on PATH (https://claude.com/claude-code)"}
 
 func FindClaude() (string, error) {
 	for _, p := range append([]string{"claude"}, claudeInstalls()...) {

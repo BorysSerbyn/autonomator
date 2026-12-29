@@ -262,6 +262,7 @@ type ProviderOffer struct {
 	State                llm.State
 	Served               llm.Served
 	AppInstalled         bool
+	NotInstalled         bool
 	Added                []string
 	NameProblem          string
 }

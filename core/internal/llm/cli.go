@@ -360,6 +360,10 @@ func FindCLI[P any](e Env, look func() (string, error), at func(ctx context.Cont
 	return path, protocol, nil
 }
 
+type NotInstalledError struct{ Text string }
+
+func (e *NotInstalledError) Error() string { return e.Text }
+
 func CLIProblem(name string, err, notFound error, install ...string) said.Text {
 	var old *TooOldError
 	switch {

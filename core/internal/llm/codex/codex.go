@@ -37,7 +37,7 @@ func (*Codex) Name() string { return "codex" }
 
 func (*Codex) PicksSessionID() bool { return true }
 
-var ErrNoCodex = errors.New("codex backend: the `codex` CLI isn't on PATH (https://developers.openai.com/codex/cli)")
+var ErrNoCodex error = &llm.NotInstalledError{Text: "codex backend: the `codex` CLI isn't on PATH (https://developers.openai.com/codex/cli)"}
 
 func FindCodex() (string, error) {
 	p, err := exec.LookPath("codex")

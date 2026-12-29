@@ -2496,7 +2496,7 @@ components:
         runsOn:
           type: string
         settings:
-          description: Settings are the ones that apply to it, in the order to show them.
+          description: Settings are the ones that matter for it, in the order to show them. The settings command lists them all.
           items:
             $ref: '#/components/schemas/ProviderSetting'
           type: array

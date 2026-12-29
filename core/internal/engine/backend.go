@@ -67,6 +67,8 @@ func (a *App) nothingToRunOn() *llm.Problem {
 		return nil
 	case !anyOf(a.graph.providersSetUp(), (*providerNode).present):
 		return &llm.NoneSetUp
+	case enabled.String(settings.BackendSetting) == "":
+		return &llm.NotChosen
 	}
-	return a.attachmentNow().why
+	return nil
 }

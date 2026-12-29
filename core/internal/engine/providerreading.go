@@ -27,6 +27,7 @@ type providerReading struct {
 	keyStored         bool
 	signsItselfIn     bool
 	statusLineMissing bool
+	unreadSignIn      bool
 }
 
 func (n *providerNode) read(_ context.Context, a *App, j dispatch.Job) (ownChange[*providerNode], error) {
@@ -39,10 +40,12 @@ func (n *providerNode) read(_ context.Context, a *App, j dispatch.Job) (ownChang
 	b := backendOver(n.name, def.API, env)
 	r := providerReading{of: def.API, state: llm.StateOf(b), app: b.App(), able: b.Able()}
 	for _, key := range n.keysNow() {
-		_, stored, _ := secrets.Lookup(env.Secrets, key)
-		r.keyStored = r.keyStored || stored
+		_, stored, err := secrets.Lookup(env.Secrets, key)
+		r.keyStored, r.unreadSignIn = r.keyStored || stored, r.unreadSignIn || err != nil
 	}
-	_, r.signsItselfIn = b.(llm.SignsItselfIn)
+	if _, r.signsItselfIn = b.(llm.SignsItselfIn); r.signsItselfIn {
+		r.unreadSignIn = r.state.SignIn == "" && !r.state.Problem.IsZero()
+	}
 	var err error
 	if b.Usage().Kind() == usage.KindPlan {
 		r.statusLineMissing, err = a.statusLineMissing()
@@ -184,7 +187,7 @@ func (n *providerNode) connectionProblem(def *providerDefinition, r *providerRea
 	case to.URL != "" && server.CheckURL() != nil:
 		return []problem.Problem{blockingSetup(r.state.Problem, n.setFix(api.URLField, "<url>"))}
 	case !r.state.Problem.IsZero():
-		return []problem.Problem{blockingSetup(r.state.Problem, said.T("or disable it: `", said.Cmd("providers", "disable", n.name), "`"))}
+		return []problem.Problem{blockingSetup(r.state.Problem, said.T("once that's done, check again: `", said.Cmd("providers", "check", n.name), "`, or disable it: `", said.Cmd("providers", "disable", n.name), "`"))}
 	case to.URL == "":
 	case is.NeedsKey:
 		what := "needs an API key"

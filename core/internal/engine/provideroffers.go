@@ -3,6 +3,7 @@ package engine
 import (
 	"cmp"
 	"context"
+	"errors"
 	"os/exec"
 	"sync"
 
@@ -29,7 +30,11 @@ func (g *graph) providerOffers(ctx context.Context) []ProviderOffer {
 			o.NameProblem = err.Error()
 		}
 		each = append(each, o)
-		looks = append(looks, func(o *ProviderOffer) { o.State = llm.StateOf(b) })
+		looks = append(looks, func(o *ProviderOffer) {
+			_, err := b.New()
+			_, o.NotInstalled = errors.AsType[*llm.NotInstalledError](err)
+			o.State = llm.StateOf(b)
+		})
 	}
 	for _, known := range api.KnownAPIs {
 		each = append(each, ProviderOffer{Name: g.freeName(known.Connection), Kind: settings.ModelAPI, URL: known.URL, App: known.Needs(), Title: known.Title, About: known.Pitch,
