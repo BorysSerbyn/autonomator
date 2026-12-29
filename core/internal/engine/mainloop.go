@@ -4,17 +4,26 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 type mainLoop struct {
 	g        *graph
 	welcomed map[*subscribedTo]*subscribers
 	told     *tellsEvaluators
+	began    time.Time
+}
+
+func (l *mainLoop) newChange() *passing.Change {
+	l.began = occurrence.Later(time.Now(), l.began.Add(1))
+	return &passing.Change{Began: l.began}
 }
 
 func (g *graph) buildsItself(boot []part) *graph {
@@ -42,21 +51,20 @@ func (g *graph) begins(ctx context.Context) (settled func(ctx context.Context) e
 	return settled
 }
 
-const aChangeOnItsWay = "a change on its way through the evaluators"
-
 func (l *mainLoop) heardChanges(by context.Context, said []change) (heeded func(ctx context.Context) error) {
 	state := l.g.subscribedTo(string(stateChanges))
 	evaluators := l.g.theApp().tells.Load()
+	is := l.newChange()
+	cause := dispatch.NewCause(is)
 	var shows []dispatch.Job
 	if evaluators != l.told {
-		l.told, shows = evaluators, dueOn(evaluators.newcomers, justSubscribed)
+		l.told, shows = evaluators, dueOn(evaluators.newcomers, justSubscribed, cause)
 	}
 	jobs := given(l.newOn(state), changed(justSubscribed))
 	var things []change
-	var pieces []string
 	for _, c := range said {
-		if set := dueOn(evaluators.whoHears(c.piece), c.piece); len(set) > 0 {
-			shows, pieces = append(shows, set...), append(pieces, c.piece)
+		if set := dueOn(evaluators.whoHears(c.piece), c.piece, cause); len(set) > 0 {
+			shows, is.Of = append(shows, set...), append(is.Of, c.piece)
 		}
 		of := change{c.thing(), c.to}
 		if c != of {
@@ -73,9 +81,7 @@ func (l *mainLoop) heardChanges(by context.Context, said []change) (heeded func(
 		}
 	}
 	if len(shows) > 0 {
-		l.g.onTheirWay.Enter(pieces, l.g.disp.AtRest(dispatch.Showing))
-		onItsWay := partOf(theAppsKey, aChangeOnItsWay)
-		shows = append(shows, given(state.hearing(onItsWay), changed(onItsWay))...)
+		l.g.disp.OnceNothingIsLeftOf(cause, func() { l.g.remembers(is) })
 	}
 	ended := l.g.disp.AwaitingWhatFollows(by, jobs...)
 	l.g.disp.Take(shows...)
@@ -85,8 +91,9 @@ func (l *mainLoop) heardChanges(by context.Context, said []change) (heeded func(
 	}
 }
 
-func dueOn(hooks []Hook, part string) (jobs []dispatch.Job) {
+func dueOn(hooks []Hook, part string, cause *dispatch.Cause) (jobs []dispatch.Job) {
 	ev := changed(part)
+	ev.Data = map[string]any{theCauses: []*dispatch.Cause{cause}}
 	for _, h := range hooks {
 		if j, due := h.comesDue(ev); due {
 			jobs = append(jobs, j)

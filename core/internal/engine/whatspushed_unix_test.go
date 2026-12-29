@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -579,6 +580,79 @@ func TestOnlyWhatChangesTheStatusTakesAPlaceAmongTheLastChanges(t *testing.T) {
 		}
 		if after, quiet := remembered(); !reflect.DeepEqual(after, before) || quiet > 1 {
 			t.Errorf("%s: of %d changes to the status it remembers %d, and %d that did nothing to it", name, len(before), len(after), quiet)
+		}
+	}
+}
+
+type hangs struct {
+	leafOfTheApp
+	tending
+	begins value[bool]
+	until  chan struct{}
+	tells  atomic.Int64
+}
+
+func (*hangs) Key() string  { return "hangs" }
+func (*hangs) Name() string { return "hangs" }
+
+func (n *hangs) tend(g *graph) {
+	g.controller(n, does("settle"), func(context.Context, *App, tryAgain) (ownChange[*hangs], error) {
+		if n.begins.Load() != nil {
+			<-n.until
+		}
+		return nil, nil
+	}, changeTo(n))
+	g.reporter(n, does("tell"), func(evaluating.Moved[*wholeStatus]) news {
+		if n.begins.Load() == nil {
+			return news{}
+		}
+		n.tells.Add(1)
+		<-n.until
+		return news{lines: []string{"told"}}
+	}, outputOf(g.theApp().whole))
+	g.judges(n, evaluating.Of1(g.hooksGoing(n), judgesNothing))
+}
+
+func TestChangesAtTheSameTimeAreRememberedApartAndNoneWaitsForWhatHangs(t *testing.T) {
+	a := testApp(t)
+	for _, name := range []string{"digest", "standup"} {
+		writePrompt(t, a, name, "")
+	}
+	n := needed(a, &hangs{until: make(chan struct{})})
+	g := a.graph
+	pipelineOf(t, a)
+	g.disp.Wait()
+	g.disp.WaitsAtMost = 100 * time.Millisecond
+	worked(t, g.writer.apply(&changeOf[*hangs]{n, func(n *hangs) error { return n.begins.holds(true) }}))
+	pauses := func(name string) {
+		worked(t, g.writer.apply(&changeOf[*automation]{g.automation(name), func(n *automation) error { return n.paused.holds(pause{}) }}))
+	}
+	ranFor := func(name string) (ran []string, told bool) {
+		for _, c := range g.theApp().lastChanges.Load().each() {
+			if slices.Equal(c.Of, []string{automationKey + name + ": paused"}) {
+				for _, r := range c.Ran {
+					ran = append(ran, r.Evaluator)
+				}
+				return ran, slices.Contains(c.Told, "tell")
+			}
+		}
+		return nil, false
+	}
+	pauses("digest")
+	pauses("standup")
+	for name, other := range map[string]string{"digest": "standup", "standup": "digest"} {
+		until(t, "remembered that "+name+" was paused", func() bool { ran, _ := ranFor(name); return len(ran) > 0 })
+		ran, told := ranFor(name)
+		if told || !slices.Contains(ran, automationKey+name+": status") || !slices.Contains(ran, "core: status") || slices.ContainsFunc(ran, func(e string) bool { return strings.HasPrefix(e, automationKey+other) }) {
+			t.Errorf("while something hangs, pausing %s went through %q (told: %t)", name, ran, told)
+		}
+	}
+	until(t, "telling", func() bool { return n.tells.Load() > 0 })
+	close(n.until)
+	g.disp.Wait()
+	for _, name := range []string{"digest", "standup"} {
+		if _, told := ranFor(name); !told {
+			t.Errorf("once it was told that %s was paused, that isn't remembered", name)
 		}
 	}
 }

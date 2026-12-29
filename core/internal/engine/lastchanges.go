@@ -7,22 +7,25 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
 )
 
-func (n *appNode) keepsTheLastChanges(_ context.Context, _ *App, again tryAgain) (ownChange[*appNode], error) {
-	var through []*passing.Change
-	allThrough := false
-	n.g.writer.betweenChanges(func() {
-		allThrough = n.g.disp.AtRest(dispatch.Showing)
-		through = passing.Within(n.leadsToTheStatus(), n.g.onTheirWay.Leave(allThrough))
-	})
-	if !allThrough {
-		again(evaluatorsShownEvery)
+func (g *graph) remembers(c *passing.Change) {
+	_ = g.writer.apply(&changeOf[*appNode]{g.theApp(), func(n *appNode) error {
+		return n.lastChanges.holds(passing.Last(n.lastChanges.Load().each(), passing.Within(n.leadsToTheStatus(), []*passing.Change{c})))
+	}})
+}
+
+type changesTold struct {
+	causes []*dispatch.Cause
+	by     string
+}
+
+func (c *changesTold) apply(g *graph) error {
+	last := g.theApp().lastChanges.Load().each()
+	for _, cause := range c.causes {
+		is := cause.Is.(*passing.Change)
+		is.Tells(c.by)
+		last = passing.Told(last, is, c.by)
 	}
-	if len(through) == 0 {
-		return nil, nil
-	}
-	return func(n *appNode) error {
-		return n.lastChanges.holds(passing.Last(n.lastChanges.Load().each(), through))
-	}, nil
+	return g.theApp().lastChanges.holds(last)
 }
 
 func (n *appNode) forgetsWhatsGone(context.Context, *App, tryAgain) (ownChange[*appNode], error) {

@@ -204,6 +204,45 @@ func TestWhoAwaitsWhatFollowsIsPassedOnOnceHoweverJobsMerge(t *testing.T) {
 	}
 }
 
+func TestACauseIsOverOnceNothingItSetOffIsLeftHoweverItEnded(t *testing.T) {
+	r := newRecorder()
+	causes := map[string]*Cause{}
+	var mu sync.Mutex
+	var over []string
+	sets := func(why string, jobs ...Job) {
+		causes[why] = NewCause(why)
+		for i := range jobs {
+			jobs[i] = jobs[i].CausedBy(causes[why])
+		}
+		r.d.OnceNothingIsLeftOf(causes[why], func() { mu.Lock(); defer mu.Unlock(); over = append(over, why) })
+		r.d.Take(jobs...)
+	}
+	areOver := func(is ...string) func() bool {
+		return func() bool { mu.Lock(); defer mu.Unlock(); return slices.Equal(slices.Sorted(slices.Values(over)), is) }
+	}
+	hangs, runs := r.gate("hangs"), r.gate("first")
+	r.d.WaitsAtMost = time.Minute
+	r.d.Take(inTurn("another", "hangs", Settling))
+	sets("dropped", inTurn("deleted", "held", Showing))
+	r.d.Drop("deleted")
+	waitFor(t, areOver("dropped"))
+	r.d.Take(inTurn("after", "of one that's over", Anytime).CausedBy(causes["dropped"]))
+	waitFor(t, func() bool { ran, _ := r.got(); return len(ran) == 1 })
+	r.d.Take(inTurn("busy", "first", Anytime))
+	sets("merged", inTurn("busy", "second", Anytime))
+	sets("merged too", inTurn("busy", "third", Anytime))
+	close(runs)
+	waitFor(t, areOver("dropped", "merged", "merged too"))
+	sets("held as it closes", inTurn("shows", "held", Showing))
+	go func() { waitFor(t, areOver("dropped", "held as it closes", "merged", "merged too")); close(hangs) }()
+	r.d.Close()
+	sets("came too late", inTurn("shows", "late", Showing))
+	waitFor(t, areOver("came too late", "dropped", "held as it closes", "merged", "merged too"))
+	if ran, _ := r.got(); !slices.Equal(ran, []string{"of one that's over", "first", "second+third", "held", "hangs"}) {
+		t.Fatalf("ran %q", ran)
+	}
+}
+
 func TestWhatAJobAlreadyRunningSetsOffIsAwaitedByWhoeverComesMeanwhile(t *testing.T) {
 	d := &Dispatcher{}
 	runs, goesOn := make(chan struct{}), make(chan struct{})

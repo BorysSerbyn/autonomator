@@ -15,6 +15,7 @@ var errStillFollows = errors.New("what follows is still going on after a minute"
 
 type waiter struct {
 	follows bool
+	cause   *Cause
 	done    chan struct{}
 	mu      sync.Mutex
 	left    int
