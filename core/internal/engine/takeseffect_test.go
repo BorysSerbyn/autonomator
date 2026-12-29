@@ -4,16 +4,21 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
@@ -278,32 +283,54 @@ func TestANewSecretIsAskedForAndTakenAtOnce(t *testing.T) {
 	}
 }
 
-func TestAFolderThatDoesntAnswerIsSaidOnlyWhenNothingIsKnownOfIt(t *testing.T) {
-	a := testApp(t)
-	folder := t.TempDir()
-	addOnEvents(t, a, "sorter", "sorter.prompt", "---\nautonomator.folder: "+folder+"\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
-	n := a.graph.automation("sorter")
-	if err := a.graph.checkWhatsDue(t.Context()); err != nil || n.folderUnchecked() || n.folderProblem() != nil {
-		t.Fatalf("read once it's asked for: unread %t, %+v", n.folderUnchecked(), n.folderProblem())
-	}
-	within, look, looks, mounted := folderAnswersWithin, lookForFolder, 0, make(chan bool, 1)
-	folderAnswersWithin, lookForFolder = time.Millisecond, func(string) <-chan bool { looks++; return mounted }
-	t.Cleanup(func() { folderAnswersWithin, lookForFolder = within, look })
-	if err := a.graph.run(t.Context(), n.checker); err == nil || n.folderProblem() != nil {
-		t.Fatalf("a folder that was there is said gone once it's slow: %v, %+v", err, n.folderProblem())
-	}
-	n.folderIs.Store(nil)
-	if err := a.graph.run(t.Context(), n.checker); err != nil || n.folderProblem() == nil || !strings.Contains(n.folderProblem().What.String(), "didn't answer") {
-		t.Fatalf("never read, and it doesn't say so: %v, %+v", err, n.folderProblem())
-	}
-	before := looks
-	if err := a.graph.run(t.Context(), n.checker); err == nil || looks != before {
-		t.Fatalf("looked for again, while the last look had no answer: %v, %d looks after %d", err, looks, before)
-	}
-	mounted <- true
-	if err := a.graph.run(t.Context(), n.checker); err != nil || looks != before || n.folderProblem() != nil {
-		t.Fatalf("once it answers: %v, %+v, %d looks after %d", err, n.folderProblem(), looks, before)
-	}
+func TestAFolderThatDoesntAnswerHoldsUpNothingAPersonWaitsFor(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := testApp(t)
+		var looks atomic.Int32
+		answers := make(chan bool)
+		look := isAFolder
+		isAFolder = func(ctx context.Context, _ string) (bool, error) {
+			looks.Add(1)
+			select {
+			case is := <-answers:
+				return is, nil
+			case <-ctx.Done():
+				return false, ctx.Err()
+			}
+		}
+		t.Cleanup(func() { isAFolder = look })
+		addOnEvents(t, a, "sorter", "sorter.prompt", "---\nautonomator.folder: "+t.TempDir()+"\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
+		n := a.graph.automation("sorter")
+		waits := func(long time.Duration) {
+			t.Helper()
+			began := time.Now()
+			if err := a.graph.run(t.Context(), n.checker); !errors.Is(err, dispatch.ErrStuck) || time.Since(began) != long {
+				t.Fatalf("waited %s: %v", time.Since(began), err)
+			}
+		}
+		runs := func() error {
+			r := &automationRun{g: a.graph, n: n, def: n.runnable(), dryRun: true, log: io.Discard}
+			release, err := r.turn(t.Context(), time.Now())
+			if release != nil {
+				release()
+			}
+			return err
+		}
+		waits(folderAnswersWithin)
+		waits(0)
+		if err := runs(); looks.Load() != 1 || !n.folderUnchecked() || err == nil || !strings.Contains(err.Error(), "doesn't answer") {
+			t.Fatalf("still waiting: %d looks, a run said %v", looks.Load(), err)
+		}
+		answers <- true
+		synctest.Wait()
+		if err := runs(); err != nil || n.folderUnchecked() || n.folderProblem() != nil {
+			t.Fatalf("once it answers: %v, %+v", err, n.folderProblem())
+		}
+		waits(folderAnswersWithin)
+		if err := runs(); err != nil || n.folderProblem() != nil {
+			t.Fatalf("a folder that was there is said gone once it's slow: %v, %+v", err, n.folderProblem())
+		}
+	})
 }
 
 func TestOnlyAPromptWithAFolderIsChecked(t *testing.T) {

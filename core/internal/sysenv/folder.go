@@ -1,12 +1,20 @@
 package sysenv
 
-import "os"
+import (
+	"context"
+	"os"
+)
 
-func LookForFolder(path string) (isThere <-chan bool) {
+func IsAFolder(ctx context.Context, path string) (is bool, err error) {
 	answer := make(chan bool, 1)
 	go func() {
 		info, err := os.Stat(path)
 		answer <- err == nil && info.IsDir()
 	}()
-	return answer
+	select {
+	case is = <-answer:
+		return is, nil
+	case <-ctx.Done():
+		return false, ctx.Err()
+	}
 }

@@ -169,15 +169,7 @@ func reachOf(ctx context.Context, a *App, d *automationDefinition) (r reached) {
 	return r
 }
 
-type folderRead struct {
-	path  string
-	wrong string
-	still <-chan bool
-}
-
-func (read folderRead) Same(as folderRead) bool {
-	return read.path == as.path && read.wrong == as.wrong
-}
+type folderRead struct{ path, wrong string }
 
 func (n *automation) folder() string { return n.definition.Load().folder() }
 
@@ -200,35 +192,23 @@ func (read *folderRead) unchecked(def *automationDefinition) bool {
 
 const noFolder = "doesn't exist"
 
-var folderAnswersWithin = 5 * time.Second
+const folderAnswersWithin = 5 * time.Second
 
-var lookForFolder = sysenv.LookForFolder
+var isAFolder = sysenv.IsAFolder
 
-func (n *automation) checkFolder(ctx context.Context, _ *App, _ dispatch.Job) (_ ownChange[*automation], err error) {
-	read, was := folderRead{path: n.folder()}, n.folderIs.Load()
+func (n *automation) checkFolder(ctx context.Context, _ *App, _ dispatch.Job) (ownChange[*automation], error) {
+	read := folderRead{path: n.folder()}
 	if read.path == "" {
 		return nil, nil
 	}
-	look := lookForFolder
-	if was != nil && was.path == read.path && was.still != nil {
-		look = func(string) <-chan bool { return was.still }
+	there, err := isAFolder(ctx, read.path)
+	if err != nil {
+		return nil, err
 	}
-	answers := look(read.path)
-	select {
-	case is := <-answers:
-		if !is {
-			read.wrong = noFolder
-		}
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	case <-time.After(folderAnswersWithin):
-		read.still, read.wrong = answers, "didn't answer within "+folderAnswersWithin.String()
-		if !n.folderUnchecked() {
-			err = errors.New("its folder " + read.path + " " + read.wrong)
-			read.wrong = was.wrong
-		}
+	if !there {
+		read.wrong = noFolder
 	}
-	return func(n *automation) error { return n.folderIs.holds(read) }, err
+	return func(n *automation) error { return n.folderIs.holds(read) }, nil
 }
 
 func (n *automation) folderProblem() *problem.Problem {
