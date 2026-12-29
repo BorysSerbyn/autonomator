@@ -100,9 +100,6 @@ func (n *automation) crossesOff(is whatsLeft) error {
 }
 
 func (n *automation) asksForWhatsLeft(*App) task {
-	if c := n.gaps.CatchingUp(); c != nil && c.Left == 0 {
-		return task{noting: &catchUpEnded{Name: n.name}}
-	}
 	if n.history().cantBeSaved() {
 		return task{}
 	}
@@ -124,6 +121,13 @@ func (n *automation) asksForWhatsLeft(*App) task {
 		n.g.heard(ctx, whatsAskedFor, evs...)
 		return nil
 	}}
+}
+
+func (n *automation) endsAFinishedCatchUp(*App) task {
+	if c := n.gaps.CatchingUp(); c == nil || c.Left > 0 {
+		return task{}
+	}
+	return task{noting: &catchUpEnded{Name: n.name}}
 }
 
 func (n *automation) prune(context.Context, *App, tryAgain) (ownChange[*automation], error) {
