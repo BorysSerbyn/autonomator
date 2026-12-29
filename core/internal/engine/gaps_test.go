@@ -1,14 +1,12 @@
 package engine
 
 import (
-	"context"
 	"os"
 	"slices"
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -17,15 +15,13 @@ import (
 func ticked(t testing.TB, a *App, name string, at time.Time) {
 	t.Helper()
 	n := loaded(a).automation(name)
-	tick := occurrence.Observed{Type: occurrence.Ticked, Stream: theClock, Data: occurrence.Tick{Since: at, At: at}.Data()}
-	_ = sensedNow(a, n, func(ctx context.Context, a *App, _ dispatch.Job) (ownChange[*automation], error) {
-		return n.keepsItsPlace(ctx, a, dispatch.Job{Why: occurrence.Of(name, occurrence.OnEvent, tick)})
-	})
-	if j, due := n.comesDue(tick); due {
+	takesIn(a, name, occurrence.Observed{Type: occurrence.Ticked, Stream: theClock, Data: occurrence.Tick{Since: at, At: at}.Data()})
+	for _, i := range n.toDo().items.Waiting() {
+		j := jobAsked(askingFor(name, i))
 		if _, stale := j.Why.Stale(at, n.runnable().Config.Staleness); stale {
 			recordMissed(a, j, droppedRun(nil, "not run"))
-		} else {
-			n.changes(func(n *automation) error { return n.noted(entryFor(j.Why, runstatus.Run{})) })
+		} else if err := n.toDo().items.Drop(i.ID()); err != nil {
+			t.Fatal(err)
 		}
 	}
 }
@@ -33,7 +29,7 @@ func ticked(t testing.TB, a *App, name string, at time.Time) {
 func missedAt(t testing.TB, a *App, name string, at ...time.Time) {
 	t.Helper()
 	for _, at := range at {
-		if err := a.graph.automation(name).gaps.Opened(gaps.Missed(at, occurrence.StoredClock)); err != nil {
+		if err := a.graph.toDo(name).items.Add(todo.Missed(at, time.Now(), occurrence.StoredClock)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -131,7 +127,7 @@ func TestGapsOnceReadFollowWhatHappensWithoutTheDisk(t *testing.T) {
 	}
 	ticked(t, a, "timesheet", hour.Add(-90*time.Minute))
 	ticked(t, a, "timesheet", hour.Add(-30*time.Minute))
-	recordRun(a, occurrence.At("timesheet", occurrence.OnEvent, hour.Add(-2*time.Hour)), runstatus.Run{StartedAt: hour.Add(-2 * time.Hour), Outcome: runstatus.OutcomeSuccess})
+	recordRun(a, occurrence.At("timesheet", occurrence.OnEvent, hour.Add(-2*time.Hour)), runstatus.Run{StartedAt: time.Now().Add(time.Second), Outcome: runstatus.OutcomeSuccess})
 	gaps, err := asked(a).Gaps(sheet.Name(), time.Now())
 	if err != nil || len(gaps) != 2 || gaps[0].Outcome != runstatus.OutcomeFailed || !gaps[1].At.Equal(hour.Add(-time.Hour)) || gaps[1].Outcome != runstatus.OutcomeMissed {
 		t.Fatalf("%+v %v", gaps, err)

@@ -8,8 +8,6 @@ import (
 	"sort"
 	"sync"
 	"time"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 const MaxPending = 50
@@ -17,7 +15,6 @@ const MaxPending = 50
 var (
 	ErrDropped = errors.New("dropped before it ran")
 	errFull    = errors.New("too many wait already")
-	errLate    = errors.New("it happened too long ago")
 	ErrStuck   = errors.New("it's stuck")
 	errGone    = errors.New("its hook isn't there any more")
 )
@@ -36,7 +33,7 @@ type Dispatcher struct {
 	working bool
 	closing bool
 	going   map[position]int
-	held    []*Job
+	held    map[place]map[*Job]bool
 	limit   *time.Timer
 	limitAt time.Time
 	round   int
@@ -54,6 +51,7 @@ type target struct {
 	idle      chan struct{}
 	queued    *Job
 	pending   []*Job
+	held      *Job
 	later     chan struct{}
 }
 
@@ -76,6 +74,12 @@ func (d *Dispatcher) target(name string) *target {
 	return t
 }
 
+func (d *Dispatcher) forgetsIfDone(hook string) {
+	if t := d.targets[hook]; t != nil && !t.busy && t.held == nil && t.later == nil {
+		delete(d.targets, hook)
+	}
+}
+
 func (d *Dispatcher) RunsUnder(ctx context.Context) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -85,7 +89,7 @@ func (d *Dispatcher) RunsUnder(ctx context.Context) {
 func (d *Dispatcher) runsUnder() context.Context { return cmp.Or(d.ctx, context.Background()) }
 
 func (d *Dispatcher) Take(jobs ...Job) {
-	var gone, replaced, late, full []*Job
+	var gone, full []*Job
 	var queued []Job
 	order, once := make([]*Job, 0, len(jobs)), map[string]*Job{}
 	now := time.Now()
@@ -116,21 +120,10 @@ func (d *Dispatcher) Take(jobs ...Job) {
 	for _, j := range order {
 		t := d.target(j.Hook())
 		t.letsGoOf(j)
-		if has := d.has(t, j); has != nil {
-			has.awaited = append(has.awaited, j.awaited...)
-			j.awaited = nil
-			has.askedAgain = append(has.askedAgain, *j)
-			continue
-		}
 		if j.way.OnlyIdle && t.busy || d.closed() {
 			j.ended(ErrDropped)
+			d.forgetsIfDone(j.Hook())
 			continue
-		}
-		if j.way.StaleAfter > 0 {
-			if _, stale := j.Why.Stale(now, j.way.StaleAfter); stale {
-				late = append(late, j)
-				continue
-			}
 		}
 		t.noLater()
 		if t.busy && !t.running.way.Unawaited {
@@ -140,11 +133,8 @@ func (d *Dispatcher) Take(jobs ...Job) {
 			d.hold(j)
 			continue
 		}
-		waits, was, isFull := d.place(j)
+		waits, isFull := d.place(j)
 		queued = append(queued, waits...)
-		if was != nil {
-			replaced = append(replaced, was)
-		}
 		if isFull {
 			full = append(full, j)
 		}
@@ -153,13 +143,6 @@ func (d *Dispatcher) Take(jobs ...Job) {
 	for _, j := range gone {
 		d.gone(*j)
 		j.ended(errGone)
-	}
-	for _, j := range replaced {
-		j.hook.admission.Replaced(*j)
-	}
-	for _, j := range late {
-		j.hook.admission.Late(*j)
-		j.ended(errLate)
 	}
 	for _, j := range full {
 		j.hook.admission.Full(*j)
@@ -174,18 +157,6 @@ func (d *Dispatcher) gone(j Job) {
 	}
 }
 
-func (d *Dispatcher) has(t *target, j *Job) *Job {
-	if j.Why.Origin() == occurrence.Manual {
-		return nil
-	}
-	for _, is := range append(t.waits(), t.running) {
-		if is != nil && is.Why.Covers(j.Why) {
-			return is
-		}
-	}
-	return nil
-}
-
 func (t *target) waits() []*Job {
 	if t.queued == nil {
 		return slices.Clone(t.pending)
@@ -193,39 +164,26 @@ func (t *target) waits() []*Job {
 	return append([]*Job{t.queued}, t.pending...)
 }
 
-func (d *Dispatcher) place(j *Job) (queued []Job, replaced *Job, full bool) {
+func (d *Dispatcher) place(j *Job) (queued []Job, full bool) {
 	t := d.target(j.Hook())
 	if !t.busy {
-		return d.start(t, j, false), nil, false
+		return d.start(t, j, false), false
 	}
-	if j.way.Merges && t.queued != nil && t.queued.way.Merges {
-		t.queued.absorb(j)
-		return nil, nil, false
-	}
-	for _, waits := range slices.Backward(t.pending) {
-		switch {
-		case waits.way.Merges && j.way.Merges:
+	for _, waits := range slices.Backward(t.waits()) {
+		if waits.way.Merges && j.way.Merges {
 			waits.absorb(j)
-			return nil, nil, false
-		case waits.Why.IsATime() && j.Why.IsATime():
-			was := *waits
-			waits.absorb(j)
-			return nil, &was, false
+			return nil, false
 		}
 	}
-	if j.Why.CatchesUp() {
-		t.pending = append(t.pending, j)
-		return nil, nil, false
+	at := len(t.pending)
+	if last := at - 1; last >= 0 && t.pending[last].Why.CatchesUp() {
+		at = last
 	}
-	at := slices.IndexFunc(t.pending, func(p *Job) bool { return p.Why.CatchesUp() })
-	if at < 0 {
-		at = len(t.pending)
-	}
-	if at >= MaxPending {
-		return nil, nil, true
+	if at >= MaxPending && !j.way.Merges {
+		return nil, true
 	}
 	t.pending = slices.Insert(t.pending, at, j)
-	return nil, nil, false
+	return nil, false
 }
 
 func (d *Dispatcher) start(t *target, j *Job, ownTurn bool) []Job {
@@ -281,7 +239,6 @@ func (d *Dispatcher) runOne(j *Job) error {
 	}
 	var admitted bool
 	if taken.Why, admitted = h.admission.Admits(ctx, taken); !admitted {
-		j.turnedAway = true
 		return nil
 	}
 	d.getsStuckAfter(taken.way.AtMost, h.name, j)
@@ -299,7 +256,7 @@ func (d *Dispatcher) work() {
 		}
 		sort.SliceStable(d.queue, func(a, b int) bool { return first(d.queue[a], d.queue[b]) })
 		j := d.queue[0]
-		d.queue = d.queue[1:]
+		d.queue = slices.Delete(d.queue, 0, 1)
 		d.target(j.Hook()).queued = nil
 		d.mu.Unlock()
 		d.finished(j, d.runOne(j), true)
@@ -327,18 +284,16 @@ func (d *Dispatcher) finished(j *Job, err error, byWorker bool) {
 		t.pending = nil
 	case len(t.pending) > 0:
 		next := t.pending[0]
-		t.pending = t.pending[1:]
+		t.pending = slices.Delete(t.pending, 0, 1)
 		queued = d.start(t, next, byWorker)
 	case *j.again > 0 && !d.closing:
 		d.later(t, *j, *j.again)
 	}
 	d.letGoWhatCan()
 	d.saysWhenBuilt()
+	d.forgetsIfDone(hook)
 	d.mu.Unlock()
 	announce(queued)
-	if j.turnedAway {
-		d.Take(j.askedAgain...)
-	}
 	if wasStuck {
 		d.stuckOrNot(hook)
 	}
@@ -357,6 +312,7 @@ func (d *Dispatcher) later(t *target, j Job, after time.Duration) {
 			still := t.later == cancelled
 			if still {
 				t.later = nil
+				d.forgetsIfDone(j.Hook())
 			}
 			d.mu.Unlock()
 			if still {
@@ -395,13 +351,10 @@ func (d *Dispatcher) Drop(name string) (dropped []Job) {
 		t.ended(d)
 	}
 	t.queued, t.pending = nil, nil
-	d.held = slices.DeleteFunc(d.held, func(h *Job) bool {
-		if h.Hook() == name {
-			drop(h)
-			return true
-		}
-		return false
-	})
+	if h := d.letsGo(t); h != nil {
+		drop(h)
+	}
+	d.forgetsIfDone(name)
 	return dropped
 }
 

@@ -38,7 +38,6 @@ type runHistory struct {
 type whatRuns interface {
 	present() bool
 	runsNow() []*history.Entry
-	needsItsHistoryFrom(now time.Time) time.Time
 }
 
 func (n *runHistory) Name() string { return n.name }

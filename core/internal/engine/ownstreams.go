@@ -68,7 +68,7 @@ func watchMyFiles(l Layout) streams.Lines {
 
 func (g *graph) readingHooks() []Hook {
 	var out []Hook
-	for _, n := range all[thing](g) {
+	for n := range all[thing](g) {
 		for _, s := range n.tendedBy().sensors {
 			if s.inForce() {
 				out = append(out, s)

@@ -39,7 +39,7 @@ func outlasting(ctx context.Context, by time.Duration) context.Context {
 }
 
 func (p *pipeline) heard(stream string, evs []occurrence.Observed) {
-	p.disp.Take(p.a.graph.handsOn(p.waits, stream, evs)...)
+	p.a.graph.handsOn(p.waits, stream, evs)
 }
 
 func (p *pipeline) ended(stream string) {

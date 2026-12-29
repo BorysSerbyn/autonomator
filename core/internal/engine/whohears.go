@@ -37,7 +37,7 @@ func (g *graph) wiring() []wiredAs {
 			heard(in.Output, e.hook)
 		}
 	}
-	for _, n := range all[thing](g) {
+	for n := range all[thing](g) {
 		for _, h := range n.tendedBy().reporters {
 			for _, to := range h.listensTo() {
 				heard(to, h)
@@ -70,7 +70,7 @@ func inputsNow(e *Evaluator) (inputs []evaluating.Trigger) {
 }
 
 func (g *graph) evaluated(yield func(thing, evaluates) bool) {
-	for _, n := range all[thing](g) {
+	for n := range all[thing](g) {
 		for _, e := range n.tendedBy().each {
 			if !yield(n, e) {
 				return

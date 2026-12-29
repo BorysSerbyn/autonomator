@@ -35,7 +35,7 @@ var everyKind = []allOfAKind{
 
 func kindIn(t *Thing) string {
 	switch {
-	case t.Kind == "automation", t.Kind == history:
+	case isAutomation(t), isBesideOne(t):
 		return string(Automations)
 	case t.Key == theApp, t.Group == Internal, t.Group == Shared:
 		return itsOwn
@@ -95,7 +95,7 @@ func (l *layout) everything() {
 		var things []*Thing
 		for _, e := range l.Each {
 			if kindIn(e.Of) == kind.word && !apart(e) {
-				if evaluators = append(evaluators, e); e.Of.Kind != history && !slices.Contains(things, e.Of) {
+				if evaluators = append(evaluators, e); !isBesideOne(e.Of) && !slices.Contains(things, e.Of) {
 					things = append(things, e.Of)
 				}
 			}

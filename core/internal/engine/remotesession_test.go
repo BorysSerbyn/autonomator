@@ -154,7 +154,7 @@ func following(t *testing.T, a *App) (pass func()) {
 	pass = func() {
 		judgedOn(t, a, g, time.Now())
 		follows := map[string]*remoteNode{}
-		for _, n := range installed[*remoteNode](g) {
+		for n := range installed[*remoteNode](g) {
 			_, key, _ := n.follow()
 			follows[key] = n
 		}

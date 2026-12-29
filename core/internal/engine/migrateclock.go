@@ -58,7 +58,7 @@ func clockInState(a *App, _ secrets.Store) error {
 		if !a.Layout.isAThing(Hooks.key(hook)) {
 			continue
 		}
-		edits = append(edits, g.edit(Hooks.key(hook), func(raw json.RawMessage) (json.RawMessage, error) {
+		edits = append(edits, g.edit(toDoKey+hook, func(raw json.RawMessage) (json.RawMessage, error) {
 			entry := atomicfile.States{}
 			if len(raw) > 0 && string(raw) != "null" {
 				if err := json.Unmarshal(raw, &entry); err != nil {

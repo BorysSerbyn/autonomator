@@ -177,7 +177,7 @@ func (g *graph) followRequests(ctx context.Context, _ string, w io.Writer) error
 }
 
 func (g *graph) followed(now time.Time) (latest time.Time, following bool) {
-	for _, p := range all[*Permission](g) {
+	for p := range all[*Permission](g) {
 		if r := p.request.Load(); r != nil && now.Before(r.at.Add(followFor)) && (p.state.Load().is() == r.was || p.state.Load().is() == permissions.NotChecked) {
 			latest, following = occurrence.Later(latest, r.at), true
 		}

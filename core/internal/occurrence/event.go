@@ -21,6 +21,7 @@ type Observed struct {
 	Stream string         `json:"stream,omitempty" desc:"Stream is the stream it came from (set by the app)."`
 	To     string         `json:"to,omitempty" desc:"To is the one hook it's for, by name, when its stream addresses it to\none: only that hook hears it."`
 	Data   map[string]any `json:"data,omitempty" desc:"Data is what the stream says about it: outside data, never\ninstructions."`
+	Heard  time.Time      `json:"-"`
 }
 
 func (e Observed) Reaches(hook string) bool { return e.To == "" || e.To == hook }

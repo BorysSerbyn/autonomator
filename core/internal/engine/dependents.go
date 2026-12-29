@@ -75,7 +75,7 @@ type knowsMore interface {
 }
 
 func (g *graph) asOfNow(rows []DependencyFacts) {
-	for _, d := range all[knowsMore](g) {
+	for d := range all[knowsMore](g) {
 		for i, r := range rows {
 			if r.Name == d.Name() && r.Called == d.called() {
 				d.asOfNow(&rows[i])
@@ -93,7 +93,7 @@ type dependents map[Dependency][]dependent
 
 func (g *graph) dependents() dependents {
 	out := dependents{}
-	for _, x := range installed[pausable](g) {
+	for x := range installed[pausable](g) {
 		for _, n := range needsBelow(x) {
 			if row := (dependent{x, n.off}); !slices.Contains(out[n.to], row) {
 				out[n.to] = append(out[n.to], row)

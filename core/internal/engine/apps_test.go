@@ -425,7 +425,7 @@ func TestTheRunningDaemonOpensTheAppsItKeepsOpenAndLeavesTheRest(t *testing.T) {
 	if n := starts(log); n != 1 {
 		t.Fatalf("opened %d times", n)
 	}
-	if r := a.graph.externalApp("other-app").keeper.LastRun(); r != nil {
+	if r := a.graph.externalApp("other-app").keeper.last; r != (lastRun{}) {
 		t.Fatalf("an app nothing keeps open had a run: %+v", r)
 	}
 }

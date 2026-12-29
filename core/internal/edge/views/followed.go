@@ -116,8 +116,11 @@ func (f *followed) thing(key string) *followedlayout.Thing {
 	}
 	drawn := drawnKind(n)
 	t := &followedlayout.Thing{Key: key, Name: nameOf(n), Kind: kind, Called: drawn.Title, Icon: drawn.Icon, Group: followedlayout.Group(f.groups[key].word)}
-	if kind == historyPrefix {
+	switch kind {
+	case historyPrefix:
 		t.Icon = edge.IconHistory
+	case toDoPrefix:
+		t.Icon = edge.IconChecklist
 	}
 	if drawn == otherInternal {
 		t.Icon = edge.IconGear

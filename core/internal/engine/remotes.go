@@ -45,7 +45,7 @@ type followedAsked struct{}
 
 func (*followedAsked) answer(_ context.Context, g *graph) (any, error) {
 	out := []Followed{}
-	for _, n := range installed[*remoteNode](g) {
+	for n := range installed[*remoteNode](g) {
 		out = append(out, n.followed())
 	}
 	return out, nil

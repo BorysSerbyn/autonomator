@@ -20,9 +20,9 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
@@ -178,10 +178,10 @@ func TestWhatsPushedIsWhatsWorkedOutFromTheState(t *testing.T) {
 			tick(now.Add(2 * time.Hour))
 		}},
 		{"a gap is noted without the writer", func() {
-			worked(t, g.automation("standup").gaps.Opened(gaps.Missed(now.Add(-24*time.Hour), occurrence.StoredClock)))
+			worked(t, g.toDo("standup").items.Add(todo.Missed(now.Add(-24*time.Hour), now, occurrence.StoredClock)))
 		}},
 		{"it catches up", func() {
-			apply(&changeOf[*automation]{g.automation("standup"), func(n *automation) error { return n.gaps.Take([]string{n.gaps.Shown()[0].Occurrence}, now) }})
+			apply(&changeOf[*toDoList]{g.toDo("standup"), func(n *toDoList) error { return n.items.CatchUp([]string{n.items.Gaps()[0].Occurrence}, now) }})
 		}},
 		{"an installed stream takes the place of the app's own", func() {
 			addOnEvents(t, a, "on-ping", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: pings}\n", "true\n")

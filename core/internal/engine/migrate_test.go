@@ -597,10 +597,10 @@ func TestTheClocksFileMovesIntoState(t *testing.T) {
 	writeFile(t, file, fmt.Sprintf(`{"version": 2, "ticked": %q, "routines": {"sheet": {"heard": %q}}, "on": {"sheet": {"schedule": "0 9 * * *", "since": %q}}}`,
 		ticked.Format(time.RFC3339), ticked.Format(time.RFC3339), since.Format(time.RFC3339)))
 	a = a.asIfEarlier(t)
-	if m := a.graph.automation("sheet").place(); exists(file) || m.Heard == nil || !m.Heard.Equal(ticked) {
+	if m := a.graph.toDo("sheet").isAt(); exists(file) || m.Heard == nil || !m.Heard.Equal(ticked) {
 		t.Fatalf("file left %v, marks %+v", exists(file), m)
 	}
-	if l := a.graph.automation("sheet").place().Listening; l == nil || !l.Since.Equal(ticked) {
+	if l := a.graph.toDo("sheet").isAt().Listening; l == nil || !l.Since.Equal(ticked) {
 		t.Fatalf("it listens from %+v, want the last tick", l)
 	}
 	var missed []string

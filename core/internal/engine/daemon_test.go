@@ -17,7 +17,7 @@ import (
 
 func assessed(g *graph) []readiness {
 	var out []readiness
-	for _, n := range installed[*automation](g) {
+	for n := range installed[*automation](g) {
 		out = append(out, n.assess())
 	}
 	return out
@@ -43,7 +43,7 @@ func TestWhatTheDaemonSees(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, n := range installed[*automation](a.graph) {
+	for n := range installed[*automation](a.graph) {
 		_ = a.TrustNow(n.name)
 		_, _ = asked(a).SetEnabled(Hooks, n.name, true)
 	}

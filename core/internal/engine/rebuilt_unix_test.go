@@ -64,7 +64,7 @@ func TestARestartMissesWhatCameDueWhileItWasDownAndNothingTwice(t *testing.T) {
 		ids = append(ids, f.ID)
 	}
 	n := a.graph.automation("sheet")
-	if err := errors.Join(decidedNow(a, n, n.prune), n.history().runs.Drop(ids...)); err != nil {
+	if err := errors.Join(decidedNow(a, n.toDo(), n.toDo().prune), n.history().runs.Drop(ids...)); err != nil {
 		t.Fatal(err)
 	}
 	a = a.reloaded(t)
@@ -201,7 +201,7 @@ func TestWhatStateHeldThatIsRecordedElsewhereMovesThere(t *testing.T) {
 	a = beforeStateFiles(t, a)
 	for range 2 {
 		for name, since := range map[string]time.Time{"backup": ticked, "sheet": due} {
-			if l := a.graph.automation(name).place().Listening; l == nil || !l.Since.Equal(since) {
+			if l := a.graph.toDo(name).isAt().Listening; l == nil || !l.Since.Equal(since) {
 				t.Fatalf("%s listens from %+v, want %s", name, l, since)
 			}
 		}

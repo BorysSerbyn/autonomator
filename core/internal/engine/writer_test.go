@@ -57,14 +57,13 @@ func TestAnOwnHooksRunIsRecordedOnlyWhenItChangedSomethingOrFailed(t *testing.T)
 	}, onStream("s"))
 	ran := func(want string) {
 		t.Helper()
-		before := h.LastRun()
+		before := h.last
 		_ = ranOn(g, h)
-		after := h.LastRun()
-		switch {
-		case want == "" && !reflect.DeepEqual(after, before):
-			t.Fatalf("recorded %+v", after)
-		case want != "" && (reflect.DeepEqual(after, before) || after.Outcome != runstatus.Outcome(want)):
-			t.Fatalf("recorded %+v, want %s", after, want)
+		switch recorded := h.last != before; {
+		case recorded != (want != ""):
+			t.Fatalf("recorded %+v, want %q", h.last, want)
+		case recorded && (h.whyFailed() != "") != (want == string(runstatus.OutcomeFailed)):
+			t.Fatalf("it says it failed: %q, want %s", h.whyFailed(), want)
 		}
 	}
 	ran("")

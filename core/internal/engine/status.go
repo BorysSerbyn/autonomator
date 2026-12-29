@@ -52,6 +52,9 @@ func (n *appNode) judged(hooks hooksGo, exists []statustree.Node) statustree.Ver
 }
 
 func (n *appNode) withRemotes(own *statustree.Status, remotes []*statustree.Status, grey bool) *wholeStatus {
+	if len(remotes) == 0 {
+		return whole(own, own, grey)
+	}
 	return whole(statustree.StatusOf(n, own.Verdict, slices.Concat(own.Below, remotes)), own, grey)
 }
 

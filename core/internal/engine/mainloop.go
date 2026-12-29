@@ -33,9 +33,9 @@ func (g *graph) buildsItself(boot []part) *graph {
 	g.join(n)
 	loop := mainLoop{g: g, welcomed: map[*subscribedTo]*subscribers{}}
 	g.writer.onceWritten(loop.heardChanges)
-	keeps := n.told.keeper.on()
+	keeps := n.told.keeper.on(string(stateChanges))
 	_ = g.writer.apply(&changeOf[*appNode]{n, func(n *appNode) error {
-		n.told.list.Store(&subscribers{of: map[statustree.Node][]trigger{n: keeps}, to: map[string][]trigger{anyPart: keeps}})
+		n.told.list.Store(&subscribers{of: map[statustree.Node][]*trigger{n: keeps}, to: map[string][]*trigger{anyPart: keeps}})
 		return n.desired.holds(desired.Only(n.Key()).OnceTheySay(map[string]desired.Says{n.Key(): saidBy(n)}))
 	}})
 	return g
@@ -102,7 +102,7 @@ func dueOn(hooks []Hook, part string, cause dispatch.Cause) (jobs []dispatch.Job
 	return jobs
 }
 
-func (l *mainLoop) newOn(to *subscribedTo) (added []trigger) {
+func (l *mainLoop) newOn(to *subscribedTo) (added []*trigger) {
 	is, was := to.list.Load(), l.welcomed[to]
 	if is != was {
 		l.welcomed[to] = is

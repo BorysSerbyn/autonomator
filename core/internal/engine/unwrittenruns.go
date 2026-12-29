@@ -2,13 +2,14 @@ package engine
 
 import (
 	"cmp"
+	"context"
 	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/waits"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -23,7 +24,7 @@ func (n *automation) history() *runHistory {
 	if is := known(n.g, &runHistory{name: n.name}); is != nil {
 		return is
 	}
-	return &runHistory{name: n.name, tending: tending{g: n.g}, runs: archive.InMemory(archive.Keep[history.Entry]{})}
+	return &runHistory{name: n.name, tending: tending{g: n.g}, runs: archive.Nowhere[history.Entry](errNotInstalled(n.name))}
 }
 
 func (n *automation) itsUnwritten() []*unwrittenRun { return n.unwritten.Load().each() }
@@ -40,7 +41,7 @@ func (n *automation) runsNow() (now []*history.Entry) {
 }
 
 func (g *graph) runsNow() (now []history.Entry) {
-	for _, n := range all[*automation](g) {
+	for n := range all[*automation](g) {
 		for _, e := range n.runsNow() {
 			now = append(now, *e)
 		}
@@ -142,97 +143,37 @@ func (n *automation) ranSince(at time.Time, each func(*history.Entry)) error {
 	return n.history().runs.Since(at, each)
 }
 
-type whatsLeft struct {
-	waited, left waits.Run
-	since        time.Time
-	due          bool
-	by           []runstatus.Run
+func (n *automation) leftOf(i todo.Item) (left todo.Item, err error) {
+	left = i
+	err = n.ranSince(i.DueSince(), func(e *history.Entry) { _, left = left.RanIn(e) })
+	return left, err
 }
 
-func whatsLeftOf(waiting []waits.Run, ran func(since time.Time, each func(*history.Entry)) error) (all []whatsLeft, err error) {
-	if len(waiting) == 0 {
+func (n *automation) hadItsTurn(i todo.Item) bool {
+	left, _ := n.leftOf(i)
+	return left.IsOver() || n.hasItsTurn(i)
+}
+
+func (n *automation) hasItsTurn(i todo.Item) bool {
+	return n.hasUnwritten(func(r *unwrittenRun) bool {
+		ran, _ := i.RanIn(&r.Entry)
+		return (r.Counted || r.Ended()) && !ran.IsOver()
+	})
+}
+
+func (n *automation) runsSomethingBut(i todo.Item) bool {
+	return n.hasUnwritten(func(r *unwrittenRun) bool { return !r.Ended() && r.Occurrence != i.Key() })
+}
+
+func (n *automation) letsGoOfWhatsWritten(context.Context, *App, tryAgain) (ownChange[*automation], error) {
+	written := func(r *unwrittenRun) bool { return n.history().hasItsEnd(&r.Entry) }
+	if !n.hasUnwritten(written) {
 		return nil, nil
 	}
-	since := waiting[0].Earliest()
-	for _, r := range waiting {
-		is := whatsLeft{waited: r, left: r, since: r.Earliest(), due: true}
-		all, since = append(all, is), occurrence.Earlier(since, is.since)
-	}
-	return all, ran(since, func(e *history.Entry) {
-		for i := range all {
-			all[i].after(e)
-		}
-	})
-}
-
-func (is *whatsLeft) after(e *history.Entry) {
-	if !is.due || e.StartedAt.Before(is.since) {
-		return
-	}
-	if left, due := leftBy(is.left, e); !due || len(left.Events) < len(is.left.Events) {
-		is.left, is.due, is.by = left, due, append(is.by, e.Run)
-	}
-}
-
-func (n *automation) stillDue(r waits.Run) (left waits.Run, due bool, err error) {
-	is, err := whatsLeftOf([]waits.Run{r}, n.ranSince)
-	return is[0].left, is[0].due, err
-}
-
-func (n *automation) itsDue(j dispatch.Job) (r waits.Run, due bool, err error) {
-	if j.Kept == "" {
-		return n.stillDue(waits.For(j.Why, time.Now()))
-	}
-	if r, due = n.waits.Get(j.Kept); !due {
-		return r, false, nil
-	}
-	return n.stillDue(r)
-}
-
-func leftBy(r waits.Run, e *history.Entry) (left waits.Run, some bool) {
-	if e.Origin != occurrence.OnEvent && e.Origin != occurrence.StoredClock {
-		return r, true
-	}
-	if r.Time != nil || e.EventsNotKept > 0 && e.Occurrence == r.Key() {
-		return r, e.Occurrence != r.Key()
-	}
-	left = r.Without(e.Events)
-	return left, len(left.Events) > 0
-}
-
-func (n *automation) stillOwed(gap runstatus.Gap) (owed bool, err error) {
-	c := n.gaps.CatchingUp()
-	if c == nil || !slices.ContainsFunc(n.gaps.Taken(), func(g runstatus.Gap) bool { return g.Occurrence == gap.Occurrence }) {
-		return false, nil
-	}
-	caughtUp := false
-	err = n.ranSince(c.StartedAt, func(e *history.Entry) {
-		caughtUp = caughtUp || occurrence.CatchesUp(e.Origin) && e.Occurrence == gap.Occurrence
-	})
-	return !caughtUp, err
-}
-
-func (n *automation) needsItsHistoryFrom(now time.Time) (since time.Time) {
-	earliest := func(at time.Time) {
-		if since.IsZero() || at.Before(since) {
-			since = at
-		}
-	}
-	if def := n.runnable(); def != nil && def.Config.gapWindow() != 0 {
-		earliest(now.Add(-def.Config.gapWindow()))
-	}
-	for _, r := range n.waits.Runs() {
-		earliest(r.Earliest())
-	}
-	if c := n.gaps.CatchingUp(); c != nil {
-		earliest(c.StartedAt)
-	}
-	if on := n.place().Listening; on != nil {
-		if e, ran, _ := n.history().runs.NewestSince(on.Since, isATimesRun); ran && e.For.After(on.Since) {
-			earliest(e.StartedAt.Truncate(time.Second))
-		}
-	}
-	return since
+	return func(n *automation) error {
+		n.forgetsRuns(written)
+		return nil
+	}, nil
 }
 
 func isATimesRun(e history.Entry) bool { return e.Origin == occurrence.StoredClock && e.For != nil }

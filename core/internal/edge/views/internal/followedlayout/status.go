@@ -6,6 +6,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/lettering"
@@ -15,10 +16,10 @@ import (
 )
 
 const (
-	needs     = "needs"
-	aFold     = "fold "
-	stateOf   = "state of "
-	historyOf = "history of "
+	needs   = "needs"
+	aFold   = "fold "
+	stateOf = "state of "
+	besides = "besides "
 
 	headHeight, pieceHeight = 20.0, 14.0
 	theLastStepsHigh        = 330.0
@@ -61,9 +62,9 @@ func (l *statusLayout) parts(t *Thing) (parts []*Evaluator) {
 	return parts
 }
 
-func (l *statusLayout) historysParts(t *Thing) (parts []*Evaluator) {
-	if h := l.historyOf(t); h != nil {
-		for _, e := range h.Evaluators {
+func (l *statusLayout) allParts(of ...*Thing) (parts []*Evaluator) {
+	for _, t := range of {
+		for _, e := range t.Evaluators {
 			if l.led[e.Name] {
 				parts = append(parts, e)
 			}
@@ -78,8 +79,8 @@ func (l *statusLayout) stateOf(t *Thing, evaluators ...*Evaluator) []string {
 
 func (l *statusLayout) openHeight(t *Thing) float64 {
 	height := 32 + float64(len(l.stateOf(t, l.parts(t)...)))*pieceHeight + 16
-	if h := l.historysParts(t); len(h) > 0 {
-		height += 27 + float64(len(l.butTheTick(ofState(h...))))*pieceHeight
+	for _, is := range l.beside(t) {
+		height += 27 + float64(len(l.butTheTick(ofState(l.allParts(is)...))))*pieceHeight
 	}
 	return height
 }
@@ -97,7 +98,7 @@ func (l *statusLayout) draw() {
 	var automations, needed []*Thing
 	for _, t := range slices.SortedFunc(slices.Values(l.Things), byKind) {
 		switch {
-		case t.Key == theApp, t.Kind == history, t.its(engine.TheStatus) == nil, !l.led[t.its(engine.TheStatus).Name]:
+		case t.Key == theApp, isBesideOne(t), t.its(engine.TheStatus) == nil, !l.led[t.its(engine.TheStatus).Name]:
 		case isAutomation(t):
 			automations = append(automations, t)
 		case t.Group == Automations:
@@ -267,7 +268,7 @@ func (l *statusLayout) thing(t *Thing) {
 		l.openedUp(t)
 		return
 	}
-	middle, parts, past := l.y+l.high/2, l.parts(t), l.historysParts(t)
+	middle, parts, beside := l.y+l.high/2, l.parts(t), l.allParts(l.beside(t)...)
 	press := l.opened.withRow(t.Key)
 	width := l.needing - 8
 	if l.few {
@@ -275,15 +276,19 @@ func (l *statusLayout) thing(t *Thing) {
 	}
 	l.row(row{key: t.Key, name: t.Name, icon: t.Icon, x: 8, y: l.y, width: width, height: l.high, nameTo: l.name + 4, press: &press})
 	if !l.few {
-		pieces := l.stateOf(t, append(slices.Clone(parts), past...)...)
+		pieces := l.stateOf(t, append(slices.Clone(parts), beside...)...)
 		l.port(mark{FollowedMark: runstatus.FollowedMark{Key: stateOf + t.Key, Row: t.Key, Press: &press, Hint: runstatus.Hint{Label: t.Name, Says: []string{counted(len(pieces), "piece") + " of state"}, Does: "Click to see each"}}}, l.state, middle, l.high*.5, pieces)
 		for _, e := range parts {
-			if x, down, known := l.placeOf(t, e, len(past) > 0); known {
+			if x, down, known := l.placeOf(t, e, len(beside) > 0); known {
 				l.mini(mark{FollowedMark: runstatus.FollowedMark{Row: t.Key, Press: &press}, evaluators: []*Evaluator{e}}, x, middle+down*l.scale, l.scale)
 			}
 		}
-		if len(past) > 0 {
-			l.mini(mark{FollowedMark: runstatus.FollowedMark{Key: historyOf + t.Key, Row: t.Key, Press: &press, Hint: runstatus.Hint{Label: "Its history", Says: []string{counted(len(past), "evaluator")}, Does: "Click to see each"}}, evaluators: past}, l.next, middle+8.5*l.scale, l.scale)
+		if len(beside) > 0 {
+			var called []string
+			for _, is := range l.beside(t) {
+				called = append(called, strings.ToLower(is.Called))
+			}
+			l.mini(mark{FollowedMark: runstatus.FollowedMark{Key: besides + t.Key, Row: t.Key, Press: &press, Hint: runstatus.Hint{Label: "Its " + strings.Join(called, " and "), Says: []string{counted(len(beside), "evaluator")}, Does: "Click to see each"}}, evaluators: beside}, l.next, middle+8.5*l.scale, l.scale)
 		}
 	}
 	l.mids[t.Key] = middle
@@ -296,7 +301,7 @@ func (l *statusLayout) itsStatus(t *Thing, y, radius float64) {
 	l.disc(mark{FollowedMark: runstatus.FollowedMark{Kind: status, Row: t.Key, Health: e.Health, Opens: t.Opens}, evaluators: []*Evaluator{e}, thing: t}, l.statusX(t), y, radius)
 }
 
-func (l *statusLayout) placeOf(t *Thing, e *Evaluator, past bool) (x, down float64, known bool) {
+func (l *statusLayout) placeOf(t *Thing, e *Evaluator, oneBeside bool) (x, down float64, known bool) {
 	switch e.Part {
 	case engine.HowItsSet, engine.WhatItsFileSays:
 		return l.first, -4.5, true
@@ -306,7 +311,7 @@ func (l *statusLayout) placeOf(t *Thing, e *Evaluator, past bool) (x, down float
 		}
 		return l.first, 0, true
 	case engine.HowItsRunsGo:
-		if past {
+		if oneBeside {
 			return l.next, -8.5, true
 		}
 		return l.next, -7.5, true
@@ -329,7 +334,7 @@ func mean(of []float64) float64 {
 }
 
 func (l *statusLayout) openedUp(t *Thing) {
-	from, past := l.y, l.historysParts(t)
+	from := l.y
 	pieceX, first, next, verdict := l.state+13, l.first+12, l.next, l.verdict
 	if l.tall {
 		pieceX, verdict = 168, min(l.needing-40, 290)
@@ -394,8 +399,8 @@ func (l *statusLayout) openedUp(t *Thing) {
 		}
 		l.pill(mark{FollowedMark: runstatus.FollowedMark{Row: t.Key}, evaluators: []*Evaluator{e}}, x, y, e.Part, sized{})
 	}
-	if len(past) > 0 {
-		l.itsHistory(t, past, lay, first, next, verdict)
+	for _, is := range l.beside(t) {
+		l.framed(is, t, lay, first, next, verdict)
 	}
 	l.y += 9
 	l.mids[t.Key] = middle
@@ -426,27 +431,27 @@ func (l *layout) piece(piece string, only *Evaluator, in string, x, y, radius fl
 	return is
 }
 
-func (l *statusLayout) itsHistory(t *Thing, past []*Evaluator, lay func(...*Evaluator), first, next, verdict float64) {
+func (l *statusLayout) framed(is, in *Thing, lay func(...*Evaluator), first, next, verdict float64) {
 	l.y += 13
-	from, h := l.y, l.historyOf(t)
-	l.icon(edge.IconHistory, 23, from+6, 14, t.Key)
-	l.write(runstatus.FollowedText{Text: "Its history", X: 36, Y: from + 6, Size: 11.5, Tone: second, Of: t.Key})
+	from, evaluators := l.y, l.allParts(is)
+	l.icon(is.Icon, 23, from+6, 14, in.Key)
+	l.write(runstatus.FollowedText{Text: "Its " + strings.ToLower(is.Called), X: 36, Y: from + 6, Size: 11.5, Tone: second, Of: in.Key})
 	l.y += 14
-	lay(past...)
+	lay(evaluators...)
 	middle := from + 14 + (l.y-from-14)/2
 	hooksX, hooks, verdictX, statusX := first, engine.HowItsHooksGo, next+16, l.verdict
 	if l.tall {
 		hooksX, hooks, verdictX, statusX = first-14, "hooks", verdict+4, verdict+42
 	}
-	for _, e := range past {
-		m := mark{FollowedMark: runstatus.FollowedMark{Row: t.Key}, evaluators: []*Evaluator{e}}
+	for _, e := range evaluators {
+		m := mark{FollowedMark: runstatus.FollowedMark{Row: in.Key}, evaluators: []*Evaluator{e}}
 		switch e.Part {
 		case engine.HowItsHooksGo:
 			l.pill(m, hooksX, middle, hooks, sized{})
 		case engine.TheVerdict:
 			l.pill(m, verdictX, middle, e.Part, sized{})
 		case engine.TheStatus:
-			m.Kind, m.Health, m.thing = status, e.Health, h
+			m.Kind, m.Health, m.thing = status, e.Health, is
 			l.disc(m, statusX, middle, 4.2)
 		}
 	}
@@ -457,7 +462,7 @@ func (l *statusLayout) folded(which, title, more string, bold bool, list []*Thin
 	key := aFold + which
 	var evaluators, statuses []*Evaluator
 	for _, t := range list {
-		evaluators = append(append(evaluators, l.parts(t)...), l.historysParts(t)...)
+		evaluators = append(append(evaluators, l.parts(t)...), l.allParts(l.beside(t)...)...)
 		statuses = append(statuses, t.its(engine.TheStatus))
 	}
 	middle, step := l.y+l.high/2, 7.0
@@ -638,7 +643,7 @@ func (l *statusLayout) fromAStatus(from, to *mark, out, in at) route {
 	switch {
 	case l.few:
 		return route{points: plain(out, in), unseen: true}
-	case from.thing != nil && from.thing.Kind == history:
+	case from.thing != nil && isBesideOne(from.thing):
 		return route{points: curve(out, in)}
 	case from.fold != "" && from.fold == to.fold, to.Kind == evaluator:
 		return route{points: curve(out, in), unseen: true}

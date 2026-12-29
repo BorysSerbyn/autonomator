@@ -244,7 +244,7 @@ func (l *layout) foldsOf(t *Thing) []string {
 	switch {
 	case t.Key == theApp:
 		return nil
-	case isAutomation(t), t.Kind == history:
+	case isAutomation(t), isBesideOne(t):
 		return []string{aFold + string(Automations), "rows folded"}
 	case t.Group == Shared, t.Group == Internal:
 		return []string{aFold + string(t.Group), "needs folded"}

@@ -26,7 +26,7 @@ func TestNoTwoHooksHaveOneName(t *testing.T) {
 		writeFile(t, s.file(a.Layout, "bridge"), "")
 	}
 	g := loaded(a)
-	if n := len(installed[needsTrust](g)); n != len(stores) {
+	if n := len(slices.Collect(installed[needsTrust](g))); n != len(stores) {
 		t.Fatalf("%d things called bridge", n)
 	}
 	seen := map[string]bool{}
@@ -53,7 +53,7 @@ func TestTwoOfAKindAreTendedAlikeByShortNamesThatLeaveThemOut(t *testing.T) {
 		addStream(t, a, "on-"+name, "executable: ./watch\nmode: live\n", "true\n")
 	}
 	shorts := map[string][]string{}
-	for _, n := range all[thing](loaded(a)) {
+	for n := range all[thing](loaded(a)) {
 		for _, e := range verdictNow(n).Elements {
 			shorts[n.Key()] = append(shorts[n.Key()], e.Short)
 			if _, name, installed := strings.Cut(n.Key(), ":"); installed && strings.Contains(e.Short, name) {

@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -308,5 +309,5 @@ func TestEveryFileOfABigDropIsTakenInWhileTheDataFolderIsBusy(t *testing.T) {
 	writeFile(t, automations.PromptPath(a.Layout.Automations(), "last"), "Go.")
 	<-heardLast
 	close(free)
-	waitUntil(t, "every file to be taken in", func() bool { return len(installed[*automation](a.graph)) == dropped+1 })
+	waitUntil(t, "every file to be taken in", func() bool { return len(slices.Collect(installed[*automation](a.graph))) == dropped+1 })
 }

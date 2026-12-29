@@ -3,18 +3,23 @@ package engine
 import (
 	"context"
 	"errors"
+	"maps"
+	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 func (g *graph) run(ctx context.Context, hooks ...Hook) error {
-	return errors.Join(g.disp.Awaiting(ctx, byHandNow(hooks...)...)(ctx), g.disp.OnceBuilt(ctx))
+	return g.asksFor(ctx, hooks...)(ctx)
+}
+
+func (g *graph) asksFor(ctx context.Context, hooks ...Hook) (ran func(ctx context.Context) error) {
+	ended := g.disp.Awaiting(ctx, byHandNow(hooks...)...)
+	return func(ctx context.Context) error { return errors.Join(ended(ctx), g.disp.OnceBuilt(ctx)) }
 }
 
 func byHandNow(hooks ...Hook) []dispatch.Job {
@@ -25,28 +30,60 @@ func byHandNow(hooks ...Hook) []dispatch.Job {
 	return jobs
 }
 
-func runsInMemory(hook string) keptRuns {
-	return keptRuns{hook, archive.InMemory(archive.Keep[history.Entry]{Newest: 3})}
-}
+type whichFailed struct{ namedValue[failedHooks] }
 
-func (f *flow[In, Out]) failure() *problem.Problem {
-	if !f.failed() {
-		return nil
+type failedHooks map[string]string
+
+func (f *failedHooks) why(hook string) string {
+	if f == nil {
+		return ""
 	}
-	p := f.fails
-	p.What = said.T("can't " + f.hook + ": " + f.LastRun().Reason)
-	return &p
+	return (*f)[hook]
 }
 
-func (f *flow[In, Out]) record(run runstatus.Run) {
-	if err := f.g.writer.apply(&ranOwn{f, run}); err != nil {
-		logf("%s: its run can't be recorded: %v", f.hook, err)
+func (w *whichFailed) ran(hook, failed string) {
+	was := w.Load()
+	if was.why(hook) == failed {
+		return
+	}
+	is := failedHooks{}
+	if was != nil {
+		maps.Copy(is, *was)
+	}
+	if is[hook] = failed; failed == "" {
+		delete(is, hook)
+	}
+	w.Store(&is)
+}
+
+func (f *flow[In, Out]) whyFailed() string { return f.failures.Load().why(f.Name()) }
+
+func (f *flow[In, Out]) failure(why string) *problem.Problem {
+	is := &problem.Problem{What: said.T("can't " + f.Name() + ": " + why), Severity: problem.Attention, Quiet: true, PassesPause: true}
+	if f.kind == runstatus.Actuator {
+		is.Severity, is.Quiet, is.Fix = problem.Error, false, f.fix
+	}
+	return is
+}
+
+func (f *flow[In, Out]) record(asked string, failed error) {
+	run := &ranOwn[In, Out]{hook: f, run: lastRun{time.Now(), asked}}
+	if failed != nil {
+		run.failed, _ = reasonOf(failed)
+	}
+	if err := f.g.writer.apply(run); err != nil {
+		logf("%s: its run can't be recorded: %v", f.Name(), err)
 	}
 }
 
-type ranOwn struct {
-	hook interface{ file(run runstatus.Run) error }
-	run  runstatus.Run
+type ranOwn[In input, Out output] struct {
+	hook   *flow[In, Out]
+	run    lastRun
+	failed string
 }
 
-func (c *ranOwn) apply(*graph) error { return c.hook.file(c.run) }
+func (c *ranOwn[In, Out]) apply(*graph) error {
+	c.hook.last = c.run
+	c.hook.failures.ran(c.hook.Name(), c.failed)
+	return nil
+}

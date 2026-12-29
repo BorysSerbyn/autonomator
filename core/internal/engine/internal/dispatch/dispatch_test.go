@@ -25,10 +25,7 @@ type recorder struct {
 	queued  func(j Job)
 }
 
-type atTheDoor struct {
-	open
-	r *recorder
-}
+type atTheDoor struct{ r *recorder }
 
 func (a atTheDoor) Admits(_ context.Context, j Job) (occurrence.Actual, bool) { return a.r.admits(j) }
 func (a atTheDoor) Queued(j Job)                                              { a.r.queued(j) }
@@ -40,7 +37,7 @@ func (a atTheDoor) Full(j Job) {
 
 func newRecorder() *recorder {
 	r := &recorder{gates: map[string]chan struct{}{}, also: func(string) {}, queued: func(Job) {}, admits: func(j Job) (occurrence.Actual, bool) { return j.Why, true }}
-	r.d = &Dispatcher{Hook: func(name string) *Hook { return NewHook(name, wayIn, r.run).AdmittedBy(atTheDoor{r: r}) }}
+	r.d = &Dispatcher{Hook: func(name string) *Hook { return NewHook(name, wayIn, r.run).AdmittedBy(atTheDoor{r}) }}
 	return r
 }
 
@@ -290,45 +287,21 @@ func TestWhatsOnlyForAnIdleHookIsDroppedWhileItRuns(t *testing.T) {
 	}
 }
 
-func TestTheSameEventHandedOverAgainIsOneJobAndWhoeverAwaitsItIsAnswered(t *testing.T) {
-	r := newRecorder()
-	g := r.gate("a")
-	r.d.Take(job("h", "a", beside), job("h", "b", beside))
-	waitFor(t, func() bool { r.mu.Lock(); defer r.mu.Unlock(); return slices.Contains(r.started, "a") })
-	running, waiting := r.d.Awaiting(context.Background(), job("h", "a", beside)), r.d.Awaiting(context.Background(), job("h", "b", beside))
-	close(g)
-	if err := errors.Join(running(context.Background()), waiting(context.Background())); err != nil {
-		t.Fatal(err)
-	}
-	r.d.Wait()
-	if ran, _ := r.got(); !slices.Equal(ran, []string{"a", "b"}) {
-		t.Fatalf("ran %v", ran)
-	}
-}
-
-func TestCatchingUpComesAfterEverythingElseAndNeverCountsAsTooMany(t *testing.T) {
+func TestWhatsDueWaitsOnceForTheLatestAndACatchUpComesAfterARunByHand(t *testing.T) {
 	r := newRecorder()
 	g := r.gate("first")
 	r.d.Take(job("h", "first", beside))
-	want := []string{"first"}
-	catchUp := func(id string) Job {
-		return Job{Why: occurrence.Of("h", occurrence.CatchUp, job("h", id, Way{}).Why.Observed()...)}
-	}
+	due := Way{StaleAfter: time.Hour, Merges: true, OnlyLatest: true}
 	for i := range MaxPending + 1 {
-		r.d.Take(catchUp("gap " + strconv.Itoa(i)))
+		r.d.Take(job("h", "due "+strconv.Itoa(i), due))
 	}
-	for i := range MaxPending + 1 {
-		r.d.Take(job("h", strconv.Itoa(i), beside))
-		want = append(want, strconv.Itoa(i))
-	}
-	for i := range MaxPending + 1 {
-		want = append(want, "gap "+strconv.Itoa(i))
-	}
+	catchUp := job("h", "gap", Way{Merges: true, OnlyLatest: true})
+	catchUp.Why = occurrence.Of("h", occurrence.CatchUp, catchUp.Why.Observed()...)
+	r.d.Take(catchUp)
+	r.d.Take(job("h", "by hand", beside))
 	close(g)
 	r.d.Wait()
-	last := strconv.Itoa(MaxPending)
-	want = slices.DeleteFunc(want, func(id string) bool { return id == last })
-	if ran, full := r.got(); !slices.Equal(ran, want) || !slices.Equal(full, []string{last}) {
+	if ran, full := r.got(); !slices.Equal(ran, []string{"first", "by hand", "gap"}) || len(full) != 0 {
 		t.Fatalf("ran %v, too many %v", ran, full)
 	}
 }

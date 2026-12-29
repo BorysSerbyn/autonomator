@@ -15,7 +15,7 @@ func init() {
 	stores = []Store{Hooks, Streams, Apps, Plugins}
 	for _, s := range stores {
 		fileStores = append(fileStores, s)
-		stateFolders = append(stateFolders, stateFolder{s.key(""), s.Name()})
+		kindsOfThings = append(kindsOfThings, kindOfThing{prefix: s.key(""), named: func(name string) thing { return s.node(name) }, state: s.Name()})
 	}
 	Remotes = &remoteStore{place{name: "remotes", noun: "remote", dir: Layout.Remotes}}
 	fileStores = append(fileStores, Remotes)
@@ -25,11 +25,14 @@ func init() {
 		&dismissedGaps{}, &trusted{}, &notified{}, &delivered{}, &releaseRead{}, &updateStarting{}, &acknowledged{}, &catchUpRequested{}, &dismissedStreamError{}, &settingChanged{}, &memoryAdded{}, &memoryRemoved{}, &memoryEdited{}, &memoriesCompacted{}, &turnedOn{}, &remoteSet{},
 		&deleteAct{}, &stopAct{}, &checkAct{}, &exportAct{}, &catchUpAct{}, &permissionAct{}, &runAct{}, &appOpenAct{}, &pluginsCheckAct{}, &hooksCheckAct{}, &servedAct{}, &acknowledgeAct{}, &usageAct{}, &setupAct{}, &backendAct{}, &reachAct{}, &compactAct{}, &defineAct{}, &reviewAct{}, &templateInstallAct{}, &templatesOverrideAct{}, &templatesSkipAct{}}
 	templateOf = shippedAs
-	for _, s := range fileStores {
-		kindsOfThings = append(kindsOfThings, kindOfThing{s.key(""), func(name string) thing { return s.node(name) }})
+	kindsOfThings = append(kindsOfThings, kindOfThing{prefix: remoteKey, named: func(name string) thing { return Remotes.node(name) }}, kindOfThing{prefix: signInKey, named: func(name string) thing { return &SignIn{name: name} }}, kindOfThing{prefix: permissionKey, named: func(name string) thing { return &Permission{id: name} }},
+		kindOfThing{prefix: historyKey, named: func(name string) thing { return &runHistory{name: name, of: automationKey + name} }, comesTo: automationKey, folder: Layout.History},
+		kindOfThing{prefix: toDoKey, named: func(name string) thing { return &toDoList{name: name} }, comesTo: automationKey, folder: Layout.ToDos, state: "to-do"})
+	for _, k := range kindsOfThings {
+		if k.state != "" {
+			stateFolders = append(stateFolders, stateFolder{k.prefix, k.state})
+		}
 	}
-	kindsOfThings = append(kindsOfThings, kindOfThing{signInKey, func(name string) thing { return &SignIn{name: name} }}, kindOfThing{historyKey, func(name string) thing { return &runHistory{name: name, of: automationKey + name} }}, kindOfThing{permissionKey, func(name string) thing { return &Permission{id: name} }})
-	aFileAsksForToo = map[string][]string{automationKey: {historyKey}}
 	whatRefuses = partsOf(func() thing { return &dataFolder{} }, func() thing { return &clockStream{} })
 	bootGraph = partsOf(
 		func() thing { return &notifyTool{} }, func() thing { return &backendNode{} }, func() thing { return &dataFolder{} }, func() thing { return &configFile{} }, func() thing { return &loginShell{} }, func() thing { return &clockStream{} }, func() thing { return &mcpEndpoint{} }, func() thing { return &appUpdate{} }, func() thing { return &pingAddresses{} }, func() thing { return &permissionSystem{} },

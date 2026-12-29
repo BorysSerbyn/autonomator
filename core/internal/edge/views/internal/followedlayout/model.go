@@ -189,17 +189,27 @@ func parted(name string) (thing, part string) {
 	return name[:at], name[at+2:]
 }
 
-const history = "history"
+var besidesAnAutomation = []string{"history", "to-do"}
 
-func (d *drawn) historyOf(t *Thing) *Thing {
-	if t.Kind != "automation" {
-		return nil
+func isBesideOne(t *Thing) bool { return slices.Contains(besidesAnAutomation, t.Kind) }
+
+func (d *drawn) beside(t *Thing) (things []*Thing) {
+	if isAutomation(t) {
+		for _, kind := range besidesAnAutomation {
+			if is := d.things[kind+":"+t.Name]; is != nil {
+				things = append(things, is)
+			}
+		}
 	}
-	return d.things[history+":"+t.Name]
+	return things
 }
 
 func rowOf(piece string) string {
-	return strings.Replace(thingOf(piece), history+":", "automation:", 1)
+	thing := thingOf(piece)
+	if kind, name, _ := strings.Cut(thing, ":"); slices.Contains(besidesAnAutomation, kind) {
+		return string(Automations) + ":" + name
+	}
+	return thing
 }
 
 var kinds = []string{"automation", "plugin", "tool", "sign-in", "app", "stream", "permission"}
