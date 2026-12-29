@@ -4,7 +4,7 @@ let view = null;
 const fingers = new Map();
 let gesture = null, lastTap = null;
 
-const stage = () => document.querySelector(".graph");
+const stage = () => document.querySelector(".graph:has(.drawing)");
 const clamp = (zoom) => Math.min(Math.max(zoom, zooms[0]), zooms[1]);
 const local = (e) => {
   const r = stage().getBoundingClientRect();

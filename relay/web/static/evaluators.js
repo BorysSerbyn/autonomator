@@ -1,15 +1,14 @@
 const evaluatorsDrawing = () => {
   const narrow = matchMedia("(max-width: 516px)"), still = matchMedia("(prefers-reduced-motion: reduce)"), dark = matchMedia("(prefers-color-scheme: dark)");
   const header = 40, roomiest = 1.15, stepTook = 170, beatEvery = 100, mostWaiting = 2;
-  const comet = { pieces: 9, length: 70, fades: 160 }, flash = 620, empties = 420, settles = 900, ring = 520, faintFor = 1200;
+  const comet = { pieces: 9, length: 70, fades: 160 }, flash = 620, empties = 420, settles = 900, ring = 520;
 
   let now = null, before = null;
   let playing = null, waiting = [], played = [], marked = null;
   let frame = 0, timer = 0, beating = 0;
   let pointed = null, pressed = null;
+  let brought = null, scrolled = 0;
   let colours = null, ctx = null;
-
-  const inOrder = (times) => [...new Set(times)].sort((a, b) => a - b);
 
   const indexed = (drawn) => {
     const marks = new Map(), changes = new Map();
@@ -19,8 +18,7 @@ const evaluatorsDrawing = () => {
       const { state = [], lights = [], fills = [], statuses = [], ends = [] } = c.play;
       changes.set(c.key, {
         ...c, lights, state: new Set(state), fills: new Map(fills.map((f) => [f.evaluator, f])), lit: new Map(lights.map((l) => [l.line, l.to])),
-        told: new Map([...statuses, ...ends].map((a) => [a.key, a.at])), steps: inOrder([...lights.map((l) => l.from), ...fills.map((f) => f.to), ...statuses.map((a) => a.at)]),
-        turns: inOrder([...lights.flatMap((l) => [l.to, l.to + faintFor]), ...fills.flatMap((f) => [f.from, f.to]), ...[...statuses, ...ends].map((a) => a.at)]),
+        told: new Map([...statuses, ...ends].map((a) => [a.key, a.at])), steps: c.play.steps ?? [], turns: c.play.turns ?? [],
       });
     }
     return { ...drawn, marks, changes, lines: drawn.lines.map((l) => ({ ...l, ...route(l.points) })) };
@@ -72,7 +70,6 @@ const evaluatorsDrawing = () => {
 
   const play = (key, again = false) => {
     playing = { key, again, from: performance.now() };
-    if (!change(key).quiet) marked = again ? key : marked;
     listed();
     if (!still.matches) return tick();
     const steps = [...change(key).steps];
@@ -102,6 +99,9 @@ const evaluatorsDrawing = () => {
     if (!playing.again) played.push(playing.key);
     playing = null;
     next();
+    if (!shows()) return;
+    showPointed();
+    if (view.selected) showSelected();
   };
 
   const replay = (key) => {
@@ -213,22 +213,8 @@ const evaluatorsDrawing = () => {
   };
 
   const connected = (key) => {
-    const keys = new Set([key]), lines = new Set();
-    for (const [near, far] of [["from", "to"], ["to", "from"]]) {
-      const go = [key], been = new Set(go);
-      while (go.length) {
-        const at = go.pop();
-        for (const l of now.lines) {
-          if (l[near] !== at) continue;
-          lines.add(l);
-          if (!l[far] || been.has(l[far])) continue;
-          been.add(l[far]);
-          keys.add(l[far]);
-          go.push(l[far]);
-        }
-      }
-    }
-    return { keys, lines };
+    const lines = (now.marks.get(key).joined ?? []).map((i) => now.lines[i]);
+    return { keys: new Set([key, ...lines.flatMap((l) => [l.from, l.to])]), lines };
   };
 
   const clear = (canvas) => {
@@ -303,7 +289,7 @@ const evaluatorsDrawing = () => {
     if (!lit && !group) for (const c of [under, shown]) {
       for (const l of c?.lights ?? []) {
         const arrived = c !== shown || at >= (stepping ? l.from : l.to);
-        if (arrived && !(c.quiet && l.to < at - faintFor)) stroke(alpha(bringing(l), c.quiet ? 0.3 : 0.5), Math.max(1.5, hair * 1.2), now.lines[l.line].path);
+        if (arrived && !(at >= l.fades)) stroke(alpha(bringing(l), c.quiet ? 0.3 : 0.5), Math.max(1.5, hair * 1.2), now.lines[l.line].path);
       }
     }
     if (lit) for (const l of lit.lines) if (!l.unseen) stroke(colours.blue, Math.max(1.6, hair * 1.4), l.path);
@@ -350,7 +336,7 @@ const evaluatorsDrawing = () => {
       pill(m);
       stroke(lit?.keys.has(m.key) || filling || done ? colours.blue : colours.third, Math.max(m.words ? 1 : 0.9, hair * 0.9));
       if (m.words && worded) write(m.words, strength > 0.6 && full > 0.5 ? "#fff" : colours.label);
-      if (!done || f.new || ran && shown.quiet && since > faintFor) return;
+      if (!done || f.new || ran && at >= f.fades) return;
       const s = m.words ? 1 : 0.7, x = m.x + m.width / 2 + (m.words ? 9 : 5);
       disc(x, m.y, 6.5 * s);
       fill(colours.bg);
@@ -470,11 +456,15 @@ const evaluatorsDrawing = () => {
   const pointAt = (is) => {
     if (!shows() || is?.key === pointed?.key && is?.row === pointed?.row) return;
     pointed = is;
-    const canvas = stage().querySelector("canvas.still"), row = is && now.rows.find((r) => r.key === is.row);
-    const link = is && (is.key ? stage().querySelector(`[data-key="${CSS.escape(is.key)}"][href]`) : row?.press);
-    canvas.style.cursor = link ? "pointer" : "";
-    showCard(is?.key ? told(is.key) : row?.label ? { ...row, x: now.marks.get(now.state[0]?.key)?.x ?? row.x, y: row.y + row.height / 2 } : null);
+    showPointed();
     if (!playing) draw();
+  };
+
+  const showPointed = () => {
+    const key = pointed?.key, row = now.rows.find((r) => r.key === pointed?.row);
+    const link = key ? stage().querySelector(`[data-key="${CSS.escape(key)}"][href]`) : row?.press;
+    stage().querySelector("canvas.still").style.cursor = link ? "pointer" : "";
+    showCard(key ? told(key) : row?.label ? { ...row, x: now.marks.get(now.state[0]?.key)?.x ?? row.x, y: row.y + row.height / 2 } : null);
   };
 
   const showCard = (it) => {
@@ -495,11 +485,16 @@ const evaluatorsDrawing = () => {
     card.style.top = Math.max(8, below + card.offsetHeight > g.clientHeight - 8 ? above : below) + "px";
   };
 
+  const showSelected = () => {
+    const key = view.selected, m = key && told(key);
+    showSheet(m && { ...m, href: stage().querySelector(`[data-key="${CSS.escape(key)}"]`)?.getAttribute("href") });
+    return m;
+  };
+
   const select = (key) => {
     if (!shows()) return;
     view.selected = key;
-    const m = key && told(key);
-    showSheet(m && { ...m, href: stage().querySelector(`[data-key="${CSS.escape(key)}"]`)?.getAttribute("href") });
+    const m = showSelected();
     draw();
     if (m) aboveSheet(view.y + (m.y + m.height / 2) * view.zoom + 12);
   };
@@ -512,12 +507,19 @@ const evaluatorsDrawing = () => {
   };
 
   const listed = () => {
-    const list = stage()?.querySelector(".latest");
-    const key = playing && !change(playing.key).quiet ? playing.key : marked;
-    for (const button of list?.querySelectorAll("button") ?? []) {
+    const list = stage()?.querySelector(".latest ol");
+    if (!list) return;
+    const key = playing && !change(playing.key).quiet ? playing.key : marked, buttons = [...list.querySelectorAll("button")];
+    for (const button of buttons) {
       button.setAttribute("aria-current", button.dataset.change === key);
       button.onclick = () => replay(button.dataset.change);
     }
+    const shown = buttons.find((button) => button.dataset.change === key) ?? buttons[0];
+    list.style.setProperty("--shown", shown.offsetHeight + "px");
+    if (key !== brought) scrolled = Math.max(shown.offsetTop + shown.offsetHeight - list.clientHeight, Math.min(shown.offsetTop, scrolled));
+    brought = key;
+    list.scrollTop = scrolled;
+    list.onscroll = () => scrolled = list.scrollTop;
   };
 
   const fit = (opening) => {
@@ -546,6 +548,8 @@ const evaluatorsDrawing = () => {
     if (!view.zoom) fit(true);
     if (pressed) showPressed();
     listed();
+    if (pointed) pointed = { key: now.marks.has(pointed.key) ? pointed.key : null, row: pointed.row };
+    showPointed();
     if (view.selected && !now.marks.has(view.selected)) view.selected = null;
     select(view.selected);
   };
