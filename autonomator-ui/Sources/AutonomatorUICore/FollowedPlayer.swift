@@ -18,11 +18,6 @@ public struct FollowedPlayer: Sendable {
     private var waiting: [FollowedListed] = []
     private var replays = false
 
-    private static let step = 190.0
-    private static let blinks = 1.5
-    private static let settles = 0.38
-    private static let mostWaiting = 3
-
     public init() {}
 
     public mutating func asks(_ next: FollowedAsked) {
@@ -46,11 +41,11 @@ public struct FollowedPlayer: Sendable {
         if played != nil { played = drawing.shown }
         if let was { waiting += drawing.told.changes.each.reversed().filter { !was.lists($0.key) } }
         waiting.removeAll { !drawing.lists($0.key) }
-        if waiting.count > Self.mostWaiting { waiting = waiting.suffix(1) }
+        if waiting.count > drawing.told.pace.waiting { waiting = waiting.suffix(1) }
         if replays || was == nil, let shown = drawing.shown {
-            play(shown, again: true, at: was == nil || still ? date : date.addingTimeInterval(Self.settles))
+            play(shown, again: true, at: was == nil || still ? date : drawing.told.pace.settles.milliseconds(after: date))
         } else if !busy {
-            next(at: moved ? date.addingTimeInterval(FollowedSlide.lasts) : date)
+            next(at: moved ? drawing.told.pace.slides.milliseconds(after: date) : date)
         }
         replays = false
         if let quiet = drawing.quiet, let was, was.quiet?.key != quiet.key, !busy, waiting.isEmpty {
@@ -72,11 +67,11 @@ public struct FollowedPlayer: Sendable {
     }
 
     private mutating func next(at date: Date) {
-        guard let change = waiting.first else { return }
+        guard let now, let change = waiting.first else { return }
         if change.here == nil {
             waiting.removeFirst()
-            passing = (change, date.addingTimeInterval(Self.blinks))
-        } else if let shown = now?.shown, shown.key == change.key {
+            passing = (change, now.told.pace.passes.milliseconds(after: date))
+        } else if let shown = now.shown, shown.key == change.key {
             waiting.removeFirst()
             play(shown, again: false, at: date)
         } else {
@@ -97,12 +92,14 @@ public struct FollowedPlayer: Sendable {
     public var busy: Bool { playing != nil || passing != nil }
     public var isPlaying: Bool { playing != nil }
 
+    private func steps(in since: Double) -> Int { now.map { Int(max(0, since) / Double($0.told.pace.steps)) } ?? 0 }
+
     public func isOver(at date: Date) -> Bool {
         if let passing { return date >= passing.until }
         guard let playing else { return false }
         let since = date.timeIntervalSince(playing.from) * 1000
         return still
-            ? Int(max(0, since) / Self.step) >= (playing.change.told.play.steps ?? []).count
+            ? steps(in: since) >= (playing.change.told.play.steps ?? []).count
             : since > Double(playing.change.told.play.took)
     }
 
@@ -118,7 +115,7 @@ public struct FollowedPlayer: Sendable {
         let since = date.timeIntervalSince(playing.from) * 1000
         guard still else { return since }
         let steps = playing.change.told.play.steps ?? []
-        return steps.isEmpty ? 0 : Double(steps[min(Int(max(0, since) / Self.step), steps.count - 1)])
+        return steps.isEmpty ? 0 : Double(steps[min(self.steps(in: since), steps.count - 1)])
     }
 
     public func turned(at date: Date) -> Int {
@@ -153,7 +150,10 @@ public struct FollowedLook: Sendable {
 
     public func since(_ key: String) -> Double { player.change?.reach[key].map { at - Double($0) } ?? -.infinity }
 
-    public func isLit(_ state: String?) -> Bool { state.map { player.change?.state.contains($0) == true } ?? false }
+    public func since(state: String?) -> Double {
+        guard let state, let change = player.change, change.state.contains(state) else { return -.infinity }
+        return at - Double(change.told.play.begins ?? 0)
+    }
 
     public func fill(_ key: String) -> Components.Schemas.RunStatusFollowedFill? { player.change?.fills[key] }
 
@@ -207,4 +207,8 @@ public struct FollowedLook: Sendable {
         }
         return (graph, came.same == true ? .same : .reached, dimmed)
     }
+}
+
+extension Int {
+    func milliseconds(after date: Date) -> Date { date.addingTimeInterval(Double(self) / 1000) }
 }

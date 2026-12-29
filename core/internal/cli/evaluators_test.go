@@ -92,7 +92,7 @@ func TestWhatAnEvaluatorHearsIsDrawnWhateverItIs(t *testing.T) {
 
 func theFacts(t *testing.T, a *engine.CommandsOwn) *engine.StatusFacts {
 	t.Helper()
-	return ok(a.Client.Status(t.Context(), engine.StatusQuery{Detail: runstatus.DetailEvaluators}))(t)
+	return ok(a.Status(t.Context(), engine.StatusQuery{Detail: runstatus.DetailEvaluators}))(t)
 }
 
 func timesOver(t *testing.T, facts *engine.StatusFacts, thing string, n int) (many *engine.StatusFacts) {

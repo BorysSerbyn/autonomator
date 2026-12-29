@@ -113,7 +113,7 @@ func (s *followedStage) slid() float64 {
 	if s.slides == nil {
 		return 1
 	}
-	return min(1, float64(s.v.clock().Sub(s.slidFrom))/float64(slidesFor))
+	return min(1, float64(s.v.clock().Sub(s.slidFrom))/float64(inMilliseconds(s.v.now.Pace.Slides)))
 }
 
 func (s *followedStage) offset(key string) (off point, slides bool) {
@@ -722,7 +722,7 @@ func (r *followedStageRenderer) placeWords(l followedLook) {
 	for _, t := range r.texts {
 		off, slides := r.s.offset(t.Of)
 		c, says := l.colours[t.Tone], t.Text
-		if l.stateLit(t.Of) {
+		if l.sinceState(t.Of) >= 0 {
 			c = l.colours[""]
 		}
 		if !l.lit.on(t.Of) {

@@ -418,6 +418,9 @@
         },
         "changes": {
           "$ref": "#/$defs/RunStatusFollowedChanges"
+        },
+        "pace": {
+          "$ref": "#/$defs/RunStatusFollowedPace"
         }
       },
       "additionalProperties": false,
@@ -431,7 +434,8 @@
         "height",
         "lines",
         "marks",
-        "changes"
+        "changes",
+        "pace"
       ]
     },
     "RunStatusFollowedArrival": {
@@ -970,6 +974,54 @@
         "y",
         "width",
         "height"
+      ]
+    },
+    "RunStatusFollowedPace": {
+      "properties": {
+        "slides": {
+          "type": "integer",
+          "description": "Slides is how long everything takes to move to where it is in another\ndrawing. All but Waiting are in milliseconds."
+        },
+        "settles": {
+          "type": "integer",
+          "description": "Settles is how long a graph that was just gone to is shown before its\nchange plays."
+        },
+        "steps": {
+          "type": "integer",
+          "description": "Steps is how long each of a play's Steps is shown."
+        },
+        "passes": {
+          "type": "integer",
+          "description": "Passes is how long the legend shows a change that never came into this\ngraph."
+        },
+        "rings": {
+          "type": "integer",
+          "description": "Rings is how long a ring takes to spread from the state that changed, and\nfrom the app."
+        },
+        "turns": {
+          "type": "integer",
+          "description": "Turns is how long one takes to spread from a status."
+        },
+        "glows": {
+          "type": "integer",
+          "description": "Glows is how long an end that's reached glows."
+        },
+        "waiting": {
+          "type": "integer",
+          "description": "Waiting is how many changes wait to be played at most: once there are\nmore, only the newest does."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "slides",
+        "settles",
+        "steps",
+        "passes",
+        "rings",
+        "turns",
+        "glows",
+        "waiting"
       ]
     },
     "RunStatusFollowedPage": {

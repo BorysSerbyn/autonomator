@@ -8,13 +8,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
-const (
-	stepTook    = 190 * time.Millisecond
-	blinksFor   = 1500 * time.Millisecond
-	slidesFor   = 460 * time.Millisecond
-	settlesFor  = 380 * time.Millisecond
-	mostWaiting = 3
-)
+func inMilliseconds(n int) time.Duration { return time.Duration(n) * time.Millisecond }
 
 type followedChange struct {
 	*contract.RunStatusFollowedShown
@@ -143,19 +137,19 @@ func (p *followedPlayer) comes(d *followedDrawn, at time.Time) {
 		}
 	}
 	p.waiting = slices.DeleteFunc(p.waiting, func(c contract.RunStatusFollowedChange) bool { return !d.lists(c.Key) })
-	if len(p.waiting) > mostWaiting {
+	if len(p.waiting) > d.Pace.Waiting {
 		p.waiting = p.waiting[len(p.waiting)-1:]
 	}
 	idle := func() bool { return p.playing == nil && p.passing == nil }
 	switch {
 	case (p.replays || was == nil) && d.shown != nil:
-		wait := settlesFor
+		wait := inMilliseconds(d.Pace.Settles)
 		if was == nil || p.still {
 			wait = 0
 		}
 		p.play(d.shown, true, at.Add(wait))
 	case idle() && moved:
-		p.next(at.Add(slidesFor))
+		p.next(at.Add(inMilliseconds(d.Pace.Slides)))
 	case idle():
 		p.next(at)
 	}
@@ -188,7 +182,7 @@ func (p *followedPlayer) next(at time.Time) {
 	c := p.waiting[0]
 	switch {
 	case c.Here == "":
-		p.passing, p.passed, p.waiting = &c, at.Add(blinksFor), p.waiting[1:]
+		p.passing, p.passed, p.waiting = &c, at.Add(inMilliseconds(p.now.Pace.Passes)), p.waiting[1:]
 	case p.now.shown == nil || p.now.shown.Key != c.Key:
 		p.asks(c.Press)
 	default:
@@ -223,12 +217,16 @@ func (p *followedPlayer) advance(at time.Time) {
 	}
 }
 
+func (p *followedPlayer) steps(since time.Duration) int {
+	return max(0, int(since/inMilliseconds(p.now.Pace.Steps)))
+}
+
 func (p *followedPlayer) isOver(at time.Time) bool {
 	since := at.Sub(p.playing.from)
 	if p.still {
-		return int(since/stepTook) >= len(p.playing.Play.Steps)
+		return p.steps(since) >= len(p.playing.Play.Steps)
 	}
-	return since > time.Duration(p.playing.Play.Took)*time.Millisecond
+	return since > inMilliseconds(p.playing.Play.Took)
 }
 
 func (p *followedPlayer) elapsed(at time.Time) float64 {
@@ -240,7 +238,7 @@ func (p *followedPlayer) elapsed(at time.Time) float64 {
 		if len(steps) == 0 {
 			return 0
 		}
-		return float64(steps[min(max(0, int(since/stepTook)), len(steps)-1)])
+		return float64(steps[min(p.steps(since), len(steps)-1)])
 	}
 	return float64(since.Microseconds()) / 1000
 }

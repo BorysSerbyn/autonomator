@@ -43,6 +43,7 @@ private func drawing(
                            {"key": "verdict", "kind": "evaluator", "row": "backup", "x": 500, "y": 52, "width": 16, "height": 8},
                            {"key": "app", "kind": "app", "x": 620, "y": 52, "width": 40, "height": 40, "health": "\(health)", "label": "Autonomator", "opens": {"action": "show-setup"}}],
                  \(shown ?? "")
+                 "pace": {"slides": 460, "settles": 380, "steps": 190, "passes": 1500, "rings": 500, "turns": 420, "glows": 700, "waiting": 3},
                  "changes": {"title": "Latest changes", "latest": "Latest", "each": [\(each.joined(separator: ","))]}}}}
             """.utf8))
     return try #require(FollowedDrawing(status))

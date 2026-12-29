@@ -356,6 +356,7 @@ type RunStatusFollowed struct {
 	Shown    *RunStatusFollowedShown    `json:"shown,omitempty"`
 	Quiet    *RunStatusFollowedShown    `json:"quiet,omitempty"`
 	Changes  RunStatusFollowedChanges   `json:"changes"`
+	Pace     RunStatusFollowedPace      `json:"pace"`
 }
 
 type RunStatusFollowedArrival struct {
@@ -464,6 +465,17 @@ type RunStatusFollowedMark struct {
 	Press  *RunStatusFollowedAsked `json:"press,omitempty"`
 	Opens  *RunStatusTarget        `json:"opens,omitempty"`
 	RunStatusHint
+}
+
+type RunStatusFollowedPace struct {
+	Slides  int `json:"slides"`
+	Settles int `json:"settles"`
+	Steps   int `json:"steps"`
+	Passes  int `json:"passes"`
+	Rings   int `json:"rings"`
+	Turns   int `json:"turns"`
+	Glows   int `json:"glows"`
+	Waiting int `json:"waiting"`
 }
 
 type RunStatusFollowedPage struct {

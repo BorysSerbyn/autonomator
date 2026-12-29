@@ -55,9 +55,6 @@ struct FollowedPen {
     private static let dimmedMark = 0.25
     private static let dimmedLine = 0.22
     private static let dimmedText = 0.35
-    private static let rings = 500.0
-    private static let turns = 420.0
-    private static let spreads = 700.0
     private static let named = 12.0
 
     init(
@@ -211,16 +208,16 @@ struct FollowedPen {
     }
 
     private func moves(_ mark: Mark) -> Bool {
-        func within(_ since: Double, _ lasts: Double) -> Bool { since >= 0 && since < lasts }
+        func within(_ since: Double, _ lasts: Int) -> Bool { since >= 0 && since < Double(lasts) }
         switch mark.kind {
-        case .state: return look.isLit(mark.key) && mark.width == mark.height && within(look.at, Self.rings)
-        case .status: return within(look.since(mark.key), Self.turns)
-        case .app: return within(look.since(mark.key), Self.rings)
-        case .end: return !look.quiet && within(look.since(mark.key), Self.spreads)
+        case .state: return mark.width == mark.height && within(look.since(state: mark.key), told.pace.rings)
+        case .status: return within(look.since(mark.key), told.pace.turns)
+        case .app: return within(look.since(mark.key), told.pace.rings)
+        case .end: return !look.quiet && within(look.since(mark.key), told.pace.glows)
         case .evaluator:
             guard let fill = look.fill(mark.key) else { return false }
-            return within(look.at - Double(fill.from), Double(fill.to - fill.from))
-                || look.quiet && within(look.at - Double(fill.to), Double((fill.fades ?? 0) - fill.to))
+            return within(look.at - Double(fill.from), fill.to - fill.from)
+                || look.quiet && within(look.at - Double(fill.to), (fill.fades ?? 0) - fill.to)
         case .told, .reached, .box: return false
         }
     }
@@ -269,9 +266,9 @@ struct FollowedPen {
     }
 
     private func drawState(_ mark: Mark, in context: GraphicsContext) {
-        let lit = look.isLit(mark.key)
-        if lit, mark.width == mark.height { ring(mark, look.at / Self.rings, 7, 1.5, .accentColor, in: context) }
-        context.fill(outline(mark), with: .color(lit ? .accentColor : Palette.of(nil)))
+        let since = look.since(state: mark.key)
+        if mark.width == mark.height { ring(mark, since / Double(told.pace.rings), 7, 1.5, .accentColor, in: context) }
+        context.fill(outline(mark), with: .color(since >= 0 ? .accentColor : Palette.of(nil)))
     }
 
     private func drawTold(_ mark: Mark, in context: GraphicsContext) {
@@ -331,7 +328,7 @@ struct FollowedPen {
                 style: StrokeStyle(lineWidth: 1, dash: [2, 2.2]))
         }
         context.fill(outline(mark), with: .color(colour))
-        ring(mark, look.since(mark.key) / Self.turns, 9, 2, colour, in: context)
+        ring(mark, look.since(mark.key) / Double(told.pace.turns), 9, 2, colour, in: context)
     }
 
     private func drawApp(_ mark: Mark, in context: GraphicsContext) {
@@ -341,14 +338,14 @@ struct FollowedPen {
         context.stroke(
             outline(mark), with: .color(colour),
             style: StrokeStyle(lineWidth: radius * 0.14, dash: mark.dashed == true ? [4, 3] : []))
-        ring(mark, look.since(mark.key) / Self.rings, 16, 3, colour, in: context)
+        ring(mark, look.since(mark.key) / Double(told.pace.rings), 16, 3, colour, in: context)
     }
 
     private func drawEnd(_ mark: Mark, in context: GraphicsContext) {
-        let since = look.since(mark.key)
+        let (since, glows) = (look.since(mark.key), Double(told.pace.glows))
         let hit = since >= 0 && !look.quiet
-        if hit, look.moving, since < Self.spreads {
-            context.fill(outline(mark, 4), with: .color(.accentColor.opacity(0.22 * (1 - since / Self.spreads))))
+        if hit, look.moving, since < glows {
+            context.fill(outline(mark, 4), with: .color(.accentColor.opacity(0.22 * (1 - since / glows))))
         }
         context.fill(outline(mark), with: .color(Palette.paper))
         context.stroke(outline(mark), with: .color(hit ? .accentColor : Palette.rule), lineWidth: hit ? 1.5 : 1)
@@ -389,7 +386,7 @@ struct FollowedPen {
                 context.draw(
                     Text(verbatim: look.says(text))
                         .font(.system(size: text.size, weight: text.bold == true ? .semibold : .regular))
-                        .foregroundStyle(look.isLit(text.of) ? .primary : Palette.tone(text.tone?.rawValue)),
+                        .foregroundStyle(look.since(state: text.of) >= 0 ? .primary : Palette.tone(text.tone?.rawValue)),
                     at: .zero, anchor: anchor)
             }
         }

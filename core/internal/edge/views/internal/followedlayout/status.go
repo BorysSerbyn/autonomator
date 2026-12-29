@@ -635,15 +635,13 @@ func (l *statusLayout) tellsWhoElse() {
 		down, right := fromMiddle*10, 7.0
 		if !l.tall {
 			down, right = (fromMiddle-.45)*17, min(14, l.width-x-8-widestWord-4)
-		}
-		is := l.disc(m, x+right, whole.Y+down, 3)
-		if !l.tall {
-			text := runstatus.FollowedText{Text: who.label + " ↗", X: is.X + 8, Y: is.Y, Size: smallTextSize, Tone: accent, Of: is.Key, Stays: true}
+			text := runstatus.FollowedText{Text: who.label + " ↗", X: x + right + 8, Y: whole.Y + down, Size: smallTextSize, Tone: accent, Of: m.Key, Stays: true}
 			if who.to == "" {
 				text.Text, text.Tone = words.Uncapitalize(who.label), second
 			}
 			l.write(text)
 		}
+		is := l.disc(m, x+right, whole.Y+down, 3)
 		l.link(whole, is, whole.evaluators[0], func() route {
 			return route{points: staying(straight(whole.right(), at{X: is.X - 4, Y: is.Y}), 2), after: true}
 		})

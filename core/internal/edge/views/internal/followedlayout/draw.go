@@ -40,7 +40,7 @@ func Draw(m *Model, asked runstatus.FollowedAsked) *runstatus.Followed {
 	}
 	l.finished()
 	drawing := &runstatus.Followed{Asked: asked, Page: page, Title: "What's followed", Graphs: l.legend(), Width: l.drawnWide, Height: l.drawnTo, Stays: l.stays, Reveal: l.reveal,
-		Headings: l.apart(), Frames: l.frames, Rows: l.rows, Joints: l.joints, Icons: l.icons, Texts: l.texts, Shown: l.shownAs(l.shown), Quiet: l.shownAs(d.lately()), Changes: l.latest()}
+		Headings: l.apart(), Frames: l.frames, Rows: l.rows, Joints: l.joints, Icons: l.icons, Texts: l.texts, Shown: l.shownAs(l.shown), Quiet: l.shownAs(d.lately()), Changes: l.latest(), Pace: pace}
 	for _, is := range l.lines {
 		drawing.Lines = append(drawing.Lines, is.FollowedLine)
 	}

@@ -78,7 +78,7 @@ public struct FollowedStage: Equatable, Sendable {
 public struct FollowedSlide: Sendable {
     private let offsets: [String: CGSize]
     private let from: Date
-    static let lasts = 0.46
+    private let lasts: Double
 
     public init(from spots: [String: CGPoint], to drawing: FollowedDrawing, on stage: FollowedStage, at date: Date) {
         offsets = drawing.marks.compactMapValues { mark in
@@ -88,9 +88,10 @@ public struct FollowedSlide: Sendable {
             }
         }
         from = date
+        lasts = Double(drawing.told.pace.slides) / 1000
     }
 
-    public func share(at date: Date) -> Double { min(1, max(0, date.timeIntervalSince(from) / Self.lasts)) }
+    public func share(at date: Date) -> Double { min(1, max(0, date.timeIntervalSince(from) / lasts)) }
 
     public func offset(of key: String?, at date: Date) -> CGSize? {
         let left = pow(1 - share(at: date), 3)

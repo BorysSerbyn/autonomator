@@ -1,6 +1,5 @@
 const followedView = (root, { ask, open, went, icons }) => {
   const still = matchMedia("(prefers-reduced-motion: reduce)"), dark = matchMedia("(prefers-color-scheme: dark)");
-  const slides = 460, stepTook = 190, blinks = 1500, mostWaiting = 3, spreads = 700, rings = 500;
   const worstFirst = ["error", "attention", "ok", "none"];
 
   const part = (tag, name, more = {}) => Object.assign(document.createElement(tag), { className: name }, more);
@@ -138,12 +137,12 @@ const followedView = (root, { ask, open, went, icons }) => {
     if (trail) trail = now.shown;
     const quietly = now.quiet && now.quiet.key !== was?.quiet?.key && was;
     queue = [...queue, ...fresh].filter((c) => seen.has(c.key));
-    if (queue.length > mostWaiting) queue = queue.slice(-1);
+    if (queue.length > now.pace.waiting) queue = queue.slice(-1);
     if (playNext || first) {
-      const wait = first || still.matches ? 0 : 380;
+      const wait = first || still.matches ? 0 : now.pace.settles;
       if (now.shown) play(now.shown, true, wait);
       playNext = null;
-    } else if (!playing && !passing) nextOne(moved ? slides - 60 : 0);
+    } else if (!playing && !passing) nextOne(moved ? now.pace.slides : 0);
     if (quietly && !playing && !passing && !queue.length) play(now.quiet, false);
     loop();
     draw();
@@ -171,7 +170,7 @@ const followedView = (root, { ask, open, went, icons }) => {
       before = now;
       legendMarks();
       nextOne();
-    }, blinks);
+    }, now.pace.passes);
   };
   const announce = (c, graphs) => {
     const reached = graphs.filter((g) => !g.same).map((g) => now.legendWord.get(g.key)?.title);
@@ -194,7 +193,7 @@ const followedView = (root, { ask, open, went, icons }) => {
       if (!steps.length) return over();
       playing.at = steps.shift();
       draw();
-      timer = setTimeout(step, stepTook);
+      timer = setTimeout(step, now.pace.steps);
     };
     step();
   };
@@ -209,7 +208,7 @@ const followedView = (root, { ask, open, went, icons }) => {
   const loop = () => {
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => {
-      if (sliding && performance.now() - sliding.from > slides) sliding = null;
+      if (sliding && performance.now() - sliding.from > now.pace.slides) sliding = null;
       if (playing && playing.at === undefined && elapsed() > playing.is.play.took) return over();
       draw();
       if (sliding || playing && playing.at === undefined) loop();
@@ -326,10 +325,10 @@ const followedView = (root, { ask, open, went, icons }) => {
   const outline = (m, more = 0) => round(m.x - m.width / 2 - more, m.y - m.height / 2 - more, m.width + 2 * more, m.height + 2 * more, (m.radius ?? Math.min(m.width, m.height) / 2) + more);
   const drawMark = {
     state(m, { is, at }) {
-      const lit = is?.state.has(m.key) && (!isQuiet() || playing);
+      const since = at - (is?.play.begins ?? 0), lit = is?.state.has(m.key) && since >= 0 && (!isQuiet() || playing);
       outline(m);
       fill(lit ? colours.accent : colours.none);
-      if (lit && m.width === m.height) pulse(at, rings, m.x, m.y, 7, colours.accent, { from: m.width / 2, line: 1.5 });
+      if (lit && m.width === m.height) pulse(since, now.pace.rings, m.x, m.y, 7, colours.accent, { from: m.width / 2, line: 1.5 });
     },
     told(m, { is }) {
       const lit = got(is, m.key);
@@ -364,7 +363,7 @@ const followedView = (root, { ask, open, went, icons }) => {
       }
       disc(m.x, m.y, r);
       fill(colour);
-      pulse(at - reached, 420, m.x, m.y, 9, colour, { from: r, line: 2 });
+      pulse(at - reached, now.pace.turns, m.x, m.y, 9, colour, { from: r, line: 2 });
     },
     app(m, { is, at }) {
       const colour = colours[as(m).health], r = m.width / 2;
@@ -373,13 +372,13 @@ const followedView = (root, { ask, open, went, icons }) => {
       disc(m.x, m.y, r);
       fill(colours.paper);
       stroke(colour, r * 0.14, m.dashed ? [4, 3] : []);
-      pulse(at - is?.reach.get(m.key), rings, m.x, m.y, 16, colour, { from: r, line: 3 });
+      pulse(at - is?.reach.get(m.key), now.pace.rings, m.x, m.y, 16, colour, { from: r, line: 3 });
     },
     end(m, { is, at }) {
       const reached = is?.reach.get(m.key), hit = got(is, m.key) && !isQuiet(), f = is?.fills.get(m.key);
-      if (hit && playing && at < reached + spreads) {
+      if (hit && playing && at < reached + now.pace.glows) {
         outline(m, 4);
-        fill(alpha(colours.accent, 0.22 * (1 - (at - reached) / spreads)));
+        fill(alpha(colours.accent, 0.22 * (1 - (at - reached) / now.pace.glows)));
       }
       outline(m);
       fill(colours.paper);
@@ -413,7 +412,7 @@ const followedView = (root, { ask, open, went, icons }) => {
     ctx.translate(view.x, view.y);
     ctx.scale(view.zoom, view.zoom);
     ctx.lineCap = ctx.lineJoin = "round";
-    const is = change(), at = elapsed(), slid = sliding ? Math.min(1, (performance.now() - sliding.from) / slides) : 1, ease = 1 - (1 - slid) ** 3, late = Math.max(0, slid * 2 - 1);
+    const is = change(), at = elapsed(), slid = sliding ? Math.min(1, (performance.now() - sliding.from) / now.pace.slides) : 1, ease = 1 - (1 - slid) ** 3, late = Math.max(0, slid * 2 - 1);
     const lit = hover?.lit, on = (key) => !lit || !key || lit.marks.has(key) || lit.rows.has(key);
     const shift = stayed(), low = (p) => p.stays ? p.y + shift : p.y;
 
@@ -459,7 +458,7 @@ const followedView = (root, { ask, open, went, icons }) => {
       if (at < light.from || at >= light.fades) continue;
       const colour = light.health ? colours[light.health] : colours.accent, share = playing?.at !== undefined ? 1 : Math.min(1, (at - light.from) / (light.to - light.from));
       if (!l.unseen) {
-        ctx.globalAlpha = (!lit || lit.lines.has(light.line) ? late : 0.22) * (isQuiet() ? Math.max(0, 1 - Math.max(0, at - light.to) / 600) : 1);
+        ctx.globalAlpha = (!lit || lit.lines.has(light.line) ? late : 0.22) * (isQuiet() ? Math.max(0, 1 - Math.max(0, at - light.to) / (light.fades - light.to)) : 1);
         trace(l, l.length * share);
         stroke(alpha(colour, isQuiet() ? 0.3 : l.health ? 1 : 0.8), Math.max(1.7, l.width * 0.8));
       }
@@ -498,7 +497,7 @@ const followedView = (root, { ask, open, went, icons }) => {
       ctx.restore();
     }
     for (const t of now.texts ?? []) {
-      const about = is?.state.has(t.of) && (!isQuiet() || playing);
+      const about = is?.state.has(t.of) && at >= (is.play.begins ?? 0) && (!isQuiet() || playing);
       ctx.save();
       moved(t.of);
       ctx.globalAlpha *= on(t.of) ? 1 : 0.35;

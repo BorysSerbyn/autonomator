@@ -11,9 +11,6 @@ import (
 )
 
 const (
-	ringsFor   = 500.0
-	turnsFor   = 420.0
-	spreadsFor = 700.0
 	dimmedMark = 0.25
 	dimmedLine = 0.22
 	dimmedText = 0.35
@@ -76,9 +73,11 @@ func (l followedLook) since(key string) float64 {
 	return math.Inf(-1)
 }
 
-func (l followedLook) stateLit(key string) bool {
-	c := l.change()
-	return c != nil && c.state[key]
+func (l followedLook) sinceState(key string) float64 {
+	if c := l.change(); c != nil && c.state[key] {
+		return l.at - float64(c.Play.Begins)
+	}
+	return math.Inf(-1)
 }
 
 func (l followedLook) fill(key string) (f contract.RunStatusFollowedFill, runs bool) {
@@ -103,23 +102,23 @@ type followedPaint struct {
 	moves func(contract.RunStatusFollowedMark, followedLook) bool
 }
 
-func within(since, lasts float64) bool { return since >= 0 && since < lasts }
+func within[N int | float64](since float64, lasts N) bool { return since >= 0 && since < float64(lasts) }
 
 func never(contract.RunStatusFollowedMark, followedLook) bool { return false }
 
 var followedPaints = map[string]followedPaint{
 	"state": {paintState, func(m contract.RunStatusFollowedMark, l followedLook) bool {
-		return l.stateLit(m.Key) && m.Width == m.Height && within(l.at, ringsFor)
+		return m.Width == m.Height && within(l.sinceState(m.Key), l.now.Pace.Rings)
 	}},
 	"told": {paintTold, never},
 	"evaluator": {paintEvaluator, func(m contract.RunStatusFollowedMark, l followedLook) bool {
 		f, runs := l.fill(m.Key)
 		return runs && (within(l.at-float64(f.From), float64(f.To-f.From)) || l.quiet() && within(l.at-float64(f.To), float64(f.Fades-f.To)))
 	}},
-	"status": {paintStatus, func(m contract.RunStatusFollowedMark, l followedLook) bool { return within(l.since(m.Key), turnsFor) }},
-	"app":    {paintApp, func(m contract.RunStatusFollowedMark, l followedLook) bool { return within(l.since(m.Key), ringsFor) }},
+	"status": {paintStatus, func(m contract.RunStatusFollowedMark, l followedLook) bool { return within(l.since(m.Key), l.now.Pace.Turns) }},
+	"app":    {paintApp, func(m contract.RunStatusFollowedMark, l followedLook) bool { return within(l.since(m.Key), l.now.Pace.Rings) }},
 	"end": {paintEnd, func(m contract.RunStatusFollowedMark, l followedLook) bool {
-		return !l.quiet() && within(l.since(m.Key), spreadsFor)
+		return !l.quiet() && within(l.since(m.Key), l.now.Pace.Glows)
 	}},
 	"reached": {paintReached, never},
 	"box":     {paintBox, never},
@@ -174,10 +173,10 @@ func (p *painter) equals(x, y, size float64, c color.Color, alpha float64) {
 
 func paintState(p *painter, m contract.RunStatusFollowedMark, l followedLook) {
 	c := l.colours["none"]
-	if l.stateLit(m.Key) {
+	if since := l.sinceState(m.Key); since >= 0 {
 		c = l.colours["accent"]
 		if m.Width == m.Height {
-			pulse(p, m, l, l.at/ringsFor, 7, 1.5, c)
+			pulse(p, m, l, since/float64(l.now.Pace.Rings), 7, 1.5, c)
 		}
 	}
 	p.shape(outlineOf(m)(0), c, 1)
@@ -256,7 +255,7 @@ func paintStatus(p *painter, m contract.RunStatusFollowedMark, l followedLook) {
 		p.dashed(closed(outlineOf(m)(2.6)), 1, 2, 2.2, edge, 1)
 	}
 	p.shape(outlineOf(m)(0), c, 1)
-	pulse(p, m, l, l.since(m.Key)/turnsFor, 9, 2, c)
+	pulse(p, m, l, l.since(m.Key)/float64(l.now.Pace.Turns), 9, 2, c)
 }
 
 func paintApp(p *painter, m contract.RunStatusFollowedMark, l followedLook) {
@@ -264,13 +263,13 @@ func paintApp(p *painter, m contract.RunStatusFollowedMark, l followedLook) {
 	p.shape(outlineOf(m)(r*0.22), c, 0.16)
 	p.shape(outlineOf(m)(0), l.colours["paper"], 1)
 	p.edge(outlineOf(m), r*0.14, c, dashOf(m, 4, 3)...)
-	pulse(p, m, l, l.since(m.Key)/ringsFor, 16, 3, c)
+	pulse(p, m, l, l.since(m.Key)/float64(l.now.Pace.Rings), 16, 3, c)
 }
 
 func paintEnd(p *painter, m contract.RunStatusFollowedMark, l followedLook) {
 	accent, hit := l.colours["accent"], l.got(m.Key, l.at) && !l.quiet()
-	if since := l.since(m.Key); hit && l.moving && since < spreadsFor {
-		p.shape(outlineOf(m)(4), accent, 0.22*(1-since/spreadsFor))
+	if since, glows := l.since(m.Key), float64(l.now.Pace.Glows); hit && l.moving && since < glows {
+		p.shape(outlineOf(m)(4), accent, 0.22*(1-since/glows))
 	}
 	p.shape(outlineOf(m)(0), l.colours["paper"], 1)
 	if hit {

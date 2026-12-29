@@ -2757,6 +2757,8 @@ components:
           items:
             $ref: '#/components/schemas/RunStatusFollowedMark'
           type: array
+        pace:
+          $ref: '#/components/schemas/RunStatusFollowedPace'
         page:
           $ref: '#/components/schemas/RunStatusFollowedPage'
         quiet:
@@ -2804,6 +2806,7 @@ components:
         - lines
         - marks
         - changes
+        - pace
       type: object
     RunStatusFollowedArrival:
       additionalProperties: false
@@ -3276,6 +3279,53 @@ components:
         - "y"
         - width
         - height
+      type: object
+    RunStatusFollowedPace:
+      additionalProperties: false
+      properties:
+        glows:
+          description: Glows is how long an end that's reached glows.
+          type: integer
+        passes:
+          description: |-
+            Passes is how long the legend shows a change that never came into this
+            graph.
+          type: integer
+        rings:
+          description: |-
+            Rings is how long a ring takes to spread from the state that changed, and
+            from the app.
+          type: integer
+        settles:
+          description: |-
+            Settles is how long a graph that was just gone to is shown before its
+            change plays.
+          type: integer
+        slides:
+          description: |-
+            Slides is how long everything takes to move to where it is in another
+            drawing. All but Waiting are in milliseconds.
+          type: integer
+        steps:
+          description: Steps is how long each of a play's Steps is shown.
+          type: integer
+        turns:
+          description: Turns is how long one takes to spread from a status.
+          type: integer
+        waiting:
+          description: |-
+            Waiting is how many changes wait to be played at most: once there are
+            more, only the newest does.
+          type: integer
+      required:
+        - slides
+        - settles
+        - steps
+        - passes
+        - rings
+        - turns
+        - glows
+        - waiting
       type: object
     RunStatusFollowedPage:
       additionalProperties: false

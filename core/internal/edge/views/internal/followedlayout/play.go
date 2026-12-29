@@ -21,6 +21,8 @@ const (
 	fillsFor, linesFadeFor   = 700.0, 600.0
 )
 
+var pace = runstatus.FollowedPace{Slides: 460, Settles: 380, Steps: 190, Passes: 1500, Rings: 500, Turns: 420, Glows: 700, Waiting: 3}
+
 type light struct {
 	from, to float64
 	brings   []*Evaluator

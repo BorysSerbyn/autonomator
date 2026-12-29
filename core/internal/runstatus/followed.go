@@ -28,6 +28,18 @@ type Followed struct {
 	Shown    *FollowedShown    `json:"shown,omitempty" desc:"Shown is the change it's drawn for; absent while there's none."`
 	Quiet    *FollowedShown    `json:"quiet,omitempty" desc:"Quiet is the newest change of all, when it did nothing to what's shown,\nsuch as a tick of the clock: played paler, over the same drawing, and\nleaving no mark."`
 	Changes  FollowedChanges   `json:"changes"`
+	Pace     FollowedPace      `json:"pace"`
+}
+
+type FollowedPace struct {
+	Slides  int `json:"slides" desc:"Slides is how long everything takes to move to where it is in another\ndrawing. All but Waiting are in milliseconds."`
+	Settles int `json:"settles" desc:"Settles is how long a graph that was just gone to is shown before its\nchange plays."`
+	Steps   int `json:"steps" desc:"Steps is how long each of a play's Steps is shown."`
+	Passes  int `json:"passes" desc:"Passes is how long the legend shows a change that never came into this\ngraph."`
+	Rings   int `json:"rings" desc:"Rings is how long a ring takes to spread from the state that changed, and\nfrom the app."`
+	Turns   int `json:"turns" desc:"Turns is how long one takes to spread from a status."`
+	Glows   int `json:"glows" desc:"Glows is how long an end that's reached glows."`
+	Waiting int `json:"waiting" desc:"Waiting is how many changes wait to be played at most: once there are\nmore, only the newest does."`
 }
 
 type FollowedPage struct {
