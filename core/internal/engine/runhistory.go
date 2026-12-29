@@ -30,6 +30,7 @@ type runHistory struct {
 	tending
 	name    string
 	of      string
+	askedBy string
 	runs    *archive.Archive[history.Entry]
 	unfiled unsaved
 	costing value[string]
@@ -38,6 +39,9 @@ type runHistory struct {
 type whatRuns interface {
 	present() bool
 	runsNow() []*history.Entry
+}
+
+type asksWhatRan interface {
 	needsItsHistoryFrom(now time.Time) time.Time
 }
 

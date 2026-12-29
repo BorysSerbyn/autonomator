@@ -59,10 +59,15 @@ func TestANeedNotReadYetLetsNothingRunOrBeTrusted(t *testing.T) {
 	if err := g.mayCatchUp(n.runnable()); err == nil || !strings.Contains(err.Error(), "catching up already") {
 		t.Errorf("asked to catch up while it does: %v", err)
 	}
-	gap := n.gaps.Taken()[0]
+	gap := n.toDo().items.Due()[0]
 	readable()
-	if _, taken, still, _ := n.toCatchUpOn(ctx, jobAsked(askingToCatchUp(n.name, gap))); !still || !taken.At.Equal(gap.At) {
-		t.Errorf("its catch-up doesn't wait for the app it needs to be read, and go on: %+v", taken)
+	_ = g.settle(ctx)
+	j := jobAsked(askingFor(n.name, gap))
+	if _, admitted := (admission{n}).Admits(ctx, j); !admitted {
+		t.Error("its catch-up isn't let through")
+	}
+	if err := n.carriesOut(ctx, j); err != nil {
+		t.Errorf("its catch-up doesn't have the app it needs read, and go on: %v", err)
 	}
 	if _, err := g.review(Hooks, "backup"); err != nil || !n.assess().runs() {
 		t.Fatalf("once it's read, it runs: %v, and its review: %v", n.assess().runs(), err)

@@ -142,23 +142,24 @@ func (l Log) ToHandOn() (evs []occurrence.Observed) {
 	}
 	for _, e := range l.a.Kept() {
 		if e.handsOn() {
-			evs = append(evs, *e.HandsOn)
+			ev := *e.HandsOn
+			ev.Heard = e.At
+			evs = append(evs, ev)
 		}
 	}
 	return evs
 }
 
-func (l Log) HandsOn(event string, to func(heardAt time.Time) error) error {
-	if l.a == nil || l.inMemory {
-		return to(time.Now())
+func (l Log) HandedOn(event string) error {
+	if l.a == nil {
+		return nil
 	}
 	e, still := l.a.Newest(func(e logEntry) bool { return e.Event == event && e.handsOn() })
 	if !still {
 		return nil
 	}
-	err := to(e.At)
 	e.HandsOn = nil
-	return errors.Join(err, l.a.Change(e))
+	return l.a.Change(e)
 }
 
 func (l Log) Stale(now time.Time) ([]string, error) {

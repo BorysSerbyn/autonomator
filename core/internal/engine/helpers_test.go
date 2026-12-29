@@ -20,6 +20,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -169,7 +170,7 @@ func (g *graph) holdingAfter(changed []string, _ bool) {
 	}
 	kept := g.savedKeys()
 	for _, key := range append(g.app.Layout.savedKeys(), changed...) {
-		if is, err := g.saves(key); err == nil && kept[key] && slices.Contains(changed, key) {
+		if is, err := g.saves(key); err == nil && is != nil && slices.Contains(changed, key) {
 			_ = atomicfile.Write(g.app.Layout.StateOf(key), is)
 		} else if err == nil && !kept[key] && slices.Contains(changed, g.theApp().Key()) {
 			_ = os.Remove(g.app.Layout.StateOf(key))
@@ -285,14 +286,29 @@ func recordMissed(a *App, j dispatch.Job, run runstatus.Run) {
 }
 
 func waitsInLine(a *App, j dispatch.Job) dispatch.Job {
-	a.graph.automation(j.Hook()).changes(func(*automation) error {
-		jobs, err := a.graph.linesUp([]dispatch.Job{j})
-		if len(jobs) > 0 {
-			j = jobs[0]
+	its := a.graph.toDo(j.Hook())
+	_ = a.graph.writer.apply(&changeOf[*toDoList]{its, func(n *toDoList) error {
+		if !j.Why.IsATime() {
+			return n.items.Add(todo.Item{Since: time.Now(), Events: j.Why.Observed()})
 		}
+		is, passed := n.listener().FiledTime(j.Why.At(), n.isAt())
+		err := errors.Join(n.misses(passed), n.items.Add(todo.ForTime(j.Why.At(), time.Now())))
+		n.moveTo(is)
 		return err
-	})
+	}})
+	for _, i := range its.items.Waiting() {
+		if i.Key() == j.Why.Key() {
+			return jobAsked(askingFor(j.Hook(), i))
+		}
+	}
 	return j
+}
+
+func takesIn(a *App, name string, evs ...occurrence.Observed) {
+	its := a.graph.toDo(name)
+	_ = sensedNow(a, its, func(ctx context.Context, a *App, _ dispatch.Job) (ownChange[*toDoList], error) {
+		return its.takesInWhatComes(ctx, a, dispatch.Job{Why: occurrence.Of(name, occurrence.OnEvent, evs...)})
+	})
 }
 
 func hearsWhatRan(a *App, name string) {
@@ -300,9 +316,10 @@ func hearsWhatRan(a *App, name string) {
 	if n == nil {
 		return
 	}
-	its := n.history()
+	its, list := n.history(), n.toDo()
 	_ = decidedNow(a, its, its.writesDown)
-	_ = decidedNow(a, n, n.crossesOffWhatRan)
+	_ = decidedNow(a, list, list.settlesWhatRan)
+	_ = decidedNow(a, n, n.letsGoOfWhatsWritten)
 }
 
 func started(a *App, stream string) streams.Log {
@@ -336,7 +353,7 @@ func ticksOn(t testing.TB, p *pipeline) func(now time.Time) {
 		loaded(p.a)
 		tick := occurrence.Tick{Since: since, At: now}
 		since = now
-		p.heard(theClock, []occurrence.Observed{{Type: occurrence.Ticked, At: now, Stream: theClock, Data: tick.Data()}})
+		p.heard(theClock, []occurrence.Observed{{ID: now.Format(time.RFC3339Nano), Type: occurrence.Ticked, At: now, Stream: theClock, Data: tick.Data()}})
 	}
 }
 

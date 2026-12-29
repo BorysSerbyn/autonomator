@@ -11,9 +11,14 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
+type listensFor interface{ listensFor() statustree.Node }
+
 func (s *subscribedTo) listeners() (out []statustree.Node) {
 	if l := s.list.Load(); l != nil {
 		for n := range l.of {
+			if of, listens := n.(listensFor); listens {
+				n = of.listensFor()
+			}
 			out = append(out, n)
 		}
 	}
@@ -71,9 +76,23 @@ func (g *graph) keepsSubscribers[T thing](of T, name string, called deed, to fun
 			return nil
 		}, nil
 	}, anyThing(func(part string) bool {
-		n, is := g.exists.At(part).(thing)
-		return is && (listensAnew(n) || n == thing(g.theApp()) && to(of).hasLost(g))
+		return slices.ContainsFunc(g.withItsParts(part), listensAnew) || part == g.theApp().Key() && to(of).hasLost(g)
 	}), also...)
+}
+
+func (g *graph) withItsParts(key string) (all []thing) {
+	keys := []string{key}
+	if kind, name, named := strings.Cut(key, ":"); named {
+		for _, too := range aFileAsksForToo[kind+":"] {
+			keys = append(keys, too+name)
+		}
+	}
+	for _, key := range keys {
+		if n, is := g.exists.At(key).(thing); is {
+			all = append(all, n)
+		}
+	}
+	return all
 }
 
 func (g *graph) subscribedTo(stream string) *subscribedTo {

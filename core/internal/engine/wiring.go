@@ -17,6 +17,7 @@ func init() {
 		fileStores = append(fileStores, s)
 		stateFolders = append(stateFolders, stateFolder{s.key(""), s.Name()})
 	}
+	stateFolders = append(stateFolders, stateFolder{toDoKey, "to-do"})
 	Remotes = &remoteStore{place{name: "remotes", noun: "remote", dir: Layout.Remotes}}
 	fileStores = append(fileStores, Remotes)
 	promptStore = Hooks.(templates.Form)
@@ -28,8 +29,11 @@ func init() {
 	for _, s := range fileStores {
 		kindsOfThings = append(kindsOfThings, kindOfThing{s.key(""), func(name string) thing { return s.node(name) }})
 	}
-	kindsOfThings = append(kindsOfThings, kindOfThing{signInKey, func(name string) thing { return &SignIn{name: name} }}, kindOfThing{historyKey, func(name string) thing { return &runHistory{name: name, of: automationKey + name} }}, kindOfThing{permissionKey, func(name string) thing { return &Permission{id: name} }})
-	aFileAsksForToo = map[string][]string{automationKey: {historyKey}}
+	kindsOfThings = append(kindsOfThings, kindOfThing{signInKey, func(name string) thing { return &SignIn{name: name} }}, kindOfThing{historyKey, func(name string) thing {
+		return &runHistory{name: name, of: automationKey + name, askedBy: toDoKey + name}
+	}}, kindOfThing{toDoKey, func(name string) thing { return &toDoList{name: name} }}, kindOfThing{permissionKey, func(name string) thing { return &Permission{id: name} }})
+	aFileAsksForToo = map[string][]string{automationKey: {historyKey, toDoKey}}
+	keepsAFolderOfItsOwn = map[string]func(Layout) string{historyKey: Layout.History, toDoKey: func(l Layout) string { return l.ToDo("") }}
 	whatRefuses = partsOf(func() thing { return &dataFolder{} }, func() thing { return &clockStream{} })
 	bootGraph = partsOf(
 		func() thing { return &notifyTool{} }, func() thing { return &backendNode{} }, func() thing { return &dataFolder{} }, func() thing { return &configFile{} }, func() thing { return &loginShell{} }, func() thing { return &clockStream{} }, func() thing { return &mcpEndpoint{} }, func() thing { return &appUpdate{} }, func() thing { return &pingAddresses{} }, func() thing { return &permissionSystem{} },

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -22,27 +23,15 @@ type admission struct{ n *automation }
 
 func cameByItself(j dispatch.Job) bool { return j.Why.Origin() == occurrence.OnEvent }
 
-func (n *automation) takes(j dispatch.Job, heardAt time.Time) bool {
-	rd := n.assess()
-	if rd.off() != "" || !rd.runs() && !n.g.stillBuilds(n) {
-		return false
-	}
-	if late, stale := j.Why.Stale(heardAt, rd.Config.Staleness); stale && !rd.Config.StandsAlone && !j.Why.IsATime() {
-		log, _ := j.Why.MissedText(late)
-		logf("%s: %s", n.name, log)
-		return false
-	}
-	return true
-}
-
 func (is admission) Admits(ctx context.Context, j dispatch.Job) (why occurrence.Actual, admitted bool) {
-	if !cameByItself(j) {
+	if j.Why.Origin() == occurrence.Manual {
 		return j.Why, true
 	}
 	n, name := is.n, is.n.name
 	rd := n.assess()
 	turn := &turnTaken{Job: j, At: time.Now(), Config: rd.Config}
 	switch off := rd.off(); {
+	case j.Why.CatchesUp():
 	case off != "":
 		turn.Not = wentOff(j, off)
 	case ctx.Err() == nil && untilFullyAwake(ctx, name) && n.g.app.untilSettled(ctx, name):
@@ -54,6 +43,14 @@ func (is admission) Admits(ctx context.Context, j dispatch.Job) (why occurrence.
 		turn.Not = new(stoppedWaiting(j.QueuedAt, stoppedWhileWaiting))
 	}
 	return turn.taken(n)
+}
+
+func (n *automation) stillDue(j dispatch.Job) (left todo.Item, err error) {
+	i, waits := n.toDo().items.Find(itemAsked(j))
+	if !waits {
+		return todo.Item{}, nil
+	}
+	return n.leftOf(i)
 }
 
 type turnTaken struct {
@@ -87,12 +84,12 @@ func (c *turnTaken) apply(g *graph) error {
 		n.forgetsItWaits(c.Job)
 		return nil
 	}
-	r, due, unread := n.itsDue(c.Job)
-	if !due {
+	left, unread := n.stillDue(c.Job)
+	if left.IsOver() || c.Job.Why.CatchesUp() && n.runnable() == nil {
 		n.forgetsItWaits(c.Job)
 		return nil
 	}
-	c.occ = r.For(n.name)
+	c.occ = left.For(n.name)
 	turnedAway := func(occ occurrence.Actual, why string, run runstatus.Run, counted bool) {
 		c.why = why
 		n.puts(occ, history.Entry{Run: run, Counted: counted})
@@ -104,6 +101,11 @@ func (c *turnTaken) apply(g *graph) error {
 	}
 	if c.Not != nil {
 		turnedAway(c.occ, c.occ.ID()+": "+c.Not.Reason, *c.Not, false)
+		return nil
+	}
+	if c.occ.CatchesUp() {
+		n.puts(c.occ, history.Entry{Run: runstatus.Run{StartedAt: c.At, Outcome: runstatus.OutcomeRunning}})
+		c.admitted = true
 		return nil
 	}
 	if late, stale := c.occ.Stale(c.At, c.Config.Staleness); stale && !c.Full {
@@ -144,9 +146,9 @@ func (n *automation) turnsAway(j dispatch.Job, run runstatus.Run) {
 }
 
 func (n *automation) turnsAwayWhatWaits(why string) (turnedAway int) {
-	for _, r := range n.waits.Runs() {
-		if left, due, _ := n.stillDue(r); due {
-			n.turnsAway(jobAsked(askingForWhatWaits(n.name, left)), stoppedWaiting(&r.Since, why))
+	for _, i := range n.toDo().items.Waiting() {
+		if left, _ := n.leftOf(i); !left.IsOver() {
+			n.turnsAway(jobAsked(askingFor(n.name, i)), stoppedWaiting(&i.Since, why))
 			turnedAway++
 		}
 	}
@@ -155,7 +157,6 @@ func (n *automation) turnsAwayWhatWaits(why string) (turnedAway int) {
 
 func (n *automation) puts(occ occurrence.Actual, e history.Entry) {
 	e.Run, e.Events = forOccurrence(e.Run, occ), occ.Observed()
-	n.filed(n.noted(e))
 	n.notes(e, nil)
 }
 
@@ -197,12 +198,6 @@ func wentOff(j dispatch.Job, off string) *runstatus.Run {
 	return new(stoppedWaiting(j.QueuedAt, "not run: "+off+" while it waited for its turn"))
 }
 
-func (is admission) Replaced(j dispatch.Job) {
-	if err := is.n.g.writer.apply(&replacedByLater{j}); err != nil {
-		logf("%s: couldn't note that a later time replaced %s: %v", is.n.name, j.Why.ID(), err)
-	}
-}
-
 func (is admission) Late(j dispatch.Job) {
 	late, _ := j.Why.Stale(j.At, 0)
 	_, reason := j.Why.MissedText(late)
@@ -232,11 +227,11 @@ func (c *queued) apply(g *graph) error {
 	}
 	why := c.j.Why
 	if cameByItself(c.j) {
-		r, due, _ := c.of.itsDue(c.j)
-		if !due {
+		left, _ := c.of.stillDue(c.j)
+		if left.IsOver() {
 			return nil
 		}
-		why = r.For(c.of.name)
+		why = left.For(c.of.name)
 	}
 	c.of.notes(entryFor(why, runstatus.Run{StartedAt: *c.j.QueuedAt, QueuedAt: c.j.QueuedAt, Outcome: runstatus.OutcomeQueued}), nil)
 	return nil

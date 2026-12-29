@@ -12,7 +12,7 @@ const (
 	theLogOf     = "the log of "
 	itsStream    = "its stream"
 	streamFails  = "whether its stream fails"
-	placeOnClock = "clockPlace"
+	placeOnClock = "place"
 )
 
 var stateWords = map[string]string{
@@ -24,7 +24,8 @@ var stateWords = map[string]string{
 	"taken":             "whether its file was taken in",
 	"fileGone":          "whether its file is gone",
 	"trusted":           "what I trusted",
-	"gaps":              "its gaps",
+	"items":             "what it still has to run",
+	"what's due":        "what's due of it",
 	placeOnClock:        "how far it got on its schedule",
 	"folderIs":          "whether its folder is there",
 	"ping":              "its ping address",

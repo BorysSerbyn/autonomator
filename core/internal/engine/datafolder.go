@@ -31,7 +31,7 @@ type dataFolder struct {
 	reading           value[folderReading]
 	files             value[filesOnDisk]
 	untaken           untakenStates
-	histories         value[[]string]
+	partsLeft         value[[]string]
 	newer             value[error]
 	looker, versioner *Sensor
 }
@@ -46,11 +46,17 @@ func (n *dataFolder) joined(g *graph) {
 	n.tending.joined(g)
 	n.untaken = g.untaken
 	n.untaken.toldBy(partOf(n.Key(), "untaken"), g.writer.says)
-	names, err := history.Hooks(g.app.Layout.History())
-	if err != nil {
-		logf("which runs there are can't be read: %v", err)
+	var parts []string
+	for key, in := range keepsAFolderOfItsOwn {
+		names, err := history.Hooks(in(g.app.Layout))
+		if err != nil {
+			logf("what's in %s can't be read: %v", in(g.app.Layout), err)
+		}
+		for _, name := range names {
+			parts = append(parts, key+name)
+		}
 	}
-	n.histories.Store(&names)
+	n.partsLeft.Store(&parts)
 }
 
 func (is filesOnDisk) whole() bool { return is.things != nil && len(is.unread) == 0 }
@@ -67,7 +73,7 @@ func lookAtFiles(_ context.Context, a *App, j dispatch.Job) (ownChange[*dataFold
 	return func(n *dataFolder) error {
 		if is.whole() {
 			_ = n.untaken.holds(n.stillUntaken())
-			n.histories.Store(nil)
+			n.partsLeft.Store(nil)
 		}
 		return n.files.holds(is)
 	}, err
@@ -144,7 +150,10 @@ func (n *dataFolder) storesHaving(like fileStore, name string) []fileStore {
 	return slices.DeleteFunc(namesakes(like), func(s fileStore) bool { return is[s.key(name)] == "" })
 }
 
-var aFileAsksForToo map[string][]string
+var (
+	aFileAsksForToo      map[string][]string
+	keepsAFolderOfItsOwn map[string]func(Layout) string
+)
 
 func (n *dataFolder) Implies() desired.Says {
 	names := slices.AppendSeq(slices.Collect(maps.Keys(n.untaken.all())), maps.Keys(n.onDisk().things))
@@ -154,10 +163,8 @@ func (n *dataFolder) Implies() desired.Says {
 			names = append(names, too+name)
 		}
 	}
-	if left := n.histories.Load(); left != nil {
-		for _, name := range *left {
-			names = append(names, historyKey+name)
-		}
+	if left := n.partsLeft.Load(); left != nil {
+		names = append(names, *left...)
 	}
 	slices.Sort(names)
 	return desired.Says{Implies: slices.Compact(names)}

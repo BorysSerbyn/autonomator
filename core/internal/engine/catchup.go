@@ -7,11 +7,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -127,7 +125,7 @@ func (a *App) requestCatchUp(name string, backfill []time.Time) error {
 	if err != nil {
 		return err
 	}
-	if n.gaps.CatchingUp() != nil {
+	if n.toDo().items.CatchingUp() != nil {
 		return errCatchingUp(name)
 	}
 	opened, err := a.backfillGaps(name, backfill)
@@ -145,7 +143,7 @@ func (g *graph) mayCatchUp(def *automationDefinition) error {
 		return def.BadSetting
 	case !def.Config.StandsAlone:
 		return errSupersedes(name)
-	case n.gaps.CatchingUp() != nil:
+	case n.toDo().items.CatchingUp() != nil:
 		return errCatchingUp(name)
 	}
 	if err := n.mayRun(def, false); err != nil {
@@ -175,7 +173,7 @@ func errCatchingUp(name string) error {
 type catchUpRequested struct {
 	Name     string
 	At       time.Time
-	Backfill []gaps.Entry
+	Backfill []todo.Item
 }
 
 func (c *catchUpRequested) apply(g *graph) error {
@@ -183,46 +181,17 @@ func (c *catchUpRequested) apply(g *graph) error {
 	if err != nil {
 		return err
 	}
-	if n.gaps.CatchingUp() != nil {
+	its := n.toDo()
+	if its.items.CatchingUp() != nil {
 		return errCatchingUp(c.Name)
 	}
 	var errs []error
-	for _, e := range c.Backfill {
-		errs = append(errs, n.gaps.Opened(e))
+	for _, gap := range c.Backfill {
+		errs = append(errs, its.items.Add(gap))
 	}
 	var take []string
-	for _, g := range n.openGaps(c.At) {
+	for _, g := range its.openGaps(c.At) {
 		take = append(take, g.Occurrence)
 	}
-	return errors.Join(append(errs, n.gaps.Take(take[:min(len(take), CatchUpMax)], c.At))...)
-}
-
-type catchUpEnded struct {
-	Name    string
-	Stopped bool
-}
-
-func (c *catchUpEnded) apply(g *graph) error {
-	n := g.automation(c.Name)
-	if n == nil {
-		return nil
-	}
-	was := n.gaps.CatchingUp()
-	if was == nil {
-		return nil
-	}
-	return errors.Join(n.gaps.EndCatchUp(), n.catchUpNotice(*was, c.Stopped).apply(g))
-}
-
-func (n *automation) catchUpNotice(c runstatus.CatchingUp, stopped bool) Notification {
-	took := c.Done + c.Failed + c.Left
-	title := fmt.Sprintf("Caught up %d of %d", c.Done, took)
-	if stopped {
-		title = fmt.Sprintf("Stopped: caught up %d of %d, %d not run", c.Done, took, c.Left)
-	}
-	if c.Failed > 0 {
-		title += fmt.Sprintf("; %d failed", c.Failed)
-	}
-	return Notification{Notice: reporters.Notice{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: n.name + ": " + title,
-		Body: runstatus.GapCount(len(n.openGaps(time.Now()))) + " gaps left.", Target: runstatus.Target{Hook: n.name, Section: n.section(), Gaps: true}}}}
+	return errors.Join(append(errs, its.items.CatchUp(take[:min(len(take), CatchUpMax)], c.At))...)
 }

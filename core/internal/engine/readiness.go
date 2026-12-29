@@ -2,18 +2,14 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"maps"
 	"slices"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/waits"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/memory"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -22,7 +18,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 type readiness struct {
@@ -200,7 +195,10 @@ func (n *automation) wrongAs(def *automationDefinition, why *unloaded, present b
 }
 
 func (n *automation) Implies() desired.Says {
-	says := itself(n, len(n.itsUnwritten()) > 0).Needing(n.needs()...).Needing(desired.Line{To: historyKey + n.name}).Hearing(streamKey + whatsAskedFor)
+	says := itself(n, len(n.itsUnwritten()) > 0).Needing(n.needs()...).Hearing(streamKey + whatsAskedFor)
+	for _, part := range aFileAsksForToo[automationKey] {
+		says = says.Needing(desired.Line{To: part + n.name})
+	}
 	if def := n.shown(); def != nil && def.On != nil {
 		if of, _ := n.g.streamCalled(def.On.Stream); of != nil && n.g.app.hearsBuiltIn(def.On.Stream) {
 			says = says.Hearing(of.Key())
@@ -230,16 +228,12 @@ type automation struct {
 	automator  *Automator
 	runsGo     *evaluating.Output[runsGo]
 	row        *evaluating.Output[row[HookFacts]]
-	gaps       gaps.Log
-	waits      waits.Log
-	clockPlace ownValue[occurrence.Place]
 	ping       value[pingKept]
 	pinger     *Sensor
 	folderIs   value[folderRead]
 	heardPings value[bool]
 	here       value[bool]
 	waiting    waitingNotices
-	unfiled    unsaved
 }
 
 func newAutomation(name string) *automation {
@@ -250,15 +244,6 @@ func newAutomation(name string) *automation {
 
 func (n *automation) joined(g *graph) {
 	n.FromFile.joined(g)
-	var err error
-	if n.gaps, err = gaps.Open(g.app.Layout.Gaps(n.name)); err != nil {
-		logf("%s: its gaps can't all be read: %v", n.name, err)
-	}
-	if n.waits, err = waits.Open(g.app.Layout.Waiting(n.name)); err != nil {
-		logf("%s: the events that wait for it can't all be read: %v", n.name, err)
-	}
-	g.tells(n, theGaps, n.gaps, whoeverNamesIt)
-	g.tellsWhatMoved(n, "the gaps taken", n.gaps, anyone, n.gaps.Taken)
 	n.automator = &Automator{keptRuns: keptRuns{hook: n.name}}
 }
 
@@ -267,13 +252,6 @@ func (a *App) runsOf(name string) (*archive.Archive[history.Entry], error) {
 		return n.runs, nil
 	}
 	return history.Runs(a.Layout.History(), name, archive.Keep[history.Entry]{})
-}
-
-func (a *App) gapsOf(name string) (gaps.Log, error) {
-	if n := a.graph.automation(name); n != nil {
-		return n.gaps, nil
-	}
-	return gaps.Open(a.Layout.Gaps(name))
 }
 
 func (a *App) runEntry(id string) (*history.Entry, error) {
@@ -320,15 +298,14 @@ type savedAutomation struct {
 	Paused     *pause            `json:"paused,omitempty"`
 	Settings   map[string]string `json:"settings,omitempty"`
 	Memories   memory.List       `json:"memories,omitempty"`
-	Clock      *occurrence.Place `json:"clock,omitempty"`
 	Waiting    []string          `json:"waiting,omitempty"`
 	HeardPings *bool             `json:"heardPings,omitempty"`
 	Here       *bool             `json:"here,omitempty"`
 }
 
 func (n *automation) saved() any {
-	v := savedAutomation{savedInstallation: n.kept(), Paused: n.paused.Load(), Settings: n.chosen(), Memories: n.remembered(), Clock: n.place().Kept(), Waiting: n.waiting.ids(), HeardPings: n.heardPings.Load(), Here: n.here.Load()}
-	if v.empty() && v.Paused == nil && len(v.Settings) == 0 && len(v.Memories) == 0 && v.Clock == nil && len(v.Waiting) == 0 && v.HeardPings == nil && v.Here == nil {
+	v := savedAutomation{savedInstallation: n.kept(), Paused: n.paused.Load(), Settings: n.chosen(), Memories: n.remembered(), Waiting: n.waiting.ids(), HeardPings: n.heardPings.Load(), Here: n.here.Load()}
+	if v.empty() && v.Paused == nil && len(v.Settings) == 0 && len(v.Memories) == 0 && len(v.Waiting) == 0 && v.HeardPings == nil && v.Here == nil {
 		return nil
 	}
 	return v
@@ -340,7 +317,6 @@ func (n *automation) restore(states atomicfile.States, key string) error {
 	n.paused.Store(v.Paused)
 	n.settings.Store(&v.Settings)
 	n.memories.Store(&v.Memories)
-	n.clockPlace.Store(v.Clock)
 	n.waiting.held.Store(&v.Waiting)
 	n.heardPings.Store(v.HeardPings)
 	n.here.Store(v.Here)
@@ -350,8 +326,6 @@ func (n *automation) restore(states atomicfile.States, key string) error {
 const automationKey = "automation:"
 
 func (n *automation) Key() string { return automationKey + n.name }
-
-func (n *automation) filed(err error) { n.unfiled.saved("what "+n.name+" still has to run", err) }
 
 func (n *automation) waitingNotices() *waitingNotices { return &n.waiting }
 
@@ -383,19 +357,6 @@ func (g *graph) automationNamed(name string) (*automation, error) {
 	return x, nil
 }
 
-func (n *automation) place() occurrence.Place {
-	if p := n.clockPlace.Load(); p != nil {
-		return *p
-	}
-	return occurrence.Place{}
-}
-
-func (n *automation) moveTo(p occurrence.Place) {
-	if p != n.place() {
-		n.clockPlace.Store(&p)
-	}
-}
-
 func (n *automation) standsAlone() (RunConfig, bool) {
 	def := n.runnable()
 	if def == nil {
@@ -404,23 +365,7 @@ func (n *automation) standsAlone() (RunConfig, bool) {
 	return def.Config, def.Config.StandsAlone
 }
 
-func (n *automation) openGaps(now time.Time) []runstatus.Gap {
-	c, alone := n.standsAlone()
-	if !alone {
-		return []runstatus.Gap{}
-	}
-	return gaps.Since(n.gaps.Shown(), now.Add(-c.CatchUpWindow))
-}
-
-func (n *automation) staleGaps(now time.Time) ([]string, error) {
-	def := n.runnable()
-	if def == nil {
-		return nil, nil
-	}
-	return n.gaps.Stale(now.Add(-def.Config.gapWindow()))
-}
-
-func (n *automation) dropLogs() error { return errors.Join(n.gaps.DropAll(), n.waits.DropAll()) }
+func (*automation) dropLogs() error { return nil }
 
 func (n *automation) mayRun(def *automationDefinition, dryRun bool) error {
 	if p := unusable(n.g.app, def.Definition); p != nil {

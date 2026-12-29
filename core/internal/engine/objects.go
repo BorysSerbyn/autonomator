@@ -11,7 +11,7 @@ import (
 )
 
 type savedThing interface {
-	statustree.UserDefined
+	thing
 	saved() any
 	restore(states atomicfile.States, key string) error
 }

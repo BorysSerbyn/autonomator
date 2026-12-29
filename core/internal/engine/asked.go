@@ -56,7 +56,7 @@ func (p *pipeline) stopAsked(ctx context.Context, name string) (Stopped, error) 
 		return Stopped{}, err
 	}
 	asked := time.Now()
-	catching := x.gaps.CatchingUp() != nil
+	catching := x.toDo().items.CatchingUp() != nil
 	if catching {
 		if err := p.a.graph.writer.apply(&catchUpEnded{Name: name, Stopped: true}); err != nil {
 			return Stopped{}, err

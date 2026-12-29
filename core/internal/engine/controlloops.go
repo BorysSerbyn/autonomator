@@ -35,14 +35,22 @@ func (n *automation) tend(g *graph) {
 	n.automates(g)
 	g.tendInstalled(n)
 	itsHistory := &runHistory{name: n.name}
-	g.controller(n, does("cross off what automation "+n.name+" ran").shortly("cross off what it ran"), n.crossesOffWhatRan, changeToIts(itsHistory, theRuns))
-	g.actuator(n, does("ask for what's left for automation "+n.name+" to run").shortly("ask for what's left to run"), said.Text{}, pace{}, n.asksForWhatsLeft, changeTo(itsHistory), changeTo(n).onlyWhile(evaluating.Of1(n.gapsRead(), gapsRead.catchesUp)))
-	g.prunes(n, does("prune the gaps of automation "+n.name).shortly("prune its gaps"), n.prune)
-	g.sensor(n, does("keep the place of automation "+n.name+" on the clock").shortly("keep its place on the clock"), n.keepsItsPlace, onStream(theClock)).triggers = evaluating.Of1(&n.definition, n.movesItsPlace)
+	g.controller(n, does("let go of the runs of automation "+n.name+" that are written down").shortly("let go of what's written down"), n.letsGoOfWhatsWritten, changeToIts(itsHistory, theRuns))
 	n.pinger = g.sensor(n, does("read the ping address of automation "+n.name).shortly("read its ping address"), n.readPing, every(time.Minute).onlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hearsPings)))
 	g.check(n, does("check the folder automation "+n.name+" runs in").shortly("check its folder"), n.checkFolder, every(time.Minute).onlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hasAFolder)))
 	g.actuator(n, does("make the ping address of automation "+n.name).shortly("make its ping address"), said.Text{}, pace{retryAfter: pingIDRetry}, makePing(n), changeTo(n).onlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hearsPings)))
 	g.judgesAutomation(n)
+}
+
+func (n *toDoList) tend(g *graph) {
+	its, itsHistory := fromStateChange{part: automationKey + n.name, of: automationKey + n.name}, &runHistory{name: n.name}
+	of := "automation " + n.name
+	g.sensor(n, does("take in what "+of+" has to run").shortly("take in what comes"), n.takesInWhatComes, onStream(theClock)).triggers = evaluating.Of1(n.itsDefinition(), n.hearsWhatComes)
+	g.actuator(n, does("ask for what "+of+" has to run").shortly("ask for what's due"), said.Text{}, pace{}, n.asksForWhatsDue, changeToIts(n, whatsDue), changeTo(itsHistory), its.onlyWhile(evaluating.Of1(n.toDoRead(), toDoRead.catchesUp)))
+	g.controller(n, does("settle what "+of+" ran").shortly("settle what ran"), n.settlesWhatRan, changeToIts(itsHistory, theRuns), its.bringing(func(string) bool { return n.isLeftOver() }))
+	g.prunes(n, does("prune the to-do list of "+of).shortly("prune it"), n.prune)
+	g.keepsStateFile(n, "the to-do list of "+of)
+	g.judges(n, evaluating.Of2(&n.unfiled.why, g.hooksGoing(n), n.judged))
 }
 
 func (n *runHistory) tend(g *graph) {
@@ -192,10 +200,14 @@ func (g *graph) takesInItsFile(o definedByFile) {
 	g.taker(o, does("take in the file of "+calledByKey(o.Key())).shortly(takeInIts), &dataFolder{}, takeOwnFile(o), o.fromFile().rewritten(o))
 }
 
+func (g *graph) keepsStateFile(o savedThing, called string) {
+	g.actuator(o, does("keep the state file of "+called).shortly("keep its state file"), said.Text{}, pace{atMostEvery: savingEvery, retryAfter: savingRetry}, keepStateFile(o), changeTo(o))
+}
+
 func (g *graph) tendInstalled(o needsTrust) {
 	g.takesInItsFile(o)
 	called := calledByKey(o.Key())
-	g.actuator(o, does("keep the state file of "+called).shortly("keep its state file"), said.Text{}, pace{atMostEvery: savingEvery, retryAfter: savingRetry}, keepStateFile(o), changeTo(o))
+	g.keepsStateFile(o, called)
 	g.actuator(o, does("delete the secrets of "+called+" once it's long gone").shortly("delete its secrets once it's long gone"), said.Text{}, pace{}, deleteSecretsOnceGone(o), aNewHour.onlyWhile(evaluating.Of1(&o.installed().fileGone, isKept)))
 	g.sensor(o, does("forget "+called+" once it's long gone").shortly("forget it once it's long gone"), forgetOnceGone(o), every(time.Hour).onlyWhile(evaluating.Of1(&o.installed().fileGone, isKept)))
 }
@@ -207,17 +219,10 @@ func readDataFolder(_ context.Context, a *App, _ dispatch.Job) (ownChange[*dataF
 
 func (n *automation) automates(g *graph) {
 	h := n.automator
-	h.g, h.triggers, h.due = g, evaluating.Of1(&n.definition, n.triggers), n.comesDue
+	h.g, h.triggers = g, evaluating.Fixed([]fromOutside{onStream(whatsAskedFor)})
+	h.due = func(ev occurrence.Observed) (dispatch.Job, bool) { return jobAsked(ev), true }
 	h.sealing(n.way, func(_ context.Context, _ *App, j dispatch.Job) (toOutside, error) {
 		return toOutside{do: func(ctx context.Context, _ func(news) error) (bool, error) { return true, n.carriesOut(ctx, j) }}, nil
 	})
 	h.sealed.AdmittedBy(admission{n})
-}
-
-func (n *automation) triggers(def *automationDefinition) []fromOutside {
-	on := []fromOutside{onStream(theClock).onlyWhile(evaluating.Of1(&n.definition, keepsTime)), onStream(whatsAskedFor)}
-	if def.runs() && def.On != nil {
-		on = append(on, fromOutside{Stream: def.On.Stream, Event: def.On.Type})
-	}
-	return on
 }

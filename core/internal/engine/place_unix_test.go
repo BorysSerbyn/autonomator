@@ -44,7 +44,7 @@ func (c *onTheClock) dies() {
 func (c *onTheClock) at(now time.Time) {
 	c.t.Helper()
 	c.tick(now)
-	waitUntil(c.t, "its place noted", func() bool { return !c.p.disp.Busy("keep the place of automation sheet on the clock") })
+	waitUntil(c.t, "its place noted", func() bool { return !c.p.disp.Busy("take in what automation sheet has to run") })
 }
 
 func (c *onTheClock) goes() {
@@ -95,10 +95,13 @@ const hourly = "schedule: \"0 * * * *\"\nstaleness: 100h\n"
 func TestATimeHandedOverBeforeTheDaemonDiesRunsOnceItsBack(t *testing.T) {
 	c := runsHourly(t, hourly)
 	c.at(hoursAgo(5).Add(-time.Minute))
-	j, due := c.a.graph.automation("sheet").comesDue(occurrence.Observed{Type: occurrence.Ticked, Stream: theClock, Data: occurrence.Tick{Since: hoursAgo(5).Add(-time.Minute), At: hoursAgo(3).Add(time.Minute)}.Data()})
-	if !due {
-		t.Fatal("handed over nothing")
+	c.p.stop()
+	takesIn(c.a, "sheet", occurrence.Observed{Type: occurrence.Ticked, Stream: theClock, Data: occurrence.Tick{Since: hoursAgo(5).Add(-time.Minute), At: hoursAgo(3).Add(time.Minute)}.Data()})
+	waits := c.a.graph.toDo("sheet").items.Waiting()
+	if len(waits) != 1 {
+		t.Fatalf("it took in %+v", waits)
 	}
+	j := jobAsked(askingFor("sheet", waits[0]))
 	c.dies()
 	c.goes()
 	c.at(hoursAgo(3).Add(2 * time.Minute))
@@ -219,17 +222,17 @@ func TestAWindowMissedAsTheDaemonDiesIsToldOnce(t *testing.T) {
 		}
 	}
 	through(hoursAgo(5).Add(5 * time.Minute))
-	place := a.graph.automation("check").place()
+	place := a.graph.toDo("check").isAt()
 	through(hoursAgo(5).Add(12 * time.Minute))
 	if got := gotEvents(a, "check"); len(got) != 1 {
 		t.Fatalf("told %q", got)
 	}
-	a.graph.automation("check").moveTo(place)
+	a.graph.toDo("check").moveTo(place)
 	through(hoursAgo(5).Add(14 * time.Minute))
 	if got := gotEvents(a, "check"); len(got) != 1 {
 		t.Fatalf("told again: %q", got)
 	}
-	if now := a.graph.automation("check").place(); now.Expected.Equal(*place.Expected) {
+	if now := a.graph.toDo("check").isAt(); now.Expected.Equal(*place.Expected) {
 		t.Fatal("its place isn't noted again")
 	}
 }

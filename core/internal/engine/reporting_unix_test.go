@@ -32,7 +32,7 @@ func TestWhatTurnsRedAndRecoversAtOnceIsToldBoth(t *testing.T) {
 	p := pipelineOf(t, a)
 	ended := func(name string, outcome runstatus.Outcome) {
 		now := time.Now()
-		recordRun(a, occurrence.At(name, occurrence.OnEvent, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: outcome})
+		recordRun(a, occurrence.At(name, occurrence.Manual, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: outcome})
 		p.disp.Wait()
 	}
 	ended("one", runstatus.OutcomeSuccess)
@@ -59,7 +59,7 @@ func TestTheLogSaysWhatTurnedEachOneRed(t *testing.T) {
 	ended := func(name string, outcome runstatus.Outcome) string {
 		p.disp.Wait()
 		before, now := len(logged()), time.Now()
-		recordRun(a, occurrence.At(name, occurrence.OnEvent, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: outcome})
+		recordRun(a, occurrence.At(name, occurrence.Manual, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: outcome})
 		p.disp.Wait()
 		return logged()[before:]
 	}
@@ -93,7 +93,7 @@ func TestNothingIsLoggedRedBeforeTheAppShowsIt(t *testing.T) {
 	g := a.graph
 	ended := func(name string, outcome runstatus.Outcome) {
 		now := time.Now()
-		recordRun(a, occurrence.At(name, occurrence.OnEvent, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: outcome})
+		recordRun(a, occurrence.At(name, occurrence.Manual, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: outcome})
 		g.disp.Wait()
 	}
 	p := newPipeline(t.Context(), a)
