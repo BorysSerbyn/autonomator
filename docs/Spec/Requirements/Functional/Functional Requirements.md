@@ -89,12 +89,13 @@ Each left out keeps the default.
 - **Providers**: what I've set up to run prompts, each a file with a name: Claude Code on my Claude plan (`claude-code`), OpenAI's Codex CLI on my Codex sign-in (`codex`), and any number of model APIs, Anthropic's or any OpenAI-compatible one, hosted or my own. Adding one never changes another. OpenAI-compatible APIs and `codex` are experimental, and said to be where they're chosen
 - **Prompts run on one of them**, chosen by a setting
 - **One I disable** can't be used, and keeps its file and key
-- **An app can serve it**: a model server on my machine can be an app the backend needs, which is kept open like any other. The backend is red as soon as it closes, and well again once it's back
+- **One with a problem** is yellow, and red once an automation that's on uses it
+- **An app can serve it**: a model server on my machine can be an app the provider needs, kept open while an automation that's on uses that provider. The provider is red as soon as it closes, and well again once it's back
 - **Apple Intelligence** runs my prompts through apfel, a third-party server, as such an app. On a Mac that can have it, setup offers it, and installs and adds apfel if I agree
-- **Every prompt relies on it**, as on anything else it needs: the backend's problems are each prompt's too, and a run doesn't start while the backend can't work
+- **Every prompt relies on it**, as on anything else it needs: its provider's problems are each prompt's too, and a run doesn't start while the provider can't work
 - **With no provider enabled**, that's a problem until one is, templates offer only what needs no model, and a prompt can't be added or run. A machine that only runs programs can say it needs none, in the installer or the CLI. Adding or enabling one later needs no reinstall
 - **Which model**: prompts name Claude models. On another API they all run on the one model I set for that provider, unless one names a model of that API's
-- **Usage limit**: runs on a schedule or an event don't start past a share of my Claude plan, or past the dollars I set for Anthropic's API. On any other backend there's no limit, and a run that hits Codex's own fails, saying so. While I'm over it the status is yellow; a run that comes due is recorded as skipped, with why, and turns its automation red. A run I start, or a catch-up, still runs, with a warning. `usage` shows where I stand
+- **Usage limit**: each provider has its own, and only what runs on it is held back. Runs on a schedule or an event don't start past a share of my Claude plan, or past the dollars I set for Anthropic's API. On any other provider there's no limit, and a run that hits Codex's own fails, saying so. While I'm over it the status is yellow; a run that comes due is recorded as skipped, with why, and turns its automation red. A run I start, or a catch-up, still runs, with a warning. `usage` shows where I stand
 - **No dollar figure is ever worked out** for runs on a plan
 
 ## Runs
@@ -170,7 +171,7 @@ Each left out keeps the default.
 
 ## Status
 - **Red**: something is broken or can't work without me: a run failed, was missed, skipped or needs a sign-in; something it needs is missing, untrusted or failing; a file of mine can't be read; setup isn't finished; a remote can't be reached, runs an incompatible version or has no daemon running; a part of the app is stuck; the daemon isn't responding
-- **Yellow**: nothing is broken, but something wants me: a notification to acknowledge, gaps, the usage limit reached, no backend chosen, an update that failed, or something the app couldn't check
+- **Yellow**: nothing is broken, but something wants me: a notification to acknowledge, gaps, a usage limit reached, no provider, a problem on a provider nothing uses, an update that failed, or something the app couldn't check
 - **Grey**: nothing is on, and nothing else needs me. A paused automation is grey, with its problems still listed on it. The app is grey too for a moment after it starts, until it has heard how everything is
 - **Green**: everything that's on is fine. Red wins over yellow, and yellow over grey and green
 - **An automation is red as soon as something it needs is**, before any run fails
