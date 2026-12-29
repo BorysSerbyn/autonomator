@@ -16,7 +16,7 @@ autono settings set providers.ollama.model qwen3:8b   # one provider's
 | Setting | Default | |
 |---|---|---|
 | `llm.backend` | | The provider your routines run on, by its name: `claude-code`, `codex`, or a model API you added. See [[Guides/Plugins and sign-ins#Model backend\|Model backend]] |
-| `llm.needs-provider` | `true` | Whether having no provider is a problem. Off, for a machine that only runs programs and streams. It isn't shown in **Settings** or in `settings list`, and does nothing once there's a provider |
+| `llm.needs-provider` | `true` | Whether having no provider enabled is a problem. Off, for a machine that only runs programs and streams. It isn't shown in **Settings** or in `settings list`, and does nothing while one is enabled |
 | `llm.usage-limit` | `90%` | With `claude-code`: see [[#Usage limit]] |
 | `llm.budget.window`, `llm.budget.window-usd`, `llm.budget.weekly-usd` | `5h`, `2`, `20` | On Anthropic's API: see [[#Usage limit]] |
 | `history.retention-days` | `90` | How long run history and logs are kept |
