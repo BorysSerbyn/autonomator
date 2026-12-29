@@ -41,8 +41,6 @@ func TestPressingALineOfTheEvaluatorsAsksForItOpenedOrAsOneLine(t *testing.T) {
 	if got := s.lastAsked(); got != " --hide automation --open automation:backup" {
 		t.Fatalf("pressing its group asked for %q", got)
 	}
-	patience := &clock{}
-	s.reveal.after = patience.after
 	s.turn("Relies on")
 	s.Graph.turn("evaluators")
 	if got := s.lastAsked(); got != " --hide automation --open automation:backup" {
@@ -50,7 +48,7 @@ func TestPressingALineOfTheEvaluatorsAsksForItOpenedOrAsOneLine(t *testing.T) {
 	}
 	s.w.Resize(fyne.NewSize(400, 900))
 	test.LaidOutObjects(s.w.Content())
-	patience.pass()
+	s.patience.pass()
 	if got := s.lastAsked(); !strings.HasSuffix(got, " --tall") {
 		t.Fatalf("in a narrow window it asked for %q", got)
 	}
