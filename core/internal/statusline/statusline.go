@@ -62,12 +62,10 @@ func carriedBy(text string) json.RawMessage {
 	return mine
 }
 
-func (f Format) Wrapped(carried string) string { return f.CommandOf(carriedBy(carried)) }
-
 func (f Format) WrappedNow() (command string) {
 	if entry, err := statusLineOf(f); err == nil {
 		if carried, is := f.isOurs(entry); is {
-			command = f.Wrapped(carried)
+			command = f.CommandOf(carriedBy(carried))
 		}
 	}
 	return command

@@ -101,7 +101,6 @@ func printBudget(w io.Writer, r usage.Report) {
 }
 
 func newStatusLineCmd() *cobra.Command {
-	var carried string
 	cmd := &cobra.Command{
 		Use:   "statusline",
 		Short: "Claude Code runs this as its status line: it records the plan's usage, then runs yours",
@@ -117,7 +116,7 @@ func newStatusLineCmd() *cobra.Command {
 			if err != nil {
 				return nil
 			}
-			mine, told := commandsOwn(l).StatusLineSees(in, carried)
+			mine, told := commandsOwn(l).StatusLineSees(in)
 			defer told()
 			if mine != "" {
 				_ = runShell(mine, bytes.NewReader(in), cmd.OutOrStdout(), cmd.ErrOrStderr())
@@ -125,7 +124,7 @@ func newStatusLineCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&carried, statusline.WrapsFlag, "", "the status line you had, as install writes it here")
+	cmd.Flags().String(statusline.WrapsFlag, "", "the status line you had, as install keeps it in Claude Code's settings, where it's read")
 	_ = cmd.Flags().MarkHidden(statusline.WrapsFlag)
 	switchCmd := func(install bool) *cobra.Command {
 		use, short := "uninstall", "Put back the Claude Code status line you had"

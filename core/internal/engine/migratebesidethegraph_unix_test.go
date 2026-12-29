@@ -28,7 +28,7 @@ func TestAStatusLineKeptInAFileIsCarriedByTheAppsOwn(t *testing.T) {
 	settings, kept := filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), "settings.json"), a.Layout.formerStatusLinePath()
 	writeFile(t, kept, `{"statusLine": {"type": "command", "command": "printf mine", "padding": 0}}`)
 	shows := func() string {
-		mine, told := ownOf(a).StatusLineSees([]byte("{}"), "")
+		mine, told := ownOf(a).StatusLineSees([]byte("{}"))
 		told()
 		return mine
 	}
