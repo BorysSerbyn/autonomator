@@ -28,7 +28,7 @@ func (g *graph) reporter[V any](of thing, d deed, tells func(evaluating.Moved[V]
 				}
 				n := tells(is, changesSoFar(ev))
 				if len(n.lines)+len(n.notices) > 0 {
-					told, n.noting = true, &changesTold{changesOf(causesOf(ev)), d.name}
+					told, n.because = true, changesOf(causesOf(ev))
 				}
 				if err = tell(n); err != nil {
 					break
@@ -93,6 +93,13 @@ func (g *graph) letsFollow[V comparable, Q, Part any](what string, of thing, is 
 	who := followedAs(func() (V, error) { return outputNow(g, is) }, part)
 	g.reporter(of, does("show the "+what), toWhoFollows(who), outputOf(is))
 	g.followables[what] = who
+	g.ends = append(g.ends, end{what, is, is, func() (shown any) {
+		if last, _, known := is.Last(); known {
+			var all Q
+			shown, _ = part(last, all)
+		}
+		return shown
+	}})
 	return who
 }
 

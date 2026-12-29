@@ -130,6 +130,7 @@ func TestServeAnswersMatchContracts(t *testing.T) {
 		{"streams show", map[string]any{"stream": "cal"}},
 		{"runs", map[string]any{"routine": "timesheet"}}, {"runs show", map[string]any{"id": id}},
 		{"status", map[string]any{"detail": "graph", "hide": []any{"shared"}, "show": []any{"internal"}}},
+		{"status", map[string]any{"detail": "evaluators", "width": 760, "height": 700}},
 	} {
 		validates(t, request, q.command+" request", serve.Request{ID: 1, Command: q.command, Args: q.args})
 		if q.args != nil {

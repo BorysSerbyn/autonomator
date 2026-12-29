@@ -47,28 +47,20 @@ extension RunStatus {
 public struct GraphGroups: Equatable, Sendable {
     public let side: GraphSide
     private var shown: [String: Bool] = [:]
-    private var opened: String?
 
     public init(of side: GraphSide) { self.side = side }
 
     public var arguments: [String] {
         ["--detail", side.rawValue] + shown.sorted { $0.key < $1.key }.flatMap { [$0.value ? "--show" : "--hide", $0.key] }
-            + (opened.map { ["--open", $0] } ?? [])
+            + (side == .evaluators ? ["--questions"] : [])
     }
 
     public mutating func toggle(_ group: GraphLegendGroup) {
         shown[group.word] = !(shown[group.word] ?? group.shown)
     }
-
-    public mutating func press(_ press: EvaluatorsPress) {
-        switch press.flag {
-        case .open: opened = press.word
-        case .hide, .show: press.word.map { shown[$0] = press.flag == .show }
-        }
-    }
 }
 
-public struct GraphViewport: Equatable {
+public struct GraphViewport: Equatable, Sendable {
     public var zoom: CGFloat
     public var origin: CGPoint
 
@@ -99,21 +91,6 @@ public struct GraphViewport: Equatable {
         return GraphViewport(
             zoom: zoom,
             origin: CGPoint(x: (size.width - drawing.width * zoom) / 2, y: (size.height - drawing.height * zoom) / 2))
-    }
-
-    public static let columns: CGFloat = 40
-
-    public static func fitting(
-        _ evaluators: EvaluatorsDrawing, in size: CGSize, opening: Bool = false
-    ) -> GraphViewport {
-        let readable = evaluators.width * evaluators.evaluators.wordsFrom
-        let side = min(20, max(8, (size.width - readable - 1) / 2))
-        let top = columns + 4
-        let across = (size.width - 2 * side) / max(evaluators.width, 1)
-        let whole = min(across, (size.height - top - 14) / max(evaluators.height, 1))
-        let zoom = clamped(min(opening ? max(whole, min(0.74, across)) : whole, 1.15))
-        return GraphViewport(
-            zoom: zoom, origin: CGPoint(x: max((size.width - evaluators.width * zoom) / 2, side), y: top))
     }
 
     public func inDrawing(_ point: CGPoint) -> CGPoint {

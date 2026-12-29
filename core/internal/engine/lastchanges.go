@@ -24,7 +24,7 @@ func (n *appNode) remembersWhatsOver(context.Context, *App, tryAgain) (ownChange
 	}
 	return func(n *appNode) error {
 		were := n.lastChanges.Load().All()
-		last := passing.Last(n.leadsToTheStatus(), slices.Concat(were, n.g.underWay.TakesOutWhatsOver()))
+		last := passing.Last(whatReachesThem(n.g.ends), slices.Concat(were, n.g.underWay.TakesOutWhatsOver()))
 		if slices.Equal(last, were) {
 			return nil
 		}
@@ -32,21 +32,11 @@ func (n *appNode) remembersWhatsOver(context.Context, *App, tryAgain) (ownChange
 	}, nil
 }
 
-type changesTold struct {
-	changes []*passing.Change
-	by      string
-}
-
-func (c *changesTold) apply(g *graph) error {
-	kept := &g.theApp().lastChanges
-	each := kept.Load().All()
-	for _, is := range c.changes {
-		is.Tells(c.by)
+func whatReachesThem(ends []end) (names []string) {
+	for _, e := range ends {
+		names = append(names, e.reached.Name())
 	}
-	if !slices.ContainsFunc(c.changes, func(is *passing.Change) bool { return slices.Contains(each, is) }) {
-		return nil
-	}
-	return kept.holds(kept.Load().Now(each))
+	return names
 }
 
 func showTheLastChanges(a *App) task {

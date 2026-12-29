@@ -20,7 +20,10 @@ func TestManageUpdates(t *testing.T) {
 		"settings set --json -- update.auto false": `{"key": "update.auto", "value": false}`,
 	})
 	var push func([]byte)
-	u := NewUpdates(f.CLI, func(_ context.Context, on func([]byte), _ ...string) { push = on }, now, now)
+	u := NewUpdates(f.CLI, func(_ context.Context, on func([]byte), _ ...string) func([]byte) {
+		push = on
+		return nil
+	}, now, now)
 	pushes := func(file string) {
 		t.Helper()
 		b, err := os.ReadFile(filepath.Join("testdata", file))

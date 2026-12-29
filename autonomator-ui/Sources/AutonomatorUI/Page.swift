@@ -12,6 +12,12 @@ extension Page {
 }
 
 @MainActor
+protocol Stepped: Page {
+    func title(back: Bool) -> String?
+    func step(back: Bool)
+}
+
+@MainActor
 protocol RowsFollower: Page {
     func update(_ status: RunStatus?, _ rows: [HookView]?)
 }

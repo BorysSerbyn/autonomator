@@ -8,7 +8,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 )
 
-type Follow func(ctx context.Context, on func(line []byte), args ...string)
+type Follow func(ctx context.Context, on func(line []byte), args ...string) (ask func(question []byte))
 
 type followsWhileShown struct{ stop context.CancelFunc }
 
@@ -28,13 +28,15 @@ func (f *followsWhileShown) Left() {
 }
 
 func Following(c cli.CLI) Follow {
-	return func(ctx context.Context, on func(line []byte), args ...string) {
-		go c.Follow(ctx, func(line []byte) {
+	return func(ctx context.Context, on func(line []byte), args ...string) func([]byte) {
+		watch := c.Watch(args...)
+		go watch.Follow(ctx, func(line []byte) {
 			fyne.Do(func() {
 				if ctx.Err() == nil {
 					on(line)
 				}
 			})
-		}, args...)
+		})
+		return watch.Ask
 	}
 }

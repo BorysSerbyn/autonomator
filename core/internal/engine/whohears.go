@@ -104,16 +104,8 @@ func (n *appNode) subscribesEvaluators(context.Context, *App, tryAgain) (ownChan
 				now.newcomers = append(now.newcomers, l.(Hook))
 			}
 		}
-		now.status = evaluating.TreeOf(n.watched)
 		return n.tells.holds(now)
 	}, nil
-}
-
-func (n *appNode) leadsToTheStatus() evaluating.Tree {
-	if wired := n.tells.Load(); wired != nil {
-		return wired.status
-	}
-	return evaluating.TreeOf(n.watched)
 }
 
 func (w wiredAs) hearsNewState() bool {
