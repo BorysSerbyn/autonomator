@@ -3,6 +3,7 @@ package views
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -28,7 +29,7 @@ func CheckFollowed(asked runstatus.FollowedAsked) error {
 		return fmt.Errorf("%q isn't something that's followed: leave it out for all of them in one", asked.Graph)
 	}
 	if asked.Width <= 0 || asked.Height <= 0 {
-		return fmt.Errorf("a graph is drawn for the room there is: give its width and its height")
+		return errors.New("the evaluators are drawn for the room there is, so it takes a --width and a --height. If the relay or an app asked, it's older than this core and doesn't give them: update it")
 	}
 	return nil
 }
@@ -69,14 +70,19 @@ func (f *followed) model(summary string) *followedlayout.Model {
 	m := &followedlayout.Model{Tick: f.facts.LastTick, Status: summary, Waiting: map[string]bool{}, Elsewhere: heardElsewhere,
 		Says: func(piece string) string { return said[piece] }}
 	f.evaluators(m)
-	led := map[string]leadsTo{}
+	led := f.facts.WhatLeadsToEach()
 	for _, end := range f.facts.Ends {
-		led[end.Word] = whatLeadsTo(end.Word, f.facts)
 		m.Ends = append(m.Ends, followedlayout.End{Word: end.Word, Shows: f.each[end.Shows], Reached: f.each[end.Reached], Led: led[end.Word]})
 		f.seen(m, end)
 	}
 	for _, c := range f.facts.Changes {
-		m.Changes = append(m.Changes, f.change(c, led, said))
+		is := f.change(c, said)
+		for _, end := range m.Ends {
+			if slices.ContainsFunc(c.Ran, func(r engine.RanFacts) bool { return end.Led[r.Evaluator] }) {
+				is.Through[end.Word] = slices.Contains(c.Reached, end.Word)
+			}
+		}
+		m.Changes = append(m.Changes, is)
 	}
 	return m
 }
@@ -92,7 +98,7 @@ func (f *followed) evaluators(m *followedlayout.Model) {
 			m.Things = append(m.Things, t)
 		}
 		_, part := thingAndPart(e.Name)
-		is := &followedlayout.Evaluator{Name: e.Name, Part: part, Of: t, Step: e.Step, State: e.State, Health: e.Health}
+		is := &followedlayout.Evaluator{Name: e.Name, Part: part, Of: t, Step: e.Step, State: e.State, Tells: e.Tells, Health: e.Health}
 		t.Evaluators, f.each[e.Name] = append(t.Evaluators, is), is
 		m.Each = append(m.Each, is)
 	}
@@ -137,19 +143,13 @@ func (f *followed) thing(key string) *followedlayout.Thing {
 	return t
 }
 
-func (f *followed) change(c engine.ChangeFacts, led map[string]leadsTo, said map[string]string) *followedlayout.Change {
-	is := &followedlayout.Change{Key: changeKey(c.Began), At: c.Began.Local().Format(time.TimeOnly), Of: c.State, Ran: map[string]followedlayout.Ran{}, Through: map[string]bool{}, Quiet: true}
+func (f *followed) change(c engine.ChangeFacts, said map[string]string) *followedlayout.Change {
+	is := &followedlayout.Change{Key: changeKey(c.Began), At: c.Began.Local().Format(time.TimeOnly), Of: c.State, Ran: map[string]followedlayout.Ran{}, Through: map[string]bool{}, Quiet: len(c.Reached) == 0}
 	is.Name, is.What = f.whatChanged(c.State, said)
 	took := time.Duration(0)
 	for _, r := range c.Ran {
 		took = max(took, r.After)
 		is.Ran[r.Evaluator] = followedlayout.Ran{New: r.New, Health: r.Health}
-	}
-	for _, end := range f.facts.Ends {
-		if part, cameIn := led[end.Word].partOf(c); cameIn {
-			is.Through[end.Word] = reaches(part, end)
-			is.Quiet = is.Quiet && !is.Through[end.Word]
-		}
 	}
 	if is.Took = milliseconds(took); c.Because != nil {
 		is.Because = changeKey(*c.Because)

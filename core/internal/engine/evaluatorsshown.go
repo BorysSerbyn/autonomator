@@ -29,21 +29,31 @@ func (g *graph) evaluatorsFacts() *EvaluatorsFacts {
 				is.State = append(is.State, t.Piece)
 			}
 		}
+		for _, l := range w.HeardBy {
+			if _, evaluates := l.(*Evaluator); !evaluates {
+				is.Tells = append(is.Tells, l.Name())
+			}
+		}
 		facts.Each = append(facts.Each, is)
 	}
 	slices.SortFunc(facts.Each, func(a, b EvaluatorFacts) int {
 		return cmp.Or(cmp.Compare(a.Step, b.Step), cmp.Compare(a.Name, b.Name))
 	})
 	for _, c := range slices.Backward(g.theApp().lastChanges.Load().All()) {
-		facts.Changes = append(facts.Changes, changeFacts(c))
+		facts.Changes = append(facts.Changes, changeFacts(c, g.ends))
 	}
 	return facts
 }
 
-func changeFacts(c *passing.Change) ChangeFacts {
+func changeFacts(c *passing.Change, ends []end) ChangeFacts {
 	is := ChangeFacts{Began: c.Began, State: c.Of}
 	if !c.Because.IsZero() {
 		is.Because = &c.Because
+	}
+	for _, e := range ends {
+		if c.Reaches(e.reached.Name()) {
+			is.Reached = append(is.Reached, e.word)
+		}
 	}
 	ranLater := map[string]bool{}
 	for _, r := range slices.Backward(c.Ran) {

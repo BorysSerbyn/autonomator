@@ -43,6 +43,7 @@ type listLayout struct {
 	scale       float64
 	y           float64
 	starting    []string
+	others      []*Evaluator
 	items       []listItem
 	bars        *mark
 }
@@ -53,7 +54,6 @@ func (l *layout) list(word, title, which string, seen []Row) {
 
 func (l *listLayout) draw(which string) {
 	word, seen := l.word, l.seen
-	l.starting = []string{l.core.Key + ": that it started", l.core.Key + ": heardAll"}
 	var listed, helpers []*Thing
 	for _, r := range seen {
 		if r.By != nil && r.Remote == "" {
@@ -67,8 +67,18 @@ func (l *listLayout) draw(which string) {
 			}
 		}
 	}
+	for _, t := range slices.Concat(listed, helpers) {
+		l.starting = append(l.starting, ofState(t.its(engine.ItsRow), t.its(engine.WhatItSays))...)
+	}
+	l.starting = slices.DeleteFunc(l.starting, func(p string) bool { return thingOf(p) != theApp })
+	slices.Sort(l.starting)
+	l.starting = slices.Compact(l.starting)
+	l.others = slices.DeleteFunc(slices.Clone(l.end(word).Shows.Hears), func(e *Evaluator) bool { return e.Part == engine.ItsRow || e == l.day })
 	remotes := l.ofRemotes()
-	fixed := 3
+	fixed := 2 + len(l.others)
+	if len(l.starting) > 0 {
+		fixed++
+	}
 	if l.automations && len(helpers) > 0 || !l.automations {
 		fixed++
 	}
@@ -151,7 +161,9 @@ func (l *listLayout) draw(which string) {
 	if len(helpers) > 0 {
 		l.whatTheyNeed(own, ownRest)
 	}
-	l.whetherItStarted()
+	if len(l.starting) > 0 {
+		l.whetherItStarted()
+	}
 	l.wire(l.wayInAList)
 	l.theList(listEnd)
 	l.listHeadings()
@@ -197,7 +209,7 @@ func (l *listLayout) columns(lanes int) {
 	w := min(l.width, widest)
 	each, x := float64(lanes), &l.listColumns
 	if l.tall {
-		x.lanes = 4
+		x.lanes = min(4, (w-288)/max(1, each))
 		x.listWide = w - 8 - 122
 		if l.automations {
 			x.listWide = w - 8 - (90 + each*x.lanes)
@@ -209,13 +221,14 @@ func (l *listLayout) columns(lanes int) {
 			x.itself = 45
 		}
 	} else {
-		x.lanes, x.listWide, x.state, x.statuses = 5.5, min(380, 300+(w-759)*.3), 138, 168
+		x.listWide, x.state, x.statuses = min(380, 300+(w-759)*.3), 138, 168
 		x.listX = w - 8 - x.listWide
 		x.bar = x.listX - 30
 		x.toRow, x.itself = x.bar-34, x.statuses+92
 		if l.automations {
 			x.toRow, x.statuses = x.bar-38, 172
-			x.itself = max(x.statuses+58, x.toRow-16-each*x.lanes-26)
+			x.lanes = min(5.5, (x.toRow-x.statuses-100)/max(1, each))
+			x.itself = x.toRow - 42 - each*x.lanes
 		}
 	}
 	x.name = x.state - 12
@@ -344,7 +357,7 @@ func (l *layout) statusesElsewhere(key, row string, of []*Thing, x, y, wide, hig
 	for _, t := range of {
 		statuses = append(statuses, t.its(engine.TheStatus))
 	}
-	press := l.opened.to(engine.EndStatus)
+	press := l.to(engine.EndStatus)
 	m := mark{FollowedMark: runstatus.FollowedMark{Key: key, Row: row, Dashed: true, Press: &press,
 		Hint: runstatus.Hint{Label: fmt.Sprintf("The status of %d more", len(of)), Says: []string{workedOutThere}, Does: "Click to go there"}}, evaluators: statuses, inFull: engine.EndStatus, many: true}
 	if l.tall {
@@ -398,7 +411,7 @@ func (l *listLayout) rowsOfAutomations() {
 	if len(rows) == 0 {
 		return
 	}
-	press := l.opened.to(engine.EndAutomations)
+	press := l.to(engine.EndAutomations)
 	l.label(row{key: "their rows", name: edge.Nouns, icon: edge.IconClock})
 	x, says := l.itself-14, fmt.Sprintf("the %d rows", len(rows))
 	if l.tall {
@@ -412,7 +425,7 @@ func (l *listLayout) rowsOfAutomations() {
 
 func (l *listLayout) ofARemote(rows []Row) {
 	t := l.things["remote:"+rows[0].Remote]
-	pieces := []string{t.Key + ": definition", t.Key + ": state"}
+	pieces := slices.DeleteFunc(ofState(l.end(l.word).Shows), func(p string) bool { return thingOf(p) != t.Key })
 	l.label(row{key: t.Key, name: t.Name, icon: t.Icon})
 	l.stateIn(t.Key, t.Name, l.y+l.high/2, pieces, "What was last heard of it, with its own rows", nil)
 	for i, r := range rows {
@@ -446,8 +459,17 @@ func (l *listLayout) fromTheApp() {
 	l.pill(mark{FollowedMark: runstatus.FollowedMark{Row: "the clock"}, evaluators: []*Evaluator{l.day}}, dayX, y, says, sized{height: 18, size: smallTextSize})
 	l.y += l.high
 	l.label(row{key: "what exists", name: "The app", icon: edge.IconGear})
-	l.stateIn("what exists", "What exists", l.y+l.high/2, l.stateHeard(l.end(l.word).Shows), "What there is a row for, and which remotes there are", nil)
+	pieces, exists := l.notYetHeld(ofState(l.end(l.word).Shows)), []string{}
+	for _, p := range pieces {
+		exists = append(exists, l.inWords(input{name: p}).name)
+	}
+	l.stateIn("what exists", "What exists", l.y+l.high/2, pieces, strings.Join(exists, ". "), nil)
 	l.y += l.high
+	for _, e := range l.others {
+		l.label(row{key: e.Name, name: l.inWords(input{e.Name, e}).name})
+		l.mini(mark{FollowedMark: runstatus.FollowedMark{Row: e.Name}, evaluators: []*Evaluator{e}}, l.itself, l.y+l.high/2, l.scale)
+		l.y += l.high
+	}
 }
 
 func (l *listLayout) whatTheyNeed(own, rest []*Thing) {
@@ -590,7 +612,7 @@ func (l *listLayout) theList(to float64) {
 }
 
 func (l *listLayout) listHeadings() {
-	middle, toStatus := l.listX+l.listWide/2, l.opened.to(engine.EndStatus)
+	middle, toStatus := l.listX+l.listWide/2, l.to(engine.EndStatus)
 	if l.tall {
 		l.heading("Status ↗", "", l.statuses+10, &toStatus)
 		l.heading("What you see", "", middle, nil)

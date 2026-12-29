@@ -50,8 +50,25 @@ func (l *layout) played(c *Change) *played {
 			p.light(is, p.done[is.brings[0]], is.brings[0])
 		}
 	}
+	for _, is := range l.lines {
+		if is.Dashed && c.Because != "" {
+			p.causes(is)
+		}
+	}
 	return p
 }
+
+func (p *played) causes(is *line) {
+	arrives := 0.0
+	for word, reached := range p.ends {
+		if p.layout.ends[word] == is.To {
+			arrives = reached
+		}
+	}
+	p.lights[is] = &light{from: arrives - takes(is), to: arrives}
+}
+
+func takes(is *line) float64 { return min(longestWay, max(shortestWay, is.length*perPoint)) }
 
 func (p *played) inTurn() []*Evaluator {
 	var ran []*Evaluator
@@ -65,18 +82,18 @@ func (p *played) inTurn() []*Evaluator {
 }
 
 func (p *played) light(is *line, leaves float64, brings *Evaluator) (arrives float64) {
-	takes := min(longestWay, max(shortestWay, is.length*perPoint))
+	arrives = leaves + takes(is)
 	was := p.lights[is]
 	if was == nil {
-		was = &light{from: leaves, to: leaves + takes}
+		was = &light{from: leaves, to: arrives}
 		p.lights[is] = was
 	} else if leaves < was.from {
-		was.from, was.to = leaves, leaves+takes
+		was.from, was.to = leaves, arrives
 	}
 	if brings != nil {
 		was.brings = append(was.brings, brings)
 	}
-	return leaves + takes
+	return arrives
 }
 
 func (p *played) lineBetween(from, to *mark) *line {
@@ -250,10 +267,10 @@ func (p *played) play() runstatus.FollowedPlay {
 			last = max(last, when)
 		}
 	}
-	starts = max(0, starts-beforeTheFirst)
+	starts = max(min(0, starts), starts-beforeTheFirst)
 	when := func(t float64) int { return int(math.Round(max(0, min(t, last)-starts))) }
-	is := runstatus.FollowedPlay{Took: when(last) + afterTheLast, State: state}
-	turns, steps := map[int]bool{0: true}, map[int]bool{0: true}
+	is := runstatus.FollowedPlay{Took: when(last) + afterTheLast, State: state, Begins: when(0)}
+	turns, steps := map[int]bool{0: true, is.Begins: true}, map[int]bool{0: true, is.Begins: true}
 	for at, way := range p.lines {
 		lit := p.lights[way]
 		if lit == nil {

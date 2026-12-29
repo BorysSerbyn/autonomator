@@ -2,8 +2,10 @@ package engine
 
 import (
 	"encoding/json"
+	"slices"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -43,6 +45,17 @@ type EvaluatorsFacts struct {
 	Changes  []ChangeFacts    `json:"changes"`
 }
 
+func (f *EvaluatorsFacts) WhatLeadsToEach() map[string]evaluating.Led {
+	hears, led := map[string][]string{}, map[string]evaluating.Led{}
+	for _, e := range f.Each {
+		hears[e.Name] = slices.Concat(e.State, e.Outputs)
+	}
+	for _, end := range f.Ends {
+		led[end.Word] = evaluating.WhatLeadsTo(end.Shows, func(name string) []string { return hears[name] })
+	}
+	return led
+}
+
 type EndFacts struct {
 	Word    string          `json:"word"`
 	Shows   string          `json:"shows"`
@@ -54,6 +67,7 @@ type EvaluatorFacts struct {
 	Name    string           `json:"name"`
 	State   []string         `json:"state,omitempty"`
 	Outputs []string         `json:"outputs,omitempty"`
+	Tells   []string         `json:"tells,omitempty"`
 	Of      string           `json:"of"`
 	Step    int              `json:"step"`
 	Health  runstatus.Health `json:"health,omitempty"`
@@ -64,6 +78,7 @@ type ChangeFacts struct {
 	Because *time.Time `json:"because,omitempty"`
 	State   []string   `json:"state,omitempty"`
 	Ran     []RanFacts `json:"ran,omitempty"`
+	Reached []string   `json:"reached,omitempty"`
 }
 
 type RanFacts struct {

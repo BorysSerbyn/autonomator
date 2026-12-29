@@ -117,7 +117,9 @@ func (l *layout) everything() {
 		if kind.word == needs && len(things) > 0 {
 			says += ", of " + ofWhichKinds(things)
 		}
-		l.port(mark{FollowedMark: runstatus.FollowedMark{Key: "state of all " + kind.word, Hint: runstatus.Hint{Label: kind.title, Says: []string{says}}}}, portX, y, height, pieces)
+		if len(pieces) > 0 {
+			l.port(mark{FollowedMark: runstatus.FollowedMark{Key: "state of all " + kind.word, Hint: runstatus.Hint{Label: kind.title, Says: []string{says}}}}, portX, y, height, pieces)
+		}
 		if len(evaluators) == 0 {
 			continue
 		}
@@ -132,7 +134,7 @@ func (l *layout) everything() {
 		if kind.word == needs {
 			hint.Says = []string{words.Capitalize(ofWhichKinds(things))}
 		}
-		to := l.opened.to(engine.EndStatus)
+		to := l.to(engine.EndStatus)
 		l.pill(mark{FollowedMark: runstatus.FollowedMark{Key: allOf + kind.word, Press: &to, Hint: hint}, evaluators: evaluators, many: true}, x, y, says, sized{size: textSize, height: high})
 	}
 	if l.day != nil {
@@ -215,7 +217,7 @@ func (l *layout) endInShort(g graph, end *End, lasts []*Evaluator, x, y, width, 
 		says = "The last five steps, and the app's colour"
 		evaluators = append(evaluators, slices.DeleteFunc(slices.Clone(lasts), func(e *Evaluator) bool { return e == end.Shows })...)
 	}
-	to := l.opened.to(g.word)
+	to := l.to(g.word)
 	key, left := endOf(g.word), x-width/2
 	l.put(mark{FollowedMark: runstatus.FollowedMark{Key: key, Kind: endOfAll, X: x, Y: y, Width: width, Height: height, Radius: rounded(10), Press: &to,
 		Hint: runstatus.Hint{Label: g.title, Says: []string{says}, Does: "Click to go to " + g.title}}, evaluators: evaluators})
@@ -255,21 +257,21 @@ func (l *layout) causes(from, to *mark, points []runstatus.FollowedPoint) {
 
 func (l *layout) wayInAll(from, to *mark, portX float64) route {
 	if from.Kind == endOfAll {
-		return route{points: plain(at{X: from.X, Y: from.Y + from.Height/2}, at{X: to.X, Y: to.Y - to.Height/2}), wide: true}
+		return route{points: plain(at{X: from.X, Y: from.Y + from.Height/2}, at{X: to.X, Y: to.Y - to.Height/2})}
 	}
 	kind, isPort := strings.CutPrefix(from.Key, "state of all ")
 	block := l.named[allOf+kind]
 	if !isPort || kind == theClock || block == nil || block == to {
-		return route{points: straight(from.right(), to.left()), wide: true, faint: kind == theClock}
+		return route{points: straight(from.right(), to.left()), faint: kind == theClock}
 	}
 	low, past := from.Y+block.Height/2+6, block.X+block.Width/2+4
 	if to.X < past+20 {
-		return route{points: curve(from.right(), to.left()), faint: true, wide: true}
+		return route{points: curve(from.right(), to.left()), faint: true}
 	}
 	under := at{X: portX + 26, Y: low}
 	points := curve(from.right(), under)
 	points = append(points, plain(at{X: past, Y: low})...)
-	return route{points: append(points, curve(at{X: past, Y: low}, to.left())[1]), faint: true, wide: true}
+	return route{points: append(points, curve(at{X: past, Y: low}, to.left())[1]), faint: true}
 }
 
 func (l *layout) says(word string) string {

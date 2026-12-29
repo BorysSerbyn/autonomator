@@ -24,6 +24,33 @@ func (d *drawn) toShow(asked runstatus.FollowedAsked) *Change {
 	return last
 }
 
+func (d *drawn) causeOf(c *Change) *Change {
+	return d.changeWhere(func(is *Change) bool { return c != nil && is.Key == c.Because })
+}
+
+func (d *drawn) causedBy(c *Change) *Change {
+	return d.changeWhere(func(is *Change) bool { return c != nil && is.Because == c.Key })
+}
+
+func (d *drawn) changeWhere(is func(*Change) bool) *Change {
+	if at := slices.IndexFunc(d.Changes, is); at >= 0 {
+		return d.Changes[at]
+	}
+	return nil
+}
+
+func (l *layout) to(word string) runstatus.FollowedAsked {
+	o := l.opened
+	if l.shown != nil && !l.shown.Through[word] {
+		for _, c := range []*Change{l.causeOf(l.shown), l.causedBy(l.shown)} {
+			if c != nil && c.Through[word] {
+				o.change = c.Key
+			}
+		}
+	}
+	return o.to(word)
+}
+
 func (d *drawn) lately() *Change {
 	if len(d.Changes) > 0 && d.Changes[0].Quiet {
 		return d.Changes[0]
@@ -111,7 +138,7 @@ func (l *layout) latest() runstatus.FollowedChanges {
 
 func (l *layout) legend() (all []runstatus.FollowedGraph) {
 	for _, g := range graphs {
-		is := runstatus.FollowedGraph{GraphKind: runstatus.GraphKind{Title: g.title, Icon: g.icon}, Word: g.word, Says: l.says(g.word), Here: g.word == l.word, Press: l.opened.to(g.word)}
+		is := runstatus.FollowedGraph{GraphKind: runstatus.GraphKind{Title: g.title, Icon: g.icon}, Word: g.word, Says: l.says(g.word), Here: g.word == l.word, Press: l.to(g.word)}
 		if end := l.end(g.word); g.word == graphs[1].word && end.Shows != nil {
 			is.Health = end.Shows.Health
 		}

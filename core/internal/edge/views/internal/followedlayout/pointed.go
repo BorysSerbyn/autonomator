@@ -26,7 +26,7 @@ func (l *layout) ways() ways {
 }
 
 func (w ways) joined(from []*mark) []int {
-	found, met := map[int]bool{}, map[string]bool{}
+	found, met := make([]bool, len(w.lines)), map[string]bool{}
 	follow := func(by map[string][]int, next func(*line) string) {
 		seen, left := map[string]bool{}, []string{}
 		for _, m := range from {
@@ -48,8 +48,8 @@ func (w ways) joined(from []*mark) []int {
 	follow(w.into, func(is *line) string { return is.From })
 	follow(w.outOf, func(is *line) string { return is.To })
 	var joined []int
-	for i := range w.lines {
-		if found[i] && w.belongs(w.lines[i], met) {
+	for i, is := range found {
+		if is && w.belongs(w.lines[i], met) {
 			joined = append(joined, i)
 		}
 	}

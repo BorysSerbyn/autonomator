@@ -167,7 +167,8 @@ type FollowedReached struct {
 
 type FollowedPlay struct {
 	Took   int               `json:"took" desc:"Took is how long it plays, slowed down to be seen. All its times are in\nmilliseconds from its start."`
-	State  []string          `json:"state,omitempty" desc:"State are the Keys of the state that changed: it lights up first."`
+	State  []string          `json:"state,omitempty" desc:"State are the Keys of the state that changed: it lights up as it Begins."`
+	Begins int               `json:"begins,omitempty" desc:"Begins is when State lights up: later than 0 where what caused the change\nis seen first."`
 	Lights []FollowedLight   `json:"lights,omitempty"`
 	Fills  []FollowedFill    `json:"fills,omitempty"`
 	Reach  []FollowedArrival `json:"reach,omitempty" desc:"Reach are the other marks it got to, and when: until then each looks as it\ndid in the drawing before."`

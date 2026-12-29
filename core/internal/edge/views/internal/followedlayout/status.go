@@ -13,6 +13,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 const (
@@ -136,16 +137,8 @@ func (l *statusLayout) draw() {
 	if l.scale = 1; l.high <= 23 {
 		l.scale = .86
 	}
-	for _, t := range neededOnes {
-		if t.Kind != "sign-in" && l.isNeeded(t) {
-			l.lanes = append(l.lanes, t.Key)
-		}
-	}
-	if len(neededRest) > 0 {
-		l.lanes = append(l.lanes, aFold+needs)
-	}
-	for _, g := range groups {
-		l.lanes = append(l.lanes, aFold+string(g.group))
+	if !l.few {
+		l.lanes = l.lanesOf(neededOnes, neededRest, groups)
 	}
 	l.columns(w)
 
@@ -191,6 +184,21 @@ func (l *statusLayout) draw() {
 	}
 }
 
+func (l *statusLayout) lanesOf(needed, rest []*Thing, groups []foldable) (lanes []string) {
+	for _, t := range needed {
+		if t.Kind != "sign-in" && l.isNeeded(t) {
+			lanes = append(lanes, t.Key)
+		}
+	}
+	if len(rest) > 0 {
+		lanes = append(lanes, aFold+needs)
+	}
+	for _, g := range groups {
+		lanes = append(lanes, aFold+string(g.group))
+	}
+	return lanes
+}
+
 type foldable struct {
 	group Group
 	title string
@@ -222,17 +230,18 @@ func (l *statusLayout) columns(w float64) {
 		}
 		return roomy
 	}
-	l.lane = pick(3.2, 3.2, 4.2)
-	l.steps = pick(262, w-44, w-184-wide)
+	l.steps = pick(min(262, w-95), w-44, w-184-wide)
 	l.toSteps = l.steps - pick(82, 38, 80)
 	l.toApp = l.toSteps - pick(4, 4, 7)
 	l.needing = l.toApp - pick(8, 11, 13)
+	l.state = pick(128, 128, 157+more*.12)
+	l.first = l.state + pick(26, 26, 66+more*.12)
+	forLanes := l.needing - 10 - l.first - pick(0, 52, 100)
+	l.lane = min(pick(3.2, 3.2, 4.2), forLanes/float64(max(1, len(l.lanes))))
 	l.needed = l.needing - 10 - float64(len(l.lanes))*l.lane
 	l.signIn = l.needed - pick(6, 6, 8)
 	other := l.needed - pick(13, 13, 16)
-	l.state = pick(128, 128, 157+more*.12)
 	l.verdict = other - pick(15, 15, 27)
-	l.first = l.state + pick(26, 26, 66+more*.12)
 	l.next = (l.first+l.verdict)/2 + pick(0, 0, 10)
 	l.name = l.state - 10
 }
@@ -279,9 +288,8 @@ func (l *statusLayout) thing(t *Thing) {
 		pieces := l.stateOf(t, append(slices.Clone(parts), beside...)...)
 		l.port(mark{FollowedMark: runstatus.FollowedMark{Key: stateOf + t.Key, Row: t.Key, Press: &press, Hint: runstatus.Hint{Label: t.Name, Says: []string{counted(len(pieces), "piece") + " of state"}, Does: "Click to see each"}}}, l.state, middle, l.high*.5, pieces)
 		for _, e := range parts {
-			if x, down, known := l.placeOf(t, e, len(beside) > 0); known {
-				l.mini(mark{FollowedMark: runstatus.FollowedMark{Row: t.Key, Press: &press}, evaluators: []*Evaluator{e}}, x, middle+down*l.scale, l.scale)
-			}
+			x, down := l.placeOf(t, e, len(beside) > 0)
+			l.mini(mark{FollowedMark: runstatus.FollowedMark{Row: t.Key, Press: &press}, evaluators: []*Evaluator{e}}, x, middle+down*l.scale, l.scale)
 		}
 		if len(beside) > 0 {
 			var called []string
@@ -301,26 +309,24 @@ func (l *statusLayout) itsStatus(t *Thing, y, radius float64) {
 	l.disc(mark{FollowedMark: runstatus.FollowedMark{Kind: status, Row: t.Key, Health: e.Health, Opens: t.Opens}, evaluators: []*Evaluator{e}, thing: t}, l.statusX(t), y, radius)
 }
 
-func (l *statusLayout) placeOf(t *Thing, e *Evaluator, oneBeside bool) (x, down float64, known bool) {
+func (l *statusLayout) placeOf(t *Thing, e *Evaluator, oneBeside bool) (x, down float64) {
 	switch e.Part {
 	case engine.HowItsSet, engine.WhatItsFileSays:
-		return l.first, -4.5, true
+		return l.first, -4.5
 	case engine.HowItsHooksGo:
 		if t.its(engine.HowItsSet) != nil || t.its(engine.WhatItsFileSays) != nil {
-			return l.first, 5, true
+			return l.first, 5
 		}
-		return l.first, 0, true
+		return l.first, 0
 	case engine.HowItsRunsGo:
 		if oneBeside {
-			return l.next, -8.5, true
+			return l.next, -8.5
 		}
-		return l.next, -7.5, true
-	case engine.WhatElseItKnows:
-		return l.next, 0, true
+		return l.next, -7.5
 	case engine.TheVerdict:
-		return l.verdict, 0, true
+		return l.verdict, 0
 	}
-	return 0, 0, false
+	return l.next, 0
 }
 
 var openedInOrder = []string{engine.HowItsSet, engine.WhatItsFileSays, engine.HowItsRunsGo, engine.WhatElseItKnows, engine.TheVerdict, engine.HowItsHooksGo}
@@ -354,12 +360,10 @@ func (l *statusLayout) openedUp(t *Thing) {
 			}
 		}
 	}
-	var parts []*Evaluator
-	for _, part := range openedInOrder {
-		if e := t.its(part); e != nil && l.led[e.Name] {
-			parts = append(parts, e)
-		}
-	}
+	parts := l.parts(t)
+	slices.SortStableFunc(parts, func(a, b *Evaluator) int {
+		return cmp.Compare(placeAmong(openedInOrder, a.Part), placeAmong(openedInOrder, b.Part))
+	})
 	l.y += 30
 	top := l.y
 	for _, e := range parts {
@@ -551,7 +555,7 @@ func (l *statusLayout) theLastSteps(w float64) {
 		}
 		y += max(46, 37+pieceHeight*float64(len(pieces)))
 	}
-	l.whoElseHears()
+	l.tellsWhoElse()
 	if shows := l.holds[end.Shows]; shows != nil {
 		l.link(shows, home, end.Shows, func() route {
 			return route{points: staying(plain(at{X: x, Y: shows.Y - 10}, at{X: x, Y: home.Y + radius}), 2)}
@@ -563,36 +567,61 @@ func (l *statusLayout) theLastSteps(w float64) {
 
 type whoElse struct{ key, label, says, to string }
 
-var whoElseHears = []whoElse{
-	{engine.LogsTheStatus, "The log", "Gets a line when a colour or a problem is different", ""},
-	{engine.NotifiesOfTheStatus, "Notifications", "Sends one when something turns red, and when it's well again. That starts a change of its own there", engine.EndNotifications},
-	{engine.EndSetup, "Setup", "Listens to this too", engine.EndSetup},
+var whoIsTold = map[string]whoElse{
+	engine.LogsTheStatus:       {label: "The log", says: "Gets a line when a colour or a problem is different"},
+	engine.NotifiesOfTheStatus: {label: "Notifications", says: "Sends one when something turns red, and when it's well again. That starts a change of its own there", to: engine.EndNotifications},
 }
 
-func (l *statusLayout) whoElseHears() {
+func (l *statusLayout) whoElseHears(e *Evaluator) (all []whoElse) {
+	for _, reporter := range e.Tells {
+		who := whoIsTold[reporter]
+		who.key, who.label = reporter, cmp.Or(who.label, words.Capitalize(reporter))
+		all = append(all, who)
+	}
+	for _, by := range e.HeardBy {
+		if slices.Contains(l.lasts, by) {
+			continue
+		}
+		who := whoElse{key: by.Name, label: words.Capitalize(by.Part), says: "Listens to this too"}
+		for _, end := range l.Ends {
+			if end.Shows == by {
+				who.label, who.to = graphOf(end.Word).title, end.Word
+			}
+		}
+		all = append(all, who)
+	}
+	return all
+}
+
+func (l *statusLayout) tellsWhoElse() {
 	whole := l.holds[l.core.its(engine.WithTheRemotes)]
 	if whole == nil {
 		return
 	}
+	each := l.whoElseHears(whole.evaluators[0])
 	x, widestWord := whole.X+whole.Width/2+9, 0.0
-	for _, who := range whoElseHears {
+	for _, who := range each {
 		widestWord = max(widestWord, lettering.Width(who.label+" ↗", smallTextSize))
 	}
-	for i, who := range whoElseHears {
+	for i, who := range each {
 		m := mark{FollowedMark: runstatus.FollowedMark{Key: "told: " + who.key, Kind: told, Stays: true, Hint: runstatus.Hint{Label: who.label, Says: []string{who.says}}}}
 		if who.to != "" {
-			to := l.opened.to(who.to)
+			to := l.to(who.to)
 			m.Press, m.Does, m.Leads = &to, "Click for its graph", []string{engine.EndStatus, who.to}
 		}
-		down, right := (float64(i)-1)*10, 7.0
+		if c := l.causedBy(l.shown); c != nil && c.Through[who.to] {
+			m.Ran = "Sent one for the change shown, at " + c.At
+		}
+		fromMiddle := float64(i) - float64(len(each)-1)/2
+		down, right := fromMiddle*10, 7.0
 		if !l.tall {
-			down, right = (float64(i)-1.45)*17, min(14, l.width-x-8-widestWord-4)
+			down, right = (fromMiddle-.45)*17, min(14, l.width-x-8-widestWord-4)
 		}
 		is := l.disc(m, x+right, whole.Y+down, 3)
 		if !l.tall {
-			text := runstatus.FollowedText{Text: who.label, X: is.X + 8, Y: is.Y, Size: smallTextSize, Tone: accent, Of: is.Key, Stays: true}
-			if text.Text += " ↗"; who.to == "" {
-				text.Text, text.Tone = "the log", second
+			text := runstatus.FollowedText{Text: who.label + " ↗", X: is.X + 8, Y: is.Y, Size: smallTextSize, Tone: accent, Of: is.Key, Stays: true}
+			if who.to == "" {
+				text.Text, text.Tone = words.Uncapitalize(who.label), second
 			}
 			l.write(text)
 		}

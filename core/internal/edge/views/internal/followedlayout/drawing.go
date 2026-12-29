@@ -56,7 +56,6 @@ func (m *mark) right() at {
 type line struct {
 	runstatus.FollowedLine
 	count     int
-	thickens  bool
 	brings    []*Evaluator
 	forOnly   []*Evaluator
 	forPieces []string
@@ -68,7 +67,6 @@ type route struct {
 	points []runstatus.FollowedPoint
 	faint  bool
 	unseen bool
-	wide   bool
 	after  bool
 }
 
@@ -183,7 +181,7 @@ func (l *layout) link(from, to *mark, brings *Evaluator, how func() route) {
 	is := l.between[key]
 	if is == nil {
 		r := how()
-		is = &line{FollowedLine: runstatus.FollowedLine{From: from.Key, To: to.Key, Points: r.points, Faint: r.faint, Unseen: r.unseen}, thickens: r.wide, after: r.after}
+		is = &line{FollowedLine: runstatus.FollowedLine{From: from.Key, To: to.Key, Points: r.points, Faint: r.faint, Unseen: r.unseen}, after: r.after}
 		l.lines = append(l.lines, is)
 		l.between[key] = is
 	}

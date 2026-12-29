@@ -3315,6 +3315,11 @@ components:
     RunStatusFollowedPlay:
       additionalProperties: false
       properties:
+        begins:
+          description: |-
+            Begins is when State lights up: later than 0 where what caused the change
+            is seen first.
+          type: integer
         fills:
           items:
             $ref: '#/components/schemas/RunStatusFollowedFill'
@@ -3338,7 +3343,7 @@ components:
             $ref: '#/components/schemas/RunStatusFollowedArrival'
           type: array
         state:
-          description: 'State are the Keys of the state that changed: it lights up first.'
+          description: 'State are the Keys of the state that changed: it lights up as it Begins.'
           items:
             type: string
           type: array

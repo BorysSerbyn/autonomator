@@ -27,6 +27,7 @@ type Evaluator struct {
 	State      []string
 	Hears      []*Evaluator
 	HeardBy    []*Evaluator
+	Tells      []string
 	Health     runstatus.Health
 }
 
@@ -128,7 +129,6 @@ type Model struct {
 	Ends      []End
 	Changes   []*Change
 	Tick      string
-	App       string
 	Status    string
 	Waiting   map[string]bool
 	Seen      Seen
@@ -139,7 +139,6 @@ type Model struct {
 type drawn struct {
 	*Model
 	things map[string]*Thing
-	each   map[string]*Evaluator
 	pieces []string
 	core   *Thing
 	day    *Evaluator
@@ -148,17 +147,17 @@ type drawn struct {
 const theApp = "core"
 
 func (m *Model) indexed() *drawn {
-	d := &drawn{Model: m, things: map[string]*Thing{}, each: map[string]*Evaluator{}}
+	d := &drawn{Model: m, things: map[string]*Thing{}}
 	for _, t := range m.Things {
 		d.things[t.Key] = t
 	}
 	d.core = d.things[theApp]
 	d.day = d.core.its(engine.WhatDayItIs)
+	known := map[string]bool{}
 	for _, e := range m.Each {
-		d.each[e.Name] = e
 		for _, p := range e.State {
-			if !slices.Contains(d.pieces, p) {
-				d.pieces = append(d.pieces, p)
+			if !known[p] {
+				known[p], d.pieces = true, append(d.pieces, p)
 			}
 		}
 	}
@@ -215,14 +214,14 @@ func rowOf(piece string) string {
 var kinds = []string{"automation", "plugin", "tool", "sign-in", "app", "stream", "permission"}
 
 func byKind(a, b *Thing) int {
-	return cmp.Or(cmp.Compare(kindRank(a), kindRank(b)), cmp.Compare(a.Name, b.Name))
+	return cmp.Or(cmp.Compare(placeAmong(kinds, a.Kind), placeAmong(kinds, b.Kind)), cmp.Compare(a.Name, b.Name))
 }
 
-func kindRank(t *Thing) int {
-	if at := slices.Index(kinds, t.Kind); at >= 0 {
+func placeAmong(known []string, is string) int {
+	if at := slices.Index(known, is); at >= 0 {
 		return at
 	}
-	return len(kinds)
+	return len(known)
 }
 
 func counted(n int, what string) string {

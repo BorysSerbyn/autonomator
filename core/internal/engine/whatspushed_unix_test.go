@@ -546,9 +546,8 @@ func TestOnlyWhatChangesSomethingShownTakesAPlaceAmongTheLastChanges(t *testing.
 	now := time.Now().Truncate(time.Second)
 	remembered := func() (began []time.Time, quiet int) {
 		a.graph.disp.Wait()
-		facts := a.graph.evaluatorsFacts()
-		for _, c := range facts.Changes {
-			if slices.ContainsFunc(facts.Ends, func(e EndFacts) bool { return reachesTheEnd(c, e) }) {
+		for _, c := range a.graph.evaluatorsFacts().Changes {
+			if len(c.Reached) > 0 {
 				began = append(began, c.Began)
 			} else {
 				quiet++
@@ -584,10 +583,6 @@ func TestOnlyWhatChangesSomethingShownTakesAPlaceAmongTheLastChanges(t *testing.
 	}
 }
 
-func reachesTheEnd(c ChangeFacts, e EndFacts) bool {
-	return slices.ContainsFunc(c.Ran, func(r RanFacts) bool { return r.New && r.Evaluator == e.Reached })
-}
-
 func TestTheLastChangeOfEachThingThatsFollowedIsRemembered(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "standup", "")
@@ -599,9 +594,8 @@ func TestTheLastChangeOfEachThingThatsFollowedIsRemembered(t *testing.T) {
 		if len(facts.Changes) > passing.Remembered+len(facts.Ends) {
 			t.Fatalf("it remembers %d changes", len(facts.Changes))
 		}
-		end := facts.Ends[slices.IndexFunc(facts.Ends, func(e EndFacts) bool { return e.Word == word })]
 		for _, c := range facts.Changes {
-			if reachesTheEnd(c, end) {
+			if slices.Contains(c.Reached, word) {
 				return c
 			}
 		}

@@ -478,6 +478,7 @@ type RunStatusFollowedPage struct {
 type RunStatusFollowedPlay struct {
 	Took   int                        `json:"took"`
 	State  []string                   `json:"state,omitempty"`
+	Begins int                        `json:"begins,omitempty"`
 	Lights []RunStatusFollowedLight   `json:"lights,omitempty"`
 	Fills  []RunStatusFollowedFill    `json:"fills,omitempty"`
 	Reach  []RunStatusFollowedArrival `json:"reach,omitempty"`

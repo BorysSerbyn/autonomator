@@ -1,11 +1,15 @@
 package followedlayout
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 const (
@@ -20,10 +24,136 @@ type heard struct {
 	draw         func(x, y float64)
 }
 
-func (l *layout) aPiece(piece, name, says string) heard {
-	return heard{name: name, height: hearsAThing, draw: func(x, y float64) {
-		l.disc(mark{FollowedMark: runstatus.FollowedMark{Key: piece, Kind: state, Hint: runstatus.Hint{Label: name, Says: []string{says}}}, pieces: []string{piece}}, x, y, 4)
-	}}
+type input struct {
+	name string
+	by   *Evaluator
+}
+
+func (in input) kind() string {
+	kind, _, _ := strings.Cut(thingOf(in.name), ":")
+	return kind
+}
+
+func (in input) isLike() string {
+	_, part := parted(in.name)
+	return in.kind() + ": " + part
+}
+
+type inWords struct {
+	like, name, says string
+	hint             runstatus.Hint
+}
+
+func aPiece(like, name, says string) inWords {
+	return inWords{like, name, "", runstatus.Hint{Label: name, Says: []string{says}}}
+}
+
+const (
+	aRemote     = "remote"
+	theyWait    = "automation: waiting"
+	noticesKept = "tool:notify_me: the notices"
+)
+
+var inputsInOrder = []inWords{
+	{like: theApp + ": " + engine.WithTheRemotes},
+	aPiece("tool: the notices", "What was sent", "The notifications kept in memory"),
+	{theyWait, "Not acknowledged", "by me, of each " + edge.Noun, runstatus.Hint{Label: "What I haven't acknowledged", Says: []string{"A dot for each " + edge.Noun + ", yellow when one of its notifications waits"}}},
+	{like: aRemote + ": " + engine.TheStatus},
+	aPiece(aRemote+": definition", "What's in its file", "How it's reached"),
+	aPiece(aRemote+": state", "What was last heard of it", "With what's on it"),
+	aPiece(theApp+": lines", "Which remotes there are", "A line from the app to each"),
+	aPiece("installed app: release", "The latest release", "As it was last asked for"),
+	aPiece("installed app: blocked", "Whether it can update", "Whether this install can update itself"),
+	aPiece("installed app: attempt", "The last try to update", "How it went"),
+	aPiece("config: content", "The settings", "Whether it may update on its own"),
+	{"automation: " + engine.HowItsRunsGo, "How their runs go ↗", "it waits for all of them", runstatus.Hint{Label: "How each " + edge.Noun + "'s runs go", Says: []string{workedOutThere + ". An update waits until none is running"}, Does: "Click to go there"}},
+	aPiece(theApp+": what exists", "What exists", "Which "+edge.Nouns+" there are"),
+	aPiece("backend: usage", "What was last read", "The plan's limits, or what was spent"),
+	{like: theApp + ": " + engine.WhatDayItIs},
+	aPiece("stream: ticked", "The clock", "Its last tick"),
+}
+
+func rankOf(like string) int {
+	at := slices.IndexFunc(inputsInOrder, func(w inWords) bool { return w.like == like })
+	if at < 0 {
+		return len(inputsInOrder)
+	}
+	return at
+}
+
+func (l *layout) inWords(in input) inWords {
+	if at := rankOf(in.isLike()); at < len(inputsInOrder) {
+		return inputsInOrder[at]
+	}
+	name := words.Capitalize(l.Says(in.name))
+	if in.by != nil {
+		name = words.Capitalize(in.by.Part)
+	}
+	return aPiece(in.isLike(), name, "Of "+thingOf(in.name))
+}
+
+func inputsOf(e *Evaluator) (inputs []input) {
+	for _, h := range e.Hears {
+		inputs = append(inputs, input{h.Name, h})
+	}
+	for _, p := range e.State {
+		inputs = append(inputs, input{p, nil})
+	}
+	return inputs
+}
+
+func (l *layout) listensTo(e *Evaluator) (all []heard) {
+	inputs, remotes := inputsOf(e), map[string]bool{}
+	for _, in := range inputs {
+		if in.kind() == aRemote {
+			remotes[thingOf(in.name)] = true
+		}
+	}
+	fewRemotes := len(remotes) <= mostRemotes
+	slices.SortStableFunc(inputs, func(a, b input) int {
+		if a.kind() == aRemote && b.kind() == aRemote && fewRemotes {
+			return cmp.Or(cmp.Compare(thingOf(a.name), thingOf(b.name)), cmp.Compare(rankOf(a.isLike()), rankOf(b.isLike())))
+		}
+		return cmp.Or(cmp.Compare(rankOf(a.isLike()), rankOf(b.isLike())), cmp.Compare(a.name, b.name))
+	})
+	together := func(a, b input) bool {
+		return a.kind() == b.kind() && (a.kind() == "automation" && a.isLike() == b.isLike() || a.kind() == aRemote && !fewRemotes && a.by == nil && b.by == nil)
+	}
+	for len(inputs) > 0 {
+		n := 1
+		for n < len(inputs) && together(inputs[0], inputs[n]) {
+			n++
+		}
+		all = append(all, l.heardAs(inputs[:n], e))
+		inputs = inputs[n:]
+	}
+	return all
+}
+
+func (l *layout) heardAs(inputs []input, by *Evaluator) heard {
+	in, t := inputs[0], l.things[thingOf(inputs[0].name)]
+	w := l.inWords(in)
+	switch {
+	case in.kind() == "automation":
+		return l.aDotForEach(w, inputs)
+	case len(inputs) > 1:
+		return l.heardOfThemAll(inputs)
+	case in.by == nil:
+		if in.kind() == aRemote && !slices.Contains(by.Hears, t.its(engine.TheStatus)) {
+			w.name = "What was heard of " + t.Name
+			w.hint.Label = w.name
+		}
+		return heard{name: w.name, height: hearsAThing, draw: func(x, y float64) {
+			l.disc(mark{FollowedMark: runstatus.FollowedMark{Key: in.name, Kind: state, Hint: w.hint}, pieces: []string{in.name}}, x, y, 4)
+		}}
+	case in.by == l.day:
+		return l.theDay()
+	case in.by == l.core.its(engine.WithTheRemotes):
+		return l.theAppsStatus("The app's status ↗", "with the remotes", 25, 16, 90, runstatus.Hint{Label: engine.WithTheRemotes, Says: []string{"Setup is worked out from it alone"}})
+	case in.by.Part == engine.TheStatus:
+		return heard{name: t.Name + "'s status ↗", height: 42, draw: func(x, y float64) { l.statusElsewhere(in.by.Of, x, y, 7) }}
+	}
+	return heard{name: w.name, height: hearsAThing, draw: func(x, y float64) { l.mini(mark{evaluators: []*Evaluator{in.by}}, x, y, 1) }}
 }
 
 func (l *layout) theDay() heard {
@@ -33,8 +163,16 @@ func (l *layout) theDay() heard {
 	}}
 }
 
+func (l *layout) whatSendsThem() heard {
+	hint := runstatus.Hint{Label: "Status", Says: []string{"Sends one when something turns red, and when it's well again"}}
+	if c := l.causeOf(l.shown); c != nil {
+		hint.Ran = fmt.Sprintf("Sent the one shown for %s, %s, at %s", c.Name, c.What, c.At)
+	}
+	return l.theAppsStatus("Status ↗", "when something turns red", 17, 0, 66, hint)
+}
+
 func (l *layout) theAppsStatus(name, says string, radius, shift, height float64, hint runstatus.Hint) heard {
-	press := l.opened.to(engine.EndStatus)
+	press := l.to(engine.EndStatus)
 	whole := l.core.its(engine.WithTheRemotes)
 	return heard{name: name, says: says, height: height, left: radius*2 + shift/2, draw: func(x, y float64) {
 		hint.Does = "Click for its graph"
@@ -42,31 +180,36 @@ func (l *layout) theAppsStatus(name, says string, radius, shift, height float64,
 	}}
 }
 
-type dots struct {
-	name, says string
-	key        string
-	hint       runstatus.Hint
-	each       []mark
-	holds      mark
-}
-
-func (l *layout) aDotForEach(d dots) heard {
+func (l *layout) aDotForEach(w inWords, inputs []input) heard {
 	per := 6
 	if l.tall {
 		per = 7
 	}
-	lines, left := (len(d.each)+per-1)/per, 78.0
+	lines, left := (len(inputs)+per-1)/per, 78.0
 	if l.tall {
 		left = 90
 	}
-	return heard{name: d.name, says: d.says, height: max(46, float64(lines)*dotStep+26), left: left, draw: func(x, y float64) {
-		wide, high := float64(min(per, len(d.each)))*dotStep+8, float64(lines)*dotStep+8
-		m := d.holds
-		m.Key, m.Kind, m.Width, m.Height, m.Radius, m.Colour, m.Hint, m.many = d.key, box, wide, high, rounded(6), "paper", d.hint, true
-		m.X, m.Y = x-wide/2+6, y
+	return heard{name: w.name, says: w.says, height: max(46, float64(lines)*dotStep+26), left: left, draw: func(x, y float64) {
+		wide, high := float64(min(per, len(inputs)))*dotStep+8, float64(lines)*dotStep+8
+		m := mark{FollowedMark: runstatus.FollowedMark{Key: w.like, Kind: box, X: x - wide/2 + 6, Y: y, Width: wide, Height: high, Radius: rounded(6), Colour: "paper", Hint: w.hint}, many: true}
+		for _, in := range inputs {
+			if in.by == nil {
+				m.pieces = append(m.pieces, in.name)
+			} else {
+				press := l.to(engine.EndStatus)
+				m.evaluators, m.Dashed, m.Press, m.inFull = append(m.evaluators, in.by), true, &press, engine.EndStatus
+			}
+		}
 		l.put(m)
-		for i, dot := range d.each {
-			dot.Of, dot.inside = d.key, true
+		for i, in := range inputs {
+			dot := mark{FollowedMark: runstatus.FollowedMark{Key: in.name, Kind: state, Width: 5.2, Height: 5.2}, pieces: []string{in.name}}
+			switch {
+			case in.by != nil:
+				dot = mark{FollowedMark: runstatus.FollowedMark{Key: in.name, Kind: evaluator, Width: 8, Height: 4.4}, evaluators: []*Evaluator{in.by}}
+			case in.isLike() == theyWait && l.Waiting[l.things[thingOf(in.name)].Name]:
+				dot.Kind, dot.Health = status, runstatus.HealthAttention
+			}
+			dot.Of, dot.inside = w.like, true
 			dot.X = m.X - wide/2 + 4 + (float64(i%per)+.5)*dotStep
 			dot.Y = m.Y - high/2 + 4 + (float64(i/per)+.5)*dotStep
 			l.put(dot)
@@ -74,98 +217,14 @@ func (l *layout) aDotForEach(d dots) heard {
 	}}
 }
 
-func (l *layout) listensTo(word string) []heard {
-	var automations, remotes []*Thing
-	for _, t := range l.Things {
-		if isAutomation(t) {
-			automations = append(automations, t)
-		}
-		if t.Kind == "remote" {
-			remotes = append(remotes, t)
-		}
+func (l *layout) heardOfThemAll(inputs []input) heard {
+	of, pieces := map[string]bool{}, []string{}
+	for _, in := range inputs {
+		of[thingOf(in.name)], pieces = true, append(pieces, in.name)
 	}
-	whichRemotes := l.aPiece(l.core.Key+": lines", "Which remotes there are", "A line from the app to each")
-	switch word {
-	case engine.EndNotifications:
-		all := []heard{
-			l.theAppsStatus("Status ↗", "when something turns red", 17, 0, 66, runstatus.Hint{Label: "Status", Says: []string{"Sends one when something turns red, and when it's well again"}}),
-			l.aPiece("tool:notify_me: the notices", "What was sent", "The notifications kept in memory"),
-		}
-		if len(automations) > 0 {
-			all = append(all, l.aDotForEach(l.notAcknowledged(automations)))
-		}
-		return append(append(all, l.heardOf(remotes)...), whichRemotes)
-	case engine.EndRemotes:
-		var all []heard
-		for _, t := range remotes {
-			all = append(all, heard{name: t.Name + "'s status ↗", height: 42, draw: func(x, y float64) { l.statusElsewhere(t, x, y, 7) }})
-			if len(remotes) <= mostRemotes {
-				all = append(all, l.aPiece(t.Key+": definition", "What's in its file", "How it's reached"), l.aPiece(t.Key+": state", "What was last heard of it", "With what's on it"))
-			}
-		}
-		if len(remotes) > mostRemotes {
-			all = append(all, l.heardOf(remotes)...)
-		}
-		return append(all, whichRemotes, l.theDay())
-	case engine.EndSetup:
-		return []heard{l.theAppsStatus("The app's status ↗", "with the remotes", 25, 16, 90, runstatus.Hint{Label: engine.WithTheRemotes, Says: []string{"Setup is worked out from it alone"}})}
-	case engine.EndUpdates:
-		all := []heard{
-			l.aPiece("installed app: release", "The latest release", "As it was last asked for"),
-			l.aPiece("installed app: blocked", "Whether it can update", "Whether this install can update itself"),
-			l.aPiece("installed app: attempt", "The last try to update", "How it went"),
-			l.aPiece("config: content", "The settings", "Whether it may update on its own"),
-		}
-		if len(automations) > 0 {
-			all = append(all, l.aDotForEach(l.howTheirRunsGo(automations)))
-		}
-		return append(all, l.aPiece(l.core.Key+": what exists", "What exists", "Which "+edge.Nouns+" there are"), l.aPiece(l.Tick, "The clock", "Its last tick"))
-	}
-	return []heard{l.aPiece("backend: usage", "What was last read", "The plan's limits, or what was spent"), l.theDay()}
-}
-
-func (l *layout) notAcknowledged(automations []*Thing) dots {
-	d := dots{name: "Not acknowledged", says: "by me, of each " + edge.Noun, key: "not acknowledged", hint: runstatus.Hint{Label: "What I haven't acknowledged", Says: []string{"A dot for each " + edge.Noun + ", yellow when one of its notifications waits"}}}
-	for _, t := range automations {
-		piece := t.Key + ": waiting"
-		d.holds.pieces = append(d.holds.pieces, piece)
-		dot := mark{FollowedMark: runstatus.FollowedMark{Key: piece, Kind: state, Width: 5.2, Height: 5.2}, pieces: []string{piece}}
-		if l.Waiting[t.Name] {
-			dot.Kind, dot.Health = status, runstatus.HealthAttention
-		}
-		d.each = append(d.each, dot)
-	}
-	return d
-}
-
-func (l *layout) howTheirRunsGo(automations []*Thing) dots {
-	press := l.opened.to(engine.EndStatus)
-	d := dots{name: "How their runs go ↗", says: "it waits for all of them", key: "how all runs go", hint: runstatus.Hint{Label: "How each " + edge.Noun + "'s runs go", Says: []string{workedOutThere + ". An update waits until none is running"}, Does: "Click to go there"}}
-	d.holds.Dashed, d.holds.Press, d.holds.inFull = true, &press, engine.EndStatus
-	for _, t := range automations {
-		if e := t.its(engine.HowItsRunsGo); e != nil {
-			d.holds.evaluators = append(d.holds.evaluators, e)
-			d.each = append(d.each, mark{FollowedMark: runstatus.FollowedMark{Key: e.Name, Kind: evaluator, Width: 8, Height: 4.4}, evaluators: []*Evaluator{e}})
-		}
-	}
-	return d
-}
-
-func (l *layout) heardOf(remotes []*Thing) []heard {
-	if len(remotes) > mostRemotes {
-		var pieces []string
-		for _, t := range remotes {
-			pieces = append(pieces, t.Key+": definition", t.Key+": state")
-		}
-		return []heard{{name: "What was heard of them", height: hearsAThing, draw: func(x, y float64) {
-			l.port(mark{FollowedMark: runstatus.FollowedMark{Key: "heard of the remotes", Hint: runstatus.Hint{Label: fmt.Sprintf("What was last heard of %d remotes", len(remotes))}}}, x, y, 16, pieces)
-		}}}
-	}
-	var all []heard
-	for _, t := range remotes {
-		all = append(all, l.aPiece(t.Key+": state", "What was heard of "+t.Name, "With the notifications it has"))
-	}
-	return all
+	return heard{name: "What was heard of them", height: hearsAThing, draw: func(x, y float64) {
+		l.port(mark{FollowedMark: runstatus.FollowedMark{Key: "heard of the remotes", Hint: runstatus.Hint{Label: fmt.Sprintf("What was last heard of %d remotes", len(of))}}}, x, y, 16, pieces)
+	}}
 }
 
 type smallColumns struct{ mark, only, end, wide float64 }
@@ -178,7 +237,12 @@ func (l *layout) small(g graph) {
 		w = min(l.width, 380)
 		x = smallColumns{mark: w - 50, only: w/2 + 10, end: w / 2, wide: w - 24}
 	}
-	shows, all, high, total := l.shows(g.word), l.listensTo(g.word), l.endHeight(g.word), 0.0
+	shows, high, total := l.shows(g.word), l.endHeight(g.word), 0.0
+	all := l.listensTo(shows)
+	sent := g.word == engine.EndNotifications && slices.Contains(l.core.its(engine.WithTheRemotes).Tells, engine.NotifiesOfTheStatus)
+	if sent {
+		all = slices.Insert(all, 0, l.whatSendsThem())
+	}
 	for _, h := range all {
 		total += h.height
 	}
@@ -220,8 +284,8 @@ func (l *layout) small(g graph) {
 		}
 		return route{points: straight(only.right(), end.left())}
 	})
-	if g.word == engine.EndNotifications {
-		from, to := l.named[theCircle], l.named["tool:notify_me: the notices"]
+	if sent {
+		from, to := l.named[theCircle], l.named[noticesKept]
 		l.causes(from, to, plain(at{X: to.X, Y: from.Y + 22}, at{X: to.X, Y: to.Y - 7}))
 	}
 	if !l.tall {

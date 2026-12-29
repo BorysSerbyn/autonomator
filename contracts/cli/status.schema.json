@@ -926,7 +926,11 @@
             "type": "string"
           },
           "type": "array",
-          "description": "State are the Keys of the state that changed: it lights up first."
+          "description": "State are the Keys of the state that changed: it lights up as it Begins."
+        },
+        "begins": {
+          "type": "integer",
+          "description": "Begins is when State lights up: later than 0 where what caused the change\nis seen first."
         },
         "lights": {
           "items": {

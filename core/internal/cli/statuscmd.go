@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -72,6 +73,9 @@ func newStatusCmd() *cobra.Command {
 				return errors.New("--questions goes with --watch and --detail evaluators")
 			}
 			if questions {
+				if !reflect.DeepEqual(how, views.HowDrawn{}) {
+					return errors.New("--questions reads what to draw from stdin: it goes without --graph, --open, --change, --width, --height, --hide and --show")
+				}
 				return answerQuestions(cmd.Context(), client, v, cmd.InOrStdin(), cmd.OutOrStdout())
 			}
 			if err := how.Check(v.Detail); err != nil {
