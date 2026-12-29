@@ -33,11 +33,10 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 	defer stopListening()
 	if err := a.Layout.migratedByNewer(); err != nil {
 		logf("daemon: %v", err)
-		d := refusing(ctx, a, err)
+		d := refusing(ctx, a)
 		asked.daemon = d
 		asked.started()
-		d.keepRefusing(ctx)
-		return nil
+		return d.keepRefusing(ctx)
 	}
 	converted := a.convertsWhatWasLeft()
 	live := newGraph()
@@ -88,14 +87,26 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 }
 
 type daemon struct {
-	live    *graph
-	pl      *pipeline
-	refused error
+	live        *graph
+	pl          *pipeline
+	runsNothing bool
 }
 
-func refusing(ctx context.Context, a *App, why error) *daemon {
+var errNoLongerRefuses = errors.New("this version can use the data folder again: stopping, so that it starts with it")
+
+func (d *daemon) refuses() error {
+	if !d.runsNothing {
+		return nil
+	}
+	if newer := d.live.dataFolder().newer.Load(); newer != nil {
+		return *newer
+	}
+	return errNoLongerRefuses
+}
+
+func refusing(ctx context.Context, a *App) *daemon {
 	g := newGraph()
-	d := &daemon{live: g, refused: why}
+	d := &daemon{live: g, runsNothing: true}
 	a.holding(g, whatRefuses)
 	if err := g.disp.OnceBuilt(ctx); err == nil {
 		_ = g.run(ctx, g.dataFolder().versioner)
@@ -104,8 +115,11 @@ func refusing(ctx context.Context, a *App, why error) *daemon {
 	return d
 }
 
-func (d *daemon) keepRefusing(ctx context.Context) {
-	_ = sysenv.Every(ctx, occurrence.TickEvery, func(at time.Time) error {
+func (d *daemon) keepRefusing(ctx context.Context) error {
+	return sysenv.Every(ctx, occurrence.TickEvery, func(at time.Time) error {
+		if why := d.refuses(); errors.Is(why, errNoLongerRefuses) {
+			return why
+		}
 		return d.live.writer.apply(&changeOf[*clockStream]{d.live.clock(), func(n *clockStream) error { return n.ticked.holds(at) }})
 	})
 }

@@ -4,6 +4,7 @@ package engine
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -893,5 +894,24 @@ remotes:
 	restarted(a)
 	if left, config := a.Layout.leftUnconverted(), mustRead(t, a.Layout.Config()); len(left) != 0 || strings.Contains(config, "remotes") {
 		t.Errorf("mended: left %q, %s", left, config)
+	}
+}
+
+func TestADaemonThatRefusesANewerVersionsDataStartsAgainOnceItCanUseIt(t *testing.T) {
+	a := testApp(t)
+	converted := mustRead(t, a.Layout.Migrated())
+	writeFile(t, a.Layout.Migrated(), "1000")
+	ctx, stop := context.WithCancel(context.Background())
+	d := refusing(ctx, a)
+	t.Cleanup(func() { stop(); d.live.disp.Close() })
+	if err := d.refuses(); err == nil || !strings.Contains(err.Error(), "converted by a newer version") {
+		t.Fatalf("a newer version's data: %v", err)
+	}
+	writeFile(t, a.Layout.Migrated(), converted)
+	if err := d.live.run(ctx, d.live.dataFolder().versioner); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.keepRefusing(ctx); !errors.Is(err, errNoLongerRefuses) {
+		t.Fatalf("once it's this version's again, it stops with %v, so nothing would start it again", err)
 	}
 }
