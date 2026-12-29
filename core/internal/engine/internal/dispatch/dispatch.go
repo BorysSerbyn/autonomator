@@ -85,7 +85,7 @@ func (d *Dispatcher) RunsUnder(ctx context.Context) {
 func (d *Dispatcher) runsUnder() context.Context { return cmp.Or(d.ctx, context.Background()) }
 
 func (d *Dispatcher) Take(jobs ...Job) {
-	var gone, repeated, replaced, late, full []*Job
+	var gone, replaced, late, full []*Job
 	var queued []Job
 	order, once := make([]*Job, 0, len(jobs)), map[string]*Job{}
 	now := time.Now()
@@ -118,7 +118,8 @@ func (d *Dispatcher) Take(jobs ...Job) {
 		t.letsGoOf(j)
 		if has := d.has(t, j); has != nil {
 			has.awaited = append(has.awaited, j.awaited...)
-			repeated = append(repeated, j)
+			j.awaited = nil
+			has.askedAgain = append(has.askedAgain, *j)
 			continue
 		}
 		if j.way.OnlyIdle && t.busy || d.closed() {
@@ -152,9 +153,6 @@ func (d *Dispatcher) Take(jobs ...Job) {
 	for _, j := range gone {
 		d.gone(*j)
 		j.ended(errGone)
-	}
-	for _, j := range repeated {
-		j.hook.admission.Repeated(*j)
 	}
 	for _, j := range replaced {
 		j.hook.admission.Replaced(*j)
@@ -283,6 +281,7 @@ func (d *Dispatcher) runOne(j *Job) error {
 	}
 	var admitted bool
 	if taken.Why, admitted = h.admission.Admits(ctx, taken); !admitted {
+		j.turnedAway = true
 		return nil
 	}
 	d.getsStuckAfter(taken.way.AtMost, h.name, j)
@@ -337,6 +336,9 @@ func (d *Dispatcher) finished(j *Job, err error, byWorker bool) {
 	d.saysWhenBuilt()
 	d.mu.Unlock()
 	announce(queued)
+	if j.turnedAway {
+		d.Take(j.askedAgain...)
+	}
 	if wasStuck {
 		d.stuckOrNot(hook)
 	}

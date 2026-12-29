@@ -187,8 +187,6 @@ func wentOff(j dispatch.Job, off string) *runstatus.Run {
 	return new(stoppedWaiting(j.QueuedAt, "not run: "+off+" while it waited for its turn"))
 }
 
-func (is admission) Repeated(dispatch.Job) {}
-
 func (is admission) Replaced(j dispatch.Job) {
 	if err := is.n.g.writer.apply(&replacedByLater{j}); err != nil {
 		logf("%s: couldn't note that a later time replaced %s: %v", is.n.name, j.Why.ID(), err)
