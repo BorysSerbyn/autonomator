@@ -89,7 +89,9 @@ func (s *appStore) Read(t *templates.Template, path, text string) error {
 
 func (s *appStore) node(name string) definedByFile { return newExternalApp(name) }
 
-func (s *appStore) installFix(name string) said.Text { return said.T(said.CmdFrom("apps", "app", "add", name)) }
+func (s *appStore) installFix(name string) said.Text {
+	return said.T(said.CmdFrom("apps", "app", "add", name))
+}
 
 const (
 	scriptTimeout = 30 * time.Second

@@ -21,7 +21,6 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		return errors.New("another " + product.Command + " daemon is already running")
 	}
 	defer unlock()
-	defer cappingDaemonLog()()
 	logf("daemon started (config %s)", a.Layout.Config())
 	asked := &daemonSocket{ready: make(chan struct{}), startedAt: time.Now()}
 	stopListening, err := asked.listen(ctx, a.Layout.DaemonSocket())

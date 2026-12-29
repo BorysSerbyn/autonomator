@@ -71,6 +71,7 @@ func (n *appNode) tend(g *graph) {
 	n.rememberer = g.controller(n, does("remember the last changes"), n.remembersWhatsOver, changeToIts(n, aChangeIsOver))
 	n.rememberer.turn = dispatch.Anytime
 	g.actuator(n, does("show the last changes"), said.Text{}, pace{}, showTheLastChanges, changeToIts(n, theLastChanges))
+	n.keepsItsLogShort(g)
 	n.judgesTheWhole(g)
 	n.saysWhatDayItIs(g)
 	n.gathersNotifications(g)
