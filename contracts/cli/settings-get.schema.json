@@ -52,7 +52,7 @@
     },
     "backend": {
       "type": "string",
-      "description": "Backend is the llm.backend it applies to; empty: every backend."
+      "description": "Backend is the kind of llm.backend it applies to (api: any provider); empty: every backend."
     },
     "value": true,
     "isDefault": {

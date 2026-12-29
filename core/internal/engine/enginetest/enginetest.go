@@ -30,6 +30,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -111,9 +112,18 @@ func UseBackend(t *testing.T, r llm.Runner) {
 }
 
 func UseAPI(t *testing.T, r llm.Runner) {
-	t.Cleanup(registry.ReplaceForTests(api.APIBackend, func(e llm.Env) llm.Backend {
-		return &testBackend{Backend: api.New(e), runner: r}
+	t.Cleanup(registry.ReplaceAPIsForTests(func(name string, to api.Connection, e llm.Env) llm.Backend {
+		return &testBackend{Backend: api.New(name, to, e), runner: r}
 	}))
+}
+
+func AddProvider(t *testing.T, cfg, name string, fields map[string]string) {
+	t.Helper()
+	a := Load(t, cfg)
+	if err := providers.Write(a.Layout.Providers(), name, fields); err != nil {
+		t.Fatal(err)
+	}
+	FilesChanged(t, a)
 }
 
 func UsePlanUsage(t *testing.T, limits ...usage.Limit) {

@@ -1,0 +1,169 @@
+//go:build unix
+
+package engine
+
+import (
+	"errors"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
+	"github.com/BorysSerbyn/autonomator/core/internal/providers"
+	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+)
+
+func providerFiles(t *testing.T, a *App) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	for _, name := range ok(providers.Names(a.Layout.Providers()))(t) {
+		out[name] = mustRead(t, providers.Path(a.Layout.Providers(), name))
+	}
+	return out
+}
+
+func TestTheModelAPISetInTheConfigBecomesAProvider(t *testing.T) {
+	const anthropic, local = "anthropic-api-key", "local-api-key"
+	for name, tc := range map[string]struct {
+		config, becomes string
+		keys, moved     map[string]string
+		files           map[string]string
+	}{
+		"nothing was set": {},
+		"set while on another backend": {
+			config:  "settings:\n    llm.backend: claude-code\n    llm.api.url: http://localhost:11434/v1\n    llm.api.model: qwen3:8b\n    llm.api.keep-alive: 5m\n",
+			becomes: "settings:\n    llm.backend: claude-code\n",
+			files:   map[string]string{"ollama": "url: http://localhost:11434/v1\nmodel: qwen3:8b\nkeep-alive: 5m\n"},
+		},
+		"on Anthropic's by default": {
+			config:  "settings:\n    history.retention-days: 7\n",
+			becomes: "settings:\n    history.retention-days: 7\n    llm.backend: anthropic\n",
+			keys:    map[string]string{anthropic: "sk-ant"},
+			moved:   map[string]string{api.SecretKey("anthropic", api.AnthropicURL): "sk-ant"},
+			files:   map[string]string{"anthropic": "url: https://api.anthropic.com\n"},
+		},
+		"on a hosted server, with a key for Anthropic's too": {
+			config:  "settings:\n    llm.backend: api\n    llm.api.url: https://api.deepseek.com/v1\n    llm.api.context: 4096\n",
+			becomes: "settings:\n    llm.backend: deepseek\n",
+			keys:    map[string]string{anthropic: "sk-ant", local: "sk-deep"},
+			moved:   map[string]string{api.SecretKey("anthropic", api.AnthropicURL): "sk-ant", api.SecretKey("deepseek", "https://api.deepseek.com/v1"): "sk-deep"},
+			files:   map[string]string{"anthropic": "url: https://api.anthropic.com\n", "deepseek": "url: https://api.deepseek.com/v1\ncontext: 4096\n"},
+		},
+		"on Anthropic's, with a key for a server that's no longer set": {
+			config:  "settings:\n    llm.backend: api\n    llm.api.model: claude-sonnet-5-5\n",
+			becomes: "settings:\n    llm.backend: anthropic\n",
+			keys:    map[string]string{local: "sk-whose"},
+			moved:   map[string]string{local: "sk-whose"},
+			files:   map[string]string{"anthropic": "url: https://api.anthropic.com\nmodel: claude-sonnet-5-5\n"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := testApp(t)
+			if tc.config != "" {
+				writeFile(t, a.Layout.Config(), tc.config)
+			}
+			for k, v := range tc.keys {
+				worked(t, a.Plugins.Secrets.Set(k, v))
+			}
+			a = asIfBefore(t, a, apiAsAProvider)
+			if tc.config != "" && mustRead(t, a.Layout.Config()) != tc.becomes {
+				t.Errorf("the config: %s", mustRead(t, a.Layout.Config()))
+			}
+			if got := providerFiles(t, a); !maps.Equal(got, tc.files) {
+				t.Errorf("the files: %q", got)
+			}
+			for k := range tc.keys {
+				if _, err := a.Plugins.Secrets.Get(k); err == nil && tc.moved[k] == "" {
+					t.Errorf("%s is still stored", k)
+				}
+			}
+			for k, v := range tc.moved {
+				if got, _ := a.Plugins.Secrets.Get(k); got != v {
+					t.Errorf("%s: %q", k, got)
+				}
+			}
+			if left := a.Layout.LeftAsIs(); len(left) > 0 {
+				t.Errorf("left: %q", left)
+			}
+		})
+	}
+}
+
+type lockable struct {
+	secrets.Store
+	locked bool
+}
+
+func (l *lockable) Get(key string) (string, error) {
+	if l.locked {
+		return "", errors.New("the keychain is locked")
+	}
+	return l.Store.Get(key)
+}
+
+func TestAKeyThatCantBeReadIsMovedToItsProviderLater(t *testing.T) {
+	a := testApp(t)
+	const server = "https://api.deepseek.com/v1"
+	writeFile(t, a.Layout.Config(), "settings:\n    llm.backend: api\n    llm.api.url: "+server+"\n    llm.api.model: deepseek-chat\n")
+	worked(t, a.Plugins.Secrets.Set("local-api-key", "sk-deep"))
+	keyring := &lockable{Store: a.Plugins.Secrets, locked: true}
+	a.Plugins.Secrets = keyring
+	a = asIfBefore(t, a, apiAsAProvider)
+	if left := strings.Join(a.Layout.LeftAsIs(), "; "); !strings.Contains(left, "the keychain is locked") || a.Settings().String("llm.backend") != "deepseek" {
+		t.Fatalf("left %q, on %s", left, a.Settings().String("llm.backend"))
+	}
+	keyring.locked = false
+	restarted(a)
+	if got, _ := keyring.Get(api.SecretKey("deepseek", server)); got != "sk-deep" {
+		t.Errorf("its key: %q", got)
+	}
+	if left, config := a.Layout.LeftAsIs(), mustRead(t, a.Layout.Config()); len(left) > 0 || strings.Contains(config, "llm.api.") || len(providerFiles(t, a)) != 1 {
+		t.Errorf("left %q, %q\n%s", left, providerFiles(t, a), config)
+	}
+}
+
+func TestApfelLeavesOllamasPort(t *testing.T) {
+	config := "settings:\n    llm.backend: api\n    llm.api.url: http://localhost:11434/v1\n    llm.api.model: apple-foundationmodel\n    llm.api.app: apfel\n"
+	for name, tc := range map[string]struct {
+		trusted, customised bool
+		url                 string
+	}{
+		"as it was added":    {url: api.ApfelURL},
+		"trusted":            {trusted: true, url: api.ApfelURL},
+		"changed by someone": {trusted: true, customised: true, url: "http://localhost:11434/v1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := testApp(t)
+			dir := filepath.Join(a.Layout.Apps(), "apfel")
+			worked(t, os.CopyFS(dir, os.DirFS("testdata/apfel-8.10.0")))
+			if tc.customised {
+				writeFile(t, filepath.Join(dir, "app.yaml"), mustRead(t, filepath.Join(dir, "app.yaml"))+"# mine\n")
+			}
+			for _, script := range []string{"running", "start", "stop"} {
+				worked(t, os.Chmod(filepath.Join(dir, script), 0o700))
+			}
+			a = a.reloaded(t)
+			if tc.trusted {
+				trusts(t, a, Apps, "apfel")
+			}
+			writeFile(t, a.Layout.Config(), config)
+			a = asIfBefore(t, a, apiAsAProvider)
+			start := string(ok(fs.ReadFile(os.DirFS(dir), "start"))(t))
+			if moved := strings.Contains(start, "11535"); moved == tc.customised {
+				t.Errorf("its start script: %s", start)
+			}
+			if got := ok(providers.ReadIn(a.Layout.Providers(), "apple"))(t).API; got.URL != tc.url || got.App != "apfel" {
+				t.Errorf("its provider: %+v", got)
+			}
+			if v := ok(asked(a).AppView("apfel"))(t); v.Trusted != tc.trusted {
+				t.Errorf("trusted: %v", v.Trusted)
+			}
+			if left := a.Layout.LeftAsIs(); len(left) > 0 {
+				t.Errorf("left: %q", left)
+			}
+		})
+	}
+}

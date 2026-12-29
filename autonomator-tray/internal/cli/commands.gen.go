@@ -774,6 +774,52 @@ func (c CLI) PluginsTrust(name string, f PluginsTrustFlags) (contract.PluginView
 	return out, c.answer(&out, args, trailing)
 }
 
+type ProvidersAddFlags struct {
+	App       string
+	Context   *int
+	KeepAlive string
+	Model     string
+	Replace   bool
+}
+
+func (c CLI) ProvidersAdd(name string, url string, f ProvidersAddFlags) (contract.Provider, error) {
+	args := []string{"providers", "add"}
+	if f.App != "" {
+		args = append(args, "--app", f.App)
+	}
+	if f.Context != nil {
+		args = append(args, "--context", strconv.Itoa(*f.Context))
+	}
+	if f.KeepAlive != "" {
+		args = append(args, "--keep-alive", f.KeepAlive)
+	}
+	if f.Model != "" {
+		args = append(args, "--model", f.Model)
+	}
+	if f.Replace {
+		args = append(args, "--replace")
+	}
+	var trailing []string
+	trailing = append(trailing, name)
+	trailing = append(trailing, url)
+	var out contract.Provider
+	return out, c.answer(&out, args, trailing)
+}
+
+func (c CLI) ProvidersList() ([]contract.Provider, error) {
+	args := []string{"providers", "list"}
+	var trailing []string
+	var out []contract.Provider
+	return out, c.answer(&out, args, trailing)
+}
+
+func (c CLI) ProvidersRemove(name string) error {
+	args := []string{"providers", "remove"}
+	var trailing []string
+	trailing = append(trailing, name)
+	return c.perform(args, trailing)
+}
+
 type RemotesAddFlags struct {
 	Command string
 	Replace bool

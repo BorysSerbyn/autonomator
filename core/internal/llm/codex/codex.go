@@ -215,7 +215,7 @@ func (b *backend) Ready() (said.Text, string) {
 }
 
 func (*backend) Keys() []llm.Key {
-	return []llm.Key{{Name: Name, Unlisted: true,
+	return []llm.Key{{Name: Name,
 		Elsewhere: "the codex backend uses Codex's own sign-in: run `" + Protocols.Newest().LoginCommand() + "` in a terminal"}}
 }
 

@@ -26,7 +26,7 @@ type Template struct {
 	Project                     string          `json:"project,omitempty" desc:"Project is the project it's for (its folder under projects/, e.g.\n\"acme\"); empty for every project or none."`
 	Description                 string          `json:"description,omitempty"`
 	Platforms                   []string        `json:"platforms,omitempty"`
-	Backends                    []string        `json:"backends,omitempty" desc:"Backends it works with (llm.backend values); none: any."`
+	Backends                    []string        `json:"backends,omitempty" desc:"Backends it works with (kinds of llm.backend; api: any provider); none: any."`
 	Params                      []prompts.Param `json:"params,omitempty"`
 	Build                       *Build          `json:"build,omitempty" desc:"Build is how its executable is built when it's installed (a program's\nor a stream's that ships as source)."`
 	With                        []string        `json:"with,omitempty" desc:"With are the templates it brings, by ID: what it depends on that a\ntemplate is (the stream it listens to, the apps a\nprogram or stream needs), installed with it while they aren't\ninstalled. Whether one is required (one choice with it) or installed\nonly where it runs is the brought template's own answer."`

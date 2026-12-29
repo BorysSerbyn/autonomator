@@ -62,7 +62,7 @@ func withGraph(a *App) *App {
 }
 
 func backendWorks(g *graph) {
-	r := backendReading{chosen: true, able: llm.AbleToRunAll{}, readFor: chosenIn(g.app.Settings(), nil)}
+	r := backendReading{able: llm.AbleToRunAll{}, readFor: g.app.backendAsked()}
 	_ = g.writer.apply(&changeOf[*backendNode]{g.backend(), func(n *backendNode) error { return n.reading.holds(r) }})
 }
 
@@ -581,4 +581,19 @@ func addPlugin(t *testing.T, a *App, name, source string) *Plugin {
 }
 func (p *pipeline) prints(stream string, evs []occurrence.Observed) {
 	p.heard(stream, p.runner.Change(stream, streams.Read{At: time.Now(), Events: evs}))
+}
+
+func addProvider(t *testing.T, a *App, name string, fields map[string]string) {
+	t.Helper()
+	if _, err := asked(a).AddProvider(name, fields, false); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func trusts(t *testing.T, a *App, s Store, name string) {
+	t.Helper()
+	r := ok(asked(a).ReviewTrust(s, name))(t)
+	if _, err := asked(a).ApplyTrust(s, name, r, false); err != nil {
+		t.Fatal(err)
+	}
 }

@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -200,13 +199,12 @@ func TestWhatAPromptRunsWithShows(t *testing.T) {
 	}
 	set("automations.sorter.folder", moved)
 	const noKey = "no API key is stored"
-	set("llm.api.url", "https://api.anthropic.com")
-	within(t, "the backend's missing key shows", set("llm.backend", "api"), func() bool { return says(noKey) })
-	signIn(t, asker, api.APIBackend)
+	within(t, "the backend's missing key shows", set("llm.backend", "anthropic"), func() bool { return says(noKey) })
+	signIn(t, asker, "anthropic")
 	within(t, "the sign-in shows", time.Now(), func() bool { return !says(noKey) })
 	const notServed = "isn't one"
 	within(t, "a model the backend doesn't serve shows", time.Now(), func() bool { return says(notServed) })
-	within(t, "the model it runs instead shows", set("llm.api.model", "claude-some"), func() bool { return !says(notServed) })
+	within(t, "the model it runs instead shows", set("providers.anthropic.model", "claude-some"), func() bool { return !says(notServed) })
 }
 
 type pastes struct{}

@@ -41,56 +41,41 @@ type Setting struct {
 	Min            *float64          `json:"min,omitempty"`
 	Max            *float64          `json:"max,omitempty"`
 	NotImplemented bool              `json:"notImplemented,omitempty" desc:"NotImplemented marks a setting declared ahead of the feature that uses it:\nit can be set, but has no effect yet."`
-	Backend        string            `json:"backend,omitempty" desc:"Backend is the llm.backend it applies to; empty: every backend."`
+	Backend        string            `json:"backend,omitempty" desc:"Backend is the kind of llm.backend it applies to (api: any provider); empty: every backend."`
 }
 
-const OllamaURL = "http://localhost:11434/v1"
-
 const PingsPort = "pings.port"
+
+const (
+	BackendSetting = "llm.backend"
+	ModelAPI       = "api"
+)
+
+var backendKinds = []string{"claude-code", ModelAPI, "codex", "none"}
+
+func BackendKinds() []string { return slices.Clone(backendKinds) }
+
+func BackendKind(backend string) string {
+	if backend == "" || slices.Contains(backendKinds, backend) {
+		return backend
+	}
+	return ModelAPI
+}
+
+var BackendHelp = map[string]string{
+	"claude-code": "Claude Code on your Claude subscription (recommended)",
+	ModelAPI:      "A model API with your key: Anthropic's, paid per token, or any OpenAI-compatible server, hosted or your own",
+	"codex":       "OpenAI's Codex CLI (experimental, untested)",
+	"none":        "No model: only programs and streams run",
+}
 
 func ptr(f float64) *float64 { return &f }
 
 var Registry = []Setting{
 	{
-		Key: "llm.backend", Type: TypeEnum, Default: "api", Enum: []string{"claude-code", "api", "codex", "none"},
-		Description: "What runs your prompts.",
-		EnumHelp: map[string]string{
-			"claude-code": "Claude Code on your Claude subscription (recommended)",
-			"api":         "A model API with your key: Anthropic's, paid per token, or any OpenAI-compatible server, hosted or your own (llm.api.url)",
-			"codex":       "OpenAI's Codex CLI (experimental, untested)",
-			"none":        "No model: only programs and streams run",
-		},
-	},
-	{
-		Key: "llm.api.url", Type: TypeString, Default: "https://api.anthropic.com", Backend: "api",
-		Description: "The model API the api backend runs prompts on. Anthropic's API (the default) speaks its own protocol " +
-			"and its runs count toward the llm.budget.* budgets at list prices; any other URL speaks the OpenAI-compatible " +
-			"one: OpenAI's (https://api.openai.com/v1), DeepSeek, Kimi, or your own server such as Ollama " +
-			"(http://localhost:11434/v1), llama.cpp's llama-server, vLLM or LM Studio (experimental, untested); those runs " +
-			"have no list price. Its key: `auth login api` (Ollama needs none).",
-	},
-	{
-		Key: "llm.api.model", Type: TypeString, Default: "", Backend: "api",
-		Description: "The model prompts run on with the api backend: its name on llm.api.url (e.g. claude-sonnet-5-5, " +
-			"gpt-5.5, qwen3:8b). It replaces the model a prompt names, unless that's one named for llm.api.url's protocol " +
-			"(anthropic/<model> on Anthropic's API; openai/<model> on any other, so a model whose name has a slash is " +
-			"written openai/org/model, e.g. openai/hf.co/org/model). Empty: each prompt's own.",
-	},
-	{
-		Key: "llm.api.context", Type: TypeInt, Default: 0, Min: ptr(0), Unit: "tokens", Backend: "api",
-		Description: "How much the model holds at once, prompt and answer together. Below 16000, a run isn't asked for its " +
-			"outcome, which leaves the room to the prompt: it's done if what the app checks itself held. 0: what autonomator knows of the model, as it does of Apple's; if nothing, it's asked.",
-	},
-	{
-		Key: "llm.api.app", Type: TypeString, Default: "", Backend: "api",
-		Description: "The app that serves llm.api.url on this machine (`apps list` names them): it's kept open, and the " +
-			"backend is red while it's closed. Empty: none, the server is looked after elsewhere.",
-	},
-	{
-		Key: "llm.api.keep-alive", Type: TypeString, Default: "1m", Backend: "api",
-		Description: "How long an OpenAI-compatible server keeps the model loaded after the last request from anyone, sent " +
-			"with each request (Ollama's keep_alive; other servers ignore it). 0 unloads after each request; empty leaves " +
-			"the server's own.",
+		Key: BackendSetting, Type: TypeString, Default: "",
+		Description: "What runs your prompts: claude-code, codex, none, or the name of a provider, a model API of your own " +
+			"(`providers list` names them).",
 	},
 	{
 		Key: "llm.usage-limit", Type: TypePercent, Default: 90.0, Min: ptr(0), Max: ptr(100), Unit: "%", Backend: "claude-code",
@@ -99,15 +84,15 @@ var Registry = []Setting{
 			"scheduled runs until it resets.",
 	},
 	{
-		Key: "llm.budget.window", Type: TypeDuration, Default: "5h", Backend: "api",
+		Key: "llm.budget.window", Type: TypeDuration, Default: "5h", Backend: ModelAPI,
 		Description: "Length of the rolling short budget window (runs on Anthropic's API), at most 7 days.",
 	},
 	{
-		Key: "llm.budget.window-usd", Type: TypeNumber, Default: 2.0, Min: ptr(0), Unit: "USD", Backend: "api",
+		Key: "llm.budget.window-usd", Type: TypeNumber, Default: 2.0, Min: ptr(0), Unit: "USD", Backend: ModelAPI,
 		Description: "Spend on Anthropic's API allowed in the rolling short window (0: no limit); past it, scheduled runs don't start.",
 	},
 	{
-		Key: "llm.budget.weekly-usd", Type: TypeNumber, Default: 20.0, Min: ptr(0), Unit: "USD", Backend: "api",
+		Key: "llm.budget.weekly-usd", Type: TypeNumber, Default: 20.0, Min: ptr(0), Unit: "USD", Backend: ModelAPI,
 		Description: "Spend on Anthropic's API allowed in the rolling 7 days (0: no limit); past it, scheduled runs don't start.",
 	},
 	{

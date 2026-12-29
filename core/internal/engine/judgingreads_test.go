@@ -7,6 +7,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
@@ -28,6 +29,9 @@ func TestJudgingReadsNoSecret(t *testing.T) {
 	a := testApp(t)
 	write660(t, a)
 	if err := os.Remove(a.Layout.Migrated()); err != nil {
+		t.Fatal(err)
+	}
+	if err := providers.Write(a.Layout.Providers(), "mine", map[string]string{"url": "http://localhost:1/v1"}); err != nil {
 		t.Fatal(err)
 	}
 	store := &countedSecrets{Store: a.Plugins.Secrets, gets: map[string]int{}}
@@ -61,7 +65,10 @@ func TestJudgingAPromptOnTheAPIReadsNoSecret(t *testing.T) {
 	a := testApp(t)
 	useModel(t, a, &fakeModel{})
 	addOnEvents(t, a, "sorter", "sorter.prompt", "---\nmodel: openai/some-model\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
-	if err := (settings.Store{Path: a.Layout.Config()}).Set("llm.backend", "api"); err != nil {
+	if err := (settings.Store{Path: a.Layout.Config()}).Set("llm.backend", "mine"); err != nil {
+		t.Fatal(err)
+	}
+	if err := providers.Write(a.Layout.Providers(), "mine", map[string]string{"url": "http://localhost:1/v1"}); err != nil {
 		t.Fatal(err)
 	}
 	store := &countedSecrets{Store: a.Plugins.Secrets, gets: map[string]int{}}

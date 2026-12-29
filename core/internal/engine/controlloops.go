@@ -104,7 +104,7 @@ func (n *backendNode) tend(g *graph) {
 	n.counter = g.sensor(n, does("check plan usage"), readUsage, every(occurrence.TickEvery))
 	g.prunes(n, does("prune the week's spend"), pruneSpend)
 	g.controller(n, does("count what runs cost"), n.countsWhatRunsCost, anyThing(isAHistory))
-	g.controller(n, does("heed new settings"), n.heedsSettings, changeTo(&configFile{}))
+	g.controller(n, does("heed new settings"), n.heedsSettings, changeTo(&configFile{}), whateverChanges(n, isAProvider))
 	g.judges(n, evaluating.Of5(&n.reading, &n.outdated, &n.usage, &n.unspent.why, g.hooksGoing(n), backendJudged))
 	g.describes(n, evaluating.Of1(&n.reading, n.described))
 	n.saysWhatsUsed(g)
@@ -178,6 +178,11 @@ func (n *remoteNode) tend(g *graph) {
 	g.sensor(n, does("reach "+n.name).shortly("reach it"), n.hear, onStream(n.following()))
 	g.takesInItsFile(n)
 	g.judges(n, evaluating.Of6(&n.definition, &n.unloaded, &n.taken, &n.state, g.theTime(), g.hooksGoing(n), n.judged))
+}
+
+func (n *providerNode) tend(g *graph) {
+	g.takesInItsFile(n)
+	g.judges(n, evaluating.Of3(&n.unloaded, &n.taken, g.hooksGoing(n), n.judged))
 }
 
 func (n *dataFolder) tend(g *graph) {

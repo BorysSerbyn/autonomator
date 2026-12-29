@@ -93,7 +93,7 @@ func TestWithTheDaemonDownAChangeSaysSoAndChangesNothing(t *testing.T) {
 		{"streams", "add", "keys", "--from", stream},
 		{"hooks", "add", "on-key", "--from", program},
 		{"routines", "create", "brief", "--source", "---\nautonomator.outcome: {done: d, nothingToDo: []}\n---\nGo.\n"},
-		{"settings", "set", "llm.backend", "api"},
+		{"settings", "set", "llm.backend", "anthropic"},
 		{"plugins", "add", "notes", "--command", "/bin/true"},
 		{"streams", "delete", "keys"},
 	} {
@@ -133,5 +133,6 @@ func TestWhatHasSecretsCantTakeASignInsName(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	stream := routineFiles(t, streams.File, "executable: ./watch\nmode: poll\ninterval: 30s\nsecrets:\n  - name: token\n", "watch", "true\n")
 	enginetest.Daemon(t, a.Layout.Config())
-	cliFails(t, a.Layout.Config(), "already a sign-in's name", "streams", "add", "api", "--from", stream)
+	mustCLI(t, a.Layout.Config(), "providers", "add", "desk", "http://localhost:1/v1")
+	cliFails(t, a.Layout.Config(), "already a sign-in's name", "streams", "add", "desk", "--from", stream)
 }

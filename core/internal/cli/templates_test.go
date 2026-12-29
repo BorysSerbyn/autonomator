@@ -77,10 +77,11 @@ func TestTemplatesInstall(t *testing.T) {
 			t.Fatalf("%s: %+v", name, got)
 		}
 	}
-	mustCLI(t, cfg, "settings", "set", "llm.backend", "api")
+	mustCLI(t, cfg, "providers", "add", "desk", "http://localhost:1/v1")
+	mustCLI(t, cfg, "settings", "set", "llm.backend", "desk")
 	if _, err := cli(t, cfg, "templates", "install", "personal/sweep"); err == nil ||
-		!strings.Contains(err.Error(), "works only with the claude-code backend, and llm.backend is api") {
-		t.Fatalf("install on api: %v", err)
+		!strings.Contains(err.Error(), "works only with the claude-code backend, and llm.backend is desk") {
+		t.Fatalf("install on a provider: %v", err)
 	}
 }
 

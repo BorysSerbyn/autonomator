@@ -12,6 +12,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
 
@@ -58,6 +59,13 @@ type TemplateFacts struct {
 	With             []TemplateFacts `json:"with,omitempty"`
 }
 
+func switchTo(kind string) said.Part {
+	if kind == settings.ModelAPI {
+		return said.Cmd("setup", "--backend")
+	}
+	return said.Cmd("settings", "set", settings.BackendSetting, kind)
+}
+
 func (t TemplateFacts) Installable() bool { return t.RunsHere && t.SupportsBackend && !t.Installed }
 
 type templatesListed struct{ All bool }
@@ -83,9 +91,10 @@ func (a *App) templates(all bool) ([]TemplateFacts, error) {
 	if err != nil {
 		return nil, err
 	}
+	kind := settings.BackendKind(backend.Name())
 	records := a.installRecords(list)
 	info := func(t templates.Template) TemplateFacts {
-		row := TemplateFacts{Template: t, RunsHere: t.RunsHere(), SupportsBackend: t.Supports(backend.Name()), Installed: a.graph.at(formStore(t), t.Name) != nil}
+		row := TemplateFacts{Template: t, RunsHere: t.RunsHere(), SupportsBackend: t.Supports(kind), Installed: a.graph.at(formStore(t), t.Name) != nil}
 		if rec, ok := records[t.Name]; ok && row.Installed && rec.Template == t.ID {
 			row.InstalledVersion = rec.Version
 		}
@@ -100,7 +109,7 @@ func (a *App) templates(all bool) ([]TemplateFacts, error) {
 	}
 	rows := []TemplateFacts{}
 	for _, t := range list {
-		if broughtAlong[t.ID] || backend.Name() == llm.NoBackend && !t.Supports(backend.Name()) {
+		if broughtAlong[t.ID] || backend.Name() == llm.NoBackend && !t.Supports(kind) {
 			continue
 		}
 		row := info(t)
@@ -174,8 +183,8 @@ func (a *App) planTemplate(id, as string) (TemplatePlan, error) {
 	if p := a.NoModel(); p != nil && t.Model {
 		return TemplatePlan{}, fmt.Errorf("%s runs on a model, and %w", t.ID, p.Err())
 	}
-	if !t.Supports(backend.Name()) {
-		return TemplatePlan{}, said.Errorf("%s works only with the %s backend, and llm.backend is %s: switch with `%s` first", t.ID, strings.Join(t.Backends, " or "), backend.Name(), said.Cmd("settings", "set", "llm.backend", t.Backends[0]))
+	if !t.Supports(settings.BackendKind(backend.Name())) {
+		return TemplatePlan{}, said.Errorf("%s works only with the %s backend, and llm.backend is %s: switch with `%s` first", t.ID, strings.Join(t.Backends, " or "), cmp.Or(backend.Name(), "not set"), switchTo(t.Backends[0]))
 	}
 	plan := TemplatePlan{Name: cmp.Or(as, t.Name), Template: t}
 	all, err := listTemplates(dir)

@@ -21,10 +21,10 @@ func newSetupFor(t *testing.T, replies map[string]string) (*Setup, *fakeCLI, *[]
 
 const setupProblems = `{"problems":[
  {"action":"show-setup","text":"Runs with api, but no API key is stored for Anthropic's API",
-  "fix":"sign in: autono auth login api; or choose the backend: autono settings set llm.backend <backend>, autono settings set llm.api.url <value>",
-  "actions":[{"name":"sign-in","label":"Sign In","command":["auth","login","api"]},
+  "fix":"sign in: autono auth login ollama; or choose the backend: autono settings set llm.backend <backend>, autono settings set providers.ollama.url <value>",
+  "actions":[{"name":"sign-in","label":"Sign In","command":["auth","login","ollama"]},
    {"name":"set","label":"","command":["settings","set","llm.backend"],"setting":"llm.backend"},
-   {"name":"set","label":"","command":["settings","set","llm.api.url"],"setting":"llm.api.url"}]},
+   {"name":"set","label":"","command":["settings","set","providers.ollama.url"],"setting":"providers.ollama.url"}]},
  {"action":"show-run","routine":"standup","section":"routines","review":true,"text":"standup isn't trusted (not trusted yet)",
   "fix":"autono automations trust standup",
   "actions":[{"name":"trust","label":"Review and Trust…","command":["automations","trust","standup","--yes"],"review":true}]},
@@ -40,9 +40,9 @@ func TestSetupShowsTheSetupProblemsAndTakesTheirFixes(t *testing.T) {
 	})
 	c := s.Content()
 	mustShow(t, c, "Setup", "3 things to set up.", "Runs with api, but no API key is stored for Anthropic's API",
-		"standup isn't trusted (not trusted yet)", "llm.backend", "llm.api.url")
+		"standup isn't trusted (not trusted yet)", "llm.backend", "providers.ollama.url")
 	test.Tap(button(t, c, "Sign In"))
-	f.mustHaveRun(t, "auth login api --browser")
+	f.mustHaveRun(t, "auth login ollama --browser")
 	all[*widget.Select](s.Content())[0].SetSelected("codex")
 	f.mustHaveRun(t, "settings set --json -- llm.backend codex")
 	test.Tap(button(t, s.Content(), "Review and Trust…"))

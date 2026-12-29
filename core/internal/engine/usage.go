@@ -8,7 +8,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
@@ -16,14 +16,11 @@ import (
 const PlanUsageMaxAge = 10 * time.Minute
 
 func (a *App) measuredUsage(ctx context.Context, asked usageAsked, now time.Time) (usage.Report, error) {
-	b, ok := registry.Get(asked.backend, a.LLMEnv())
-	if !ok {
-		return usage.Report{}, fmt.Errorf("no backend %q", asked.backend)
-	}
+	b := a.backendNamed(asked.backend)
 	return b.Usage().Measure(ctx, usage.Inputs{Now: now, PlanPath: a.Layout.PlanUsage(), MaxAge: PlanUsageMaxAge, LimitPercent: asked.percent, Budgets: asked.budgets,
 		Fetch: b.PlanUsage,
 		Runs: func(since time.Time) ([]usage.Run, error) {
-			return a.graph.backend().spentOn(b.Name(), since), nil
+			return a.graph.backend().spentOn(settings.BackendKind(b.Name()), since), nil
 		}})
 }
 
@@ -71,10 +68,10 @@ func (o *CommandsOwn) UninstallStatusLine() error {
 	return claudecode.UninstallStatusLine(o.Layout.agentCLIs())
 }
 
-func (n *backendNode) spentOn(backend string, since time.Time) []usage.Run {
+func (n *backendNode) spentOn(kind string, since time.Time) []usage.Run {
 	runs := []usage.Run{}
 	for _, s := range n.spending() {
-		if s.Backend == backend && !s.StartedAt.Before(since) {
+		if settings.BackendKind(s.Backend) == kind && !s.StartedAt.Before(since) {
 			runs = append(runs, s.Run)
 		}
 	}

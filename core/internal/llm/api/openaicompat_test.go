@@ -13,7 +13,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 type toolCall struct {
@@ -155,18 +154,18 @@ func TestAnthropicProtocol(t *testing.T) {
 	}))
 	defer anthropicAPI.Close()
 	t.Setenv("ANTHROPIC_BASE_URL", anthropicAPI.URL)
-	b := &Genkit{URL: AnthropicURL, APIKey: "sk-ant-test"}
+	b := &Genkit{Connection: Connection{URL: AnthropicURL}, Connected: "mine", APIKey: "sk-ant-test"}
 	for _, model := range []string{"anthropic/claude-sonnet-5-5", "claude-sonnet-5-5"} {
 		if err := runModel(b, model); err == nil || !strings.Contains(err.Error(), "418") {
 			t.Errorf("%s: %v", model, err)
 		}
 	}
-	if err := runModel(b, "openai/gpt-5.5"); err == nil || !strings.Contains(err.Error(), "settings set llm.api.model") {
+	if err := runModel(b, "openai/gpt-5.5"); err == nil || !strings.Contains(err.Error(), "settings set providers.mine.model") {
 		t.Errorf("an OpenAI model on Anthropic's API: %v", err)
 	}
 	b.Model = "claude-haiku-5-5"
 	if err := runModel(b, "openai/gpt-5.5"); err == nil || !strings.Contains(err.Error(), "418") {
-		t.Errorf("llm.api.model replaces it: %v", err)
+		t.Errorf("its own model replaces it: %v", err)
 	}
 }
 
@@ -174,7 +173,7 @@ func TestOpenAIProtocol(t *testing.T) {
 	f := &fakeOpenAI{t: t}
 	srv := httptest.NewServer(f)
 	defer srv.Close()
-	b := &Genkit{URL: srv.URL + "/v1", Model: "qwen3:8b"}
+	b := &Genkit{Connection: Connection{URL: srv.URL + "/v1", Model: "qwen3:8b"}}
 	for model, want := range map[string]string{
 		"anthropic/claude-sonnet-5-5": "qwen3:8b",
 		"openai/gpt-5.5":              "gpt-5.5",
@@ -196,10 +195,10 @@ func TestOpenAIProtocol(t *testing.T) {
 		t.Errorf("with a key: %v, %q", err, f.auth)
 	}
 
-	none := &Genkit{URL: srv.URL + "/v1"}
-	for model, want := range map[string]string{"anthropic/claude-sonnet-5-5": "settings set llm.api.model <model>", "": "names no model"} {
+	none := &Genkit{Connection: Connection{URL: srv.URL + "/v1"}, Connected: "mine"}
+	for model, want := range map[string]string{"anthropic/claude-sonnet-5-5": "settings set providers.mine.model <model>", "": "names no model"} {
 		if err := runModel(none, model); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%q with no llm.api.model: %v", model, err)
+			t.Errorf("%q with no model of its own: %v", model, err)
 		}
 	}
 }
@@ -234,10 +233,10 @@ func TestOpenAICompatProbe(t *testing.T) {
 	}))
 	defer keyed.Close()
 	for key, want := range map[string]string{
-		"":      "needs an API key (HTTP 401): `autono auth login api`",
+		"":      "needs an API key (HTTP 401): `autono auth login mine`",
 		"right": "",
 	} {
-		err := (OpenAICompat{BaseURL: keyed.URL, APIKey: key}).Probe(context.Background(), "deepseek-chat")
+		err := (OpenAICompat{Connected: "mine", BaseURL: keyed.URL, APIKey: key}).Probe(context.Background(), "deepseek-chat")
 		if (want == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), want)) {
 			t.Errorf("key %q: %v, want %q", key, err, want)
 		}
@@ -252,7 +251,7 @@ func runOptions(t *testing.T, f *fakeOpenAI, effort, keepAlive string) error {
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
 	ag := testAgent(0, false, nil)
-	ag.Backend = &Genkit{URL: srv.URL + "/v1", KeepAlive: keepAlive}
+	ag.Backend = &Genkit{Connection: Connection{URL: srv.URL + "/v1", KeepAlive: keepAlive}}
 	_, err := ag.Run(context.Background(), llm.Request{Name: "r", Source: compatRoutine, Servers: []string{"chat"}, Tools: []string{"read", "post"}, Effort: effort})
 	return err
 }
@@ -303,7 +302,7 @@ func TestAnAnswerThatIsntWholeFailsASmallModelsRun(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{
 				"message": map[string]any{"role": "assistant", "content": tc.content}, "finish_reason": tc.finish}}})
 		}))
-		ag := &llm.Agent{Backend: &Genkit{URL: srv.URL + "/v1", Context: 4096}}
+		ag := &llm.Agent{Backend: &Genkit{Connection: Connection{URL: srv.URL + "/v1", Context: 4096}}}
 		res, err := ag.Run(context.Background(), llm.Request{Name: "r", Source: tc.source})
 		srv.Close()
 		if tc.want == "" && (err != nil || !res.NotAsked) || tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
@@ -325,15 +324,33 @@ func TestTheServersAppAndAppleContextGoWithTheURL(t *testing.T) {
 		{"https://api.openai.com/v1", "built-in", "", 0},
 		{AnthropicURL, "", "", 0},
 	} {
-		vals, err := settings.ValuesOf(settings.Registry, map[string]any{URLSetting: tc.url, ModelSetting: tc.model, AppSetting: "server"})
-		if err != nil {
+		to := Connection{URL: tc.url, Model: tc.model, App: "server"}
+		env := llm.Env{Secrets: secrets.NewMemory()}
+		if err := env.Secrets.Set(SecretKey("mine", tc.url), "sk"); err != nil {
 			t.Fatal(err)
 		}
-		env := llm.Env{ReadSettings: func() (settings.Values, error) { return vals, nil }, Secrets: secrets.NewMemory()}
-		g, err := Load(env)
-		if app := New(env).App(); err != nil || app != tc.app || g.ContextSize() != tc.context {
-			t.Errorf("%s with %s: app %q, context %d, %v", tc.url, tc.model, app, g.ContextSize(), err)
+		b := New("mine", to, env)
+		sized, _ := b.Able().(interface{ ContextSize() int })
+		if app := b.App(); app != tc.app || sized.ContextSize() != tc.context {
+			t.Errorf("%s with %s: app %q, context %d", tc.url, tc.model, app, sized.ContextSize())
 		}
+	}
+}
+
+func TestAKeyIsKeptForItsConnectionAndItsServer(t *testing.T) {
+	is := SecretKey("mine", "https://api.example.com/v1")
+	for _, same := range []string{"https://API.example.com:443/v2", "https://api.example.com"} {
+		if SecretKey("mine", same) != is {
+			t.Errorf("%s is the same server", same)
+		}
+	}
+	for _, other := range []string{"http://api.example.com/v1", "https://api.example.com:8443/v1", "https://api.example.org/v1", "https://example.com/v1", "https://api.example.com@evil.example/v1"} {
+		if SecretKey("mine", other) == is {
+			t.Errorf("%s gets the key of another server", other)
+		}
+	}
+	if SecretKey("other", "https://api.example.com/v1") == is {
+		t.Error("another connection gets its key")
 	}
 }
 
@@ -354,7 +371,7 @@ func TestAServerIsHeldToTheSchemaOnlyWithoutTools(t *testing.T) {
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"{\"shows\":\"a page\"}"},"finish_reason":"stop"}]}`)
 		}))
-		out, err := (&Genkit{URL: srv.URL + "/v1"}).Run(context.Background(), llm.Job{Name: "r", Source: source, Tools: tc.tools, MaxTurns: 2})
+		out, err := (&Genkit{Connection: Connection{URL: srv.URL + "/v1"}}).Run(context.Background(), llm.Job{Name: "r", Source: source, Tools: tc.tools, MaxTurns: 2})
 		srv.Close()
 		if err != nil || out.Structured == nil {
 			t.Fatalf("%s: %v, %+v", tc.format, err, out)

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -27,6 +28,14 @@ type SignIn struct {
 type Secret struct {
 	Key, Label string
 	Kept       bool
+}
+
+func With(k llm.Key) SignIn {
+	is := SignIn{Name: k.Name, Kind: k.Kind, Optional: k.Optional, Elsewhere: k.Elsewhere}
+	if k.Elsewhere == "" {
+		is.Secrets = []Secret{{Key: k.Key, Label: k.Label}}
+	}
+	return is
 }
 
 type Set struct {

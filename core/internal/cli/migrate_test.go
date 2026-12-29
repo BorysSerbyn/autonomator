@@ -19,7 +19,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
@@ -72,7 +71,7 @@ func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
 		must(t, enginetest.Secrets.Set(k, v))
 	}
 	t.Cleanup(func() {
-		for _, k := range []string{engine.SecretKey("stream", "cal", "token"), api.LocalKey} {
+		for _, k := range []string{engine.SecretKey("stream", "cal", "token"), api.SecretKey("ollama", api.OllamaURL)} {
 			_ = enginetest.Secrets.Delete(k)
 		}
 	})
@@ -92,7 +91,7 @@ func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
 	if click := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", told[0].ID); click.Action != "show-stream" || click.Stream != "cal" {
 		t.Fatalf("a notification from before: %+v", click)
 	}
-	for key, want := range map[string]any{"llm.backend": "api", api.URLSetting: settings.OllamaURL, api.ModelSetting: "qwen3:8b",
+	for key, want := range map[string]any{"llm.backend": "ollama", "providers.ollama.url": api.OllamaURL, "providers.ollama.model": "qwen3:8b",
 		"runs.failure-notifications": false} {
 		if got := cliJSON[settingOut](t, cfg, "settings", "get", key); got.Value != want {
 			t.Errorf("%s: %v, want %v", key, got.Value, want)
@@ -103,7 +102,7 @@ func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
 			t.Errorf("%s is still stored", k)
 		}
 	}
-	for k, want := range map[string]string{engine.SecretKey("stream", "cal", "token"): "s3cret", api.LocalKey: "sk-local"} {
+	for k, want := range map[string]string{engine.SecretKey("stream", "cal", "token"): "s3cret", api.SecretKey("ollama", api.OllamaURL): "sk-local"} {
 		if got, _ := enginetest.Secrets.Get(k); got != want {
 			t.Errorf("%s: %q, want %q", k, got, want)
 		}

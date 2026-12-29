@@ -177,18 +177,27 @@ func (a *App) signIns() *signin.Set {
 }
 
 func (a *App) signInsBeside() *signin.Set {
-	return &signin.Set{Plugins: a.Plugins, List: append(a.signInsOfBackends(), signin.OfPlugins(a.Plugins)...)}
+	return &signin.Set{Plugins: a.Plugins, List: slices.Concat(a.signInsOfBackends(), a.signInsOfProviders(), signin.OfPlugins(a.Plugins))}
 }
 
 func (a *App) signInsOfBackends() (list []signin.SignIn) {
 	for _, b := range registry.All(a.LLMEnv()) {
 		for _, k := range b.Keys() {
-			switch {
-			case k.Elsewhere != "":
-				list = append(list, signin.SignIn{Name: k.Name, Kind: k.Kind, Elsewhere: k.Elsewhere})
-			case !k.Unlisted:
-				list = append(list, signin.SignIn{Name: k.Name, Kind: k.Kind, Optional: k.Optional, Secrets: []signin.Secret{{Key: k.Key, Label: k.Label}}})
-			}
+			list = append(list, signin.With(k))
+		}
+	}
+	return list
+}
+
+type signsIn interface {
+	thing
+	signIn() (is signin.SignIn, has bool)
+}
+
+func (a *App) signInsOfProviders() (list []signin.SignIn) {
+	for _, n := range installed[signsIn](a.graph) {
+		if is, has := n.signIn(); has {
+			list = append(list, is)
 		}
 	}
 	return list

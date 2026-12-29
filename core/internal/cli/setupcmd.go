@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -20,6 +21,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
@@ -120,48 +122,60 @@ func setupBackend(cmd *cobra.Command, client *engine.Client, p *prompt, self fun
 	if b.Chosen && b.Problem.IsZero() && !askAgain {
 		return nil
 	}
-	chosen := b.Chosen
-	def, _ := settings.Lookup("llm.backend")
+	there, err := client.Providers()
+	if err != nil {
+		return err
+	}
+	choices := backendChoices(there)
 	fmt.Fprintln(w, "  Which backend should run your "+edge.Nouns+"?")
-	for i, line := range engine.ChoiceLines(def, "", "  ") {
+	for i, line := range engine.ChoiceLines(choices, "", "  ") {
 		fmt.Fprintf(w, "    %d. %s\n", i+1, line)
 	}
 	var apis []string
 	for _, k := range api.KnownAPIs {
 		apis = append(apis, k.Name)
 	}
-	fmt.Fprintf(w, "  With %s: %s, or any other by its URL.\n", api.APIBackend, strings.Join(apis, "; "))
+	fmt.Fprintf(w, "  With %s: %s, or any other by its URL.\n", settings.ModelAPI, strings.Join(apis, "; "))
 	enter := "[Enter keeps " + b.Name + "]"
-	if !chosen {
+	if !b.Chosen {
 		enter = "[Enter: choose later]"
 	}
+	name := b.Name
 	for {
-		choice := strings.ToLower(p.Pick("  Number or name "+enter+":", def.Enum))
-		if choice == "" && !chosen {
-			return nil
-		}
-		if choice == "" || choice == b.Name && chosen {
+		choice := strings.ToLower(p.Pick("  Number or name "+enter+":", choices.Enum))
+		if choice == "" {
 			break
 		}
-		if !slices.Contains(def.Enum, choice) {
-			fmt.Fprintf(w, "  %q isn't one of them: a number from 1 to %d, or a name\n", choice, len(def.Enum))
+		if !slices.Contains(choices.Enum, choice) {
+			fmt.Fprintf(w, "  %q isn't one of them: a number from 1 to %d, or a name\n", choice, len(choices.Enum))
 			continue
 		}
-		if _, err := client.SetSetting("llm.backend", choice); err != nil {
-			return err
+		if name = choice; choice == settings.ModelAPI {
+			if name, err = addAPI(cmd, client, p, there, self); err != nil {
+				return err
+			}
 		}
 		break
 	}
-	if b, err = client.BackendState(cmd.Context()); err != nil {
+	if name == "" {
+		return nil
+	}
+	if name != b.Name {
+		if _, err := client.SetSetting(settings.BackendSetting, name); err != nil {
+			return err
+		}
+	}
+	if there, err = client.Providers(); err != nil {
 		return err
 	}
-	if b.Name == api.APIBackend {
-		if err := setupAPI(cmd, client, p, self); err != nil {
+	if i := slices.IndexFunc(there, func(p engine.Provider) bool { return p.Name == name }); i >= 0 {
+		if err := setupProvider(cmd, client, p, there[i], self); err != nil {
 			return err
 		}
-		if b, err = client.BackendState(cmd.Context()); err != nil {
-			return err
-		}
+	}
+	sayWhatStaysOpen(w, there, b.Name, name)
+	if b, err = client.BackendState(cmd.Context()); err != nil {
+		return err
 	}
 	if b.SignIn != "" && p.Confirm("  "+words.Capitalize(views.Say(b.Problem))+". Sign in to "+b.SignIn+" now?", true) {
 		self("auth", "login", b.SignIn)
@@ -171,13 +185,39 @@ func setupBackend(cmd *cobra.Command, client *engine.Client, p *prompt, self fun
 	return nil
 }
 
-func setupAPI(cmd *cobra.Command, client *engine.Client, p *prompt, self func(...string)) error {
-	w, ctx := p.out, cmd.Context()
-	set, err := client.GetSetting(api.URLSetting)
-	if err != nil {
-		return err
+func backendChoices(there []engine.Provider) settings.Setting {
+	choices := settings.Setting{EnumHelp: map[string]string{}}
+	add := func(name, help string) {
+		choices.Enum, choices.EnumHelp[name] = append(choices.Enum, name), help
 	}
-	url := set.ValueText
+	for _, kind := range settings.BackendKinds() {
+		if kind == settings.ModelAPI {
+			for _, p := range there {
+				add(p.Name, api.Named(p.URL))
+			}
+		}
+		add(kind, settings.BackendHelp[kind])
+	}
+	if len(there) > 0 {
+		choices.EnumHelp[settings.ModelAPI] = "Another model API, added beside those above"
+	}
+	return choices
+}
+
+func sayWhatStaysOpen(w io.Writer, there []engine.Provider, was, now string) {
+	appOf := func(name string) string {
+		if i := slices.IndexFunc(there, func(p engine.Provider) bool { return p.Name == name }); i >= 0 {
+			return there[i].App
+		}
+		return ""
+	}
+	if app := appOf(was); app != "" && app != appOf(now) {
+		fmt.Fprintf(w, "  %s may still be running, but it's no longer kept open. Its stop script quits it: `%s apps show %s` says where it is.\n", app, product.Command, app)
+	}
+}
+
+func addAPI(cmd *cobra.Command, client *engine.Client, p *prompt, there []engine.Provider, self func(...string)) (added string, err error) {
+	w := p.out
 	fmt.Fprintln(w, "  Which model API?")
 	var names []string
 	for i, k := range api.KnownAPIs {
@@ -185,50 +225,54 @@ func setupAPI(cmd *cobra.Command, client *engine.Client, p *prompt, self func(..
 		fmt.Fprintf(w, "    %d. %s\n", i+1, k.Name)
 	}
 	for {
-		answer := p.Pick("  Number, or the URL of any OpenAI-compatible one [Enter keeps "+url+api.Note(url)+"]:", names)
+		answer := p.Pick("  Number, or the URL of any OpenAI-compatible one [Enter: none]:", names)
 		if answer == "" {
-			break
+			return "", nil
 		}
-		var known api.KnownAPI
+		known := api.KnownAPI{URL: answer, Connection: providers.NameFor(answer)}
 		if i := slices.Index(names, answer); i >= 0 {
 			known = api.KnownAPIs[i]
-			answer = known.URL
+		}
+		if (api.OpenAICompat{BaseURL: known.URL}).CheckURL() != nil {
+			fmt.Fprintf(w, "  %q isn't an http(s) URL, e.g. %s\n", answer, api.OllamaURL)
+			continue
 		}
 		if known.App != nil {
 			if ready, err := prepareApp(cmd, client, p, known, self); err != nil {
-				return err
+				return "", err
 			} else if !ready {
 				continue
 			}
 		}
-		if (api.OpenAICompat{BaseURL: answer}).CheckURL() != nil {
-			fmt.Fprintf(w, "  %q isn't an http(s) URL, e.g. %s\n", answer, settings.OllamaURL)
-			continue
+		if i := slices.IndexFunc(there, func(p engine.Provider) bool { return p.URL == known.URL }); i >= 0 {
+			fmt.Fprintf(w, "  %s is that one already.\n", there[i].Name)
+			return there[i].Name, nil
 		}
-		if _, err := client.SetSetting(api.URLSetting, answer); err != nil {
-			return err
-		}
-		app, err := client.GetSetting(api.AppSetting)
-		if err != nil {
-			return err
-		}
-		if answer != url || known.Needs() != app.ValueText {
-			for _, is := range []struct{ key, value string }{{api.ModelSetting, known.Model}, {api.AppSetting, known.Needs()}, {api.ContextSetting, "0"}} {
-				if _, err := client.SetSetting(is.key, is.value); err != nil {
-					return err
-				}
-			}
-			if was := app.ValueText; was != "" {
-				fmt.Fprintf(w, "  %s may still be running, but it's no longer kept open. Its stop script quits it: `%s apps show %s` says where it is.\n", was, product.Command, was)
-			}
-		}
-		url = answer
-		break
+		return addNamed(client, p, there, known)
 	}
-	if api.Protocol(url) == api.AnthropicProtocol {
+}
+
+func addNamed(client *engine.Client, p *prompt, there []engine.Provider, known api.KnownAPI) (string, error) {
+	free := providers.Free(known.Connection, func(name string) bool {
+		return slices.ContainsFunc(there, func(p engine.Provider) bool { return p.Name == name })
+	})
+	for {
+		answer := strings.ToLower(p.Ask("  What should it be called here? [Enter: " + free + "]:"))
+		name := cmp.Or(answer, free)
+		_, err := client.AddProvider(name, known.Fields(), false)
+		if err == nil || answer == "" {
+			return name, err
+		}
+		fmt.Fprintln(p.out, "  "+words.Capitalize(views.Worded(err).Error()))
+	}
+}
+
+func setupProvider(cmd *cobra.Command, client *engine.Client, p *prompt, is engine.Provider, self func(...string)) error {
+	w, ctx := p.out, cmd.Context()
+	if len(is.Problems) > 0 || is.URL == "" || api.Protocol(is.URL) == api.AnthropicProtocol {
 		return nil
 	}
-	served, err := client.ModelsServed(ctx)
+	served, err := client.ModelsServed(ctx, is.Name)
 	if err != nil {
 		return err
 	}
@@ -236,19 +280,15 @@ func setupAPI(cmd *cobra.Command, client *engine.Client, p *prompt, self func(..
 	if served.KeyRefused {
 		q = "  The server at %s refuses its API key. Enter another now?"
 	}
-	if served.NeedsKey && p.Confirm(fmt.Sprintf(q, url), true) {
-		self("auth", "login", api.APIBackend)
-		if served, err = client.ModelsServed(ctx); err != nil {
+	if served.NeedsKey && p.Confirm(fmt.Sprintf(q, is.URL), true) {
+		self("auth", "login", is.Name)
+		if served, err = client.ModelsServed(ctx, is.Name); err != nil {
 			return err
 		}
 	}
-	set, err = client.GetSetting(api.ModelSetting)
-	if err != nil {
-		return err
-	}
 	keep := ""
-	if now := set.ValueText; now != "" {
-		keep = " [Enter keeps " + now + "]"
+	if is.Model != "" {
+		keep = " [Enter keeps " + is.Model + "]"
 	}
 	byName := "  Which model should " + edge.Nouns + " run on? Its name on the server (e.g. qwen3:8b)" + keep + ":"
 	var model string
@@ -269,7 +309,7 @@ func setupAPI(cmd *cobra.Command, client *engine.Client, p *prompt, self func(..
 		model = p.Ask(byName)
 	}
 	if model != "" {
-		if _, err := client.SetSetting(api.ModelSetting, model); err != nil {
+		if _, err := client.SetSetting(api.Setting(is.Name, api.ModelField), model); err != nil {
 			return err
 		}
 	}

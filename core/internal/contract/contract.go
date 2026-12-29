@@ -21,6 +21,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/cli"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -420,6 +421,11 @@ func settingsSchema() ([]byte, error) {
 			}
 			patterns[key] = p
 		}
+	}
+	for _, f := range settings.FieldSettings("", nil, api.Fields) {
+		f.Description = views.Describe(f.Description) + " In the provider's own file, " + api.Settings + "/<name>.yaml, as `" + f.Key + "`."
+		f.Backend = settings.ModelAPI
+		patterns[`^`+api.Settings+`\.[a-z0-9][a-z0-9-]*\.`+f.Key+`$`] = settingSchema(f)
 	}
 	patterns[keyPattern("params.[a-z][a-z0-9_]*")] = map[string]any{
 		"x-type":      "parameter",

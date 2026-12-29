@@ -70,7 +70,7 @@ var Fields = []Field{
 	{Name: "parameters", Type: "list of parameters", Description: "Values that differ per person or project, each a " +
 		"setting of its own (its params.<name>); see Parameters."},
 	{Name: "platforms", Type: "list", Description: "The platforms it runs on (" + strings.Join(Platforms, ", ") + "); left out, all."},
-	{Name: "backends", Type: "list", Description: "The llm.backend values it works with; left out, all. A template " +
+	{Name: "backends", Type: "list", Description: "The kinds of llm.backend it works with (api: any provider); left out, all. A template " +
 		"that doesn't list the selected backend won't install."},
 	{Name: "version", Type: "text", Description: "A template's version, shown beside it and what was installed from it " +
 		"(e.g. \"1.2.0\"); whether a template changed is told by its content, not this."},
@@ -318,7 +318,7 @@ func parseSource(path, name string, raw []byte) (Definition, error) {
 	if err != nil {
 		return Definition{}, err
 	}
-	r := Prompt{Servers: servers, Tools: doc.Tools, Model: doc.Model, Params: params, Platforms: platforms, Backends: backends, Outcome: contract, Output: doc.Raw["output"] != nil}
+	r := Prompt{Servers: servers, Tools: doc.Tools, Model: doc.Model, Params: params, Platforms: platforms, Outcome: contract, Output: doc.Raw["output"] != nil}
 	if _, err := CheckParams(params); err != nil {
 		return Definition{}, err
 	}
@@ -327,17 +327,13 @@ func parseSource(path, name string, raw []byte) (Definition, error) {
 			return Definition{}, fmt.Errorf("%s.platforms: unknown platform %q (want %s)", Namespace, p, strings.Join(Platforms, " or "))
 		}
 	}
-	if def, ok := settings.Lookup("llm.backend"); ok {
-		var named []string
-		for _, b := range backends {
-			if !slices.Contains(def.Enum, b) {
-				return Definition{}, fmt.Errorf("%s.backends: unknown backend %q (want %s)", Namespace, b, strings.Join(def.Enum, " or "))
-			}
-			if !slices.Contains(named, b) {
-				named = append(named, b)
-			}
+	for _, b := range backends {
+		if kinds := settings.BackendKinds(); !slices.Contains(kinds, b) {
+			return Definition{}, fmt.Errorf("%s.backends: unknown backend %q (want %s)", Namespace, b, strings.Join(kinds, " or "))
 		}
-		r.Backends = named
+		if !slices.Contains(r.Backends, b) {
+			r.Backends = append(r.Backends, b)
+		}
 	}
 	return Definition{File: installation.NewFile(name, path, doc.Description, string(raw)), Prompt: r, Values: values, Version: version, Changes: changes}, nil
 }

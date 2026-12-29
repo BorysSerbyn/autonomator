@@ -2187,6 +2187,40 @@ components:
         - writesText
         - secrets
       type: object
+    Provider:
+      additionalProperties: false
+      properties:
+        app:
+          type: string
+        context:
+          type: integer
+        description:
+          type: string
+        inUse:
+          description: InUse is whether prompts run on it (it's llm.backend).
+          type: boolean
+        keepAlive:
+          type: string
+        model:
+          type: string
+        name:
+          type: string
+        path:
+          description: Path is its file.
+          type: string
+        problems:
+          description: Problems are why its file doesn't load.
+          items:
+            $ref: '#/components/schemas/RunStatusReason'
+          type: array
+        url:
+          type: string
+      required:
+        - name
+        - path
+        - inUse
+        - url
+      type: object
     RemoteAdded:
       additionalProperties: false
       description: RemoteAdded is a remote just added, and the options that limit a key to its sessions.
@@ -4459,7 +4493,7 @@ components:
       description: State is a setting with its effective value.
       properties:
         backend:
-          description: 'Backend is the llm.backend it applies to; empty: every backend.'
+          description: 'Backend is the kind of llm.backend it applies to (api: any provider); empty: every backend.'
           type: string
         default: {}
         defaultText:
@@ -5071,7 +5105,7 @@ components:
       description: TemplateInfo is one row of `templates list --json`.
       properties:
         backends:
-          description: 'Backends it works with (llm.backend values); none: any.'
+          description: 'Backends it works with (kinds of llm.backend; api: any provider); none: any.'
           items:
             type: string
           type: array

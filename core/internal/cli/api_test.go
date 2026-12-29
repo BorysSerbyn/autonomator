@@ -10,10 +10,10 @@ import (
 	"testing"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 func setupAbout(t *testing.T, cfg, text string) *views.SetupProblem {
@@ -45,64 +45,92 @@ func hasAction(p *views.SetupProblem, name string, command ...string) bool {
 func TestAPISetupJSON(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	enginetest.Daemon(t, cfg)
-	enginetest.Set(t, cfg, "llm.backend", "api")
-	enginetest.Set(t, cfg, api.URLSetting, "localhost:11434")
-	if p := backendSetup(t, cfg); p == nil || !strings.Contains(p.Text, "its URL \"localhost:11434\" isn't an http(s) URL") ||
-		!slices.ContainsFunc(p.Actions, func(a views.Action) bool { return a.Setting == api.ModelSetting }) {
-		t.Errorf("not a URL: %+v", p)
+	enginetest.AddProvider(t, cfg, "mine", map[string]string{"url": "localhost:11434"})
+	enginetest.Set(t, cfg, "llm.backend", "mine")
+	if p := setupAbout(t, cfg, "its URL \"localhost:11434\" isn't an http(s) URL"); p == nil ||
+		!slices.ContainsFunc(p.Actions, func(a views.Action) bool { return a.Setting == "providers.mine.url" }) {
+		t.Errorf("not a URL: %+v", cliJSON[views.SetupOutput](t, cfg, "setup"))
 	}
-	enginetest.Set(t, cfg, api.URLSetting, settings.OllamaURL)
-	if p := backendSetup(t, cfg); p != nil {
-		t.Errorf("ready: %+v", p)
+	mustCLI(t, cfg, "settings", "set", "providers.mine.url", api.OllamaURL)
+	if s := cliJSON[views.SetupOutput](t, cfg, "setup"); len(s.Problems) > 0 {
+		t.Errorf("ready: %+v", s)
 	}
 }
 
-func TestAPISignIn(t *testing.T) {
+func TestEachProviderSignsInWithItsOwnKey(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	enginetest.Set(t, cfg, "llm.backend", "api")
-	keys := []string{api.AnthropicKey, api.LocalKey}
-	forget := func() {
-		for _, k := range keys {
-			_ = testSecrets.Delete(k)
-		}
-	}
-	forget()
-	t.Cleanup(forget)
 	enginetest.Daemon(t, cfg)
-	if p := backendSetup(t, cfg); !hasAction(p, "sign-in", "auth", "login", "api") {
+	servers := map[string]string{"anthropic": api.AnthropicURL, "ollama": api.OllamaURL, "hosted": "https://api.example.com/v1"}
+	for _, name := range []string{"anthropic", "ollama", "hosted"} {
+		mustCLI(t, cfg, "providers", "add", name, servers[name])
+		t.Cleanup(func() { _ = testSecrets.Delete(api.SecretKey(name, servers[name])) })
+	}
+	mustCLI(t, cfg, "settings", "set", "llm.backend", "anthropic")
+	if p := setupAbout(t, cfg, "API key"); !hasAction(p, "sign-in", "auth", "login", "anthropic") {
 		t.Errorf("no key: %+v", p)
 	}
-	for _, on := range []struct{ url, key string }{{api.AnthropicURL, api.AnthropicKey}, {settings.OllamaURL, api.LocalKey}} {
-		url, key := on.url, on.key
-		enginetest.Set(t, cfg, api.URLSetting, url)
-		if out, err := cliIn(t, cfg, "sk-"+key+"\n", "auth", "login", "api"); err != nil || strings.Contains(out, "sk-"+key) {
+	stored := func(name, url string) string {
+		got, _ := testSecrets.Get(api.SecretKey(name, url))
+		return got
+	}
+	for name, url := range servers {
+		if out, err := cliIn(t, cfg, "sk-"+name+"\n", "auth", "login", name); err != nil || strings.Contains(out, "sk-"+name) {
 			t.Fatalf("%v\n%s", err, out)
 		}
-		if got, _ := testSecrets.Get(key); got != "sk-"+key {
-			t.Errorf("auth login api on %q stored %q under %s", url, got, key)
+		if got := stored(name, url); got != "sk-"+name {
+			t.Errorf("auth login %s stored %q", name, got)
 		}
 	}
-	if p := backendSetup(t, cfg); p != nil {
+	if p := setupAbout(t, cfg, "API key"); p != nil {
 		t.Errorf("signed in: %+v", p)
 	}
-	if out, _ := cli(t, cfg, "auth", "status"); !strings.Contains(out, "api") || strings.Contains(out, "sk-") {
+	if out, _ := cli(t, cfg, "auth", "status"); !strings.Contains(out, "hosted") || strings.Contains(out, "sk-") {
 		t.Errorf("auth status:\n%s", out)
 	}
-	mustCLI(t, cfg, "auth", "logout", "api")
-	if _, err := testSecrets.Get(api.LocalKey); err == nil {
-		t.Error("logout on another API kept its key")
+	mustCLI(t, cfg, "auth", "logout", "ollama")
+	if stored("ollama", servers["ollama"]) != "" || stored("hosted", servers["hosted"]) != "sk-hosted" || stored("anthropic", servers["anthropic"]) != "sk-anthropic" {
+		t.Error("logging out of one provider touched another's key")
 	}
-	if _, err := testSecrets.Get(api.AnthropicKey); err != nil {
-		t.Error("logout on another API forgot Anthropic's key")
+	mustCLI(t, cfg, "settings", "set", "providers.hosted.url", "https://elsewhere.example.com/v1")
+	if stored("hosted", servers["hosted"]) != "" || stored("hosted", "https://elsewhere.example.com/v1") != "" {
+		t.Error("a provider that moved to another server kept its key, or took it along")
 	}
+	mustCLI(t, cfg, "settings", "set", "llm.backend", "ollama")
+	mustCLI(t, cfg, "providers", "remove", "anthropic")
+	if stored("anthropic", servers["anthropic"]) != "" {
+		t.Error("a provider that's removed left its key")
+	}
+
 	l, _ := net.Listen("tcp", "127.0.0.1:0")
 	down := "http://" + l.Addr().String() + "/v1"
 	_ = l.Close()
-	enginetest.Set(t, cfg, api.URLSetting, down)
+	mustCLI(t, cfg, "settings", "set", "providers.ollama.url", down)
 	a := enginetest.Load(t, cfg)
 	enginetest.WritePrompt(t, a.Layout.Automations(), "local", "---\nmodel: openai/qwen3:8b\n---\nGo. {{> memories}}\n")
 	enginetest.FilesChanged(t, a)
 	cliFails(t, cfg, "it runs on qwen3:8b, but nothing answers at "+down, "automations", "check", "local")
+}
+
+func TestProviders(t *testing.T) {
+	cfg := filepath.Join(t.TempDir(), "config.yaml")
+	enginetest.Daemon(t, cfg)
+	mustCLI(t, cfg, "providers", "add", "desk", "http://localhost:1/v1", "--model", "qwen3:8b", "--context", "4096")
+	cliFails(t, cfg, "desk", "providers", "add", "desk", "http://localhost:2/v1")
+	cliFails(t, cfg, "isn't an http(s) URL", "providers", "add", "other", "localhost:2")
+	cliFails(t, cfg, "codex", "providers", "add", "codex", "http://localhost:2/v1")
+	mustCLI(t, cfg, "settings", "set", "llm.backend", "desk")
+	mustCLI(t, cfg, "settings", "set", "providers.desk.model", "llama3.2:3b")
+	rows := cliJSON[[]engine.Provider](t, cfg, "providers", "list")
+	if len(rows) != 1 || rows[0].Name != "desk" || !rows[0].InUse || rows[0].URL != "http://localhost:1/v1" || rows[0].Model != "llama3.2:3b" || rows[0].Context != 4096 {
+		t.Fatalf("%+v", rows)
+	}
+	cliFails(t, cfg, "desk", "providers", "remove", "desk")
+	cliFails(t, cfg, "want one of claude-code, desk, ", "settings", "set", "llm.backend", "nothere")
+	mustCLI(t, cfg, "settings", "set", "llm.backend", "none")
+	mustCLI(t, cfg, "providers", "remove", "desk")
+	if rows := cliJSON[[]engine.Provider](t, cfg, "providers", "list"); len(rows) != 0 {
+		t.Fatalf("%+v", rows)
+	}
 }
 
 func TestAuthStatusUnreadable(t *testing.T) {
@@ -110,12 +138,13 @@ func TestAuthStatusUnreadable(t *testing.T) {
 	swap(t, &secretStore, func(string) secrets.Store { return locked })
 	swap(t, &enginetest.Secrets, secrets.Store(locked))
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
+	enginetest.AddProvider(t, cfg, "anthropic", map[string]string{"url": api.AnthropicURL})
 	enginetest.Daemon(t, cfg)
 	got := map[string]views.SignInView{}
 	for _, r := range cliJSON[[]views.SignInView](t, cfg, "auth", "status") {
 		got[r.Name] = r
 	}
-	for _, name := range []string{"api", "claude-code"} {
+	for _, name := range []string{"anthropic", "claude-code"} {
 		if r, ok := got[name]; !ok || !r.SignedIn || r.Actions.Has("sign-in") || !strings.Contains(r.Unreadable, "can't be read: the keychain is locked") {
 			t.Errorf("%s: %+v (listed %v)", name, r, ok)
 		}

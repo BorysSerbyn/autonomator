@@ -106,6 +106,7 @@ func readConfig(path string) (is *configRead, again bool) {
 		bad = fmt.Errorf("config %s: %w", path, bad)
 	}
 	now.values, now.wrong = values, cmp.Or(wrong, bad)
+	now.former = append(now.former, config.FormerSettings(saved)...)
 	for _, key := range slices.Sorted(maps.Keys(saved)) {
 		if _, _, own := automations.KeyOf(key); own {
 			now.misplaced = append(now.misplaced, key)

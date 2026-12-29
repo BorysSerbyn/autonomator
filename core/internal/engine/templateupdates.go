@@ -16,6 +16,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
@@ -290,7 +291,7 @@ func (a *App) templateUpdates(all bool) ([]TemplateUpdate, error) {
 				u.Edited = EditedYes
 			}
 		}
-		u.Blocked = a.blocked(name, t, rec, backend.Name())
+		u.Blocked = a.blocked(name, t, rec, settings.BackendKind(backend.Name()))
 		for _, id := range t.With {
 			w, ok := byID[id]
 			if !ok || !w.Form.Required() {

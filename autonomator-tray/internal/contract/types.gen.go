@@ -480,6 +480,19 @@ type ProgramView struct {
 	Secrets    []ProgramSecretView `json:"secrets"`
 }
 
+type Provider struct {
+	Name        string            `json:"name"`
+	Path        string            `json:"path"`
+	Description string            `json:"description,omitempty"`
+	InUse       bool              `json:"inUse"`
+	URL         string            `json:"url"`
+	Model       string            `json:"model,omitempty"`
+	Context     int               `json:"context,omitempty"`
+	App         string            `json:"app,omitempty"`
+	KeepAlive   string            `json:"keepAlive,omitempty"`
+	Problems    []RunStatusReason `json:"problems,omitempty"`
+}
+
 type RemoteAdded struct {
 	RunStatusRemote
 	AuthorizedKeys string `json:"authorizedKeys"`

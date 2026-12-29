@@ -110,12 +110,15 @@ func TestUsageLimitBudget(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
 	enginetest.UseAPI(t, &enginetest.Backend{As: "api", Costs: []float64{1, 0.5}})
-	enginetest.Set(t, cfg, "llm.backend", "api")
+	enginetest.AddProvider(t, cfg, "anthropic", map[string]string{"url": api.AnthropicURL})
+	enginetest.Set(t, cfg, "llm.backend", "anthropic")
 	enginetest.Set(t, cfg, "llm.budget.window-usd", "1")
+	enginetest.SaveRun(t, a, history.Entry{Run: runstatus.Run{Hook: "r", Origin: occurrence.Manual, StartedAt: time.Now().Add(-time.Minute), Outcome: runstatus.OutcomeSuccess},
+		Result: &llm.Result{Backend: "api", CostUSD: 0.25}})
 	enginetest.Daemon(t, cfg)
 	mustCLI(t, cfg, "run", "r")
 	mustCLI(t, cfg, "run", "r")
-	if out, err := cli(t, cfg, "usage"); !strings.Contains(out, "$1.50") || !strings.Contains(out, "past its $1.00 budget") {
+	if out, err := cli(t, cfg, "usage"); !strings.Contains(out, "$1.75") || !strings.Contains(out, "past its $1.00 budget") {
 		t.Fatalf("usage: %v\n%s", err, out)
 	}
 }
@@ -202,10 +205,10 @@ func TestSetupInteractiveAPI(t *testing.T) {
 	defer srv.Close()
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	enginetest.Daemon(t, cfg)
-	if out := setupWith(t, cfg, "2\n"+srv.URL+"/v1\n7\n2\n", false); !strings.Contains(out, "The server has:\n    1. qwen3:8b\n    2. llama3.2:3b\n") || !strings.Contains(out, "All set.") {
+	if out := setupWith(t, cfg, "2\n"+srv.URL+"/v1\nmine\n7\n2\n", false); !strings.Contains(out, "The server has:\n    1. qwen3:8b\n    2. llama3.2:3b\n") || !strings.Contains(out, "All set.") {
 		t.Errorf("a server's models:\n%s", out)
 	}
-	if m, _ := cli(t, cfg, "settings", "get", api.ModelSetting); !strings.Contains(m, "llama3.2:3b") {
+	if m, _ := cli(t, cfg, "settings", "get", "providers.mine.model"); !strings.Contains(m, "llama3.2:3b") {
 		t.Errorf("model by number: %s", m)
 	}
 }

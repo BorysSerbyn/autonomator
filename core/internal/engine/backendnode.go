@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
@@ -15,6 +16,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -57,24 +59,22 @@ func (n *backendNode) described(is *backendReading) (r DependencyFacts) {
 
 type backendReading struct {
 	state             llm.State
-	settings, reads   []string
+	settings          []string
 	app               string
-	readFor           []any
+	readFor           chosenBackend
 	able              llm.Able
-	chosen            bool
 	err               error
 	statusLineMissing bool
 }
 
 func readBackend(_ context.Context, a *App, _ dispatch.Job) (ownChange[*backendNode], error) {
-	r, asked := backendReading{}, a.Settings()
+	r := backendReading{readFor: a.backendAsked()}
 	b, err := a.Backend()
 	if err == nil {
 		r.state, r.settings, r.able = llm.StateOf(b), b.Info().Settings, b.Able()
-		r.reads, r.app = slices.Concat(r.settings, b.Info().Optional), b.App()
-		r.chosen, err = a.backendChosen()
+		r.app = b.App()
 	}
-	r.err, r.readFor = err, chosenIn(asked, r.reads)
+	r.err = err
 	r.statusLineMissing, err = a.statusLineMissing()
 	return func(n *backendNode) error {
 		return errors.Join(n.reading.holds(r), n.isAwaited())
@@ -129,17 +129,25 @@ func (backendAndItsApp) Combined(offered []any) []problem.Problem {
 	return nil
 }
 
-func chosenIn(vals settings.Values, keys []string) []any {
-	chosen := []any{vals.Value("llm.backend")}
-	for _, key := range keys {
-		chosen = append(chosen, vals.Value(key))
-	}
-	return chosen
+type chosenBackend struct {
+	name string
+	to   api.Connection
+	why  *llm.Problem
 }
+
+func (a *App) backendAsked() (is chosenBackend) {
+	is.name = a.Settings().String(settings.BackendSetting)
+	if settings.BackendKind(is.name) == settings.ModelAPI {
+		is.to, is.why = a.connectionOf(is.name)
+	}
+	return is
+}
+
+func isAProvider(part string) bool { return strings.HasPrefix(part, providerKey) }
 
 func (n *backendNode) awaitsReading() bool {
 	r := n.reading.Load()
-	return r == nil || !evaluating.Same(r.readFor, chosenIn(n.g.app.Settings(), r.reads))
+	return r == nil || !evaluating.Same(r.readFor, n.g.app.backendAsked())
 }
 
 func (n *backendNode) dueChecks() (due []Hook) {
@@ -160,7 +168,7 @@ type usageAsked struct {
 
 func usageAskedIn(vals settings.Values) (usageAsked, error) {
 	window, err := vals.Duration("llm.budget.window")
-	return usageAsked{vals.String("llm.backend"), vals.Float("llm.usage-limit"),
+	return usageAsked{vals.String(settings.BackendSetting), vals.Float("llm.usage-limit"),
 		usage.Budgets{Window: window, WindowUSD: vals.Float("llm.budget.window-usd"), WeeklyUSD: vals.Float("llm.budget.weekly-usd")}}, err
 }
 
@@ -193,7 +201,7 @@ func (b *backendReading) offers() any {
 }
 
 func (b *backendReading) choose() said.Text {
-	t := said.T("choose the backend: `", said.Cmd("settings", "set", "llm.backend", "<backend>"), "`")
+	t := said.T("choose the backend: `", said.Cmd("settings", "set", settings.BackendSetting, "<backend>"), "`")
 	for _, key := range b.settings {
 		t = said.T(t, ", `", said.Cmd("settings", "set", key, "<value>"), "`")
 	}
@@ -212,12 +220,13 @@ func backendJudged(b *backendReading, outdated *bool, read *stamped[measured], u
 		out = append(out, blockingSetup(said.TextOf(b.err), said.Text{}))
 	case !b.state.Problem.IsZero():
 		fix := b.choose()
+		if why := b.readFor.why; why != nil {
+			fix = why.Fix
+		}
 		if b.state.SignIn != "" {
 			fix = said.T("sign in: `", said.Cmd("auth", "login", b.state.SignIn), "`; or ", fix)
 		}
 		out = append(out, blockingSetup(b.state.Status(), fix))
-	case !b.chosen:
-		out = append(out, setupProblem(said.T("no model backend is chosen yet: prompts run with the default, "+b.state.Name), b.choose(), problem.Attention))
 	}
 	var u *usage.Report
 	if read != nil {

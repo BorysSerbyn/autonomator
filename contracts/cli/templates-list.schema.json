@@ -102,7 +102,7 @@
             "type": "string"
           },
           "type": "array",
-          "description": "Backends it works with (llm.backend values); none: any."
+          "description": "Backends it works with (kinds of llm.backend; api: any provider); none: any."
         },
         "params": {
           "items": {

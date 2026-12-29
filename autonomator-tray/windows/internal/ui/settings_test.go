@@ -20,7 +20,7 @@ func TestSettingsControlsPerType(t *testing.T) {
 	c := s.Content()
 	mustShow(t, c, "llm", "history", "runs", "update", "memories", "budget", "3 settings",
 		"backend", "What runs your automations.",
-		"A model API with your key: Anthropic's, paid per token, or any OpenAI-compatible server, hosted or your own (llm.api.url)",
+		"Ollama on this machine",
 		"usage-limit", "only used with llm.backend claude-code", "retention-days", "failure-notifications")
 	mustNotShow(t, c, "window-usd")
 	test.Tap(rowOf(t, c, "budget"))
