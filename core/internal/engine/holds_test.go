@@ -386,7 +386,7 @@ func TestAStreamIsJudgedWithTheAppsItNeedsByTheWalk(t *testing.T) {
 	if err := s.log().Failed("the calendar went away", time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	app.running.Store(new(false))
+	app.running.Store(&runningRead{})
 	judged := func() []string {
 		var out []string
 		for _, p := range statusNow(s).Combined {
@@ -418,6 +418,6 @@ func appRunning(a *App, name string) bool {
 	if p != nil {
 		return false
 	}
-	running, err := e.checks.Recent(def.Definition)
+	running, err := def.IsRunning(context.Background())
 	return err == nil && running
 }

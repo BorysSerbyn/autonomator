@@ -101,7 +101,7 @@ var appWait, appPoll = 20 * time.Second, 250 * time.Millisecond
 
 func (e *ExternalApp) keepInLine(*App) task {
 	running, wants := e.wanted()
-	was := e.running.Load()
+	was := e.isRunning()
 	if !wants || e.claimed() && was != nil && *was == running {
 		return task{}
 	}
@@ -109,7 +109,7 @@ func (e *ExternalApp) keepInLine(*App) task {
 		if err := e.g.run(ctx, e.checker); err != nil {
 			return err
 		}
-		if is := e.running.Load(); !sameValue(was, is) || is == nil || *is == running {
+		if is := e.isRunning(); !sameValue(was, is) || is == nil || *is == running {
 			return nil
 		}
 		if err := e.bring(ctx, running); err != nil {
@@ -166,7 +166,7 @@ func (e *ExternalApp) trustedDefinition() (*appDefinition, *problem.Problem) {
 func (e *ExternalApp) await(ctx context.Context, d apps.Definition, running bool) bool {
 	deadline := time.Now().Add(appWait)
 	for {
-		if now, err := e.checks.Check(ctx, d); err == nil && now == running {
+		if now, err := d.IsRunning(ctx); err == nil && now == running {
 			return true
 		}
 		if time.Now().After(deadline) {
@@ -198,9 +198,12 @@ func shippedApp(name string) *templates.Template {
 	return nil
 }
 
-func (e *ExternalApp) described(is *statustree.Status, file fileSays[appDefinition], running *bool, claims *pointers[appClaim]) DependencyFacts {
+func (e *ExternalApp) described(is *statustree.Status, file fileSays[appDefinition], running *runningRead, claims *pointers[appClaim]) DependencyFacts {
 	v := AppFacts{Name: e.name, HeldBy: holdersIn(claims), Problems: problem.Reasons(statustree.Reaching(is)),
-		Trusted: file.unusable == nil, Running: running != nil && *running, Changes: file.changes}
+		Trusted: file.unusable == nil, Running: running.says(true), Changes: file.changes}
+	if v.Trusted {
+		v.RunningError = running.unknown()
+	}
 	if d := file.def; d != nil {
 		script := func(path string) *ScriptFacts { return &ScriptFacts{path, d.Checksums[path]} }
 		v.FileFacts = fileFacts(d.File)
@@ -212,40 +215,53 @@ func (e *ExternalApp) described(is *statustree.Status, file fileSays[appDefiniti
 func (e *ExternalApp) view(users dependents) AppFacts {
 	v := *whatItSays(e).App
 	v.Dependents = users.on(e)
-	e.checkedNow(&v)
 	return v
 }
-
-func (e *ExternalApp) checkedNow(v *AppFacts) {
-	if def, p := e.trustedDefinition(); p == nil {
-		var err error
-		if v.Running, err = e.checks.Recent(def.Definition); err != nil {
-			v.RunningError = err.Error()
-		}
-	}
-}
-
-func (e *ExternalApp) asOfNow(r *DependencyFacts) { e.checkedNow(r.App) }
 
 type ExternalApp struct {
 	installedWith[appDefinition, *appDefinition]
 	closed  value[closedApp]
-	running value[bool]
+	running value[runningRead]
 	claims  value[pointers[appClaim]]
 	keeper  *Actuator
-	checks  apps.RunningChecks
 }
 
 const appsEvery = 30 * time.Second
 
 var appRetry = 5 * time.Minute
 
-func found(running *bool) ownChange[*ExternalApp] {
+type runningRead struct {
+	running bool
+	unread  string
+	at      time.Time
+}
+
+func (r runningRead) Same(as runningRead) bool { return r.running == as.running && r.unread == as.unread }
+
+func (r *runningRead) answered() bool { return r != nil && r.unread == "" }
+
+func (r *runningRead) says(running bool) bool { return r.answered() && r.running == running }
+
+func (r *runningRead) unknown() string {
+	if r == nil {
+		return "it hasn't been checked yet"
+	}
+	return r.unread
+}
+
+func (e *ExternalApp) isRunning() *bool {
+	if r := e.running.Load(); r.answered() {
+		return &r.running
+	}
+	return nil
+}
+
+func found(is *runningRead) ownChange[*ExternalApp] {
 	return func(e *ExternalApp) error {
-		if running != nil && *running && len(e.holders()) == 0 {
+		if is.says(true) && len(e.holders()) == 0 {
 			e.closed.Store(nil)
 		}
-		e.running.Store(running)
+		e.running.Store(is)
 		return nil
 	}
 }
@@ -260,16 +276,29 @@ func (*ExternalApp) dropLogs() error { return nil }
 
 func (e *ExternalApp) Implies() desired.Says { return itself(e, e.claimed()) }
 
-func (e *ExternalApp) read(ctx context.Context, _ *App, j dispatch.Job) (ownChange[*ExternalApp], error) {
-	var running *bool
-	if def, p := e.trustedDefinition(); p == nil && (byHand(j) || e.watched()) {
-		r, err := e.checks.Check(ctx, def.Definition)
-		if err != nil {
-			return nil, err
-		}
-		running = &r
+const answerStands = 2 * time.Minute
+
+func (e *ExternalApp) read(ctx context.Context, _ *App, _ dispatch.Job) (ownChange[*ExternalApp], error) {
+	def, p := e.trustedDefinition()
+	if p != nil {
+		return found(nil), nil
 	}
-	return found(running), nil
+	running, err := def.IsRunning(ctx)
+	now := time.Now()
+	if err == nil {
+		return found(&runningRead{running: running, at: now}), nil
+	}
+	if last := e.running.Load(); last.answered() && now.Sub(last.at) < answerStands {
+		return nil, nil
+	}
+	return found(&runningRead{unread: err.Error(), at: now}), err
+}
+
+func (e *ExternalApp) dueChecks() []Hook {
+	if _, p := e.trustedDefinition(); p == nil && e.running.Load() == nil {
+		return []Hook{e.checker}
+	}
+	return nil
 }
 
 func (*ExternalApp) called() string { return "app" }
@@ -298,12 +327,12 @@ func (e *ExternalApp) restore(states atomicfile.States, key string) error {
 	return err
 }
 
-func (e *ExternalApp) judged(file fileSays[appDefinition], running *bool, claims *pointers[appClaim], hooks hooksGo) statustree.Verdict {
+func (e *ExternalApp) judged(file fileSays[appDefinition], running *runningRead, claims *pointers[appClaim], hooks hooksGo) statustree.Verdict {
 	v := file.judgedOf(e)
 	if file.neverInstalled && shippedApp(e.name) != nil {
 		v.Problems = nil
 	}
-	v.Outcome, v.Offers = runstatus.OutcomeFailed, &statustree.Offer{Of: appOffer{e.Key(), e.name, running != nil && !*running, len(holdersIn(claims)) > 0}}
+	v.Outcome, v.Offers = runstatus.OutcomeFailed, &statustree.Offer{Of: appOffer{e.Key(), e.name, running.says(false), len(holdersIn(claims)) > 0}}
 	return hooks.shownIn(v)
 }
 
@@ -316,10 +345,6 @@ func (o appOffer) missing() bool { return o.closed && !o.held }
 
 func (o appOffer) neededBy(what string) problem.Problem {
 	return problem.Problem{What: said.T(what + " needs the app " + o.name + " running, and it isn't"), Fix: said.T(said.Cmd("apps", "open", o.name)), Severity: problem.Error}
-}
-
-func (e *ExternalApp) watched() bool {
-	return e.claimed() || e.closed.Load() != nil || e.needed() || len(e.keptOpenFor()) > 0
 }
 
 func (e *ExternalApp) mayBeKeptOpenFor() (by []statustree.Node) {
@@ -343,8 +368,6 @@ func (e *ExternalApp) keptOpenFor() (by []statustree.Node) {
 	return by
 }
 
-func (e *ExternalApp) needed() bool { return e.g.neededRunning(e) }
-
 func (a *App) installShipped(ctx context.Context, name string) error {
 	t := shippedApp(name)
 	if t == nil || a.graph.at(Apps, name) != nil {
@@ -363,13 +386,4 @@ func (a *App) installShipped(ctx context.Context, name string) error {
 type keepsOpen interface {
 	statustree.Node
 	keepsOpen(e *ExternalApp) bool
-}
-
-type runsWithApps interface {
-	statustree.Node
-	needsRunning(e *ExternalApp) bool
-}
-
-func (g *graph) neededRunning(e *ExternalApp) bool {
-	return anyOf(installed[runsWithApps](g), func(n runsWithApps) bool { return n.needsRunning(e) })
 }

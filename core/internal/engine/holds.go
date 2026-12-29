@@ -63,8 +63,8 @@ func (c *appsClaimed) apply(g *graph) error {
 	for _, e := range c.apps() {
 		holds := slices.Contains(c.hold, e)
 		e.claims.Store(new(pointers[appClaim](append(e.claimsNow(), appClaim{c, holds}))))
-		if r := e.running.Load(); holds && e.closed.Load() == nil {
-			e.closed.Store(&closedApp{WasRunning: r != nil && *r})
+		if holds && e.closed.Load() == nil {
+			e.closed.Store(&closedApp{WasRunning: e.running.Load().says(true)})
 		}
 	}
 	return nil
