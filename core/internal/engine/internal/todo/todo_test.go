@@ -168,16 +168,3 @@ func TestACatchUpsProgressIsOnTheGapsItTook(t *testing.T) {
 		t.Fatalf("caught up: %q %v", whatIsOn(l), err)
 	}
 }
-
-func TestWhatsAskedForIsNewOnlyOnce(t *testing.T) {
-	l := InMemory()
-	add(t, l, ForEvent(meeting("2"), hour(2)))
-	was := l.Asked()
-	if add(t, l, ForEvent(meeting("1"), hour(1))); was.Same(l.Asked()) {
-		t.Fatal("what came late but is older isn't new")
-	}
-	was = l.Asked()
-	if err := l.Drop(l.Waiting()[0].ID()); err != nil || !was.Same(l.Asked()) {
-		t.Fatal("what went is new")
-	}
-}

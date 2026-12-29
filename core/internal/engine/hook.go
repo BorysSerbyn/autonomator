@@ -101,7 +101,7 @@ func (f *flow[In, Out]) acts(ctx context.Context, j dispatch.Job, act action[Out
 		j.Again(f.pace.retryAfter)
 	}
 	if f.recorded && (did || err != nil || f.failed()) {
-		run := taskOutcome(started, time.Now(), err)
+		run := taskOutcome(started, time.Now(), notSaidYet(err))
 		run.Occurrence = asked
 		f.record(run)
 	}

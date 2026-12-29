@@ -1,11 +1,14 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
 func (g *graph) handsOn(ctx context.Context, stream string, evs []occurrence.Observed) {
@@ -19,7 +22,18 @@ func (g *graph) handsOn(ctx context.Context, stream string, evs []occurrence.Obs
 		err = g.writer.apply(&handedOn{stream, evs})
 	}
 	if err != nil {
-		logf("stream %s: its events are handed on again at the next start: %v", stream, err)
+		logf("stream %s: its events are handed on again in a minute, or at the next start: %v", stream, err)
+		go g.handsOnAgain(ctx, stream, evs)
+	}
+}
+
+func (g *graph) handsOnAgain(ctx context.Context, stream string, evs []occurrence.Observed) {
+	evs, now := slices.Clone(evs), time.Now()
+	for i := range evs {
+		evs[i].Heard = cmp.Or(evs[i].Heard, now)
+	}
+	if sysenv.Wait(ctx, fileAgain) {
+		g.handsOn(ctx, stream, evs)
 	}
 }
 

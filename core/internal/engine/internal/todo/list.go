@@ -11,7 +11,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-var kept = archive.Keep[Item]{While: func(i Item) bool { return i.Waits() || i.open() || i.Gap.CatchUp != nil }}
+var kept = archive.Keep[Item]{While: func(i Item) bool { return i.Waits() || i.open() || i.Gap.CatchUp != nil }, OnDisk: true}
 
 type List struct{ a *archive.Archive[Item] }
 
@@ -21,6 +21,8 @@ func Open(dir string) (List, error) {
 }
 
 func InMemory() List { return List{archive.InMemory(kept)} }
+
+func Nowhere(why error) List { return List{archive.Nowhere[Item](why)} }
 
 func (l List) Tells(says func()) { l.a.Tells(says) }
 
@@ -32,7 +34,7 @@ func (l List) those(are func(Item) bool) []Item {
 
 func (l List) Waiting() []Item { return l.those(Item.Waits) }
 
-func (l List) Due() []Item { return l.those(Item.Due) }
+func (l List) Due() []Item { return append(l.Waiting(), l.those(Item.CatchesUp)...) }
 
 func (l List) Unsettled() []Item { return l.those(func(i Item) bool { return i.Waits() || i.open() }) }
 
@@ -47,36 +49,8 @@ func (l List) Holds(o Item) bool {
 	return holds
 }
 
-type Asked struct {
-	id    string
-	since int64
-}
-
-type AllAsked []Asked
-
-func (was AllAsked) Same(is AllAsked) bool {
-	return !slices.ContainsFunc(is, func(a Asked) bool { return !slices.Contains(was, a) })
-}
-
-func (i Item) Asked() Asked {
-	if i.CatchesUp() {
-		return Asked{i.id, i.Gap.CatchUp.StartedAt.UnixNano()}
-	}
-	return Asked{i.id, i.Since.UnixNano()}
-}
-
-func (l List) Find(asked Asked) (Item, bool) {
-	return l.a.Newest(func(i Item) bool { return i.Due() && i.Asked() == asked })
-}
-
-func (l List) Asked() (all AllAsked) {
-	for _, i := range l.Due() {
-		all = append(all, i.Asked())
-	}
-	if c := l.CatchingUp(); c != nil && c.Left == 0 {
-		all = append(all, Asked{since: c.StartedAt.UnixNano()})
-	}
-	return all
+func (l List) CatchesUpOn(occurrence string) (Item, bool) {
+	return l.a.Newest(func(i Item) bool { return i.CatchesUp() && i.Key() == occurrence })
 }
 
 func (l List) Add(i Item) error {
@@ -150,7 +124,7 @@ func GapsSince(shown []runstatus.Gap, from time.Time) []runstatus.Gap {
 }
 
 func (l List) eachGap(of []string, change func(*Gap)) error {
-	var errs []error
+	errs := []error{l.a.Writable()}
 	for _, i := range l.those(Item.open) {
 		if slices.Contains(of, i.Key()) {
 			gap := *i.Gap

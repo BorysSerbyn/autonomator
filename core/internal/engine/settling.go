@@ -107,26 +107,34 @@ func (n *toDoList) settles(is settled, of *automation) error {
 
 func (n *toDoList) asksForWhatsDue(*App) task {
 	of := n.whose()
-	if of == nil {
+	if of == nil || of.history().cantBeSaved() {
 		return task{}
 	}
-	if c := n.items.CatchingUp(); c != nil && (c.Left == 0 || of.TakenIn() && of.runnable() == nil) {
-		return task{noting: &catchUpEnded{Name: n.name}}
-	}
-	if of.history().cantBeSaved() {
-		return task{}
-	}
-	var evs []occurrence.Observed
-	for _, i := range n.items.Due() {
-		evs = append(evs, askingFor(n.name, i))
-	}
-	if len(evs) == 0 {
+	next, _ := n.next(of)
+	if next.IsOver() {
 		return task{}
 	}
 	return task{do: func(ctx context.Context) error {
-		n.g.heard(ctx, whatsAskedFor, evs...)
+		n.g.heard(ctx, whatsAskedFor, askingFor(n.name, next))
 		return nil
 	}}
+}
+
+func (n *toDoList) next(of *automation) (left todo.Item, unread error) {
+	for _, i := range n.items.Due() {
+		if left, unread = of.leftOf(i); !left.IsOver() {
+			return left, unread
+		}
+	}
+	return todo.Item{}, nil
+}
+
+func (n *toDoList) endsItsCatchUp(*App) task {
+	c, of := n.items.CatchingUp(), n.whose()
+	if c == nil || of == nil || c.Left > 0 && (!of.TakenIn() || of.runnable() != nil) {
+		return task{}
+	}
+	return task{noting: &catchUpEnded{Name: n.name}}
 }
 
 type catchUpEnded struct {
@@ -144,7 +152,10 @@ func (c *catchUpEnded) apply(g *graph) error {
 	if was == nil {
 		return nil
 	}
-	return errors.Join(its.EndCatchUp(), n.catchUpNotice(*was, c.Stopped).apply(g))
+	if err := its.EndCatchUp(); err != nil {
+		return err
+	}
+	return n.catchUpNotice(*was, c.Stopped).apply(g)
 }
 
 func (n *automation) catchUpNotice(c runstatus.CatchingUp, stopped bool) Notification {

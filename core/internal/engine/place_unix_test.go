@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
@@ -37,7 +38,9 @@ func (c *onTheClock) starts() {
 
 func (c *onTheClock) dies() {
 	c.t.Helper()
+	dead := c.a.graph
 	c.a = c.a.reloaded(c.t)
+	dead.writer.betweenChanges(func() { dead.theApp().exists.Becomes(map[string]statustree.Node{}) })
 	c.starts()
 }
 
@@ -131,6 +134,21 @@ func TestTimesThatComeWhileItRunsAreOneRunAndGaps(t *testing.T) {
 	c.has(hours(5, 3), hours(4))
 }
 
+func TestARunThatOutlastsManyOfItsTimesIsFollowedByTheLatest(t *testing.T) {
+	c := runsHourly(t, hourly)
+	c.at(hoursAgo(60).Add(-time.Minute))
+	c.at(hoursAgo(60).Add(time.Minute))
+	waitUntil(t, "the first run", func() bool { return len(c.ran()) == 1 })
+	for ago := 59; ago > 0; ago-- {
+		c.at(hoursAgo(ago).Add(time.Minute))
+	}
+	c.goes()
+	waitUntil(t, "the latest", func() bool { return len(c.ran()) == 2 && !c.p.disp.Busy("sheet") })
+	if got := strings.Join(c.ran(), " "); got != hours(60, 1) || len(c.gaps()) != 58 {
+		t.Fatalf("it ran for %q, with %d gaps", got, len(c.gaps()))
+	}
+}
+
 func TestWhatWaitedWhenTheDaemonDiedRunsOnceItsBack(t *testing.T) {
 	c := runsHourly(t, hourly)
 	c.at(hoursAgo(5).Add(-time.Minute))
@@ -138,7 +156,6 @@ func TestWhatWaitedWhenTheDaemonDiedRunsOnceItsBack(t *testing.T) {
 	waitUntil(t, "the first run", func() bool { return len(c.ran()) == 1 })
 	c.at(hoursAgo(4).Add(time.Minute))
 	c.at(hoursAgo(3).Add(time.Minute))
-	c.p.disp.Drop("sheet")
 	c.dies()
 	c.goes()
 	c.at(hoursAgo(3).Add(2 * time.Minute))

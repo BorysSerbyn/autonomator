@@ -281,7 +281,15 @@ func recordRun(a *App, occ occurrence.Actual, run runstatus.Run) {
 }
 
 func recordMissed(a *App, j dispatch.Job, run runstatus.Run) {
-	a.graph.automation(j.Hook()).turnsAway(waitsInLine(a, j), run)
+	waitsInLine(a, j)
+	_ = a.graph.writer.apply(&changeOf[*automation]{a.graph.automation(j.Hook()), func(n *automation) error {
+		for _, i := range n.toDo().items.Waiting() {
+			if left, _ := n.leftOf(i); left.Key() == j.Why.Key() {
+				n.turnsAway(j.Why, run)
+			}
+		}
+		return nil
+	}})
 	hearsWhatRan(a, j.Hook())
 }
 

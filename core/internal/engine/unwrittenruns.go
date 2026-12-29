@@ -24,7 +24,7 @@ func (n *automation) history() *runHistory {
 	if is := known(n.g, &runHistory{name: n.name}); is != nil {
 		return is
 	}
-	return &runHistory{name: n.name, tending: tending{g: n.g}, runs: archive.InMemory(archive.Keep[history.Entry]{})}
+	return &runHistory{name: n.name, tending: tending{g: n.g}, runs: archive.Nowhere[history.Entry](errNotInstalled(n.name))}
 }
 
 func (n *automation) itsUnwritten() []*unwrittenRun { return n.unwritten.Load().each() }
@@ -151,7 +151,11 @@ func (n *automation) leftOf(i todo.Item) (left todo.Item, err error) {
 
 func (n *automation) hadItsTurn(i todo.Item) bool {
 	left, _ := n.leftOf(i)
-	return left.IsOver() || n.hasUnwritten(func(r *unwrittenRun) bool { return r.Occurrence == i.Key() && (r.Counted || r.Ended()) })
+	return left.IsOver() || n.hasItsTurn(i)
+}
+
+func (n *automation) hasItsTurn(i todo.Item) bool {
+	return n.hasUnwritten(func(r *unwrittenRun) bool { return r.Occurrence == i.Key() && (r.Counted || r.Ended()) })
 }
 
 func (n *automation) runsSomethingBut(i todo.Item) bool {

@@ -35,6 +35,7 @@ func (n *automation) tend(g *graph) {
 	n.automates(g)
 	g.tendInstalled(n)
 	itsHistory := &runHistory{name: n.name}
+	g.controller(n, does("turn away what waits too long or is one too many for automation "+n.name).shortly("turn away what can't wait"), n.turnsAwayWhatCantWait, changeToIts(&toDoList{name: n.name}, theItems))
 	g.controller(n, does("let go of the runs of automation "+n.name+" that are written down").shortly("let go of what's written down"), n.letsGoOfWhatsWritten, changeToIts(itsHistory, theRuns))
 	n.pinger = g.sensor(n, does("read the ping address of automation "+n.name).shortly("read its ping address"), n.readPing, every(time.Minute).onlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hearsPings)))
 	g.check(n, does("check the folder automation "+n.name+" runs in").shortly("check its folder"), n.checkFolder, every(time.Minute).onlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hasAFolder)))
@@ -46,7 +47,9 @@ func (n *toDoList) tend(g *graph) {
 	its, itsHistory := fromStateChange{part: automationKey + n.name, of: automationKey + n.name}, &runHistory{name: n.name}
 	of := "automation " + n.name
 	g.sensor(n, does("take in what "+of+" has to run").shortly("take in what comes"), n.takesInWhatComes, onStream(theClock)).triggers = evaluating.Of1(n.itsDefinition(), n.hearsWhatComes)
-	g.actuator(n, does("ask for what "+of+" has to run").shortly("ask for what's due"), said.Text{}, pace{}, n.asksForWhatsDue, changeToIts(n, whatsDue), changeTo(itsHistory), its.onlyWhile(evaluating.Of1(n.toDoRead(), toDoRead.catchesUp)))
+	g.actuator(n, does("ask for what "+of+" has to run").shortly("ask for what's due"), said.Text{}, pace{}, n.asksForWhatsDue, changeToIts(n, theItems), changeTo(itsHistory))
+	catchesUp := evaluating.Of1(n.toDoRead(), toDoRead.catchesUp)
+	g.actuator(n, does("end the catch-up of "+of).shortly("end the catch-up"), said.Text{}, pace{retryAfter: fileAgain}, n.endsItsCatchUp, changeToIts(n, theItems).onlyWhile(catchesUp), its.onlyWhile(catchesUp))
 	g.controller(n, does("settle what "+of+" ran").shortly("settle what ran"), n.settlesWhatRan, changeToIts(itsHistory, theRuns), its.bringing(func(string) bool { return n.isLeftOver() }))
 	g.prunes(n, does("prune the to-do list of "+of).shortly("prune it"), n.prune)
 	g.keepsStateFile(n, "the to-do list of "+of)

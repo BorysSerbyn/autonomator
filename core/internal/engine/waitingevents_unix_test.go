@@ -11,9 +11,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -251,6 +253,65 @@ func TestWhileItsHistoryCantBeSavedARunGoesOnToItsEndOnceAndWhatComesAfterItWait
 	waitUntil(t, "both written down", func() bool { return len(n.toDo().items.Waiting())+len(n.itsUnwritten()) == 0 })
 	if outcomes, ran := ranFor(t, a, "open-meet"); outcomes[runstatus.OutcomeSuccess] != 2 || !slices.Equal(ran, []string{"1", "2"}) {
 		t.Fatalf("once it can be saved: %v for %v", outcomes, ran)
+	}
+}
+
+func TestACatchUpWithNothingLeftHoldsBackNothingThatWaits(t *testing.T) {
+	a := testApp(t)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
+	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook+"each-run: stands-alone\n", "cat >> got.jsonl\n")
+	missedAt(t, a, "open-meet", hoursAgo(3))
+	must(t, a.change(&catchUpRequested{Name: "open-meet", At: time.Now()}))
+	now, items := time.Now(), a.graph.toDo("open-meet").items
+	gap := items.Due()[0]
+	caughtUp := entryFor(gap.For("open-meet"), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeSuccess}).FiledAs(archive.Stamp(now))
+	ok(items.Ran(gap, &caughtUp, true))(t)
+	must(t, items.Add(todo.ForEvent(event("1", "meeting.started", now), now)))
+	b := whatACrashLeaves(t, a)
+	startedAgain(t, b, "open-meet")
+	waitUntil(t, "its catch-up over", func() bool { return !b.graph.toDo("open-meet").catchesUp() })
+	if got := gotEvents(b, "open-meet"); !slices.Equal(got, []string{"1"}) {
+		t.Fatalf("it ran for %v", got)
+	}
+}
+
+func TestAnEventThatCantBePutOnTheListIsHandedOnAgain(t *testing.T) {
+	a := testApp(t)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
+	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook, "cat >> got.jsonl\n")
+	p, n := listen(t, a), a.graph.automation("open-meet")
+	started(a, "cal")
+	inTheWay := a.Layout.ToDo("open-meet")
+	must(t, os.MkdirAll(a.Layout.ToDos(), 0o700))
+	writeFile(t, inTheWay, "")
+	p.prints("cal", []occurrence.Observed{event("1", "meeting.started", time.Now())})
+	if left := a.graph.streamLog("cal").ToHandOn(); len(left) != 1 || n.toDo().unfiled.why.Load() == nil {
+		t.Fatalf("not on the list, it's still to hand on: %v; the list says %v", left, n.toDo().unfiled.why.Load())
+	}
+	must(t, os.Remove(inTheWay))
+	b := whatACrashLeaves(t, a)
+	startedAgain(t, b, "open-meet")
+	waitUntil(t, "its run", func() bool { return slices.Equal(gotEvents(b, "open-meet"), []string{"1"}) })
+	waitUntil(t, "it's handed on", func() bool { return len(b.graph.streamLog("cal").ToHandOn()) == 0 })
+}
+
+func TestFiftyWaitBehindARunAndMoreAreMissed(t *testing.T) {
+	a := testApp(t)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
+	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook+"rate: 3600\n", "cat >> got.jsonl\n"+untilExists("go"))
+	p := listen(t, a)
+	burst := make([]occurrence.Observed, MaxWaiting+10)
+	for i := range burst {
+		burst[i] = event(fmt.Sprint(i), "meeting.started", time.Now())
+	}
+	p.prints("cal", burst)
+	missed := func() int { outcomes, _ := ranFor(t, a, "open-meet"); return outcomes[runstatus.OutcomeMissed] }
+	waitUntil(t, "those that are too many missed while the first runs", func() bool { return missed() == 9 })
+	writeFile(t, filepath.Join(a.Layout.ProgramData("open-meet"), "go"), "")
+	p.disp.Wait()
+	waitUntil(t, "the rest", func() bool { return len(gotEvents(a, "open-meet")) == MaxWaiting+1 })
+	if missed() != 9 {
+		t.Fatalf("%d missed", missed())
 	}
 }
 

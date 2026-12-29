@@ -15,7 +15,6 @@ import (
 const (
 	toDoKey  = "to-do:"
 	theItems = "items"
-	whatsDue = "what's due"
 )
 
 type toDoList struct {
@@ -44,7 +43,7 @@ func (g *graph) toDo(name string) *toDoList {
 	if is := known(g, &toDoList{name: name}); is != nil {
 		return is
 	}
-	return &toDoList{name: name, tending: tending{g: g}, items: todo.InMemory()}
+	return &toDoList{name: name, tending: tending{g: g}, items: todo.Nowhere(errNotInstalled(name))}
 }
 
 func (n *automation) toDo() *toDoList { return n.g.toDo(n.name) }
@@ -68,7 +67,6 @@ func (n *toDoList) joined(g *graph) {
 		logf("%s: what it still has to run can't all be read: %v", n.name, err)
 	}
 	g.tells(n, theItems, n.items, whoeverNamesIt)
-	g.tellsWhatMoved(n, whatsDue, n.items, whoeverNamesIt, n.items.Asked)
 }
 
 type savedToDoList struct {

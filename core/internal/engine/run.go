@@ -61,7 +61,7 @@ func (n *automation) carriesOut(ctx context.Context, j dispatch.Job) error {
 			r.entry = u.Entry
 		}
 	}
-	if i, asked := n.toDo().items.Find(itemAsked(j)); asked && r.occ.CatchesUp() {
+	if i, asked := n.toDo().items.CatchesUpOn(r.occ.Key()); asked && r.occ.CatchesUp() {
 		var err error
 		if r.occ, err = i.Recall(n.name, n.g.app.runEntry); err != nil {
 			logf("%s: %s failed: %v", n.name, i.Key(), err)
@@ -385,9 +385,7 @@ func notRun(a *App, j dispatch.Job, why error) error {
 	ask := askedBy(j)
 	ask.answer(nil, why)
 	switch n := a.graph.automation(j.Hook()); {
-	case n == nil:
-	case cameByItself(j):
-		n.turnsAway(j, stoppedWaiting(j.QueuedAt, why.Error()))
+	case n == nil || ask == nil:
 	case j.QueuedAt != nil && ask.shows(j.Why):
 		ends(a, entryFor(j.Why, stoppedWaiting(j.QueuedAt, why.Error())))
 	}

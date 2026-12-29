@@ -27,12 +27,7 @@ func askingFor(hook string, i todo.Item) occurrence.Observed {
 	if i.CatchesUp() {
 		kind = aCatchUp
 	}
-	return asking(kind, i.ID(), why.At(), why, i.Asked())
-}
-
-func itemAsked(j dispatch.Job) todo.Asked {
-	asked, _ := j.Ask.(todo.Asked)
-	return asked
+	return asking(kind, i.ID(), why.At(), why, nil)
 }
 
 func jobAsked(ev occurrence.Observed) dispatch.Job {

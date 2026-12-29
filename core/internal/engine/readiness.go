@@ -345,6 +345,8 @@ func (g *graph) automation(name string) *automation {
 	return n
 }
 
+func errNotInstalled(name string) error { return fmt.Errorf("%s isn't installed", name) }
+
 func (g *graph) automationNamed(name string) (*automation, error) {
 	o, err := g.owner(name)
 	if err != nil {

@@ -116,18 +116,26 @@ func (n *toDoList) takesInWhatComes(_ context.Context, _ *App, j dispatch.Job) (
 		}
 		var errs []error
 		for _, ev := range j.Why.Observed() {
-			is := n.hears(ev, l)
-			errs = append(errs, n.misses(is.Passed))
-			n.moveTo(is.Place)
-			if heardAt := cmp.Or(ev.Heard, time.Now()); !is.Due.Empty() && of.takes(is.Due, heardAt) {
-				errs = append(errs, n.takesOn(is.Due, heardAt, of, l))
-			}
+			errs = append(errs, n.takesIn(ev, of, l))
 		}
-		if len(errs) > 0 {
-			n.filed(errors.Join(errs...))
+		err := errors.Join(errs...)
+		if n.filed(err); err != nil {
+			return saidByItsThing{err}
 		}
 		return nil
 	}, nil
+}
+
+func (n *toDoList) takesIn(ev occurrence.Observed, of *automation, l occurrence.Listener) error {
+	is := n.hears(ev, l)
+	if err := n.misses(is.Passed); err != nil {
+		return err
+	}
+	n.moveTo(is.Place)
+	if heardAt := cmp.Or(ev.Heard, time.Now()); !is.Due.Empty() && of.takes(is.Due, heardAt) {
+		return n.takesOn(is.Due, heardAt, of, l)
+	}
+	return nil
 }
 
 func (n *automation) takes(what occurrence.Actual, heardAt time.Time) bool {
@@ -155,13 +163,18 @@ func (n *toDoList) takesOn(due occurrence.Actual, heardAt time.Time, of *automat
 	if due.IsATime() {
 		return n.takesOnTheTime(due.At(), heardAt, of, l)
 	}
+	if err := n.takesOnTheEvent(todo.ForEvent(due.Observed()[0], heardAt), of, l.Trigger.Batch); err != nil {
+		return err
+	}
 	n.moveTo(n.isAt().FiledEvents(due.Observed()))
-	i := todo.ForEvent(due.Observed()[0], heardAt)
+	return nil
+}
+
+func (n *toDoList) takesOnTheEvent(i todo.Item, of *automation, inBatches bool) error {
 	if left, _ := of.leftOf(i); left.IsOver() || n.items.Holds(i) {
 		return nil
 	}
-	last, waits := n.items.NewestForEvents()
-	if l.Trigger.Batch && waits && !of.hadItsTurn(last) {
+	if last, waits := n.items.NewestForEvents(); inBatches && waits && !of.hadItsTurn(last) {
 		return n.items.Grow(last, i.Events[0])
 	}
 	return n.items.Add(i)
@@ -169,9 +182,11 @@ func (n *toDoList) takesOn(due occurrence.Actual, heardAt time.Time, of *automat
 
 func (n *toDoList) takesOnTheTime(at, heardAt time.Time, of *automation, l occurrence.Listener) error {
 	is, passed := l.FiledTime(at, n.isAt())
-	err := errors.Join(n.misses(passed), n.items.Add(todo.ForTime(at, heardAt)))
+	if err := errors.Join(n.misses(passed), n.items.Add(todo.ForTime(at, heardAt))); err != nil {
+		return err
+	}
 	n.moveTo(is)
-	return errors.Join(err, n.replacesWhatWaits(at, of, l.Keeps > 0))
+	return n.replacesWhatWaits(at, of, l.Keeps > 0)
 }
 
 func (n *toDoList) replacesWhatWaits(by time.Time, of *automation, eachCounts bool) error {
