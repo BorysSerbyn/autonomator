@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"cmp"
 	"context"
 	"time"
 
@@ -76,7 +77,7 @@ func (j Job) Again(after time.Duration) {
 }
 
 func (j *Job) absorb(o *Job) {
-	j.Why = j.Why.With(o.Why)
+	j.Why, j.Kept = j.Why.With(o.Why), cmp.Or(o.Kept, j.Kept)
 	j.awaited = append(j.awaited, o.awaited...)
 	j.waitsNoLongerThan(o.waitsUntil)
 }

@@ -71,13 +71,12 @@ func (l Log) Add(ev occurrence.Observed, now time.Time) (Run, error) {
 	return l.a.Append(Run{Since: now, Events: []occurrence.Observed{ev}})
 }
 
-func (l Log) AddTime(at, since time.Time) error {
+func (l Log) AddTime(at, since time.Time) (Run, error) {
 	r := Run{Since: since, Time: &at}
-	if _, waits := l.a.Newest(func(is Run) bool { return is.Key() == r.Key() }); waits {
-		return nil
+	if is, waits := l.a.Newest(func(is Run) bool { return is.Key() == r.Key() }); waits {
+		return is, nil
 	}
-	_, err := l.a.Append(r)
-	return err
+	return l.a.Append(r)
 }
 
 func (l Log) Keep(r Run) error {

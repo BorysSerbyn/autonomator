@@ -10,6 +10,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/waits"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 func (n *automation) waitsFor(j dispatch.Job) occurrence.Actual {
@@ -43,6 +44,26 @@ func (n *automation) getsInLine(j dispatch.Job) (inLine dispatch.Job, itself boo
 	return j, true, err
 }
 
+func (n *automation) timeGetsInLine(at time.Time) (waits.Run, error) {
+	var errs []error
+	for _, r := range n.waits.Runs() {
+		if r.Time != nil && r.Time.Before(at) && n.automator.open(runstatus.Run{OccurrenceID: r.For(n.name).ID()}).ID == "" {
+			errs = append(errs, n.timePasses(*r.Time), n.waits.Drop(r))
+		}
+	}
+	r, err := n.waits.AddTime(at, time.Now())
+	errs = append(errs, err, n.noted(entryFor(r.For(n.name), runstatus.Run{})))
+	n.moveTo(n.place().PastItsRuns(n.resumes))
+	return r, errors.Join(errs...)
+}
+
+func (n *automation) timePasses(at time.Time) error {
+	if n.listener().Keeps == 0 {
+		return nil
+	}
+	return n.passes([]time.Time{at})
+}
+
 func (k *keptRuns) letThrough(occurrence string) bool {
 	e, open := k.runs.Newest(func(e history.Entry) bool { return e.FinishedAt == nil && e.Counted })
 	return open && e.Occurrence == occurrence
@@ -51,7 +72,7 @@ func (k *keptRuns) letThrough(occurrence string) bool {
 func (g *graph) handsOn(ctx context.Context, stream string, evs []occurrence.Observed) (inLine []dispatch.Job) {
 	c := &handedOn{stream: stream, evs: evs, given: g.givenOnceBuilt(ctx, stream, evs)}
 	jobs := slices.Concat(c.given...)
-	if _, read := g.streamCalled(stream); !read.keepsItsLog() && !slices.ContainsFunc(jobs, g.isForAnEvent) {
+	if _, read := g.streamCalled(stream); !read.keepsItsLog() && !slices.ContainsFunc(jobs, g.isForAnEvent) && !slices.ContainsFunc(jobs, g.isATimeThatWaits) {
 		return g.taken(jobs, time.Now())
 	}
 	if err := g.writer.apply(c); err != nil {
@@ -91,11 +112,16 @@ func (g *graph) linesUp(jobs []dispatch.Job) (inLine []dispatch.Job, err error) 
 	var errs []error
 	for _, j := range jobs {
 		itself := true
-		if g.isForAnEvent(j) {
-			var err error
+		var err error
+		switch {
+		case g.isForAnEvent(j):
 			j, itself, err = g.automation(j.Hook()).getsInLine(j)
-			errs = append(errs, err)
+		case g.isATimeThatWaits(j):
+			var r waits.Run
+			r, err = g.automation(j.Hook()).timeGetsInLine(j.Why.At())
+			j.Kept = r.ID()
 		}
+		errs = append(errs, err)
 		if itself {
 			inLine = append(inLine, j)
 		}
@@ -105,6 +131,10 @@ func (g *graph) linesUp(jobs []dispatch.Job) (inLine []dispatch.Job, err error) 
 
 func (g *graph) isForAnEvent(j dispatch.Job) bool {
 	return cameByItself(j) && len(j.Why.Observed()) > 0 && g.automation(j.Hook()) != nil
+}
+
+func (g *graph) isATimeThatWaits(j dispatch.Job) bool {
+	return j.Why.IsATime() && g.automation(j.Hook()) != nil && g.disp.Busy(j.Hook())
 }
 
 type ownLogsOpened struct{}
@@ -162,7 +192,7 @@ func (g *graph) loggedStreams() (names []string) {
 func (n *automation) settlesWhatWaits() {
 	for _, e := range n.automator.runs.Kept() {
 		if e.Origin == occurrence.StoredClock && e.For != nil && hasYetToBegin(e.Run) {
-			n.changes(func(n *automation) error { return n.waits.AddTime(*e.For, e.StartedAt) })
+			n.changes(func(n *automation) error { _, err := n.waits.AddTime(*e.For, e.StartedAt); return err })
 		}
 	}
 	for _, r := range n.waits.Runs() {

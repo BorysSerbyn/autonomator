@@ -57,7 +57,9 @@ func (is admission) Admits(ctx context.Context, j dispatch.Job) (why occurrence.
 	if ctx.Err() != nil || !untilFullyAwake(ctx, name) || !a.untilSettled(ctx, name) {
 		if daemonStops(ctx) {
 			logf("%s: the daemon stops before its turn: it waits for the next start %s", name, j.Why.ForText())
-			n.waitsThroughAStop(j)
+			if j.Why.IsATime() {
+				n.changes(func(n *automation) error { _, err := n.timeGetsInLine(j.Why.At()); return err })
+			}
 		} else {
 			recordTurn(a, j, stoppedWaiting(j.QueuedAt, stoppedWhileWaiting))
 		}
@@ -79,15 +81,6 @@ func (is admission) Admits(ctx context.Context, j dispatch.Job) (why occurrence.
 		logf("%s: %s", name, c.Why)
 	}
 	return c.occ, c.admitted
-}
-
-func (n *automation) waitsThroughAStop(j dispatch.Job) {
-	if j.Why.IsATime() && n.automator.open(runstatus.Run{OccurrenceID: j.Why.ID()}).ID == "" {
-		inLine := entryFor(j.Why, runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeQueued})
-		if err := n.g.writer.apply(&ranRun{Name: n.name, Entry: inLine}); err != nil {
-			logf("%s: couldn't note that it waits for the next start: %v", n.name, err)
-		}
-	}
 }
 
 type rated struct {

@@ -105,7 +105,8 @@ func (n *automation) file(e history.Entry) (history.Entry, error) {
 	case !stillOpen(e.Run):
 		errs = append(errs, n.gapRan(e.Run))
 	case aTime && e.Outcome == runstatus.OutcomeQueued:
-		errs = append(errs, n.waits.AddTime(*e.For, e.StartedAt))
+		_, err := n.waits.AddTime(*e.For, e.StartedAt)
+		errs = append(errs, err)
 	}
 	filed, err := n.automator.put(e, isNew)
 	if !hasYetToBegin(e.Run) && (err == nil || e.FinishedAt != nil) && (e.Origin == occurrence.OnEvent || e.Origin == occurrence.StoredClock) {

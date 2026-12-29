@@ -215,7 +215,7 @@ func TestWhatWaitedAsTheDaemonStoppedRunsOnceOrIsRecordedWithItsGapWhateverChang
 				waitUntil(t, "it waiting for its turn", func() bool {
 					return slices.ContainsFunc(a.graph.automation("acts").automator.runs.Kept(), func(e history.Entry) bool { return e.Outcome == runstatus.OutcomeQueued })
 				})
-				if waits := a.graph.automation("acts").waits.Runs(); kind != "a time behind a run by hand" && (len(waits) == 1) == (kind == "a catch-up") {
+				if waits := a.graph.automation("acts").waits.Runs(); (len(waits) == 1) == (kind == "a catch-up") {
 					t.Fatalf("what waits, on record: %+v", waits)
 				}
 				if c.waiting != nil {
@@ -306,8 +306,8 @@ func TestAGapDismissedWhileALaterTimeWaitsStaysDismissedAfterAStop(t *testing.T)
 
 	b := a.reloaded(t)
 	daemonUntil(t, b, "the time that waited run", func() bool {
-		run := lastRunOf(b, "sheet")
-		return run != nil && run.Outcome == runstatus.OutcomeSuccess && run.Occurrence == occurrence.Key(waited)
+		runs := ok(history.List(b.Layout.History(), history.Filter{Hook: "sheet"}))(t)
+		return len(runs) == 1 && runs[0].Outcome == runstatus.OutcomeSuccess && runs[0].Occurrence == occurrence.Key(waited)
 	})
 	if gaps := ok(asked(b).Gaps("sheet", time.Now()))(t); len(gaps) != 0 {
 		t.Fatalf("its gaps: %+v", gaps)

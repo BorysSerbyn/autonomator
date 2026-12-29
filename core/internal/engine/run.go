@@ -389,7 +389,7 @@ func notRun(a *App, j dispatch.Job, why error) error {
 	ask.answer(nil, why)
 	switch {
 	case a.graph.automation(j.Hook()) == nil:
-	case j.QueuedAt != nil && ask.shows(j.Why):
+	case (j.QueuedAt != nil || j.Why.IsATime()) && ask.shows(j.Why):
 		recordTurn(a, j, stoppedWaiting(j.QueuedAt, why.Error()))
 	case j.Kept != "":
 		a.graph.passesOver(j)
