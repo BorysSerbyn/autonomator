@@ -61,11 +61,12 @@ const startLapses = 5 * time.Minute
 func decideUpdate(_ context.Context, a *App, again tryAgain) (ownChange[*appUpdate], error) {
 	now := time.Now()
 	n := a.graph.appUpdate()
-	plan := evaluating.Now(n.stands).plan
+	is := evaluating.Now(n.stands)
+	plan := is.plan
 	if plan.Waiting != "" {
 		again(updateWaitsEvery)
 	}
-	if plan.Install == "" || n.starting(now, n.attempt.Load()) != nil {
+	if plan.Install == "" || n.starting(now, is.tried) != nil {
 		return nil, nil
 	}
 	return (&updateStarting{Tag: plan.Install, At: now}).taken, nil
@@ -240,7 +241,8 @@ const watchingTheUpdate = "watch the update"
 
 type updatesStand struct {
 	UpdateFacts
-	plan update.AutoPlan
+	tried *update.Attempt
+	plan  update.AutoPlan
 }
 
 func (n *appUpdate) saysWhereItStands(g *graph) {
@@ -251,7 +253,7 @@ func (n *appUpdate) saysWhereItStands(g *graph) {
 }
 
 func whereUpdatesStand(automatic bool, blocked *string, read *update.Reading, tried *update.Attempt, runs string, now time.Time) *updatesStand {
-	is := &updatesStand{UpdateFacts: UpdateFacts{Current: product.Version, Development: Development(), Setting: AutoUpdateSetting, Automatic: automatic}}
+	is := &updatesStand{tried: tried, UpdateFacts: UpdateFacts{Current: product.Version, Development: Development(), Setting: AutoUpdateSetting, Automatic: automatic}}
 	if blocked != nil {
 		is.AutomaticBlocked = *blocked
 	}
