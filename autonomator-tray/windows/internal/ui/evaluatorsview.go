@@ -52,6 +52,7 @@ type evaluatorsView struct {
 	reshaping  bool
 	size       fyne.Size
 	pressed    string
+	latest     *latestList
 	hoveredKey string
 	hoveredRow string
 	home       string
@@ -63,7 +64,7 @@ type evaluatorsView struct {
 }
 
 func newEvaluatorsView(open func(contract.RunStatusTarget), press func(contract.RunStatusPress), narrowed func(bool), listed func(), later func(func())) *evaluatorsView {
-	v := &evaluatorsView{player: player{still: PrefersStillness()}, clock: time.Now, open: open, press: press, narrowed: narrowed, listed: listed, later: later}
+	v := &evaluatorsView{player: player{still: PrefersStillness()}, clock: time.Now, open: open, press: press, narrowed: narrowed, listed: listed, later: later, latest: newLatestList()}
 	v.ExtendBaseWidget(v)
 	return v
 }
@@ -128,16 +129,18 @@ func (v *evaluatorsView) tick() {
 	if v.playing == nil && at.Sub(v.drawnAt) < beatPause {
 		return
 	}
-	shown := v.shown()
+	shown, was := v.shown(), v.playing
 	v.advance(at)
 	if v.shown() != shown {
 		v.listed()
 	}
 	switch {
-	case v.renderer == nil || v.renderer.under == nil:
-	case v.playing == nil && !v.beating():
+	case v.playing != was:
 		v.Refresh()
-		v.left()
+		if v.playing == nil && !v.beating() {
+			v.left()
+		}
+	case v.renderer == nil || v.renderer.under == nil:
 	case v.turned(at) != v.turnedTo:
 		v.renderer.turn()
 	case !v.still:
@@ -220,11 +223,12 @@ func (v *evaluatorsView) resized(size fyne.Size) {
 	if size == v.size || size.Width <= 0 {
 		return
 	}
+	was := v.size
 	v.size = size
 	if narrow := size.Width < narrowWidth; narrow != v.narrow {
 		v.narrow, v.zoom, v.reshaping = narrow, 0, true
 		v.later(func() { v.narrowed(narrow) })
-	} else if narrow {
+	} else if narrow || (size.Height < latestRoom) != (was.Height < latestRoom) {
 		v.later(v.listed)
 	}
 	if !v.moved || v.zoom == 0 {
@@ -583,7 +587,7 @@ func (v *evaluatorsView) paintUnder(p *painter, l look) {
 func (v *evaluatorsView) paintOver(p *painter, l look) {
 	e := v.now
 	if l.lit != nil {
-		for i := range l.lit.lines {
+		for _, i := range l.lit.lines {
 			if !e.Lines[i].Unseen {
 				p.line(e.routes[i].at, max(1.6, l.hair*1.4), l.colours.blue, 1)
 			}
@@ -634,7 +638,7 @@ func (v *evaluatorsView) paintBrought(p *painter, l look) {
 			if went.Quiet {
 				alpha = 0.3
 			}
-			if at >= float64(arrives) && (!went.Quiet || at <= float64(light.To+faintFor)) {
+			if at >= float64(arrives) && !hasFaded(at, light.Fades) {
 				p.line(e.routes[light.Line].at, max(1.5, l.hair*1.2), c.brought(light), alpha)
 			}
 		}
