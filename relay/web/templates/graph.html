@@ -1,21 +1,21 @@
 {{define "body"}}{{template "bar" .}}<main class="graph-page">
 <h1 class="unseen">Graph of {{.Core.Name}}{{range .Views}}{{if .Here}}: {{.Title}}{{end}}{{end}}</h1>
 {{with .Graph}}<div class="graph" data-view="{{.Detail}}" data-width="{{.Width}}" data-height="{{.Height}}">
-<svg class="drawing" viewBox="0 0 {{.Width}} {{.Height}}" aria-label="Graph of {{$.Core.Name}}">
+{{with .Evaluators}}{{template "evaluators" .}}{{else}}<svg class="drawing" viewBox="0 0 {{.Width}} {{.Height}}" aria-label="Graph of {{$.Core.Name}}">
 {{with .Loops}}{{template "loops" .}}{{else}}<g class="edges">{{range .Edges}}<path d="{{.Path}}" data-from="{{.From}}" data-to="{{.To}}"/>{{end}}</g>
 <g class="nodes">{{range .Nodes}}{{template "node" .}}{{end}}</g>{{end}}
-</svg>
+</svg>{{end}}
 {{with .Nothing}}<p class="lede nothing">{{.}}</p>{{end}}
 <div class="zoom" hidden><button type="button" data-zoom="in" aria-label="Zoom in">+</button><button type="button" data-zoom="out" aria-label="Zoom out">−</button>
 <button type="button" data-zoom="fit" aria-label="Show it all"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button></div>
 <div class="sheet" role="dialog" aria-label="Selected" hidden><div class="sheet-head"><span class="glyph"><svg><use href=""/></svg></span>
-<div class="main"><div class="title"></div><div class="sub"><span class="dot"></span><span class="summary"></span></div></div>
+<div class="main"><div class="title"></div><div class="sub"><span class="dot"></span><span class="summary"></span></div><div class="says"></div></div>
 <button type="button" class="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
 <a class="btn open" href="">Open</a></div>
 </div>
 {{with .Loops}}<ul class="marks" aria-label="Key">{{range .Key}}<li><svg><use href="{{glyph .Icon}}"/></svg>{{.Title}}</li>{{end}}</ul>{{end}}
-<nav class="legend" aria-label="Groups">{{range .Legend}}{{if .Href}}<a class="chip{{if not .Shown}} off{{end}}" id="group-{{.Word}}" href="{{.Href}}" data-in-place{{else}}<span class="chip"{{end}}>
-<svg><use href="{{glyph .Icon}}"/></svg>{{.Title}}{{if not .Shown}}<span class="unseen"> (hidden)</span>{{end}}{{if .Href}}</a>{{else}}</span>{{end}}{{end}}</nav>
+{{with .Legend}}<nav class="legend" aria-label="Groups">{{range .}}{{if .Href}}<a class="chip{{if not .Shown}} off{{end}}" id="group-{{.Word}}" href="{{.Href}}" data-in-place{{else}}<span class="chip"{{end}}>
+<svg><use href="{{glyph .Icon}}"/></svg>{{.Title}}{{if not .Shown}}<span class="unseen"> (hidden)</span>{{end}}{{if .Href}}</a>{{else}}</span>{{end}}{{end}}</nav>{{end}}
 {{else}}<div class="graph-problem">{{if .Older}}<p class="lede">{{.Core.Name}} runs {{.Older}}, which can't draw this yet. Update it there to see it here.</p>
 {{else if .Error}}<p class="lede">{{.Core.Name}} didn't send its graph: {{.Error}}.</p>
 {{else}}<p class="lede">{{.Core.Name}} didn't send its graph.</p>{{with .Reasons}}{{template "reasons" .}}{{end}}{{end}}</div>{{end}}
@@ -33,3 +33,14 @@
 {{range .Each}}<g class="lines">{{range .Lines}}<path d="{{.Path}}" class="{{if .Heavy}}heavy{{end}}{{if .Arrow}} arrow{{end}}{{if .Dotted}} dotted{{end}}"/>{{end}}</g>{{end}}
 {{range .Each}}<g{{if .Open}} class="heavy"{{end}}>{{range .Nodes}}{{template "node" .}}{{end}}{{with .End}}<circle class="end" cx="{{.X}}" cy="{{.Y}}" r="{{half .Size}}"/>{{end}}</g>{{end}}
 <g class="words" style="--text: {{.TextSize}}px; --name: {{.NameSize}}px" aria-hidden="true">{{range .Words}}<g{{with .As}} class="{{.}}"{{end}}>{{with .Icon}}<use href="{{glyph .Name}}" x="{{.X}}" y="{{.Y}}" width="{{.Size}}" height="{{.Size}}" style="--size: {{.Size}}px"/>{{end}}{{range .Lines}}<text x="{{.X}}" y="{{.Y}}">{{.Text}}</text>{{end}}</g>{{end}}</g>{{end}}
+
+{{define "evaluators"}}<canvas class="drawing still" aria-hidden="true"></canvas><canvas class="drawing motion" aria-hidden="true"></canvas>
+<script type="application/json" class="drawn" data-icons="{{icons}}"{{if .Tall}} data-tall{{end}}>{{.Drawing}}</script>
+<ul class="unseen" aria-label="Lines">{{range .Rows}}<li><a id="row-{{.Key}}" href="{{.Href}}" data-row="{{.Key}}" data-in-place aria-expanded="{{.Open}}">{{.Name}}</a></li>{{end}}</ul>
+<ul class="unseen" aria-label="Statuses">{{range .Drawing.Nodes}}<li><a{{with .Href}} href="{{.}}"{{end}} data-key="{{.Key}}">{{.Label}}: {{.Summary}}</a></li>{{end}}</ul>
+{{with .Latest}}<section class="latest"><h2>Latest changes</h2><ol>{{range .}}<li><button type="button" data-change="{{.Key}}"><span class="top"><b>{{.Name}}</b><i>{{.What}}</i><time>{{.At}}</time></span>
+<span class="did"><svg viewBox="0 0 26 12"><circle cx="9" cy="6" r="3.5"/></svg><span>{{.Changed}}</span></span>
+{{with .New}}<span class="did"><svg viewBox="0 0 26 12"><rect x="1" y="1.5" width="16" height="9" rx="4.5"/></svg><span>{{.}}</span></span>{{end}}
+{{with .Same}}<span class="did same"><svg viewBox="0 0 26 12"><rect x="1" y="1.5" width="16" height="9" rx="4.5"/><path d="M20.5 4.4h5M20.5 7.6h5"/></svg><span>{{.}}</span></span>{{end}}
+<small>{{.Took}}</small></button></li>{{end}}</ol></section>{{end}}
+<div class="pointed" hidden></div>{{end}}

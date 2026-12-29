@@ -17,7 +17,7 @@ import (
 	pwa "github.com/BorysSerbyn/autonomator/relay/web"
 )
 
-var graphDetails = []string{"graph", "loops"}
+var graphDetails = []string{"graph", "loops", "evaluators"}
 
 type viewLink struct {
 	Icon, Title, Href string
@@ -31,6 +31,7 @@ type graphPage struct {
 	Nodes         []graphNode
 	Edges         []graphEdge
 	Loops         *loopsDrawn
+	Evaluators    *evaluatorsDrawn
 	Legend        []legendChip
 }
 
@@ -88,10 +89,17 @@ func (s *Server) graph(detail string) http.HandlerFunc {
 			return
 		}
 		asked := r.URL.Query()
-		p := page{Title: c.Name + " graph", Back: &link{"/cores/" + c.Name, c.Name}, Core: view(c), Script: "graph.js"}
+		p := page{Title: c.Name + " graph", Back: &link{"/cores/" + c.Name, c.Name}, Core: view(c), Scripts: []string{"evaluators.js", "graph.js"}}
 		args := map[string]any{"detail": detail}
 		for flag, words := range chosen(asked) {
-			args[flag] = words
+			switch flag {
+			case "open":
+				args[flag] = words[0]
+			case "tall":
+				args[flag] = true
+			default:
+				args[flag] = words
+			}
 		}
 		var st wire.RunStatus
 		code, err := s.ask(r, "status", args, &st)
@@ -112,16 +120,18 @@ func (s *Server) graph(detail string) http.HandlerFunc {
 			}
 		default:
 			p.Graph, p.Views = drawn(c.Name, detail, st, asked), views(c.Name, detail, st.Graph.Views, asked)
+			if len(p.Views) > 0 && !slices.ContainsFunc(p.Views, func(v viewLink) bool { return v.Here }) {
+				http.Redirect(w, r, p.Views[0].Href, http.StatusSeeOther)
+				return
+			}
 		}
 		render(w, http.StatusOK, "graph", p)
 	}
 }
 
-const otherView = "other"
-
 func chosen(asked url.Values) url.Values {
 	words := url.Values{}
-	for _, flag := range []string{"hide", "show"} {
+	for _, flag := range []string{"hide", "show", "open", "tall"} {
 		if len(asked[flag]) > 0 {
 			words[flag] = slices.Clone(asked[flag])
 		}
@@ -134,15 +144,25 @@ func views(core, here string, offered []wire.RunStatusGraphView, asked url.Value
 	for _, v := range offered {
 		words := asked
 		if v.Detail != here {
-			others, _ := url.ParseQuery(asked.Get(otherView))
-			words = chosen(others)
-			if mine := chosen(asked).Encode(); mine != "" {
-				words.Set(otherView, mine)
+			words = keptFor(v.Detail, asked)
+			for _, other := range graphDetails {
+				kept := keptFor(other, asked)
+				if other == here {
+					kept = chosen(asked)
+				}
+				if other != v.Detail && len(kept) > 0 {
+					words.Set(other, kept.Encode())
+				}
 			}
 		}
 		links = append(links, viewLink{Icon: iconOf(v.Icon), Title: v.Title, Href: graphHref(core, v.Detail, words), Here: v.Detail == here})
 	}
 	return links
+}
+
+func keptFor(view string, asked url.Values) url.Values {
+	kept, _ := url.ParseQuery(asked.Get(view))
+	return chosen(kept)
 }
 
 func (s *Server) takenWords(r *http.Request, detail string, asked url.Values) (url.Values, bool) {
@@ -151,8 +171,8 @@ func (s *Server) takenWords(r *http.Request, detail string, asked url.Values) (u
 		return nil, false
 	}
 	taken := maps.Clone(asked)
-	for flag, words := range chosen(asked) {
-		taken[flag] = slices.DeleteFunc(words, func(word string) bool {
+	for _, flag := range []string{"hide", "show"} {
+		taken[flag] = slices.DeleteFunc(slices.Clone(asked[flag]), func(word string) bool {
 			return !slices.ContainsFunc(st.Graph.Legend, func(k wire.RunStatusLegendGroup) bool { return k.Word == word })
 		})
 	}
@@ -162,9 +182,13 @@ func (s *Server) takenWords(r *http.Request, detail string, asked url.Values) (u
 func drawn(core, detail string, st wire.RunStatus, asked url.Values) *graphPage {
 	g := st.Graph
 	p := &graphPage{Detail: detail, Nothing: g.Nothing, Width: g.Width, Height: g.Height}
-	if g.Loops != nil {
+	switch {
+	case g.Evaluators != nil:
+		p.Evaluators = evaluatorsIn(core, st, asked)
+		return p
+	case g.Loops != nil:
 		p.Loops = loopsIn(core, st)
-	} else {
+	default:
 		for _, n := range st.Nodes {
 			if n.Drawn == nil {
 				continue
