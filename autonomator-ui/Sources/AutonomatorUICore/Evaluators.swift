@@ -58,6 +58,7 @@ public struct EvaluatorsMark: Sendable {
     public let words: Components.Schemas.RunStatusText?
     public let label: String
     public let says: [String]
+    let joined: [Int]
     public let node: StatusNode?
 
     public var centre: CGPoint { CGPoint(x: frame.midX, y: frame.midY) }
@@ -71,6 +72,7 @@ public struct EvaluatorsMark: Sendable {
         words = mark.words
         label = mark.label
         says = mark.says ?? []
+        joined = mark.joined ?? []
         node = nil
     }
 
@@ -84,23 +86,22 @@ public struct EvaluatorsMark: Sendable {
         words = nil
         label = drawn.label
         says = drawn.says ?? []
+        joined = drawn.joined ?? []
         self.node = node
     }
 }
 
 public struct EvaluatorsChange: Sendable {
-    static let faintFor = 1200
-
     public let told: Components.Schemas.RunStatusChange
     let state: Set<String>
     let fills: [String: Components.Schemas.RunStatusFill]
     let lit: [Int: Int]
     let arrivals: [String: Int]
-    let turns: [Int]
-    let steps: [Int]
 
     public var key: String { told.key }
     public var quiet: Bool { told.quiet == true }
+    var turns: [Int] { told.play.turns ?? [] }
+    var steps: [Int] { told.play.steps ?? [] }
 
     init(_ change: Components.Schemas.RunStatusChange) {
         let play = change.play
@@ -111,9 +112,6 @@ public struct EvaluatorsChange: Sendable {
         fills = Dictionary(filled.map { ($0.evaluator, $0) }, uniquingKeysWith: { $1 })
         lit = Dictionary(lights.map { ($0.line, $0.to) }, uniquingKeysWith: { $1 })
         arrivals = Dictionary(arrived.map { ($0.key, $0.at) }, uniquingKeysWith: { $1 })
-        turns =
-            lights.flatMap { [$0.to, $0.to + Self.faintFor] } + filled.flatMap { [$0.from, $0.to] } + arrived.map(\.at)
-        steps = Set(lights.map(\.from) + filled.map(\.to) + arrived.map(\.at)).sorted()
     }
 }
 
@@ -189,25 +187,15 @@ public struct EvaluatorsDrawing: Sendable {
     }
 
     public func connected(to key: String) -> EvaluatorsPaths {
-        var paths = EvaluatorsPaths(keys: [key], lines: [])
-        for forward in [true, false] {
-            var (follow, been) = ([key], Set([key]))
-            while let from = follow.popLast() {
-                for (i, line) in evaluators.lines.enumerated() where (forward ? line.from : line.to) == from {
-                    paths.lines.insert(i)
-                    guard let far = forward ? line.to : line.from, been.insert(far).inserted else { continue }
-                    paths.keys.insert(far)
-                    follow.append(far)
-                }
-            }
-        }
-        return paths
+        let joined = mark(key)?.joined ?? []
+        let ends = joined.map { evaluators.lines[$0] }.flatMap { [$0.from, $0.to].compactMap { $0 } }
+        return EvaluatorsPaths(keys: Set(ends + [key]), lines: joined)
     }
 }
 
 public struct EvaluatorsPaths: Sendable, Equatable {
-    public var keys: Set<String>
-    public var lines: Set<Int>
+    public let keys: Set<String>
+    public let lines: [Int]
 }
 
 public struct EvaluatorsPlayer: Sendable {
@@ -227,7 +215,7 @@ public struct EvaluatorsPlayer: Sendable {
     public private(set) var playing: Playing?
     private var waiting: [String] = []
     private var played: [String] = []
-    private var marked: String?
+    public private(set) var marked: String?
 
     public init() {}
 
@@ -286,7 +274,7 @@ public struct EvaluatorsPlayer: Sendable {
     public func turned(at date: Date) -> Int {
         guard let playing else { return -1 }
         let elapsed = elapsed(at: date)
-        return playing.change.turns.count { Double($0) <= elapsed }
+        return (still ? playing.change.steps : playing.change.turns).count { Double($0) <= elapsed }
     }
 
     public func look(
@@ -426,7 +414,7 @@ public struct EvaluatorsLook: Sendable {
             if moving, since < Self.emptyFor {
                 return Filled(part: 1 - since / Self.emptyFor, strength: 0.9, ran: true, same: true)
             }
-            return Filled(ran: true, same: shown?.quiet != true || since < Double(EvaluatorsChange.faintFor))
+            return Filled(ran: true, same: at < fill.fades.map(Double.init) ?? .infinity)
         }
         guard let fill = under?.fills[mark.key] else { return Filled() }
         return fill.new == true ? Filled(part: 1, strength: Self.kept, ran: true) : Filled(ran: true, same: true)
@@ -437,7 +425,7 @@ public struct EvaluatorsLook: Sendable {
             (change.told.play.lights ?? []).filter { light in
                 guard change.key == shown?.key else { return true }
                 return at >= Double(still ? light.from : light.to)
-                    && (!change.quiet || at <= Double(light.to + EvaluatorsChange.faintFor))
+                    && at < light.fades.map(Double.init) ?? .infinity
             }.map { Marked(line: $0.line, health: $0.health?.rawValue, quiet: change.quiet) }
         }
     }

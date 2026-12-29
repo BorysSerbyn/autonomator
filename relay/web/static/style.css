@@ -206,7 +206,7 @@ main.graph-page { flex: 1; min-height: 0; width: 100%; max-width: none; padding:
 .graph[data-view="evaluators"] { --second: light-dark(#6e6e73, #a1a1a6); --third: light-dark(#9a9aa0, #76767c); --line: light-dark(#c9c9ce, #4b4b50); --faint: light-dark(#dcdce0, #38383c); }
 .latest { position: absolute; right: max(12px, env(safe-area-inset-right)); bottom: 68px; width: 270px; padding: 9px 6px 6px; border-radius: 12px; background: var(--bar); backdrop-filter: blur(18px) saturate(160%); -webkit-backdrop-filter: blur(18px) saturate(160%); box-shadow: inset 0 0 0 1px var(--separator); font-size: var(--fs-foot); }
 .latest h2 { margin: 0 6px 4px; font-size: 11px; font-weight: 600; color: var(--second); }
-.latest ol { list-style: none; margin: 0; padding: 0; }
+.latest ol { list-style: none; margin: 0; padding: 0; position: relative; max-height: calc(var(--shown) + 70px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--third) transparent; }
 .latest li + li { margin-top: 1px; }
 .latest button { display: block; width: 100%; padding: 4px 6px; border: 0; border-radius: 6px; font: inherit; color: inherit; text-align: left; background: none; cursor: pointer; }
 .latest button:hover { background: var(--fill); }
@@ -228,13 +228,14 @@ main.graph-page { flex: 1; min-height: 0; width: 100%; max-width: none; padding:
 .pointed p { margin: 3px 0 0; font-size: var(--fs-cap); color: var(--second); }
 .pointed p.is { color: var(--label); }
 .pointed .dot { --dot: 8px; display: inline-block; margin-right: 6px; }
-@media (max-height: 780px) and (min-width: 517px) { .latest:not(:hover, :focus-within) li:not(:has([aria-current="true"])):not(ol:not(:has([aria-current="true"])) > :first-child) { display: none; } }
+@media (max-height: 780px) { .latest:not(:hover, :focus-within) ol { max-height: calc(var(--shown) + 10px); } }
 @media (min-width: 517px) {
   .graph[data-view="evaluators"] .zoom { top: auto; bottom: 12px; flex-direction: row; }
   .graph[data-view="evaluators"] .zoom button + button { border-top: 0; border-left: .5px solid var(--separator); }
 }
 @media (max-width: 516px) {
-  .graph[data-view="evaluators"] .zoom, .latest h2, .latest li:not(:has([aria-current="true"])):not(ol:not(:has([aria-current="true"])) > :first-child) { display: none; }
+  .graph[data-view="evaluators"] .zoom, .latest h2 { display: none; }
+  .latest ol { max-height: calc(var(--shown) + 10px); }
   .latest { left: 0; right: 0; bottom: 0; width: auto; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); border-radius: 0; background: var(--card); box-shadow: inset 0 1px 0 var(--separator); }
 }
 

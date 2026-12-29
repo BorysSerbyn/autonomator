@@ -31,6 +31,7 @@ type Server struct {
 	Automations   <-chan json.RawMessage
 	Streams       <-chan json.RawMessage
 	Notifications <-chan *notifications.File
+	LastChange    <-chan time.Time
 	ReadOnly      bool
 	ReadOnlyKey   bool
 	Commands      []string
@@ -201,6 +202,8 @@ func (s *Server) publish(ctx context.Context) error {
 			msgs = last.rowsMessages("streams", rows)
 		case kept := <-s.Notifications:
 			msgs = last.notificationMessages(kept)
+		case <-s.LastChange:
+			msgs = []Message{{Type: "evaluated"}}
 		}
 		for _, m := range msgs {
 			if err := s.conn.Send(m); err != nil {

@@ -11,7 +11,6 @@ import (
 const (
 	stepTook    = 170 * time.Millisecond
 	mostWaiting = 2
-	faintFor    = 1200
 )
 
 type evaluatorsDrawn struct {
@@ -30,8 +29,6 @@ type change struct {
 	fills map[string]contract.RunStatusFill
 	lit   map[int]int
 	told  map[string]int
-	steps []int
-	turns []int
 }
 
 func evaluatorsIn(s *contract.RunStatus) *evaluatorsDrawn {
@@ -57,20 +54,17 @@ func indexed(c contract.RunStatusChange) change {
 	}
 	for _, l := range c.Play.Lights {
 		i.lit[l.Line] = l.To
-		i.steps, i.turns = append(i.steps, l.From), append(i.turns, l.To, l.To+faintFor)
 	}
 	for _, f := range c.Play.Fills {
 		i.fills[f.Evaluator] = f
-		i.steps, i.turns = append(i.steps, f.To), append(i.turns, f.From, f.To)
 	}
 	for _, a := range slices.Concat(c.Play.Statuses, c.Play.Ends) {
 		i.told[a.Key] = a.At
-		i.steps, i.turns = append(i.steps, a.At), append(i.turns, a.At)
 	}
-	slices.Sort(i.steps)
-	i.steps = slices.Compact(i.steps)
 	return i
 }
+
+func hasFaded(at float64, fades int) bool { return fades > 0 && at >= float64(fades) }
 
 func (d *evaluatorsDrawn) mark(key string) (evaluatorMark, bool) {
 	i, ok := d.at[key]
@@ -178,7 +172,7 @@ func (p *player) advance(at time.Time) {
 		return
 	}
 	since := at.Sub(p.playing.from)
-	if p.still && int(since/stepTook) >= len(p.playing.steps) || !p.still && since > time.Duration(p.playing.Play.Took)*time.Millisecond {
+	if p.still && int(since/stepTook) >= len(p.playing.Play.Steps) || !p.still && since > time.Duration(p.playing.Play.Took)*time.Millisecond {
 		p.over(at)
 	}
 }
@@ -187,10 +181,10 @@ func (p *player) elapsed(at time.Time) float64 {
 	switch {
 	case p.playing == nil:
 		return math.Inf(1)
-	case p.still && len(p.playing.steps) == 0:
+	case p.still && len(p.playing.Play.Steps) == 0:
 		return 0
 	case p.still:
-		return float64(p.playing.steps[min(int(at.Sub(p.playing.from)/stepTook), len(p.playing.steps)-1)])
+		return float64(p.playing.Play.Steps[min(int(at.Sub(p.playing.from)/stepTook), len(p.playing.Play.Steps)-1)])
 	}
 	return float64(at.Sub(p.playing.from).Microseconds()) / 1000
 }
@@ -199,8 +193,11 @@ func (p *player) turned(at time.Time) int {
 	if p.playing == nil {
 		return -1
 	}
-	turned, now := 0, p.elapsed(at)
-	for _, t := range p.playing.turns {
+	turned, now, turns := 0, p.elapsed(at), p.playing.Play.Turns
+	if p.still {
+		turns = p.playing.Play.Steps
+	}
+	for _, t := range turns {
 		if float64(t) <= now {
 			turned++
 		}

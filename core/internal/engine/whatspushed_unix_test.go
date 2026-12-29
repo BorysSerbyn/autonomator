@@ -657,6 +657,42 @@ func TestChangesAtTheSameTimeAreRememberedApartAndNoneWaitsForWhatHangs(t *testi
 	}
 }
 
+func TestAChangeThatLeavesTheStatusAsItWasIsToldOnce(t *testing.T) {
+	a := testApp(t)
+	tick := ticksOn(t, pipelineOf(t, a))
+	now := time.Now().Truncate(time.Second)
+	tick(now)
+	a.graph.disp.Wait()
+	heard := make(chan time.Time, 10)
+	go func() {
+		_ = a.graph.followables[askLastChange].follow(t.Context(), nil, func(began any, _ error) error {
+			heard <- began.(time.Time)
+			return nil
+		})
+	}()
+	last := <-heard
+	for range 2 {
+		now = now.Add(30 * time.Second)
+		tick(now)
+		a.graph.disp.Wait()
+		select {
+		case began := <-heard:
+			if !began.After(last) {
+				t.Fatalf("told of the change of %s after that of %s", began, last)
+			}
+			last = began
+		case <-time.After(5 * time.Second):
+			t.Fatal("a tick wasn't told of")
+		}
+	}
+	a.graph.lastChange.shows(last)
+	select {
+	case began := <-heard:
+		t.Errorf("the change of %s was told of again", began)
+	case <-time.After(2 * evaluatorsShownEvery):
+	}
+}
+
 func TestRememberingAChangeBeginsNoOther(t *testing.T) {
 	a := testApp(t)
 	pipelineOf(t, a)

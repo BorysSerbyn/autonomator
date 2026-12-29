@@ -63,6 +63,7 @@ func (a *App) serve(ctx context.Context, p config.Paths, _ []string) error {
 	s.Push = pusher
 	s.Cores = keeper.New(p, cfg.Remotes, func(r config.Remote) serve.Transport { return a.Transport(p, r) }, s.Changed)
 	var sending gate
+	s.Cores.Evaluated = s.Evaluated
 	s.Cores.Notify = func(ctx context.Context, m push.Message) bool {
 		return sending.do(ctx, func() {
 			if r := pusher.Send(ctx, m); !pusher.Off {

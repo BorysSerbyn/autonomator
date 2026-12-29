@@ -33,14 +33,13 @@ type evaluatorsNode struct {
 	X       float64  `json:"x"`
 	Y       float64  `json:"y"`
 	Size    float64  `json:"size"`
+	Joined  []int    `json:"joined,omitempty"`
 }
 
 type rowLink struct {
 	Key, Name, Href string
 	Open            bool
 }
-
-const latestListed = 3
 
 func evaluatorsIn(core string, st wire.RunStatus, asked url.Values) *evaluatorsDrawn {
 	e := st.Graph.Evaluators
@@ -51,7 +50,7 @@ func evaluatorsIn(core string, st wire.RunStatus, asked url.Values) *evaluatorsD
 		}
 		mark := drawnMark(core, *n.Drawn, n.Drawn.Size)
 		d.Drawing.Nodes = append(d.Drawing.Nodes, evaluatorsNode{Key: n.Key, Icon: mark.Icon, Group: n.Drawn.Group, Label: mark.Label, Summary: mark.Summary, Says: n.Drawn.Says,
-			Health: cmp.Or(n.Status.Health, "none"), Idling: n.Status.Idling, Href: mark.Href, X: mark.X, Y: mark.Y, Size: mark.Size})
+			Health: cmp.Or(n.Status.Health, "none"), Idling: n.Status.Idling, Href: mark.Href, X: mark.X, Y: mark.Y, Size: mark.Size, Joined: n.Drawn.Joined})
 	}
 	for _, r := range e.Rows {
 		if r.Press != nil && len(r.Title.Words) > 0 {
@@ -59,7 +58,7 @@ func evaluatorsIn(core string, st wire.RunStatus, asked url.Values) *evaluatorsD
 		}
 	}
 	for _, c := range e.Changes {
-		if !c.Quiet && len(d.Latest) < latestListed {
+		if !c.Quiet {
 			d.Latest = append(d.Latest, c)
 		}
 	}
