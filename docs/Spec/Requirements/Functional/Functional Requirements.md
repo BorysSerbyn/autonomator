@@ -19,7 +19,7 @@ What the app does for me. Its words are in the [[Glossary]]. Commands, their fla
 - **Stop**: a run in progress, or waiting its turn, can be stopped; it's recorded as stopped, not failed
 - **Deleting** one removes its settings, trust, secrets, memories and the notifications waiting on it, and keeps its run history and, for a program, its data folder. One with a run going or waiting, or catching up, isn't deleted until it's stopped; nor is one whose secrets the keychain won't let go, which stays as it was
 - **Its schedule** can be changed in settings, without editing the file
-- **Missed while asleep or off**: a routine runs when the computer is next fully awake, unless that's past its staleness; then it's recorded as missed. A Mac waking for maintenance doesn't count as awake
+- **Missed while asleep or off**: a routine runs when the computer is next fully awake, unless that's past its staleness; then it's recorded as missed. A run that was waiting for its turn when the daemon stopped goes the same way, and one that can't run any more says why. A Mac waking for maintenance doesn't count as awake
 - **Sleep during a run**: a prompt's run cut off by sleep runs again from the start, once, if it changed nothing. A program that doesn't write does the same; one that writes never does
 - **Turns**: prompts run one at a time unless one says it may run alongside others. A run waiting its turn shows as queued. Nothing ever overlaps itself
 - **Awake**: the computer is kept from sleeping on its own while something runs
