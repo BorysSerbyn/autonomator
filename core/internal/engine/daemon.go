@@ -14,7 +14,6 @@ import (
 )
 
 func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
-	defer keepShipped()()
 	ctx, done := daemonContext(ctx, a)
 	defer done()
 	unlock, err := lockAlone(ctx, a.Layout.DaemonLock())

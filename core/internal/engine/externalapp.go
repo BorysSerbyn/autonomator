@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -90,7 +89,7 @@ func (s *appStore) Read(t *templates.Template, path, text string) error {
 
 func (s *appStore) node(name string) definedByFile { return newExternalApp(name) }
 
-func (s *appStore) installFix(name string) said.Text { return appInstallFix(name) }
+func (s *appStore) installFix(name string) said.Text { return said.T(said.CmdFrom("apps", "app", "add", name)) }
 
 const (
 	scriptTimeout = 30 * time.Second
@@ -178,24 +177,6 @@ func (e *ExternalApp) await(ctx context.Context, d apps.Definition, running bool
 		case <-time.After(appPoll):
 		}
 	}
-}
-
-func appInstallFix(name string) said.Text {
-	if t := shippedApp(name); t != nil {
-		return said.T(said.Cmd("templates", "install", t.ID))
-	}
-	return said.T(said.CmdFrom("apps", "app", "add", name))
-}
-
-func shippedApp(name string) *templates.Template {
-	list, err := shipped()
-	if err != nil {
-		return nil
-	}
-	if i := slices.IndexFunc(list, func(t templates.Template) bool { return formStore(t) == Apps && t.Name == name }); i >= 0 {
-		return &list[i]
-	}
-	return nil
 }
 
 func (e *ExternalApp) described(is *statustree.Status, file fileSays[appDefinition], running *runningRead, claims *pointers[appClaim]) DependencyFacts {
@@ -329,9 +310,9 @@ func (e *ExternalApp) restore(states atomicfile.States, key string) error {
 	return err
 }
 
-func (e *ExternalApp) judged(file fileSays[appDefinition], running *runningRead, claims *pointers[appClaim], hooks hooksGo) statustree.Verdict {
+func (e *ExternalApp) judged(file fileSays[appDefinition], running *runningRead, claims *pointers[appClaim], with *comesWithTheApp, hooks hooksGo) statustree.Verdict {
 	v := file.judgedOf(e)
-	if file.neverInstalled && shippedApp(e.name) != nil {
+	if file.neverInstalled && with.app(e.name) != nil {
 		v.Problems = nil
 	}
 	v.Outcome, v.Offers = runstatus.OutcomeFailed, &statustree.Offer{Of: appOffer{e.Key(), e.name, running.says(false), len(holdersIn(claims)) > 0}}
@@ -371,7 +352,7 @@ func (e *ExternalApp) keptOpenFor() (by []statustree.Node) {
 }
 
 func (a *App) installShipped(ctx context.Context, name string) error {
-	t := shippedApp(name)
+	t := a.graph.theApp().comesWith.Load().app(name)
 	if t == nil || a.graph.at(Apps, name) != nil {
 		return nil
 	}

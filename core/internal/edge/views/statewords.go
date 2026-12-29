@@ -55,6 +55,7 @@ var stateWords = map[string]string{
 	"cli":             "which version of its CLI is installed",
 	"attempt":         "the last try to update",
 	"why":             "why one couldn't be saved",
+	"comesWith":       "what comes with the app",
 	"what exists":     "what exists",
 	"that it began":   "whether it began",
 	"that it started": "whether it started",

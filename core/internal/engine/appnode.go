@@ -18,6 +18,7 @@ type appNode struct {
 	boot        []part
 	desired     desiredGraph
 	exists      *existing.List
+	comesWith   namedValue[comesWithTheApp]
 	decider     *Controller
 	told        subscribedTo
 	running     hasBegun
