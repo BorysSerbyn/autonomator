@@ -506,3 +506,19 @@ func TestAnAppIsAskedOnlyByItsCheckWhetherItRuns(t *testing.T) {
 	}
 	says(false, "")
 }
+
+func TestAnAppIsCheckedAsItsTrusted(t *testing.T) {
+	a := testApp(t)
+	addApp(t, a, "cal-app", "true\n", "true\n", false)
+	c := asked(a)
+	if v := ok(c.AppView("cal-app"))(t); v.Running {
+		t.Fatal("an app that isn't trusted shows as running, so its script ran")
+	}
+	r := ok(c.ReviewTrust(Apps, "cal-app"))(t)
+	if _, err := c.ApplyTrust(Apps, "cal-app", r, false); err != nil {
+		t.Fatal(err)
+	}
+	if v := ok(c.AppView("cal-app"))(t); !v.Running {
+		t.Fatalf("just trusted, it shows as not running: %q", v.RunningError)
+	}
+}

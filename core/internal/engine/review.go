@@ -91,6 +91,7 @@ func (c *Client) ApplyTrust(s Store, name string, r *TrustReview, resume bool) (
 	if err := c.asks(&trusted{Approvals: r.Approvals, At: time.Now()}); err != nil {
 		return said.Text{}, err
 	}
+	c.asksToCheck()
 	var done []said.Text
 	if _, self := r.Approvals[s.key(name)]; self {
 		done = append(done, said.T("Trusted "+name))
