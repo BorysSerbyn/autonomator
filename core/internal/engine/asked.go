@@ -208,7 +208,7 @@ func (c *Client) Usage(ctx context.Context) (usage.Report, error) {
 type setupAct struct{}
 
 func (*setupAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	d.readLocally(ctx, d.live.permissionSystem().checker)
+	_ = d.live.run(ctx, d.whatsLocal()...)
 	return setupOf(d.live)
 }
 

@@ -59,8 +59,6 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 	if err := live.run(ctx, live.mcpEndpoint().server); err != nil {
 		logf("can't serve MCP: %v", err)
 	}
-	d.readLocally(ctx, live.loginShell().checker, live.permissionSystem().checker)
-	_ = live.run(ctx, live.loginShell().keeper)
 	asked.daemon = d
 	toRead, stopReading := context.WithCancel(ctx)
 	var reading sync.WaitGroup
@@ -69,14 +67,12 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		reading.Wait()
 	}()
 
-	read := live.asksFor(toRead, live.readingHooks()...)
+	readLocally := live.asksFor(ctx, d.whatsLocal()...)
 	takeUp := live.streamsToHandOn()
-	reading.Go(func() { takeUp(d.pl.waits) })
-	if err := live.runStreams(ctx, d.pl.runner); err != nil {
-		logf("starting the streams: %v", err)
-	}
 	settled := live.begins(ctx)
-	reading.Go(func() { d.hearsAll(toRead, read, settled) })
+	reading.Go(func() { takeUp(d.pl.waits) })
+	reading.Go(func() { d.hearsAll(toRead, d.readsAndStreamsWithTheLoginPath(toRead), settled) })
+	_ = readLocally(ctx)
 	asked.started()
 	select {
 	case <-ctx.Done():
@@ -117,6 +113,16 @@ func (d *daemon) readNow(ctx context.Context) error {
 	return d.live.run(ctx, d.live.readingHooks()...)
 }
 
+func (d *daemon) readsAndStreamsWithTheLoginPath(ctx context.Context) (read func(context.Context) error) {
+	_ = d.live.run(ctx, d.live.loginShell().checker)
+	_ = d.live.run(ctx, d.live.loginShell().keeper)
+	read = d.live.asksFor(ctx, d.live.readingHooks()...)
+	if err := d.live.runStreams(ctx, d.pl.runner); err != nil {
+		logf("starting the streams: %v", err)
+	}
+	return read
+}
+
 func (d *daemon) hearsAll(ctx context.Context, read, settled func(context.Context) error) {
 	if err := errors.Join(read(ctx), settled(ctx)); ctx.Err() != nil {
 		return
@@ -126,16 +132,16 @@ func (d *daemon) hearsAll(ctx context.Context, read, settled func(context.Contex
 	d.live.hasHeardAll()
 }
 
-func (d *daemon) readLocally(ctx context.Context, also ...Hook) {
+func (d *daemon) whatsLocal() (checks []Hook) {
 	for n := range all[*automation](d.live) {
 		if n.folder() != "" {
-			also = append(also, n.checker)
+			checks = append(checks, n.checker)
 		}
 	}
 	for s := range all[*SignIn](d.live) {
-		also = append(also, s.checker)
+		checks = append(checks, s.checker)
 	}
-	_ = d.live.run(ctx, append(also, d.live.backend().checker, d.live.dataFolder().checker, d.live.appUpdate().checker)...)
+	return append(checks, d.live.permissionSystem().checker, d.live.backend().checker, d.live.dataFolder().checker, d.live.appUpdate().checker)
 }
 
 func lockAlone(ctx context.Context, path string) (func(), error) {

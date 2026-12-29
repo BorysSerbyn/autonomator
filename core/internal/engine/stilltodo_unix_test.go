@@ -20,6 +20,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
 func copyOfTheData(t *testing.T, a *App) *App {
@@ -403,4 +404,35 @@ func TestATimeThatPassesWhileItsBlockedIsAGapAndOneWhileItsPausedIsNot(t *testin
 			}
 		})
 	}
+}
+
+type lockedKeyring struct {
+	secrets.Store
+	unlocked context.Context
+	isAsked  func()
+}
+
+func (k lockedKeyring) Get(string) (string, error) {
+	k.isAsked()
+	<-k.unlocked.Done()
+	return "", secrets.ErrLocked
+}
+
+func TestAnEventIsActedOnThoughTheKeyringNeverAnswersAsTheDaemonStarts(t *testing.T) {
+	a := testApp(t)
+	addStream(t, a, "news", "executable: ./watch\nmode: live\n", "echo '{\"id\":\"1\",\"type\":\"came\"}'\nexec sleep 100\n")
+	addOnEvents(t, a, "reads", "automation.yaml", "executable: ./act\nwrites: false\non: {stream: news, type: came}\n", "cat > /dev/null\n")
+	asked, isAsked := context.WithCancel(t.Context())
+	unlocked, unlocks := context.WithTimeout(t.Context(), 15*time.Second)
+	defer unlocks()
+	b := a.reloaded(t)
+	b.Plugins.Secrets = lockedKeyring{b.Plugins.Secrets, unlocked, isAsked}
+	daemonUntil(t, b, "the event acted on", func() bool {
+		runs := ok(history.List(b.Layout.History(), history.Filter{Hook: "reads"}))(t)
+		acted := asked.Err() != nil && len(runs) == 1 && runs[0].Outcome == runstatus.OutcomeSuccess
+		if acted {
+			unlocks()
+		}
+		return acted
+	})
 }
