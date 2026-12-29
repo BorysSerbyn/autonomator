@@ -4,12 +4,14 @@ import (
 	"image/color"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/theme"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
@@ -119,6 +121,25 @@ func TestAnyOfTheLatestChangesCanBePlayedAgain(t *testing.T) {
 	}
 	if slices.Contains(s.texts(), view.now.Changes.Title) {
 		t.Fatal("the list is still over the drawing")
+	}
+}
+
+type lightDesktop struct{ fyne.Theme }
+
+func (d lightDesktop) Color(name fyne.ThemeColorName, _ fyne.ThemeVariant) color.Color {
+	return d.Theme.Color(name, theme.VariantLight)
+}
+
+func TestAnOpenPageTakesTheDesktopsNewColours(t *testing.T) {
+	s, _, pass := showFollowed(t)
+	pass(10 * time.Second)
+	test.ApplyTheme(t, lightDesktop{Theme()})
+	turned := s.w.Canvas().Capture()
+	s.Graph.turn("graph")
+	s.Graph.turn("evaluators")
+	pass(10 * time.Second)
+	if !reflect.DeepEqual(turned, s.w.Canvas().Capture()) {
+		t.Error("it doesn't look as one opened in those colours does")
 	}
 }
 

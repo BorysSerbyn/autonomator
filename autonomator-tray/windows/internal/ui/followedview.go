@@ -147,6 +147,13 @@ func (v *followedView) draws(d *followedDrawn) {
 	v.animate()
 }
 
+func (v *followedView) repaint() {
+	if v.now != nil {
+		v.colours, v.stage.renderer.built = coloursNow(), nil
+		v.places()
+	}
+}
+
 func (v *followedView) places() {
 	place := func(o fyne.CanvasObject, f contract.RunStatusFrame) {
 		o.Move(fyne.NewPos(float32(f.X), float32(f.Y)))

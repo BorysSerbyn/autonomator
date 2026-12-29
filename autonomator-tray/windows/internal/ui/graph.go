@@ -68,10 +68,25 @@ func NewGraph(follow Follow, show func(tray.Window), turned func()) *Graph {
 		}
 		g.refresh()
 	})
-	g.corner = container.NewVBox(layout.NewSpacer(), g.legend, right(overlaid(g.zooming())))
+	g.corner = container.NewVBox(g.inCorner()...)
 	g.content = container.NewStack(g.drawing, container.NewCenter(g.notice), padded(0, 12, 12, 12, container.NewBorder(nil, nil, nil, g.corner, g.key)))
 	g.wanted = g.sideOf("graph")
+	fyne.CurrentApp().Settings().AddListener(func(fyne.Settings) { g.repaint() })
 	return g
+}
+
+func (g *Graph) inCorner() []fyne.CanvasObject {
+	return []fyne.CanvasObject{layout.NewSpacer(), g.legend, right(overlaid(g.zooming()))}
+}
+
+func (g *Graph) repaint() {
+	g.corner.Objects = g.inCorner()
+	for _, side := range g.sides {
+		if side.asks != nil {
+			side.asks.repaint()
+		}
+	}
+	g.refresh()
 }
 
 func (g *Graph) zooming() fyne.CanvasObject {
