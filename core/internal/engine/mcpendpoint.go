@@ -127,7 +127,7 @@ func (a *App) mcpCheck() (check func(context.Context) (string, error), readFor s
 	if err != nil {
 		return nothing, "", err
 	}
-	return func(ctx context.Context) (string, error) { return c.Check(ctx, want) }, fmt.Sprintf("%s %+v", b.Name(), want), nil
+	return func(ctx context.Context) (string, error) { return c.Problem(ctx, want) }, fmt.Sprintf("%s %+v", b.Name(), want), nil
 }
 
 func (o *CommandsOwn) ConnectMCP(ctx context.Context) (llm.MCPRegistration, []registry.Connected, error) {

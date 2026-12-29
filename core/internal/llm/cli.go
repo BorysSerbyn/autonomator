@@ -11,7 +11,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -277,8 +276,6 @@ type MCPConfig struct {
 	Server               func(ctx context.Context) (s MCPServer, ok bool, err error)
 	Remove               func(ctx context.Context) error
 	Add                  func(ctx context.Context, r MCPRegistration) error
-	Cache                *Cache
-	Path                 string
 }
 
 func (c MCPConfig) Problem(ctx context.Context, want MCPRegistration) (string, error) {
@@ -287,17 +284,6 @@ func (c MCPConfig) Problem(ctx context.Context, want MCPRegistration) (string, e
 		return "", err
 	}
 	return c.problem(s, ok, want), nil
-}
-
-func (c MCPConfig) Check(ctx context.Context, want MCPRegistration) (string, error) {
-	if c.Cache == nil {
-		return c.Problem(ctx, want)
-	}
-	problem, err := c.Cache.Get(c.Path+"\n"+want.URL+"\n"+want.Helper, func() (string, error) { return c.Problem(ctx, want) })
-	if err != nil {
-		problem = "can't tell whether " + c.CLI + " has " + c.Name + "'s MCP server: " + err.Error()
-	}
-	return problem, nil
 }
 
 func (c MCPConfig) problem(s MCPServer, ok bool, want MCPRegistration) string {
@@ -313,9 +299,6 @@ func (c MCPConfig) problem(s MCPServer, ok bool, want MCPRegistration) string {
 }
 
 func (c MCPConfig) Connect(ctx context.Context, want MCPRegistration) (already bool, err error) {
-	if c.Cache != nil {
-		defer c.Cache.Forget()
-	}
 	s, there, err := c.Server(ctx)
 	if err != nil || c.problem(s, there, want) == "" {
 		return err == nil, err
@@ -372,31 +355,4 @@ func CLIProblem(name string, err, notFound error, install ...string) said.Text {
 		return said.T(text)
 	}
 	return said.F("%s can't be used: %s", name, err)
-}
-
-type Cache struct {
-	mu     sync.Mutex
-	path   string
-	at     time.Time
-	answer string
-}
-
-func (c *Cache) Get(path string, ask func() (string, error)) (string, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.path == path && time.Since(c.at) < time.Minute {
-		return c.answer, nil
-	}
-	answer, err := ask()
-	if err != nil {
-		return "", err
-	}
-	c.path, c.at, c.answer = path, time.Now(), answer
-	return answer, nil
-}
-
-func (c *Cache) Forget() {
-	c.mu.Lock()
-	c.path, c.at = "", time.Time{}
-	c.mu.Unlock()
 }

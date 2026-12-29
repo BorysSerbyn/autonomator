@@ -167,8 +167,6 @@ type backend struct {
 
 func New(e llm.Env) llm.Backend { return &backend{env: e} }
 
-var login, mcp llm.Cache
-
 func (b *backend) find() (string, Protocol, error) {
 	return llm.FindCLI(b.env, FindCodex, Protocols.At)
 }
@@ -199,16 +197,9 @@ func (b *backend) Ready() (said.Text, string) {
 	if err != nil {
 		return llm.CLIProblem("Codex", err, ErrNoCodex, "codex", "https://developers.openai.com/codex/cli", Protocols.Newest().LoginCommand()), ""
 	}
-	problem, _ := login.Get(path, func() (string, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		problem, err := CodexLoginStatus(ctx, path, protocol)
-		if err != nil {
-			return "", nil
-		}
-		return problem, nil
-	})
-	if problem != "" {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if problem, err := CodexLoginStatus(ctx, path, protocol); err == nil && problem != "" {
 		return said.T("Codex isn't signed in (" + problem + "): run `" + protocol.LoginCommand() + "` in a terminal"), ""
 	}
 	return said.Text{}, ""
@@ -233,7 +224,6 @@ func mcpConfig(path string, p Protocol) llm.MCPConfig {
 	return llm.MCPConfig{
 		Name: name, CLI: "Codex", Command: "codex", Missing: "its sessions don't list its tools",
 		Lists: "its sessions list its tools in every folder", Note: "a new session lists its tools",
-		Cache: &mcp, Path: path,
 		Server: func(context.Context) (llm.MCPServer, bool, error) {
 			file, err := configFile()
 			if err != nil {
