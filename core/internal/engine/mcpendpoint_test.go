@@ -12,17 +12,17 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 func TestMCPThatCantBeServedIsRedAndToldUntilItIs(t *testing.T) {
-	engine.ServeMCPAgainSoon(t)
 	a := enginetest.Fixture(t, nil, nil)
 	var free atomic.Bool
-	enginetest.RunDaemon(t, a.Layout.Config(), func(ctx context.Context) (engine.MCPServed, error) {
+	enginetest.RunDaemon(t, a.Layout.Config(), func(ctx context.Context, servesAt func(url string)) error {
 		if free.Load() {
-			return enginetest.ServedMCP(ctx), nil
+			return enginetest.ServedMCP(ctx, servesAt)
 		}
-		return engine.MCPServed{}, errors.New("no space left")
+		return streams.NeverStarted(errors.New("no space left"))
 	})
 	red := func() bool {
 		s, err := a.Status(context.Background(), engine.StatusQuery{Detail: runstatus.DetailAll})
@@ -33,12 +33,11 @@ func TestMCPThatCantBeServedIsRedAndToldUntilItIs(t *testing.T) {
 			return strings.Contains(r.Text, "can't serve MCP: no space left") && r.Health == runstatus.HealthError
 		})
 	}
-	if !red() {
+	if enginetest.Notified(t, a, 1); !red() {
 		t.Fatal("no error saying MCP isn't served")
 	}
-	enginetest.Notified(t, a, 1)
 	free.Store(true)
-	for deadline := time.Now().Add(5 * time.Second); red(); time.Sleep(20 * time.Millisecond) {
+	for deadline := time.Now().Add(10 * time.Second); red(); time.Sleep(20 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("still red once it can be served")
 		}
@@ -52,20 +51,18 @@ func TestMCPThatCantBeServedIsRedAndToldUntilItIs(t *testing.T) {
 func TestMCPIsServedAgainOnceItsServerEnds(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	var served atomic.Int32
-	breaks := make(chan struct{})
-	enginetest.RunDaemon(t, a.Layout.Config(), func(ctx context.Context) (engine.MCPServed, error) {
-		is := enginetest.ServedMCP(ctx)
+	breaking, breaks := context.WithCancel(t.Context())
+	enginetest.RunDaemon(t, a.Layout.Config(), func(ctx context.Context, servesAt func(url string)) error {
 		if served.Add(1) == 1 {
-			is.Ended = breaks
+			ctx = breaking
 		}
-		return is, nil
+		return enginetest.ServedMCP(ctx, servesAt)
 	})
 	enginetest.FilesChanged(t, a)
 	if n := served.Load(); n != 1 {
 		t.Fatalf("served %d times while the first still serves", n)
 	}
-	close(breaks)
-	enginetest.FilesChanged(t, a)
+	breaks()
 	for deadline := time.Now().Add(5 * time.Second); served.Load() != 2; time.Sleep(20 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatalf("served %d times once the first ended", served.Load())

@@ -126,8 +126,8 @@ func (n *loginShell) tend(g *graph) {
 }
 
 func (n *mcpEndpoint) tend(g *graph) {
-	n.server = g.actuator(n, does("serve MCP"), said.T("fix what it says: it's tried again every minute"), pace{retryAfter: serveMCPAgain}, n.serve, changeTo(n))
-	n.seer = g.sensor(n, does("see where MCP is served"), seeWhereMCPIsServed, every(occurrence.TickEvery))
+	g.stream(n, servingMCP, g.servesMCP).fix = said.T("fix what it says: it's tried again every few minutes")
+	g.sensor(n, does("read where MCP is served"), readWhereMCPIsServed, onStream(servingMCP))
 	g.check(n, does("check the MCP connection"), readMCPEndpoint, every(occurrence.TickEvery))
 	g.actuator(n, does("connect the MCP server"), said.T(said.Cmd("mcp", "connect")), pace{retryAfter: mcpEndpointEvery}, n.connect, changeTo(n))
 	g.judges(n, evaluating.Of1(g.hooksGoing(n), judgesNothing))

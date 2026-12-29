@@ -47,19 +47,13 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		default:
 		}
 	}
-	if serve != nil {
-		server := newMCPServer(ctx, serve)
-		defer server.close()
-		live.mcp = server
-	}
+	live.mcp = serve
 	if err := a.hold(live).settle(ctx); err != nil {
 		logf("loading what's installed: %v", err)
 	}
 	live.startsFrom(converted)
 	d.pl = newPipeline(ctx, a)
-	if err := live.run(ctx, live.mcpEndpoint().server); err != nil {
-		logf("can't serve MCP: %v", err)
-	}
+	live.mcpEndpoint().servesEarly(d.pl.runner)
 	asked.daemon = d
 	toRead, stopReading := context.WithCancel(ctx)
 	var reading sync.WaitGroup

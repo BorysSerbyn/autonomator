@@ -17,12 +17,6 @@ func FakeSleep(t interface{ Cleanup(func()) }) {
 	t.Cleanup(func() { slept = orig })
 }
 
-func ServeMCPAgainSoon(t interface{ Cleanup(func()) }) {
-	was := serveMCPAgain
-	serveMCPAgain = 20 * time.Millisecond
-	t.Cleanup(func() { serveMCPAgain = was })
-}
-
 func (a *App) LoadInstallations() { loaded(a) }
 
 func (a *App) Assess(x *automationDefinition) readiness {

@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync"
+	"io"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -12,24 +12,16 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 const ConnectMCPSetting = "mcp.connect"
-
-type ServeMCP func(ctx context.Context) (MCPServed, error)
-
-type MCPServed struct {
-	URL   string
-	Ended <-chan struct{}
-}
 
 type mcpEndpoint struct {
 	leafOfTheApp
 	tending
 	servedAt value[string]
 	missing  value[stamped[string]]
-	server   *Actuator
-	seer     *Sensor
 }
 
 func (g *graph) mcpEndpoint() *mcpEndpoint { return known(g, &mcpEndpoint{}) }
@@ -37,72 +29,34 @@ func (g *graph) mcpEndpoint() *mcpEndpoint { return known(g, &mcpEndpoint{}) }
 func (*mcpEndpoint) Name() string  { return "MCP endpoint" }
 func (n *mcpEndpoint) Key() string { return n.Name() }
 
-type mcpServer struct {
-	start ServeMCP
-	ctx   context.Context
-	stop  context.CancelFunc
-	mu    sync.Mutex
-	now   MCPServed
+const (
+	servingMCP = "serve MCP"
+	servesMCP  = "serves"
+	servedMCP  = "served"
+)
+
+func (g *graph) servesMCP() (lines streams.Lines, key string, needed bool) {
+	return func(ctx context.Context, _ string, w io.Writer) error {
+		events := streams.NewEmitter(w)
+		defer func() { _ = events.Emit(servedMCP, nil) }()
+		return g.mcp(ctx, func(url string) { _ = events.Emit(servesMCP, map[string]string{"at": url}) })
+	}, "", g.mcp != nil
 }
 
-func newMCPServer(ctx context.Context, start ServeMCP) *mcpServer {
-	s := &mcpServer{start: start}
-	s.ctx, s.stop = context.WithCancel(ctx)
-	return s
-}
-
-func (s *mcpServer) servesAt() (url string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	select {
-	case <-s.now.Ended:
-		return ""
-	default:
-		return s.now.URL
-	}
-}
-
-func (s *mcpServer) serve() error {
-	now, err := s.start(s.ctx)
-	if err != nil {
-		return err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.now = now
-	return nil
-}
-
-func (s *mcpServer) close() {
-	s.stop()
-	s.mu.Lock()
-	ended := s.now.Ended
-	s.mu.Unlock()
-	if ended != nil {
-		<-ended
-	}
-}
-
-var serveMCPAgain = time.Minute
-
-func (n *mcpEndpoint) serve(a *App) task {
-	s := a.graph.mcp
-	if s == nil || s.servesAt() != "" {
-		return task{}
-	}
-	return task{do: func(ctx context.Context) error {
-		if err := s.serve(); err != nil {
-			return err
+func (n *mcpEndpoint) servesEarly(r *streams.Runner) {
+	for _, s := range n.streams {
+		if run, needed := s.needed(); needed {
+			r.Start(run)
 		}
-		return a.graph.run(ctx, n.seer)
-	}}
+	}
 }
 
-func seeWhereMCPIsServed(_ context.Context, a *App, _ dispatch.Job) (ownChange[*mcpEndpoint], error) {
-	at := ""
-	if s := a.graph.mcp; s != nil {
-		at = s.servesAt()
+func readWhereMCPIsServed(_ context.Context, _ *App, j dispatch.Job) (ownChange[*mcpEndpoint], error) {
+	evs := j.Why.Observed()
+	if len(evs) == 0 {
+		return nil, nil
 	}
+	at, _ := evs[len(evs)-1].Data["at"].(string)
 	return func(n *mcpEndpoint) error { return n.servedAt.holds(at) }, nil
 }
 

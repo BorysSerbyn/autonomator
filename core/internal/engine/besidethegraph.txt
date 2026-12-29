@@ -6,7 +6,6 @@ engine.shippedOnce: what comes with the app can't change while it runs, and is r
 enginetest.*: tests only
 followed.mu: who's being shown something right now, and what they were last shown
 llm.runVersion: tests put another in its place
-mcpServer.mu: the server that's running: whether it serves is on the endpoint's node
 procgroup.ends: the shell that ends what's running if the daemon dies, however it dies
 procgroup.job: the same on Windows, where the system does it
 product.Server: whether this install is a server's can't change while the app runs

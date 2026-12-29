@@ -8,6 +8,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
 )
@@ -15,28 +16,25 @@ import (
 const callsAnswered = 20 * time.Second
 
 func servingMCP(root *cobra.Command, exe, configPath string) engine.ServeMCP {
-	return func(ctx context.Context) (served engine.MCPServed, err error) {
+	return func(ctx context.Context, servesAt func(url string)) error {
 		s := &autonomatorServer{root: root, exe: exe, configPath: configPath, base: ctx}
 		path := engine.LayoutOf(configPath).MCPEndpoint()
 		saved, _ := mcp.ReadEndpoint(path)
 		l, err := mcp.Listen(saved.URL, map[string]*sdk.Server{"": s.build(false), mcp.ReadOnlyPath: s.build(true)})
 		if err != nil {
-			return served, err
+			return streams.NeverStarted(err)
 		}
 		if err := l.Save(path); err != nil {
 			l.Close(0)
-			return served, err
+			return streams.NeverStarted(err)
 		}
-		ended := make(chan struct{})
-		go func() {
-			select {
-			case <-ctx.Done():
-			case <-l.Ended():
-			}
-			l.Close(callsAnswered)
-			close(ended)
-		}()
-		return engine.MCPServed{URL: l.URL, Ended: ended}, nil
+		servesAt(l.URL)
+		select {
+		case <-ctx.Done():
+		case <-l.Ended():
+		}
+		l.Close(callsAnswered)
+		return nil
 	}
 }
 
