@@ -8,8 +8,6 @@ import (
 	"slices"
 
 	"golang.org/x/image/vector"
-
-	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 type point struct{ x, y float64 }
@@ -137,6 +135,12 @@ func (p *painter) line(at []point, width float64, c color.Color, alpha float64) 
 	p.fill(c, alpha)
 }
 
+func (p *painter) dashed(r route, width, on, off float64, c color.Color, alpha float64) {
+	for from := 0.0; from < r.length(); from += on + off {
+		p.line(r.between(from, min(from+on, r.length())), width, c, alpha)
+	}
+}
+
 func cutTo(polygon []point, left, top, right, bottom float64) []point {
 	for _, edge := range []func(point) float64{
 		func(c point) float64 { return c.x - left }, func(c point) float64 { return right - c.x },
@@ -185,29 +189,17 @@ type route struct {
 	far []float64
 }
 
-const curvePieces = 14
-
-func routed(points []contract.RunStatusLinePoint) route {
-	r := route{at: []point{{points[0].X, points[0].Y}}, far: []float64{0}}
-	for _, p := range points[1:] {
-		from := r.at[len(r.at)-1]
-		if len(p.Bend) == 2 {
-			for i := 1; i < curvePieces; i++ {
-				t := float64(i) / curvePieces
-				u := 1 - t
-				on := func(from, a, b, to float64) float64 { return u*u*u*from + 3*u*u*t*a + 3*u*t*t*b + t*t*t*to }
-				r.at = append(r.at, point{on(from.x, p.Bend[0].X, p.Bend[1].X, p.X), on(from.y, p.Bend[0].Y, p.Bend[1].Y, p.Y)})
-			}
-		}
-		r.at = append(r.at, point{p.X, p.Y})
-	}
-	for i := 1; i < len(r.at); i++ {
-		r.far = append(r.far, r.far[i-1]+math.Hypot(r.at[i].x-r.at[i-1].x, r.at[i].y-r.at[i-1].y))
+func routeOf(at []point) route {
+	r := route{at: at, far: []float64{0}}
+	for i := 1; i < len(at); i++ {
+		r.far = append(r.far, r.far[i-1]+math.Hypot(at[i].x-at[i-1].x, at[i].y-at[i-1].y))
 	}
 	return r
 }
 
 func (r route) length() float64 { return r.far[len(r.far)-1] }
+
+func closed(at []point) route { return routeOf(append(at, at[0])) }
 
 func (r route) along(distance float64) point {
 	i := min(max(slices.IndexFunc(r.far, func(d float64) bool { return d >= distance }), 1), len(r.at)-1)

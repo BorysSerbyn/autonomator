@@ -157,9 +157,9 @@ func (r *Reveal) Aside(async Async) Async {
 }
 
 func (r *Reveal) Follow(follow Follow) Follow {
-	return func(ctx context.Context, on func(line []byte), args ...string) {
+	return func(ctx context.Context, on func(line []byte), args ...string) func([]byte) {
 		met := r.need()
-		follow(ctx, func(line []byte) {
+		return follow(ctx, func(line []byte) {
 			on(line)
 			met()
 		}, args...)
@@ -167,9 +167,9 @@ func (r *Reveal) Follow(follow Follow) Follow {
 }
 
 func (r *Reveal) FollowAside(follow Follow) Follow {
-	return func(ctx context.Context, on func(line []byte), args ...string) {
+	return func(ctx context.Context, on func(line []byte), args ...string) func([]byte) {
 		come := r.Expect()
-		follow(ctx, func(line []byte) {
+		return follow(ctx, func(line []byte) {
 			r.Hold(func() {
 				on(line)
 				come()

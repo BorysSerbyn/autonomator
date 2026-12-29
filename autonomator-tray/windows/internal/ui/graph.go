@@ -32,11 +32,10 @@ type graphDrawing interface {
 type graphSide struct {
 	detail string
 	shown  map[string]bool
-	opened string
-	narrow bool
 	status *contract.RunStatus
 	view   graphDrawing
-	beside func(*contract.RunStatus) fyne.CanvasObject
+	legend func(*contract.RunStatus) fyne.CanvasObject
+	asks   *followedView
 }
 
 type Graph struct {
@@ -52,14 +51,15 @@ type Graph struct {
 	bar     *fyne.Container
 	drawing *fyne.Container
 	legend  *fyne.Container
-	strip   *fyne.Container
+	corner  *fyne.Container
 	key     *fyne.Container
 	notice  *fyne.Container
 	content fyne.CanvasObject
+	turned  func()
 }
 
-func NewGraph(follow Follow, show func(tray.Window)) *Graph {
-	g := &Graph{follow: follow, bar: container.NewHBox(), drawing: container.NewStack(), legend: container.NewVBox(), strip: container.NewVBox(), key: container.NewStack(), notice: container.NewStack(),
+func NewGraph(follow Follow, show func(tray.Window), turned func()) *Graph {
+	g := &Graph{follow: follow, bar: container.NewHBox(), drawing: container.NewStack(), legend: container.NewVBox(), key: container.NewStack(), notice: container.NewStack(), turned: turned,
 		open: func(t contract.RunStatusTarget) { show(tray.Target(t).Window) }, sides: map[string]*graphSide{}}
 	g.reveal = NewReveal(Later, func(whole bool) {
 		g.side = nil
@@ -68,6 +68,13 @@ func NewGraph(follow Follow, show func(tray.Window)) *Graph {
 		}
 		g.refresh()
 	})
+	g.corner = container.NewVBox(layout.NewSpacer(), g.legend, right(overlaid(g.zooming())))
+	g.content = container.NewStack(g.drawing, container.NewCenter(g.notice), padded(0, 12, 12, 12, container.NewBorder(nil, nil, nil, g.corner, g.key)))
+	g.wanted = g.sideOf("graph")
+	return g
+}
+
+func (g *Graph) zooming() fyne.CanvasObject {
 	zoom := func(icon fyne.Resource, do func(graphDrawing)) *widget.Button {
 		b := widget.NewButtonWithIcon("", icon, func() {
 			if g.side != nil {
@@ -77,15 +84,17 @@ func NewGraph(follow Follow, show func(tray.Window)) *Graph {
 		b.Importance = widget.LowImportance
 		return b
 	}
-	buttons := container.NewHBox(
+	return container.NewHBox(
 		zoom(theme.ZoomOutIcon(), func(v graphDrawing) { v.zoomBy(1 / zoomStep) }),
 		zoom(theme.ZoomFitIcon(), graphDrawing.showWhole),
 		zoom(theme.ZoomInIcon(), func(v graphDrawing) { v.zoomBy(zoomStep) }))
-	corner := container.NewVBox(layout.NewSpacer(), g.legend, right(overlaid(buttons)))
-	g.content = container.NewStack(g.drawing, container.NewCenter(g.notice), padded(0, 12, 12, 12, container.NewBorder(nil, g.strip, nil, corner, g.key)))
-	g.wanted = g.sideOf("graph")
-	return g
 }
+
+func (g *Graph) CanStep(back bool) bool {
+	return g.side != nil && g.side.asks != nil && g.side.asks.CanStep(back)
+}
+
+func (g *Graph) Step(back bool) { g.side.asks.Step(back) }
 
 func (g *Graph) Content() fyne.CanvasObject { return g.content }
 
@@ -101,10 +110,11 @@ func (g *Graph) sideOf(detail string) *graphSide {
 	if side == nil {
 		side = &graphSide{detail: detail, shown: map[string]bool{}}
 		if detail == "evaluators" {
-			g.drawEvaluators(side)
+			side.asks = newFollowedView(g.open, g.turned, g.zooming())
+			side.view = side.asks
 		} else {
 			view := newGraphView(graphOpenings[detail], g.open)
-			side.view, side.beside = view, func(s *contract.RunStatus) fyne.CanvasObject { return g.legendOf(s, view) }
+			side.view, side.legend = view, func(s *contract.RunStatus) fyne.CanvasObject { return g.legendOf(s, view) }
 		}
 		g.sides[detail] = side
 	}
@@ -129,7 +139,11 @@ func (g *Graph) hear(follow Follow) {
 	ctx, stop := context.WithCancel(context.Background())
 	g.stop = stop
 	side := g.wanted
-	follow(ctx, func(line []byte) { g.followed(side, cli.ParseStatus(line)) }, side.asked()...)
+	ask := follow(ctx, func(line []byte) { g.followed(side, cli.ParseStatus(line)) }, side.asked()...)
+	if side.asks != nil {
+		side.asks.fits(g.content.Size())
+		side.asks.watched(ask)
+	}
 }
 
 func (s *graphSide) asked() []string {
@@ -141,11 +155,8 @@ func (s *graphSide) asked() []string {
 			args = append(args, "--hide", group)
 		}
 	}
-	if s.opened != "" {
-		args = append(args, "--open", s.opened)
-	}
-	if s.narrow {
-		args = append(args, "--tall")
+	if s.asks != nil {
+		args = append(args, "--questions")
 	}
 	return args
 }
@@ -156,37 +167,9 @@ func (g *Graph) toggle(group contract.RunStatusLegendGroup) {
 		shown = group.Shown
 	}
 	g.side.shown[group.Word] = !shown
-	g.askAgain(g.side)
-}
-
-func (g *Graph) askAgain(side *graphSide) {
-	if side == g.side {
-		g.wanted = side
-		g.Left()
-		g.Load()
-	}
-}
-
-func (g *Graph) drawEvaluators(side *graphSide) {
-	var view *evaluatorsView
-	press := func(p contract.RunStatusPress) {
-		if p.Flag == "open" {
-			side.opened = p.Word
-		} else {
-			side.shown[p.Word] = p.Flag == "show"
-		}
-		g.askAgain(side)
-	}
-	narrowed := func(narrow bool) {
-		side.narrow = narrow
-		g.askAgain(side)
-	}
-	view = newEvaluatorsView(g.open, press, narrowed, func() {
-		if side == g.side {
-			g.refreshBeside()
-		}
-	}, func(do func()) { g.reveal.after(0, do) })
-	side.view, side.beside = view, func(*contract.RunStatus) fyne.CanvasObject { return latestChanges(view) }
+	g.wanted = g.side
+	g.Left()
+	g.Load()
 }
 
 func (g *Graph) legendOf(s *contract.RunStatus, view *graphView) fyne.CanvasObject {
@@ -230,7 +213,8 @@ func (g *Graph) refresh() {
 		s = g.side.status
 		g.drawing.Objects = []fyne.CanvasObject{g.side.view}
 	}
-	g.legend.Objects, g.strip.Objects, g.key.Objects, g.notice.Objects = nil, nil, nil, nil
+	g.legend.Objects, g.key.Objects, g.notice.Objects = nil, nil, nil
+	g.corner.Hidden = g.side != nil && g.side.asks != nil
 	if s != nil {
 		if len(s.Graph.Views) > 0 {
 			g.views = s.Graph.Views
@@ -238,7 +222,9 @@ func (g *Graph) refresh() {
 		if s.Graph.Nothing != "" {
 			g.notice.Objects = []fyne.CanvasObject{widget.NewLabel(s.Graph.Nothing)}
 		}
-		g.refreshBeside()
+		if g.side.legend != nil {
+			g.legend.Objects = []fyne.CanvasObject{g.side.legend(s)}
+		}
 	}
 	switch {
 	case g.side == nil:
@@ -250,19 +236,6 @@ func (g *Graph) refresh() {
 	}
 	g.refreshBar()
 	g.content.Refresh()
-}
-
-func (g *Graph) refreshBeside() {
-	place, other := g.legend, g.strip
-	if g.side.narrow {
-		place, other = other, place
-	}
-	place.Objects, other.Objects = nil, nil
-	if s := g.side.status; s != nil {
-		place.Objects = []fyne.CanvasObject{g.side.beside(s)}
-	}
-	g.legend.Refresh()
-	g.strip.Refresh()
 }
 
 func (g *Graph) refreshBar() {
