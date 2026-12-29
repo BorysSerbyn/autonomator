@@ -2,14 +2,12 @@ package cli
 
 import (
 	"encoding/json"
-	"fmt"
 	"io"
 
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
 var secretStore = engine.SecretStore
@@ -50,7 +48,6 @@ func given[A any](of func(engine.Layout) A, run command[A]) func(*cobra.Command,
 		if err != nil {
 			return err
 		}
-		warnLeft(cmd, l)
 		return run(cmd, of(l), args)
 	}
 }
@@ -59,10 +56,4 @@ func writeJSON(w io.Writer, v any) error {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	return enc.Encode(v)
-}
-
-func warnLeft(cmd *cobra.Command, l engine.Layout) {
-	for _, left := range l.LeftAsIs() {
-		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s (`%s status` lists it)\n", left, product.Command)
-	}
 }

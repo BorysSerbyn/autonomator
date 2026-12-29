@@ -196,7 +196,7 @@ func (n *dataFolder) tend(g *graph) {
 	g.check(n, does("check the data folder"), readDataFolder, every(5*time.Minute))
 	n.looker = g.sensor(n, does("look at which files are there"), lookAtFiles, onStream(watchingMyFiles))
 	g.actuator(n, does("delete the state files of what's gone"), said.Text{}, pace{retryAfter: savingRetry}, deleteGoneStateFiles, changeTo(&appNode{}))
-	g.judges(n, evaluating.Of3(&n.newer, &n.reading, g.hooksGoing(n), dataFolderJudged))
+	g.judges(n, evaluating.Of4(&n.newer, &n.converted, &n.reading, g.hooksGoing(n), dataFolderJudged))
 }
 
 func (g *graph) takesInItsFile(o definedByFile) {
@@ -216,7 +216,7 @@ func (g *graph) tendInstalled(o needsTrust) {
 }
 
 func readDataFolder(_ context.Context, a *App, _ dispatch.Job) (ownChange[*dataFolder], error) {
-	read := folderReading{migration: a.MigrationProblem(), leftAsIs: a.Layout.LeftAsIs(), setAside: a.Layout.setAsideKept(), secrets: a.SecretsProblems()}
+	read := folderReading{setAside: a.Layout.setAsideKept(), secrets: a.SecretsProblems()}
 	return func(n *dataFolder) error { return n.reading.holds(read) }, nil
 }
 

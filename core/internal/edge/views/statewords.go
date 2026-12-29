@@ -46,6 +46,7 @@ var stateWords = map[string]string{
 	"unspent":         "spend it couldn't save",
 	"content":         "what's in it",
 	"newer":           "whether a newer version wrote it",
+	"converted":       "how converting it went",
 	"attempt":         "the last try to update",
 	"why":             "why one couldn't be saved",
 	"what exists":     "what exists",

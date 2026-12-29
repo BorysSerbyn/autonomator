@@ -33,6 +33,7 @@ type dataFolder struct {
 	untaken           untakenStates
 	partsLeft         value[[]string]
 	newer             value[error]
+	converted         value[conversion]
 	looker, versioner *Sensor
 }
 
@@ -170,18 +171,33 @@ func (n *dataFolder) Implies() desired.Says {
 }
 
 type folderReading struct {
-	migration error
-	leftAsIs  []string
-	setAside  []string
-	secrets   []problem.Problem
+	setAside []string
+	secrets  []problem.Problem
 }
 
 func (*dataFolder) Name() string { return "data folder" }
 
 func (g *graph) dataFolder() *dataFolder { return known(g, &dataFolder{}) }
 
-func dataFolderJudged(newer *error, f *folderReading, hooks hooksGo) statustree.Verdict {
-	return hooks.shownIn(statustree.Verdict{Problems: append(newerProblems(newer), f.problems()...)})
+func dataFolderJudged(newer *error, converted *conversion, f *folderReading, hooks hooksGo) statustree.Verdict {
+	return hooks.shownIn(statustree.Verdict{Problems: slices.Concat(newerProblems(newer), converted.problems(), f.problems())})
+}
+
+func (g *graph) startsFrom(is conversion) {
+	_ = g.writer.apply(&changeOf[*dataFolder]{g.dataFolder(), func(n *dataFolder) error { return n.converted.holds(is) }})
+}
+
+func (c *conversion) problems() (out []problem.Problem) {
+	if c == nil {
+		return nil
+	}
+	if c.failed != nil {
+		out = append(out, setupProblem(said.T("the data folder can't be converted: "+c.failed.Error()), fixAndRestart(), problem.Error))
+	}
+	for _, left := range c.leftAsIs {
+		out = append(out, setupProblem(said.T("left as it was when converting what an earlier version left: "+left), fixAndRestart(), problem.Error))
+	}
+	return out
 }
 
 func newerProblems(newer *error) (out []problem.Problem) {
@@ -194,13 +210,6 @@ func newerProblems(newer *error) (out []problem.Problem) {
 func (f *folderReading) problems() (out []problem.Problem) {
 	if f == nil {
 		return nil
-	}
-	fixIt := fixAndRestart()
-	if f.migration != nil {
-		out = append(out, setupProblem(said.T("the data folder can't be converted: "+f.migration.Error()), fixIt, problem.Error))
-	}
-	for _, left := range f.leftAsIs {
-		out = append(out, setupProblem(said.T("left as it was when converting what an earlier version left: "+left), fixIt, problem.Error))
 	}
 	for _, p := range f.secrets {
 		out = append(out, problem.Problem{What: p.What, Fix: p.Fix, Severity: problem.Error})

@@ -14,7 +14,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
@@ -96,35 +95,6 @@ var migrations = []migration{
 }
 
 func retired(*App, secrets.Store) error { return nil }
-
-var attempted sync.Map
-
-type attempt struct {
-	err error
-	at  time.Time
-}
-
-const migrationRetry = 5 * time.Minute
-
-func (l Layout) migrateOnce(s secrets.Store, state *graph) error {
-	if was, done := attempted.Load(l.Data()); done && time.Since(was.(attempt).at) < migrationRetry {
-		return was.(attempt).err
-	}
-	err := l.migrate(s, state)
-	if err != nil {
-		attempted.Store(l.Data(), attempt{err: err, at: time.Now()})
-	} else {
-		attempted.Delete(l.Data())
-	}
-	return err
-}
-
-func (a *App) MigrationProblem() error {
-	if was, ok := attempted.Load(a.Layout.Data()); ok {
-		return was.(attempt).err
-	}
-	return nil
-}
 
 func (l Layout) Migrated() string { return l.in("migrated") }
 
@@ -226,21 +196,34 @@ func joined(err error) []error {
 	return []error{err}
 }
 
-func (a *App) convertsWhatWasLeft() {
-	if err := a.Layout.migrateOnce(a.Plugins.Secrets, nil); err != nil {
-		logf("migrating what an earlier version left: %v", err)
+type conversion struct {
+	failed   error
+	leftAsIs []string
+}
+
+func (a *App) convertsWhatWasLeft() conversion {
+	is := conversion{a.converts(), a.Layout.leftUnconverted()}
+	if is.failed != nil {
+		logf("migrating what an earlier version left: %v", is.failed)
 	}
-	if !exists(a.Layout.MigrationLeft()) {
-		return
+	return is
+}
+
+func (a *App) converts() error {
+	if err := a.Layout.migrate(a.Plugins.Secrets, nil); err != nil || !exists(a.Layout.MigrationLeft()) {
+		return err
 	}
 	apart := NewApp(a.Layout, a.Plugins.Secrets)
 	g := apart.hold(newGraph())
 	defer g.disp.Close()
-	settled := g.settle(context.Background())
-	again := g.readSaved()
-	if err := errors.Join(settled, again, a.Layout.migrateOnce(a.Plugins.Secrets, g), g.save()); err != nil {
-		logf("migrating what an earlier version left: %v", err)
+	if err := errors.Join(g.settle(context.Background()), g.readSaved()); err != nil {
+		logf("loading what an earlier version left: %v", err)
 	}
+	failed := a.Layout.migrate(a.Plugins.Secrets, g)
+	if err := g.save(); err != nil {
+		logf("saving what an earlier version left: %v", err)
+	}
+	return failed
 }
 
 var errLeftForDaemon = errors.New("left for the daemon, which moves it as it next loads what's installed")
@@ -320,7 +303,7 @@ func (l Layout) writeLeft(left map[int][]string) error {
 	return atomicfile.WriteJSON(l.MigrationLeft(), left)
 }
 
-func (l Layout) LeftAsIs() []string {
+func (l Layout) leftUnconverted() []string {
 	var left map[int][]string
 	b, err := os.ReadFile(l.MigrationLeft())
 	if err != nil || l.migratedByNewer() != nil || json.Unmarshal(b, &left) != nil {

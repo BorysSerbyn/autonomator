@@ -14,13 +14,13 @@ func TestWhatWasStillToForgetIsForgottenAsTheListGoes(t *testing.T) {
 	store := keepingSecrets(t, a, append(gone, again)...)
 	writeFile(t, a.Layout.formerState(), `{"keychain": ["stream/keys/token", "ping/on-key", "`+again+`"]}`)
 	a = asIfBefore(t, a, noStateFile)
-	if left := a.Layout.LeftAsIs(); len(left) != 1 || !strings.Contains(left[0], "the keychain is locked") {
+	if left := a.Layout.leftUnconverted(); len(left) != 1 || !strings.Contains(left[0], "the keychain is locked") {
 		t.Fatalf("with the keychain locked it says %q", left)
 	}
 	store.locked = false
 	a = a.reloaded(t)
-	if left := stillStored(t, a, append(gone, again)...); len(left) != 1 || left[0] != again || len(a.Layout.LeftAsIs()) != 0 {
-		t.Fatalf("still stored: %q, left %q", left, a.Layout.LeftAsIs())
+	if left := stillStored(t, a, append(gone, again)...); len(left) != 1 || left[0] != again || len(a.Layout.leftUnconverted()) != 0 {
+		t.Fatalf("still stored: %q, left %q", left, a.Layout.leftUnconverted())
 	}
 	if exists(a.Layout.formerState()) {
 		t.Fatal("state.json is still there")

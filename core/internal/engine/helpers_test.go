@@ -51,9 +51,10 @@ func endsBeforeItsFolder(t testing.TB, g *graph) {
 }
 
 func withGraph(a *App) *App {
-	a.convertsWhatWasLeft()
+	converted := a.convertsWhatWasLeft()
 	g := a.hold(newGraph())
 	_ = g.settle(context.Background())
+	g.startsFrom(converted)
 	backendWorks(g)
 	g.afterEachChange(g.holdingAfter)
 	for n := range all[statustree.Node](g) {

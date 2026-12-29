@@ -39,7 +39,7 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		d.keepRefusing(ctx)
 		return nil
 	}
-	a.convertsWhatWasLeft()
+	converted := a.convertsWhatWasLeft()
 	live := newGraph()
 	d := &daemon{live: live}
 	outdated := make(chan error, 1)
@@ -55,6 +55,7 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 	if err := a.hold(live).settle(ctx); err != nil {
 		logf("loading what's installed: %v", err)
 	}
+	live.startsFrom(converted)
 	d.pl = newPipeline(ctx, a)
 	if err := live.run(ctx, live.mcpEndpoint().server); err != nil {
 		logf("can't serve MCP: %v", err)

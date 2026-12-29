@@ -166,7 +166,7 @@ func TestWhatHappensWhileAMigrationCantFinishIsKeptAndSoIsWhatItWouldHaveMoved(t
 	}
 	writeFile(t, a.Layout.Locks(), "in the way")
 	a = beforeStateFiles(t, a)
-	if a.MigrationProblem() == nil || a.graph.automation("albums").trusted.Load() != nil {
+	if a.graph.dataFolder().converted.Load().failed == nil || a.graph.automation("albums").trusted.Load() != nil {
 		t.Fatal("it migrated")
 	}
 	if _, err := asked(a).SetEnabled(Hooks, "albums", false); err != nil {
@@ -177,7 +177,6 @@ func TestWhatHappensWhileAMigrationCantFinishIsKeptAndSoIsWhatItWouldHaveMoved(t
 	if err := os.Remove(a.Layout.Locks()); err != nil {
 		t.Fatal(err)
 	}
-	attempted.Delete(a.Layout.Data())
 	a = a.reloaded(t)
 	for _, name := range []string{"backup", "albums"} {
 		if n := a.graph.automation(name); n.enabled() || n.trusted.Load() == nil {
