@@ -107,7 +107,7 @@ struct FollowedPen {
             }
         }
         for light in look.lights where look.isMarked(by: light) && told.lines[light.line].unseen != true {
-            let opacity = 0.8 * lineOpacity(light.line)
+            let opacity = covering(light.line) * lineOpacity(light.line)
             stroke(route(light.line), marked(light.line), colour(of: light).opacity(opacity), in: context)
         }
     }
@@ -115,6 +115,8 @@ struct FollowedPen {
     private func isSeen(_ i: Int) -> Bool { told.lines[i].unseen != true || look.lit?.lines.contains(i) == true }
 
     private func lineOpacity(_ i: Int) -> Double { look.lit?.lines.contains(i) == false ? Self.dimmedLine : 1 }
+
+    private func covering(_ i: Int) -> Double { told.lines[i].health == nil ? 0.8 : 1 }
 
     private func marked(_ i: Int) -> Double { max(1.7, told.lines[i].width * 0.8) }
 
@@ -176,7 +178,9 @@ struct FollowedPen {
             let left = min(1, 1 - (look.at - Double(light.to)) / max(1, fades))
             let run = path.trimmedPath(from: 0, to: share)
             if told.lines[light.line].unseen != true {
-                stroke(run, marked(light.line), colour.opacity(look.quiet ? 0.3 * left : 0.8), in: context)
+                stroke(
+                    run, marked(light.line), colour.opacity(look.quiet ? 0.3 * left : covering(light.line)), in: context
+                )
             }
             let leaves = told.lines[light.line].points[0]
             let head = run.currentPoint ?? CGPoint(x: leaves.x, y: y(leaves.y, leaves.stays))

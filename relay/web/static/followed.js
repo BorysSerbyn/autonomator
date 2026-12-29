@@ -461,7 +461,7 @@ const followedView = (root, { ask, open, went, icons }) => {
       if (!l.unseen) {
         ctx.globalAlpha = (!lit || lit.lines.has(light.line) ? late : 0.22) * (isQuiet() ? Math.max(0, 1 - Math.max(0, at - light.to) / 600) : 1);
         trace(l, l.length * share);
-        stroke(alpha(colour, isQuiet() ? 0.3 : 0.8), Math.max(1.7, l.width * 0.8));
+        stroke(alpha(colour, isQuiet() ? 0.3 : l.health ? 1 : 0.8), Math.max(1.7, l.width * 0.8));
       }
       if (share === 1) continue;
       ctx.globalAlpha = isQuiet() ? 0.45 : 1;

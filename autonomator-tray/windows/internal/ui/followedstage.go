@@ -416,9 +416,16 @@ func (s *followedStage) paintBrought(p *painter, l followedLook) {
 			arrives = light.From
 		}
 		if line := s.v.now.Lines[light.Line]; !line.Unseen && l.at >= float64(arrives) && (light.Fades == 0 || l.at < float64(light.Fades)) {
-			p.line(s.route(light.Line).at, litWidth(line), lightColour(light, l), 0.8*dim(light.Line))
+			p.line(s.route(light.Line).at, litWidth(line), lightColour(light, l), covering(line)*dim(light.Line))
 		}
 	}
+}
+
+func covering(line contract.RunStatusFollowedLine) float64 {
+	if line.Health != "" {
+		return 1
+	}
+	return 0.8
 }
 
 func litWidth(line contract.RunStatusFollowedLine) float64 { return max(1.7, line.Width*0.8) }
@@ -674,7 +681,7 @@ func bounds(at []point, more float64) (low, high point) {
 func (s *followedStage) paintLight(p *painter, light contract.RunStatusFollowedLight, l followedLook) {
 	line, r, c := s.v.now.Lines[light.Line], s.route(light.Line), lightColour(light, l)
 	share := min(1, (l.at-float64(light.From))/max(1, float64(light.To-light.From)))
-	marked, comet := 0.8, 1.0
+	marked, comet := covering(line), 1.0
 	if l.quiet() {
 		marked, comet = 0.3*min(1, 1-(l.at-float64(light.To))/max(1, float64(light.Fades-light.To))), 0.45
 	}
