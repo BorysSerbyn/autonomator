@@ -16,18 +16,11 @@ import (
 
 const PlanUsageMaxAge = 10 * time.Minute
 
-func (n *backendNode) statusLine() usage.Windows { return orNone(n.seen.Load()) }
-
-func orNone(known *usage.Windows) (is usage.Windows) {
-	if known != nil {
-		is = *known
-	}
-	return is
-}
+func (n *backendNode) statusLine() usage.Windows { return n.seen.Load().OrNone() }
 
 func (a *App) measuredUsage(ctx context.Context, asked usageAsked, now time.Time) (is usage.Measured, err error) {
 	n := a.graph.backend()
-	b, ok := registry.Get(asked.backend, a.LLMEnv())
+	b, ok := registry.Get(asked.backend, n.env())
 	if !ok {
 		return is, fmt.Errorf("no backend %q", asked.backend)
 	}
@@ -42,13 +35,6 @@ type statusLineSaw struct{ usage.Windows }
 func (c *statusLineSaw) apply(g *graph) error {
 	n := g.backend()
 	return n.seen.holds(n.statusLine().OrLater(c.SeenAt(time.Now())))
-}
-
-type hitInADryRun struct{ usage.Windows }
-
-func (c *hitInADryRun) apply(g *graph) error {
-	n := g.backend()
-	return n.hitUnrecorded.holds(orNone(n.hitUnrecorded.Load()).OrLater(c.Windows))
 }
 
 func (o *CommandsOwn) StatusLineSees(in []byte, carried string) (mine string, told func()) {

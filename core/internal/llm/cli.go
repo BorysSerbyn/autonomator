@@ -325,17 +325,19 @@ func isFile(p string) bool {
 	return err == nil && !info.IsDir()
 }
 
-func FindCLI[P Versioned](e Env, look func() (string, error), speaks Protocols[P]) (*InstalledCLI, P, error) {
-	var none P
+func FindCLI[P Versioned](e *Env, look func() (string, error), speaks Protocols[P]) (is *InstalledCLI, protocol P, err error) {
 	path, err := look()
 	if err != nil {
-		return nil, none, err
+		e.KnownCLI = &InstalledCLI{}
+		return nil, protocol, err
 	}
-	is, err := installedAt(context.Background(), path, e.KnownCLI)
-	if err != nil {
-		return is, none, err
+	is, err = installedAt(context.Background(), path, e.KnownCLI)
+	if is != nil {
+		e.KnownCLI = is
 	}
-	protocol, err := speaks.For(is.Version)
+	if err == nil {
+		protocol, err = speaks.For(is.Version)
+	}
 	return is, protocol, err
 }
 

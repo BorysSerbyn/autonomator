@@ -27,7 +27,7 @@ type backendNode struct {
 	tending
 	reading       value[backendReading]
 	outdated      value[bool]
-	cli           value[stamped[backendCLI]]
+	cli           value[llm.InstalledCLI]
 	usage         value[stamped[measured]]
 	seen          namedValue[usage.Windows]
 	hitUnrecorded namedValue[usage.Windows]
@@ -39,7 +39,7 @@ type backendNode struct {
 
 func (g *graph) backend() *backendNode { return known(g, &backendNode{}) }
 
-func (*backendNode) Name() string   { return theBackend }
+func (*backendNode) Name() string   { return "backend" }
 func (*backendNode) called() string { return "LLM" }
 
 func (n *backendNode) saysWhatsUsed(g *graph) {
@@ -70,54 +70,30 @@ type backendReading struct {
 	statusLineMissing bool
 }
 
-type backendCLI struct {
-	is      *llm.InstalledCLI
-	missing bool
-}
-
-const cliVersionEvery = time.Hour
-
 func (g *graph) backendsCLIIsMissing() evaluating.Input[bool] {
 	return evaluating.State(partOf((&backendNode{}).Key(), "cli"), func() bool {
 		b := g.backend()
-		if b == nil {
-			return false
-		}
-		read := b.cli.Load()
-		return read != nil && read.Value.missing
+		return b != nil && b.cli.Load().Missing()
 	})
 }
 
-func (n *backendNode) knownCLI() *llm.InstalledCLI {
-	if read := n.cli.Load(); read != nil {
-		return read.Value.is
-	}
-	return nil
+func (n *backendNode) env() llm.Env {
+	e := n.g.app.LLMEnv()
+	e.KnownCLI = n.cli.Load()
+	return e
 }
 
-func (n *backendNode) withItsCLI(env llm.Env, now time.Time) (llm.Env, stamped[backendCLI]) {
-	read := n.cli.Load()
-	if read.due(now, cliVersionEvery, "") || env.KnownCLI != nil && env.KnownCLI.Unread != "" {
-		env.KnownCLI, read = nil, &stamped[backendCLI]{At: now}
-	}
-	b, err := registry.Select(env)
-	if err != nil {
-		return env, *read
-	}
-	at := read.At
-	is, missing := b.CLI()
-	if is != env.KnownCLI {
-		at = now
-	}
-	env.KnownCLI = is
-	return env, stamped[backendCLI]{Value: backendCLI{is, missing}, At: at}
-}
+func (n *backendNode) chosen() (llm.Backend, error) { return registry.Select(n.env()) }
 
 func readBackend(_ context.Context, a *App, _ dispatch.Job) (ownChange[*backendNode], error) {
 	r, asked := backendReading{}, a.Settings()
-	env, cli := a.graph.backend().withItsCLI(a.LLMEnv(), time.Now())
+	env := a.graph.backend().env()
+	if !env.KnownCLI.StillStands(time.Now()) {
+		env.KnownCLI = nil
+	}
 	b, err := registry.Select(env)
 	if err == nil {
+		env.KnownCLI = b.CLI()
 		r.state, r.settings, r.able = llm.StateOf(b), b.Info().Settings, b.Able()
 		r.reads, r.app = slices.Concat(r.settings, b.Info().Optional), b.App()
 		r.chosen, err = a.backendChosen()
@@ -127,7 +103,8 @@ func readBackend(_ context.Context, a *App, _ dispatch.Job) (ownChange[*backendN
 		r.statusLineMissing, err = statusLineMissing(b, env)
 	}
 	return func(n *backendNode) error {
-		return errors.Join(n.cli.holds(cli), n.reading.holds(r), n.isAwaited())
+		n.cli.Store(env.KnownCLI)
+		return errors.Join(n.reading.holds(r), n.isAwaited())
 	}, err
 }
 
@@ -351,8 +328,15 @@ func (n *backendNode) plan() (p usage.Plan) {
 	return p
 }
 
+type hitInADryRun struct{ usage.Windows }
+
+func (c *hitInADryRun) apply(g *graph) error {
+	n := g.backend()
+	return n.hitUnrecorded.holds(n.hitUnrecorded.Load().OrNone().OrLater(c.Windows))
+}
+
 func (n *backendNode) limitsHit() usage.Windows {
-	hit := orNone(n.hitUnrecorded.Load())
+	hit := n.hitUnrecorded.Load().OrNone()
 	n.eachRun(func(e *history.Entry) {
 		if e.PlanLimit != nil && e.FinishedAt != nil {
 			hit = hit.OrLater(e.PlanLimit.Windows(*e.FinishedAt))

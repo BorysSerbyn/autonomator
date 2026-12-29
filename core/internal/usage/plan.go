@@ -36,6 +36,13 @@ func (w *PlanWindow) orLater(as *PlanWindow) *PlanWindow {
 	return w
 }
 
+func (w *Windows) OrNone() (is Windows) {
+	if w != nil {
+		is = *w
+	}
+	return is
+}
+
 func (w Windows) OrLater(as Windows) Windows {
 	return Windows{w.Session.orLater(as.Session), w.Weekly.orLater(as.Weekly)}
 }

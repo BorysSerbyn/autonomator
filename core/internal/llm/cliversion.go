@@ -99,7 +99,16 @@ type InstalledCLI struct {
 	Path, Stamp string
 	Version     Version
 	Unread      string
+	ReadAt      time.Time
 }
+
+const cliVersionStands = time.Hour
+
+func (is *InstalledCLI) StillStands(now time.Time) bool {
+	return is != nil && is.Unread == "" && now.Sub(is.ReadAt) < cliVersionStands
+}
+
+func (is *InstalledCLI) Missing() bool { return is != nil && is.Path == "" }
 
 func (is *InstalledCLI) couldBeRead() error {
 	if is.Unread != "" {
@@ -133,7 +142,7 @@ func installedAt(ctx context.Context, path string, known *InstalledCLI) (*Instal
 	if known != nil && known.Path == path && known.Stamp == stamp {
 		return known, known.couldBeRead()
 	}
-	is := &InstalledCLI{Path: path, Stamp: stamp}
+	is := &InstalledCLI{Path: path, Stamp: stamp, ReadAt: time.Now()}
 	out, err := runVersion(ctx, path)
 	if err == nil {
 		is.Version, err = ParseVersion(string(out))

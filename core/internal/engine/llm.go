@@ -398,7 +398,7 @@ func runPrompt(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 		source, input = withExtraInstructions(source, input, rc.extra)
 	}
 	cfg := d.Config.LLM
-	b, err := a.Backend()
+	b, err := a.graph.backend().chosen()
 	if err != nil {
 		return res, err
 	}

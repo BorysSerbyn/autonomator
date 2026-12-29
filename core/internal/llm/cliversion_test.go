@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestVersions(t *testing.T) {
@@ -59,5 +60,33 @@ func TestAKnownVersionIsAskedForAgainOnlyOnceTheCLIIsAnother(t *testing.T) {
 	known, err = installedAt(ctx, path, known)
 	if _, still := installedAt(ctx, path, known); err == nil || still == nil || still.Error() != err.Error() || calls != 3 {
 		t.Fatalf("one that doesn't say: %v, then %v (%d runs)", err, still, calls)
+	}
+}
+
+type anyVersion struct{}
+
+func (anyVersion) Since() Version { return MustVersion("1.0") }
+
+func TestACLIIsAskedOnceForItsVersionAndKnownToBeMissing(t *testing.T) {
+	calls := 0
+	t.Cleanup(SetVersionForTests(func(string) (string, error) { calls++; return "2.0", nil }))
+	path := filepath.Join(t.TempDir(), "claude")
+	look := func() (string, error) { return path, nil }
+	if err := os.WriteFile(path, nil, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var e Env
+	for range 2 {
+		if is, _, err := FindCLI(&e, look, Protocols[anyVersion]{Impls: []anyVersion{{}}}); err != nil || is != e.KnownCLI || e.KnownCLI.Missing() || calls != 1 {
+			t.Fatalf("found %+v, known %+v, %v, asked %d times", is, e.KnownCLI, err, calls)
+		}
+	}
+	now := e.KnownCLI.ReadAt
+	if !e.KnownCLI.StillStands(now.Add(time.Minute)) || e.KnownCLI.StillStands(now.Add(cliVersionStands)) || (&InstalledCLI{Path: path, Unread: "exit status 1", ReadAt: now}).StillStands(now) {
+		t.Fatal("a version stands for an hour, one that couldn't be read not at all")
+	}
+	look = func() (string, error) { return "", errors.New("not on PATH") }
+	if is, _, err := FindCLI(&e, look, Protocols[anyVersion]{}); err == nil || is != nil || !e.KnownCLI.Missing() || (*InstalledCLI)(nil).Missing() {
+		t.Fatalf("missing: %+v, known %+v, %v", is, e.KnownCLI, err)
 	}
 }

@@ -25,7 +25,7 @@ type Backend interface {
 	New() (Runner, error)
 	Info() Info
 	App() string
-	CLI() (is *InstalledCLI, missing bool)
+	CLI() *InstalledCLI
 	Able() Able
 	Ready() (problem said.Text, signIn string)
 	ReachModel(ctx context.Context, model string) *Problem
@@ -200,7 +200,7 @@ func (Unsupported) Info() Info { return Info{} }
 
 func (Unsupported) App() string { return "" }
 
-func (Unsupported) CLI() (is *InstalledCLI, missing bool) { return nil, false }
+func (Unsupported) CLI() *InstalledCLI { return nil }
 
 func (Unsupported) Able() Able { return AbleToRunAll{} }
 

@@ -160,12 +160,12 @@ type backend struct {
 func New(e llm.Env) llm.Backend { return &backend{env: e} }
 
 func (b *backend) find() (*llm.InstalledCLI, Protocol, error) {
-	return llm.FindCLI(b.env, FindClaude, Protocols)
+	return llm.FindCLI(&b.env, FindClaude, Protocols)
 }
 
-func (b *backend) CLI() (*llm.InstalledCLI, bool) {
-	is, _, err := b.find()
-	return is, errors.Is(err, ErrNoClaude)
+func (b *backend) CLI() *llm.InstalledCLI {
+	_, _, _ = b.find()
+	return b.env.KnownCLI
 }
 
 func (b *backend) claudeCode() (*ClaudeCode, error) {

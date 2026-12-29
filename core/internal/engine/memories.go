@@ -177,7 +177,7 @@ func (a *App) compacted(ctx context.Context, hook string) (CompactOutput, error)
 		out.After = out.Before
 		return out, nil
 	}
-	b, err := a.Backend()
+	b, err := a.graph.backend().chosen()
 	if err != nil {
 		return CompactOutput{}, err
 	}

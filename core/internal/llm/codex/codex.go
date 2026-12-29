@@ -168,12 +168,12 @@ type backend struct {
 func New(e llm.Env) llm.Backend { return &backend{env: e} }
 
 func (b *backend) find() (*llm.InstalledCLI, Protocol, error) {
-	return llm.FindCLI(b.env, FindCodex, Protocols)
+	return llm.FindCLI(&b.env, FindCodex, Protocols)
 }
 
-func (b *backend) CLI() (*llm.InstalledCLI, bool) {
-	is, _, err := b.find()
-	return is, errors.Is(err, ErrNoCodex)
+func (b *backend) CLI() *llm.InstalledCLI {
+	_, _, _ = b.find()
+	return b.env.KnownCLI
 }
 
 func (*backend) Name() string { return Name }

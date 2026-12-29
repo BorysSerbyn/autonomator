@@ -12,20 +12,7 @@ import (
 )
 
 func (a *App) LLMEnv() llm.Env {
-	return llm.Env{ReadSettings: func() (settings.Values, error) { return a.Settings(), nil }, Secrets: a.Plugins.Secrets, KnownCLI: a.knownCLI()}
-}
-
-const theBackend = "backend"
-
-type knowsItsCLI interface{ knownCLI() *llm.InstalledCLI }
-
-func (a *App) knownCLI() *llm.InstalledCLI {
-	if a.graph != nil {
-		if n, there := a.graph.exists.At(theBackend).(knowsItsCLI); there {
-			return n.knownCLI()
-		}
-	}
-	return nil
+	return llm.Env{ReadSettings: func() (settings.Values, error) { return a.Settings(), nil }, Secrets: a.Plugins.Secrets}
 }
 
 func (a *App) Backend() (llm.Backend, error) { return registry.Select(a.LLMEnv()) }
