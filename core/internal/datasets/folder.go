@@ -28,10 +28,13 @@ func versionFolder(version int) string { return "v" + strconv.Itoa(version) }
 
 func (f Folder) Of(version int) string { return filepath.Join(string(f), versionFolder(version)) }
 
-func (f Folder) Version() (int, error) {
+func (f Folder) Version(last int) (int, error) {
 	holding, err := f.versions()
-	if len(holding) == 0 {
+	switch {
+	case len(holding) == 0:
 		return 0, err
+	case len(holding) > 1 && slices.Contains(holding, last) && !f.wasConverted(last):
+		return last, err
 	}
 	return holding[0], err
 }

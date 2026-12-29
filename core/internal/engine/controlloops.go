@@ -189,6 +189,7 @@ func (n *Dataset) tend(g *graph) {
 	letItWrite := said.T("let the app write there, and it's tried again by itself")
 	g.actuator(n, does("delete what's past its time in the dataset "+n.name).shortly("delete what's past its time"), letItWrite, pace{retryAfter: tidiesAgain}, n.deletesWhatsOverdue, changeTo(n))
 	g.actuator(n, does("set aside what doesn't fit the dataset "+n.name).shortly("set aside what doesn't fit"), letItWrite, pace{retryAfter: tidiesAgain}, n.setsAsideWhatDoesntFit, changeTo(n))
+	g.actuator(n, does("put away what's left of another version in the dataset "+n.name).shortly("put away what's left of another version"), letItWrite, pace{retryAfter: tidiesAgain}, n.putsAwayOtherVersions, changeTo(n))
 	g.judges(n, evaluating.Of4(n.readsItsFile(g, n), &n.files, &n.letInBy, g.hooksGoing(n), n.judged))
 	g.describes(n, evaluating.Of3(n.status, n.file, &n.files, n.described))
 }

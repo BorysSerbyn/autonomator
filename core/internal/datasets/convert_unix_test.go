@@ -31,7 +31,7 @@ func TestAConversionKeepsEachFilesAgeAndACopy(t *testing.T) {
 	f, was := Folder(t.TempDir()), parsed(t, strings.NewReplacer("version: 2", "version: 1", "captures/*.json", "screens/*.json", "[text]", "[said]").Replace(captures))
 	put(t, f, "v1/screens/a.json", `{"said": "a"}`, day)
 	put(t, f, "v1/notes/b.json", `{"said": "b"}`, 9*day)
-	put(t, f, ".converting/left/by-a-crash.json", "{}", day)
+	put(t, f, ".converting-1/files/by-a-crash.json", "{}", day)
 	to := withScript(t, `test "$1" = 1
 mkdir captures
 for file in notes/*.json; do sed s/said/text/ "$file" > new && mv new "$file"; done
@@ -43,14 +43,22 @@ rm -r screens
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v, err := f.Version(); v != 1 || err != nil {
+	if v, err := f.Version(1); v != 1 || err != nil {
 		t.Fatalf("before it takes effect it's version %d, %v", v, err)
 	}
-	if err := c.TakeEffect(); err != nil {
+	put(t, f, "v1/notes/meanwhile.json", `{"said": "c"}`, 0)
+	put(t, f, "v2/notes/early.json", fits, 0)
+	if v, err := f.Version(1); v != 1 || err != nil {
+		t.Fatalf("with a file that came before it, it's version %d, %v", v, err)
+	}
+	if err := c.TakeEffect(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if v, err := f.Version(); v != 2 || err != nil {
+	if v, err := f.Version(1); v != 2 || err != nil {
 		t.Fatalf("it's version %d, %v", v, err)
+	}
+	if l := tidied(t, f, to, nil); !l.AllFits(to) || !slices.Equal(l.Others, []int{1}) {
+		t.Fatalf("what's left of the one before holds it back: %+v", l)
 	}
 	all, err := f.List(to, "")
 	if err != nil || len(all) != 2 {
@@ -67,7 +75,7 @@ rm -r screens
 	is := inFolder(t, f)
 	copied, _, _ := strings.Cut(strings.TrimPrefix(is[0], "copies/"), "/")
 	in := "copies/" + copied
-	if !slices.Equal(is, []string{in + "/dataset.yaml", in + "/files/notes/b.json", in + "/files/screens/a.json", "v2/captures/a.json", "v2/notes/b.json"}) {
+	if !slices.Equal(is, []string{in + "/dataset.yaml", in + "/files/notes/b.json", in + "/files/screens/a.json", "set-aside/v1/notes/meanwhile.json", "set-aside/v2/notes/early.json", "v2/captures/a.json", "v2/notes/b.json"}) {
 		t.Fatalf("in its folder: %v", is)
 	}
 	if raw, _ := os.ReadFile(f.at(in + "/files/notes/b.json")); string(raw) != `{"said": "b"}` {

@@ -65,6 +65,11 @@ func tidied(t *testing.T, f Folder, by Definition, last *Look) *Look {
 			t.Fatal(err)
 		}
 	}
+	for _, other := range l.Others {
+		if err := f.PutAway(t.Context(), other); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, is := range l.Unfit {
 		if err := f.SetAside(is); err != nil {
 			t.Fatal(err)
@@ -92,10 +97,6 @@ func TestOnlyWhatFitsIsDeletedAndTheRestIsSetAside(t *testing.T) {
 	put(t, f, "set-aside/v2/stray.txt", "b", 3*day)
 	put(t, f, ".writing-left", "a", day)
 	put(t, f, ".writing-now", "a", 0)
-	dir := time.Now().Add(-day)
-	if err := os.Chtimes(f.Of(1), dir, dir); err != nil {
-		t.Fatal(err)
-	}
 	last := tidied(t, f, by, nil)
 	if last.AllFits(by) {
 		t.Error("it's said to fit, all of it")

@@ -49,6 +49,13 @@ func (n *Dataset) goesBy(version int) *datasets.Definition {
 	return nil
 }
 
+func (n *Dataset) lastVersion() int {
+	if by := n.letInBy.Load(); by != nil {
+		return by.Version
+	}
+	return 0
+}
+
 func (n *Dataset) checkFiles(ctx context.Context, _ *App, _ dispatch.Job) (ownChange[*Dataset], error) {
 	is := datasetFiles{in: n.folder()}
 	if file := evaluating.Now(n.file); file.unusable == nil && !file.unread {
@@ -57,7 +64,7 @@ func (n *Dataset) checkFiles(ctx context.Context, _ *App, _ dispatch.Job) (ownCh
 	if was := n.files.Load(); was != nil {
 		is.look = was.look
 	}
-	version, err := is.in.Version()
+	version, err := is.in.Version(n.lastVersion())
 	if err == nil {
 		err = is.in.Writable(version)
 	}
@@ -156,7 +163,7 @@ func (n *Dataset) converts(*App) task {
 		return task{}
 	}
 	to := def.def
-	return task{request: programs.ChecksumText(fmt.Sprint(is.version, to.Checksum, to.Source())), do: func(ctx context.Context) error {
+	return task{request: programs.ChecksumText(fmt.Sprint(is.version, is.in.LastCopy(is.version), to.Checksum, to.Source())), do: func(ctx context.Context) error {
 		within, cancel := context.WithTimeoutCause(ctx, ConvertsWithin, fmt.Errorf("it didn't finish within %s", settings.DurationText(ConvertsWithin)))
 		defer cancel()
 		c, err := is.in.Convert(within, is.version, by, to.Definition)
@@ -166,7 +173,10 @@ func (n *Dataset) converts(*App) task {
 				if now := evaluating.Now(n.file); now.unusable != nil || !evaluating.Same(now.def, to) {
 					return errors.New("its " + datasets.File + " changed meanwhile")
 				}
-				return c.TakeEffect()
+				if err := c.TakeEffect(ctx); err != nil {
+					return err
+				}
+				return is.in.PutAway(ctx, is.version)
 			})
 		}
 		if ctx.Err() != nil {
@@ -184,7 +194,7 @@ func (n *Dataset) moves(files func() error) error {
 }
 
 func (n *Dataset) deletesWhatsOverdue(*App) task {
-	return tidies(n, func(l *datasets.Look) []datasets.Found { return l.Overdue }, datasets.Folder.DeleteOverdue)
+	return tidies(n, func(l *datasets.Look) []datasets.Found { return l.Overdue }, func(_ context.Context, in datasets.Folder, is datasets.Found) error { return in.DeleteOverdue(is) })
 }
 
 func (n *Dataset) setsAsideWhatDoesntFit(*App) task {
@@ -193,10 +203,24 @@ func (n *Dataset) setsAsideWhatDoesntFit(*App) task {
 			return nil
 		}
 		return l.Unfit
-	}, datasets.Folder.SetAside)
+	}, func(_ context.Context, in datasets.Folder, is datasets.Unfit) error { return in.SetAside(is) })
 }
 
-func tidies[F any](n *Dataset, which func(*datasets.Look) []F, tidy func(datasets.Folder, F) error) task {
+func (n *Dataset) putsAwayOtherVersions(*App) task {
+	return tidies(n, func(l *datasets.Look) []int {
+		if def := evaluating.Now(n.file).def; def == nil || def.Version < l.By.Version {
+			return nil
+		}
+		return l.Others
+	}, func(ctx context.Context, in datasets.Folder, other int) error {
+		if current, err := in.Version(n.lastVersion()); err != nil || current == other {
+			return err
+		}
+		return in.PutAway(ctx, other)
+	})
+}
+
+func tidies[F any](n *Dataset, which func(*datasets.Look) []F, tidy func(context.Context, datasets.Folder, F) error) task {
 	is := n.files.Load()
 	if is == nil || is.look == nil {
 		return task{}
@@ -211,7 +235,7 @@ func tidies[F any](n *Dataset, which func(*datasets.Look) []F, tidy func(dataset
 			if by := n.goesBy(is.version); ctx.Err() != nil || by == nil || by.Source() != is.look.By.Source() {
 				break
 			}
-			if err := n.moves(func() error { return tidy(is.in, file) }); err != nil && failed == nil {
+			if err := n.moves(func() error { return tidy(ctx, is.in, file) }); err != nil && failed == nil {
 				failed = err
 			}
 		}

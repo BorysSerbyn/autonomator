@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -19,7 +20,7 @@ import (
 
 const (
 	copiedFiles = "files"
-	copyStamp   = "20060102T150405Z"
+	copyStamp   = "20060102T150405.000Z"
 )
 
 func copyOf(version int, at time.Time) string {
@@ -32,26 +33,63 @@ func copyMadeAt(name string) (time.Time, bool) {
 	return at, err == nil
 }
 
+func (f Folder) copiesOf(version int) (made []string, err error) {
+	all, err := os.ReadDir(f.at(copies))
+	for _, e := range all {
+		if _, isOne := copyMadeAt(e.Name()); isOne && e.IsDir() && strings.HasPrefix(e.Name(), versionFolder(version)+"-") {
+			made = append(made, path.Join(copies, e.Name()))
+		}
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		err = nil
+	}
+	return made, err
+}
+
+func (f Folder) LastCopy(version int) string {
+	made, _ := f.copiesOf(version)
+	return path.Base(slices.Max(append(made, "")))
+}
+
+func (f Folder) wasConverted(version int) bool {
+	made, _ := f.copiesOf(version)
+	return slices.ContainsFunc(made, func(in string) bool {
+		holds, _ := holdsAFile(f.at(path.Join(in, copiedFiles)))
+		return holds
+	})
+}
+
 type Conversion struct {
 	in      Folder
 	from    int
 	to      Definition
 	written *Definition
+	working string
 }
 
 func (f Folder) Convert(ctx context.Context, from int, writtenBy *Definition, to Definition) (*Conversion, error) {
-	c := &Conversion{f, from, to, writtenBy}
-	c.Discard()
-	err := c.converts(ctx)
-	if err != nil {
-		c.Discard()
+	left, _ := os.ReadDir(string(f))
+	for _, e := range left {
+		if strings.HasPrefix(e.Name(), converting) {
+			_ = os.RemoveAll(f.at(e.Name()))
+		}
 	}
-	return c, err
+	working, err := os.MkdirTemp(string(f), converting+"*")
+	if err != nil {
+		return nil, err
+	}
+	c := &Conversion{f, from, to, writtenBy, filepath.Base(working)}
+	if err := c.converts(ctx); err != nil {
+		c.Discard()
+		return nil, err
+	}
+	return c, nil
 }
 
-func (c *Conversion) Discard() { _ = os.RemoveAll(c.working()) }
+func (c *Conversion) Discard() { _ = os.RemoveAll(c.in.at(c.working)) }
 
-func (c *Conversion) working() string { return c.in.at(converting) }
+func (c *Conversion) made() string   { return path.Join(c.working, copiedFiles) }
+func (c *Conversion) copied() string { return path.Join(c.working, "copy") }
 
 func (c *Conversion) converts(ctx context.Context) error {
 	began := time.Now()
@@ -66,8 +104,14 @@ func (c *Conversion) converts(ctx context.Context) error {
 }
 
 func (c *Conversion) copies(ctx context.Context) (was map[string]time.Time, err error) {
-	if err := os.MkdirAll(c.working(), 0o700); err != nil {
+	kept := path.Join(c.copied(), copiedFiles)
+	if err := errors.Join(os.MkdirAll(c.in.at(kept), 0o700), os.MkdirAll(c.in.at(c.made()), 0o700)); err != nil {
 		return nil, err
+	}
+	if c.written != nil {
+		if err := os.WriteFile(c.in.at(path.Join(c.copied(), File)), []byte(c.written.Source()), 0o600); err != nil {
+			return nil, err
+		}
 	}
 	was = map[string]time.Time{}
 	return was, c.in.eachIn(ctx, versionFolder(c.from), func(is Found, file string, e fs.DirEntry) error {
@@ -75,7 +119,11 @@ func (c *Conversion) copies(ctx context.Context) (was map[string]time.Time, err 
 			return nil
 		}
 		was[file] = is.ModifiedAt
-		return copyWithItsTime(c.in.at(is.Path), c.in.at(path.Join(converting, file)), is.ModifiedAt)
+		its := c.in.at(path.Join(kept, file))
+		if err := copyWithItsTime(c.in.at(is.Path), its, is.ModifiedAt); err != nil {
+			return err
+		}
+		return copyWithItsTime(its, c.in.at(path.Join(c.made(), file)), is.ModifiedAt)
 	})
 }
 
@@ -105,13 +153,13 @@ func (c *Conversion) runs(ctx context.Context) error {
 		return err
 	}
 	_, err = programs.Exec(ctx, programs.Invocation{Executable: c.to.Migrate, Checksum: c.to.Checksum, Args: []string{strconv.Itoa(c.from)},
-		Dir: c.working(), Env: programs.Environment(home, "", nil)})
+		Dir: c.in.at(c.made()), Env: programs.Environment(home, "", nil)})
 	return err
 }
 
 func (c *Conversion) checks(ctx context.Context, was map[string]time.Time, began time.Time) error {
 	rules := c.to.rules()
-	return c.in.eachIn(ctx, converting, func(is Found, file string, e fs.DirEntry) error {
+	return c.in.eachIn(ctx, c.made(), func(is Found, file string, e fs.DirEntry) error {
 		if !e.Type().IsRegular() {
 			return errors.New("after its migrate script ran, " + notAFile(file))
 		}
@@ -140,27 +188,27 @@ func textOf(err error) string {
 	return err.Error()
 }
 
-func (c *Conversion) TakeEffect() error {
-	from, to, kept := c.in.Of(c.from), c.in.Of(c.to.Version), c.in.at(path.Join(copies, copyOf(c.from, time.Now())))
-	switch holds, err := holdsAFile(to); {
-	case err != nil:
-		return err
-	case holds:
-		return fmt.Errorf("something put files in %s meanwhile", to)
-	}
-	if err := errors.Join(os.RemoveAll(to), os.MkdirAll(kept, 0o700)); err != nil {
+func (c *Conversion) TakeEffect(ctx context.Context) error {
+	to, kept := c.in.Of(c.to.Version), c.in.at(path.Join(copies, copyOf(c.from, time.Now())))
+	if err := c.in.PutAway(ctx, c.to.Version); err != nil {
 		return err
 	}
-	if c.written != nil {
-		if err := os.WriteFile(filepath.Join(kept, File), []byte(c.written.Source()), 0o600); err != nil {
-			return err
-		}
+	removeEmptyFolders(to)
+	if err := errors.Join(os.MkdirAll(c.in.at(copies), 0o700), os.Rename(c.in.at(c.copied()), kept)); err != nil {
+		return err
 	}
-	if err := os.Rename(c.working(), to); err != nil {
+	if err := os.Rename(c.in.at(c.made()), to); err != nil {
 		return errors.Join(err, os.RemoveAll(kept))
 	}
-	if err := os.Rename(from, filepath.Join(kept, copiedFiles)); err != nil {
-		return errors.Join(err, os.Rename(to, c.working()), os.RemoveAll(kept))
-	}
 	return nil
+}
+
+func removeEmptyFolders(dir string) {
+	in, _ := os.ReadDir(dir)
+	for _, e := range in {
+		if e.IsDir() {
+			removeEmptyFolders(filepath.Join(dir, e.Name()))
+		}
+	}
+	_ = os.Remove(dir)
 }

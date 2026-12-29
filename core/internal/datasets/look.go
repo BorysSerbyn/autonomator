@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
-	"fmt"
 	"hash/fnv"
 	"io/fs"
 	"os"
@@ -18,7 +17,7 @@ import (
 
 const (
 	writing    = ".writing-"
-	converting = ".converting"
+	converting = ".converting-"
 	setAside   = "set-aside"
 	copies     = "copies"
 
@@ -33,6 +32,7 @@ type Look struct {
 	At      time.Time
 	Overdue []Found
 	Unfit   []Unfit
+	Others  []int
 	Unsure  bool
 	fit     []uint64
 }
@@ -52,7 +52,7 @@ func (l *Look) Same(as *Look) bool {
 	if l == nil || as == nil {
 		return l == as
 	}
-	return l.Unsure == as.Unsure && l.By.Source() == as.By.Source() && reflect.DeepEqual(l.Overdue, as.Overdue) && reflect.DeepEqual(l.Unfit, as.Unfit)
+	return l.Unsure == as.Unsure && l.By.Source() == as.By.Source() && reflect.DeepEqual(l.Overdue, as.Overdue) && reflect.DeepEqual(l.Unfit, as.Unfit) && slices.Equal(l.Others, as.Others)
 }
 
 func (l *Look) AllFits(by Definition) bool {
@@ -60,7 +60,7 @@ func (l *Look) AllFits(by Definition) bool {
 }
 
 func (l *Look) IsDue(by Definition, every time.Duration) bool {
-	return l == nil || l.By.Source() != by.Source() || len(l.Overdue) > 0 || len(l.Unfit) > 0 || l.Unsure || time.Since(l.At) >= every
+	return l == nil || l.By.Source() != by.Source() || len(l.Overdue) > 0 || len(l.Unfit) > 0 || len(l.Others) > 0 || l.Unsure || time.Since(l.At) >= every
 }
 
 func found(file string, info fs.FileInfo) Found {
@@ -125,18 +125,7 @@ func (f Folder) looksForUnfit(ctx context.Context, l *Look, known []uint64) (unr
 	if err != nil {
 		return nil, err
 	}
-	for _, v := range holding {
-		if v >= l.By.Version {
-			continue
-		}
-		info, err := os.Stat(f.Of(v))
-		if err == nil {
-			err = l.doesntFit(found(versionFolder(v), info), ofVersion(v, l.By))
-		}
-		if err != nil {
-			return nil, err
-		}
-	}
+	l.Others = slices.DeleteFunc(holding, func(v int) bool { return v == l.By.Version })
 	rules := l.By.rules()
 	err = f.eachIn(ctx, versionFolder(l.By.Version), func(is Found, file string, e fs.DirEntry) error {
 		k, why := l.By.kindOfFile(file)
@@ -164,10 +153,6 @@ func (f Folder) looksForUnfit(ctx context.Context, l *Look, known []uint64) (unr
 		}
 	})
 	return unread, err
-}
-
-func ofVersion(v int, by Definition) string {
-	return fmt.Sprintf("%s holds files of version %d, and the dataset is version %d", versionFolder(v), v, by.Version)
 }
 
 func notAFile(file string) string { return file + " isn't a file, but a link or something else" }
@@ -222,7 +207,7 @@ func (f Folder) looksForLeftovers(ctx context.Context, l *Look) error {
 		return err
 	}
 	for _, e := range tops {
-		if e.Name() != converting && !strings.HasPrefix(e.Name(), writing) {
+		if !strings.HasPrefix(e.Name(), converting) && !strings.HasPrefix(e.Name(), writing) {
 			continue
 		}
 		info, err := e.Info()
@@ -243,7 +228,7 @@ func (f Folder) looksForLeftovers(ctx context.Context, l *Look) error {
 
 func (f Folder) looksThroughCopies(ctx context.Context, l *Look) error {
 	made, err := os.ReadDir(f.at(copies))
-	if errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, fs.ErrNotExist) || len(l.Others) > 0 {
 		return nil
 	}
 	for _, e := range made {

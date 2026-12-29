@@ -102,16 +102,18 @@ func TestANewVersionConvertsWhatsThereOnceAndNothingUsesItMeanwhile(t *testing.T
 	if health, is := d.is(); health != runstatus.HealthAttention {
 		t.Fatalf("while it's converted: %s, %s", health, is)
 	}
+	d.puts("v1/days/tue.json", `{"text": "b"}`, 0)
 	must(t, os.WriteFile(goOn, nil, 0o600))
 	must(t, <-trusted)
+	aside := filepath.Join(d.folder, "set-aside", "v1", "days", "tue.json")
+	if health, is := d.is(); health != runstatus.HealthError || !strings.Contains(is, "set aside a file that doesn't fit: v1/days/tue.json is of another version") {
+		t.Fatalf("with a file written past it while it was converted: %s, %s", health, is)
+	}
+	must(t, os.Remove(aside))
 	if out := mustCLI(t, d.cfg, "datasets", "files", "read", "days", "days/mon.json"); out != `{"said": "a"}` {
 		t.Fatalf("read %q", out)
 	}
 	mustCLI(t, d.cfg, "run", "diary")
-	d.whileStopped(func() {})
-	if raw, _ := os.ReadFile(ran); string(raw) != "ran\n" {
-		t.Fatalf("it ran: %q", raw)
-	}
 	if copied, _ := filepath.Glob(filepath.Join(d.folder, "copies", "v1-*", "files", "days", "mon.json")); len(copied) != 1 {
 		t.Fatalf("its copies: %v", copied)
 	}
@@ -121,6 +123,51 @@ func TestANewVersionConvertsWhatsThereOnceAndNothingUsesItMeanwhile(t *testing.T
 	mustCLI(t, d.cfg, "datasets", "trust", "days", "--yes")
 	if health, is := d.is(); health != runstatus.HealthOK {
 		t.Fatalf("once it's put back as it was: %s, %s", health, is)
+	}
+	d.becomes(daysThatSay, script)
+	if out := mustCLI(t, d.cfg, "datasets", "files", "read", "days", "days/mon.json"); out != `{"said": "a"}` {
+		t.Fatalf("converted a second time, it reads %q", out)
+	}
+	d.whileStopped(func() {})
+	if raw, _ := os.ReadFile(ran); string(raw) != "ran\nran\n" {
+		t.Fatalf("it ran: %q", raw)
+	}
+}
+
+func TestADaemonStoppedJustAfterAConversionTookEffectFinishesIt(t *testing.T) {
+	d := keepingDays(t)
+	d.puts("v1/days/mon.json", `{"text": "a"}`, time.Hour)
+	d.puts("v1/days/tue.json", `{"text": "b"}`, time.Hour)
+	ran := filepath.Join(t.TempDir(), "ran")
+	mustCLI(t, d.cfg, "datasets", "update", "days", "--from", routineFiles(t, datasets.File, daysThatSay, "migrate", "touch '"+ran+"'\nexit 1\n"))
+	copied := filepath.Join("copies", "v1-20261229T120000.000Z", "files", "days")
+	d.whileStopped(func() {
+		must(t, os.MkdirAll(filepath.Join(d.folder, copied), 0o700))
+		for _, day := range []string{"mon.json", "tue.json"} {
+			d.puts(filepath.Join(copied, day), `{"text": "a"}`, time.Hour)
+			info := ok(os.Stat(filepath.Join(d.folder, "v1", "days", day)))(t)
+			must(t, os.Chtimes(filepath.Join(d.folder, copied, day), info.ModTime(), info.ModTime()))
+			d.puts("v2/days/"+day, `{"said": "a"}`, time.Hour)
+		}
+	})
+	mustCLI(t, d.cfg, "datasets", "trust", "days", "--yes")
+	mustCLI(t, d.cfg, "run", "diary")
+	left := func() string {
+		in, _ := filepath.Glob(filepath.Join(d.folder, "v1", "days", "*"))
+		return strings.Join(in, " ")
+	}
+	if is := waitFor(t, left, ""); is != "" {
+		t.Fatalf("version 1 still holds %s", is)
+	}
+	enginetest.FilesChanged(t, d.a)
+	if health, is := d.is(); health != runstatus.HealthOK || !slices.Equal(d.holds(), []string{"days/mon.json", "days/tue.json"}) {
+		t.Fatalf("started again: %s, %s", health, is)
+	}
+	if raw, _ := os.ReadFile(filepath.Join(d.folder, copied, "tue.json")); string(raw) != `{"text": "b"}` {
+		t.Fatalf("its copy has %s, not the original", raw)
+	}
+	if _, err := os.Stat(ran); err == nil {
+		t.Fatal("it converted them again")
 	}
 }
 

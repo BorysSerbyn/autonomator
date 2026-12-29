@@ -32,13 +32,31 @@ func (f Folder) DeleteOverdue(is Found) error {
 	return f.stillAsFound(is, func(root *os.Root) error { return root.Remove(is.Path) })
 }
 
-func (f Folder) SetAside(is Unfit) error {
-	return f.stillAsFound(is.Found, func(root *os.Root) error {
+func (f Folder) SetAside(is Unfit) error { return f.setAside(is.Found) }
+
+func (f Folder) setAside(is Found) error {
+	return f.stillAsFound(is, func(root *os.Root) error {
 		to, err := freeName(root, path.Join(setAside, is.Path))
 		if err != nil {
 			return err
 		}
 		return moveTo(root, is.Path, to)
+	})
+}
+
+func (f Folder) PutAway(ctx context.Context, version int) error {
+	made, err := f.copiesOf(version)
+	if err != nil {
+		return err
+	}
+	return f.eachIn(ctx, versionFolder(version), func(is Found, file string, e fs.DirEntry) error {
+		for _, in := range made {
+			its := path.Join(in, copiedFiles, file)
+			if info, err := os.Lstat(f.at(its)); err == nil && e.Type().IsRegular() && info.Size() == is.Size && info.ModTime().Equal(is.ModifiedAt) {
+				return f.stillAsFound(is, func(root *os.Root) error { return root.Rename(is.Path, its) })
+			}
+		}
+		return f.setAside(is)
 	})
 }
 

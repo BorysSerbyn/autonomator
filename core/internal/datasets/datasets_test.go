@@ -140,7 +140,7 @@ func TestAListIsWholeWhileFoldersEmptyUnderIt(t *testing.T) {
 		if err != nil || len(all) != 1 {
 			t.Fatalf("listed %v, %v", all, err)
 		}
-		if v, err := f.Version(); v != 1 || err != nil {
+		if v, err := f.Version(0); v != 1 || err != nil {
 			t.Fatalf("version %d, %v", v, err)
 		}
 		select {

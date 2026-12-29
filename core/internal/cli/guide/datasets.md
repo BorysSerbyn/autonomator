@@ -85,10 +85,11 @@ done
 - When it ends, every file in the folder has to fit the new `dataset.yaml`, so it leaves nothing else there. It has %{convertsWithin}
 - A file keeps its age if it stays at its path. One it makes at another path needs the time of the file it's made from (`mv` keeps it; otherwise `touch -r <old> <new>`), or its time would start over: if it's of a kind that isn't kept forever, the conversion fails and says which
 - Meanwhile the dataset can't be used, and what uses it waits
+- Whatever writes straight to the earlier version's folder meanwhile isn't converted: it's set aside (below)
 - If it fails, the files are as they were and the dataset is red, saying why. It isn't tried again until its `dataset.yaml` or script changes, or the daemon restarts. Put the earlier version back to go on as before
 - The files as they were stay in `copies/`, in the dataset's folder, for %{datasetCopyKept}, with the `dataset.yaml` they were written by. Each is still deleted when its own time is over. To go back: `datasets update` with the copy's `dataset.yaml`; move the new version's folder (`v2`) out of the dataset's, and the copy's `files` to where they were (`v1`); then trust it
 
 Rules that change with no new version are taken if everything there fits them. If something doesn't, the dataset is red and moves nothing: put the rules back, or make it a new version. How long files are kept, or a description, can change at any time.
 
 ## What got around it
-Something can still write to the dataset's folder without the commands. Every few minutes the dataset looks through what's new there, and moves a file that doesn't fit, or a folder of an earlier version, to `set-aside/`. It never deletes one, whatever its age. It's red until that folder is empty, saying what's there and why, but it goes on working, as what's left fits. An automation that relies on one that uses it waits (`relies-on`). Names that begin with a dot are left alone.
+Something can still write to the dataset's folder without the commands. Every few minutes the dataset looks through what's new there, and moves a file that doesn't fit, or that's in another version's folder, to `set-aside/`. It never deletes one, whatever its age. It's red until that folder is empty, saying what's there and why, but it goes on working, as what's left fits. An automation that relies on one that uses it waits (`relies-on`). Names that begin with a dot are left alone.
