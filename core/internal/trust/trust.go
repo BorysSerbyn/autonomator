@@ -9,13 +9,15 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 )
 
 type Surface struct {
-	Servers      []string `json:"servers"`
-	Tools        []string `json:"tools"`
-	BuiltinTools []string `json:"builtinTools,omitempty"`
-	Folder       string   `json:"folder,omitempty"`
+	Servers      []string  `json:"servers"`
+	Tools        []string  `json:"tools"`
+	BuiltinTools []string  `json:"builtinTools,omitempty"`
+	Folder       string    `json:"folder,omitempty"`
+	Fixed        llm.Fixed `json:"fixed,omitempty"`
 }
 
 func (s Surface) Normalized() Surface {
@@ -30,6 +32,9 @@ func (s Surface) Normalized() Surface {
 	s.Servers, s.Tools, s.BuiltinTools = sorted(s.Servers), sorted(s.Tools), sorted(s.BuiltinTools)
 	if len(s.BuiltinTools) == 0 {
 		s.BuiltinTools = nil
+	}
+	if len(s.Fixed) == 0 {
+		s.Fixed = nil
 	}
 	return s
 }
@@ -54,6 +59,21 @@ func (s Surface) Changes(old Surface) []string {
 	list("built-in tool", s.BuiltinTools, old.BuiltinTools)
 	if s.Folder != old.Folder {
 		out = append(out, fmt.Sprintf("changes its folder from %q to %q", old.Folder, s.Folder))
+	}
+	was := maps.Collect(old.Fixed.Each)
+	for argument, value := range s.Fixed.Each {
+		switch before, fixed := was[argument]; {
+		case !fixed:
+			out = append(out, fmt.Sprintf("fixes %s to %s now", argument, value))
+		case before != value:
+			out = append(out, fmt.Sprintf("fixes %s to %s, not %s", argument, value, before))
+		}
+	}
+	now := maps.Collect(s.Fixed.Each)
+	for argument, value := range old.Fixed.Each {
+		if _, fixed := now[argument]; !fixed {
+			out = append(out, fmt.Sprintf("no longer fixes %s to %s: the model chooses it", argument, value))
+		}
 	}
 	return out
 }

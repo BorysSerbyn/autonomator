@@ -21,7 +21,7 @@ import (
 type Template struct {
 	ID                          string          `json:"id" desc:"ID is its tag path and name, e.g. \"projects/acme/standup\"."`
 	Name                        string          `json:"name"`
-	Kind                        string          `json:"kind" jsonschema:"enum=routine,enum=program,enum=hook,enum=stream,enum=app" desc:"Kind is what installing it adds, as its enum value names it: a\nprompt on a schedule, a program, a prompt on events, a stream or an app."`
+	Kind                        string          `json:"kind" jsonschema:"enum=routine,enum=program,enum=hook,enum=stream,enum=app,enum=plugin,enum=dataset" desc:"Kind is what installing it adds, as its enum value names it: a\nprompt on a schedule, a program, a prompt on events, a stream, an app, a\nplugin or a dataset."`
 	Tags                        []string        `json:"tags"`
 	Project                     string          `json:"project,omitempty" desc:"Project is the project it's for (its folder under projects/, e.g.\n\"acme\"); empty for every project or none."`
 	Description                 string          `json:"description,omitempty"`
@@ -29,7 +29,7 @@ type Template struct {
 	Backends                    []string        `json:"backends,omitempty" desc:"Backends it works with (llm.backend values); none: any."`
 	Params                      []prompts.Param `json:"params,omitempty"`
 	Build                       *Build          `json:"build,omitempty" desc:"Build is how its executable is built when it's installed (a program's\nor a stream's that ships as source)."`
-	With                        []string        `json:"with,omitempty" desc:"With are the templates it brings, by ID: what it depends on that a\ntemplate is (the stream it listens to, the apps a\nprogram or stream needs), installed with it while they aren't\ninstalled. Whether one is required (one choice with it) or installed\nonly where it runs is the brought template's own answer."`
+	With                        []string        `json:"with,omitempty" desc:"With are the templates it brings, by ID: everything it depends on\nthat a template is, itself or through another it brings (the automations\nit relies on, its plugins, the datasets they use, the stream it listens\nto, the apps they need), what the others need first. Those that aren't\ninstalled are installed with it."`
 	Version                     string          `json:"version,omitempty" desc:"Version is its version (autonomator.version, or template.yaml's\nversion), for me to read, and Changes what changed in it. Hash is its\ncontent's (Hash): what tells whether it changed since it was installed."`
 	Changes                     string          `json:"changes,omitempty"`
 	Hash                        string          `json:"hash"`
@@ -44,11 +44,14 @@ type Template struct {
 	brings                      []brought
 }
 
-type brought struct{ kind, name string }
+type brought struct {
+	form Form
+	name string
+}
 
-func (t *Template) Brings(kind string, names ...string) {
+func (t *Template) Brings(form Form, names ...string) {
 	for _, n := range names {
-		t.brings = append(t.brings, brought{kind, n})
+		t.brings = append(t.brings, brought{form, n})
 	}
 }
 
@@ -124,7 +127,7 @@ func List(dir string, hook Form, forms ...Form) (list []Template, skipped []erro
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	for i := range out {
-		with, _ := out[i].Brought(out, forms, nil)
+		with, _ := out[i].Brought(out, nil)
 		for _, w := range with {
 			out[i].With = append(out[i].With, w.ID)
 		}
@@ -170,8 +173,17 @@ func Check(dir string, prompt Form, forms []Form) error {
 		loaded = append(loaded, t)
 	}
 	for _, t := range loaded {
-		if err := checkFolder(t, loaded, forms); err != nil {
+		if err := checkFolder(t); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", t.Dir, err))
+		}
+	}
+	all, _, err := List(dir, prompt, forms...)
+	if err != nil {
+		return err
+	}
+	for _, t := range all {
+		if _, err := t.Brought(all, nil); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", t.ID, err))
 		}
 	}
 	now := time.Date(2026, 11, 17, 9, 15, 0, 0, time.Local)

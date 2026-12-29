@@ -1075,7 +1075,7 @@ commands:
     jsonOutput: cli/streams-update.schema.json
   - command: templates install
     usage: autono templates install [<template>] [flags]
-    summary: 'Install a template: an automation, a stream or an app; it starts off and untrusted'
+    summary: 'Install a template and everything it needs: each starts off and untrusted'
     example: |-
       autono templates install projects/acme/standup
       autono templates install personal/digest --set lookback=72h
@@ -1092,7 +1092,7 @@ commands:
     jsonOutput: cli/templates-install.schema.json
   - command: templates list
     usage: autono templates list [flags]
-    summary: List templates for this OS (--all for every OS); a hook comes with its stream, as one
+    summary: List templates for this OS (--all for every OS), each with what it brings
     flags:
       - name: --all
         type: bool

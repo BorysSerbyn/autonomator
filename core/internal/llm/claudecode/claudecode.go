@@ -3,6 +3,7 @@ package claudecode
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -195,7 +196,9 @@ type able struct{ llm.AbleToRunAll }
 
 func (able) AgentModel(model string) (string, error) { return ClaudeModel(model) }
 
-func (able) CheckBuiltins(names []string) error { return CheckClaudeBuiltins(names) }
+func (able) CheckBuiltins(names []string, fixed llm.Fixed) error {
+	return cmp.Or(CheckClaudeBuiltins(names), Protocols.Newest().Builtins().CheckFixed(names, fixed))
+}
 
 func (b *backend) Ready() (said.Text, string) {
 	if _, _, err := b.find(); err != nil {

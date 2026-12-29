@@ -9,6 +9,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/datasets"
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -36,6 +37,7 @@ type HookFacts struct {
 	Batch         bool                  `json:"batch,omitempty"`
 	Tools         []string              `json:"tools"`
 	BuiltinTools  []string              `json:"builtinTools"`
+	Fixed         llm.Fixed             `json:"fixed,omitempty"`
 	Model         string                `json:"model,omitempty"`
 	Schedule      string                `json:"schedule,omitempty"`
 	Staleness     string                `json:"staleness,omitempty"`

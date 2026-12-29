@@ -4,10 +4,10 @@ import Testing
 @testable import AutonomatorUICore
 
 private let outdated = """
-    [{"name":"standup","kind":"routine","template":"standup","installedVersion":"1.0","version":"1.2","changes":"Posts to the thread","edited":"yes"},
-     {"name":"digest","kind":"routine","template":"digest","version":"2","edited":"unknown"},
-     {"name":"open-meet","kind":"routine","template":"open-meet","installedVersion":"1","version":"2","edited":"no","with":["cal"]},
-     {"name":"sync","kind":"routine","template":"sync","edited":"no","blocked":"its template has no program now"}]
+    [{"id":"automation:standup","name":"standup","kind":"routine","template":"standup","installedVersion":"1.0","version":"1.2","changes":"Posts to the thread","edited":"yes"},
+     {"id":"automation:digest","name":"digest","kind":"routine","template":"digest","version":"2","edited":"unknown"},
+     {"id":"automation:open-meet","name":"open-meet","kind":"routine","template":"open-meet","installedVersion":"1","version":"2","edited":"no","with":["stream:cal"],"withText":"Also updates the stream cal."},
+     {"id":"automation:sync","name":"sync","kind":"routine","template":"sync","edited":"no","blocked":"its template has no program now"}]
     """
 
 private func fakeCLI(failOverride: Bool = false) throws -> (CLI, URL) {
@@ -19,14 +19,14 @@ private func fakeCLI(failOverride: Bool = false) throws -> (CLI, URL) {
     let override =
         failOverride
         ? #"touch '\#(failed.path)'; echo '{"error":"building sync: go not found"}'; exit 1"#
-        : #"echo '{"overridden":[{"name":"standup","kind":"routine","version":"1.2","trusted":true},{"name":"open-meet","kind":"routine","version":"2","trusted":false}]}'"#
+        : #"echo '{"overridden":[{"id":"automation:standup","name":"standup","kind":"routine","version":"1.2","trusted":true},{"id":"automation:open-meet","name":"open-meet","kind":"routine","version":"2","trusted":false}]}'"#
     try """
     #!/bin/sh
     echo "$*" >> '\(log.path)'
     case "$1 $2" in
     "templates outdated")
         if [ -e '\(failed.path)' ]; then
-            echo '[{"name":"digest","kind":"routine","template":"digest","edited":"unknown"}]'
+            echo '[{"id":"automation:digest","name":"digest","kind":"routine","template":"digest","edited":"unknown"}]'
         else
             cat <<'EOF'
     \(outdated)
@@ -57,19 +57,19 @@ private func loaded(failOverride: Bool = false) async throws -> (TemplateUpdates
     let (model, _) = try await loaded()
     #expect(model.updates.map(\.name) == ["standup", "digest", "open-meet", "sync"])
     #expect(model.ticked.isEmpty && !model.canOverride && model.undecided)
-    #expect(model.updates[2].with == ["cal"])
+    #expect(model.updates[2].withText == "Also updates the stream cal.")
     #expect(model.updates[3].blockedReason == "its template has no program now")
 }
 
 @MainActor
 @Test func overrideReplacesTheTickedAndSkipsTheRest() async throws {
     let (model, log) = try await loaded()
-    model.setTicked("standup", true)
-    model.setTicked("open-meet", true)
+    model.setTicked("automation:standup", true)
+    model.setTicked("automation:open-meet", true)
     await model.override()
     #expect(
         ran(log) == [
-            "templates outdated --json", "templates override --skip-rest --json -- standup open-meet",
+            "templates outdated --json", "templates override --skip-rest --json -- automation:standup automation:open-meet",
         ])
     #expect(model.phase == .done && model.error == nil && !model.undecided)
     #expect(model.overridden.map(\.name) == ["standup", "open-meet"])
@@ -83,14 +83,14 @@ private func loaded(failOverride: Bool = false) async throws -> (TemplateUpdates
     await model.override()
     #expect(model.error == "building sync: go not found")
     #expect(model.phase == .choosing && model.updates.map(\.name) == ["digest"])
-    #expect(model.ticked == ["digest"])
+    #expect(model.ticked == ["automation:digest"])
     #expect(!ran(log).contains { $0.hasPrefix("templates skip") })
 }
 
 @MainActor
 @Test func notNowSkipsThemAll() async throws {
     let (model, log) = try await loaded()
-    model.setTicked("standup", true)
+    model.setTicked("automation:standup", true)
     #expect(await model.notNow())
     #expect(model.phase == .done && !model.undecided)
     #expect(await model.notNow())

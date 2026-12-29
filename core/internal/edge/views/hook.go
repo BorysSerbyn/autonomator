@@ -6,6 +6,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
@@ -61,6 +62,13 @@ func Hook(f engine.HookFacts, now time.Time) HookView {
 		}
 	}
 	return v
+}
+
+func fixedValues(f llm.Fixed) (out []Fact) {
+	for argument, value := range f.Each {
+		out = append(out, Fact{Label: argument, Text: value})
+	}
+	return out
 }
 
 func lastEvent(rows []DependencyRow, now time.Time) []Fact {

@@ -34,6 +34,8 @@ func (d Definition) Plugin() Plugin {
 	return Plugin{Name: d.Name(), AccountOf: d.AccountOf, Spec: d.Spec, Permissions: d.Permissions, Datasets: d.Datasets, Folder: d.Folder, Files: d.Files, Stopped: d.Stopped}
 }
 
+func (d Definition) HasItsOwnCommand() bool { return isRelative(d.Spec.Command) }
+
 func (p Plugin) HasItsOwnCode() bool { return len(p.Files) > 0 }
 
 var Fields = []programs.Field{

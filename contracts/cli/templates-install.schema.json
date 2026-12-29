@@ -8,9 +8,12 @@
           "type": "string",
           "enum": [
             "routine",
+            "program",
             "hook",
             "stream",
-            "app"
+            "app",
+            "plugin",
+            "dataset"
           ],
           "description": "Kind is what installing it adds."
         },
@@ -20,6 +23,10 @@
         "path": {
           "type": "string",
           "description": "Path is its file in the app's folders."
+        },
+        "off": {
+          "type": "boolean",
+          "description": "Off is true when trusting what needs it leaves it off (an automation):\nit's turned on by itself."
         }
       },
       "additionalProperties": false,
@@ -30,6 +37,34 @@
         "path"
       ],
       "description": "Added is one thing installing a template added."
+    },
+    "KeptInstalled": {
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "automation",
+            "stream",
+            "app",
+            "plugin",
+            "dataset"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "another": {
+          "type": "boolean",
+          "description": "Another is true when it isn't the one this template brings, but one of my\nown or another template's, which may not be what the others need."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "kind",
+        "name"
+      ],
+      "description": "KeptInstalled is one thing a template needs that was installed already."
     }
   },
   "properties": {
@@ -40,9 +75,12 @@
       "type": "string",
       "enum": [
         "routine",
+        "program",
         "hook",
         "stream",
-        "app"
+        "app",
+        "plugin",
+        "dataset"
       ],
       "description": "Kind is what it installed."
     },
@@ -58,7 +96,14 @@
         "$ref": "#/$defs/AddedWithTemplate"
       },
       "type": "array",
-      "description": "Also is what was installed with it, from their templates, when they\nweren't there: the apps it needs, and the stream it listens to."
+      "description": "Also is what was installed with it, from their templates, since it\nneeds them and they weren't there."
+    },
+    "kept": {
+      "items": {
+        "$ref": "#/$defs/KeptInstalled"
+      },
+      "type": "array",
+      "description": "Kept is what it needs that was there already, and is left as it was."
     }
   },
   "additionalProperties": false,

@@ -21,6 +21,7 @@ func hookView(f engine.HookFacts) HookView {
 		Batch:         f.Batch,
 		Tools:         f.Tools,
 		BuiltinTools:  f.BuiltinTools,
+		Fixed:         fixedValues(f.Fixed),
 		Model:         f.Model,
 		Schedule:      f.Schedule,
 		ScheduleText:  scheduleText(f.Schedule),

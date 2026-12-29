@@ -24,6 +24,7 @@ type AddedWithTemplate struct {
 	Kind string `json:"kind"`
 	Name string `json:"name"`
 	Path string `json:"path"`
+	Off  bool   `json:"off,omitempty"`
 }
 
 type AgentResult struct {
@@ -75,6 +76,22 @@ type Change struct {
 	Name    string `json:"name"`
 	Path    string `json:"path"`
 	Enabled *bool  `json:"enabled,omitempty"`
+}
+
+type ChangedTemplate struct {
+	ID               string   `json:"id"`
+	Name             string   `json:"name"`
+	Kind             string   `json:"kind"`
+	Template         string   `json:"template"`
+	InstalledVersion string   `json:"installedVersion,omitempty"`
+	Version          string   `json:"version,omitempty"`
+	Changes          string   `json:"changes,omitempty"`
+	Edited           string   `json:"edited"`
+	Skipped          bool     `json:"skipped,omitempty"`
+	Blocked          string   `json:"blocked,omitempty"`
+	With             []string `json:"with,omitempty"`
+	WithEdited       []string `json:"withEdited,omitempty"`
+	Adds             []string `json:"adds,omitempty"`
 }
 
 type ClickOutput struct {
@@ -257,6 +274,7 @@ type HookView struct {
 	Batch         bool            `json:"batch,omitempty"`
 	Tools         []string        `json:"tools"`
 	BuiltinTools  []string        `json:"builtinTools"`
+	Fixed         []Fact          `json:"fixed,omitempty"`
 	Model         string          `json:"model,omitempty"`
 	Schedule      string          `json:"schedule,omitempty"`
 	ScheduleText  string          `json:"scheduleText,omitempty"`
@@ -288,6 +306,13 @@ type InstallOutput struct {
 	Hook     string              `json:"routine"`
 	Path     string              `json:"path"`
 	Also     []AddedWithTemplate `json:"also,omitempty"`
+	Kept     []KeptInstalled     `json:"kept,omitempty"`
+}
+
+type KeptInstalled struct {
+	Kind    string `json:"kind"`
+	Name    string `json:"name"`
+	Another bool   `json:"another,omitempty"`
 }
 
 type ListedNotification struct {
@@ -379,10 +404,12 @@ type On struct {
 }
 
 type Overridden struct {
+	ID      string `json:"id"`
 	Name    string `json:"name"`
 	Kind    string `json:"kind"`
 	Version string `json:"version,omitempty"`
 	Trusted bool   `json:"trusted"`
+	Added   bool   `json:"added,omitempty"`
 }
 
 type OverrideOutput struct {
@@ -1164,16 +1191,8 @@ type TemplateInfo struct {
 }
 
 type TemplateUpdate struct {
-	Name             string   `json:"name"`
-	Kind             string   `json:"kind"`
-	Template         string   `json:"template"`
-	InstalledVersion string   `json:"installedVersion,omitempty"`
-	Version          string   `json:"version,omitempty"`
-	Changes          string   `json:"changes,omitempty"`
-	Edited           string   `json:"edited"`
-	Skipped          bool     `json:"skipped,omitempty"`
-	Blocked          string   `json:"blocked,omitempty"`
-	With             []string `json:"with,omitempty"`
+	ChangedTemplate
+	WithText string `json:"withText,omitempty"`
 }
 
 type Tool struct {

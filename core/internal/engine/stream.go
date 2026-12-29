@@ -85,16 +85,16 @@ func (s *streamStore) parse(name, from string, raw []byte) (Installation, error)
 	return &streamDefinition{Definition: d}, err
 }
 
-func (x *streamDefinition) define(ctx context.Context, a *App, staged string, replace bool, _ io.Writer) (Defined, error) {
+func (x *streamDefinition) define(ctx context.Context, a *App, how howDefined, _ io.Writer) (Defined, error) {
 	if err := a.secretNameFree(Streams, x.Name(), x.Secrets); err != nil {
 		return Defined{}, err
 	}
-	if _, err := a.written(ctx, x, staged, replace); err != nil {
+	if _, err := a.written(ctx, x, how.Staged, how.Replace); err != nil {
 		return Defined{}, err
 	}
 	done := Defined{Path: Streams.file(a.Layout, x.Name()), Undeclared: streamUndeclared(x.Definition)}
 	n, _ := a.graph.at(Streams, x.Name()).(*Stream)
-	if !replace || n == nil {
+	if !how.Replace || n == nil {
 		return done, nil
 	}
 	for _, h := range a.graph.dependents()[n] {
@@ -130,7 +130,7 @@ func (s *streamStore) Read(t *templates.Template, path, text string) error {
 		t.Events = append(t.Events, e.Type)
 	}
 	t.Executables = []string{programs.Beside(path, parsed.Executable)}
-	t.Brings(Apps.Noun(), templates.AppNames(parsed.Program)...)
+	bringsWhatItUses(t, parsed.Program)
 	return nil
 }
 

@@ -54,6 +54,7 @@ type paramInput struct {
 type Form interface {
 	Noun() string
 	Required() bool
+	ListedAlone() bool
 	DescriptionFiles() []string
 	Read(t *Template, path, text string) error
 }
@@ -106,7 +107,7 @@ func loadFolder(root, dir string, forms []Form) (Template, error) {
 			continue
 		}
 		if t.DescFile != "" {
-			return Template{}, said.Errorf("it has both %s and %s: a template is one %s, stream or app", t.DescFile, e.Name(), said.NounOf(""))
+			return Template{}, said.Errorf("it has both %s and %s: a template is one %s, stream, app, plugin or dataset, and brings the templates of the others it needs", t.DescFile, e.Name(), said.NounOf(""))
 		}
 		t.DescFile, t.Form, t.Kind = e.Name(), forms[i], forms[i].Noun()
 	}
@@ -189,23 +190,24 @@ func (t Template) Stage(ctx context.Context, values map[string]string, tmp strin
 	if err := os.MkdirAll(stage, 0o700); err != nil {
 		return "", err
 	}
+	if err := copyTree(t.Dir, stage); err != nil {
+		return "", err
+	}
+	if err := os.Remove(filepath.Join(stage, ManifestFile)); err != nil {
+		return "", err
+	}
 	desc := filepath.Join(stage, t.DescFile)
 	if err := os.WriteFile(desc, []byte(t.Fill(values)), 0o600); err != nil {
 		return "", err
 	}
-	for _, rel := range t.Executables {
-		exe := filepath.Join(stage, rel)
-		if err := os.MkdirAll(filepath.Dir(exe), 0o700); err != nil {
-			return "", err
-		}
-		if t.Build != nil {
-			return desc, t.build(ctx, filepath.Join(tmp, "src"), exe, log)
-		}
-		if err := copyFile(filepath.Join(t.Dir, rel), exe); err != nil {
-			return "", err
-		}
+	if t.Build == nil || len(t.Executables) == 0 {
+		return desc, nil
 	}
-	return desc, nil
+	exe := filepath.Join(stage, t.Executables[0])
+	if err := os.MkdirAll(filepath.Dir(exe), 0o700); err != nil {
+		return "", err
+	}
+	return desc, t.build(ctx, filepath.Join(tmp, "src"), exe, log)
 }
 
 func (t Template) build(ctx context.Context, src, out string, log io.Writer) error {
@@ -250,7 +252,7 @@ func (t *tail) String() string { return strings.TrimSpace(string(t.b)) }
 
 var placeholderRE = regexp.MustCompile(`\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}`)
 
-func checkFolder(t Template, all []Template, forms []Form) error {
+func checkFolder(t Template) error {
 	var errs []error
 	if !t.Model {
 		for _, m := range placeholderRE.FindAllStringSubmatch(t.Source, -1) {
@@ -273,7 +275,7 @@ func checkFolder(t Template, all []Template, forms []Form) error {
 	}
 	switch {
 	case t.Build != nil && len(exes) == 0:
-		errs = append(errs, errors.New("a prompt has no executable to build"))
+		errs = append(errs, errors.New("it has no executable of its own to build"))
 	case t.Build != nil && len(exes) > 1:
 		errs = append(errs, errors.New("an app's start and stop scripts are copied, not built"))
 	}
@@ -291,51 +293,7 @@ func checkFolder(t Template, all []Template, forms []Form) error {
 			errs = append(errs, fmt.Errorf("build.dir %s isn't a folder", b.Dir))
 		}
 	}
-	if _, err := t.Brought(all, forms, nil); err != nil {
-		errs = append(errs, err)
-	}
 	return errors.Join(errs...)
-}
-
-func AppNames(p programs.Program) []string {
-	var out []string
-	for _, d := range p.Dependencies {
-		if d.App != "" {
-			out = append(out, d.App)
-		}
-	}
-	return out
-}
-
-func (t Template) Brought(all []Template, forms []Form, have func(kind, name string) bool) ([]Template, error) {
-	var out []Template
-	var errs []error
-	for _, b := range t.brings {
-		if have != nil && have(b.kind, b.name) {
-			continue
-		}
-		var found []Template
-		for _, w := range all {
-			if w.Kind == b.kind && w.Name == b.name {
-				found = append(found, w)
-			}
-		}
-		required := slices.ContainsFunc(forms, func(f Form) bool { return f.Noun() == b.kind && f.Required() })
-		switch {
-		case len(found) == 0 && required:
-			errs = append(errs, fmt.Errorf("it needs the %s %s, and no template is that %s", b.kind, b.name, b.kind))
-		case len(found) > 1:
-			errs = append(errs, fmt.Errorf("it needs the %s %s, and %d templates are that %s", b.kind, b.name, len(found), b.kind))
-		case len(found) == 1:
-			w := found[0]
-			if t.On != "" && len(w.Events) > 0 && !slices.Contains(w.Events, t.On) {
-				errs = append(errs, fmt.Errorf("it listens for %s, which the %s %s (%s) doesn't declare (%s)", t.On, b.kind, w.Name, w.ID, strings.Join(w.Events, ", ")))
-				continue
-			}
-			out = append(out, w)
-		}
-	}
-	return out, errors.Join(errs...)
 }
 
 func copyFile(src, dst string) error {

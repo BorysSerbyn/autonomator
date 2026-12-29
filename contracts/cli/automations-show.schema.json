@@ -649,6 +649,13 @@
           "type": "array",
           "description": "BuiltinTools are the agent CLI built-in tools its runs may use."
         },
+        "fixed": {
+          "items": {
+            "$ref": "#/$defs/Fact"
+          },
+          "type": "array",
+          "description": "Fixed are the values it gives its plugins that the model can't change, a\nline each (\"cogsworth's project\", \"acme\" as JSON writes it), which\ntrusting it approves."
+        },
         "model": {
           "type": "string",
           "description": "Model is its model as written in its file (empty: the backend's default)."
@@ -1940,6 +1947,13 @@
       },
       "type": "array",
       "description": "BuiltinTools are the agent CLI built-in tools its runs may use."
+    },
+    "fixed": {
+      "items": {
+        "$ref": "#/$defs/Fact"
+      },
+      "type": "array",
+      "description": "Fixed are the values it gives its plugins that the model can't change, a\nline each (\"cogsworth's project\", \"acme\" as JSON writes it), which\ntrusting it approves."
     },
     "model": {
       "type": "string",
