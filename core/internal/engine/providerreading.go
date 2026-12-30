@@ -12,10 +12,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
@@ -282,4 +284,13 @@ func (n *providerNode) tendsItself(g *graph) {
 	n.asker = g.sensor(n, does("ask what the provider "+n.name+" serves").shortly("ask what it serves"), n.asksWhatItServes, every(time.Minute).onlyWhile(on))
 	n.counter = g.sensor(n, does("read how much of the provider "+n.name+" is used").shortly("read how much of it is used"), n.readsItsUsage, every(usageTicks).onlyWhile(on))
 	g.controller(n, does("heed which automations use the provider "+n.name).shortly("heed which automations use it"), n.heedsWhatUsesIt, changeBelow(n, n.mayBeUsedBy), changeToIts(&appNode{}, whatExists))
+}
+
+func statusLineMissing(e llm.Env) (bool, error) {
+	format, err := claudecode.StatusLine(e)
+	if err != nil {
+		return false, nil
+	}
+	installed, err := statusline.Installed(format)
+	return err == nil && !installed, err
 }

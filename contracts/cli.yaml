@@ -1217,14 +1217,11 @@ commands:
     jsonOutput: cli/update-status.schema.json
   - command: usage
     usage: autono usage [<provider>] [flags]
-    summary: 'A provider''s usage against its limit: the Claude plan''s, or the spend on Anthropic''s API; none on Codex'
+    summary: 'Each enabled provider''s usage against its limit, or one provider''s: the Claude plan''s, or the spend on Anthropic''s API; none on Codex'
     flags:
       - name: --json
         type: bool
         usage: machine-readable output
-      - name: --watch
-        type: bool
-        usage: print it again, as one JSON line, each time it changes (until stopped)
     jsonOutput: cli/usage.schema.json
   - command: usage statusline
     usage: autono usage statusline

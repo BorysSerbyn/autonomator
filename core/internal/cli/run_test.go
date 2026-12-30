@@ -121,7 +121,7 @@ func TestEachProvidersUsageIsItsOwnAndLastsARestart(t *testing.T) {
 	_, _ = cli(t, cfg, "run", "r")
 	mustCLI(t, cfg, "run", "paid")
 	for _, when := range []string{"before", "after"} {
-		of := func(name string) views.UsageReport { return cliJSON[views.UsageReport](t, cfg, "usage", name) }
+		of := func(name string) views.UsageReport { return cliJSON[[]views.UsageReport](t, cfg, "usage", name)[0] }
 		if plan := of("claude-code"); !plan.Over || plan.Kind != usage.KindPlan {
 			t.Errorf("%s a restart, Claude Code's: %+v", when, plan)
 		}
@@ -138,18 +138,18 @@ func TestEachProvidersUsageIsItsOwnAndLastsARestart(t *testing.T) {
 func TestUsageLimitBudget(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
-	enginetest.UseAPI(t, &enginetest.Backend{As: "api", Costs: []float64{1, 0.5}})
+	enginetest.UseAPI(t, &enginetest.Backend{As: "anthropic", Costs: []float64{1, 0.5}})
 	enginetest.AddProvider(t, cfg, "anthropic", map[string]string{"url": api.AnthropicURL, "model": "claude-haiku-5-5", "budget-window-usd": "1"})
 	enginetest.SaveSettings(t, a, "r", map[string]string{"llmProviders": "anthropic"})
 	enginetest.SaveRun(t, a, history.Entry{Run: runstatus.Run{Hook: "r", Origin: occurrence.Manual, StartedAt: time.Now().Add(-time.Minute), Outcome: runstatus.OutcomeSuccess},
-		Result: &llm.Result{Backend: "api", CostUSD: 0.25}})
+		Result: &llm.Result{Backend: "anthropic", CostUSD: 0.25}})
 	enginetest.Daemon(t, cfg)
 	mustCLI(t, cfg, "run", "r")
 	mustCLI(t, cfg, "run", "r")
 	if out, err := cli(t, cfg, "usage"); !strings.Contains(out, "$1.75") || !strings.Contains(out, "past its $1.00 budget") {
 		t.Fatalf("usage: %v\n%s", err, out)
 	}
-	if of := cliJSON[views.UsageReport](t, cfg, "usage", "claude-code"); of.Provider != "claude-code" || of.Kind == usage.KindBudget {
+	if of := cliJSON[[]views.UsageReport](t, cfg, "usage", "claude-code")[0]; of.Provider != "claude-code" || of.Kind == usage.KindBudget {
 		t.Fatalf("another provider's: %+v", of)
 	}
 	cliFails(t, cfg, "nowhere", "usage", "nowhere")
@@ -181,7 +181,7 @@ func TestPlanUsageFallback(t *testing.T) {
 	if err := root.Execute(); err != nil || out.String() != "mine" {
 		t.Errorf("status line printed %q (%v)", out.String(), err)
 	}
-	if rep, _ := a.Usage(context.Background(), ""); rep.Windows[0].UsedPercent == nil || *rep.Windows[0].UsedPercent != 33 {
+	if rep, _ := a.Usage(context.Background(), ""); rep[0].Windows[0].UsedPercent == nil || *rep[0].Windows[0].UsedPercent != 33 {
 		t.Errorf("not recorded: %+v", rep)
 	}
 	mustCLI(t, cfg, "usage", "statusline", "uninstall")
@@ -203,7 +203,7 @@ func setupWith(t *testing.T, cfg, input string, providerOnly bool) string {
 	cmd.SetOut(&out)
 	cmd.SetErr(&out)
 	cmd.SetIn(strings.NewReader(input))
-	if err := setupInteractive(cmd, a.Client, providerOnly); err != nil {
+	if err := setupInteractive(cmd, a, providerOnly); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
 	return out.String()
@@ -292,7 +292,7 @@ func TestPlanLimitHit(t *testing.T) {
 			t.Fatalf("the run (dry %t) hit the limit, yet: %v", dry, err)
 		}
 		rep, err := a.Usage(context.Background(), "")
-		if err != nil || !rep.Over || !strings.Contains(rep.Reason, "weekly limit is reached") {
+		if err != nil || !rep[0].Over || !strings.Contains(rep[0].Reason, "weekly limit is reached") {
 			t.Errorf("after a limit hit (dry %t): %+v %v", dry, rep, err)
 		}
 		stop()

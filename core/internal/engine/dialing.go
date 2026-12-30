@@ -33,7 +33,6 @@ const (
 	askUpdates       = EndUpdates
 	askSetup         = EndSetup
 	askRemotes       = EndRemotes
-	askUsage         = EndUsage
 	askProviders     = EndProviders
 )
 

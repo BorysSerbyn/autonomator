@@ -67,12 +67,3 @@ func (o *CommandsOwn) UninstallStatusLine() error {
 	}
 	return claudecode.UninstallStatusLine(llm.Env{})
 }
-
-func statusLineMissing(e llm.Env) (bool, error) {
-	format, err := claudecode.StatusLine(e)
-	if err != nil {
-		return false, nil
-	}
-	installed, err := statusline.Installed(format)
-	return err == nil && !installed, err
-}

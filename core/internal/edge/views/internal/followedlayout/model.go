@@ -103,24 +103,12 @@ type Update struct {
 	New                        bool
 }
 
-type Usage struct {
-	Short  string
-	Says   string
-	Limits []Limit
-}
-
-type Limit struct {
-	Used, Of, Says string
-	Share          float64
-}
-
 type Seen struct {
 	Automations, Streams, Providers []Row
 	Notices                         []Notice
 	Remotes                         []Remote
 	Setup                           []ToSetUp
 	Update                          Update
-	Usage                           Usage
 }
 
 type Model struct {
@@ -258,7 +246,6 @@ var graphs = []graph{
 	{engine.EndRemotes, "Remotes", edge.IconServer},
 	{engine.EndUpdates, "Updates", edge.IconGet},
 	{engine.EndProviders, "Providers", edge.IconServer},
-	{engine.EndUsage, "Usage", edge.IconGauge},
 }
 
 func graphOf(word string) graph {

@@ -3,10 +3,8 @@ package engine
 import (
 	"context"
 	"slices"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 func (n *appNode) listsProviders(g *graph) {
@@ -26,8 +24,6 @@ func (n *appNode) listsProviders(g *graph) {
 	})
 	n.providers = g.evaluator(n, "the providers", evaluating.Of2(rows, n.today, asOf[[]Provider]))
 	g.letsFollow(askProviders, n, n.providers, allOfIt)
-	n.used = g.evaluator(n, "how much is used", evaluating.Of2(rows, n.today, howMuchIsUsed))
-	g.letsFollow(askUsage, n, n.used, allOfIt)
 }
 
 func (g *graph) providersNow() ([]Provider, error) {
@@ -99,29 +95,6 @@ func (g *graph) checksProviders(ctx context.Context, name string) ([]Provider, e
 type providersListed struct{}
 
 func (*providersListed) answer(_ context.Context, g *graph) (any, error) { return g.providersNow() }
-
-func howMuchIsUsed(all []Provider, day time.Time) *AsOf[usage.Report] {
-	return asOf(mostUsed(slices.DeleteFunc(slices.Clone(all), func(p Provider) bool { return !p.Enabled })), day)
-}
-
-func mostUsed(all []Provider) usage.Report {
-	is := usage.Report{Kind: usage.KindNone, Windows: []usage.Window{}}
-	most := -1
-	for _, p := range all {
-		if p.Usage == nil {
-			continue
-		}
-		by := 2 * len(p.UsedBy)
-		if p.Usage.Kind != usage.KindNone {
-			by++
-		}
-		if by > most {
-			is, most = *p.Usage, by
-			is.Provider = p.Name
-		}
-	}
-	return is
-}
 
 func checkersOf(each []*providerNode) (hooks []Hook) {
 	for _, n := range each {

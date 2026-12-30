@@ -11,7 +11,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
-	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 type appNode struct {
@@ -37,7 +36,6 @@ type appNode struct {
 	remotes       *evaluating.Output[*AsOf[[]runstatus.Remote]]
 	providers     *evaluating.Output[*AsOf[[]Provider]]
 	listable      *evaluating.Output[[]listable]
-	used          *evaluating.Output[*AsOf[usage.Report]]
 }
 
 const thatItBegan = "that it began"

@@ -315,8 +315,6 @@ func (l *layout) says(word string) string {
 		return "Nothing left"
 	case engine.EndUpdates:
 		return seen.Update.Short
-	case engine.EndUsage:
-		return seen.Usage.Short
 	}
 	return "how they hang together"
 }

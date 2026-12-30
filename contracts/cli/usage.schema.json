@@ -24,6 +24,83 @@
       ],
       "description": "ModelUsage is one model's weekly limit."
     },
+    "UsageReport": {
+      "properties": {
+        "provider": {
+          "type": "string",
+          "description": "Provider is the one it's the usage of: the one asked for, or of those enabled, the one most automations that are on run on. \"providers list\" has the usage of each."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "plan",
+            "budget",
+            "none"
+          ],
+          "description": "Kind is \"plan\" (claude-code: the Claude plan's usage against\nits usage-limit), \"budget\" (Anthropic's API: spend against its budgets) or \"none\"\n(a provider with no usage limit in the app, e.g. codex: no windows, never over)."
+        },
+        "limitPercent": {
+          "type": "number",
+          "description": "LimitPercent is the provider's usage-limit (plan)."
+        },
+        "windows": {
+          "items": {
+            "$ref": "#/$defs/UsageWindow"
+          },
+          "type": "array"
+        },
+        "fetchedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "FetchedAt is when the plan's usage was last read from Claude Code\n(plan); ReadError why the last try failed, when it did (the last\nreading still stands; with none, runs go ahead)."
+        },
+        "readError": {
+          "type": "string"
+        },
+        "recordedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "RecordedAt is when Claude Code's status line last recorded the plan's\nusage (plan; the fallback while /usage can't be read)."
+        },
+        "models": {
+          "items": {
+            "$ref": "#/$defs/ModelUsage"
+          },
+          "type": "array",
+          "description": "Models are single models' weekly limits (plan; shown, not applied)."
+        },
+        "over": {
+          "type": "boolean",
+          "description": "Over is true when either window is past its limit; Reason says which."
+        },
+        "reason": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string",
+          "description": "Title says what's measured, in words, to show above Windows (or alone,\nfor a provider with no usage limit); Notes are lines to show below them."
+        },
+        "notes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "titleInBody": {
+          "type": "boolean",
+          "description": "TitleInBody is true when Title is all there is to say (a provider with no\nusage limit): show it in the card's body, not its header."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "kind",
+        "windows",
+        "over",
+        "title"
+      ],
+      "description": "Report is usage against the limit, for the provider in use."
+    },
     "UsageWindow": {
       "properties": {
         "name": {
@@ -76,80 +153,9 @@
       "description": "Window is usage in one window."
     }
   },
-  "properties": {
-    "provider": {
-      "type": "string",
-      "description": "Provider is the one it's the usage of: the one asked for, or of those enabled, the one most automations that are on run on. \"providers list\" has the usage of each."
-    },
-    "kind": {
-      "type": "string",
-      "enum": [
-        "plan",
-        "budget",
-        "none"
-      ],
-      "description": "Kind is \"plan\" (claude-code: the Claude plan's usage against\nits usage-limit), \"budget\" (Anthropic's API: spend against its budgets) or \"none\"\n(a provider with no usage limit in the app, e.g. codex: no windows, never over)."
-    },
-    "limitPercent": {
-      "type": "number",
-      "description": "LimitPercent is the provider's usage-limit (plan)."
-    },
-    "windows": {
-      "items": {
-        "$ref": "#/$defs/UsageWindow"
-      },
-      "type": "array"
-    },
-    "fetchedAt": {
-      "type": "string",
-      "format": "date-time",
-      "description": "FetchedAt is when the plan's usage was last read from Claude Code\n(plan); ReadError why the last try failed, when it did (the last\nreading still stands; with none, runs go ahead)."
-    },
-    "readError": {
-      "type": "string"
-    },
-    "recordedAt": {
-      "type": "string",
-      "format": "date-time",
-      "description": "RecordedAt is when Claude Code's status line last recorded the plan's\nusage (plan; the fallback while /usage can't be read)."
-    },
-    "models": {
-      "items": {
-        "$ref": "#/$defs/ModelUsage"
-      },
-      "type": "array",
-      "description": "Models are single models' weekly limits (plan; shown, not applied)."
-    },
-    "over": {
-      "type": "boolean",
-      "description": "Over is true when either window is past its limit; Reason says which."
-    },
-    "reason": {
-      "type": "string"
-    },
-    "title": {
-      "type": "string",
-      "description": "Title says what's measured, in words, to show above Windows (or alone,\nfor a provider with no usage limit); Notes are lines to show below them."
-    },
-    "notes": {
-      "items": {
-        "type": "string"
-      },
-      "type": "array"
-    },
-    "titleInBody": {
-      "type": "boolean",
-      "description": "TitleInBody is true when Title is all there is to say (a provider with no\nusage limit): show it in the card's body, not its header."
-    }
+  "items": {
+    "$ref": "#/$defs/UsageReport"
   },
-  "additionalProperties": false,
-  "type": "object",
-  "required": [
-    "kind",
-    "windows",
-    "over",
-    "title"
-  ],
-  "title": "autono usage --json",
-  "description": "Report is usage against the limit, for the provider in use."
+  "type": "array",
+  "title": "autono usage --json"
 }

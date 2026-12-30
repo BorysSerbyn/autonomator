@@ -85,7 +85,6 @@ func (c *contents) disc(name string, x, y, radius float64, health runstatus.Heal
 const (
 	noticeHeight = 53.0
 	mostNotices  = 5
-	limitHeight  = 74.0
 	remoteHeight = 84.0
 )
 
@@ -97,8 +96,6 @@ func (l *layout) endHeight(word string) float64 {
 		return 34 + remoteHeight*float64(max(1, min(4, len(l.Seen.Remotes))))
 	case engine.EndUpdates:
 		return 168
-	case engine.EndUsage:
-		return max(140, 52+limitHeight*float64(len(l.Seen.Usage.Limits)))
 	}
 	return 150
 }
@@ -114,8 +111,6 @@ func (l *layout) whatYouSee(word string, card *mark) {
 		c.setup(l.Seen.Setup)
 	case engine.EndUpdates:
 		c.update(l.Seen.Update)
-	case engine.EndUsage:
-		c.usage(l.Seen.Usage)
 	}
 }
 
@@ -186,26 +181,6 @@ func (c *contents) update(u Update) {
 	c.say("looked", said{text: u.Looked, x: c.left, y: 136, size: 11.5, room: c.wide - 84, tone: second})
 	c.box(c.right-76, c.right, 135, 26, 6, button, false)
 	c.say("button", said{text: "Update", x: c.right - 38, y: 135.5, size: 12, tone: words, align: "center"})
-}
-
-func (c *contents) usage(u Usage) {
-	if len(u.Limits) == 0 {
-		for i, text := range lettering.Wrapped(u.Says, 12.5, c.wide) {
-			c.say(fmt.Sprint("line ", i), said{text: text, x: c.left, y: 52 + 17*float64(i), size: 12.5, tone: second})
-		}
-	}
-	for i, limit := range u.Limits {
-		y := 34 + float64(i)*limitHeight
-		c.say(fmt.Sprint("used ", i), said{text: limit.Used, x: c.left, y: y + 22, size: 20, bold: true})
-		c.say(fmt.Sprint("of ", i), said{text: limit.Of, x: c.right, y: y + 25, size: 12, tone: second, align: "right"})
-		c.box(c.left, c.right, y+43, 10, 5, "faint", false)
-		if limit.Share > 0 {
-			filled := max(10, c.wide*min(1, limit.Share))
-			is := c.box(c.left, c.left+filled, y+43, 10, 5, "none", false)
-			c.shade(is)
-		}
-		c.say(fmt.Sprint("caption ", i), said{text: limit.Says, x: c.left, y: y + 61, size: 11.5, room: c.wide, tone: second})
-	}
 }
 
 func (l *layout) opensPage(word string) *runstatus.Target {

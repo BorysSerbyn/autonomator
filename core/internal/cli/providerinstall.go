@@ -46,7 +46,7 @@ func newProvidersInstallCmd() *cobra.Command {
 			if watch {
 				_, say = eachOnALine(cmd.Context(), cmd.OutOrStdout())
 			}
-			is := installsProvider(cmd.Context(), own, known, func(is views.ProviderInstall) { say(is) })
+			is := installsProvider(cmd.Context(), own, known, terminal{nil, io.Discard, io.Discard}, func(is views.ProviderInstall) { say(is) })
 			if !watch {
 				if err := emit(cmd, is, installText(is)); err != nil {
 					return err
@@ -79,23 +79,28 @@ type stepFailed struct{ why, fix, url string }
 
 func (e *stepFailed) Error() string { return e.why }
 
-func installsProvider(ctx context.Context, own *engine.CommandsOwn, known api.KnownAPI, shows func(views.ProviderInstall)) views.ProviderInstall {
+type terminal struct {
+	in          io.Reader
+	out, errOut io.Writer
+}
+
+func installsProvider(ctx context.Context, own *engine.CommandsOwn, known api.KnownAPI, at terminal, shows func(views.ProviderInstall)) views.ProviderInstall {
 	is := views.ProviderInstall{Name: known.Connection, Steps: views.InstallSteps(known)}
-	does := []func() error{
-		func() error { return installsApp(known, nil, io.Discard, io.Discard) },
-		func() error { return trustsShippedApp(ctx, own, known) },
-		func() error { return own.OpenExternalApp(ctx, known.Needs()) },
-		func() error { return addsKnown(ctx, own, known, &is.Name) },
+	does := map[views.InstallStep]func() error{
+		views.InstallsTheApp:   func() error { return installsApp(known, at) },
+		views.TrustsItsScripts: func() error { return trustsShippedApp(ctx, own, known) },
+		views.OpensIt:          func() error { return own.OpenExternalApp(ctx, known.Needs()) },
+		views.AddsTheProvider:  func() error { return addsKnown(ctx, own, known, &is.Name) },
 	}
 	show := func() {
 		now := is
 		now.Steps = slices.Clone(is.Steps)
 		shows(now)
 	}
-	for i, do := range does {
+	for i, step := range is.Steps {
 		is.Steps[i].State, is.Text = views.StepRunning, is.Steps[i].Title
 		show()
-		if err := do(); err != nil {
+		if err := does[step.Does](); err != nil {
 			at := &is.Steps[i]
 			at.State, at.Why = views.StepFailed, words.Capitalize(views.Worded(err).Error())
 			if known, says := errors.AsType[*stepFailed](err); says {
@@ -112,7 +117,7 @@ func installsProvider(ctx context.Context, own *engine.CommandsOwn, known api.Kn
 	return is
 }
 
-func installsApp(known api.KnownAPI, in io.Reader, out, errOut io.Writer) error {
+func installsApp(known api.KnownAPI, at terminal) error {
 	if _, err := exec.LookPath(known.Needs()); err == nil {
 		return nil
 	}
@@ -122,7 +127,7 @@ func installsApp(known api.KnownAPI, in io.Reader, out, errOut io.Writer) error 
 		}
 	}
 	var said bytes.Buffer
-	if err := runShell(known.Install, in, out, io.MultiWriter(errOut, &said)); err != nil {
+	if err := runShell(known.Install, at.in, at.out, io.MultiWriter(at.errOut, &said)); err != nil {
 		return &stepFailed{fmt.Sprintf("`%s` failed: %s", known.Install, cmp.Or(words.Clip(strings.TrimSpace(said.String()), words.LineCap), err.Error())), "Run it in a terminal to see all it says, then try again. Nothing was added.", ""}
 	}
 	if _, err := exec.LookPath(known.Needs()); err != nil {

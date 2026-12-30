@@ -2,7 +2,6 @@ package cli
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -20,54 +19,60 @@ import (
 )
 
 func newUsageCmd() *cobra.Command {
-	var watch bool
 	cmd := &cobra.Command{
 		Use:   "usage [<provider>]",
-		Short: "A provider's usage against its limit: the Claude plan's, or the spend on Anthropic's API; none on Codex",
-		Long: "Of the provider named, or of those enabled, the one most automations that are on run on. `providers list` has the usage of each. " +
-			"On a Claude plan (claude-code), the plan's 5-hour and weekly usage against its provider's usage-limit, as " +
+		Short: "Each enabled provider's usage against its limit, or one provider's: the Claude plan's, or the spend on Anthropic's API; none on Codex",
+		Long: "On a Claude plan (claude-code), the plan's 5-hour and weekly usage against its provider's usage-limit, as " +
 			"Claude Code's /usage reports it (read again when the last reading is over 10 minutes old; no tokens " +
 			"used); the app never works out a cost for it. On Anthropic's API, what runs spent at " +
 			"list prices against the " +
 			"budgets of that provider (budget-window-usd, budget-weekly-usd). Past the limit, scheduled runs don't start and are recorded as skipped; runs " +
-			"started by hand still run. On Codex, or an OpenAI-compatible API, the app has no usage to read, so there's no limit (kind none).",
+			"started by hand still run. On Codex, or an OpenAI-compatible API, the app has no usage to read, so there's no limit (kind none). " +
+			"`" + product.Command + " providers list --watch` follows it.",
 		Annotations: readOnly(),
 		Args:        cobra.MaximumNArgs(1),
 		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
-			if watch && len(args) > 0 {
-				return errors.New("--watch follows the usage of the provider most used: `" + product.Command + " providers list --watch` follows each")
-			}
-			if watch {
-				ctx, say := eachOnALine(cmd.Context(), cmd.OutOrStdout())
-				client.WatchUsage(ctx, sayOrWhyNot(say, func(is engine.AsOf[usage.Report]) views.UsageReport { return views.Usage(is.Is, is.Day) }))
-				return nil
-			}
-			r, err := client.Usage(cmd.Context(), strings.Join(args, ""))
+			each, err := client.Usage(cmd.Context(), strings.Join(args, ""))
 			if err != nil {
 				return err
 			}
 			if wantsJSON(cmd) {
-				return writeJSON(cmd.OutOrStdout(), views.Usage(r, time.Now()))
+				shown := []views.UsageReport{}
+				for _, r := range each {
+					shown = append(shown, views.Usage(r, time.Now()))
+				}
+				return writeJSON(cmd.OutOrStdout(), shown)
 			}
 			w := cmd.OutOrStdout()
-			switch r.Kind {
-			case usage.KindPlan:
-				printPlan(w, r)
-			case usage.KindNone:
-				fmt.Fprintln(w, "No usage limit with this provider: the app can't read its usage, and its runs have no cost.")
-			default:
-				printBudget(w, r)
+			if len(each) == 0 {
+				fmt.Fprintln(w, "No provider is enabled.")
 			}
-			if r.Over {
-				fmt.Fprintf(w, "\nScheduled runs don't start: %s.\n", r.Reason)
+			for i, r := range each {
+				if i > 0 {
+					fmt.Fprintln(w)
+				}
+				printUsage(w, r)
 			}
 			return nil
 		}),
 	}
-	watchFlag(cmd, &watch)
-	jsonFlag(cmd.Flags(), views.UsageReport{})
+	jsonFlag(cmd.Flags(), []views.UsageReport{})
 	cmd.AddCommand(newStatusLineCmd())
 	return cmd
+}
+
+func printUsage(w io.Writer, r usage.Report) {
+	switch r.Kind {
+	case usage.KindPlan:
+		printPlan(w, r)
+	case usage.KindNone:
+		fmt.Fprintf(w, "No usage limit with %s: the app can't read its usage, and its runs have no cost.\n", r.Provider)
+	default:
+		printBudget(w, r)
+	}
+	if r.Over {
+		fmt.Fprintf(w, "\nScheduled runs don't start on %s: %s.\n", r.Provider, r.Reason)
+	}
 }
 
 func printPlan(w io.Writer, r usage.Report) {

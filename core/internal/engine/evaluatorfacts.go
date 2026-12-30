@@ -35,7 +35,6 @@ const (
 	EndNotifications = "notifications"
 	EndRemotes       = "remotes"
 	EndUpdates       = "updates"
-	EndUsage         = "usage"
 	EndProviders     = "providers"
 )
 

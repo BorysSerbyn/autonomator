@@ -215,14 +215,19 @@ func (x *usageAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error)
 	if err != nil {
 		return nil, err
 	}
-	if x.Provider != "" {
-		all = slices.DeleteFunc(all, func(p Provider) bool { return p.Name != x.Provider })
+	each := []usage.Report{}
+	for _, p := range all {
+		if p.Usage != nil && (x.Provider == p.Name || x.Provider == "" && p.Enabled) {
+			is := *p.Usage
+			is.Provider = p.Name
+			each = append(each, is)
+		}
 	}
-	return mostUsed(all), nil
+	return each, nil
 }
 
-func (c *Client) Usage(ctx context.Context, provider string) (usage.Report, error) {
-	return requested[usage.Report](ctx, c, &usageAct{provider}, io.Discard)
+func (c *Client) Usage(ctx context.Context, provider string) ([]usage.Report, error) {
+	return requested[[]usage.Report](ctx, c, &usageAct{provider}, io.Discard)
 }
 
 type setupAct struct{}
@@ -234,10 +239,6 @@ func (*setupAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 
 func (c *Client) WatchSetup(ctx context.Context, each func([]SetupProblem, error)) {
 	followAll(ctx, c, askSetup, each)
-}
-
-func (c *Client) WatchUsage(ctx context.Context, each func(AsOf[usage.Report], error)) {
-	followAll(ctx, c, askUsage, each)
 }
 
 func (c *Client) Setup() ([]SetupProblem, error) { return answered[[]SetupProblem](c, &setupAct{}) }

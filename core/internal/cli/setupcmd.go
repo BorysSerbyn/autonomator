@@ -2,6 +2,7 @@ package cli
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -17,7 +18,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -34,14 +34,14 @@ func newSetupCmd() *cobra.Command {
 			"it. With --json it changes nothing: it lists the setup problems, each with its fix and the commands that " +
 			"take it, for an LLM or a frontend guiding me. Run it again any time.",
 		Args: cobra.NoArgs,
-		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, _ []string) error {
+		RunE: withCommandsOwn(func(cmd *cobra.Command, own *engine.CommandsOwn, _ []string) error {
 			if watch {
 				ctx, say := eachOnALine(cmd.Context(), cmd.OutOrStdout())
-				client.WatchSetup(ctx, sayOrWhyNot(say, views.Setup))
+				own.WatchSetup(ctx, sayOrWhyNot(say, views.Setup))
 				return nil
 			}
 			if wantsJSON(cmd) {
-				ps, err := client.Setup()
+				ps, err := own.Setup()
 				if err != nil {
 					return err
 				}
@@ -50,7 +50,7 @@ func newSetupCmd() *cobra.Command {
 			if !isTerminal(os.Stdin) {
 				return errors.New("setup asks questions: run it in a terminal, or see what's left with --json")
 			}
-			return setupInteractive(cmd, client, providerOnly)
+			return setupInteractive(cmd, own, providerOnly)
 		}),
 	}
 	watchFlag(cmd, &watch)
@@ -59,7 +59,7 @@ func newSetupCmd() *cobra.Command {
 	return cmd
 }
 
-func setupInteractive(cmd *cobra.Command, client *engine.Client, providerOnly bool) error {
+func setupInteractive(cmd *cobra.Command, client *engine.CommandsOwn, providerOnly bool) error {
 	w := cmd.OutOrStdout()
 	p := newPrompt(cmd)
 	self := func(args ...string) { runSelf(cmd, args...) }
@@ -114,7 +114,7 @@ func fixProblem(cmd *cobra.Command, p *prompt, self func(...string), sp views.Se
 	}
 }
 
-func setupProviders(cmd *cobra.Command, client *engine.Client, p *prompt, self func(...string), askAgain bool) error {
+func setupProviders(cmd *cobra.Command, client *engine.CommandsOwn, p *prompt, self func(...string), askAgain bool) error {
 	w := cmd.OutOrStdout()
 	there, err := client.Providers()
 	if err != nil {
@@ -135,7 +135,7 @@ func setupProviders(cmd *cobra.Command, client *engine.Client, p *prompt, self f
 	if err != nil || !askAgain && (len(enabled) > 0 || !need.IsDefault) {
 		return err
 	}
-	name, err := chooseProvider(cmd, client, p, len(enabled) == 0, self)
+	name, err := chooseProvider(cmd, client, p, there, len(enabled) == 0)
 	if err != nil || name == "" {
 		return err
 	}
@@ -159,17 +159,29 @@ func setupProviders(cmd *cobra.Command, client *engine.Client, p *prompt, self f
 	return nil
 }
 
-func chooseProvider(cmd *cobra.Command, client *engine.Client, p *prompt, none bool, self func(...string)) (name string, err error) {
-	choices, err := client.ProviderChoices()
+func chooseProvider(cmd *cobra.Command, own *engine.CommandsOwn, p *prompt, there []engine.Provider, none bool) (name string, err error) {
+	found, err := own.ProviderOffers(cmd.Context())
 	if err != nil {
 		return "", err
 	}
+	offers := slices.DeleteFunc(views.ProviderOffers(found), func(o views.ProviderOfferView) bool { return !o.CanAdd })
 	picks := settings.Setting{EnumHelp: map[string]string{}}
 	add := func(name, help string) { picks.Enum, picks.EnumHelp[name] = append(picks.Enum, name), help }
-	for _, c := range choices {
-		add(c.Name, c.Help)
+	for _, is := range there {
+		help := "Added: " + is.Title
+		if !is.Enabled {
+			help += " (disabled)"
+		}
+		add(is.Name, help)
 	}
-	add(settings.ModelAPI, "Another model API, by its URL")
+	for i, o := range offers {
+		if o.AsksURL {
+			offers[i].Name = settings.ModelAPI
+			add(settings.ModelAPI, o.Title+": "+words.Uncapitalize(o.About))
+			continue
+		}
+		add(o.Name, o.Title+": "+words.Uncapitalize(o.State))
+	}
 	if none {
 		add(noProvider, "No model: only programs and streams run")
 	}
@@ -179,31 +191,63 @@ func chooseProvider(cmd *cobra.Command, client *engine.Client, p *prompt, none b
 	}
 	for {
 		answer := strings.ToLower(p.Pick("  Number or name [Enter: choose later]:", picks.Enum))
-		i := slices.IndexFunc(choices, func(c engine.ProviderChoice) bool { return c.Name == answer })
+		i := slices.IndexFunc(offers, func(o views.ProviderOfferView) bool { return o.Name == answer })
 		switch {
 		case answer == "":
 			return "", nil
 		case !slices.Contains(picks.Enum, answer):
 			fmt.Fprintf(p.out, "  %q isn't one of them: a number from 1 to %d, or a name\n", answer, len(picks.Enum))
-			continue
 		case answer == noProvider:
-			return "", needNoProvider(cmd, client)
-		case answer == settings.ModelAPI:
-			return addAPI(client, p)
-		}
-		is := choices[i]
-		if known, app := api.ServedBy(is.App); app {
-			if ready, err := prepareApp(cmd, client, p, known, self); err != nil {
-				return "", err
-			} else if !ready && is.New {
-				continue
+			return "", needNoProvider(cmd, own.Client)
+		case i < 0:
+			return answer, nil
+		case offers[i].AsksURL:
+			return addServer(cmd.Context(), own.Client, p)
+		case len(offers[i].Steps) == 0:
+			return answer, addsAt(own.Client, answer, offers[i].URL)
+		default:
+			at := slices.IndexFunc(found, func(o engine.ProviderOffer) bool { return o.Name == answer })
+			known, _ := api.ServedBy(found[at].App)
+			if name, added := installsOffer(cmd, own, p, known); added {
+				return name, nil
 			}
 		}
-		if is.New {
-			_, err = client.AddProvider(is.Name, is.Fields, false)
-		}
-		return is.Name, err
 	}
+}
+
+func addsAt(client *engine.Client, name, url string) error {
+	fields := map[string]string{}
+	if url != "" {
+		fields[api.URLField] = url
+	}
+	_, err := client.AddProvider(name, fields, false)
+	return err
+}
+
+func installsOffer(cmd *cobra.Command, own *engine.CommandsOwn, p *prompt, known api.KnownAPI) (name string, added bool) {
+	fmt.Fprintln(p.out, "  "+known.About)
+	for i, step := range views.InstallSteps(known) {
+		fmt.Fprintf(p.out, "    %d. %s\n", i+1, strings.TrimSuffix(step.Title+". "+step.Detail, ". "))
+	}
+	for _, script := range known.Scripts() {
+		fmt.Fprintf(p.out, "\n  %s:\n    %s\n", script, strings.ReplaceAll(strings.TrimSpace(known.Script(script)), "\n", "\n    "))
+	}
+	if !p.Confirm("  Go ahead?", true) {
+		return "", false
+	}
+	was := ""
+	is := installsProvider(cmd.Context(), own, known, terminal{cmd.InOrStdin(), p.out, cmd.ErrOrStderr()}, func(is views.ProviderInstall) {
+		if !is.Done && is.Text != was {
+			fmt.Fprintln(p.out, "  "+is.Text)
+			was = is.Text
+		}
+	})
+	for _, step := range is.Steps {
+		if step.Fix != "" {
+			fmt.Fprintln(p.out, "  "+step.Fix)
+		}
+	}
+	return is.Name, is.Done
 }
 
 const noProvider = "none"
@@ -216,30 +260,30 @@ func needNoProvider(cmd *cobra.Command, client *engine.Client) error {
 	return nil
 }
 
-func addAPI(client *engine.Client, p *prompt) (added string, err error) {
+func addServer(ctx context.Context, client *engine.Client, p *prompt) (added string, err error) {
 	for {
 		url := p.Ask("  The URL of an OpenAI-compatible one, or Anthropic's [Enter: none]:")
 		if url == "" {
 			return "", nil
 		}
-		is, err := client.APIChoice(url)
-		switch {
-		case err != nil:
+		is, err := client.TryServer(ctx, url, "")
+		if err != nil {
 			fmt.Fprintf(p.out, "  %s, e.g. %s\n", words.Capitalize(views.Worded(err).Error()), api.OllamaURL)
-		case is.New:
-			return addNamed(client, p, is)
-		default:
-			fmt.Fprintf(p.out, "  %s is that one already.\n", is.Name)
-			return is.Name, nil
+			continue
 		}
+		fmt.Fprintln(p.out, "  "+views.ServerTried(is).Text)
+		if len(is.Added) > 0 {
+			return is.Added[0], nil
+		}
+		return addNamed(client, p, is)
 	}
 }
 
-func addNamed(client *engine.Client, p *prompt, is engine.ProviderChoice) (string, error) {
+func addNamed(client *engine.Client, p *prompt, is engine.ServerTried) (string, error) {
 	for {
 		answer := strings.ToLower(p.Ask("  What should it be called here? [Enter: " + is.Name + "]:"))
 		name := cmp.Or(answer, is.Name)
-		_, err := client.AddProvider(name, is.Fields, false)
+		err := addsAt(client, name, is.URL)
 		if err == nil || answer == "" {
 			return name, err
 		}
@@ -247,7 +291,7 @@ func addNamed(client *engine.Client, p *prompt, is engine.ProviderChoice) (strin
 	}
 }
 
-func setupProvider(cmd *cobra.Command, client *engine.Client, p *prompt, is engine.Provider, self func(...string)) error {
+func setupProvider(cmd *cobra.Command, client *engine.CommandsOwn, p *prompt, is engine.Provider, self func(...string)) error {
 	w, ctx := p.out, cmd.Context()
 	if !is.Enabled {
 		if !p.Confirm("  "+is.Name+" is disabled. Enable it?", true) {
@@ -302,44 +346,6 @@ func setupProvider(cmd *cobra.Command, client *engine.Client, p *prompt, is engi
 		}
 	}
 	return nil
-}
-
-func prepareApp(cmd *cobra.Command, client *engine.Client, p *prompt, known api.KnownAPI, self func(...string)) (ready bool, err error) {
-	w, name := p.out, known.Needs()
-	fmt.Fprintln(w, "  "+known.About)
-	if _, missing := exec.LookPath(name); missing != nil {
-		if !p.Confirm("  "+name+" isn't installed. Run `"+known.Install+"` now?", true) {
-			return false, nil
-		}
-		if err := installsApp(known, cmd.InOrStdin(), w, cmd.ErrOrStderr()); err != nil {
-			fmt.Fprintf(w, "  %v\n", err)
-			return false, nil
-		}
-	}
-	if _, err := client.AppView(name); err != nil {
-		folder, err := os.MkdirTemp("", "app-")
-		if err != nil {
-			return false, err
-		}
-		defer func() { _ = os.RemoveAll(folder) }()
-		if err := unpackScripts(known.App, folder); err != nil {
-			return false, err
-		}
-		self("apps", "add", name, "--from", filepath.Join(folder, apps.File))
-	}
-	if v, err := client.AppView(name); err != nil {
-		return false, nil
-	} else if !v.Trusted {
-		self("apps", "trust", name)
-	}
-	if v, err := client.AppView(name); err != nil || !v.Trusted {
-		return false, nil
-	}
-	if err := client.OpenExternalApp(cmd.Context(), name); err != nil {
-		fmt.Fprintf(w, "  %s can't be opened: %v\n", name, err)
-		return false, nil
-	}
-	return true, nil
 }
 
 func unpackScripts(from fs.FS, folder string) error {

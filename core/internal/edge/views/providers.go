@@ -321,13 +321,23 @@ type ProviderOfferView struct {
 	Scripts      []ProviderScript  `json:"scripts,omitempty" desc:"Scripts are what adding it trusts to run here."`
 }
 
+type InstallStep int
+
+const (
+	InstallsTheApp InstallStep = iota
+	TrustsItsScripts
+	OpensIt
+	AddsTheProvider
+)
+
 type ProviderStep struct {
-	Title  string `json:"title"`
-	Detail string `json:"detail,omitempty"`
-	State  string `json:"state" jsonschema:"enum=waiting,enum=running,enum=done,enum=failed" desc:"State is how far it got; Why says why it failed, and Fix what to do about it."`
-	Why    string `json:"why,omitempty"`
-	Fix    string `json:"fix,omitempty"`
-	URL    string `json:"url,omitempty" desc:"URL is the page to open for that, when there's one."`
+	Does   InstallStep `json:"-"`
+	Title  string      `json:"title"`
+	Detail string      `json:"detail,omitempty"`
+	State  string      `json:"state" jsonschema:"enum=waiting,enum=running,enum=done,enum=failed" desc:"State is how far it got; Why says why it failed, and Fix what to do about it."`
+	Why    string      `json:"why,omitempty"`
+	Fix    string      `json:"fix,omitempty"`
+	URL    string      `json:"url,omitempty" desc:"URL is the page to open for that, when there's one."`
 }
 
 type ProviderScript struct {
@@ -355,7 +365,7 @@ func providerOffer(o engine.ProviderOffer) ProviderOfferView {
 		v.CanAdd, v.NeedsKey = true, true
 	}
 	if known, app := api.ServedBy(o.App); app {
-		v.Add, v.Steps = []string{"providers", "install", o.Name, "--yes"}, InstallSteps(known)
+		v.Add, v.Steps = []string{"providers", "install", known.Connection, "--yes"}, InstallSteps(known)
 		for _, name := range known.Scripts() {
 			v.Scripts = append(v.Scripts, ProviderScript{name, known.Script(name)})
 		}
@@ -417,10 +427,10 @@ func offerState(o engine.ProviderOffer) string {
 
 func InstallSteps(known api.KnownAPI) []ProviderStep {
 	return []ProviderStep{
-		{Title: "Install " + known.Server, Detail: "With " + cmp.Or(known.With.Name, "its installer") + ": `" + known.Install + "`", State: StepWaiting},
-		{Title: "Trust its " + words.Counted(len(known.Scripts()), "script"), Detail: "They open it, quit it and say whether it's running", State: StepWaiting},
-		{Title: "Open it", State: StepWaiting},
-		{Title: "Add it as a provider", State: StepWaiting},
+		{Does: InstallsTheApp, Title: "Install " + known.Server, Detail: "With " + cmp.Or(known.With.Name, "its installer") + ": `" + known.Install + "`", State: StepWaiting},
+		{Does: TrustsItsScripts, Title: "Trust its " + words.Counted(len(known.Scripts()), "script"), Detail: "They open it, quit it and say whether it's running", State: StepWaiting},
+		{Does: OpensIt, Title: "Open it", State: StepWaiting},
+		{Does: AddsTheProvider, Title: "Add it as a provider", State: StepWaiting},
 	}
 }
 

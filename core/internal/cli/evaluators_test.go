@@ -50,7 +50,7 @@ func TestEveryGraphOfWhatsFollowedIsDrawnForItsRoom(t *testing.T) {
 					return drawn(asked).Graph.Followed
 				}
 				everything := ask(runstatus.FollowedAsked{})
-				if len(everything.Graphs) != 10 {
+				if len(everything.Graphs) != 9 {
 					t.Fatalf("the legend holds %d graphs", len(everything.Graphs))
 				}
 				for _, g := range everything.Graphs {

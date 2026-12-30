@@ -15,7 +15,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
@@ -239,8 +238,6 @@ func (f *followed) seen(m *followedlayout.Model, end engine.EndFacts) {
 		slices.SortStableFunc(seen.Providers, byName)
 	case engine.EndUpdates:
 		seen.Update = f.update(Update(shownIn[engine.UpdateFacts](end)))
-	case engine.EndUsage:
-		seen.Usage = usageSeen(Usage(shownIn[ofTheDay[usage.Report]](end).Is, f.now))
 	}
 }
 
@@ -299,26 +296,6 @@ func (f *followed) update(u UpdateStatus) followedlayout.Update {
 	}
 	if u.CheckedAt != nil {
 		is.Looked = "Last looked: " + words.Uncapitalize(words.When(*u.CheckedAt, f.now))
-	}
-	return is
-}
-
-func usageSeen(u UsageReport) followedlayout.Usage {
-	if u.TitleInBody {
-		return followedlayout.Usage{Short: "No limit", Says: u.Title}
-	}
-	is, most := followedlayout.Usage{Short: "Not known", Says: "Not read yet"}, -1.0
-	for _, w := range u.Windows {
-		limit := followedlayout.Limit{Used: w.Text, Of: w.Label, Says: w.Caption}
-		switch {
-		case w.UsedPercent != nil:
-			limit.Share = *w.UsedPercent / 100
-		case w.SpentUSD != nil && w.BudgetUSD != nil && *w.BudgetUSD > 0:
-			limit.Share = *w.SpentUSD / *w.BudgetUSD
-		}
-		if is.Limits = append(is.Limits, limit); limit.Share > most {
-			is.Short, most = w.Text+", "+w.Name, limit.Share
-		}
 	}
 	return is
 }

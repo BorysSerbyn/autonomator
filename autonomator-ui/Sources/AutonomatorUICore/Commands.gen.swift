@@ -799,11 +799,11 @@ extension CLI {
         return call(Components.Schemas.UpdateStatus.self, arguments, trailing: trailing)
     }
 
-    public func usage(_ provider: String? = nil) -> Result<Components.Schemas.UsageReport, Failure> {
+    public func usage(_ provider: String? = nil) -> Result<[Components.Schemas.UsageReport], Failure> {
         var arguments: [String] = ["usage"]
         var trailing: [String] = []
         if let value = provider { trailing.append(value) }
-        return call(Components.Schemas.UsageReport.self, arguments, trailing: trailing)
+        return callEach(Components.Schemas.UsageReport.self, arguments, trailing: trailing)
     }
 
     public func usageStatusline() -> Failure? {

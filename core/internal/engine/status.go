@@ -29,10 +29,6 @@ func onlyRemotes(l line) bool {
 
 func butRemotes(l line) bool { return !onlyRemotes(l) }
 
-func (g *graph) whatExists() evaluating.Input[[]statustree.Node] {
-	return evaluating.State(partOf((&appNode{}).Key(), whatExists), func() []statustree.Node { return g.exists.All() })
-}
-
 func (n *appNode) judged(hooks hooksGo, exists []statustree.Node) statustree.Verdict {
 	v := judgesNothing(hooks)
 	v.Elements = slices.Clone(v.Elements)

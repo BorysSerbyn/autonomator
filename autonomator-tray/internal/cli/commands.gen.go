@@ -1440,13 +1440,13 @@ func (c CLI) UpdateStatus() (contract.UpdateStatus, error) {
 	return out, c.answer(&out, args, trailing)
 }
 
-func (c CLI) Usage(provider string) (contract.UsageReport, error) {
+func (c CLI) Usage(provider string) ([]contract.UsageReport, error) {
 	args := []string{"usage"}
 	var trailing []string
 	if provider != "" {
 		trailing = append(trailing, provider)
 	}
-	var out contract.UsageReport
+	var out []contract.UsageReport
 	return out, c.answer(&out, args, trailing)
 }
 
