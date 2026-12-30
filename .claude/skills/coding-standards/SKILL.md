@@ -148,7 +148,7 @@ A reading that neither an actuator nor a verdict uses is an open loop, and it go
 - **It never waits.** If an input has had no output yet, the job ends without one, and the next trigger starts a new job from scratch.
 - **One controller subscribes them all,** from their triggers. An evaluator never subscribes itself.
 - **A thing's verdict is one, and its status another,** worked out from its verdict and the statuses of what's below it, which carry what those nodes offer.
-- **The watch only shows what it's pushed.** All it keeps is the newest output, and what it last sent to each follower. It may be a split second behind. The status, asked for or watched, is grey until the app has started (the data folder has been read, and the graph is as desired) and everything at the bottom of the tree has been heard once.
+- **The watch only shows what it's pushed.** The newest output is the evaluator's; all that's kept for each follower is what it follows, and that there's something newer. It may be a split second behind. The status, asked for or watched, is grey until the app has started (the data folder has been read, and the graph is as desired) and everything at the bottom of the tree has been heard once.
 - **If an evaluator fails, there's no status.** It's the machinery the status is made of, so its failure isn't a problem of its thing. It has no output any more, so nothing above it has one either, and the status the watch last showed runs out.
 
 **What checks these rules:**
