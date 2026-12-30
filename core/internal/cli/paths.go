@@ -24,13 +24,14 @@ type PathsOutput struct {
 	FrontendLog string          `json:"frontendLog" desc:"FrontendLog is the log a frontend keeps there, if it keeps one: the\nLinux tray writes its own, and its windows', to it."`
 	Templates   string          `json:"templates,omitempty" desc:"Templates is where the app's templates are (empty if unknown)."`
 	Sections    []views.Section `json:"sections" desc:"Sections are the app's lists' fixed words, one per section."`
+	Pages       []product.Page  `json:"pages,omitempty" desc:"Pages are the ones this app adds to the window, in the sidebar's order:\na group of their own, above the others."`
 }
 
 func pathsOf(l engine.Layout) PathsOutput {
 	p := PathsOutput{
 		Config: l.Config(), Data: l.Data(), Automations: l.Automations(), Streams: l.Streams(),
 		History: l.History(), State: l.State(), MCPChanges: l.MCPChanges(),
-		FrontendLog: l.FrontendLog(), Sections: views.Sections(),
+		FrontendLog: l.FrontendLog(), Sections: views.Sections(), Pages: product.Pages,
 	}
 	p.Templates, _ = product.Templates()
 	return p

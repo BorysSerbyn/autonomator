@@ -1,5 +1,11 @@
 package runstatus
 
+import (
+	"github.com/invopop/jsonschema"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/icons"
+)
+
 type FollowedAsked struct {
 	Graph  string   `json:"graph,omitempty" desc:"Graph is which one to draw, by the Word in the legend; absent for all of\nthem folded up in one."`
 	Open   []string `json:"open,omitempty" desc:"Open are what's opened in any of them, by the words a press gives."`
@@ -134,7 +140,7 @@ type FollowedMark struct {
 }
 
 type FollowedIcon struct {
-	Name  string  `json:"name" jsonschema:"enum=home,enum=clock,enum=bolt,enum=wave,enum=gear,enum=key,enum=plug,enum=lock,enum=window,enum=server,enum=wrench,enum=circle,enum=eye,enum=sliders,enum=hand,enum=person,enum=arrow,enum=graph,enum=loop,enum=history,enum=bell,enum=checklist,enum=get,enum=gauge,enum=done" desc:"Name is one of those of a Graph's Icon."`
+	Name  string  `json:"name" desc:"Name is one of those of a Graph's Icon."`
 	X     float64 `json:"x" desc:"X and Y are its middle."`
 	Y     float64 `json:"y"`
 	Size  float64 `json:"size"`
@@ -142,6 +148,8 @@ type FollowedIcon struct {
 	Of    string  `json:"of,omitempty" desc:"Of is the mark or the row it's part of: it moves and dims with it."`
 	Stays bool    `json:"stays,omitempty"`
 }
+
+func (FollowedIcon) JSONSchemaExtend(s *jsonschema.Schema) { icons.OnlyNamed(s, "name") }
 
 type FollowedText struct {
 	Key     string  `json:"key,omitempty" desc:"Key names it in every drawing, when it can say something else in the next:\nuntil what it's Of is reached, it says what it said in the one before."`

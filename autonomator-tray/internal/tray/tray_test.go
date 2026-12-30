@@ -190,3 +190,30 @@ func TestOpeningTheAppOpensWhatSetupSays(t *testing.T) {
 		t.Fatalf("%+v", w.opened)
 	}
 }
+
+func TestTheAppsOwnPagesInTheMenu(t *testing.T) {
+	f := newFakeCLI(t)
+	f.answer("paths --json", `{"sections":[],"pages":[{"id":"today","title":"Today","icon":"clock","menu":true},{"id":"team","title":"Team","icon":"person"}]}`)
+	f.answer("setup --json", `{"problems":[],"open":{"action":"show-page","page":"today"}}`)
+	tr, v, _, w := newTray(t, f)
+	running(t, tr)
+	today := Window{Kind: PageWindow, Name: "today"}
+	eventually(t, "the page's row, just above Automations", func() bool {
+		_, menu, _, _ := v.last()
+		i := slices.IndexFunc(menu, func(it MenuItem) bool { return it.Text == "Today" })
+		return i > 0 && menu[i].Action == Action{Kind: ShowWindow, Window: today} && menu[i+1].Text == "Automations"
+	})
+	_, menu, _, _ := v.last()
+	for _, it := range menu {
+		if it.Text == "Team" {
+			t.Fatal("a page that asked for no row has one")
+		}
+		if it.Text == "Automations" && it.Submenu[0].Action != (Action{Kind: ShowWindow, Window: Window{Kind: AutomationsWindow}}) {
+			t.Fatalf("All Automations… opens %+v", it.Submenu[0].Action)
+		}
+	}
+	tr.OpenApp()
+	if !w.has(today) {
+		t.Fatalf("opening the app opened %+v", w.opened)
+	}
+}

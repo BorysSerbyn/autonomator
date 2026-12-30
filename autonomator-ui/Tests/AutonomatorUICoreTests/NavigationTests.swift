@@ -15,7 +15,7 @@ import Testing
     nav.show(.automation("open-meet"))
     #expect(nav.section == .automations && nav.path == [.automation("open-meet")])
 
-    for section in SidebarSection.allCases {
+    for section in SidebarSection.groups.joined() {
         nav.show(section.root)
         #expect(nav.section == section && nav.path.isEmpty)
     }
@@ -23,9 +23,9 @@ import Testing
 
 @Test func aWindowOpenedOnSomethingGoesBackToItsSection() {
     var nav = NavigationState(showing: .stream("cal"))
-    #expect(nav.section == .automations && nav.shown == .stream("cal") && nav.backTitle == "Automations")
+    #expect(nav.section == .automations && nav.shown == .stream("cal") && nav.previous?.title() == "Automations")
     nav.back()
-    #expect(nav.shown == .automations && !nav.canGoBack && nav.forwardTitle == "cal")
+    #expect(nav.shown == .automations && !nav.canGoBack && nav.next?.title() == "cal")
     #expect(!NavigationState(showing: .settings).canGoBack)
 }
 
@@ -35,10 +35,10 @@ import Testing
     nav.select(.notifications)
     nav.push(.automation("open-meet"))
     nav.push(.stream("cal"))
-    #expect(nav.backTitle == "open-meet" && nav.forwardTitle == nil)
+    #expect(nav.previous?.title() == "open-meet" && nav.next?.title() == nil)
 
     var titles: [String] = []
-    while let back = nav.backTitle {
+    while let back = nav.previous?.title() {
         titles.append(back)
         nav.back()
     }
@@ -47,9 +47,9 @@ import Testing
 
     nav.forward()
     nav.forward()
-    #expect(nav.section == .notifications && nav.shown == .notifications && nav.forwardTitle == "open-meet")
+    #expect(nav.section == .notifications && nav.shown == .notifications && nav.next?.title() == "open-meet")
     nav.select(.settings)
-    #expect(!nav.canGoForward && nav.backTitle == "Notifications")
+    #expect(!nav.canGoForward && nav.previous?.title() == "Notifications")
     nav.forward()
     #expect(nav.shown == .settings)
 }
@@ -95,4 +95,19 @@ import Testing
         let sections = RemoteSection.grouped(remotes.map { Row(remote: $0) }, in: status)
         #expect(sections.map(\.remote) == [nil, "attic", "homelab"])
     }
+}
+
+@Test func anAppsOwnPageIsASectionOfItsOwn() {
+    var nav = NavigationState(showing: .page("today"))
+    #expect(nav.section == .page("today") && nav.shown == .page("today") && !nav.canGoBack)
+    nav.select(.automations)
+    nav.back()
+    #expect(nav.shown == .page("today") && nav.next == .automations)
+}
+
+@Test func openingTheAppShowsTheLandingPageTheCoreNames() throws {
+    let setup = try CoreJSON.decoder().decode(
+        Components.Schemas.SetupOutput.self,
+        from: Data(#"{"problems":[],"open":{"action":"show-page","page":"today"}}"#.utf8))
+    #expect(setup.open.opens == .show(.page("today")))
 }

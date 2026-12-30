@@ -14,6 +14,11 @@ func TestValidate(t *testing.T) {
 	if err := good.Validate(); err != nil {
 		t.Fatal(err)
 	}
+	paged := good
+	paged.Pages, paged.Landing = []Page{{ID: "today", Title: "Today", Icon: "clock", Menu: true}}, "today"
+	if err := paged.Validate(); err != nil {
+		t.Fatal(err)
+	}
 	for name, change := range map[string]func(a *App){
 		"no name":      func(a *App) { a.Name = " " },
 		"bad command":  func(a *App) { a.Command = "Acme Auto" },
@@ -22,6 +27,13 @@ func TestValidate(t *testing.T) {
 		"bad repo":     func(a *App) { a.ReleaseRepo = "autonomator" },
 		"nested repo":  func(a *App) { a.ReleaseRepo = "acme/x/y" },
 		"bad bug repo": func(a *App) { a.BugReports = "acme" },
+		"bad page ID":  func(a *App) { a.Pages = []Page{{ID: "To Day", Title: "Today", Icon: "clock"}} },
+		"two pages with one ID": func(a *App) {
+			a.Pages = []Page{{ID: "today", Title: "Today", Icon: "clock"}, {ID: "today", Title: "Again", Icon: "eye"}}
+		},
+		"a page with no title": func(a *App) { a.Pages = []Page{{ID: "today", Icon: "clock"}} },
+		"an unknown icon":      func(a *App) { a.Pages = []Page{{ID: "today", Title: "Today", Icon: "sun"}} },
+		"landing nowhere":      func(a *App) { a.Landing = "today" },
 	} {
 		a := good
 		change(&a)

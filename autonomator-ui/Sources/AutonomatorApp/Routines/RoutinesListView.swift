@@ -173,7 +173,7 @@ struct RoutinesListView: View {
     private var header: some View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(words?.title ?? SidebarSection.automations.title).font(.title2.weight(.semibold))
+                Text(words?.title ?? Destination.automations.title()).font(.title2.weight(.semibold))
                 if let subtitle = words?.subtitle {
                     Text(subtitle)
                         .font(.subheadline)

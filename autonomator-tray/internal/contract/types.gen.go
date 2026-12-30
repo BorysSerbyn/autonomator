@@ -418,6 +418,13 @@ type OverrideOutput struct {
 	Skipped    []string     `json:"skipped,omitempty"`
 }
 
+type Page struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Icon  string `json:"icon"`
+	Menu  bool   `json:"menu,omitempty"`
+}
+
 type Parameter struct {
 	Name        string   `json:"name"`
 	Type        string   `json:"type"`
@@ -446,6 +453,7 @@ type PathsOutput struct {
 	FrontendLog string    `json:"frontendLog"`
 	Templates   string    `json:"templates,omitempty"`
 	Sections    []Section `json:"sections"`
+	Pages       []Page    `json:"pages,omitempty"`
 }
 
 type PermissionReport struct {
@@ -1067,6 +1075,7 @@ type RunStatusTarget struct {
 	Stream  string `json:"stream,omitempty"`
 	Remote  string `json:"remote,omitempty"`
 	Review  bool   `json:"review,omitempty"`
+	Page    string `json:"page,omitempty"`
 }
 
 type RunStatusWaker struct {

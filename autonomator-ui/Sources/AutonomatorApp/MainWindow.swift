@@ -12,6 +12,7 @@ enum Drawn: Equatable {
 final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
     private let cli: CLI
     let updates: Updates
+    private let drawnPages: [String: AppPage]
     private let changed: () -> Void
     private var window: NSWindow?
     private var mouseMonitor: Any?
@@ -24,13 +25,15 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
     private var followingSetup: Following?
     private var rows: [HookView]?
     @Published private(set) var words: [Components.Schemas.Section] = []
+    @Published private(set) var listedPages: [Components.Schemas.Page] = []
     private var readingWords: Task<Void, Never>?
     private var unheard: [@MainActor () -> Void] = []
     private var settingsOpenGroups: Set<String>?
 
-    init(cli: CLI, updates: Updates, changed: @escaping () -> Void) {
+    init(cli: CLI, updates: Updates, drawnPages: [String: AppPage], changed: @escaping () -> Void) {
         self.cli = cli
         self.updates = updates
+        self.drawnPages = drawnPages
         self.changed = changed
         super.init()
         readWords()
@@ -41,9 +44,32 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         readingWords = Task {
             if case .success(let paths) = await cli.background({ $0.paths() }) {
                 words = paths.sections
+                list(paths.pages ?? [])
                 (pages[.notifications] as? NotificationsModel)?.words = words.named(.notifications)
             }
             readingWords = nil
+        }
+    }
+
+    private func list(_ pages: [Components.Schemas.Page]) {
+        listedPages = pages
+        for id in drawnPages.keys where !pages.contains(where: { $0.id == id }) {
+            NSLog("this window draws a page %@, which the app doesn't list", id)
+        }
+    }
+
+    var sidebarGroups: [[SidebarSection]] {
+        (listedPages.isEmpty ? [] : [listedPages.map { .page($0.id) }]) + SidebarSection.groups
+    }
+
+    func symbol(of section: SidebarSection) -> String {
+        switch section {
+        case .automations: "bolt"
+        case .notifications: "bell"
+        case .setup: "checklist"
+        case .settings: "gearshape"
+        case .updates: "arrow.down.circle"
+        case .page(let id): iconSymbol(listedPages.first { $0.id == id }?.icon.rawValue ?? "")
         }
     }
 
@@ -93,8 +119,8 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
 
     private var stepped: (any Stepped)? { drawn == .page(nav.shown) ? pages[nav.shown] as? any Stepped : nil }
 
-    var backTitle: String? { stepped?.title(back: true) ?? nav.backTitle }
-    var forwardTitle: String? { stepped?.title(back: false) ?? nav.forwardTitle }
+    var backTitle: String? { stepped?.title(back: true) ?? nav.previous?.title(among: listedPages) }
+    var forwardTitle: String? { stepped?.title(back: false) ?? nav.next?.title(among: listedPages) }
 
     private func steps(back: Bool) -> Bool {
         guard let stepped, stepped.title(back: back) != nil else { return false }
@@ -130,7 +156,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         }
         let turned = drawn == .nothing || next.shown != nav.shown
         nav = next
-        window?.subtitle = nav.shown.isRoot ? "" : nav.shown.title
+        window?.subtitle = nav.shown.isRoot ? "" : nav.shown.title(among: listedPages)
         leavePages(but: nav.shown)
         guard let shown = pages[nav.shown] else { return }
         let arrive = { [self] in
@@ -190,6 +216,8 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
             return updates.model
         case .templateUpdates:
             return TemplateUpdates(cli: cli)
+        case .page(let id):
+            return DrawnPage(id, of: drawnPages, cli: cli)
         case .graph:
             let model = GraphModel(cli: cli)
             model.turned = { [weak self] in self?.objectWillChange.send() }
@@ -309,6 +337,8 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
             TemplateUpdatesView(model: model, close: { [weak self] in self?.closeTemplateUpdates() })
         case let model as GraphModel:
             GraphView(model: model) { [weak self] in self?.open($0, pushing: true) }
+        case let page as DrawnPage:
+            page.view
         case let model as RoutineModel:
             RoutineDetailView(model: model, openStream: { [weak self] in self?.push(.stream($0)) })
         case let model as StreamModel:
@@ -323,7 +353,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
             Button { self.push(.graph) } label: { barIcon("point.3.connected.trianglepath.dotted") }
                 .buttonStyle(.borderless)
                 .help("Show the graph")
-                .accessibilityLabel(Destination.graph.title)
+                .accessibilityLabel(Destination.graph.title())
         }
         if drawn == .page(.graph), let model = pages[.graph] as? GraphModel { GraphSwitch(model: model) }
     }
@@ -363,10 +393,10 @@ struct MainView: View {
 
     private var sidebar: some View {
         List(selection: Binding(get: { main.nav.section }, set: { if let section = $0 { main.select(section) } })) {
-            ForEach(Array(SidebarSection.groups.enumerated()), id: \.offset) { _, group in
+            ForEach(Array(main.sidebarGroups.enumerated()), id: \.offset) { _, group in
                 Section {
                     ForEach(group, id: \.self) { section in
-                        Label(section.title, systemImage: section.systemImage)
+                        Label(section.root.title(among: main.listedPages), systemImage: main.symbol(of: section))
                             .badge(badge(section).map { Text($0) })
                             .tag(section)
                     }
@@ -412,18 +442,6 @@ private func barIcon(_ symbol: String) -> some View {
         .font(.system(size: 14, weight: .semibold))
         .frame(width: 28, height: 24)
         .contentShape(Rectangle())
-}
-
-extension SidebarSection {
-    var systemImage: String {
-        switch self {
-        case .automations: "clock"
-        case .notifications: "bell"
-        case .setup: "checklist"
-        case .settings: "gearshape"
-        case .updates: "arrow.down.circle"
-        }
-    }
 }
 
 func iconSymbol(_ icon: String) -> String {

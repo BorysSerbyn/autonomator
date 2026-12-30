@@ -34,6 +34,8 @@ type Tray struct {
 	mu        sync.Mutex
 	status    *contract.RunStatus
 	rows      []contract.HookView
+	pages     []contract.Page
+	pagesRead bool
 	updates   *contract.UpdateStatus
 	pulse     bool
 	pulsing   chan struct{}
@@ -57,6 +59,7 @@ func (t *Tray) Run(ctx context.Context) {
 	defer started.Wait()
 	started.Go(t.startDaemon)
 	started.Go(t.offerTemplateUpdates)
+	started.Go(t.readPages)
 	t.render()
 	follow := func(on func(line []byte), args ...string) {
 		started.Go(func() { t.cli.Follow(ctx, on, args...) })
@@ -84,6 +87,9 @@ func (t *Tray) Run(ctx context.Context) {
 			t.setPulsing(false)
 			return
 		case <-tick.C:
+			if !t.knowsPages() {
+				started.Go(t.readPages)
+			}
 			t.render()
 			if n%4 == 0 {
 				started.Go(t.notifier.TryAgain)
@@ -123,7 +129,7 @@ func (t *Tray) render() {
 		t.view.SetIcon(frame)
 		t.shownIcon = &frame
 	}
-	menu := Menu(t.info.Name, t.info.Version, t.status, t.rows, now, t.pulse, updatesItem(t.updates))
+	menu := Menu(t.info.Name, t.info.Version, t.status, t.rows, t.pages, now, t.pulse, updatesItem(t.updates))
 	if !reflect.DeepEqual(menu, t.shownMenu) {
 		t.view.SetMenu(menu)
 		t.shownMenu = menu
@@ -197,6 +203,24 @@ func (t *Tray) offerTemplateUpdates() {
 		log.Printf("%d template update(s) to offer", len(ups))
 		t.open(Window{Kind: TemplateUpdatesWindow})
 	}
+}
+
+func (t *Tray) knowsPages() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.pagesRead
+}
+
+func (t *Tray) readPages() {
+	paths, err := t.cli.Paths()
+	if err != nil {
+		log.Printf("the menu goes without the app's own pages: %v", err)
+		return
+	}
+	t.mu.Lock()
+	t.pages, t.pagesRead = paths.Pages, true
+	t.mu.Unlock()
+	t.render()
 }
 
 func (t *Tray) quitApp() {

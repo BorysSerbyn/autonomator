@@ -23,7 +23,7 @@ macOS ties permissions and secrets to these, so changing one loses them.
 
 ## Building another app
 - **An app built on the engine runs this repository's Makefile and scripts**, at the version its `go.mod` pins, giving its own names, main package, templates and logo
-- **The same frontends serve every app**: none has a name of its own
+- **The same frontends serve every app**: none has a name of its own. One that adds pages gives its own window program for macOS and another for Linux and Windows, each only its pages on our window
 - **It has a Windows version** only if it has an `install.ps1`
 
 ## Releases
