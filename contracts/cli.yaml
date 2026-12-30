@@ -680,7 +680,7 @@ commands:
         usage: don't ask (after reviewing it)
     jsonOutput: cli/plugins-trust.schema.json
   - command: providers add
-    usage: autono providers add <name> [<url>] [flags]
+    usage: autono providers add <provider> [<url>] [flags]
     summary: 'Add a provider: claude-code, codex, or any other name with the URL of its model API (Anthropic''s, or any OpenAI-compatible one)'
     example: |-
       autono providers add ollama http://localhost:11434/v1 --model qwen3:8b

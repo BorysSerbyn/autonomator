@@ -241,6 +241,7 @@ type ScriptFacts struct {
 type SetupProblem struct {
 	runstatus.Reason
 	FixSaid said.Text `json:"fixSaid"`
+	Blocks  bool      `json:"blocks,omitempty"`
 }
 
 type gathered struct {
@@ -309,7 +310,7 @@ type ServerTried struct {
 func setupProblems(ps []problem.Problem) []SetupProblem {
 	out := []SetupProblem{}
 	for _, p := range ps {
-		out = append(out, SetupProblem{Reason: p.Reason(), FixSaid: p.Fix})
+		out = append(out, SetupProblem{Reason: p.Reason(), FixSaid: p.Fix, Blocks: p.Blocks || p.JudgedAtTheTurn})
 	}
 	return out
 }

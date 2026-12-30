@@ -820,7 +820,7 @@ type ProvidersAddFlags struct {
 	UsageLimit      string
 }
 
-func (c CLI) ProvidersAdd(name string, url string, f ProvidersAddFlags) (contract.ProviderView, error) {
+func (c CLI) ProvidersAdd(provider string, url string, f ProvidersAddFlags) (contract.ProviderView, error) {
 	args := []string{"providers", "add"}
 	if f.App != "" {
 		args = append(args, "--app", f.App)
@@ -853,7 +853,7 @@ func (c CLI) ProvidersAdd(name string, url string, f ProvidersAddFlags) (contrac
 		args = append(args, "--usage-limit", f.UsageLimit)
 	}
 	var trailing []string
-	trailing = append(trailing, name)
+	trailing = append(trailing, provider)
 	if url != "" {
 		trailing = append(trailing, url)
 	}

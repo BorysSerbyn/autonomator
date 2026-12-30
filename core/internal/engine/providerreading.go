@@ -220,7 +220,7 @@ func (n *providerNode) connectionProblem(def *providerDefinition, r *providerRea
 		if !is.Unreachable {
 			fix = said.T("see what the server there says")
 		}
-		return []problem.Problem{{What: said.T(is.Problem), Fix: said.T(fix, " and check again: `", look, "`, or correct its URL: `", url, "`"), Severity: problem.Error}}
+		return []problem.Problem{{What: said.T(is.Problem), Fix: said.T(fix, " and check again: `", look, "`, or correct its URL: `", url, "`"), Severity: problem.Error, JudgedAtTheTurn: true}}
 	}
 	return nil
 }

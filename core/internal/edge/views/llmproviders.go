@@ -1,6 +1,7 @@
 package views
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 
@@ -58,7 +59,7 @@ func llmProviders(of string, f *engine.PromptProviders) *LLMProvidersView {
 		return nil
 	}
 	v := &LLMProvidersView{About: "It runs on the first one that's set up and enabled.", Setting: automations.Key(of, settings.LLMProvidersField), Own: f.Own, InFile: f.InFile, CanReset: f.Own && f.InFile,
-		Problems: problemsShown(f.Wrong, f.Each), List: []LLMProviderRow{}, Others: []OtherLLMProvider{},
+		Problems: problemsShown(f.Wrong, f.Each), Blocks: problemsShown(f.KeepItFromRunning(), f.Each), List: []LLMProviderRow{}, Others: []OtherLLMProvider{},
 		EffortHelp: "How hard the model thinks. When unset, the model's own default."}
 	switch {
 	case v.CanReset:
@@ -71,13 +72,7 @@ func llmProviders(of string, f *engine.PromptProviders) *LLMProvidersView {
 		row.Change = changesProvider(of, p.Name)
 		row.Actions = actionsOnTheList(row.Change, i, len(f.Each))
 		v.List = append(v.List, row)
-		for _, its := range row.Problems {
-			if its.Health == runstatus.HealthError {
-				v.Blocks = append(v.Blocks, its)
-			}
-		}
 	}
-	v.Blocks = append(v.Blocks, v.Problems...)
 	for _, o := range f.Others {
 		label := o.Title
 		if o.Disabled {
@@ -120,7 +115,7 @@ func llmProviderRow(p engine.PromptProvider) LLMProviderRow {
 		Problems: problemsShown(p.Problems, []engine.PromptProvider{p}), CantDo: problemsShown(p.CantDo, []engine.PromptProvider{p})}
 	r.ModelHelp = "When unset, its default."
 	if p.Exactly != "" {
-		r.ModelHelp += " " + p.Model + " is " + p.Exactly + " now."
+		r.ModelHelp += " " + cmp.Or(p.Model, p.DefaultModel) + " is " + p.Exactly + " now."
 	}
 	if p.Model != "" {
 		r.Uses = p.Model

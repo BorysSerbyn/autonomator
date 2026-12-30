@@ -42,7 +42,7 @@ func newProvidersAddCmd() *cobra.Command {
 	var called, model, app, keepAlive, limit, windowBudget, weeklyBudget, window string
 	var context int
 	add := &cobra.Command{
-		Use:   "add <name> [<url>]",
+		Use:   "add <provider> [<url>]",
 		Short: "Add a provider: claude-code, codex, or any other name with the URL of its model API (Anthropic's, or any OpenAI-compatible one)",
 		Long: "Writes its file, providers/<name>.yaml (`" + product.Command + " providers --help` says what goes in one), and checks it. Each prompt that lists it can run on it, and does while none before it on the list is set up and enabled: `" +
 			product.Command + " settings set " + automations.Key("<name>", settings.LLMProvidersField) + " <providers>` changes a list. " +

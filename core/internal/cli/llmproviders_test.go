@@ -94,6 +94,9 @@ func TestAnAutomationsProvidersAreShownSetAndReset(t *testing.T) {
 		}) {
 			t.Errorf("%s: not a problem of the automation: %+v", list, v.Problems)
 		}
+		if !strings.Contains(strings.ToLower(v.WontRun), strings.ToLower(wrong[0])) || len(v.LLMProviders.Blocks) != 1 {
+			t.Errorf("%s: %q, %+v", list, v.WontRun, v.LLMProviders.Blocks)
+		}
 	}
 	mustCLI(t, cfg, "settings", "set", setting, "claude-code, desk effort=max, ollama")
 	if l := shown("claude-code (Runs on this)", "desk effort=max", "ollama (Not set up)"); len(l.Problems) != 0 || len(l.List[1].CantDo) != 1 || len(l.List[2].CantDo) != 0 {
@@ -107,6 +110,9 @@ func TestAnAutomationsProvidersAreShownSetAndReset(t *testing.T) {
 	mustCLI(t, cfg, "settings", "set", setting, "desk")
 	if on := shown("desk (Runs on this)").List[0]; len(on.Problems) != 1 || on.Problems[0].Text != "Nothing answers at http://localhost:1/v1" {
 		t.Errorf("its provider's own problem: %+v", on.Problems)
+	}
+	if v := cliJSON[views.HookView](t, cfg, "automations", "show", "brief"); v.WontRun != "It won't run: nothing answers at http://localhost:1/v1." || len(v.LLMProviders.Blocks) != 1 {
+		t.Errorf("its provider's own problem keeps it from running: %q, %+v", v.WontRun, v.LLMProviders)
 	}
 
 	mustCLI(t, cfg, "settings", "reset", setting)

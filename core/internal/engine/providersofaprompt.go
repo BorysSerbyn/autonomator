@@ -47,3 +47,13 @@ func (d *automationDefinition) itsProviders(on *attachment, all []listable) *Pro
 	}
 	return is
 }
+
+func (is *PromptProviders) KeepItFromRunning() []SetupProblem {
+	var out []SetupProblem
+	for _, p := range is.Each {
+		if p.RunsOn {
+			out = append(out, slices.DeleteFunc(slices.Clone(p.Problems), func(p SetupProblem) bool { return !p.Blocks })...)
+		}
+	}
+	return append(out, is.Wrong...)
+}

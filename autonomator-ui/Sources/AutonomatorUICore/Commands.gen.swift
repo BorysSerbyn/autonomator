@@ -444,7 +444,7 @@ extension CLI {
         return call(Components.Schemas.PluginView.self, arguments, trailing: trailing)
     }
 
-    public func providersAdd(_ name: String, url: String? = nil, app: String? = nil, budgetWeeklyUsd: String? = nil, budgetWindow: String? = nil, budgetWindowUsd: String? = nil, context: Int? = nil, keepAlive: String? = nil, model: String? = nil, name: String? = nil, replace: Bool = false, usageLimit: String? = nil) -> Result<Components.Schemas.ProviderView, Failure> {
+    public func providersAdd(_ provider: String, url: String? = nil, app: String? = nil, budgetWeeklyUsd: String? = nil, budgetWindow: String? = nil, budgetWindowUsd: String? = nil, context: Int? = nil, keepAlive: String? = nil, model: String? = nil, name: String? = nil, replace: Bool = false, usageLimit: String? = nil) -> Result<Components.Schemas.ProviderView, Failure> {
         var arguments: [String] = ["providers", "add"]
         if let value = app { arguments += ["--app", value] }
         if let value = budgetWeeklyUsd { arguments += ["--budget-weekly-usd", value] }
@@ -457,7 +457,7 @@ extension CLI {
         if replace { arguments.append("--replace") }
         if let value = usageLimit { arguments += ["--usage-limit", value] }
         var trailing: [String] = []
-        trailing.append(name)
+        trailing.append(provider)
         if let value = url { trailing.append(value) }
         return call(Components.Schemas.ProviderView.self, arguments, trailing: trailing)
     }

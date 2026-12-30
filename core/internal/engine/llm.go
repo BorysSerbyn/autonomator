@@ -136,9 +136,11 @@ func describePrompt(d *automationDefinition, v *HookFacts, on *attachment, all [
 	}
 	if d.Config.LLM != nil {
 		v.LLMProviders = d.itsProviders(on, all)
-	}
-	if on != nil && on.why != nil {
-		v.Unmet = append(v.Unmet, on.why.What)
+		for _, p := range v.LLMProviders.KeepItFromRunning() {
+			if !slices.ContainsFunc(v.Unmet, func(what said.Text) bool { return what.String() == p.Text }) {
+				v.Unmet = append(v.Unmet, said.T(p.Text))
+			}
+		}
 	}
 }
 

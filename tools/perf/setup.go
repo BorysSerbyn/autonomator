@@ -101,10 +101,14 @@ func (d *daemon) startWith(remoteNames, pluginNames []string) error {
 	return d.start(0)
 }
 
-const provider = "127-0-0-1"
+const (
+	provider = "127-0-0-1"
+	model    = "unused"
+	modelsAt = "127.0.0.1:9"
+)
 
 const settings = "settings:\n  update.auto: false\n  mcp.connect: false\n" +
-	"  llm.backend: api\n  llm.api.url: http://127.0.0.1:9/v1\n  llm.api.model: unused\n"
+	"  llm.backend: api\n  llm.api.url: http://" + modelsAt + "/v1\n  llm.api.model: " + model + "\n"
 
 func (d *daemon) configure(remoteNames, pluginNames []string) error {
 	if err := d.writeRemotes(remoteNames); err != nil {
