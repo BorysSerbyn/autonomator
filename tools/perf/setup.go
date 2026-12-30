@@ -108,8 +108,9 @@ const (
 	modelsAt = "127.0.0.1:9"
 )
 
-const settings = "settings:\n  update.auto: false\n  mcp.connect: false\n" +
-	"  llm.backend: api\n  llm.api.url: http://" + modelsAt + "/v1\n  llm.api.model: " + model + "\n"
+const settings = "settings:\n  update.auto: false\n  mcp.connect: false\n"
+
+const itsBackend = "  llm.backend: api\n  llm.api.url: http://" + modelsAt + "/v1\n  llm.api.model: " + model + "\n"
 
 func (d *daemon) configure(remoteNames, pluginNames []string) error {
 	if err := d.writeRemotes(remoteNames); err != nil {
@@ -119,7 +120,11 @@ func (d *daemon) configure(remoteNames, pluginNames []string) error {
 		return err
 	}
 	var c strings.Builder
-	c.WriteString(settings + "remotes:\n")
+	c.WriteString(settings)
+	if d.lists == "" {
+		c.WriteString(itsBackend)
+	}
+	c.WriteString("remotes:\n")
 	for _, remote := range remoteNames {
 		fmt.Fprintf(&c, "  %s: {destination: %s, command: autono}\n", remote, remote)
 	}
