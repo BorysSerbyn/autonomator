@@ -67,7 +67,7 @@ func (k KnownAPI) Fields() map[string]string {
 }
 
 func (k KnownAPI) Is(c Connection) bool {
-	return k.servedBy(c.App) || onItsOwn(k.URL) == onItsOwn(c.URL)
+	return k.servedBy(c.App) || onItsOwn(k.URL) == onItsOwn(c.URL) || Protocol(k.URL) == AnthropicProtocol && Protocol(c.URL) == AnthropicProtocol
 }
 
 func GetsAModel(c Connection) string {

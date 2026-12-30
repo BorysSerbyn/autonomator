@@ -20,8 +20,4 @@ extension LLMProviders {
         }
         return saved { $0[index] = ([list[index].name] + choices).joined(separator: " ") }
     }
-
-    public var saidOnItsRow: Bool {
-        list.contains { $0.runsOn && !(($0.problems ?? []) + ($0.cantDo ?? [])).isEmpty }
-    }
 }

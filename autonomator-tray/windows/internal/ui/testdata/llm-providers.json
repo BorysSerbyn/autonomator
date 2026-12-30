@@ -4,6 +4,27 @@
   "own": false,
   "inFile": true,
   "canReset": false,
+  "blocks": [
+    {
+      "action": "show-setup",
+      "text": "Claude Code isn't signed in",
+      "fix": "autono auth login claude-code --browser",
+      "health": "error",
+      "setup": true,
+      "actions": [
+        {
+          "name": "sign-in",
+          "label": "Sign In",
+          "command": [
+            "auth",
+            "login",
+            "claude-code",
+            "--browser"
+          ]
+        }
+      ]
+    }
+  ],
   "list": [
     {
       "name": "claude-code",

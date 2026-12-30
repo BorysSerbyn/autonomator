@@ -284,6 +284,7 @@ type LLMProvidersView struct {
 	InFile   bool               `json:"inFile"`
 	CanReset bool               `json:"canReset"`
 	Problems []SetupProblem     `json:"problems,omitempty"`
+	Blocks   []SetupProblem     `json:"blocks,omitempty"`
 	List     []LLMProviderRow   `json:"list"`
 	Others   []OtherLLMProvider `json:"others"`
 }

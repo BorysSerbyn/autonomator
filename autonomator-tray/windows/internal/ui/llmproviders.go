@@ -226,7 +226,7 @@ func (l *llmProviders) banner(wontRun string) fyne.CanvasObject {
 	title := heading(wontRun, false)
 	body := lines(title)
 	buttons := container.NewHBox()
-	for _, p := range l.is.Problems {
+	for _, p := range l.is.Blocks {
 		body.Add(secondary(p.Fix))
 		for _, a := range p.Actions {
 			if a.Setting == "" {

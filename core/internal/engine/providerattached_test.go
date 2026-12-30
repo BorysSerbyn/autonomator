@@ -12,7 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func TestHavingNoProviderIsSetupUnlessNoneIsNeeded(t *testing.T) {
+func TestHavingNoProviderEnabledIsSetupUnlessNoneIsNeeded(t *testing.T) {
 	a := testApp(t)
 	pipelineOf(t, a)
 	c := asked(a)
@@ -28,10 +28,10 @@ func TestHavingNoProviderIsSetupUnlessNoneIsNeeded(t *testing.T) {
 		return out
 	}
 	if got := said(); got != "" {
-		t.Fatalf("one is set up: %q", got)
+		t.Fatalf("one is enabled: %q", got)
 	}
 	worked(t, c.EnableProvider(testProvider, false))
-	if got := said(); got != "" {
+	if got := said(); got != "No provider is enabled" {
 		t.Fatalf("one is set up, and disabled: %q", got)
 	}
 	ok(c.Delete(Providers, testProvider))(t)

@@ -30,6 +30,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
+	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -632,6 +633,7 @@ func TestHistoryReadAgainForWhatItLeftAddsNothingTwice(t *testing.T) {
 		}
 	}
 	writeFile(t, filepath.Join(a.Layout.History(), "sheet", archive.Stamp(started.Add(time.Minute))+".json"), "not a run")
+	worked(t, providers.Write(a.Layout.Providers(), "anthropic", map[string]string{"url": "https://api.anthropic.com"}))
 	a = a.asIfEarlier(t)
 	if gaps := ok(asked(a).Gaps("sheet", time.Now()))(t); len(gaps) != 1 {
 		t.Fatalf("gaps: %+v", gaps)
@@ -647,7 +649,7 @@ func TestHistoryReadAgainForWhatItLeftAddsNothingTwice(t *testing.T) {
 	if left := a.Layout.leftUnconverted(); len(left) == 0 || !strings.Contains(left[0], "not a run") && !strings.Contains(left[0], "can't be read") {
 		t.Fatalf("left %q", left)
 	}
-	if runs := a.graph.spending().on("anthropic", started.Add(-time.Minute)); len(runs) != 1 || runs[0].CostUSD != 2 {
+	if runs := a.graph.spending().on("anthropic", started.Add(-time.Minute)); len(runs) != 1 || runs[0].CostUSD != 2 || len(a.graph.spending().on("work", time.Time{})) > 0 {
 		t.Fatalf("spend: %+v", runs)
 	}
 	if gaps := ok(asked(a).Gaps("sheet", time.Now()))(t); len(gaps) != 0 {

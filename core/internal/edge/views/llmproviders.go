@@ -19,6 +19,7 @@ type LLMProvidersView struct {
 	InFile   bool               `json:"inFile" desc:"InFile is whether its file has a list. CanReset is whether there's one to go back to: the list is my own, and its file has one."`
 	CanReset bool               `json:"canReset"`
 	Problems []SetupProblem     `json:"problems,omitempty" desc:"Problems are what keeps it from running on any of them: it lists none, none is set up and enabled, or the one it runs on can't do something it asks for. Each has its fix. A problem of the provider itself is on its row."`
+	Blocks   []SetupProblem     `json:"blocks,omitempty" desc:"Blocks are the problems of its providers that keep it from running now, its own and those of the one it runs on, for a banner that says it won't run to offer their fixes."`
 	List     []LLMProviderRow   `json:"list" desc:"List are the providers it can run on, in order of preference."`
 	Others   []OtherLLMProvider `json:"others" desc:"Others are those set up that aren't on the list, to add to it, by title."`
 }
@@ -60,8 +61,15 @@ func llmProviders(of string, f *engine.PromptProviders) *LLMProvidersView {
 		v.About += " This is your own list."
 	}
 	for _, p := range f.Each {
-		v.List = append(v.List, llmProviderRow(p))
+		row := llmProviderRow(p)
+		v.List = append(v.List, row)
+		for _, its := range row.Problems {
+			if its.Health == runstatus.HealthError {
+				v.Blocks = append(v.Blocks, its)
+			}
+		}
 	}
+	v.Blocks = append(v.Blocks, v.Problems...)
 	for _, o := range f.Others {
 		other := OtherLLMProvider{Name: o.Name, Title: o.Title}
 		if o.Disabled {

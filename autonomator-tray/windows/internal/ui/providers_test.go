@@ -152,7 +152,8 @@ func TestAnAutomationsProviders(t *testing.T) {
 	const set = "settings set --json -- automations.standup.llmProviders "
 	opened := 0
 	r, f := newHookListing(t, withProviders(t, func(v *contract.HookView) { v.WontRun = "It won't run: Claude Code isn't signed in." }), func() { opened++ })
-	mustNotShow(t, r.Content(), "It won't run")
+	mustShow(t, r.Content(), "It won't run: Claude Code isn't signed in.", "autono auth login claude-code --browser")
+	button(t, r.Content(), "Sign In")
 	r.ShowTab(SettingsTab)
 	mustShow(t, r.Content(), "It runs on the first one that's set up and enabled.", "Runs on this", "opus · high", "Not set up", "Claude Code isn't signed in")
 	mustNotShow(t, r.Content(), "What it runs on.")
@@ -193,7 +194,7 @@ func TestAnAutomationWithNoProviderToRunOn(t *testing.T) {
 		v.WontRun = "It won't run: none of its providers is set up and enabled."
 		p := v.LLMProviders
 		p.List, p.Others = p.List[1:2], nil
-		p.Problems = []contract.SetupProblem{{Actions: []contract.Action{
+		p.Blocks = []contract.SetupProblem{{Actions: []contract.Action{
 			{Name: "enable", Label: "Enable Codex", Command: []string{"providers", "enable", "codex"}},
 			{Name: "set", Command: []string{"settings", "set", p.Setting}, Setting: p.Setting},
 		}}}

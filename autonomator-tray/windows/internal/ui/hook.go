@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
-	"slices"
 	"sort"
 	"time"
 
@@ -316,13 +315,8 @@ func (r *Hook) apply(key string, change func() error) {
 }
 
 func (r *Hook) wontRun(d contract.HookView) fyne.CanvasObject {
-	if p := d.LLMProviders; p != nil && d.WontRun != "" && len(permissions(d.Dependencies, blocks)) == 0 {
-		if slices.ContainsFunc(p.List, func(row contract.LLMProviderRow) bool { return row.RunsOn && len(row.Problems)+len(row.CantDo) > 0 }) {
-			return nil
-		}
-		if len(p.Problems) > 0 {
-			return r.llmProviders.banner(d.WontRun)
-		}
+	if p := d.LLMProviders; p != nil && d.WontRun != "" && len(p.Blocks) > 0 && len(permissions(d.Dependencies, blocks)) == 0 {
+		return r.llmProviders.banner(d.WontRun)
 	}
 	return r.granter.banner(d.WontRun, d.Dependencies)
 }

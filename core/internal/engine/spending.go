@@ -10,7 +10,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
@@ -65,7 +64,7 @@ func (n *spending) kept() []spend { return n.spends().Kept() }
 func (n *spending) on(provider string, since time.Time) []usage.Run {
 	runs := []usage.Run{}
 	for _, s := range n.kept() {
-		if (s.Backend == provider || s.Backend == settings.ModelAPI) && !s.StartedAt.Before(since) {
+		if s.Backend == provider && !s.StartedAt.Before(since) {
 			runs = append(runs, s.Run)
 		}
 	}
@@ -84,7 +83,7 @@ func (n *spending) uncounted() (more []spend) {
 }
 
 func (s spend) isFor(as spend) bool {
-	return s.StartedAt.Equal(as.StartedAt) && s.CostUSD == as.CostUSD && s.Backend == as.Backend
+	return s.StartedAt.Equal(as.StartedAt) && s.CostUSD == as.CostUSD
 }
 
 func (n *spending) countsWhatRunsCost(context.Context, *App, tryAgain) (ownChange[*spending], error) {

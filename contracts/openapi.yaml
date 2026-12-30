@@ -1166,6 +1166,11 @@ components:
         about:
           description: About says how the list works, and whose it is ("It runs on the first one that's set up and enabled. This is your own list, in place of the author's.").
           type: string
+        blocks:
+          description: Blocks are the problems of its providers that keep it from running now, its own and those of the one it runs on, for a banner that says it won't run to offer their fixes.
+          items:
+            $ref: '#/components/schemas/SetupProblem'
+          type: array
         canReset:
           type: boolean
         inFile:

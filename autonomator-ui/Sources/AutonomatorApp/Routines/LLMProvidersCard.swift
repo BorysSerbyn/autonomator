@@ -168,7 +168,7 @@ struct LLMProvidersCard: View {
     }
 }
 
-struct NoProviderBanner: View {
+struct LLMProvidersBanner: View {
     @ObservedObject var model: RoutineModel
     let wontRun: String
     let problems: [SetupProblem]

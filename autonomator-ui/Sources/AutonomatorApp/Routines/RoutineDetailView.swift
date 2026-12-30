@@ -81,12 +81,10 @@ struct RoutineDetailView: View {
 
     @ViewBuilder private func wontRun(_ detail: HookView) -> some View {
         let permissions = detail.dependencies.permissions
-        if let why = detail.wontRun, let problems = detail.llmProviders?.problems, !problems.isEmpty,
+        if let why = detail.wontRun, let problems = detail.llmProviders?.blocks, !problems.isEmpty,
             !permissions.contains(where: \.blocks)
         {
-            if detail.llmProviders?.saidOnItsRow != true {
-                NoProviderBanner(model: model, wontRun: why, problems: problems, openSettings: openSettings)
-            }
+            LLMProvidersBanner(model: model, wontRun: why, problems: problems, openSettings: openSettings)
         } else {
             WontRunBanner(wontRun: detail.wontRun, permissions: permissions, granter: model.granter)
         }

@@ -99,6 +99,7 @@ var migrations = []migration{
 	apfelOffOllamasPort,
 	limitsWithTheirProvider,
 	eachPromptListsItsProviders,
+	spendOnItsProvider,
 }
 
 func retired(*App, secrets.Store) error { return nil }
