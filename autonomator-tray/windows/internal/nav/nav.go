@@ -6,12 +6,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/tray"
 )
 
-var Sections = []tray.WindowKind{
-	tray.AutomationsWindow, tray.NotificationsWindow,
-	tray.SetupWindow, tray.SettingsWindow, tray.UpdatesWindow,
+var Sections = []Destination{
+	{Kind: tray.AutomationsWindow}, {Kind: tray.NotificationsWindow},
+	{Kind: tray.SetupWindow}, {Kind: tray.SettingsWindow}, {Kind: tray.UpdatesWindow},
 }
 
-var Groups = [][]tray.WindowKind{Sections[:2], Sections[2:]}
+var Groups = [][]Destination{Sections[:2], Sections[2:]}
 
 var titles = map[tray.WindowKind]string{
 	tray.AutomationsWindow: "Automations", tray.NotificationsWindow: "Notifications",
@@ -28,15 +28,15 @@ type Destination struct {
 
 func Of(w tray.Window) Destination { return Destination{Kind: w.Kind, Name: w.Name} }
 
-func (d Destination) Home() tray.WindowKind {
+func (d Destination) Home() Destination {
 	switch d.Kind {
 	case tray.AutomationWindow, tray.StreamWindow, tray.GraphWindow:
-		return tray.AutomationsWindow
+		return Destination{Kind: tray.AutomationsWindow}
 	}
-	return d.Kind
+	return d
 }
 
-func (d Destination) Root() bool { return d.Name == "" && d.Home() == d.Kind }
+func (d Destination) Root() bool { return d.Home() == d }
 
 func (d Destination) Title() string {
 	if d.Name == "" {
@@ -46,7 +46,7 @@ func (d Destination) Title() string {
 }
 
 type Place struct {
-	Section tray.WindowKind
+	Section Destination
 	Path    []Destination
 }
 
@@ -54,7 +54,7 @@ func (p Place) Shown() Destination {
 	if len(p.Path) > 0 {
 		return p.Path[len(p.Path)-1]
 	}
-	return Destination{Kind: p.Section}
+	return p.Section
 }
 
 func (p Place) equal(o Place) bool { return p.Section == o.Section && slices.Equal(p.Path, o.Path) }
@@ -73,7 +73,7 @@ type State struct {
 	at      int
 }
 
-func New(section tray.WindowKind) State { return State{history: []Place{{Section: section}}} }
+func New(section Destination) State { return State{history: []Place{{Section: section}}} }
 
 func Showing(d Destination) State {
 	s := New(d.Home())
@@ -88,7 +88,7 @@ func (s State) Place() Place {
 	return s.history[s.at]
 }
 
-func (s State) Section() tray.WindowKind { return s.Place().Section }
+func (s State) Section() Destination { return s.Place().Section }
 
 func (s State) Path() []Destination { return slices.Clone(s.Place().Path) }
 
@@ -100,7 +100,7 @@ func (s State) CanGoForward() bool { return s.at < len(s.history)-1 }
 
 func (s State) Open() []Destination {
 	p := s.Place()
-	return append([]Destination{{Kind: p.Section}}, p.Path...)
+	return append([]Destination{p.Section}, p.Path...)
 }
 
 func (s *State) Show(d Destination) {
@@ -119,7 +119,7 @@ func (s *State) Show(d Destination) {
 
 func (s *State) Push(d Destination) {
 	if d.Root() {
-		s.Select(d.Kind)
+		s.Select(d)
 		return
 	}
 	p := s.Place()
@@ -130,7 +130,7 @@ func (s *State) Push(d Destination) {
 	s.goTo(Place{Section: p.Section, Path: append(slices.Clip(p.Path), d)})
 }
 
-func (s *State) Select(section tray.WindowKind) { s.goTo(Place{Section: section}) }
+func (s *State) Select(section Destination) { s.goTo(Place{Section: section}) }
 
 func (s *State) Back() {
 	if s.CanGoBack() {

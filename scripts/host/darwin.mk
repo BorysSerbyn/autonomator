@@ -6,7 +6,10 @@ APP           := $(INSTALL_DIR)/$(APP_NAME).app
 APP_BUILD     := $(BUILD)/$(APP_NAME).app
 UI_SCRATCH    := .build-release
 UI_BUILD      := swift build -c release --scratch-path $(UI_SCRATCH) --arch $(MACOS_ARCH)
-UI_BIN         = $(shell cd autonomator-ui && $(UI_BUILD) --show-bin-path)/AutonomatorUI
+UI_DIR        ?= $(CURDIR)/autonomator-ui
+UI_PROGRAM    ?= AutonomatorUI
+export AUTONOMATOR_UI := $(CURDIR)/autonomator-ui
+UI_BIN         = $(shell cd "$(UI_DIR)" && $(UI_BUILD) --show-bin-path)/$(UI_PROGRAM)
 CI_STEPS      += ci-test-ui ci-windows-arm64 ci-package-macos ci-install-macos
 
 define MACOS_INSTALL_ENV
@@ -36,7 +39,7 @@ build-core:
 	  go build -trimpath -ldflags '$(COMMON_LDFLAGS) -X "$(AUTONOMATOR).templatesDir=../Resources/templates"' -o "$(CORE_BIN)" $(MAIN)
 
 build-ui:
-	@$(TIMED) "· autonomator-ui (swift build)" 'cd autonomator-ui && $(UI_BUILD)'
+	@$(TIMED) "· autonomator-ui (swift build)" 'cd "$(UI_DIR)" && $(UI_BUILD)'
 
 bundle: build check-identity ## Assemble and sign the .app
 	@printf '%s\n' "$$MACOS_INSTALL_ENV" > "$(BUILD)/install.env"
@@ -71,7 +74,7 @@ fmt-ui:
 	cd autonomator-ui && swift format --in-place --recursive Sources Tests
 
 clean-ui:
-	rm -rf autonomator-ui/.build autonomator-ui/$(UI_SCRATCH)
+	rm -rf autonomator-ui/.build autonomator-ui/$(UI_SCRATCH) "$(UI_DIR)/$(UI_SCRATCH)"
 
 ci-test-ui:
 	@$(TIMED) "test: autonomator-ui (swift)" '$(MAKE) test-ui'

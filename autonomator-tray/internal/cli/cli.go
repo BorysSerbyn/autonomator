@@ -62,6 +62,8 @@ func (c CLI) failure(stdout []byte, stderr string) *Failure {
 	return &Failure{Message: msg}
 }
 
+func (c CLI) Ask(args ...string) ([]byte, error) { return c.exec(c.timeout(), args) }
+
 func lastLine(b []byte) []byte {
 	b = bytes.TrimSpace(b)
 	if i := bytes.LastIndexByte(b, '\n'); i >= 0 {

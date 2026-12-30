@@ -23,6 +23,7 @@ final class Indicator: NSObject, NSMenuDelegate {
     private let openAutomations: () -> Void
     private let openNotifications: () -> Void
     private let open: (Target) -> Void
+    private let pages: () -> [Components.Schemas.Page]
     private var status: RunStatus?
     private var rows: [HookView]?
 
@@ -33,10 +34,12 @@ final class Indicator: NSObject, NSMenuDelegate {
         updates: Updates, quit: @escaping () -> Void, openSettings: @escaping () -> Void,
         openAutomations: @escaping () -> Void,
         openNotifications: @escaping () -> Void,
-        open: @escaping (Target) -> Void
+        open: @escaping (Target) -> Void,
+        pages: @escaping () -> [Components.Schemas.Page]
     ) {
         self.openNotifications = openNotifications
         self.open = open
+        self.pages = pages
         self.updates = updates
         self.quit = quit
         self.openSettings = openSettings
@@ -65,9 +68,10 @@ final class Indicator: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         menu.addItem(updates.makeMenuItem())
         menu.addItem(.separator())
+        for page in pages() where page.menu == true { menu.addItem(pageItem(page)) }
         menu.addItem(automationsItem())
         let notifications = NSMenuItem(
-            title: SidebarSection.notifications.title, action: #selector(notificationsChosen),
+            title: Destination.notifications.title(), action: #selector(notificationsChosen),
             keyEquivalent: "")
         notifications.target = self
         menu.addItem(notifications)
@@ -80,6 +84,13 @@ final class Indicator: NSObject, NSMenuDelegate {
         menu.addItem(quit)
     }
 
+    private func pageItem(_ page: Components.Schemas.Page) -> NSMenuItem {
+        let item = NSMenuItem(title: page.title, action: #selector(targetChosen(_:)), keyEquivalent: "")
+        item.target = self
+        item.representedObject = Target.show(.page(page.id))
+        return item
+    }
+
     @objc private func settingsChosen() { openSettings() }
 
     @objc private func notificationsChosen() { openNotifications() }
@@ -89,7 +100,7 @@ final class Indicator: NSObject, NSMenuDelegate {
     func hide() { statusItem.isVisible = false }
 
     private func automationsItem() -> NSMenuItem {
-        let title = SidebarSection.automations.title
+        let title = Destination.automations.title()
         let submenu = NSMenu(title: title)
         submenu.minimumWidth = MenuTextView.menuWidth
         submenu.delegate = self
@@ -117,7 +128,7 @@ final class Indicator: NSObject, NSMenuDelegate {
     }
 
     private func automationItem(_ row: MenuRow) -> NSMenuItem {
-        let item = NSMenuItem(title: row.name, action: #selector(automationChosen(_:)), keyEquivalent: "")
+        let item = NSMenuItem(title: row.name, action: #selector(targetChosen(_:)), keyEquivalent: "")
         item.target = self
         item.representedObject = row.target
         item.view = RoutineMenuView(
@@ -128,7 +139,7 @@ final class Indicator: NSObject, NSMenuDelegate {
 
     @objc private func automationsChosen() { openAutomations() }
 
-    @objc private func automationChosen(_ item: NSMenuItem) {
+    @objc private func targetChosen(_ item: NSMenuItem) {
         if let target = item.representedObject as? Target { open(target) }
     }
 

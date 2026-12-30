@@ -2,6 +2,58 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "paths.schema.json",
   "$defs": {
+    "Page": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "icon": {
+          "type": "string",
+          "enum": [
+            "home",
+            "clock",
+            "bolt",
+            "wave",
+            "gear",
+            "key",
+            "plug",
+            "lock",
+            "window",
+            "server",
+            "wrench",
+            "circle",
+            "eye",
+            "sliders",
+            "hand",
+            "person",
+            "arrow",
+            "graph",
+            "loop",
+            "history",
+            "bell",
+            "checklist",
+            "get",
+            "gauge",
+            "done"
+          ],
+          "description": "Icon names the symbol it's shown with, one the graph draws its nodes\nas; each frontend maps it, one to one, to a symbol of its own."
+        },
+        "menu": {
+          "type": "boolean",
+          "description": "Menu is true when it has a row of its own in the menu, above Automations."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "icon"
+      ]
+    },
     "Section": {
       "properties": {
         "name": {
@@ -149,6 +201,13 @@
       },
       "type": "array",
       "description": "Sections are the app's lists' fixed words, one per section."
+    },
+    "pages": {
+      "items": {
+        "$ref": "#/$defs/Page"
+      },
+      "type": "array",
+      "description": "Pages are the ones this app adds to the window, in the sidebar's order:\na group of their own, above the others."
     }
   },
   "additionalProperties": false,
