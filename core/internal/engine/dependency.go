@@ -116,13 +116,6 @@ func unusable(d Dependency, p problem.Problem) problem.Problem {
 	return p
 }
 
-type unmetError struct {
-	problem.Problem
-	stoppedBy statustree.Node
-}
-
-func (e unmetError) Error() string { return e.Err().Error() }
-
 func whatsOf(ps []problem.Problem) (whats []said.Text) {
 	for _, p := range ps {
 		whats = append(whats, p.What)

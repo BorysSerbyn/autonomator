@@ -1553,7 +1553,7 @@
         },
         "stoppedBy": {
           "type": "string",
-          "description": "StoppedBy is the key of the node whose problem stopped the run (a\nsign-in, a provider), when it wasn't one of its own."
+          "description": "StoppedBy is the key of the node whose problem stopped the run partway\n(a sign-in), when it wasn't one of its own."
         },
         "health": {
           "type": "string",

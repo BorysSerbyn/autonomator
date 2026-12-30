@@ -23,7 +23,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
@@ -220,9 +219,6 @@ func (p *Plugin) Implies() desired.Says { return itself(p, false).Needing(p.need
 func (p *Plugin) judged(file fileSays[pluginDefinition], reach *pluginReach, hooks hooksGo) statustree.Verdict {
 	v, r := file.judgedOf(p), reach.readFor(file.def)
 	v.DueACheck, v.Offers = r != nil && r.outdated, &statustree.Offer{Of: p.offers(r)}
-	if r != nil && r.signIn {
-		v.Outcome = runstatus.OutcomeNeedsReauth
-	}
 	switch {
 	case v.NotTakenIn, file.unusable != nil, r == nil, r.outdated:
 	case r.signIn:

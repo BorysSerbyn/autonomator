@@ -32,7 +32,6 @@ type Verdict struct {
 	Untrusted  bool
 	Paused     *problem.Problem
 	Runs       *Activity
-	Outcome    runstatus.Outcome
 	Offers     *Offer
 	Combines   Combiner
 	Shows      Shower

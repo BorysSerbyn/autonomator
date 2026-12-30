@@ -50,15 +50,9 @@ func (m Memory) stopWasTold(run *runstatus.Run) bool {
 
 func Told(heard *runstatus.Snapshot, told Memory) []Notice {
 	red, toTell := map[string]*runstatus.Reason{}, map[string]*runstatus.Reason{}
-	stopsARun := map[string]bool{}
 	for _, n := range heard.Nodes {
 		for _, p := range n.Problems {
-			stopsARun[p.StoppedBy] = true
-		}
-	}
-	for _, n := range heard.Nodes {
-		for _, p := range n.Problems {
-			if p.Health == runstatus.HealthError && (!p.Quiet || stopsARun[n.Key]) && red[n.Key] == nil {
+			if p.Health == runstatus.HealthError && red[n.Key] == nil {
 				red[n.Key] = &p
 			}
 		}
@@ -88,7 +82,7 @@ func Told(heard *runstatus.Snapshot, told Memory) []Notice {
 		switch why := toTell[n.Key]; {
 		case heard.Held[n.Key]:
 		case why != nil && !told.Red(n.Key):
-			out = append(out, turnedRed(n, why, heard))
+			out = append(out, RedNotice(n.Key, *why, heard.UpdatedAt))
 		case told.Red(n.Key) && red[n.Key] == nil && n.Status.Health != runstatus.HealthNone:
 			out = append(out, recovered(n, heard))
 		}
@@ -120,12 +114,12 @@ func texts(n runstatus.Node) []string {
 	return out
 }
 
-func turnedRed(n runstatus.Node, why *runstatus.Reason, heard *runstatus.Snapshot) Notice {
+func RedNotice(key string, why runstatus.Reason, heard time.Time) Notice {
 	body := why.Fix
 	if why.Failed != nil && why.Failed.Reason != "" {
 		body = why.Failed.Reason
 	}
-	return Notice{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: why.Text, Body: notifications.SystemBody(body), Target: why.Target}, About: n.Key, Red: true, Heard: heard.UpdatedAt}
+	return Notice{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: why.Text, Body: notifications.SystemBody(body), Target: why.Target}, About: key, Red: true, Heard: heard}
 }
 
 func recovered(n runstatus.Node, heard *runstatus.Snapshot) Notice {

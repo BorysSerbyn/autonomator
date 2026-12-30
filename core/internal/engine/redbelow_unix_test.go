@@ -26,9 +26,9 @@ func TestWhateverIsRedBelowAnAutomationStopsItsRunsAndIsToldOnce(t *testing.T) {
 	writeFile(t, w.a.Layout.Config(), "runs: [\n")
 	worked(t, w.a.graph.settle(t.Context()))
 	w.says(map[string]runstatus.Health{"brief": red, "backup": red})
-	w.stopped("brief", "config", runstatus.OutcomeFailed)
-	w.stopped("backup", "config", runstatus.OutcomeFailed)
-	w.says(nil, statusNow(w.a.graph.config()).Red().What.String())
+	w.stopped("brief", statusNow(w.a.graph.config()).Red().What.String())
+	w.stopped("backup")
+	w.says(nil)
 	writeFile(t, w.a.Layout.Config(), "settings:\n  automations.backup.timeout: 5m\nmcpServers: {}\n")
 	worked(t, w.a.graph.settle(t.Context()))
 	w.ran("brief")
@@ -37,8 +37,8 @@ func TestWhateverIsRedBelowAnAutomationStopsItsRunsAndIsToldOnce(t *testing.T) {
 
 	worked(t, known(w.a.graph, newStream("cal")).log().Failed("it can't connect", time.Now()))
 	notes := w.a.graph.automation("notes")
-	var unmet unmetError
-	if err := notes.canStart(t.Context(), notes.runnable(), notes.actionNeeds(notes.runnable())); !errors.As(err, &unmet) || unmet.stoppedBy.Key() != "stream:cal" {
+	var cant cantStart
+	if err := notes.canStart(t.Context(), notes.runnable(), notes.actionNeeds(notes.runnable())); !errors.As(err, &cant) || cant.red.Of.Key() != "stream:cal" {
 		t.Fatalf("its stream is failing: %v", err)
 	}
 	w.ran("brief")
@@ -63,7 +63,7 @@ func TestItsOwnFailureDoesntKeepAnAutomationFromRunning(t *testing.T) {
 	setEnabled(t, a, "backup", true)
 	w := listening{t, a}
 	for range 2 {
-		if err := w.runs("backup"); err == nil || a.graph.automation("backup").lastRun().StoppedBy != "" {
+		if err := w.runs("backup"); err == nil || a.graph.automation("backup").lastRun() == nil {
 			t.Fatalf("it didn't run: %v, %+v", err, a.graph.automation("backup").lastRun())
 		}
 	}
@@ -76,8 +76,8 @@ func TestARunHasAnAppThatDidntOpenTriedAgain(t *testing.T) {
 	addOnEvents(t, a, "backup", "routine.yaml", "executable: ./act\nwrites: false\nneeds: [bridge]\n", "true\n")
 	setEnabled(t, a, "backup", true)
 	startDaemon(t, a, "backup")
-	if err := <-byDaemon(a, "backup", false); err == nil || a.graph.automation("backup").lastRun().StoppedBy != "app:bridge" {
-		t.Fatalf("its app doesn't open: %v, %+v", err, a.graph.automation("backup").lastRun())
+	if err := <-byDaemon(a, "backup", false); err == nil || !strings.Contains(err.Error(), "bridge") {
+		t.Fatalf("its app doesn't open: %v", err)
 	}
 	touch(t, works)
 	if err := <-byDaemon(a, "backup", false); err != nil {

@@ -146,8 +146,9 @@ func TestAServerThatAsksForASignInIsRedOnceUntilItHasOne(t *testing.T) {
 	}
 	agenda := a.graph.automation("agenda")
 	stops := agenda.canStart(t.Context(), agenda.runnable(), agenda.actionNeeds(agenda.runnable()))
-	if run := runOutcome(time.Now(), time.Now(), stops); run.Outcome != runstatus.OutcomeNeedsReauth {
-		t.Fatalf("a run that needs it: %+v", run)
+	var cant cantStart
+	if !errors.As(stops, &cant) || cant.red.Of.Key() != "sign-in:cal" {
+		t.Fatalf("a run that needs it: %v", stops)
 	}
 	if err := a.Plugins.Secrets.Set("cal-key", "s3cret"); err != nil {
 		t.Fatal(err)

@@ -422,7 +422,7 @@ type Run struct {
 	Outcome      Outcome    `json:"outcome" jsonschema:"enum=success,enum=failed,enum=skipped,enum=missed,enum=needs-reauth,enum=running,enum=queued,enum=stopped" desc:"Outcome and Reason are the run's result. While it's queued, Reason says\nwhat it waits for; while it runs, that its file was edited or deleted\nsince it started."`
 	Reason       string     `json:"reason,omitempty"`
 	ReasonSays   said.Text  `json:"reasonSays,omitzero" desc:"ReasonSays is Reason as a value (its kind and what it's about), when the\ncore gave it one; frontends read Reason."`
-	StoppedBy    string     `json:"stoppedBy,omitempty" desc:"StoppedBy is the key of the node whose problem stopped the run (a\nsign-in, a provider), when it wasn't one of its own."`
+	StoppedBy    string     `json:"stoppedBy,omitempty" desc:"StoppedBy is the key of the node whose problem stopped the run partway\n(a sign-in), when it wasn't one of its own."`
 	Health       Health     `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=none" desc:"Health is its outcome's: error for one that didn't succeed (failed,\nneeded a sign-in, missed, skipped), ok otherwise; frontends colour by it\nalone."`
 }
 

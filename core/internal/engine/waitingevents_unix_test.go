@@ -58,7 +58,7 @@ func TestWhatWaitedAtACrashAndCantRunAfterItIsLetGoOf(t *testing.T) {
 	for how, missed := range map[string]int{"it was paused": 0, "it went stale": 2} {
 		t.Run(how, func(t *testing.T) {
 			a := testApp(t)
-			addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
+			addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
 			addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook+"staleness: 2s\n", "cat >> got.jsonl\n"+untilExists("go"))
 			p := listen(t, a)
 			p.prints("cal", []occurrence.Observed{event("1", "meeting.started", time.Now()), event("2", "meeting.started", time.Now()), event("3", "meeting.started", time.Now())})
@@ -127,7 +127,7 @@ func TestABatchThatBeganBeforeACrashIsntRunAgainHoweverBig(t *testing.T) {
 	a := testApp(t)
 	m := &fakeModel{gate: make(chan struct{}), started: make(chan struct{})}
 	useModel(t, a, m)
-	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
 	addOnEvents(t, a, "triage", "triage.prompt", "---\nautonomator.on: {stream: cal}\nautonomator.batch: true\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
 	writePrompt(t, a, "first", "")
 	p := listen(t, a)
@@ -153,7 +153,7 @@ func TestABatchThatBeganBeforeACrashIsntRunAgainHoweverBig(t *testing.T) {
 
 func TestWhatWaitedAtACrashRunsThoughTheCatchUpHasNothingLeft(t *testing.T) {
 	a := testApp(t)
-	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
 	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook+"each-run: stands-alone\n", "cat >> got.jsonl\n")
 	missedAt(t, a, "open-meet", hoursAgo(3))
 	must(t, a.change(&catchUpRequested{Name: "open-meet", At: time.Now()}))
@@ -195,7 +195,7 @@ func TestAnEventLoggedBeforeACrashIsHandedOnAfterIt(t *testing.T) {
 	} {
 		t.Run(how, func(t *testing.T) {
 			a := testApp(t)
-			addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
+			addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
 			addOnEvents(t, a, "acts", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: "+c.stream+", type: status}\nstaleness: "+c.staleness+"\n", "cat >> got.jsonl\n")
 			p := listen(t, a)
 			evs := []occurrence.Observed{{ID: "1", Type: "status", At: time.Now(), Stream: c.stream}}
@@ -243,7 +243,7 @@ func TestABuiltInStreamHandsAnEventOnOnceAcrossARestart(t *testing.T) {
 func TestAnEventForAnAutomationThatAlreadyActsWaitsBesideItsRunOrNotAtAll(t *testing.T) {
 	a := testApp(t)
 	useModel(t, a, &fakeModel{})
-	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
 	addOnEvents(t, a, "triage", "triage.prompt", "---\nautonomator.on: {stream: cal}\nautonomator.batch: true\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
 	listen(t, a)
 	n := a.graph.automation("triage")
@@ -263,7 +263,7 @@ func TestAnEventForAnAutomationThatAlreadyActsWaitsBesideItsRunOrNotAtAll(t *tes
 
 func TestWhileItsHistoryCantBeSavedARunGoesOnToItsEndOnceAndWhatComesAfterItWaits(t *testing.T) {
 	a := testApp(t)
-	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
 	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook, "cat >> got.jsonl\n")
 	p, n := listen(t, a), a.graph.automation("open-meet")
 	its := n.history()
@@ -288,7 +288,7 @@ func TestWhileItsHistoryCantBeSavedARunGoesOnToItsEndOnceAndWhatComesAfterItWait
 
 func TestAnEventThatCantBePutOnTheListIsHandedOnAgain(t *testing.T) {
 	a := testApp(t)
-	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
 	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook, "cat >> got.jsonl\n")
 	p, n := listen(t, a), a.graph.automation("open-meet")
 	started(a, "cal")
@@ -308,7 +308,7 @@ func TestAnEventThatCantBePutOnTheListIsHandedOnAgain(t *testing.T) {
 
 func TestFiftyWaitBehindARunAndMoreAreMissed(t *testing.T) {
 	a := testApp(t)
-	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
 	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook+"rate: 3600\n", "cat >> got.jsonl\n"+untilExists("go"))
 	p := listen(t, a)
 	burst := make([]occurrence.Observed, MaxWaiting+10)
@@ -328,7 +328,7 @@ func TestFiftyWaitBehindARunAndMoreAreMissed(t *testing.T) {
 
 func TestWhatWaitsForItsHistoryToBeSavedCanBeStopped(t *testing.T) {
 	a := testApp(t)
-	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
 	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook, "cat >> got.jsonl\n")
 	p, n := listen(t, a), a.graph.automation("open-meet")
 	its := n.history()
@@ -354,7 +354,7 @@ func TestWhatWaitsForItsHistoryToBeSavedCanBeStopped(t *testing.T) {
 
 func TestNothingComesByItselfBeforeItsHistoryIsThere(t *testing.T) {
 	a := testApp(t)
-	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
 	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook, "true\n")
 	listen(t, a)
 	n, exist := a.graph.automation("open-meet"), a.graph.theApp().exists

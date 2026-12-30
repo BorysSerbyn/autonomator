@@ -3291,8 +3291,8 @@ components:
           type: string
         stoppedBy:
           description: |-
-            StoppedBy is the key of the node whose problem stopped the run (a
-            sign-in, a provider), when it wasn't one of its own.
+            StoppedBy is the key of the node whose problem stopped the run partway
+            (a sign-in), when it wasn't one of its own.
           type: string
         unpriced:
           description: Unpriced is the model a prompt's run used that has no price, so its cost isn't known.
@@ -5285,8 +5285,8 @@ components:
           type: string
         stoppedBy:
           description: |-
-            StoppedBy is the key of the node whose problem stopped the run (a
-            sign-in, a provider), when it wasn't one of its own.
+            StoppedBy is the key of the node whose problem stopped the run partway
+            (a sign-in), when it wasn't one of its own.
           type: string
       required:
         - startedAt
@@ -5510,8 +5510,8 @@ components:
           type: string
         stoppedBy:
           description: |-
-            StoppedBy is the key of the node whose problem stopped the run (a
-            sign-in, a provider), when it wasn't one of its own.
+            StoppedBy is the key of the node whose problem stopped the run partway
+            (a sign-in), when it wasn't one of its own.
           type: string
         toolCalls:
           type: integer

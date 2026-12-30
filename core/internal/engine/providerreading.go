@@ -15,7 +15,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -167,7 +166,7 @@ func (p providerAndItsApp) Combined(offered []any) []problem.Problem {
 
 func (n *providerNode) judged(is setProvider, r *providerReading, served *servedRead, read *stamped[measured], hooks hooksGo) statustree.Verdict {
 	offers := offeredProvider{name: n.name, enabled: !is.off}
-	v := statustree.Verdict{NotTakenIn: !is.loaded, Outcome: runstatus.OutcomeFailed}
+	v := statustree.Verdict{NotTakenIn: !is.loaded}
 	switch wrong := n.notLoadingAs(is.why, true); {
 	case !is.loaded || is.off:
 	case wrong != nil:
@@ -177,9 +176,6 @@ func (n *providerNode) judged(is setProvider, r *providerReading, served *served
 	case !r.isOf(is.def):
 		v.DueACheck = true
 	default:
-		if r.state.SignIn != "" {
-			v.Outcome = runstatus.OutcomeNeedsReauth
-		}
 		offers.runs, v.Combines = new(n.offering(is.def, served)), providerAndItsApp{n.name}
 		v.Problems = slices.Concat(n.connectionProblem(is.def, r, served), usageProblems(r, read))
 	}

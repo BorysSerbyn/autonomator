@@ -5,9 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -21,18 +25,53 @@ func (n *automation) canStart(ctx context.Context, def *automationDefinition, ne
 	case ctx.Err() != nil:
 		return ctx.Err()
 	case folder != nil:
-		return refusal{folder.Err()}
+		return cantStart{folder.Err(), nil}
 	case n.folderUnchecked():
 		return refusal{fmt.Errorf("its folder %s %s", n.folder(), noAnswer)}
 	case red != nil:
-		return unmetError{*red.Red(), red.Of}
+		return cantStart{red.Red().Err(), red}
 	case unread != nil:
 		return refusal{unread}
 	}
 	for _, cant := range problem.Errors(automationAndItsNeeds{n.name, def, inACircle(n.name, n.circles.Load())}.cantAct(statustree.Offered(is.Below))) {
-		return cant.Err()
+		return cantStart{cant.Err(), nil}
 	}
 	return nil
+}
+
+type cantStart struct {
+	error
+	red *statustree.Status
+}
+
+type notStarted struct {
+	of  *automation
+	run history.Entry
+	red *statustree.Status
+}
+
+func (c *notStarted) apply(g *graph) error {
+	c.of.forgetsRuns(func(u *unwrittenRun) bool { return u.ID == c.run.ID })
+	err := c.of.toDo().letsPass(c.run, c.of)
+	if c.red == nil || g.notifyTool().told().Red(c.red.Of.Key()) {
+		return err
+	}
+	return errors.Join(err, Notification{reporters.RedNotice(c.red.Of.Key(), c.red.Red().Reason(), time.Now())}.apply(g))
+}
+
+func (n *toDoList) letsPass(run history.Entry, of *automation) error {
+	switch {
+	case run.Origin == occurrence.Manual:
+		return nil
+	case occurrence.CatchesUp(run.Origin):
+		return (&catchUpEnded{Name: of.name, Stopped: true}).apply(n.g)
+	}
+	run.ID = ""
+	var errs []error
+	for _, i := range n.items.Waiting() {
+		errs = append(errs, n.settles(settled{i, []history.Entry{run}}, of))
+	}
+	return errors.Join(errs...)
 }
 
 func (n *automation) goesThroughItsLoops(ctx context.Context) {

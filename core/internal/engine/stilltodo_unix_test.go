@@ -371,7 +371,7 @@ func daemonUntil(t *testing.T, a *App, what string, so func() bool) {
 	waitUntil(t, what, so)
 }
 
-func TestATimeThatPassesWhileWhatItNeedsIsRedIsAFailedRunAndOneWhileItsPausedIsNone(t *testing.T) {
+func TestATimeThatPassesWhileWhatItNeedsIsRedIsAGapOnlyIfEachRunCountsAndNoneWhileItsPaused(t *testing.T) {
 	first, second := hoursAgo(3), hoursAgo(2)
 	both := first.Local().Format("15") + " " + second.Local().Format("15")
 	for what, c := range map[string]struct {
@@ -399,8 +399,7 @@ func TestATimeThatPassesWhileWhatItNeedsIsRedIsAFailedRunAndOneWhileItsPausedIsN
 			if got := strings.Join(gaps, " "); got != c.gaps {
 				t.Fatalf("its gaps are %q, want %q", got, c.gaps)
 			}
-			run := lastRunOf(a, "sheet")
-			if c.paused && run != nil || !c.paused && (run == nil || run.Outcome != runstatus.OutcomeFailed || run.StoppedBy != "plugin:nowhere") {
+			if run := lastRunOf(a, "sheet"); run != nil || !a.graph.toDo("sheet").items.Empty() && c.gaps == "" {
 				t.Fatalf("it's recorded as %+v", run)
 			}
 		})

@@ -312,7 +312,7 @@ func (rd readiness) entry() runstatus.Entry {
 	if d := rd.def; d != nil && d.On != nil {
 		e.Stream = d.On.Stream
 	}
-	if rd.enabled && !rd.broken() {
+	if rd.enabled && !rd.broken() && len(rd.keepsItFromRunning()) == 0 {
 		e.NextRunAt = a.runs.next
 	}
 	e.Target, e.Health = runstatus.Target{Hook: e.Name, Section: e.Section}.Aimed(""), rd.is.Is().Health

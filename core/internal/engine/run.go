@@ -202,6 +202,7 @@ func (r refusal) Unwrap() error { return r.error }
 
 func (r *automationRun) neverBegan(ctx context.Context, called time.Time, err error) error {
 	var no refusal
+	var cant cantStart
 	switch {
 	case daemonStops(ctx) && r.admitted:
 		if err := r.g.writer.apply(&changeOf[*automation]{r.n, func(n *automation) error {
@@ -213,6 +214,13 @@ func (r *automationRun) neverBegan(ctx context.Context, called time.Time, err er
 		return errNextStart
 	case errors.As(err, &no):
 		return r.refused(no.error)
+	case errors.As(err, &cant):
+		if !r.dryRun {
+			if err := r.g.writer.apply(&notStarted{r.n, r.live(droppedRun(r.queuedAt, "not run: "+cant.Error())), cant.red}); err != nil {
+				logf("%s: %v", r.n.name, err)
+			}
+		}
+		return cant.error
 	case daemonStops(ctx):
 		now := time.Now()
 		r.finish(runstatus.Run{StartedAt: called, FinishedAt: &now, Outcome: runstatus.OutcomeMissed, Reason: notStartedReason})
@@ -399,11 +407,7 @@ func ends(a *App, e history.Entry) (recorded func(ctx context.Context) error) {
 
 func runOutcome(started, finished time.Time, runErr error) runstatus.Run {
 	run := taskOutcome(started, finished, runErr)
-	var unmet unmetError
-	switch {
-	case errors.As(runErr, &unmet):
-		run.Outcome, run.StoppedBy = cmp.Or(verdictNow(unmet.stoppedBy).Outcome, runstatus.OutcomeFailed), unmet.stoppedBy.Key()
-	case errors.Is(runErr, mcp.ErrNeedsReauth):
+	if errors.Is(runErr, mcp.ErrNeedsReauth) {
 		run.Outcome = runstatus.OutcomeNeedsReauth
 	}
 	return run
