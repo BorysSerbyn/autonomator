@@ -57,5 +57,5 @@ func (l Layout) formerStatusLine(f statusline.Format) string {
 	if err != nil {
 		return ""
 	}
-	return f.CommandOf(was.StatusLine)
+	return f.MyCommand(was.StatusLine)
 }

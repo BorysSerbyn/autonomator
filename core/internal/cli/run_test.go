@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -142,7 +143,7 @@ func TestPlanUsageFallback(t *testing.T) {
 	root := NewRoot()
 	var out bytes.Buffer
 	root.SetOut(&out)
-	root.SetArgs([]string{"--config", cfg, "usage", "statusline", "--" + statusline.WrapsFlag, "what the settings say now is what counts"})
+	root.SetArgs([]string{"--config", cfg, "usage", "statusline", "--" + statusline.WrapsFlag, base64.RawURLEncoding.EncodeToString([]byte(`{"command": "printf mine"}`))})
 	root.SetIn(strings.NewReader(fmt.Sprintf(`{"rate_limits":{"five_hour":{"used_percentage":33,"resets_at":%d}}}`, time.Now().Add(time.Hour).Unix())))
 	if err := root.Execute(); err != nil || out.String() != "mine" {
 		t.Errorf("status line printed %q (%v)", out.String(), err)

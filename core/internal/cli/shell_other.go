@@ -8,7 +8,7 @@ import (
 	"runtime"
 )
 
-func runShell(string, io.Reader, io.Writer, io.Writer) error {
+func runShell(string, io.Reader, io.Writer, io.Writer, ...string) error {
 	return errors.New("shell commands aren't supported on " + runtime.GOOS)
 }
 

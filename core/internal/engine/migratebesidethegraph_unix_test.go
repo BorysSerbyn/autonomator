@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
 )
 
 func TestWhatWasKeptBesideTheGraphIsClearedAway(t *testing.T) {
@@ -28,7 +30,9 @@ func TestAStatusLineKeptInAFileIsCarriedByTheAppsOwn(t *testing.T) {
 	settings, kept := filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), "settings.json"), a.Layout.formerStatusLinePath()
 	writeFile(t, kept, `{"statusLine": {"type": "command", "command": "printf mine", "padding": 0}}`)
 	shows := func() string {
-		mine, told := ownOf(a).StatusLineSees([]byte("{}"))
+		_, carried, _ := strings.Cut(string(must(os.ReadFile(settings))), "--"+statusline.WrapsFlag+" ")
+		carried, _, _ = strings.Cut(carried, `"`)
+		mine, told := ownOf(a).StatusLineSees([]byte("{}"), carried)
 		told()
 		return mine
 	}

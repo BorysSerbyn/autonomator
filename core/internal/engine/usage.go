@@ -37,7 +37,7 @@ func (c *statusLineSaw) apply(g *graph) error {
 	return n.seen.holds(n.statusLine().OrLater(c.SeenAt(time.Now())))
 }
 
-func (o *CommandsOwn) StatusLineSees(in []byte) (mine string, told func()) {
+func (o *CommandsOwn) StatusLineSees(in []byte, carried string) (mine string, told func()) {
 	told = func() {}
 	protocol, err := claudecode.ForStatusLine(in)
 	if err != nil {
@@ -49,7 +49,7 @@ func (o *CommandsOwn) StatusLineSees(in []byte) (mine string, told func()) {
 	if err != nil {
 		return "", told
 	}
-	return cmp.Or(format.WrappedNow(), o.Layout.formerStatusLine(format)), told
+	return cmp.Or(format.Carried(carried), o.Layout.formerStatusLine(format)), told
 }
 
 type StatusLineOutput struct {

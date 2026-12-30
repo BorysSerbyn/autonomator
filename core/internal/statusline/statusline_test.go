@@ -102,6 +102,66 @@ func TestAnInstalledStatusLineCarriesTheOneKeptInAFile(t *testing.T) {
 	}
 }
 
+func TestTheAppsOwnCommandIsKnownHoweverItsWritten(t *testing.T) {
+	f, mine := format(""), `{"command":"printf mine","padding":0}`
+	entry := func(command string) json.RawMessage {
+		b, _ := json.Marshal(map[string]string{"command": command})
+		return b
+	}
+	text := carrying([]byte(mine))
+	for _, command := range []string{
+		"autono usage statusline --wraps " + text, " 'C:\\a b\\autono.exe'  usage statusline  --wraps=" + text + " ",
+		`"/x y/autono" --config "/a \"b\"/c.yaml" usage statusline --wraps '` + text + `'`, `'it'\''s'/autono usage statusline --config /c --wraps ` + text,
+		"LANG=C $HOME/bin/autono usage statusline --wraps " + text + " --config '/a b'",
+	} {
+		if is := f.mine(entry(command)); string(is) != mine {
+			t.Errorf("%s: %s", command, is)
+		}
+		if is := f.mine(entry("autono usage statusline --wraps " + carrying(entry(command)))); string(is) != mine {
+			t.Errorf("nested: %s: %s", command, is)
+		}
+	}
+	for _, command := range []string{"autono usage statusline", "autono usage statusline --wraps ", "autono usage statusline --wraps not-json"} {
+		if is := f.mine(entry(command)); is != nil {
+			t.Errorf("%s: %s", command, is)
+		}
+	}
+	for _, command := range []string{"printf mine", "", "autono usage statusline | cat", "date; autono usage statusline", "autono usage statusline install", "echo $(autono usage statusline)", "autono usage statusline --wraps " + text + " | cat"} {
+		if is := f.mine(entry(command)); !bytes.Equal(is, entry(command)) {
+			t.Errorf("mine: %s: %s", command, is)
+		}
+	}
+}
+
+func TestALinkedSettingsFileStaysALink(t *testing.T) {
+	for name, there := range map[string]bool{"to a file": true, "to one that isn't there yet": false} {
+		for _, relative := range []bool{true, false} {
+			dir := t.TempDir()
+			link, file := filepath.Join(dir, "settings.json"), filepath.Join(dir, "dotfiles", "claude.json")
+			to := file
+			if relative {
+				to = filepath.Join("dotfiles", "claude.json")
+			}
+			if err := os.Symlink(to, link); err != nil {
+				t.Skip(err)
+			}
+			if there {
+				_ = os.Mkdir(filepath.Dir(file), 0o700)
+				_ = os.WriteFile(file, []byte(`{"model": "opus"}`), 0o600)
+			}
+			if err := Install(format(link), "autono"); err != nil {
+				t.Fatal(err)
+			}
+			if is, err := os.Readlink(link); err != nil || is != to {
+				t.Errorf("%s: the link is now %q (%v)", name, is, err)
+			}
+			if is, _ := Installed(format(file)); !is {
+				t.Errorf("%s: not written there", name)
+			}
+		}
+	}
+}
+
 func compact(t *testing.T, entry []byte) string {
 	t.Helper()
 	var b bytes.Buffer

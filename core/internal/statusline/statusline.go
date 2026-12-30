@@ -2,13 +2,17 @@ package statusline
 
 import (
 	"bytes"
+	"cmp"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
@@ -34,16 +38,47 @@ func (f Format) CommandOf(entry json.RawMessage) string {
 	return c
 }
 
-var ours = regexp.MustCompile(Marker + `(?: ` + wraps + ` (\S+))?$`)
+const (
+	wraps      = "--" + WrapsFlag
+	oneWord    = `(?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^'"\\|&;<>()` + "`" + `\s])+`
+	oneCommand = oneWord + `(?:\s+` + oneWord + `)*`
+)
 
-const wraps = "--" + WrapsFlag
+var (
+	ours        = regexp.MustCompile(`^(` + oneCommand + `\s+usage\s+statusline)((?:\s+-` + oneCommand + `)?)$`)
+	whatItWraps = regexp.MustCompile(`\s+` + wraps + `[\s=]+["']?([\w-]*)["']?`)
+)
 
-func (f Format) isOurs(entry json.RawMessage) (carried string, is bool) {
+func (f Format) isOurs(entry json.RawMessage) (command, carried string, is bool) {
 	m := ours.FindStringSubmatch(strings.TrimSpace(f.CommandOf(entry)))
 	if m == nil {
-		return "", false
+		return "", "", false
 	}
-	return m[1], true
+	if with := whatItWraps.FindStringSubmatch(m[2]); with != nil {
+		carried = with[1]
+	}
+	return m[1] + whatItWraps.ReplaceAllLiteralString(m[2], ""), carried, true
+}
+
+func (f Format) mine(entry json.RawMessage) json.RawMessage {
+	for {
+		_, carried, is := f.isOurs(entry)
+		if !is {
+			return entry
+		}
+		entry = carriedBy(carried)
+	}
+}
+
+func (f Format) MyCommand(entry json.RawMessage) string { return f.CommandOf(f.mine(entry)) }
+
+func (f Format) Carried(text string) (command string) { return f.MyCommand(carriedBy(text)) }
+
+const shownAbove = "AUTONO_STATUS_LINES_SHOWN"
+
+func ShownOnce(command string) (env string, is bool) {
+	above, this := strings.Fields(os.Getenv(shownAbove)), fmt.Sprintf("%x", sha256.Sum256([]byte(command)))
+	return shownAbove + "=" + strings.Join(append(above, this), " "), len(above) < 5 && !slices.Contains(above, this)
 }
 
 func carrying(mine json.RawMessage) string {
@@ -64,8 +99,8 @@ func carriedBy(text string) json.RawMessage {
 
 func (f Format) WrappedNow() (command string) {
 	if entry, err := statusLineOf(f); err == nil {
-		if carried, is := f.isOurs(entry); is {
-			command = f.CommandOf(carriedBy(carried))
+		if _, carried, is := f.isOurs(entry); is {
+			command = f.Carried(carried)
 		}
 	}
 	return command
@@ -76,36 +111,33 @@ func Installed(f Format) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	_, is := f.isOurs(entry)
+	_, _, is := f.isOurs(entry)
 	return is, nil
 }
 
 func Install(f Format, command string) error {
 	return f.changed(func(now json.RawMessage) (json.RawMessage, error) {
-		carried, is := f.isOurs(now)
-		if !is {
-			carried = carrying(now)
-		}
-		return f.with(now, command+" "+Marker, carried)
+		return f.with(now, command+" "+Marker, carrying(f.mine(now)))
 	})
 }
 
-func Carry(f Format, mine json.RawMessage) (is bool, err error) {
+func Carry(f Format, kept json.RawMessage) (is bool, err error) {
 	return is, f.changed(func(now json.RawMessage) (json.RawMessage, error) {
-		var carried string
-		if carried, is = f.isOurs(now); !is || carried != "" {
+		var command, carried string
+		if command, carried, is = f.isOurs(now); !is {
 			return now, nil
 		}
-		return f.with(now, strings.TrimSpace(f.CommandOf(now)), carrying(mine))
+		mine := cmp.Or(carrying(f.mine(now)), carrying(f.mine(kept)))
+		if mine == carried {
+			return now, nil
+		}
+		return f.with(now, command, mine)
 	})
 }
 
 func Uninstall(f Format) error {
 	return f.changed(func(now json.RawMessage) (json.RawMessage, error) {
-		if carried, is := f.isOurs(now); is {
-			return carriedBy(carried), nil
-		}
-		return now, nil
+		return f.mine(now), nil
 	})
 }
 
@@ -137,8 +169,23 @@ func (f Format) changed(to func(now json.RawMessage) (json.RawMessage, error)) e
 			return err
 		}
 		settings.set(f.Key, is)
-		return atomicfile.Write(f.SettingsPath, settings.encode())
+		return atomicfile.Write(linkedTo(f.SettingsPath), settings.encode())
 	})
+}
+
+func linkedTo(path string) string {
+	if is, err := filepath.EvalSymlinks(path); err == nil {
+		return is
+	}
+	to, err := os.Readlink(path)
+	if err != nil || filepath.IsAbs(to) {
+		return cmp.Or(to, path)
+	}
+	dir, err := filepath.EvalSymlinks(filepath.Dir(path))
+	if err != nil {
+		return path
+	}
+	return filepath.Join(dir, to)
 }
 
 func statusLineOf(f Format) (json.RawMessage, error) {
