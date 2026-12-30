@@ -325,7 +325,7 @@ func TestAChangedFileTriggersOnlyItsOwnThing(t *testing.T) {
 	}
 	told(t, a)
 	triggered := func() (names []string) {
-		for _, turn := range []mainloop.Turn{mainloop.Anytime, mainloop.Building, mainloop.Settling, mainloop.Acting} {
+		for _, turn := range []mainloop.Turn{mainloop.Anytime, mainloop.Building, mainloop.Settling} {
 			for _, part := range []string{g.dataFolder().Key(), mainloop.AnyPart} {
 				g.hearsAChange(turn, part, func(t mainloop.Trigger) {
 					if t.Hears(g.dataFolder().Key()) {

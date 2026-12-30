@@ -110,7 +110,7 @@ func TestATimeHandedOverBeforeTheDaemonDiesRunsOnceItsBack(t *testing.T) {
 	c.at(hoursAgo(3).Add(2 * time.Minute))
 	c.p.loop.Going.Wait()
 	c.has(hours(3), hours(5, 4))
-	c.p.disp.Take(j)
+	_ = c.p.disp.Take(t.Context(), j)
 	c.p.loop.Going.Wait()
 	c.at(hoursAgo(3).Add(3 * time.Minute))
 	c.dies()

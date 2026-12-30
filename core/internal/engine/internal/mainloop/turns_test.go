@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 func (r *recorder) evaluator(name string, step int, goesOnTo ...Hook) *hook {
@@ -222,6 +223,22 @@ func TestThePipesAreWorkedOutOnceEachInTheOrderOfTheirSteps(t *testing.T) {
 	close(settles)
 	r.Going.Wait()
 	if ran := r.got(); !slices.Equal(ran, []string{"settles", "first", "middle", "last"}) {
+		t.Fatalf("ran %q", ran)
+	}
+}
+
+func TestAControllerThatHearsAPipeIsDoneBeforeTheNextPipeIsWorkedOut(t *testing.T) {
+	r := newRecorder()
+	settles := r.hook("settles", Settling)
+	first := r.evaluator("first", 1, r.evaluator("last", 2))
+	goesOn := first.runs
+	first.runs = func(ctx context.Context, by Fired) error {
+		r.PutsOut(occurrence.Observed{ID: "settles"}, []Hook{settles})
+		return goesOn(ctx, by)
+	}
+	r.Changed(t.Context(), works(first))
+	r.Going.Wait()
+	if ran := r.got(); !slices.Equal(ran, []string{"first", "settles", "last"}) {
 		t.Fatalf("ran %q", ran)
 	}
 }

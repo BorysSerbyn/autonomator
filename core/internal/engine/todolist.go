@@ -19,10 +19,11 @@ const (
 
 type toDoList struct {
 	tending
-	name    string
-	items   todo.List
-	place   ownValue[occurrence.Place]
-	unfiled unsaved
+	name     string
+	items    todo.List
+	place    ownValue[occurrence.Place]
+	caughtUp value[caughtUp]
+	unfiled  unsaved
 }
 
 func (n *toDoList) Name() string { return n.name }

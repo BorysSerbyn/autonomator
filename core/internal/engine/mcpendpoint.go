@@ -76,18 +76,18 @@ func readMCPEndpoint(ctx context.Context, a *App, by mainloop.Fired) (ownChange[
 	return func(n *mcpEndpoint) error { return n.missing.holds(stamped[string]{why, readFor, now}) }, nil
 }
 
-func (n *mcpEndpoint) connect(a *App) task {
+func (n *mcpEndpoint) connect(a *App) toOutside {
 	if why := n.missing.Load(); why == nil || why.Value == "" {
-		return task{}
+		return toOutside{}
 	}
-	return task{do: func(ctx context.Context) error {
+	return doing(func(ctx context.Context) error {
 		want, served, err := n.registration(a)
 		if err != nil || !served {
 			return err
 		}
 		_, err = registry.ConnectMCP(ctx, a.graph.backend().env(), want)
 		return err
-	}}
+	})
 }
 
 func (n *mcpEndpoint) registration(a *App) (want llm.MCPRegistration, served bool, err error) {

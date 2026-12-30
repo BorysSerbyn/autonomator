@@ -15,7 +15,7 @@ import (
 )
 
 type input interface {
-	fromOutside | fromStateChange | fromInput | fromOutput
+	fromOutside | fromStateChange | fromInput | fromOutput | fromWithin
 	hears(hook string, ev occurrence.Observed) bool
 	inForce() bool
 	shownAs(by *runstatus.Waker)
@@ -39,6 +39,18 @@ type fromStateChange struct {
 	gate
 	noOutput
 	brings func(part string) bool
+}
+
+type fromWithin struct {
+	fromStateChange
+	pipe evaluating.Heard
+}
+
+type isWithin interface{ within() fromWithin }
+
+func (t fromStateChange) within() fromWithin { return fromWithin{fromStateChange: t} }
+func (t fromOutput) within() fromWithin {
+	return fromWithin{fromStateChange{gate: t.gate}, t.of}
 }
 
 type gate struct{ while evaluating.Input[bool] }
@@ -227,6 +239,7 @@ type noOutput struct{}
 func (noOutput) listensTo() evaluating.Heard     { return nil }
 func (t fromInput) listensTo() evaluating.Heard  { return t.Output }
 func (t fromOutput) listensTo() evaluating.Heard { return t.of }
+func (t fromWithin) listensTo() evaluating.Heard { return t.pipe }
 
 func (t fromInput) wants() wanted { return wanted{stream: string(stateChanges), part: t.Piece} }
 func (fromOutput) wants() wanted  { return wanted{} }
@@ -236,6 +249,14 @@ func (fromOutput) hears(string, occurrence.Observed) bool { return true }
 
 func (t fromInput) shownAs(by *runstatus.Waker)  { by.Stream = t.Name() }
 func (t fromOutput) shownAs(by *runstatus.Waker) { by.Stream = t.of.Name() }
+
+func (t fromWithin) shownAs(by *runstatus.Waker) {
+	if t.pipe != nil {
+		by.Stream = t.pipe.Name()
+		return
+	}
+	t.fromStateChange.shownAs(by)
+}
 
 type tellsEvaluators struct {
 	of        map[string][]mainloop.Hook

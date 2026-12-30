@@ -37,7 +37,10 @@ func (d *Dispatcher) RunsUnder(ctx context.Context) {
 	d.ctx = ctx
 }
 
-func (d *Dispatcher) Take(j Job) {
+func (d *Dispatcher) Take(ctx context.Context, j Job) error {
+	if j.atOnce {
+		return j.does(ctx, j)
+	}
 	j.at = time.Now()
 	d.mu.Lock()
 	waits, full := d.place(&j)
@@ -48,6 +51,7 @@ func (d *Dispatcher) Take(j Job) {
 	case waits != nil:
 		waits.Admits.Queued(*waits)
 	}
+	return nil
 }
 
 func (t *target) waits() []*Job {
@@ -69,7 +73,7 @@ func (d *Dispatcher) place(j *Job) (queued *Job, full bool) {
 	}
 	for _, waits := range slices.Backward(t.waits()) {
 		if waits.Way.OnlyLatest && j.Way.OnlyLatest {
-			waits.Why, waits.Way, waits.Admits, waits.Does = j.Why, j.Way, j.Admits, j.Does
+			waits.Why, waits.Way, waits.Admits, waits.does = j.Why, j.Way, j.Admits, j.does
 			return nil, false
 		}
 	}
@@ -113,7 +117,7 @@ func (d *Dispatcher) run(t *target, j *Job) {
 	d.mu.Unlock()
 	var admitted bool
 	if j.Why, admitted = j.Admits.Admits(ctx, *j); admitted {
-		j.Does(ctx, *j)
+		_ = j.does(ctx, *j)
 	}
 }
 

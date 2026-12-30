@@ -15,14 +15,8 @@ import (
 
 const (
 	theOutput  = "output"
-	theCauses  = "causes"
 	theirSoFar = "their changes so far"
 )
-
-func changesOf(ev occurrence.Observed) []*passing.Change {
-	changes, _ := ev.Data[theCauses].([]*passing.Change)
-	return changes
-}
 
 func changesSoFar(ev occurrence.Observed) []passing.Change {
 	changes, _ := ev.Data[theirSoFar].([]passing.Change)
@@ -48,7 +42,7 @@ func (g *graph) evaluator[V any](of thing, name string, works evaluating.Functio
 		if ran.TurnedRed() {
 			out.Keeps(soFar())
 		}
-		return toWhoListens{out.Wired().HeardBy, func() occurrence.Observed { return putOut(out.Name(), to, by.Because, soFar()) }}, err
+		return toWhoListens{out.Wired().HeardBy, func() occurrence.Observed { return putOut(out.Name(), to, soFar()) }}, err
 	}
 	of.tendedBy().evaluates(evaluates{f, out, func() runstatus.Health {
 		last, _, _ := out.Last()
@@ -95,8 +89,8 @@ func (in inputs) Given(*evaluating.Look) (once []fromInput, known bool) {
 	return once, true
 }
 
-func putOut[V any](name string, is evaluating.Moved[V], causes []*passing.Change, soFar []passing.Change) occurrence.Observed {
-	return occurrence.Observed{ID: is.At.Format(time.RFC3339Nano), At: is.At, Stream: name, Data: map[string]any{theOutput: is, theCauses: causes, theirSoFar: soFar}}
+func putOut[V any](name string, is evaluating.Moved[V], soFar []passing.Change) occurrence.Observed {
+	return occurrence.Observed{ID: is.At.Format(time.RFC3339Nano), At: is.At, Stream: name, Data: map[string]any{theOutput: is, theirSoFar: soFar}}
 }
 
 func outputIn[V any](ev occurrence.Observed) (is evaluating.Moved[V], there bool) {

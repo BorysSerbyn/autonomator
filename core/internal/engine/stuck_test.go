@@ -65,8 +65,8 @@ func TestAHookPastItsMaximumTimeIsShownAsStuckUntilItFinishes(t *testing.T) {
 			g.controller(n, d, func(context.Context, *App, tryAgain) (ownChange[*slow], error) { return nil, runs() }, changeToIts(n, "nothing"))
 		}, time.Minute, "began to hang more than 1m ago"},
 		"an actuator": {hangs, func(g *graph, n *slow, d deed, runs func() error) {
-			g.actuator(n, d, said.T("mend it"), pace{}, func(*App) task {
-				return task{do: func(context.Context) error { return runs() }}
+			g.actuator(n, d, said.T("mend it"), pace{}, func(*App) toOutside {
+				return doing(func(context.Context) error { return runs() })
 			}, changeToIts(n, "nothing"))
 		}, time.Minute, "began to hang more than 1m ago"},
 	} {

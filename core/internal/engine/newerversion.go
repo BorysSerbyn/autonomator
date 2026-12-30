@@ -17,10 +17,10 @@ func readConvertedBy(_ context.Context, a *App, _ mainloop.Fired) (ownChange[*da
 	}, nil
 }
 
-func (n *dataFolder) stopForTheNewer(a *App) task {
+func (n *dataFolder) stopForTheNewer(a *App) toOutside {
 	newer := n.newer.Load()
 	if newer == nil {
-		return task{}
+		return toOutside{}
 	}
-	return task{do: func(context.Context) error { a.graph.stopsFor(*newer); return nil }}
+	return doing(func(context.Context) error { a.graph.stopsFor(*newer); return nil })
 }

@@ -21,7 +21,8 @@ const theNotices = "the notices"
 type notifyTool struct {
 	tending
 	unsaved
-	sent value[archive.Archive[reporters.Notice]]
+	sent           value[archive.Archive[reporters.Notice]]
+	toldOfCatchUps ownValue[time.Time]
 }
 
 func announced(notices []reporters.Notice) []notifications.Notification {
@@ -128,6 +129,15 @@ func (c *notified) asker(g *graph) (keepsWaitingNotices, error) {
 		}
 	}
 	return nil, fmt.Errorf("%s can't ask for a notification to wait for me", c.Hook)
+}
+
+func (n *notifyTool) files(notices []reporters.Notice) error {
+	var errs []error
+	for _, notice := range notices {
+		_, err := n.file(notice)
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
 }
 
 func (n *notifyTool) file(notice reporters.Notice) (reporters.Notice, error) {

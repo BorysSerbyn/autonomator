@@ -42,12 +42,12 @@ func newRecorder() *recorder {
 
 func (r *recorder) takes(jobs ...Job) {
 	for _, j := range jobs {
-		j.Admits, j.Does = atTheDoor{r}, r.run
-		r.d.Take(j)
+		j.Admits = atTheDoor{r}
+		_ = r.d.Take(context.Background(), *j.InTurn(r.run))
 	}
 }
 
-func (r *recorder) run(ctx context.Context, j Job) {
+func (r *recorder) run(ctx context.Context, j Job) error {
 	r.mu.Lock()
 	g := r.gates[label(j)]
 	r.started = append(r.started, label(j))
@@ -56,12 +56,13 @@ func (r *recorder) run(ctx context.Context, j Job) {
 		select {
 		case <-g:
 		case <-ctx.Done():
-			return
+			return ctx.Err()
 		}
 	}
 	r.mu.Lock()
 	r.ran = append(r.ran, label(j))
 	r.mu.Unlock()
+	return nil
 }
 
 func (r *recorder) gate(id string) chan struct{} {

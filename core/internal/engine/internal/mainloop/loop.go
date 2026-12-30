@@ -64,6 +64,7 @@ type event struct {
 	wanted   bool
 	onlyIdle bool
 	observed []occurrence.Observed
+	because  []*passing.Change
 	byHand   bool
 	until    time.Time
 	awaited  awaited
@@ -78,6 +79,7 @@ func (e *event) absorbs(o *event) {
 	e.to, e.wanted, e.byHand = o.to, e.wanted || o.wanted, e.byHand || o.byHand
 	e.asks = append(e.asks, o.asks...)
 	e.observed = append(e.observed, o.observed...)
+	e.because = append(e.because, o.because...)
 	e.awaited.byAll(o.awaited)
 	o.awaited.ended(nil)
 	if o.until.Before(e.until) {
@@ -196,7 +198,7 @@ func (l *Loop) fires(turn Turn, h *hookNow) {
 		}
 	}
 	l.triesNoLater(h)
-	ctx := in(cmp.Or(l.ctx, context.Background()), h.run)
+	ctx := passing.Because(in(cmp.Or(l.ctx, context.Background()), h.run), e.because)
 	l.Going.Go(func() { l.finished(h, e, l.runs(ctx, h, e)) })
 }
 
@@ -212,7 +214,7 @@ func (l *Loop) finished(h *hookNow, e *event, err error) {
 	l.mu.Lock()
 	r, wasStuck := h.run, h.stuck
 	if r.again > 0 && !l.stops() {
-		l.triesLater(h, &event{to: e.to, wanted: true, observed: e.observed, byHand: e.byHand}, r.again)
+		l.triesLater(h, &event{to: e.to, wanted: true, observed: e.observed, byHand: e.byHand, because: e.because}, r.again)
 	}
 	l.isDone(h, err)
 	l.mu.Unlock()
