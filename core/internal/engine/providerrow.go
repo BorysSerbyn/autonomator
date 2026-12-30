@@ -42,6 +42,7 @@ func (n *providerNode) listed(is setProvider, path string, p Provider, status *s
 	on := backendOver(n.name, p.To(), llm.Env{})
 	about := on.Info()
 	p.Title, p.RunsOn, p.NoLimit, p.Experimental, p.Efforts = titleOf(n.name, p.To()), about.RunsOn, about.NoLimit, about.Experimental, on.Able().Efforts()
+	p.TooSmallToAsk = !llm.AsksOutcome(on.Able())
 	if p.URL != servedAt {
 		p.served = llm.Served{}
 	}

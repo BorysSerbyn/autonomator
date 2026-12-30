@@ -261,6 +261,7 @@ type Provider struct {
 	Enabled, Experimental         bool
 	URL, Model, App, KeepAlive    string
 	Context                       int
+	TooSmallToAsk                 bool
 	Settings                      []settings.State
 	Health                        runstatus.Health
 	Checked                       bool
@@ -293,10 +294,12 @@ type ProviderOffer struct {
 	NotInstalled         bool
 	Added                []string
 	NameProblem          string
+	Settings             []settings.State
 }
 
 type ServerTried struct {
 	URL, Host, Name string
+	Settings        []settings.State
 	Added           []string
 	NameProblem     string
 	Served          llm.Served

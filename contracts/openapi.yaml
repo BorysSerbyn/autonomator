@@ -2367,6 +2367,14 @@ components:
           items:
             $ref: '#/components/schemas/ProviderScript'
           type: array
+        settings:
+          description: 'Settings are what it would have once added under Name, at their defaults, to ask before adding it: "providers try" has them for another name or URL. Add it, then set those that were changed.'
+          items:
+            $ref: '#/components/schemas/ProviderSetting'
+          type: array
+        signIn:
+          $ref: '#/components/schemas/Action'
+          description: 'SignIn signs in to it, while it''s installed and isn''t: before adding it, or after.'
         state:
           type: string
         steps:
@@ -2383,6 +2391,7 @@ components:
         - about
         - added
         - canAdd
+        - settings
       type: object
     ProviderScript:
       additionalProperties: false
@@ -2521,6 +2530,9 @@ components:
             - failed
           type: string
         title:
+          type: string
+        url:
+          description: URL is the page to open for that, when there's one.
           type: string
         why:
           type: string
@@ -5395,6 +5407,11 @@ components:
           type: string
         needsKey:
           type: boolean
+        settings:
+          description: Settings are what it would have once added under Name, at their defaults, to ask before adding it.
+          items:
+            $ref: '#/components/schemas/ProviderSetting'
+          type: array
         text:
           type: string
         url:
@@ -5407,6 +5424,7 @@ components:
         - models
         - added
         - text
+        - settings
       type: object
     SettingState:
       additionalProperties: false

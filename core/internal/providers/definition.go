@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -50,6 +51,18 @@ type Definition struct {
 
 func (d Definition) Set() []settings.State {
 	return slices.DeleteFunc(d.Settings.States(), func(st settings.State) bool { return !applies(st.Setting, d.API) })
+}
+
+func SettingsOfNew(name, url string) []settings.State {
+	source := "{}"
+	if url != "" {
+		source = api.URLField + ": " + strconv.Quote(url)
+	}
+	d, err := Parse(name, name+ext, source)
+	if err != nil {
+		return nil
+	}
+	return d.Set()
 }
 
 type fileKeys struct {

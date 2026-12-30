@@ -106,7 +106,37 @@ func TestProvidersTry(t *testing.T) {
 		t.Errorf("one that's down: %+v", v)
 	}
 	cliFails(t, cfg, "isn't an http(s) URL", "providers", "try", "desk:11434")
-	mustCLI(t, cfg, "providers", "add", "desk", open)
+	type setting struct {
+		Key, Label, Help string
+		Choices          []string
+	}
+	type hasSettings struct {
+		Name     string
+		Settings []setting
+	}
+	asked := func(all []setting, key string) setting {
+		t.Helper()
+		i := slices.IndexFunc(all, func(s setting) bool { return s.Key == key })
+		if i < 0 {
+			t.Fatalf("%s isn't asked before it's added: %+v", key, all)
+		}
+		return all[i]
+	}
+	if s := asked(cliJSON[hasSettings](t, cfg, "providers", "try", open, "--name", "desk").Settings, "providers.desk.model"); s.Label != "Default model" || len(s.Choices) != 2 {
+		t.Errorf("its model: %+v", s)
+	}
+	for _, o := range cliJSON[[]hasSettings](t, cfg, "providers", "offers") {
+		switch o.Name {
+		case "claude-code":
+			asked(o.Settings, "providers.claude-code.usage-limit")
+		case "anthropic":
+			asked(o.Settings, "providers.anthropic.budget-weekly-usd")
+		}
+	}
+	mustCLI(t, cfg, "providers", "add", "desk", open, "--context", "4096")
+	if s := asked(cliJSON[[]hasSettings](t, cfg, "providers", "list")[0].Settings, "providers.desk.context"); !strings.Contains(s.Help, "too small") {
+		t.Errorf("a small context: %+v", s)
+	}
 	if v := cliJSON[views.ServerTriedView](t, cfg, "providers", "try", open, "--name", "desk"); !slices.Equal(v.Added, []string{"desk"}) || v.NameProblem == "" {
 		t.Errorf("one that's added, by a name that's taken: %+v", v)
 	}
@@ -147,7 +177,7 @@ func TestProvidersInstall(t *testing.T) {
 		return is, err
 	}
 	cliFails(t, cfg, "--yes", "providers", "install", "here")
-	if is, err := install(); err == nil || !is.Failed || is.Steps[0].State != views.StepFailed || is.Steps[0].Why != "Fakebrew isn't installed" || !strings.Contains(is.Steps[0].Fix, "brew.example") || is.Steps[1].State != views.StepWaiting {
+	if is, err := install(); err == nil || !is.Failed || is.Steps[0].State != views.StepFailed || is.Steps[0].Why != "Fakebrew isn't installed" || !strings.Contains(is.Steps[0].Fix, "brew.example") || is.Steps[0].URL != "https://brew.example" || is.Steps[1].State != views.StepWaiting {
 		t.Errorf("without what installs it: %+v, %v", is, err)
 	}
 	_ = os.Symlink("/bin/sh", filepath.Join(bin, "fakebrew"))
@@ -197,8 +227,22 @@ func TestSigningInToACodingAgentsOwnCLI(t *testing.T) {
 	})
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	enginetest.AddProvider(t, cfg, "codex", nil)
 	enginetest.Daemon(t, cfg)
+	offer := func() views.ProviderOfferView {
+		t.Helper()
+		all := cliJSON[[]views.ProviderOfferView](t, cfg, "providers", "offers")
+		return all[slices.IndexFunc(all, func(o views.ProviderOfferView) bool { return o.Name == "codex" })]
+	}
+	o := offer()
+	if o.State != "Installed, not signed in" || o.SignIn == nil {
+		t.Fatalf("offered before it's signed in: %+v", o)
+	}
+	mustCLI(t, cfg, o.SignIn.Command...)
+	if o := offer(); o.State != "Installed, signed in" || o.SignIn != nil {
+		t.Errorf("signed in before it's added: %+v", o)
+	}
+	must(t, os.Remove(in))
+	enginetest.AddProvider(t, cfg, "codex", nil)
 	_, _ = cli(t, cfg, "providers", "check", "codex")
 	is := cliJSON[[]views.ProviderView](t, cfg, "providers", "list")[0]
 	if is.SignIn.State != "Not signed in" || len(is.SignIn.Actions) != 1 || len(is.Problems) != 1 || !slices.Equal(is.Problems[0].Actions[0].Command, []string{"auth", "login", "codex", "--browser"}) {

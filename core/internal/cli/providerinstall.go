@@ -75,7 +75,7 @@ func installText(is views.ProviderInstall) string {
 	return strings.Join(append(text, is.Text), "\n")
 }
 
-type stepFailed struct{ why, fix string }
+type stepFailed struct{ why, fix, url string }
 
 func (e *stepFailed) Error() string { return e.why }
 
@@ -99,7 +99,7 @@ func installsProvider(ctx context.Context, own *engine.CommandsOwn, known api.Kn
 			at := &is.Steps[i]
 			at.State, at.Why = views.StepFailed, words.Capitalize(views.Worded(err).Error())
 			if known, says := errors.AsType[*stepFailed](err); says {
-				at.Fix = known.fix
+				at.Fix, at.URL = known.fix, known.url
 			}
 			is.Failed, is.Text = true, at.Title+" failed: "+at.Why
 			show()
@@ -118,15 +118,15 @@ func installsApp(known api.KnownAPI, in io.Reader, out, errOut io.Writer) error 
 	}
 	if with := known.With; with.Command != "" {
 		if _, err := exec.LookPath(with.Command); err != nil {
-			return &stepFailed{with.Name + " isn't installed", "Install it from " + with.Site + ", then try again. Nothing was added."}
+			return &stepFailed{with.Name + " isn't installed", "Install it from " + with.Site + ", then try again. Nothing was added.", "https://" + with.Site}
 		}
 	}
 	var said bytes.Buffer
 	if err := runShell(known.Install, in, out, io.MultiWriter(errOut, &said)); err != nil {
-		return &stepFailed{fmt.Sprintf("`%s` failed: %s", known.Install, cmp.Or(words.Clip(strings.TrimSpace(said.String()), words.LineCap), err.Error())), "Run it in a terminal to see all it says, then try again. Nothing was added."}
+		return &stepFailed{fmt.Sprintf("`%s` failed: %s", known.Install, cmp.Or(words.Clip(strings.TrimSpace(said.String()), words.LineCap), err.Error())), "Run it in a terminal to see all it says, then try again. Nothing was added.", ""}
 	}
 	if _, err := exec.LookPath(known.Needs()); err != nil {
-		return &stepFailed{fmt.Sprintf("`%s` went well, but there's no %s command", known.Install, known.Needs()), "Open a new terminal and see whether it's there, then try again. Nothing was added."}
+		return &stepFailed{fmt.Sprintf("`%s` went well, but there's no %s command", known.Install, known.Needs()), "Open a new terminal and see whether it's there, then try again. Nothing was added.", ""}
 	}
 	return nil
 }
@@ -160,7 +160,7 @@ func trustsShippedApp(ctx context.Context, own *engine.CommandsOwn, known api.Kn
 	}
 	if !isAsShipped(v, known) {
 		return &stepFailed{"the app " + name + " is here already, with other scripts than the ones that come with " + product.Command,
-			"Review them, and trust them yourself: `" + product.Command + " apps trust " + name + "`."}
+			"Review them, and trust them yourself: `" + product.Command + " apps trust " + name + "`.", ""}
 	}
 	r, err := own.ReviewTrust(engine.Apps, name)
 	if err != nil {

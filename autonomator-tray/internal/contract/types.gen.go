@@ -522,21 +522,23 @@ type ProviderInstall struct {
 }
 
 type ProviderOfferView struct {
-	Name         string           `json:"name,omitempty"`
-	Kind         string           `json:"kind"`
-	Title        string           `json:"title"`
-	About        string           `json:"about"`
-	State        string           `json:"state,omitempty"`
-	Experimental bool             `json:"experimental,omitempty"`
-	URL          string           `json:"url,omitempty"`
-	Models       []string         `json:"models,omitempty"`
-	Added        []string         `json:"added"`
-	CanAdd       bool             `json:"canAdd"`
-	AsksURL      bool             `json:"asksURL,omitempty"`
-	NeedsKey     bool             `json:"needsKey,omitempty"`
-	Add          []string         `json:"add,omitempty"`
-	Steps        []ProviderStep   `json:"steps,omitempty"`
-	Scripts      []ProviderScript `json:"scripts,omitempty"`
+	Name         string            `json:"name,omitempty"`
+	Kind         string            `json:"kind"`
+	Title        string            `json:"title"`
+	About        string            `json:"about"`
+	State        string            `json:"state,omitempty"`
+	Experimental bool              `json:"experimental,omitempty"`
+	URL          string            `json:"url,omitempty"`
+	Models       []string          `json:"models,omitempty"`
+	Added        []string          `json:"added"`
+	CanAdd       bool              `json:"canAdd"`
+	AsksURL      bool              `json:"asksURL,omitempty"`
+	NeedsKey     bool              `json:"needsKey,omitempty"`
+	SignIn       *Action           `json:"signIn,omitempty"`
+	Settings     []ProviderSetting `json:"settings"`
+	Add          []string          `json:"add,omitempty"`
+	Steps        []ProviderStep    `json:"steps,omitempty"`
+	Scripts      []ProviderScript  `json:"scripts,omitempty"`
 }
 
 type ProviderScript struct {
@@ -566,6 +568,7 @@ type ProviderStep struct {
 	State  string `json:"state"`
 	Why    string `json:"why,omitempty"`
 	Fix    string `json:"fix,omitempty"`
+	URL    string `json:"url,omitempty"`
 }
 
 type ProviderUsage struct {
@@ -1207,14 +1210,15 @@ type SectionFilter struct {
 }
 
 type ServerTriedView struct {
-	URL         string   `json:"url"`
-	Name        string   `json:"name"`
-	NameProblem string   `json:"nameProblem,omitempty"`
-	Answers     bool     `json:"answers"`
-	NeedsKey    bool     `json:"needsKey"`
-	Models      []string `json:"models"`
-	Added       []string `json:"added"`
-	Text        string   `json:"text"`
+	URL         string            `json:"url"`
+	Name        string            `json:"name"`
+	NameProblem string            `json:"nameProblem,omitempty"`
+	Answers     bool              `json:"answers"`
+	NeedsKey    bool              `json:"needsKey"`
+	Models      []string          `json:"models"`
+	Added       []string          `json:"added"`
+	Text        string            `json:"text"`
+	Settings    []ProviderSetting `json:"settings"`
 }
 
 type Setting struct {
