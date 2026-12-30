@@ -100,8 +100,12 @@ func blocks(d Dependency, p problem.Problem) problem.Problem {
 	return p
 }
 
-func blocking(n statustree.Node) *problem.Problem {
-	p := problem.Blocking(verdictNow(n).Problems)
+func blocking(n statustree.Node) *problem.Problem { return firstOf(n, problem.Blocking) }
+
+func stopping(n statustree.Node) *problem.Problem { return firstOf(n, problem.StoppingARun) }
+
+func firstOf(n statustree.Node, which func([]problem.Problem) *problem.Problem) *problem.Problem {
+	p := which(verdictNow(n).Problems)
 	if p != nil {
 		p.On = n
 	}

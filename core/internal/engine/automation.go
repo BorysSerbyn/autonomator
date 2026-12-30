@@ -189,7 +189,7 @@ func (n *automation) asRow(is *statustree.Status, why *unloaded, needs []depends
 		r.hears = def.On
 	}
 	if rd.isOn() {
-		r.uses = rd.shown.on.Name
+		r.uses = rd.shown.on.provider
 	}
 	return r
 }
@@ -264,6 +264,7 @@ type runContext struct {
 	log      io.Writer
 	events   []occurrence.Observed
 	def      *automationDefinition
+	on       attachment
 	id       string
 	note     func(backend, sessionID string) error
 	produced func(*RunResult) error

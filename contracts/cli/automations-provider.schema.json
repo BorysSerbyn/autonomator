@@ -142,6 +142,10 @@
           "type": "string",
           "description": "Skipped says why it's passed over: \"Not set up\" or \"Disabled\"."
         },
+        "skippedFix": {
+          "type": "string",
+          "description": "SkippedFix is the command that sets it up or enables it."
+        },
         "health": {
           "type": "string",
           "enum": [

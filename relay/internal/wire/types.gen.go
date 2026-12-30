@@ -185,6 +185,7 @@ type LLMProviderRow struct {
 	RunsOn       bool           `json:"runsOn"`
 	RunsOnText   string         `json:"runsOnText,omitempty"`
 	Skipped      string         `json:"skipped,omitempty"`
+	SkippedFix   string         `json:"skippedFix,omitempty"`
 	Health       string         `json:"health"`
 	Problems     []SetupProblem `json:"problems,omitempty"`
 	ModelHelp    string         `json:"modelHelp"`

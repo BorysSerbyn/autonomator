@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
@@ -41,6 +42,7 @@ type automationRun struct {
 	g        *graph
 	n        *automation
 	def      *automationDefinition
+	on       attachment
 	occ      occurrence.Actual
 	ask      *runAsk
 	dryRun   bool
@@ -187,8 +189,11 @@ func (r *automationRun) turn(ctx context.Context, called time.Time) (release fun
 		case err != nil:
 			release()
 			return nil, err
-		case evaluating.Same(r.n.runnable(), r.def):
-			if err := r.n.providerWorks(ctx, r.def); err != nil {
+		case evaluating.Same(r.n.runnable(), r.def) && slices.Equal(r.n.actionNeeds(r.def), needed):
+			if r.def.Prompt == nil {
+				return release, nil
+			}
+			if r.on, err = r.n.runsOnOnceAsked(ctx); err != nil {
 				release()
 				return nil, err
 			}
@@ -337,7 +342,7 @@ func (r *automationRun) context() runContext {
 	if !r.dryRun {
 		id = r.entry.ID
 	}
-	return runContext{occ: r.occ, started: r.started, dryRun: r.dryRun, extra: r.extra, log: r.log, def: r.def, id: id, tell: r.tellsAs(r.entry.ID, r.def.Section()),
+	return runContext{occ: r.occ, started: r.started, dryRun: r.dryRun, extra: r.extra, log: r.log, def: r.def, on: r.on, id: id, tell: r.tellsAs(r.entry.ID, r.def.Section()),
 		note: func(backend, sessionID string) error {
 			return r.change(&runChanged{Backend: backend, SessionID: sessionID})
 		},

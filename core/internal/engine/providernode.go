@@ -91,13 +91,6 @@ func (n *providerNode) belowTheApp() placeBelowTheApp { return amongItsParts.onl
 
 func (n *providerNode) decidesWhatOthersSay() {}
 
-func (n *providerNode) asSetUp(is setProvider) *providerSetUp {
-	if is.def == nil && is.why == nil {
-		return nil
-	}
-	return &providerSetUp{n.name, !is.off}
-}
-
 func (n *providerNode) pausing() *value[pause] { return &n.paused }
 
 type savedProvider struct {

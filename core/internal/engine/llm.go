@@ -105,8 +105,8 @@ func llmConfigFrom(a *App, d automations.Definition, vals settings.Values) (LLMC
 func (a *App) writeBuiltins(of string, names []string) []string {
 	var set *llm.BuiltinSet
 	if n := a.graph.automation(of); n != nil {
-		if b, _, err := n.runsOn(); err == nil {
-			set = b.Info().Builtins
+		if on, err := n.runsOn(); err == nil {
+			set = on.backend.Info().Builtins
 		}
 	}
 	var out []string
@@ -126,7 +126,7 @@ func (a *App) writeBuiltins(of string, names []string) []string {
 	return out
 }
 
-func describePrompt(d *automationDefinition, v *HookFacts, on attachment, all []listable) {
+func describePrompt(d *automationDefinition, v *HookFacts, on itsProvider, all []listable) {
 	v.Tools, v.Session = append(v.Tools, d.Prompt.Tools...), "discard"
 	if lc := d.Config.LLM; d.BadSetting == nil {
 		v.Folder, v.BuiltinTools = lc.Folder, append(v.BuiltinTools, lc.BuiltinTools...)
@@ -254,9 +254,6 @@ func checkPrompt(rd *readiness) {
 	if rd.node.provider() == nil {
 		return
 	}
-	if p := rd.node.provider().broken(); p != nil {
-		rd.found = append(rd.found, *p)
-	}
 	c, _ := rd.node.allowlist(offeredIn(statustree.Offered(rd.is.Below)))
 	rd.Tools = c.Tools
 	if len(c.Unread) > 0 {
@@ -357,11 +354,7 @@ func runPrompt(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 		source, input = withExtraInstructions(source, input, rc.extra)
 	}
 	cfg := d.Config.LLM
-	b, on, err := a.graph.automation(d.Name()).runsOn()
-	if err != nil {
-		return res, err
-	}
-	backend, err := b.New()
+	backend, err := rc.on.backend.New()
 	if err != nil {
 		return res, err
 	}
@@ -384,7 +377,7 @@ func runPrompt(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 			Name: d.Name(), Section: d.Section(), Source: source, Origin: d.Path(),
 			Input: withParams(input, cfg.Params), Tools: r.Tools, Servers: r.Servers,
 			Partials: prompts.WithMemories(d.Partials, d.Memories.Render()),
-			Model:    on.Model, Effort: on.Effort,
+			Model:    rc.on.Model, Effort: rc.on.Effort,
 			Folder: cfg.WorkFolder, SaveSession: saveSession, SessionID: sessionID, BuiltinTools: cfg.BuiltinTools,
 			Contract: r.Outcome, AppTools: theAppsOwnTools.forRun(rc.tell),
 		})

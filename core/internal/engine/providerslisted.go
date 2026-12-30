@@ -9,7 +9,6 @@ import (
 
 func (n *appNode) listsProviders(g *graph) {
 	each := alongWhatExists(g, func(x *providerNode) evaluating.Input[*Provider] { return x.row })
-	n.setUp = g.evaluator(n, "which providers are set up", evaluating.Of1(alongWhatExists(g, func(x *providerNode) evaluating.Input[*providerSetUp] { return evaluating.Of1(x.set, x.asSetUp) }), whichAreSetUp))
 	n.listable = g.evaluator(n, "what prompts can run on", evaluating.Of1(each, whatCanBeListed))
 	apps := alongWhatExists(g, func(x *ExternalApp) evaluating.Input[string] { return evaluating.Fixed(x.Name()) })
 	rows := evaluating.Of3(each, apps, rowsOfAutomations(g), func(all []*Provider, apps []string, automations []row[HookFacts]) []Provider {

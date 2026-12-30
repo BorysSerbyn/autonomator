@@ -22,8 +22,9 @@ type providerOffer struct {
 }
 
 type offeredProvider struct {
-	providerSetUp
-	runs *providerOffer
+	name    string
+	enabled bool
+	runs    *providerOffer
 }
 
 func (o providerOffer) running(model string) llm.Able {

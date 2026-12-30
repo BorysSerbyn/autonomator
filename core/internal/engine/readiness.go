@@ -219,13 +219,17 @@ func (n *automation) needs() Dependencies {
 	if def == nil {
 		return nil
 	}
-	return append(n.actionNeeds(def), triggerDependencies(n.g.app, def.Definition)...)
+	needs := append(actionDependencies(def.Definition), triggerDependencies(n.g.app, def.Definition)...)
+	if on := n.g.firstUsable(def.providers()); on != nil {
+		needs.Add(on.Key(), false)
+	}
+	return needs
 }
 
 func (n *automation) actionNeeds(def *automationDefinition) (needs Dependencies) {
 	needs = actionDependencies(def.Definition)
-	if on, there := firstUsable(def.providers(), n.g.providerAsSetUp); there {
-		needs.Add(providerKey+on.Name, false)
+	if on := n.provider(); on != nil {
+		needs.Add(on.Key(), false)
 	}
 	return needs
 }
@@ -383,8 +387,8 @@ func (n *automation) standsAlone() (RunConfig, bool) {
 }
 
 func (n *automation) mayRun(def *automationDefinition, dryRun bool) error {
-	if is := n.attached(); def.Prompt != nil && is.why != nil {
-		return is.why.Err()
+	if def.Prompt != nil && n.provider() == nil {
+		return withoutAProvider(n.name, def.providers()).Err()
 	}
 	if def.BadSetting != nil || (dryRun && !def.Config.DryRunsNeedTrust) {
 		return nil

@@ -4,8 +4,8 @@ import (
 	"context"
 	"slices"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
@@ -17,40 +17,35 @@ func (x *automationDefinition) providers() settings.LLMProviders {
 	return nil
 }
 
-func (n *automation) modelsOn(provider string) (names []string) {
-	for _, p := range n.shown().providers() {
-		if p.Name == provider {
-			names = append(names, p.Model)
-		}
-	}
-	return names
+func (n *automation) modelOn(provider string) string {
+	p, _ := n.shown().providers().Named(provider)
+	return p.Model
 }
 
-func (n *automation) attached() attachment {
-	return attachedTo(n.name, n.shown().providers(), n.g.providerAsSetUp)
-}
+func (n *automation) provider() *providerNode { return lineTo[*providerNode](n) }
 
-func (n *automation) provider() *providerNode {
-	if is, there := firstUsable(n.shown().providers(), n.g.providerAsSetUp); there {
-		return n.g.provider(is.Name)
-	}
-	return nil
-}
-
-func (n *automation) providerWorks(ctx context.Context, def *automationDefinition) error {
+func (n *automation) runsOn() (attachment, error) {
 	on := n.provider()
-	if def.Prompt == nil || on == nil || on.broken() == nil && on.knowsItHas(n.attached().Model) {
-		return nil
+	if on == nil {
+		return attachment{}, withoutAProvider(n.name, n.shown().providers()).Err()
+	}
+	listed, _ := n.shown().providers().Named(on.name)
+	return on.runs(listed)
+}
+
+func (n *automation) runsOnOnceAsked(ctx context.Context) (attachment, error) {
+	on := n.provider()
+	if on == nil || stopping(on) == nil && on.knowsItHas(n.modelOn(on.name)) {
+		return n.runsOn()
 	}
 	_ = n.g.run(ctx, on.asker)
 	if err := ctx.Err(); err != nil {
-		return err
+		return attachment{}, err
 	}
-	if p := on.broken(); p != nil {
-		return unmetError{*p, on}
+	if p := stopping(on); p != nil {
+		return attachment{}, unmetError{*p, on}
 	}
-	_, _, err := n.runsOn()
-	return err
+	return n.runsOn()
 }
 
 func (g *graph) asksTheirProviders(ctx context.Context, automations []string) {
@@ -63,26 +58,16 @@ func (g *graph) asksTheirProviders(ctx context.Context, automations []string) {
 	_ = g.run(ctx, asks...)
 }
 
-func (n *automation) runsOn() (llm.Backend, settings.LLMProvider, error) {
-	is := n.attached()
-	if is.why != nil {
-		return nil, is.LLMProvider, is.why.Err()
+func withoutAProvider(of string, list settings.LLMProviders) *problem.Problem {
+	if len(list) == 0 {
+		return &problem.Problem{What: said.T("it lists no provider"), Fix: said.T("say which it can run on: `", listsProviders(of), "`"), Severity: problem.Error}
 	}
-	offer, b, err := n.g.app.offerOf(is.LLMProvider)
-	if err != nil {
-		return nil, is.LLMProvider, err
-	}
-	is.Model, err = offer.exactly(is.Model)
-	return b, is.LLMProvider, err
+	return &problem.Problem{What: said.T("none of its providers is set up and enabled"), Severity: problem.Error,
+		Fix: said.T("enable or add one (`", said.Cmd(Hooks.Name(), "show", of), "` says how), or list another: `", listsProviders(of), "`")}
 }
 
-func (is attachment) problem(of string) []problem.Problem {
-	if is.why == nil {
-		return nil
-	}
-	why := *is.why
-	why.What = said.T(of+": ", why.What)
-	return []problem.Problem{why}
+func listsProviders(of string) said.Part {
+	return said.Cmd("settings", "set", automations.Key(of, settings.LLMProvidersField), "<providers>")
 }
 
 func (n *automation) overLimit() string {

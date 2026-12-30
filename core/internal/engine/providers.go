@@ -125,14 +125,15 @@ func (g *graph) appSetting(key string) (settings.State, error) {
 var errNoModels = errors.New("only a provider says which models it has")
 
 func (a *App) servedBy(ctx context.Context, name string) (llm.Served, error) {
-	if a.graph.provider(name) == nil {
+	n := a.graph.provider(name)
+	if n == nil {
 		return llm.Served{}, a.graph.missing(Providers, name)
 	}
-	_, b, err := a.offerOf(settings.LLMProvider{Name: name})
+	def, err := n.loaded()
 	if err != nil {
 		return llm.Served{}, err
 	}
-	s, serves := b.(llm.ServesModels)
+	s, serves := backendOver(name, def.API, n.env()).(llm.ServesModels)
 	if !serves {
 		return llm.Served{}, errNoModels
 	}

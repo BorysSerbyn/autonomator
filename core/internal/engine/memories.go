@@ -177,11 +177,11 @@ func (a *App) compacted(ctx context.Context, hook string) (CompactOutput, error)
 		out.After = out.Before
 		return out, nil
 	}
-	b, on, err := n.runsOn()
+	on, err := n.runsOn()
 	if err != nil {
 		return CompactOutput{}, err
 	}
-	backend, err := b.New()
+	backend, err := on.backend.New()
 	if err != nil {
 		return CompactOutput{}, err
 	}

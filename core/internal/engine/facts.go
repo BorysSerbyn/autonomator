@@ -80,6 +80,7 @@ type PromptProvider struct {
 	Efforts      []string         `json:"efforts"`
 	NotSetUp     bool             `json:"notSetUp,omitempty"`
 	Disabled     bool             `json:"disabled,omitempty"`
+	Use          said.Text        `json:"use"`
 	RunsOn       bool             `json:"runsOn,omitempty"`
 	Health       runstatus.Health `json:"health"`
 	Problems     []SetupProblem   `json:"problems,omitempty"`
@@ -310,7 +311,7 @@ type ServerTried struct {
 func setupProblems(ps []problem.Problem) []SetupProblem {
 	out := []SetupProblem{}
 	for _, p := range ps {
-		out = append(out, SetupProblem{Reason: p.Reason(), FixSaid: p.Fix, Blocks: p.Blocks || p.JudgedAtTheTurn})
+		out = append(out, SetupProblem{Reason: p.Reason(), FixSaid: p.Fix, Blocks: p.StopsARun()})
 	}
 	return out
 }

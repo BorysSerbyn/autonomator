@@ -68,6 +68,13 @@ func (l LLMProviders) String() string {
 	return strings.Join(each, ", ")
 }
 
+func (l LLMProviders) Named(name string) (is LLMProvider, listed bool) {
+	if i := slices.IndexFunc(l, func(p LLMProvider) bool { return p.Name == name }); i >= 0 {
+		return l[i], true
+	}
+	return is, false
+}
+
 func LLMProvidersIn(text string) (LLMProviders, error) {
 	var list LLMProviders
 	for one := range strings.SplitSeq(text, ",") {

@@ -41,6 +41,7 @@ type LLMProviderRow struct {
 	RunsOn       bool             `json:"runsOn" desc:"RunsOn is true for the one it runs on now: the first that's set up and enabled. RunsOnText says so."`
 	RunsOnText   string           `json:"runsOnText,omitempty"`
 	Skipped      string           `json:"skipped,omitempty" desc:"Skipped says why it's passed over: \"Not set up\" or \"Disabled\"."`
+	SkippedFix   string           `json:"skippedFix,omitempty" desc:"SkippedFix is the command that sets it up or enables it."`
 	Health       runstatus.Health `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is the colour of the one it runs on; none for the others."`
 	Problems     []SetupProblem   `json:"problems,omitempty" desc:"Problems are the provider's own, for the one it runs on."`
 	ModelHelp    string           `json:"modelHelp"`
@@ -111,7 +112,7 @@ const isDisabled = "Disabled"
 
 func llmProviderRow(p engine.PromptProvider) LLMProviderRow {
 	r := LLMProviderRow{Name: p.Name, Title: p.Title, Text: settings.LLMProvider{Name: p.Name, Model: p.Model, Effort: p.Effort}.String(),
-		Model: p.Model, Exactly: p.Exactly, Effort: p.Effort, DefaultModel: p.DefaultModel, Uses: "default model", Efforts: p.Efforts, RunsOn: p.RunsOn, Health: p.Health,
+		Model: p.Model, Exactly: p.Exactly, Effort: p.Effort, DefaultModel: p.DefaultModel, Uses: "default model", Efforts: p.Efforts, RunsOn: p.RunsOn, SkippedFix: p.Use.String(), Health: p.Health,
 		Problems: problemsShown(p.Problems, []engine.PromptProvider{p}), CantDo: problemsShown(p.CantDo, []engine.PromptProvider{p})}
 	r.ModelHelp = "When unset, its default."
 	if p.Exactly != "" {

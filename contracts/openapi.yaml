@@ -1156,6 +1156,9 @@ components:
         skipped:
           description: 'Skipped says why it''s passed over: "Not set up" or "Disabled".'
           type: string
+        skippedFix:
+          description: SkippedFix is the command that sets it up or enables it.
+          type: string
         text:
           description: Text is the row as the setting takes it ("claude-code model=opus effort=high").
           type: string

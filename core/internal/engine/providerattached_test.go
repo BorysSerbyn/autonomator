@@ -64,7 +64,7 @@ func TestAPromptWithNoProviderToRunOnIsRedItself(t *testing.T) {
 		t.Fatalf("it has one: %q", got)
 	}
 	worked(t, c.EnableProvider(testProvider, false))
-	if got := why("brief"); !strings.Contains(got, "brief: none of its providers is set up and enabled") || !strings.Contains(got, "providers enable test") {
+	if got := why("brief"); !strings.Contains(got, "brief: none of its providers is set up and enabled") || !strings.Contains(got, "automations show brief") {
 		t.Fatalf("its only one is disabled: %q", got)
 	}
 	if n := published(&judgedStatus(t, a, time.Now()).Status, a.graph.provider(testProvider).Key()); n.Status.Health != runstatus.HealthNone && len(n.Problems) != 0 {
@@ -79,7 +79,7 @@ func TestAPromptWithNoProviderToRunOnIsRedItself(t *testing.T) {
 		t.Fatalf("one that doesn't load is still its provider: %q", got)
 	}
 	ok(c.Delete(Providers, testProvider))(t)
-	if got := why("brief"); !strings.Contains(got, "none of its providers is set up and enabled") || !strings.Contains(got, "`autono providers add claude-code`") {
+	if got := why("brief"); !strings.Contains(got, "none of its providers is set up and enabled") {
 		t.Fatalf("its only one is removed: %q", got)
 	}
 	if got := why("backup"); got != "" {

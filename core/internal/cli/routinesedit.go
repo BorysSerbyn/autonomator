@@ -351,12 +351,16 @@ func untrustedNow(d engine.Defined) string {
 
 func printWhatItRunsOn(out io.Writer, l *views.LLMProvidersView) {
 	fmt.Fprintf(out, "  providers %s\n", l.About)
+	runs := slices.ContainsFunc(l.List, func(p views.LLMProviderRow) bool { return p.RunsOn })
 	for i, p := range l.List {
 		fmt.Fprintf(out, "    %d. %s", i+1, p.Text)
 		if note := cmp.Or(p.RunsOnText, p.Skipped); note != "" {
 			fmt.Fprintf(out, " (%s)", note)
 		}
 		fmt.Fprintln(out)
+		if !runs {
+			fmt.Fprintf(out, "       %s\n", p.SkippedFix)
+		}
 		if !p.RunsOn {
 			fmt.Fprint(out, problemsUnder(p.CantDo))
 		}

@@ -105,7 +105,7 @@ func (n *providerNode) asksWhatItServes(ctx context.Context, _ *App, j dispatch.
 
 type namesModels interface {
 	thing
-	modelsOn(provider string) []string
+	modelOn(provider string) string
 }
 
 func (n *providerNode) modelsAskedOfIt(def *providerDefinition) (names []string) {
@@ -113,10 +113,8 @@ func (n *providerNode) modelsAskedOfIt(def *providerDefinition) (names []string)
 		names = append(names, def.API.Model)
 	}
 	for x := range installed[namesModels](n.g) {
-		for _, model := range x.modelsOn(n.name) {
-			if model != "" && !slices.Contains(names, model) {
-				names = append(names, model)
-			}
+		if model := x.modelOn(n.name); model != "" && !slices.Contains(names, model) {
+			names = append(names, model)
 		}
 	}
 	return names
@@ -168,7 +166,7 @@ func (p providerAndItsApp) Combined(offered []any) []problem.Problem {
 }
 
 func (n *providerNode) judged(is setProvider, r *providerReading, served *servedRead, read *stamped[measured], hooks hooksGo) statustree.Verdict {
-	offers := offeredProvider{providerSetUp: providerSetUp{n.name, !is.off}}
+	offers := offeredProvider{name: n.name, enabled: !is.off}
 	v := statustree.Verdict{NotTakenIn: !is.loaded, Outcome: runstatus.OutcomeFailed}
 	switch wrong := n.notLoadingAs(is.why, true); {
 	case !is.loaded || is.off:
@@ -240,18 +238,6 @@ func (n *providerNode) knowsItHas(model string) bool {
 		return true
 	}
 	return n.offering(def, n.served.Load()).has(model)
-}
-
-func (n *providerNode) broken() *problem.Problem {
-	def, r := n.definition.Load(), n.reading.Load()
-	if !r.isOf(def) {
-		return nil
-	}
-	for _, p := range problem.Errors(n.connectionProblem(def, r, n.served.Load())) {
-		p.On = n
-		return &p
-	}
-	return nil
 }
 
 func usageProblems(r *providerReading, read *stamped[measured]) (out []problem.Problem) {
