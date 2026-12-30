@@ -55,7 +55,7 @@ func TestAnAutomationsProvidersAreShownSetAndReset(t *testing.T) {
 	shown(append(authors, "desk effort=low")...)
 	mustCLI(t, cfg, "automations", "provider", "brief", "desk", "--earlier")
 	l = shown("codex (Not set up)", "desk effort=low (Runs on this)", "claude-code model=opus effort=high")
-	for _, change := range [][]string{append(l.List[2].Change, "--model", "", "--effort", ""), l.List[0].Actions[1].Command} {
+	for _, change := range [][]string{append(l.List[2].Change.Command, "--model", "", "--effort", ""), l.List[0].Actions[1].Command} {
 		mustCLI(t, cfg, change...)
 	}
 	cliFails(t, cfg, "codex isn't on its list", "automations", "provider", "brief", "codex", "--remove")

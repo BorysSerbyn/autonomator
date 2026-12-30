@@ -65,12 +65,16 @@
         }
       ],
       "modelHelp": "When unset, its default.",
-      "change": [
-        "automations",
-        "provider",
-        "standup",
-        "claude-code"
-      ],
+      "change": {
+        "name": "edit",
+        "label": "Change",
+        "command": [
+          "automations",
+          "provider",
+          "standup",
+          "claude-code"
+        ]
+      },
       "actions": [
         {
           "name": "later",
@@ -114,12 +118,16 @@
       "skipped": "Disabled",
       "health": "none",
       "modelHelp": "When unset, its default.",
-      "change": [
-        "automations",
-        "provider",
-        "standup",
-        "codex"
-      ],
+      "change": {
+        "name": "edit",
+        "label": "Change",
+        "command": [
+          "automations",
+          "provider",
+          "standup",
+          "codex"
+        ]
+      },
       "actions": [
         {
           "name": "earlier",
@@ -171,12 +179,16 @@
       "skipped": "Not set up",
       "health": "none",
       "modelHelp": "When unset, its default.",
-      "change": [
-        "automations",
-        "provider",
-        "standup",
-        "apple"
-      ],
+      "change": {
+        "name": "edit",
+        "label": "Change",
+        "command": [
+          "automations",
+          "provider",
+          "standup",
+          "apple"
+        ]
+      },
       "actions": [
         {
           "name": "earlier",

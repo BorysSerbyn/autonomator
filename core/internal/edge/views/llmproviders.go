@@ -44,7 +44,7 @@ type LLMProviderRow struct {
 	Health       runstatus.Health `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is the colour of the one it runs on; none for the others."`
 	Problems     []SetupProblem   `json:"problems,omitempty" desc:"Problems are the provider's own, for the one it runs on."`
 	ModelHelp    string           `json:"modelHelp"`
-	Change       []string         `json:"change" desc:"Change is the command that changes what the list says of it: add --model or --effort with what I choose, empty for its default."`
+	Change       Action           `json:"change" desc:"Change changes what the list says of it: add --model or --effort with what I choose, empty for its default."`
 	Actions      []Action         `json:"actions" desc:"Actions move it on the list, and take it off: earlier, later and remove, each only where it makes sense."`
 	CantDo       []SetupProblem   `json:"cantDo,omitempty" desc:"CantDo is what this one can't do that's asked of it (an effort or a model it doesn't have, a folder, a session, built-in tools). It keeps it from running only on the one it runs on."`
 }
@@ -69,8 +69,8 @@ func llmProviders(of string, f *engine.PromptProviders) *LLMProvidersView {
 	}
 	for i, p := range f.Each {
 		row := llmProviderRow(p)
-		row.Change = changesProvider(of, p.Name)
-		row.Actions = actionsOnTheList(row.Change, i, len(f.Each))
+		row.Change = Action{Name: "edit", Label: "Change", Command: changesProvider(of, p.Name)}
+		row.Actions = actionsOnTheList(row.Change.Command, i, len(f.Each))
 		v.List = append(v.List, row)
 	}
 	for _, o := range f.Others {

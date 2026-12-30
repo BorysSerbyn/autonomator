@@ -271,8 +271,8 @@ final class RoutineModel: ObservableObject, RowsFollower {
         apply(key) { $0.settingsReset(key) }
     }
 
-    func changeProviders(_ setting: String, _ command: [String]) {
-        apply(setting) { $0.call(LLMProviders.self, command) }
+    func changeProviders(_ setting: String, _ action: Action, _ to: [String]) {
+        apply(setting) { $0.take(LLMProviders.self, action, to) }
     }
 
     private func apply<Answer: Sendable>(

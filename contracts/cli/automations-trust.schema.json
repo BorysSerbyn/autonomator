@@ -419,11 +419,8 @@
           "type": "string"
         },
         "change": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array",
-          "description": "Change is the command that changes what the list says of it: add --model or --effort with what I choose, empty for its default."
+          "$ref": "#/$defs/Action",
+          "description": "Change changes what the list says of it: add --model or --effort with what I choose, empty for its default."
         },
         "actions": {
           "items": {

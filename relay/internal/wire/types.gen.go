@@ -188,7 +188,7 @@ type LLMProviderRow struct {
 	Health       string         `json:"health"`
 	Problems     []SetupProblem `json:"problems,omitempty"`
 	ModelHelp    string         `json:"modelHelp"`
-	Change       []string       `json:"change"`
+	Change       Action         `json:"change"`
 	Actions      []Action       `json:"actions"`
 	CantDo       []SetupProblem `json:"cantDo,omitempty"`
 }

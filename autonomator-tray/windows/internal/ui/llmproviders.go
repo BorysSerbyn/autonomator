@@ -83,8 +83,8 @@ func (l *llmProviders) addMenu() *fyne.Menu {
 	return fyne.NewMenu("", items...)
 }
 
-func (l *llmProviders) change(a contract.Action) {
-	l.hook.apply(l.is.Setting, func() error { return l.hook.cli.Take(nil, a) })
+func (l *llmProviders) change(a contract.Action, to ...string) {
+	l.hook.apply(l.is.Setting, func() error { return l.hook.cli.Take(nil, a, to...) })
 }
 
 func (l *llmProviders) row(i int) fyne.CanvasObject {
@@ -169,7 +169,7 @@ func (l *llmProviders) readModels(name string) {
 func (l *llmProviders) inside(i int) fyne.CanvasObject {
 	is := l.is.List[i]
 	says := func(flag, value string) {
-		l.change(contract.Action{Name: "set", Command: append(slices.Clone(is.Change), flag, value)})
+		l.change(is.Change, flag, value)
 	}
 	model := settingRow(l.hook.win, contract.ProviderSetting{
 		SettingState: contract.SettingState{ValueText: is.Model, IsDefault: true},

@@ -1114,10 +1114,8 @@ components:
             $ref: '#/components/schemas/SetupProblem'
           type: array
         change:
-          description: 'Change is the command that changes what the list says of it: add --model or --effort with what I choose, empty for its default.'
-          items:
-            type: string
-          type: array
+          $ref: '#/components/schemas/Action'
+          description: 'Change changes what the list says of it: add --model or --effort with what I choose, empty for its default.'
         defaultModel:
           type: string
         effort:

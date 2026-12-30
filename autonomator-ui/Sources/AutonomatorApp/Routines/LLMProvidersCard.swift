@@ -36,7 +36,7 @@ struct LLMProvidersCard: View {
             HStack(spacing: 10) {
                 Menu("Add…") {
                     ForEach(providers.others, id: \.name) { other in
-                        Button(other.add.label) { change(other.add.command) }
+                        Button(other.add.label) { change(other.add) }
                     }
                 }
                 .fixedSize()
@@ -52,7 +52,9 @@ struct LLMProvidersCard: View {
 
     private var divider: some View { Divider().padding(.leading, SettingsMetrics.rowInset) }
 
-    private func change(_ command: [String]) { model.changeProviders(providers.setting, command) }
+    private func change(_ action: Action, _ to: [String] = []) {
+        model.changeProviders(providers.setting, action, to)
+    }
 
     @ViewBuilder private func row(_ index: Int, _ provider: LLMProviderRow) -> some View {
         let isOpen = open.contains(provider.name)
@@ -96,7 +98,7 @@ struct LLMProvidersCard: View {
 
     private func changer(_ image: String, _ action: Action?) -> some View {
         Button {
-            if let action { change(action.command) }
+            if let action { change(action) }
         } label: {
             Image(systemName: image).frame(width: 18, height: 18)
         }
@@ -142,14 +144,14 @@ struct LLMProvidersCard: View {
                 SettingField(
                     label: "Model", value: model, prompt: provider.defaultModel ?? "unset",
                     choices: self.model.providerModels[provider.name] ?? []
-                ) { change(provider.change + ["--model", $0.trimmingCharacters(in: .whitespaces)]) }
+                ) { change(provider.change, ["--model", $0.trimmingCharacters(in: .whitespaces)]) }
             }
             divider
             ControlRow("Effort", about: providers.effortHelp) {
                 Picker(
                     "Effort",
                     selection: Binding(
-                        get: { effort }, set: { change(provider.change + ["--effort", $0]) })
+                        get: { effort }, set: { change(provider.change, ["--effort", $0]) })
                 ) {
                     Text("unset").tag("")
                     ForEach(efforts, id: \.self) { Text($0).tag($0) }
