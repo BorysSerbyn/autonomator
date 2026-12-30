@@ -25,7 +25,7 @@ func (w *writer) applied(by context.Context, ms ...Mutation) (heeded func(contex
 }
 
 func (w *writer) applies(by context.Context, awaited bool, ms []Mutation) (heeded func(context.Context) error, err error) {
-	w.mu.Lock()
+	w.goesFirst()
 	defer w.mu.Unlock()
 	for _, m := range ms {
 		if err = m.apply(w.g); err != nil {
@@ -67,9 +67,20 @@ func (w *writer) says(c change) {
 	}
 }
 
+func (w *writer) goesFirst() {
+	w.waiting.Add(1)
+	w.mu.Lock()
+	if w.waiting.Add(-1) == 0 {
+		w.noneWaits.Broadcast()
+	}
+}
+
 func (w *writer) betweenChanges(do func()) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	for w.waiting.Load() > 0 {
+		w.noneWaits.Wait()
+	}
 	do()
 }
 

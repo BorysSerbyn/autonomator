@@ -49,12 +49,14 @@ type untakenStates interface {
 }
 
 type writer struct {
-	g       *graph
-	mu      sync.Mutex
-	changed chan struct{}
-	heard   hears
-	saying  sync.Mutex
-	said    []change
+	g         *graph
+	mu        sync.Mutex
+	waiting   atomic.Int32
+	noneWaits *sync.Cond
+	changed   chan struct{}
+	heard     hears
+	saying    sync.Mutex
+	said      []change
 }
 
 type hears func(by context.Context, said []change, awaited bool) (heeded func(context.Context) error)
