@@ -115,7 +115,7 @@ func TestANotificationKnowsWhichChangeItTellsOf(t *testing.T) {
 	p := pipelineOf(t, a)
 	p.loop.Going.Wait()
 	now := time.Now()
-	recordRun(a, occurrence.At("one", occurrence.OnEvent, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeFailed})
+	recordRun(a, occurrence.At("one", occurrence.Manual, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeFailed})
 	p.loop.Going.Wait()
 	changes := a.graph.evaluatorsFacts().Changes
 	notified := slices.IndexFunc(changes, func(c ChangeFacts) bool { return slices.Contains(c.State, partOf(notifyToolKey, theNotices)) })

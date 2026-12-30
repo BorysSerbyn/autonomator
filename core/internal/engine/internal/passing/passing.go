@@ -26,11 +26,14 @@ type Ran struct {
 type because struct{}
 
 func Because(ctx context.Context, of []*Change) context.Context {
-	var latest time.Time
-	for _, c := range of {
-		latest = occurrence.Later(latest, c.Began)
+	if len(of) == 0 {
+		return ctx
 	}
-	return context.WithValue(ctx, because{}, latest)
+	first := of[0].Began
+	for _, c := range of[1:] {
+		first = occurrence.Earlier(first, c.Began)
+	}
+	return context.WithValue(ctx, because{}, first)
 }
 
 func WhatCaused(ctx context.Context) time.Time {
