@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -74,7 +74,7 @@ type stateStream string
 const (
 	theClock                   = "the clock"
 	stateChanges   stateStream = "state changes"
-	justSubscribed             = "just subscribed"
+	justSubscribed             = mainloop.JustSubscribed
 )
 
 func changed(part string) occurrence.Observed {
@@ -140,27 +140,33 @@ type wanted struct{ stream, part, event string }
 
 func (t *trigger) is(as *trigger) bool { return t.hook == as.hook && t.wanted == as.wanted }
 
-func (t *trigger) given(ev occurrence.Observed) (j dispatch.Job, wanted bool) {
-	if !t.hears(ev) {
-		return j, false
-	}
-	return t.hook.comesDue(ev)
-}
+func (t *trigger) Fires() mainloop.Hook { return t.hook }
 
-func given(ts []*trigger, ev occurrence.Observed) (jobs []dispatch.Job) {
+func (t *trigger) Hears(part string) bool { return t.hears(changed(part)) }
+
+func given(ts []*trigger, ev occurrence.Observed) (each []mainloop.Given) {
+	var last Hook
 	for _, t := range ts {
-		if j, wanted := t.given(ev); wanted {
-			jobs = append(jobs, j)
+		if t.hook != last && t.hears(ev) {
+			last = t.hook
+			each = append(each, mainloop.Given{To: t.hook, Observed: []occurrence.Observed{ev}, OnlyIdle: ev.Stream == theClock && !t.hook.hearsEachTick()})
 		}
 	}
-	return jobs
+	return each
 }
 
-const anyPart = ""
+const anyPart = mainloop.AnyPart
+
+type heardIn struct {
+	turn mainloop.Turn
+	part string
+}
+
+var fromTheOutside = heardIn{mainloop.Anytime, anyPart}
 
 type subscribers struct {
 	of map[statustree.Node][]*trigger
-	to map[string][]*trigger
+	to map[heardIn][]*trigger
 }
 
 type subscribedTo struct {
@@ -168,9 +174,9 @@ type subscribedTo struct {
 	keeper Hook
 }
 
-func (s *subscribedTo) hearing(part string) []*trigger {
+func (s *subscribedTo) hearing(in heardIn) []*trigger {
 	if l := s.list.Load(); l != nil {
-		return l.to[part]
+		return l.to[in]
 	}
 	return nil
 }
@@ -188,7 +194,7 @@ func (l subscribers) Same(as subscribers) bool {
 	return maps.EqualFunc(l.of, as.of, sameTriggers)
 }
 
-func (l *subscribers) without(was *subscribers) (added []*trigger) {
+func (l *subscribers) without(was *subscribers) (added []mainloop.Trigger) {
 	for n, on := range l.of {
 		for _, t := range on {
 			if was == nil || !slices.ContainsFunc(was.of[n], t.is) {
@@ -232,9 +238,9 @@ func (t fromInput) shownAs(by *runstatus.Waker)  { by.Stream = t.Name() }
 func (t fromOutput) shownAs(by *runstatus.Waker) { by.Stream = t.of.Name() }
 
 type tellsEvaluators struct {
-	of        map[string][]Hook
+	of        map[string][]mainloop.Hook
 	each      int
-	newcomers []Hook
+	newcomers []mainloop.Hook
 }
 
 type whoTellsWhom struct{ namedValue[tellsEvaluators] }
@@ -245,7 +251,7 @@ func (*whoTellsWhom) name() string { return howEvaluatorsAreWired }
 
 func (tellsEvaluators) Same(tellsEvaluators) bool { return false }
 
-func (t *tellsEvaluators) whoHears(piece string) []Hook {
+func (t *tellsEvaluators) whoHears(piece string) []mainloop.Hook {
 	if t == nil {
 		return nil
 	}

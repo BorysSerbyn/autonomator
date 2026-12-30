@@ -5,7 +5,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
@@ -23,9 +23,9 @@ func wakes(ctx context.Context, _ string, w io.Writer) error {
 	})
 }
 
-func readWakes(_ context.Context, _ *App, j dispatch.Job) (ownChange[*clockStream], error) {
+func readWakes(_ context.Context, _ *App, by mainloop.Fired) (ownChange[*clockStream], error) {
 	var woke *time.Time
-	for _, ev := range j.Why.Observed() {
+	for _, ev := range by.Observed {
 		logf("the computer woke up (asleep %v)", ev.Data["asleep"])
 		woke = &ev.At
 	}

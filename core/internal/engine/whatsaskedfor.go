@@ -3,7 +3,6 @@ package engine
 import (
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
@@ -30,7 +29,7 @@ func askingFor(hook string, i todo.Item) occurrence.Observed {
 	return asking(kind, i.ID(), why.At(), why, nil)
 }
 
-func jobAsked(ev occurrence.Observed) dispatch.Job {
-	why, _ := ev.Data[theRun].(occurrence.Actual)
-	return dispatch.Job{Why: why, Ask: ev.Data[theAsk]}
+func whatsAsked(ev occurrence.Observed) (why occurrence.Actual, ask any) {
+	why, _ = ev.Data[theRun].(occurrence.Actual)
+	return why, ev.Data[theAsk]
 }

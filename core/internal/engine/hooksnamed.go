@@ -1,22 +1,10 @@
 package engine
 
-import (
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-)
+import "github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 
-func (g *graph) named(name string) *dispatch.Hook {
-	is := g.hooksNamed.Load()
-	if all := g.exists.All(); is == nil || is.named[name] == nil || len(is.things) != len(all) || &is.things[0] != &all[0] {
-		is = &hooksOf{things: all, named: map[string]*dispatch.Hook{}}
-		for h := range g.hooks {
-			is.named[h.Name()] = h.forTheDispatcher()
-		}
-		for _, e := range g.evaluated {
-			is.named[e.hook.Name()] = e.hook.forTheDispatcher()
-		}
-		g.hooksNamed.Store(is)
-	}
-	return is.named[name]
+func (g *graph) stands(h mainloop.Hook) bool {
+	of := h.(Hook).of()
+	return of == nil || g.exists.At(of.Key()) == of
 }
 
 func (g *graph) hooks(yield func(Hook) bool) {

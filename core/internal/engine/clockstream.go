@@ -6,8 +6,8 @@ import (
 	"io"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
@@ -40,9 +40,9 @@ func ticks(ctx context.Context, _ string, w io.Writer) error {
 	})
 }
 
-func readTime(_ context.Context, _ *App, j dispatch.Job) (ownChange[*clockStream], error) {
+func readTime(_ context.Context, _ *App, by mainloop.Fired) (ownChange[*clockStream], error) {
 	now := time.Now()
-	for _, ev := range j.Why.Observed() {
+	for _, ev := range by.Observed {
 		now = ev.At
 	}
 	return func(n *clockStream) error {

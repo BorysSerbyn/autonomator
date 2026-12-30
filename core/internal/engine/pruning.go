@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
@@ -16,7 +17,7 @@ func (g *graph) prunes[T thing](of T, d deed, prune deciding[T]) {
 			return nil, nil
 		}
 		return prune(ctx, a, again)
-	}, aNewHour).unawaited = true
+	}, aNewHour).turn = mainloop.Anytime
 }
 
 func pruneNotices(_ context.Context, a *App, _ tryAgain) (ownChange[*notifyTool], error) {

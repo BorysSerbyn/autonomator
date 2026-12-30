@@ -3,10 +3,10 @@ package engine
 import (
 	"context"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 )
 
-func readConvertedBy(_ context.Context, a *App, _ dispatch.Job) (ownChange[*dataFolder], error) {
+func readConvertedBy(_ context.Context, a *App, _ mainloop.Fired) (ownChange[*dataFolder], error) {
 	newer := a.Layout.migratedByNewer()
 	return func(n *dataFolder) error {
 		if newer == nil {

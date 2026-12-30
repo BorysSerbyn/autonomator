@@ -17,7 +17,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -196,7 +196,7 @@ const folderAnswersWithin = 5 * time.Second
 
 var isAFolder = sysenv.IsAFolder
 
-func (n *automation) checkFolder(ctx context.Context, _ *App, _ dispatch.Job) (ownChange[*automation], error) {
+func (n *automation) checkFolder(ctx context.Context, _ *App, _ mainloop.Fired) (ownChange[*automation], error) {
 	read := folderRead{path: n.folder()}
 	if read.path == "" {
 		return nil, nil

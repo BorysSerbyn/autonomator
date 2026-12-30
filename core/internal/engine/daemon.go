@@ -105,7 +105,7 @@ func refusing(ctx context.Context, a *App) *daemon {
 	g := newGraph()
 	d := &daemon{live: g, runsNothing: true}
 	a.holding(g, whatRefuses)
-	if err := g.disp.OnceBuilt(ctx); err == nil {
+	if err := g.loop.OnceBuilt(ctx); err == nil {
 		_ = d.readsWhichVersion(ctx)
 	}
 	_ = g.writer.apply(&changeOf[*appNode]{g.theApp(), func(n *appNode) error { return errors.Join(n.started.holds(true), n.heardAll.holds(true)) }})

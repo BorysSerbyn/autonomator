@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -271,15 +271,15 @@ func TestEveryFileOfABigDropIsTakenInWhileTheDataFolderIsBusy(t *testing.T) {
 	var blocks atomic.Bool
 	p := newPipeline(t.Context(), a)
 	t.Cleanup(p.stop)
-	p.disp.Hook = func(name string) *dispatch.Hook {
-		if name == looker.Name() && p.disp.Busy(name) && blocks.CompareAndSwap(true, false) {
+	p.loop.Stands = func(h mainloop.Hook) bool {
+		if h == looker && blocks.CompareAndSwap(true, false) {
 			close(busy)
 			<-free
 		}
-		return a.graph.named(name)
+		return a.graph.stands(h)
 	}
 	begun(t, p)
-	p.disp.Wait()
+	p.loop.Going.Wait()
 	blocks.Store(true)
 	lines, printed := io.Pipe()
 	ctx, stop := context.WithCancel(context.Background())

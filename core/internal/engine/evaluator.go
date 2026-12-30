@@ -3,10 +3,11 @@ package engine
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -18,16 +19,8 @@ const (
 	theirSoFar = "their changes so far"
 )
 
-func causesOf(ev occurrence.Observed) []dispatch.Cause {
-	causes, _ := ev.Data[theCauses].([]dispatch.Cause)
-	return causes
-}
-
-func changesOf(causes []dispatch.Cause) []*passing.Change {
-	changes := make([]*passing.Change, len(causes))
-	for i, c := range causes {
-		changes[i] = c.Is().(*passing.Change)
-	}
+func changesOf(ev occurrence.Observed) []*passing.Change {
+	changes, _ := ev.Data[theCauses].([]*passing.Change)
 	return changes
 }
 
@@ -38,36 +31,25 @@ func changesSoFar(ev occurrence.Observed) []passing.Change {
 
 func (g *graph) evaluator[V any](of thing, name string, works evaluating.Function[V]) *evaluating.Output[V] {
 	out := evaluating.NewOutput(partOf(of.Key(), name), works)
-	f := &Evaluator{g: g, does: deed{name: out.Name()}, turn: dispatch.Showing, triggers: inputsOf(works)}
-	f.due = func(ev occurrence.Observed) (dispatch.Job, bool) {
-		return dispatch.Job{Why: occurrence.Of(f.Name(), occurrence.OnEvent)}.CausedBy(causesOf(ev)...), true
+	f := &Evaluator{g: g, node: of, does: deed{name: out.Name()}, turn: mainloop.Showing, wired: out.Wired, triggers: inputsOf(works)}
+	f.act = func(_ context.Context, _ *App, by mainloop.Fired) (is toWhoListens, err error) {
+		to, moved, err := out.WorksOut()
+		if err != nil {
+			logf("%s can't be worked out: %v", out.Name(), err)
+		}
+		ran := passing.Ran{Evaluator: out.Name(), At: to.At, Moved: moved, Was: healthOf(to.Was), Health: healthOf(to.Is)}
+		for _, c := range by.Because {
+			c.Through(ran)
+		}
+		if !moved {
+			return is, err
+		}
+		soFar := sync.OnceValue(func() []passing.Change { return passing.SoFar(by.Because) })
+		if ran.TurnedRed() {
+			out.Keeps(soFar())
+		}
+		return toWhoListens{out.Wired().HeardBy, func() occurrence.Observed { return putOut(out.Name(), to, by.Because, soFar()) }}, err
 	}
-	f.sealing(func(occurrence.Actual) dispatch.Way {
-		return dispatch.Way{Turn: f.turn, Step: out.Wired().Step, Merges: true}
-	}, func(ctx context.Context, _ *App, _ dispatch.Job) (is toWhoListens, err error) {
-		g.writer.betweenChanges(func() {
-			if g.disp.HasToWaitAfterAll(ctx) {
-				return
-			}
-			to, moved, failed := out.WorksOut()
-			if err = failed; err != nil {
-				logf("%s can't be worked out: %v", out.Name(), err)
-			}
-			causes := g.disp.CausesOf(ctx)
-			ran, changes := passing.Ran{Evaluator: out.Name(), At: to.At, Moved: moved, Was: healthOf(to.Was), Health: healthOf(to.Is)}, changesOf(causes)
-			for _, c := range changes {
-				c.Through(ran)
-			}
-			if moved {
-				soFar := passing.SoFar(changes)
-				if ran.TurnedRed() {
-					out.Keeps(soFar)
-				}
-				is = toWhoListens{out.Wired().HeardBy, putOut(out.Name(), to, causes, soFar)}
-			}
-		})
-		return is, err
-	})
 	of.tendedBy().evaluates(evaluates{f, out, func() runstatus.Health {
 		last, _, _ := out.Last()
 		return healthOf(last)
@@ -113,7 +95,7 @@ func (in inputs) Given(*evaluating.Look) (once []fromInput, known bool) {
 	return once, true
 }
 
-func putOut[V any](name string, is evaluating.Moved[V], causes []dispatch.Cause, soFar []passing.Change) occurrence.Observed {
+func putOut[V any](name string, is evaluating.Moved[V], causes []*passing.Change, soFar []passing.Change) occurrence.Observed {
 	return occurrence.Observed{ID: is.At.Format(time.RFC3339Nano), At: is.At, Stream: name, Data: map[string]any{theOutput: is, theCauses: causes, theirSoFar: soFar}}
 }
 

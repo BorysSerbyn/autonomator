@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/pings"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -30,7 +30,7 @@ type pingKept struct {
 	unkept *problem.Problem
 }
 
-func (n *automation) readPing(_ context.Context, a *App, j dispatch.Job) (ownChange[*automation], error) {
+func (n *automation) readPing(_ context.Context, a *App, by mainloop.Fired) (ownChange[*automation], error) {
 	if !n.onPings() || n.pingID() != "" {
 		return nil, nil
 	}
@@ -38,7 +38,7 @@ func (n *automation) readPing(_ context.Context, a *App, j dispatch.Job) (ownCha
 	id, err := a.Plugins.Secrets.Get(pingKey(n.name))
 	switch {
 	case errors.Is(err, secrets.ErrNotFound):
-		j.Again(pingReadAgain)
+		by.Again(pingReadAgain)
 	case err != nil:
 		read.unkept = &problem.Problem{What: said.T(n.name+": its ping URL can't be kept: ", said.TextOf(err)), Severity: problem.Error}
 	default:

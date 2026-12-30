@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -48,12 +48,13 @@ func (g *graph) triggersOn(of thing, stream string) (on []*trigger) {
 }
 
 func (g *graph) subscribersOf(stream string) *subscribers {
-	l := &subscribers{of: map[statustree.Node][]*trigger{}, to: map[string][]*trigger{}}
+	l := &subscribers{of: map[statustree.Node][]*trigger{}, to: map[heardIn][]*trigger{}}
 	for n := range all[thing](g) {
 		if on := g.triggersOn(n, stream); len(on) > 0 {
 			l.of[n] = on
 			for _, t := range on {
-				l.to[t.part] = append(l.to[t.part], t)
+				in := heardIn{t.hook.Way().Turn, t.part}
+				l.to[in] = append(l.to[in], t)
 			}
 		}
 	}
@@ -101,28 +102,34 @@ func (g *graph) subscribedTo(stream string) *subscribedTo {
 	return &read.subscribedTo
 }
 
-func (g *graph) heard(ctx context.Context, stream string, evs ...occurrence.Observed) (jobs int) {
-	each := slices.Concat(g.givenOnceBuilt(ctx, stream, evs)...)
-	g.disp.Take(each...)
+func (g *graph) heard(ctx context.Context, stream string, evs ...occurrence.Observed) (by int) {
+	each := g.givenOnceBuilt(ctx, stream, evs)
+	g.loop.Gives(ctx, each...)
 	return len(each)
 }
 
 func (g *graph) wantedOf(stream string) streams.Wanted {
 	list := g.subscribedTo(stream).list.Load()
 	return func(ev occurrence.Observed) bool {
-		return list == nil || g.disp.StillBuilds() || len(given(list.to[anyPart], ev)) > 0
+		return list == nil || g.loop.StillBuilds() || slices.ContainsFunc(list.to[fromTheOutside], func(t *trigger) bool { return t.hears(ev) })
 	}
 }
 
-func (g *graph) givenOnceBuilt(ctx context.Context, stream string, evs []occurrence.Observed) (each [][]dispatch.Job) {
+func (g *graph) givenOnceBuilt(ctx context.Context, stream string, evs []occurrence.Observed) (each []mainloop.Given) {
 	var to []*trigger
-	if g.disp.OnceBuilt(ctx) != nil {
-		to = g.subscribersOf(stream).to[anyPart]
+	if g.loop.OnceBuilt(ctx) != nil {
+		to = g.subscribersOf(stream).to[fromTheOutside]
 	} else {
-		to = g.subscribedTo(stream).hearing(anyPart)
+		to = g.subscribedTo(stream).hearing(fromTheOutside)
 	}
 	for _, ev := range evs {
-		each = append(each, given(to, ev))
+		each = append(each, given(to, ev)...)
 	}
 	return each
+}
+
+func (g *graph) hearsAChange(turn mainloop.Turn, part string, each func(t mainloop.Trigger)) {
+	for _, t := range g.subscribedTo(string(stateChanges)).hearing(heardIn{turn, part}) {
+		each(t)
+	}
 }

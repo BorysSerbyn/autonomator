@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -184,7 +184,7 @@ func TestAServerThatRejectedASignInIsAskedAgainOnlyOnceItHasANewOne(t *testing.T
 		t.Helper()
 		before := asked.Load()
 		ownOf(a).asksToCheck(&backendNode{}, &SignIn{name: "cal"})
-		p.disp.Wait()
+		p.loop.Going.Wait()
 		return asked.Load() - before
 	}
 	if err := a.graph.run(context.Background(), cal.checker); err != nil || !cal.needsSignIn() {
@@ -195,7 +195,7 @@ func TestAServerThatRejectedASignInIsAskedAgainOnlyOnceItHasANewOne(t *testing.T
 			t.Fatalf("a command that has nothing to do with it asked its server %d times", n)
 		}
 	}
-	if did, err := cal.tryReaching(context.Background(), a, dispatch.Job{}); err != nil || did != nil {
+	if did, err := cal.tryReaching(context.Background(), a, mainloop.Fired{}); err != nil || did != nil {
 		t.Fatalf("the clock asked again at once: %v %v", did, err)
 	}
 	signIn("new")
@@ -391,7 +391,7 @@ func watchedAs(t *testing.T, a *App) (shows func(v StatusQuery) *runstatus.Statu
 	}
 	return func(v StatusQuery) *runstatus.Status {
 		t.Helper()
-		a.graph.disp.Wait()
+		a.graph.loop.Going.Wait()
 		is, _ := a.graph.watching.last()
 		part := ok(is.partFor(v))(t)
 		return decoded(t, part)
@@ -472,7 +472,7 @@ func TestEachSettingTheUsageIsMeasuredByHasItMeasuredAgain(t *testing.T) {
 		t.Helper()
 		before := measured
 		told(t, a)
-		change, err := readUsage(t.Context(), a, dispatch.Job{})
+		change, err := readUsage(t.Context(), a, mainloop.Fired{})
 		if err != nil {
 			t.Fatal(err)
 		}

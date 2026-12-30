@@ -8,7 +8,7 @@ import (
 func (w *writer) apply(ms ...Mutation) error { return w.applyFor(context.Background(), ms...) }
 
 func (w *writer) applyFor(by context.Context, ms ...Mutation) error {
-	_, err := w.applied(by, ms...)
+	_, err := w.applies(by, false, ms)
 	return err
 }
 
@@ -21,7 +21,11 @@ func (w *writer) applyAndAwait(ctx context.Context, ms ...Mutation) error {
 }
 
 func (w *writer) applied(by context.Context, ms ...Mutation) (heeded func(context.Context) error, err error) {
-	w.mu.Lock()
+	return w.applies(by, true, ms)
+}
+
+func (w *writer) applies(by context.Context, awaited bool, ms []Mutation) (heeded func(context.Context) error, err error) {
+	w.goesFirst()
 	defer w.mu.Unlock()
 	for _, m := range ms {
 		if err = m.apply(w.g); err != nil {
@@ -38,7 +42,7 @@ func (w *writer) applied(by context.Context, ms ...Mutation) (heeded func(contex
 		w.changed = make(chan struct{})
 	}
 	if w.heard != nil {
-		heeded = w.heard(by, said)
+		heeded = w.heard(by, said, awaited)
 	}
 	return heeded, err
 }
@@ -63,9 +67,20 @@ func (w *writer) says(c change) {
 	}
 }
 
+func (w *writer) goesFirst() {
+	w.waiting.Add(1)
+	w.mu.Lock()
+	if w.waiting.Add(-1) == 0 {
+		w.noneWaits.Broadcast()
+	}
+}
+
 func (w *writer) betweenChanges(do func()) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	for w.waiting.Load() > 0 {
+		w.noneWaits.Wait()
+	}
 	do()
 }
 

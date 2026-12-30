@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
@@ -16,7 +16,7 @@ func TestRunsWaitForTheNetworkAfterAWake(t *testing.T) {
 	}
 	woke := time.Now().Add(-WakeSettle + 300*time.Millisecond)
 	heard := occurrence.Observed{ID: "1", Type: "woke", At: woke, Data: map[string]any{"asleep": "1h0m0s"}}
-	woken, err := readWakes(context.Background(), a, dispatch.Job{Why: occurrence.Of("read the wakes", occurrence.OnEvent, heard)})
+	woken, err := readWakes(context.Background(), a, mainloop.Fired{Observed: []occurrence.Observed{heard}})
 	if err != nil || a.graph.writer.apply(&changeOf[*clockStream]{a.graph.clock(), woken}) != nil {
 		t.Fatalf("hearing the wake: %v", err)
 	}

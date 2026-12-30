@@ -47,7 +47,7 @@ func (c *onTheClock) dies() {
 func (c *onTheClock) at(now time.Time) {
 	c.t.Helper()
 	c.tick(now)
-	waitUntil(c.t, "its place noted", func() bool { return !c.p.disp.Busy("take in what automation sheet has to run") })
+	waitUntil(c.t, "its place noted", func() bool { return !c.p.loop.Busy("take in what automation sheet has to run") })
 }
 
 func (c *onTheClock) goes() {
@@ -104,18 +104,18 @@ func TestATimeHandedOverBeforeTheDaemonDiesRunsOnceItsBack(t *testing.T) {
 	if len(waits) != 1 {
 		t.Fatalf("it took in %+v", waits)
 	}
-	j := jobAsked(askingFor("sheet", waits[0]))
+	j := jobFor(c.a, "sheet", waits[0])
 	c.dies()
 	c.goes()
 	c.at(hoursAgo(3).Add(2 * time.Minute))
-	c.p.disp.Wait()
+	c.p.loop.Going.Wait()
 	c.has(hours(3), hours(5, 4))
 	c.p.disp.Take(j)
-	c.p.disp.Wait()
+	c.p.loop.Going.Wait()
 	c.at(hoursAgo(3).Add(3 * time.Minute))
 	c.dies()
 	c.at(hoursAgo(3).Add(4 * time.Minute))
-	c.p.disp.Wait()
+	c.p.loop.Going.Wait()
 	c.has(hours(3), hours(5, 4))
 }
 
@@ -128,9 +128,9 @@ func TestTimesThatComeWhileItRunsAreOneRunAndGaps(t *testing.T) {
 		c.at(now)
 	}
 	c.goes()
-	c.p.disp.Wait()
+	c.p.loop.Going.Wait()
 	c.at(hoursAgo(3).Add(3 * time.Minute))
-	c.p.disp.Wait()
+	c.p.loop.Going.Wait()
 	c.has(hours(5, 3), hours(4))
 }
 
@@ -143,7 +143,7 @@ func TestARunThatOutlastsManyOfItsTimesIsFollowedByTheLatest(t *testing.T) {
 		c.at(hoursAgo(ago).Add(time.Minute))
 	}
 	c.goes()
-	waitUntil(t, "the latest", func() bool { return len(c.ran()) == 2 && !c.p.disp.Busy("sheet") })
+	waitUntil(t, "the latest", func() bool { return len(c.ran()) == 2 && !c.a.graph.runsOrWillRun("sheet") })
 	if got := strings.Join(c.ran(), " "); got != hours(60, 1) || len(c.gaps()) != 58 {
 		t.Fatalf("it ran for %q, with %d gaps", got, len(c.gaps()))
 	}
@@ -159,7 +159,7 @@ func TestWhatWaitedWhenTheDaemonDiedRunsOnceItsBack(t *testing.T) {
 	c.dies()
 	c.goes()
 	c.at(hoursAgo(3).Add(2 * time.Minute))
-	c.p.disp.Wait()
+	c.p.loop.Going.Wait()
 	if ran := c.ran(); !slices.Equal(ran, strings.Fields(hours(5, 3))) {
 		t.Fatalf("it ran for %q", ran)
 	}
@@ -177,13 +177,13 @@ func TestPausedWhileATimeWaitsItDoesntRunItOnceResumed(t *testing.T) {
 			c.at(hoursAgo(3).Add(2 * time.Minute))
 		}
 		c.goes()
-		c.p.disp.Wait()
+		c.p.loop.Going.Wait()
 		setEnabled(t, c.a, "sheet", true)
 		c.at(hoursAgo(3).Add(3 * time.Minute))
 		c.at(hoursAgo(2).Add(time.Minute))
-		c.p.disp.Wait()
+		c.p.loop.Going.Wait()
 		c.at(hoursAgo(2).Add(2 * time.Minute))
-		c.p.disp.Wait()
+		c.p.loop.Going.Wait()
 		if ran := c.ran(); !slices.Equal(ran, strings.Fields(hours(5, 2))) {
 			t.Fatalf("ticking while paused %v, it ran for %q", ticksWhilePaused, ran)
 		}
@@ -199,13 +199,13 @@ func TestAnotherScheduleWhileATimeWaitsLeavesTheNextTimesToIt(t *testing.T) {
 	_ = ok(asked(c.a).SetSetting("automations.sheet.schedule", "30 * * * *"))(t)
 	c.at(hoursAgo(4).Add(2 * time.Minute))
 	c.goes()
-	c.p.disp.Wait()
+	c.p.loop.Going.Wait()
 	c.at(hoursAgo(4).Add(31 * time.Minute))
-	c.p.disp.Wait()
+	c.p.loop.Going.Wait()
 	c.at(hoursAgo(4).Add(32 * time.Minute))
 	c.dies()
 	c.at(hoursAgo(4).Add(33 * time.Minute))
-	c.p.disp.Wait()
+	c.p.loop.Going.Wait()
 	if ran := timesOf(t, c.a, "sheet"); len(ran) != 3 || !strings.HasPrefix(ran[1], hours(4)+":00") || !strings.HasPrefix(ran[2], hours(4)+":30") {
 		t.Fatalf("it ran %q", ran)
 	}
@@ -216,10 +216,10 @@ func TestATimeThatGoesStaleIsOneGapAcrossARestart(t *testing.T) {
 	c.at(hoursAgo(5).Add(-time.Minute))
 	for _, ago := range []int{5, 3} {
 		c.at(hoursAgo(ago).Add(5 * time.Minute))
-		c.p.disp.Wait()
+		c.p.loop.Going.Wait()
 		c.dies()
 		c.at(hoursAgo(ago).Add(6 * time.Minute))
-		c.p.disp.Wait()
+		c.p.loop.Going.Wait()
 	}
 	c.has("", hours(5, 4, 3))
 	if runs := timesOf(t, c.a, "sheet"); len(runs) != 2 {

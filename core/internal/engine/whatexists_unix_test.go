@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"runtime/pprof"
 	"slices"
 	"strings"
 	"testing"
@@ -17,6 +16,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -62,7 +62,7 @@ func TestANeedNotReadYetLetsNothingRunOrBeTrusted(t *testing.T) {
 	gap := n.toDo().items.Due()[0]
 	readable()
 	_ = g.settle(ctx)
-	j := jobAsked(askingFor(n.name, gap))
+	j := jobFor(a, n.name, gap)
 	if _, admitted := (admission{n}).Admits(ctx, j); !admitted {
 		t.Error("its catch-up isn't let through")
 	}
@@ -175,7 +175,7 @@ func TestThingsDroppedTogetherNeverSayTheOthersAreMissing(t *testing.T) {
 	if err := g.settle(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	p.disp.Wait()
+	p.loop.Going.Wait()
 	if err := g.needsTakenIn(g.automation("sorter")); err != nil || judged == 0 {
 		t.Fatalf("judged %d times: %v", judged, err)
 	}
@@ -265,7 +265,7 @@ func TestACommandsWriteIsTakenInWhateverTheFilesClockSays(t *testing.T) {
 	}
 	ended, end := context.WithCancel(t.Context())
 	end()
-	a.graph.writer.onceWritten(func(context.Context, []change) func(context.Context) error {
+	a.graph.writer.onceWritten(func(context.Context, []change, bool) func(context.Context) error {
 		return func(ctx context.Context) error { return ctx.Err() }
 	})
 	if err := a.writesTheConfig(ended, unseen(config, "42", "43")); err == nil {
@@ -294,7 +294,7 @@ func TestWhatChangesTogetherIsShownOnceAllTakenIn(t *testing.T) {
 		}
 	})
 	p := pipelineOf(t, a)
-	p.disp.Wait()
+	p.loop.Going.Wait()
 	for what, change := range map[string]func(){
 		"one broken":      func() { writeFile(t, automations.PromptPath(dir, "standup"), "---\ntools: [\n---\nGo.\n") },
 		"several dropped": func() { write("one", "two", "three") },
@@ -310,7 +310,7 @@ func TestWhatChangesTogetherIsShownOnceAllTakenIn(t *testing.T) {
 		if err := g.run(t.Context(), g.dataFolder().looker); err != nil {
 			t.Fatal(err)
 		}
-		if p.disp.Wait(); shown == 0 {
+		if p.loop.Going.Wait(); shown == 0 {
 			t.Errorf("%s: never shown", what)
 		}
 	}
@@ -325,9 +325,14 @@ func TestAChangedFileTriggersOnlyItsOwnThing(t *testing.T) {
 	}
 	told(t, a)
 	triggered := func() (names []string) {
-		told := &g.theApp().told
-		for _, j := range given(slices.Concat(told.hearing(g.dataFolder().Key()), told.hearing(anyPart)), changed(g.dataFolder().Key())) {
-			names = append(names, j.Hook())
+		for _, turn := range []mainloop.Turn{mainloop.Anytime, mainloop.Building, mainloop.Settling, mainloop.Acting} {
+			for _, part := range []string{g.dataFolder().Key(), mainloop.AnyPart} {
+				g.hearsAChange(turn, part, func(t mainloop.Trigger) {
+					if t.Hears(g.dataFolder().Key()) {
+						names = append(names, t.Fires().Name())
+					}
+				})
+			}
 		}
 		return names
 	}
@@ -370,7 +375,7 @@ func TestWhatOnlyADeletedAutomationsRunNeededGoesAsTheRunEnds(t *testing.T) {
 }
 
 func TestConvertingWhatWasLeftLeavesNothingToRunLater(t *testing.T) {
-	a := testApp(t)
+	a, g := testApp(t), newGraph()
 	trustedProgram(t, a, "backup", "", "true\n")
 	needsTheGraph := slices.IndexFunc(migrations, func(m migration) bool { return reflect.ValueOf(m).Pointer() == reflect.ValueOf(oneStateFile).Pointer() })
 	if err := errors.Join(atomicfile.WriteJSON(a.Layout.MigrationLeft(), map[int][]string{needsTheGraph: {"left"}}),
@@ -378,19 +383,10 @@ func TestConvertingWhatWasLeftLeavesNothingToRunLater(t *testing.T) {
 		t.Fatal(err)
 	}
 	unreadable(t, a, Hooks)
-	toRunLater := func() int {
-		var is strings.Builder
-		if err := pprof.Lookup("goroutine").WriteTo(&is, 2); err != nil {
-			t.Fatal(err)
-		}
-		return strings.Count(is.String(), "created by github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch.(*Dispatcher).later")
+	if err := a.convertsWith(g); err != nil || exists(a.Layout.MigrationLeft()) || exists(a.Layout.formerTrust()) {
+		t.Fatalf("it wasn't converted, so this tests nothing: %v", err)
 	}
-	was := toRunLater()
-	NewApp(a.Layout, a.Plugins.Secrets).convertsWhatWasLeft()
-	if exists(a.Layout.MigrationLeft()) || exists(a.Layout.formerTrust()) {
-		t.Fatal("it wasn't converted, so this tests nothing")
-	}
-	if is := toRunLater(); is != was {
-		t.Fatalf("%d hooks of the graph it was converted with still run later", is-was)
+	if g.loop.Going.Any() {
+		t.Fatal("the graph it was converted with still has something to do later")
 	}
 }

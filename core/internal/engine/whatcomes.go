@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -107,7 +107,7 @@ func (n *toDoList) hears(ev occurrence.Observed, l occurrence.Listener) occurren
 	return occurrence.Heard{Place: is, Due: occurrence.Of(n.name, occurrence.OnEvent, ev)}
 }
 
-func (n *toDoList) takesInWhatComes(_ context.Context, _ *App, j dispatch.Job) (ownChange[*toDoList], error) {
+func (n *toDoList) takesInWhatComes(_ context.Context, _ *App, by mainloop.Fired) (ownChange[*toDoList], error) {
 	l := n.listener()
 	return func(n *toDoList) error {
 		of := n.whose()
@@ -115,7 +115,7 @@ func (n *toDoList) takesInWhatComes(_ context.Context, _ *App, j dispatch.Job) (
 			return nil
 		}
 		var errs []error
-		for _, ev := range j.Why.Observed() {
+		for _, ev := range by.Observed {
 			errs = append(errs, n.takesIn(ev, of, l))
 		}
 		err := errors.Join(errs...)

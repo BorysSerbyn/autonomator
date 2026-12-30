@@ -21,7 +21,10 @@ func TestATimeWhoseRunGoesBeforeTheFirstTickDoesntComeDueAgain(t *testing.T) {
 	if err := (settings.Store{Path: a.Layout.Config()}).Set("history.retention-days", "1"); err != nil {
 		t.Fatal(err)
 	}
-	ticksOf(t, a)(at.Add(-time.Hour))
+	before := pipelineOf(t, a)
+	ticksOn(t, before)(at.Add(-time.Hour))
+	before.loop.Going.Wait()
+	before.stop()
 	finished := at.Add(time.Second)
 	recordRun(a, occurrence.At("monthly", occurrence.OnEvent, at), runstatus.Run{StartedAt: at, FinishedAt: &finished, Outcome: runstatus.OutcomeSuccess})
 	a = a.reloaded(t)
@@ -40,7 +43,7 @@ func TestATimeWhoseRunGoesBeforeTheFirstTickDoesntComeDueAgain(t *testing.T) {
 	}
 	p := pipelineOf(t, a)
 	ticksOn(t, p)(time.Now())
-	p.disp.Wait()
+	p.loop.Going.Wait()
 	if len(ran()) != 0 {
 		t.Fatalf("it came due again: %+v", timesOf(t, a, "monthly"))
 	}

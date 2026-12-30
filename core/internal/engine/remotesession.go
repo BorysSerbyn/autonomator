@@ -10,7 +10,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -26,9 +26,9 @@ func (n *remoteNode) follow() (lines streams.Lines, key string, needed bool) {
 	}, strings.Join([]string{at.Destination, at.Command, strconv.FormatBool(otherApps)}, "\x00"), loads
 }
 
-func (n *remoteNode) hear(_ context.Context, a *App, j dispatch.Job) (ownChange[*remoteNode], error) {
+func (n *remoteNode) hear(_ context.Context, a *App, by mainloop.Fired) (ownChange[*remoteNode], error) {
 	var heard []remoteHeard
-	for _, ev := range j.Why.Observed() {
+	for _, ev := range by.Observed {
 		var h remote.Heard
 		if raw, err := json.Marshal(ev.Data); err == nil && json.Unmarshal(raw, &h) == nil {
 			heard = append(heard, remoteHeard{Heard: h, At: ev.At, keep: a.notificationRetention()})

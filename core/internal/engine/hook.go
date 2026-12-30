@@ -8,6 +8,8 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -24,28 +26,29 @@ type (
 )
 
 type Hook interface {
-	Name() string
+	mainloop.Hook
 	inForce() bool
 	on(stream string) []*trigger
 	listensTo() []evaluating.Heard
-	comesDue(ev occurrence.Observed) (j dispatch.Job, due bool)
-	forTheDispatcher() *dispatch.Hook
+	of() statustree.Node
 	builds() bool
+	hearsEachTick() bool
 }
 
 type flow[In input, Out output] struct {
 	g         *graph
+	node      statustree.Node
 	failures  *whichFailed
 	kind      runstatus.ElementKind
-	turn      dispatch.Turn
+	turn      mainloop.Turn
+	eachAlone bool
+	wired     func() evaluating.Wiring
 	does      deed
 	fix       said.Text
 	pace      pace
 	last      lastRun
 	triggers  evaluating.Input[[]In]
-	due       func(ev occurrence.Observed) (j dispatch.Job, due bool)
-	sealed    *dispatch.Hook
-	unawaited bool
+	act       action[Out]
 }
 
 type lastRun struct {
@@ -53,7 +56,7 @@ type lastRun struct {
 	asked string
 }
 
-type action[Out output] func(ctx context.Context, a *App, j dispatch.Job) (Out, error)
+type action[Out output] func(ctx context.Context, a *App, by mainloop.Fired) (Out, error)
 
 func (f *flow[In, Out]) Name() string { return f.does.name }
 
@@ -61,11 +64,15 @@ func (f *flow[In, Out]) inForce() bool {
 	return slices.ContainsFunc(evaluating.Now(f.triggers), func(t In) bool { return t.inForce() })
 }
 
-func (f *flow[In, Out]) comesDue(ev occurrence.Observed) (dispatch.Job, bool) { return f.due(ev) }
+func (f *flow[In, Out]) of() statustree.Node { return f.node }
 
-func (f *flow[In, Out]) builds() bool { return f.turn == dispatch.Building }
+func (f *flow[In, Out]) builds() bool { return f.turn == mainloop.Building }
 
-func (f *flow[In, Out]) forTheDispatcher() *dispatch.Hook { return f.sealed }
+func (f *flow[In, Out]) Way() mainloop.Way {
+	return mainloop.Way{Turn: f.turn, AtMost: f.does.atMost, EachAlone: f.eachAlone}
+}
+
+func (f *flow[In, Out]) Step() int { return f.wired().Step }
 
 func (f *flow[In, Out]) on(stream string) (all []*trigger) {
 	for _, t := range evaluating.Now(f.triggers) {
@@ -85,23 +92,19 @@ func (f *flow[In, Out]) listensTo() (outputs []evaluating.Heard) {
 	return outputs
 }
 
-func (f *flow[In, Out]) sealing(way func(why occurrence.Actual) dispatch.Way, act action[Out]) {
-	f.sealed = dispatch.NewHook(f.Name(), way, func(ctx context.Context, j dispatch.Job) error { return f.acts(ctx, j, act) })
-}
-
-func (f *flow[In, Out]) acts(ctx context.Context, j dispatch.Job, act action[Out]) error {
-	if left := f.pace.left(f.last); left > 0 && !byHand(j) {
-		j.Again(left)
+func (f *flow[In, Out]) Fire(ctx context.Context, by mainloop.Fired) error {
+	if left := f.pace.left(f.last); left > 0 && !by.ByHand {
+		by.Again(left)
 		return nil
 	}
-	out, err := act(ctx, f.g.app, j)
+	out, err := f.act(ctx, f.g.app, by)
 	asked := out.asked()
 	if asked != "" && f.last.asked == asked {
 		return nil
 	}
 	did, failed := out.putOut(ctx, f.g)
 	if err = errors.Join(err, failed); err != nil && f.pace.retryAfter > 0 {
-		j.Again(f.pace.retryAfter)
+		by.Again(f.pace.retryAfter)
 	}
 	if f.failures != nil && (did || err != nil || f.whyFailed() != "") {
 		f.record(asked, notSaidYet(err))
@@ -164,12 +167,17 @@ func (s toState) putOut(ctx context.Context, g *graph) (did bool, err error) {
 type toOutside struct {
 	request string
 	do      func(ctx context.Context, tell func(news) error) (did bool, err error)
+	job     *dispatch.Job
 }
 
 func (o toOutside) asked() string { return o.request }
 
 func (o toOutside) putOut(ctx context.Context, g *graph) (did bool, err error) {
-	if o.do == nil {
+	switch {
+	case o.job != nil:
+		g.disp.Take(*o.job)
+		return true, nil
+	case o.do == nil:
 		return false, nil
 	}
 	return o.do(ctx, g.tell)
@@ -189,22 +197,29 @@ func reasonOf(err error) (reason string, says said.Text) {
 	return words.Clip(reason, words.LineCap), says
 }
 
-func byHand(j dispatch.Job) bool { return j.Why.Origin() == occurrence.Manual }
-
 type toWhoListens struct {
 	to []evaluating.Listener
-	is occurrence.Observed
+	is func() occurrence.Observed
 }
 
 func (toWhoListens) asked() string { return "" }
 
-func (o toWhoListens) putOut(ctx context.Context, g *graph) (did bool, err error) {
-	jobs := make([]dispatch.Job, 0, len(o.to))
-	for _, l := range o.to {
-		if j, due := l.(Hook).comesDue(o.is); due {
-			jobs = append(jobs, j)
+func (o toWhoListens) putOut(_ context.Context, g *graph) (did bool, err error) {
+	pipes, others := apart(o.to)
+	g.loop.GoesOnTo(pipes)
+	if others = slices.DeleteFunc(others, func(h mainloop.Hook) bool { return !h.(Hook).inForce() }); len(others) > 0 {
+		g.loop.PutsOut(o.is(), others)
+	}
+	return len(o.to) > 0, nil
+}
+
+func apart(listeners []evaluating.Listener) (pipes, others []mainloop.Hook) {
+	for _, l := range listeners {
+		if h := l.(Hook); h.Way().Turn == mainloop.Showing {
+			pipes = append(pipes, h)
+		} else {
+			others = append(others, h)
 		}
 	}
-	g.disp.SetOff(ctx, jobs...)
-	return len(jobs) > 0, nil
+	return pipes, others
 }

@@ -13,8 +13,8 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -111,9 +111,9 @@ func reachKept(o *Plugin) bool {
 	return r != nil && r.unreachable == "" && (!r.signIn || !o.signedIn()) && time.Since(r.at) < reachedKept && r.builtAt == builtAt(r.ran) && evaluating.Same(r.ran, o.runs())
 }
 
-func (p *Plugin) tryReaching(ctx context.Context, a *App, j dispatch.Job) (ownChange[*Plugin], error) {
+func (p *Plugin) tryReaching(ctx context.Context, a *App, by mainloop.Fired) (ownChange[*Plugin], error) {
 	def := p.definition.Load()
-	if def == nil || p.unusable() != nil || !byHand(j) && reachKept(p) {
+	if def == nil || p.unusable() != nil || !by.ByHand && reachKept(p) {
 		return nil, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, plugins.TrialTimeout)

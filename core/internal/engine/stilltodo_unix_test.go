@@ -111,7 +111,7 @@ func TestWhereverTheDaemonDiesATimeRunsOnceAndItsGapStays(t *testing.T) {
 					startDaemon(t, b, "sheet")
 					n := b.graph.automation("sheet")
 					waitUntil(t, "nothing left to do", func() bool {
-						return n.toDo().items.CatchingUp() == nil && !b.graph.disp.Busy("sheet") && !slices.ContainsFunc(n.history().runs.Kept(), func(e history.Entry) bool { return !e.Ended() })
+						return n.toDo().items.CatchingUp() == nil && !b.graph.runsOrWillRun("sheet") && !slices.ContainsFunc(n.history().runs.Kept(), func(e history.Entry) bool { return !e.Ended() })
 					})
 					ran := map[string]int{}
 					written, _ := os.ReadFile(filepath.Join(b.Layout.ProgramData("sheet"), "ran"))
@@ -291,7 +291,7 @@ func TestATimeStopsWaitingOnlyOnceALaterOneReplacesIt(t *testing.T) {
 		t.Fatalf("once a later one replaced it, %q wait, and its gaps are %v", got, c.gaps())
 	}
 	c.goes()
-	c.p.disp.Wait()
+	c.p.loop.Going.Wait()
 }
 
 func TestATimeThatComesAsTheDaemonStopsWaitsOnRecord(t *testing.T) {

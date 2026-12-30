@@ -12,12 +12,11 @@ import (
 )
 
 func (g *graph) handsOn(ctx context.Context, stream string, evs []occurrence.Observed) {
-	jobs := slices.Concat(g.givenOnceBuilt(ctx, stream, evs)...)
+	ended := g.loop.Gives(ctx, g.givenOnceBuilt(ctx, stream, evs)...)
 	if _, read := g.streamCalled(stream); !read.keepsItsLog() {
-		g.disp.Take(jobs...)
 		return
 	}
-	err := g.disp.Awaiting(ctx, jobs...)(ctx)
+	err := ended(ctx)
 	if err == nil {
 		err = g.writer.apply(&handedOn{stream, evs})
 	}

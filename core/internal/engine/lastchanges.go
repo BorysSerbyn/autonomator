@@ -5,26 +5,18 @@ import (
 	"slices"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
 )
 
 const aChangeIsOver = "a change is over"
 
-func (n *appNode) onceOver() dispatch.Job {
-	j, _ := n.rememberer.comesDue(changed(partOf(n.Key(), aChangeIsOver)))
-	return j
-}
-
 func (n *appNode) remembersWhatsOver(context.Context, *App, tryAgain) (ownChange[*appNode], error) {
-	anyOver := false
-	n.g.writer.betweenChanges(func() { anyOver = n.g.underWay.AnyOver() })
-	if !anyOver {
+	if !n.g.loop.AnyOver() {
 		return nil, nil
 	}
 	return func(n *appNode) error {
 		were := n.lastChanges.Load().All()
-		last := passing.Last(whatReachesThem(n.g.ends), slices.Concat(were, n.g.underWay.TakesOutWhatsOver()))
+		last := passing.Last(whatReachesThem(n.g.ends), slices.Concat(were, n.g.loop.TakesOutWhatsOver()))
 		if slices.Equal(last, were) {
 			return nil
 		}
