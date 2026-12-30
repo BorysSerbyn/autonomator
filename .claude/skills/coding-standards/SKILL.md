@@ -69,7 +69,7 @@ What must hold for the axioms to stay true.
 | **Reporter** | inside | outside | a pipe | a job | tells whoever follows what changed |
 | **Automator** | outside | outside | the outside | a job | runs an automation |
 
-- **This is about what an action returns,** not what it does on the way: a sensor reads the outside in its action, however long that takes, and returns a mutation. One hook's action never holds up another's.
+- **This is about what an action returns,** not what it does on the way: a sensor reads the outside in its action, however long that takes, and returns a mutation.
 - **A pipe is an evaluator and the stream it feeds.** The evaluator is the hook: its trigger hears state changes or other pipes, and the events its action returns go out on the pipe's stream. Whoever listens, listens to the pipe.
 - **A pipe is inside,** as state is: it's worked out from it. So what I'm told of is written down by a controller that hears the status, and sent to whoever follows by a reporter.
 - **An automator's trigger is what I wrote in the automation's file:** the clock passes a time of its schedule, or the stream I named has the event I named.
@@ -111,11 +111,11 @@ What must hold for the axioms to stay true.
 
 - **A stream is a list of subscribers and a push.** A controller of the stream's own thing keeps the list matching what the triggers ask for; the evaluators have one for all of them. A new subscriber first gets a "changed". A stream from the outside gives it nothing, and its events wait until the lists are up to date, so none is lost. When the daemon stops, they wait a second at most and go to the lists as they are.
 - **A trigger only fires.** It says whether an event is one its hook wants: which events, at which times, and only while what holds (`onlyWhile`). It works out nothing else, and keeps nothing. A hook may have several if it does the same thing whichever fires.
-- **One event fires a hook once, and its action returns one job at most.** What was missed or asked for many times comes as many events. An automation that takes batches has its waiting jobs run as one. A sensor or a reporter is given every event. Whoever pushes the events decides how many there are: a trigger never adds one. A tick that comes while a sensor is busy is skipped, unless its hook has to hear every one.
+- **One event fires a hook once at most, and its action returns one job at most.** What was missed, or marked to catch up on, is taken one at a time. An automation that takes batches has its waiting jobs run as one. A sensor or a reporter is given every event. Whoever pushes the events decides how many there are: a trigger never adds one. A tick that comes while a sensor is busy is skipped, unless its hook has to hear every one.
 - **Only the dispatcher runs a job.** The job holds everything it takes to run it. The dispatcher waits for its turn and for what it needs, and checks right before it starts that it still may (trust, pauses, the rate cap, staleness).
-- **After a change, hooks go in order,** so that what's shown and done comes from a finished state: controllers until none has anything left, then evaluators, then actuators and reporters. While the graph is being built, every other hook waits, up to a minute if one that builds it hangs. For the rest, the later ones wait about a second at most, and have to be correct even if they didn't wait. Nothing waits for pruning.
+- **After a change, hooks go in order.** The state change stream holds its event back until it's a hook's turn and the hook isn't busy, then sends one for all that changed, so that what's shown and done comes from a finished state: controllers until none has anything left, then evaluators, then actuators and reporters. While the graph is being built, every other hook waits, up to a minute if one that builds it hangs. For the rest, the later ones wait about a second at most, and have to be correct even if they didn't wait. Nothing waits for pruning.
 - **Two hooks run an automation, and build their jobs the same way.** Its automator hears what I wrote in its file, and a run I ask for by hand, on the stream `what's asked for`, which nothing in the app pushes to. Its actuator runs what it missed, and the gaps I asked to catch up on. Pausing stops all but what I ask for.
-- **A run is in the history before it starts:** the dispatcher writes its line, and only then is it running. It writes how it ended in the same line, and only then lets go of the job. The history never knows what's queued.
+- **A run is in the history before it starts,** unless it's a dry run: the dispatcher writes its line, and only then is it running. It writes how it ended in the same line, and only then lets go of the job. The history never knows what's queued.
 - **Missed is what should have run, less what's queued, running or in the history.** The actuator works that out when it's triggered and keeps none of it, so a queue lost in a crash is found again. After a long time off, only the newest time runs. A time that went without a run is a **gap** if every run of the automation counts, and forgotten if only the latest does.
 - **It's bounded.** An automation runs at most its rate.
 
@@ -137,11 +137,11 @@ A reading that neither an actuator nor a verdict uses is an open loop, and it go
 - **An actuator declares its `pace`:** how long after a failure it's tried again, if at all, and how often at most it acts.
 - **Nothing records its own deeds in the state.** What looks like one is either a decision made before the act, a controller's, or the result in the world, which a sensor reads. A request to act is a change to the state, and it's acted on once, worked or not.
 
-**9. Bad news belongs to the thing it describes.** The status shows it there, and a reporter tells me only what shouldn't wait until I look: something turning red, and its recovery. Nothing a reporter does changes what the status shows.
+**9. Bad news belongs to the thing it describes.** The status shows it there, and I'm told only what shouldn't wait until I look: something turning red, and its recovery. Nothing a reporter does changes what the status shows.
 
 - **Whether a problem interrupts me is the problem's to say.** One that's only shown says so (`Quiet`). Every other red one is told once, on what caused it (`StoppedBy`), not on everything it stopped.
 - **When a hook fails, its thing has the problem,** unless it's an evaluator. A sensor's or a controller's is shown and never told. An actuator's is red, told, and comes with what fixes it.
-- **A hook has a minute, unless it declares another time.** Past it, it's stuck: it isn't stopped, but its thing is red and told until it finishes.
+- **A hook has a minute, unless it declares another time,** and so has its job; an automation's has its own limit. Past it, it's stuck: it isn't stopped, but its thing is red and told until it finishes.
 - **Telling of something done isn't a reporter's:** the mutation that records it files the notice.
 
 **10. Whatever is followed is a tree of pipes,** the status first of all, from the state at the bottom to what the watch shows at the top. Inputs go into a pipe, its **evaluator** turns them into one output with a pure function, and the output goes out on the pipe's stream, to whoever listens. If nothing needs the output pushed to it, there's no pipe, only the function.
