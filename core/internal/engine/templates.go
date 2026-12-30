@@ -3,15 +3,12 @@ package engine
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"maps"
-	"os"
 	"slices"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
@@ -92,11 +89,13 @@ func (a *App) templates(all bool) ([]TemplateFacts, error) {
 		}
 		return row
 	}
-	broughtAlong := map[string]bool{}
+	byID, broughtAlong := map[string]templates.Template{}, map[string]bool{}
 	for _, t := range list {
-		with, _ := t.Brought(list, nil)
-		for _, w := range with {
-			broughtAlong[w.ID] = broughtAlong[w.ID] || !w.Form.ListedAlone()
+		byID[t.ID] = t
+	}
+	for _, t := range list {
+		for _, id := range t.With {
+			broughtAlong[id] = broughtAlong[id] || !byID[id].Form.ListedAlone()
 		}
 	}
 	rows := []TemplateFacts{}
@@ -105,16 +104,11 @@ func (a *App) templates(all bool) ([]TemplateFacts, error) {
 			continue
 		}
 		row := info(t)
-		with, _ := t.Brought(list, nil)
-		for _, w := range with {
+		for _, id := range t.With {
+			w := byID[id]
 			wi := info(w)
-			switch {
-			case w.Form.Required():
-				row.RunsHere = row.RunsHere && (wi.Installed || wi.RunsHere)
-				row.SupportsBackend = row.SupportsBackend && (wi.Installed || wi.SupportsBackend)
-			case !wi.RunsHere:
-				continue
-			}
+			row.RunsHere = row.RunsHere && (wi.Installed || wi.RunsHere)
+			row.SupportsBackend = row.SupportsBackend && (wi.Installed || wi.SupportsBackend)
 			if !wi.Installed {
 				row.Params = templateParams(row.Params, w)
 			}
@@ -198,10 +192,7 @@ func (a *App) planTemplate(id, as string) (TemplatePlan, error) {
 		return TemplatePlan{}, err
 	}
 	for _, w := range with {
-		switch err := a.canInstall(w); {
-		case err != nil && !w.Form.Required():
-			continue
-		case err != nil:
+		if err := a.canInstall(w); err != nil {
 			return TemplatePlan{}, fmt.Errorf("%s needs the %s %s: %w", t.ID, w.Kind, w.Name, err)
 		}
 		if why := a.graph.nameTaken(formStore(w), w.Name); !why.IsZero() {
@@ -283,37 +274,27 @@ func (a *App) installTemplateNamed(ctx context.Context, x templateInstallAct, lo
 
 func (a *App) installTemplate(ctx context.Context, plan TemplatePlan, values map[string]string, log io.Writer) (TemplateInstalled, error) {
 	done := TemplateInstalled{Kept: plan.Kept, Warnings: a.setOtherwise(plan.Kept, values)}
-	var installed []deleteAct
-	added := func(t templates.Template, x Installation, text said.Text) {
-		o, pauses := a.graph.at(x.Store(), x.Name()).(pausable)
-		done.Added = append(done.Added, addedText{Added{Kind: t.Kind, Name: x.Name(), Path: x.Path(), Off: pauses && o.pausing().Load() != nil}, text})
-	}
-	add := func(t templates.Template, name string) (Installation, error) {
-		x, err := a.installOne(ctx, t, name, values, log)
-		if err == nil || errors.As(err, new(writtenAnyway)) {
-			installed = append(installed, deleteAct{Store: formStore(t).Name(), Name: name})
-		}
-		if err != nil {
-			return nil, errors.Join(err, a.uninstall(context.WithoutCancel(ctx), installed))
-		}
-		if err := a.RecordInstall(formStore(t), name, t, values); err != nil {
-			done.Warnings = append(done.Warnings, fmt.Sprintf("recording %s's install (so template updates can be offered): %v", name, err))
-		}
-		return x, nil
-	}
+	var all []fromTemplate
 	for _, w := range plan.With {
-		x, err := add(w, w.Name)
-		if err != nil {
-			return TemplateInstalled{}, fmt.Errorf("installing the %s %s (%s), which %s needs: %w", w.Kind, w.Name, w.ID, plan.Template.ID, err)
-		}
-		added(w, x, said.T("Installed the "+w.Kind+" "+w.Name+" ("+x.Path()+"), which it needs, not trusted."))
+		all = append(all, fromTemplate{Template: w, as: w.Name, values: values})
 	}
-	t := plan.Template
-	x, err := add(t, plan.Name)
-	if err != nil {
+	all = append(all, fromTemplate{Template: plan.Template, as: plan.Name, values: values})
+	if _, err := a.takeFromTemplates(ctx, all, log); err != nil {
 		return TemplateInstalled{}, err
 	}
-	added(t, x, formStore(t).installed(a, t.ID, x))
+	for i, t := range all {
+		s := formStore(t.Template)
+		x, err := a.find(s, t.as)
+		if err != nil {
+			return TemplateInstalled{}, err
+		}
+		o, pauses := a.graph.at(s, t.as).(pausable)
+		text := s.installed(a, t.ID, x)
+		if i < len(plan.With) {
+			text = said.T("Installed the " + t.Kind + " " + t.as + " (" + x.Path() + "), which it needs, not trusted.")
+		}
+		done.Added = append(done.Added, addedText{Added{Kind: t.Kind, Name: t.as, Path: x.Path(), Off: pauses && o.pausing().Load() != nil}, text})
+	}
 	return done, nil
 }
 
@@ -331,82 +312,4 @@ func (a *App) setOtherwise(kept []KeptInstalled, values map[string]string) (warn
 		}
 	}
 	return warnings
-}
-
-func (a *App) installOne(ctx context.Context, t templates.Template, name string, values map[string]string, log io.Writer) (Installation, error) {
-	if t.Folder() {
-		return a.installFolder(ctx, t, name, values, log)
-	}
-	return a.installPrompt(ctx, t, name, values)
-}
-
-func (a *App) uninstall(ctx context.Context, installed []deleteAct) error {
-	_ = a.graph.settle(ctx)
-	var errs []error
-	for _, x := range slices.Backward(installed) {
-		if _, err := a.deleteHere(ctx, x); err != nil {
-			errs = append(errs, fmt.Errorf("%s was already installed, and couldn't be removed again: %w", x.Name, err))
-		}
-	}
-	return errors.Join(errs...)
-}
-
-func (a *App) installPrompt(ctx context.Context, t templates.Template, name string, values map[string]string) (Installation, error) {
-	if err := prompts.RequireOutcome(t.Prompt); err != nil {
-		return nil, fmt.Errorf("template %s: %w", t.ID, err)
-	}
-	src, err := os.ReadFile(t.Path)
-	if err != nil {
-		return nil, err
-	}
-	parsed, err := promptOf(t, name, src)
-	if err != nil {
-		return nil, fmt.Errorf("template %s: %w", t.ID, err)
-	}
-	chosen := map[string]string{}
-	for _, p := range t.Params {
-		if v, ok := values[p.Name]; ok {
-			if _, err := p.Setting(automations.Key(name, "")).Parse(v); err != nil {
-				return nil, err
-			}
-			chosen["params."+p.Name] = v
-		}
-	}
-	if _, err := a.written(ctx, parsed, "", false); err != nil {
-		return nil, err
-	}
-	if err := a.change(&chosenFor{name, chosen}); err != nil {
-		return nil, writtenAnyway{err}
-	}
-	return a.find(parsed.Store(), name)
-}
-
-func (a *App) installFolder(ctx context.Context, t templates.Template, name string, values map[string]string, log io.Writer) (Installation, error) {
-	tmp, err := os.MkdirTemp("", "template-")
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = os.RemoveAll(tmp) }()
-	desc, err := t.Stage(ctx, values, tmp, log)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := a.define(ctx, defineAct{Store: formStore(t).Name(), Name: name, From: desc, howDefined: howDefined{Unapproved: true}}, io.Discard); err != nil {
-		return nil, err
-	}
-	return a.find(formStore(t), name)
-}
-
-type chosenFor struct {
-	name   string
-	values map[string]string
-}
-
-func (c *chosenFor) apply(g *graph) error {
-	n, err := g.configurable(c.name)
-	if err != nil {
-		return err
-	}
-	n.choose(func(chosen map[string]string) { maps.Copy(chosen, c.values) })
-	return nil
 }

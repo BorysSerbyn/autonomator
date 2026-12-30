@@ -8,16 +8,24 @@ import (
 )
 
 func (t Template) Brought(all []Template, installed func(form Form, name string) bool) ([]Template, error) {
-	w := walk{all: all, installed: installed}
-	w.below(t, []string{t.ID})
-	return w.out, errors.Join(w.wrong...)
+	return (&walk{all: all, installed: installed}).from(t)
+}
+
+func (t Template) broughtAnywhere(all []Template) ([]Template, error) {
+	return (&walk{all: all, anywhere: true}).from(t)
 }
 
 type walk struct {
 	all       []Template
 	installed func(form Form, name string) bool
+	anywhere  bool
 	out       []Template
 	wrong     []error
+}
+
+func (w *walk) from(t Template) ([]Template, error) {
+	w.below(t, []string{t.ID})
+	return w.out, errors.Join(w.wrong...)
 }
 
 func (w *walk) below(t Template, from []string) {
@@ -37,6 +45,8 @@ func (w *walk) below(t Template, from []string) {
 		}
 		is := are[0]
 		switch {
+		case !w.anywhere && !b.form.Required() && !is.RunsHere():
+			continue
 		case slices.Contains(from, is.ID):
 			w.wrong = append(w.wrong, fmt.Errorf("%s need each other, so none could be installed first", strings.Join(from[slices.Index(from, is.ID):], ", ")))
 		case t.On != "" && len(is.Events) > 0 && !slices.Contains(is.Events, t.On):

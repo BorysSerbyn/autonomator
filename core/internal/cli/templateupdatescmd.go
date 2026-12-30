@@ -3,7 +3,6 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"text/tabwriter"
 
@@ -83,50 +82,6 @@ func newTemplatesOutdatedCmd() *cobra.Command {
 	return cmd
 }
 
-func restOffered(cmd *cobra.Command, client *engine.Client, names []string) ([]string, error) {
-	ups, err := client.TemplateUpdates(cmd.Context(), false)
-	if err != nil {
-		return nil, err
-	}
-	taken := map[string]bool{}
-	for _, u := range ups {
-		if slices.Contains(names, u.Name) || slices.Contains(names, u.ID) {
-			taken[u.ID] = true
-			for _, w := range u.With {
-				taken[w] = true
-			}
-		}
-	}
-	var rest []string
-	for _, u := range ups {
-		if !taken[u.ID] && u.Blocked == "" {
-			rest = append(rest, u.ID)
-		}
-	}
-	return rest, nil
-}
-
-func pickUpdates(cmd *cobra.Command, client *engine.Client, names []string, all bool) ([]string, error) {
-	switch {
-	case all && len(names) > 0:
-		return nil, errors.New("name some, or --all, not both")
-	case !all && len(names) == 0:
-		return nil, errors.New("name what to override, or --all")
-	case len(names) > 0:
-		return names, nil
-	}
-	ups, err := client.TemplateUpdates(cmd.Context(), false)
-	if err != nil {
-		return nil, err
-	}
-	for _, u := range ups {
-		if u.Blocked == "" {
-			names = append(names, u.ID)
-		}
-	}
-	return names, nil
-}
-
 func newTemplatesOverrideCmd() *cobra.Command {
 	var all, skipRest bool
 	cmd := &cobra.Command{
@@ -138,31 +93,26 @@ func newTemplatesOverrideCmd() *cobra.Command {
 			"trusted stays trusted (choosing it is trusting the new version); one I hadn't stays untrusted. What it " +
 			"brings whose template changed too is overridden with it, first, and what its new version needs that isn't there is installed, " +
 			"untrusted. A trusted plugin's new version is tried first, as `plugins add` does; a dataset's files are never deleted, and a " +
-			"trusted dataset with a new version converts them, while what uses it waits. --all overrides every one offered " +
+			"trusted dataset with a new version converts them, while what uses it waits. If any of it can't be put in place, all of it stays as it was. --all overrides every one offered " +
 			"(not those I chose not to take, nor blocked ones). --skip-rest then leaves every other one offered as it is, " +
 			"as `templates skip` does, once all of those named were overridden.",
 		Args: cobra.ArbitraryArgs,
 		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
-			names, err := pickUpdates(cmd, client, args, all)
+			switch {
+			case all && len(args) > 0:
+				return errors.New("name some, or --all, not both")
+			case !all && len(args) == 0:
+				return errors.New("name what to override, or --all")
+			}
+			done, err := client.OverrideFromTemplates(cmd.Context(), engine.OverrideAsked{Names: args, All: all, SkipRest: skipRest}, cmd.ErrOrStderr())
 			if err != nil {
 				return err
 			}
-			if len(names) == 0 {
-				return emit(cmd, OverrideOutput{Overridden: []engine.Overridden{}}, "Nothing to override.")
-			}
-			var rest []string
-			if skipRest {
-				if rest, err = restOffered(cmd, client, names); err != nil {
-					return err
-				}
-			}
-			done, err := client.OverrideFromTemplates(cmd.Context(), names, cmd.ErrOrStderr())
-			out := OverrideOutput{Overridden: done}
-			if out.Overridden == nil {
-				out.Overridden = []engine.Overridden{}
+			if len(done.Overridden) == 0 {
+				return emit(cmd, OverrideOutput{Overridden: done.Overridden}, "Nothing to override.")
 			}
 			var text strings.Builder
-			for _, o := range done {
+			for _, o := range done.Overridden {
 				did := "Overrode"
 				if o.Added {
 					did = "Installed"
@@ -180,18 +130,10 @@ func newTemplatesOverrideCmd() *cobra.Command {
 					text.WriteString(", not trusted.\n")
 				}
 			}
-			if err == nil && len(rest) > 0 {
-				if out.Skipped, err = client.SkipTemplateUpdates(rest); err == nil {
-					fmt.Fprintf(&text, "Left as they are: %s.\n", views.Installs(rest))
-				}
+			if len(done.Skipped) > 0 {
+				fmt.Fprintf(&text, "Left as they are: %s.\n", views.Installs(done.Skipped))
 			}
-			if err != nil {
-				if len(done) > 0 {
-					fmt.Fprint(cmd.OutOrStdout(), text.String())
-				}
-				return err
-			}
-			return emit(cmd, out, strings.TrimSuffix(text.String(), "\n"))
+			return emit(cmd, OverrideOutput(done), strings.TrimSuffix(text.String(), "\n"))
 		}),
 	}
 	cmd.Flags().BoolVar(&all, "all", false, "override every one offered")

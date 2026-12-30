@@ -113,7 +113,7 @@ func (x *templateInstallAct) act(ctx context.Context, d *daemon, log io.Writer) 
 }
 
 func (x *templatesOverrideAct) act(ctx context.Context, d *daemon, log io.Writer) (any, error) {
-	return d.live.app.overrideFromTemplates(ctx, x.Names, log)
+	return d.live.app.overrideFromTemplates(ctx, OverrideAsked(*x), log)
 }
 
 func (x *templatesSkipAct) act(_ context.Context, d *daemon, _ io.Writer) (any, error) {

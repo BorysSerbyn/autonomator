@@ -63,7 +63,7 @@ func (x *automationDefinition) turnOn(a *App) (TurnOn, error) {
 		return TurnOn{}, rd.wrong.Err()
 	}
 	t := turnOnOf(a, x.Definition, rd)
-	t.Unfit = rd.unfitOnceTrusted()
+	t.Unfit = rd.unfit
 	return t, nil
 }
 
@@ -208,7 +208,7 @@ func (rd readiness) view(needs []dependsOn) *HookFacts {
 	def, offered := rd.def, statustree.Offered(rd.is.Below)
 	d := def.Definition
 	v := HookFacts{Entry: rd.entry(), Node: rd.is.Describe(), FileFacts: fileFacts(d.File), Called: calledOf(d), Tools: []string{}, BuiltinTools: []string{}}
-	v.Dependencies, v.Trusted, v.Unmet = dependencyRows(needs, rd.untrusted...), len(rd.untrusted) == 0, unmetWhats(rd.is.Below)
+	v.Dependencies, v.Trusted, v.Unmet = dependencyRows(needs, rd.untrusted...), len(rd.untrusted) == 0, statustree.WhatStops(rd.is.Below...).Said()
 	c := rd.Config
 	v.Timeout, v.Folder = settings.DurationText(c.Timeout), c.WorkFolder
 	v.EachRun = settings.EachRunSupersedes

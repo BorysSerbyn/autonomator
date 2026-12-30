@@ -111,7 +111,7 @@ type runsGo struct {
 	next     *time.Time
 	soon     string
 	opens    runstatus.Target
-	unwell   *noSupply
+	unwell   *problem.Problem
 }
 
 func (n *automation) howItsRunsGo(is automationSet, runs runsRead, kept toDoRead, now time.Time) runsGo {
@@ -155,7 +155,7 @@ func (n *automation) howItsRunsGo(is automationSet, runs runsRead, kept toDoRead
 		}
 		out.problems = append(out.problems, p)
 	} else if was := runs.settled; was != nil && was.Outcome.Health() == runstatus.HealthError {
-		out.unwell = &noSupply{n.name, outcomeText(was.Outcome) + ", and hasn't succeeded since", said.T(said.Cmd("runs", "show", was.ID)), true}
+		out.unwell = &problem.Problem{What: said.T(n.name + " " + outcomeText(was.Outcome) + ", and hasn't succeeded since"), Fix: said.T(said.Cmd("runs", "show", was.ID)), Severity: problem.Error, Quiet: true, Opens: runstatus.Target{Hook: n.name, Run: was.ID}.Aimed("")}
 	}
 	if out.ran.Gaps > 0 {
 		out.problems = append(out.problems, problem.Problem{What: said.T(n.name + ": " + out.gaps), Severity: problem.Attention,
@@ -218,10 +218,8 @@ func (n *automation) judged(is automationSet, runs runsGo, facts automationFacts
 	v.Target.Hook, v.Target.Section = n.name, n.sectionOf(is.def)
 	v.Target = v.Target.Aimed("")
 	v.Untrusted = is.untrusted != nil
-	if is.installed && !is.enabled && is.pastRate == nil {
-		v.Offers = &statustree.Offer{Of: noSupply{n.name, "is paused", said.T(said.Cmd(Hooks.Name(), "resume", n.name)), false}}
-	} else if runs.unwell != nil {
-		v.Offers = &statustree.Offer{Of: *runs.unwell}
+	if v.Runs.HoldsBack = runs.unwell; is.installed && !is.enabled && is.pastRate == nil {
+		v.Runs.HoldsBack = &problem.Problem{What: said.T(n.name + " is paused"), Fix: said.T(said.Cmd(Hooks.Name(), "resume", n.name)), Severity: problem.Error, Opens: v.Target}
 	}
 	shown := automationShown{name: n.name, section: v.Target.Section, set: is, runs: runs, own: facts.inItsFile, circle: facts.circle}
 	for _, p := range []*problem.Problem{facts.circle, is.untrusted, is.wrong} {
@@ -250,10 +248,6 @@ func (a automationAndItsNeeds) Combined(offered []any) []problem.Problem {
 	if a.def == nil {
 		return nil
 	}
-	return append(a.unfit(offered), reliesOnNoSupply(a.name, offered)...)
-}
-
-func (a automationAndItsNeeds) unfit(offered []any) []problem.Problem {
 	_, notAllowed := allowed(a.name, a.def.Prompt, offeredIn(offered))
 	return slices.Concat(cantRunOn(a.def.Definition, a.def.Config, offered), triggerProblems(a.def.Definition, offered), notAllowed)
 }
@@ -285,24 +279,15 @@ func (a automationShown) readiness(is *statustree.Status) readiness {
 			rd.blocked = append(rd.blocked, p)
 		}
 	}
-	rd.untrusted = append(rd.untrusted, statustree.Untrusted(is.Below...)...)
-	for _, s := range statustree.Unmet(is.Below...) {
-		named := func(p problem.Problem) bool { return p.On == problem.Thing(s.Of) }
-		if s.Outcome == "" && !slices.ContainsFunc(rd.untrusted, named) && !slices.ContainsFunc(rd.blocked, named) {
-			rd.blocked = append(rd.blocked, *s.Blocking())
-		}
-	}
+	stops := statustree.WhatStops(is.Below...)
+	rd.unfit = rd.blocked
+	rd.untrusted = append(rd.untrusted, stops.Untrusted()...)
 	if a.circle != nil {
 		rd.heldBack = append(rd.heldBack, *a.circle)
 	}
-	rd.heldBack = append(rd.heldBack, whatHoldsBack(is.Below)...)
-	rd.blocked = append(rd.blocked, rd.heldBack...)
+	rd.heldBack = append(rd.heldBack, stops.That(func(s statustree.Stop) bool { return s.Relied })...)
+	rd.blocked = slices.Concat(rd.blocked, stops.That(func(s statustree.Stop) bool { return !s.Trust && s.Of.Outcome == "" }), rd.heldBack)
 	return rd
-}
-
-func (rd readiness) unfitOnceTrusted() []problem.Problem {
-	unfit := automationAndItsNeeds{rd.shown.name, rd.def}.unfit(statustree.Offered(rd.is.Below))
-	return slices.DeleteFunc(problem.Errors(rd.is.ItsOwn(append(slices.Clone(rd.shown.own), unfit...))), func(p problem.Problem) bool { return p.Setup })
 }
 
 func (rd readiness) entry() runstatus.Entry {

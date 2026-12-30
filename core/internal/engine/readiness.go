@@ -33,6 +33,7 @@ type readiness struct {
 	found     []problem.Problem
 	untrusted []problem.Problem
 	blocked   []problem.Problem
+	unfit     []problem.Problem
 	heldBack  []problem.Problem
 	lacks     error
 }

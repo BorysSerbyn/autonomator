@@ -16,11 +16,6 @@ type Dependency interface {
 	called() string
 }
 
-type runs interface {
-	Dependency
-	heldBack() error
-}
-
 type Named interface{ Named() said.Text }
 
 func who(d Named) said.Text {
@@ -97,18 +92,22 @@ func needsBelow(n statustree.Node) []need { return needsOf(edgesOf(n)) }
 
 func itsOwnNeeds(n statustree.Node) []need {
 	return needsAlong(edgesOf(n), func(e edge) []edge {
-		if _, runs := e.to.(runs); runs {
+		if standsOnItsOwn(e.to) {
 			return nil
 		}
 		return edgesOf(e.to)
 	})
 }
 
+func standsOnItsOwn(n statustree.Node) bool {
+	of, tended := n.(thing)
+	return tended && of.seesToItsNeeds()
+}
+
 func hasBelow(n statustree.Node, needed line) bool {
 	of, tended := n.(thing)
 	return tended && slices.ContainsFunc(of.tendedBy().goesTo(), func(l line) bool {
-		_, runs := l.to.(runs)
-		return l == needed || !runs && hasBelow(l.to, needed)
+		return l == needed || !standsOnItsOwn(l.to) && hasBelow(l.to, needed)
 	})
 }
 
@@ -140,56 +139,3 @@ type unmetError struct {
 }
 
 func (e unmetError) Error() string { return e.Err().Error() }
-
-type noSupply struct {
-	name, why string
-	fix       said.Text
-	quiet     bool
-}
-
-func (o noSupply) said(what string) problem.Problem {
-	return problem.Problem{What: said.T(what + o.why), Fix: o.fix, Severity: problem.Error, Quiet: o.quiet}
-}
-
-func whatHoldsBack(below []*statustree.Status) []problem.Problem {
-	red, off := statustree.WhatRunsBelow(below...)
-	for _, s := range below {
-		if !slices.Contains(off, s) {
-			off = append(off, s)
-		}
-	}
-	for _, o := range statustree.Offered(off) {
-		if from, is := o.(noSupply); is {
-			red = append(red, from.said(from.name+" "))
-		}
-	}
-	return red
-}
-
-func whatStopsAbove(below []*statustree.Status) (stops []problem.Problem) {
-	for _, s := range statustree.Unmet(below...) {
-		stops = append(stops, *s.Blocking())
-	}
-	return append(stops, whatHoldsBack(below)...)
-}
-
-func whatStopsOnceTrusted(below []*statustree.Status) (stops []problem.Problem) {
-	settled := statustree.Untrusted(below...)
-	is := func(p problem.Problem) func(problem.Problem) bool {
-		return func(o problem.Problem) bool { return o.On == p.On && o.What.String() == p.What.String() }
-	}
-	for _, p := range append(statustree.UnmetOnceTrusted(below...), whatHoldsBack(below)...) {
-		if !slices.ContainsFunc(settled, is(p)) && !slices.ContainsFunc(stops, is(p)) {
-			stops = append(stops, p)
-		}
-	}
-	return stops
-}
-
-func unmetWhats(below []*statustree.Status) []said.Text {
-	var out []said.Text
-	for _, p := range whatStopsAbove(below) {
-		out = append(out, p.What)
-	}
-	return out
-}

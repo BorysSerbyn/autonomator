@@ -212,7 +212,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 			t.Errorf("%s: %+v", c.name, p)
 		}
 	}
-	if ps := statustree.Unmet(statusNow(appWanted(a, "nowhere"))); len(ps) != 1 || ps[0].Blocking().What.String() != "the app nowhere isn't installed" {
+	if ps := statustree.WhatStops(statusNow(appWanted(a, "nowhere"))); len(ps) != 1 || ps[0].What.String() != "the app nowhere isn't installed" {
 		t.Errorf("a program's missing app: %+v", ps)
 	}
 }
@@ -336,8 +336,8 @@ func TestAProblemIsSaidOnceWhateverPathsLeadToIt(t *testing.T) {
 		}
 		a.LoadInstallations()
 		var out []string
-		for _, p := range statustree.Unmet(statusesBelow(ok(a.graph.automationNamed(hook.Name()))(t))...) {
-			out = append(out, p.Blocking().What.String())
+		for _, p := range statustree.WhatStops(statusesBelow(ok(a.graph.automationNamed(hook.Name()))(t))...) {
+			out = append(out, p.What.String())
 		}
 		return out
 	}

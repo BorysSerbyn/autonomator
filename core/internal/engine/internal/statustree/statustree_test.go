@@ -73,25 +73,30 @@ func TestWhatPassesUp(t *testing.T) {
 	if got := runs.PassedUp(); len(got) != 3 || got[1].On != shared.Of {
 		t.Fatalf("passed up: %+v", got)
 	}
-	if got := statustree.Unmet(runs); len(got) != 1 || got[0] != unmet {
-		t.Fatalf("unmet: %+v", got)
-	}
 }
 
-func TestWhatRunsBelowHoldsBackOnlyWhileItsRedOrOff(t *testing.T) {
-	missing := is("missing", has(problem.Problem{What: said.T("missing isn't there"), Severity: problem.Error, Blocks: true}))
-	failed := is("failed", turned(on, wrong("failed failed", problem.Error)))
-	yellow := is("yellow", turned(on, wrong("yellow is slow", problem.Attention)))
-	stopped := is("stopped", turned(on), missing)
-	belowIt := is("below it", turned(off))
-	paused := is("paused", turned(off, wrong("paused failed", problem.Error)), belowIt)
-
-	red, off := statustree.WhatRunsBelow(failed, yellow, stopped, paused, missing)
-	if got := whats(red); !slices.Equal(got, []string{"failed failed", "missing isn't there"}) || !slices.Equal(off, []*status{paused, belowIt}) {
-		t.Fatalf("red: %q; off: %+v", got, off)
+func TestWhatStopsSomethingIsAllBelowItThatItsNeedsAndWhatItReliesOnLack(t *testing.T) {
+	lacks := func(what string, setup bool) verdict {
+		return verdict{Untrusted: setup, Problems: []problem.Problem{{What: said.T(what), Severity: problem.Error, Setup: setup, Blocks: true}}}
 	}
-	if got := statustree.Unmet(failed, stopped); len(got) != 0 {
-		t.Fatalf("what something that runs needs is its own to need: %+v", got)
+	paused := func() *statustree.Activity {
+		return &statustree.Activity{Off: true, HoldsBack: new(wrong("it's paused", problem.Error))}
+	}
+	app := is("app", lacks("app isn't there", false))
+	stream := is("stream", lacks("stream isn't trusted", true), app)
+	hidden := is("hidden", lacks("said by what's above it", false))
+	plugin := is("plugin", lacks("plugin can't be reached", false), hidden, is("tools", lacks("tools aren't trusted", true)))
+	slow := is("slow", has(wrong("slow, and works", problem.Error)))
+	source := is("source", turned(on, wrong("source failed", problem.Error)), slow)
+	supplier := is("supplier", turned(paused()), app, source)
+	well := is("well", turned(on, wrong("well is late", problem.Attention)))
+
+	stops := statustree.WhatStops(stream, plugin, slow, supplier, well)
+	if got := whats(stops.Untrusted()); !slices.Equal(got, []string{"stream isn't trusted", "tools aren't trusted"}) {
+		t.Errorf("a yes would settle %q", got)
+	}
+	if got := whats(stops.OnceTrusted()); !slices.Equal(got, []string{"app isn't there", "plugin can't be reached", "it's paused", "source failed", "slow, and works"}) {
+		t.Errorf("a yes would leave %q", got)
 	}
 }
 
