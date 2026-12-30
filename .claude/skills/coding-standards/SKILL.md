@@ -58,23 +58,22 @@ An axiom says what something is: take one away, and it's a different app. Each b
 
 What must hold for the axioms to stay true.
 
-**1. Every hook is a flow.** Its trigger fires its action, with nothing in between, and **the action returns a mutation, a job or events, and nothing else**: the writer applies the mutation, the dispatcher queues and runs the job, and the events go out on the stream of the hook's pipe. Each type has its own kind of thing that sets it off (an evaluator has two) and one it returns, a line of one table in the code (`hook.go`):
+**1. Every hook is a flow.** Its trigger fires its action, with nothing in between, and **the action returns a mutation, a job or events, and nothing else**: the writer applies the mutation, the dispatcher queues and runs the job, and the events go out on the stream of the hook's pipe. Each type has its own kind of thing that sets it off (a controller and an evaluator have two) and one it returns, a line of one table in the code (`hook.go`):
 
 | Hook | Triggered by | Its action returns | What it does |
 |---|---|---|---|
-| **Controller** | a state change | a mutation | bridges what's desired and what is |
+| **Controller** | a state change, or a pipe | a mutation | bridges what's desired and what is |
 | **Sensor** | the outside | a mutation | reads how things are |
 | **Actuator** | a state change | a job | makes the outside match |
-| **Automator** | the outside, or a pipe | a job | runs an automation |
+| **Automator** | the outside | a job | runs an automation |
 | **Evaluator** | a state change, or a pipe | events, for its pipe's stream | turns its pipe's inputs into one output |
-| **Reporter** | a pipe | a mutation or a job | keeps a record of what changed: inside with a mutation, outside with a job |
+| **Reporter** | a pipe | a job | tells whoever follows what changed |
 
 - **This is about what an action returns,** not what it does on the way: a sensor reads the outside in its action, however long that takes, and returns a mutation. One hook's action never holds up another's.
 - **A pipe is an evaluator and the stream it feeds.** The evaluator is the hook: its trigger hears state changes or other pipes, and the events its action returns go out on the pipe's stream. Whoever listens, listens to the pipe.
-- **One reporter returns one of the two.** What I'm told of is written down by one, and sent to whoever follows by another, which hears that record.
+- **A pipe is inside,** as state is: it's worked out from it. So what I'm told of is written down by a controller that hears the status, and sent to whoever follows by a reporter.
 - **An automation's trigger is what I wrote in its file:** the clock passes a time of its schedule, or the stream I named has the event I named.
-
-- **The state change stream** (`state changes`) says which part of the state changed, and nothing else. There's one, and it's the only stream a controller or an actuator can hear. They aren't handed the event: they act on how things are now, so they look for themselves.
+- **The state change stream** (`state changes`) says which part of the state changed, and nothing else. There's one, and it's all an actuator can hear, and all a controller can but for pipes. They aren't handed the event: they act on how things are now, so they look for themselves.
 - **The clock is outside**, so only sensors and automations hear it. What else depends on time is triggered by what a sensor writes down, such as the hour.
 - **Reading is looser.** Any of the app's own hooks but an evaluator may read the state as it likes, a sensor to know what to check. Of those, only a sensor and an actuator read the outside, the actuator to see what differs.
 - **An automation's job does as it pleases outside,** and is never given the graph, so it can't change the state.
