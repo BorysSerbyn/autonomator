@@ -12,11 +12,14 @@ import (
 func (n *appNode) listsProviders(g *graph) {
 	each := alongWhatExists(g, func(x *providerNode) evaluating.Input[*Provider] { return x.row })
 	n.listable = g.evaluator(n, "what prompts can run on", evaluating.Of1(each, whatCanBeListed))
-	rows := evaluating.Of1(each, func(all []*Provider) []Provider {
+	apps := alongWhatExists(g, func(x *ExternalApp) evaluating.Input[string] { return evaluating.Fixed(x.Name()) })
+	rows := evaluating.Of2(each, apps, func(all []*Provider, apps []string) []Provider {
 		out := []Provider{}
 		for _, p := range all {
 			if p != nil {
-				out = append(out, *p)
+				is := *p
+				is.Apps = apps
+				out = append(out, is)
 			}
 		}
 		return out

@@ -268,7 +268,7 @@ type Provider struct {
 	Problems                      []SetupProblem
 	UsedBy                        []string
 	SignIn                        ProviderSignIn
-	Models, Efforts               []string
+	Models, Efforts, Apps         []string
 	Usage                         *usage.Report
 	served                        llm.Served
 }

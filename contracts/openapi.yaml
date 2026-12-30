@@ -2480,8 +2480,11 @@ components:
       additionalProperties: false
       description: ProviderSetting is one of a provider's settings, with its words.
       properties:
+        askedAs:
+          description: AskedAs is the flag of "providers add" that sets it, for those worth asking before it's added.
+          type: string
         choices:
-          description: 'Choices are values to offer: the models its server has. Another can be typed.'
+          description: 'Choices are values to offer: the models its server has, or the apps here. Another can be typed.'
           items:
             type: string
           type: array
@@ -2514,10 +2517,16 @@ components:
           type: number
         min:
           type: number
+        needed:
+          description: 'Needed is true for what it can''t be without (its URL): there''s nothing to reset it to.'
+          type: boolean
         notImplemented:
           description: |-
             NotImplemented marks a setting declared ahead of the feature that uses it:
             it can be set, but has no effect yet.
+          type: boolean
+        ofUsage:
+          description: OfUsage is true for a limit or a budget, to show beside its usage.
           type: boolean
         placeholder:
           type: string

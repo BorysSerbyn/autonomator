@@ -86,7 +86,7 @@ func newSettingsCmd() *cobra.Command {
 			return tw.Flush()
 		}),
 	}
-	list.Flags().StringVar(&scope, "scope", engine.EverySetting, "all, app (the app's own) or automations (each "+edge.Noun+"'s)")
+	list.Flags().StringVar(&scope, "scope", engine.EverySetting, "all, app (the app's own), providers (each provider's) or automations (each "+edge.Noun+"'s)")
 	list.Flags().StringVar(&hook, edge.ClockNoun, "", "only this "+edge.Noun+"'s settings")
 	get := &cobra.Command{
 		Use:         "get <key>",
@@ -132,4 +132,4 @@ func format(v any, s settings.Setting) string {
 	return fmt.Sprint(v)
 }
 
-var settingScopes = []string{engine.EverySetting, engine.AppSettings, engine.AutomationSettings}
+var settingScopes = []string{engine.EverySetting, engine.AppSettings, engine.ProviderSettings, engine.AutomationSettings}

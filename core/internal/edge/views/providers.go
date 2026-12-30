@@ -66,24 +66,27 @@ type ProviderSetting struct {
 	Label       string   `json:"label" desc:"Label names it, and Help says what it does, in words to show; Placeholder is what to show while it's empty."`
 	Help        string   `json:"help"`
 	Placeholder string   `json:"placeholder,omitempty"`
-	Choices     []string `json:"choices,omitempty" desc:"Choices are values to offer: the models its server has. Another can be typed."`
+	Choices     []string `json:"choices,omitempty" desc:"Choices are values to offer: the models its server has, or the apps here. Another can be typed."`
+	Needed      bool     `json:"needed,omitempty" desc:"Needed is true for what it can't be without (its URL): there's nothing to reset it to."`
+	OfUsage     bool     `json:"ofUsage,omitempty" desc:"OfUsage is true for a limit or a budget, to show beside its usage."`
+	AskedAs     string   `json:"askedAs,omitempty" desc:"AskedAs is the flag of \"providers add\" that sets it, for those worth asking before it's added."`
 }
 
 type settingWords struct {
 	field, label, help, placeholder string
-	onlyServers                     bool
+	onlyServers, ofUsage, asked     bool
 }
 
 var providerSettingWords = []settingWords{
-	{usage.LimitField, "Usage limit", "Past this share of the 5-hour or weekly limit, scheduled runs don't start. Runs you start still do.", "", false},
-	{usage.WindowBudgetField, "Budget in any ", "Past either budget, scheduled runs don't start. 0: no limit.", "", false},
-	{usage.WeeklyBudgetField, "Budget in any 7 days", "0: no limit.", "", false},
-	{usage.WindowField, "Short budget's length", "At most 7 days.", "", false},
-	{api.URLField, "URL", "The server's address. Its key is for this server only: another URL needs its key again.", "", true},
-	{api.ModelField, "Default model", "For " + edge.Nouns + " whose list gives no model for it.", "None", false},
-	{api.ContextField, "Context size", "How much the model holds at once, prompt and answer together. 0: not known.", "", true},
-	{api.KeepAliveField, "Keep loaded", "How long the server keeps the model in memory after a run. Ollama heeds it.", "The server's own", true},
-	{api.AppField, "App that serves it", "Kept open while an " + edge.Noun + " that's on uses this provider.", "None", true},
+	{usage.LimitField, "Usage limit", "Past this share of the 5-hour or weekly limit, scheduled runs don't start. Runs you start still do.", "", false, true, true},
+	{usage.WindowBudgetField, "Budget in any ", "Past either budget, scheduled runs don't start. 0: no limit.", "", false, true, true},
+	{usage.WeeklyBudgetField, "Budget in any 7 days", "0: no limit.", "", false, true, true},
+	{usage.WindowField, "Short budget's length", "At most 7 days.", "", false, true, false},
+	{api.URLField, "URL", "The server's address. Its key is for this server only: another URL needs its key again.", "", true, false, false},
+	{api.ModelField, "Default model", "For " + edge.Nouns + " whose list gives no model for it.", "None", false, false, true},
+	{api.ContextField, "Context size", "How much the model holds at once, prompt and answer together. 0: not known.", "", true, false, false},
+	{api.KeepAliveField, "Keep loaded", "How long the server keeps the model in memory after a run. Ollama heeds it.", "The server's own", true, false, false},
+	{api.AppField, "App that serves it", "Kept open while an " + edge.Noun + " that's on uses this provider.", "None", true, false, false},
 }
 
 func Providers(rows []engine.Provider, now time.Time) []ProviderView {
@@ -231,10 +234,15 @@ func providerSettings(p engine.Provider) []ProviderSetting {
 		if i < 0 {
 			continue
 		}
-		is := ProviderSetting{State: p.Settings[i], Label: w.label, Help: w.help, Placeholder: w.placeholder}
+		is := ProviderSetting{State: p.Settings[i], Label: w.label, Help: w.help, Placeholder: w.placeholder, Needed: w.field == api.URLField, OfUsage: w.ofUsage}
+		if w.asked && (w.ofUsage || !anthropics) {
+			is.AskedAs = "--" + w.field
+		}
 		switch w.field {
 		case api.ModelField:
 			is.Choices = p.Models
+		case api.AppField:
+			is.Choices = p.Apps
 		case api.ContextField:
 			if p.TooSmallToAsk {
 				is.Help += " It's too small to ask a run how it went: the app's own checks decide."

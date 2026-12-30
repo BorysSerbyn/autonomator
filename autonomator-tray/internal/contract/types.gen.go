@@ -560,6 +560,9 @@ type ProviderSetting struct {
 	Help        string   `json:"help"`
 	Placeholder string   `json:"placeholder,omitempty"`
 	Choices     []string `json:"choices,omitempty"`
+	Needed      bool     `json:"needed,omitempty"`
+	OfUsage     bool     `json:"ofUsage,omitempty"`
+	AskedAs     string   `json:"askedAs,omitempty"`
 }
 
 type ProviderSignInView struct {
