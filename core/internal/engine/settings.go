@@ -135,6 +135,52 @@ func (c *Client) SetSetting(key, value string) (settings.State, error) {
 	return c.ChangeSetting(key, value, false)
 }
 
+type llmProviderListed struct {
+	Automation string
+	settings.LLMProviderChange
+}
+
+func (c *Client) ListLLMProvider(automation string, change settings.LLMProviderChange) error {
+	_, err := requested[settings.State](context.Background(), c, &llmProviderListed{automation, change}, io.Discard)
+	return err
+}
+
+func (a *App) listLLMProviderHere(ctx context.Context, c *llmProviderListed) (settings.State, error) {
+	s := &listOfAnAutomation{llmProviderListed: c}
+	err := a.graph.writer.applyAndAwait(ctx, s)
+	_ = a.graph.checkWhatsDue(ctx)
+	return s.done, err
+}
+
+type listOfAnAutomation struct {
+	*llmProviderListed
+	done settings.State
+}
+
+func (c *listOfAnAutomation) apply(g *graph) error {
+	n, err := g.configurable(c.Automation)
+	if err != nil {
+		return err
+	}
+	had, err := n.values()
+	if err != nil {
+		return err
+	}
+	key := automations.Key(c.Automation, settings.LLMProvidersField)
+	is, err := had.Get(key)
+	if err != nil {
+		return err
+	}
+	list, _ := is.Value.(settings.LLMProviders)
+	if list, err = list.Changed(c.LLMProviderChange); err != nil {
+		return err
+	}
+	set := &settingOfAnAutomation{settingChanged: &settingChanged{Key: key, Value: list.String()}}
+	err = set.apply(g)
+	c.done = set.done
+	return err
+}
+
 func (a *App) changeSettingHere(ctx context.Context, c *settingChanged) (settings.State, error) {
 	if _, _, own := automations.KeyOf(c.Key); own {
 		s := &settingOfAnAutomation{settingChanged: c}

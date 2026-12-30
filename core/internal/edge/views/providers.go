@@ -12,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
@@ -316,7 +317,9 @@ type ProviderOfferView struct {
 	SignIn       *Action           `json:"signIn,omitempty" desc:"SignIn signs in to it, while it's installed and isn't: before adding it, or after."`
 	Settings     []ProviderSetting `json:"settings" desc:"Settings are what it would have once added under Name, to ask before adding it: \"providers try\" has them for another name or URL. NoLimit is why there's no usage limit among them."`
 	NoLimit      string            `json:"noLimit,omitempty"`
-	Add          []string          `json:"add,omitempty" desc:"Add is the command that adds it; with Steps, it runs programs on this computer, so show the steps and scripts and ask first."`
+	NameHelp     string            `json:"nameHelp,omitempty" desc:"NameHelp and KeyHelp say what its name is for and how its key is asked for, where it takes one."`
+	KeyHelp      string            `json:"keyHelp,omitempty"`
+	Add          []string          `json:"add,omitempty" desc:"Add is the command that adds it, with what's suggested for its Settings: add each that's answered as its askedAs and the answer, and a name typed for it as --name. With Steps, it runs programs on this computer, so show the steps and scripts and ask first."`
 	Steps        []ProviderStep    `json:"steps,omitempty"`
 	Scripts      []ProviderScript  `json:"scripts,omitempty" desc:"Scripts are what adding it trusts to run here."`
 }
@@ -351,15 +354,31 @@ func ProviderOffers(found []engine.ProviderOffer) []ProviderOfferView {
 		out = append(out, providerOffer(o))
 	}
 	return append(out, ProviderOfferView{Kind: settings.ModelAPI, Title: "Another server", About: "Any OpenAI-compatible one, by its URL: hosted, or your own.",
-		Experimental: true, Added: []string{}, Settings: []ProviderSetting{}, CanAdd: true, AsksURL: true})
+		Experimental: true, Added: []string{}, Settings: []ProviderSetting{}, CanAdd: true, AsksURL: true, NameHelp: nameHelp, KeyHelp: keyHelp})
+}
+
+const (
+	nameHelp = edge.Titles + " list it by this name."
+	keyHelp  = "Add opens a page in your browser to enter it. It's kept in " + secrets.StoreName + "."
+)
+
+func adds(as string, asked []ProviderSetting) []string {
+	command := []string{"providers", "add", as}
+	for _, s := range asked {
+		if s.AskedAs != "" && !s.IsDefault {
+			command = append(command, s.AskedAs, s.ValueText)
+		}
+	}
+	return command
 }
 
 func providerOffer(o engine.ProviderOffer) ProviderOfferView {
 	v := ProviderOfferView{Name: o.Name, Kind: o.Kind, Title: o.Title, About: o.About, Experimental: o.Experimental, URL: o.URL, Models: o.Served.Names(),
-		Added: append([]string{}, o.Added...), CanAdd: len(o.Added) == 0, State: offerState(o), Settings: settingsOfNew(o.Name, o.URL, o.Served.Names(), o.Settings), Add: []string{"providers", "add", o.Name},
+		Added: append([]string{}, o.Added...), CanAdd: len(o.Added) == 0, State: offerState(o), Settings: settingsOfNew(o.Name, o.URL, o.Served.Names(), o.Settings),
 		Ready: ready(o), NoLimit: o.NoLimit}
+	v.Add = adds(cmp.Or(o.URL, o.Name), v.Settings)
 	if o.URL != "" {
-		v.Add = append(v.Add, o.URL)
+		v.NameHelp, v.KeyHelp = nameHelp, keyHelp
 	}
 	if api.Protocol(o.URL) == api.AnthropicProtocol && o.Kind == settings.ModelAPI {
 		v.CanAdd, v.NeedsKey = true, true
@@ -460,12 +479,14 @@ type ServerTriedView struct {
 	Text        string   `json:"text"`
 
 	Settings []ProviderSetting `json:"settings" desc:"Settings are what it would have once added under Name, to ask before adding it: its first model, and the rest at their defaults."`
+	Add      []string          `json:"add" desc:"Add is the command that adds it, as an offer's."`
 }
 
 func ServerTried(t engine.ServerTried) ServerTriedView {
 	is := t.Served
 	v := ServerTriedView{URL: t.URL, Name: t.Name, NameProblem: t.NameProblem, Answers: is.Problem == "" || is.NeedsKey, NeedsKey: is.NeedsKey,
 		Models: is.Names(), Added: append([]string{}, t.Added...), Settings: settingsOfNew(t.Name, t.URL, is.Names(), t.Settings)}
+	v.Add = adds(t.URL, v.Settings)
 	switch {
 	case is.NeedsKey:
 		v.Text = "It answers, and asks for a key."

@@ -133,9 +133,10 @@
     "add": [
       "providers",
       "add",
-      "anthropic",
       "https://api.anthropic.com"
-    ]
+    ],
+    "nameHelp": "Automations list it by this name.",
+    "keyHelp": "Add opens a page in your browser to enter it. It's kept in the Secret Service keyring."
   },
   {
     "name": "ollama",
@@ -158,7 +159,7 @@
         "key": "providers.ollama.url",
         "type": "string",
         "default": "",
-        "description": "The URL of its API. Anthropic's (https://api.anthropic.com) speaks its own protocol and its runs count toward its budgets at list prices; any other URL speaks the OpenAI-compatible one: OpenAI's (https://api.openai.com/v1), DeepSeek, Kimi, or your own server such as Ollama (http://localhost:11434/v1), llama.cpp's llama-server, vLLM or LM Studio (experimental, untested); those runs have no list price. Its key: `auth login \u003cname\u003e` (Ollama needs none), which goes to this server only.",
+        "description": "The URL of its API. Anthropic's (https://api.anthropic.com) speaks its own protocol and its runs count toward its budgets at list prices; any other URL speaks the OpenAI-compatible one: OpenAI's (https://api.openai.com/v1), DeepSeek, Kimi, or your own server such as Ollama (http://localhost:11434/v1), llama.cpp's llama-server, vLLM or LM Studio (experimental, untested); those runs have no list price. Its key: `auth login <name>` (Ollama needs none), which goes to this server only.",
         "value": "http://localhost:11434/v1",
         "isDefault": false,
         "valueText": "http://localhost:11434/v1",
@@ -230,9 +231,12 @@
     "add": [
       "providers",
       "add",
-      "ollama",
-      "http://localhost:11434/v1"
-    ]
+      "http://localhost:11434/v1",
+      "--model",
+      "qwen3:8b"
+    ],
+    "nameHelp": "Automations list it by this name.",
+    "keyHelp": "Add opens a page in your browser to enter it. It's kept in the Secret Service keyring."
   },
   {
     "kind": "api",
@@ -242,6 +246,8 @@
     "added": [],
     "canAdd": true,
     "asksURL": true,
-    "settings": []
+    "settings": [],
+    "nameHelp": "Automations list it by this name.",
+    "keyHelp": "Add opens a page in your browser to enter it. It's kept in the Secret Service keyring."
   }
 ]

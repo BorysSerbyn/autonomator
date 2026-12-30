@@ -119,7 +119,7 @@ struct AddProviderSheet: View {
 
     private var called: some View {
         SettingsCard(nested: true) {
-            ControlRow("Name", about: "Automations list it by this name.", error: adding.nameProblem) {
+            ControlRow("Name", about: adding.offer?.nameHelp ?? "", error: adding.nameProblem) {
                 TextField("Name", text: $adding.name)
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
@@ -128,9 +128,7 @@ struct AddProviderSheet: View {
             }
             if adding.needsKey {
                 divider
-                ControlRow(
-                    "Key", about: "Add opens a page in your browser to enter it. It's kept in your Keychain."
-                ) {}
+                ControlRow("Key", about: adding.offer?.keyHelp ?? "") {}
             }
         }
     }

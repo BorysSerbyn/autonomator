@@ -11,7 +11,7 @@
       "key": "providers.localhost.url",
       "type": "string",
       "default": "",
-      "description": "The URL of its API. Anthropic's (https://api.anthropic.com) speaks its own protocol and its runs count toward its budgets at list prices; any other URL speaks the OpenAI-compatible one: OpenAI's (https://api.openai.com/v1), DeepSeek, Kimi, or your own server such as Ollama (http://localhost:11434/v1), llama.cpp's llama-server, vLLM or LM Studio (experimental, untested); those runs have no list price. Its key: `auth login \u003cname\u003e` (Ollama needs none), which goes to this server only.",
+      "description": "The URL of its API. Anthropic's (https://api.anthropic.com) speaks its own protocol and its runs count toward its budgets at list prices; any other URL speaks the OpenAI-compatible one: OpenAI's (https://api.openai.com/v1), DeepSeek, Kimi, or your own server such as Ollama (http://localhost:11434/v1), llama.cpp's llama-server, vLLM or LM Studio (experimental, untested); those runs have no list price. Its key: `auth login <name>` (Ollama needs none), which goes to this server only.",
       "value": "http://localhost:9102/v1",
       "isDefault": false,
       "valueText": "http://localhost:9102/v1",
@@ -74,5 +74,10 @@
       "help": "Kept open while an automation that's on uses this provider.",
       "placeholder": "None"
     }
+  ],
+  "add": [
+    "providers",
+    "add",
+    "http://desk:11434/v1"
   ]
 }

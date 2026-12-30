@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"strconv"
@@ -38,21 +39,24 @@ func newProvidersCmd() *cobra.Command {
 
 func newProvidersAddCmd() *cobra.Command {
 	var replace bool
-	var model, app, keepAlive, limit, windowBudget, weeklyBudget, window string
+	var called, model, app, keepAlive, limit, windowBudget, weeklyBudget, window string
 	var context int
 	add := &cobra.Command{
 		Use:   "add <name> [<url>]",
 		Short: "Add a provider: claude-code, codex, or any other name with the URL of its model API (Anthropic's, or any OpenAI-compatible one)",
 		Long: "Writes its file, providers/<name>.yaml (`" + product.Command + " providers --help` says what goes in one), and checks it. Each prompt that lists it can run on it, and does while none before it on the list is set up and enabled: `" +
-			product.Command + " settings set " + automations.Key("<name>", settings.LLMProvidersField) + " <providers>` changes a list.",
+			product.Command + " settings set " + automations.Key("<name>", settings.LLMProvidersField) + " <providers>` changes a list. " +
+			"Given only a URL, it's named after its server, or as --name says.",
 		Example: "  " + product.Command + " providers add ollama " + api.OllamaURL + " --model qwen3:8b\n" +
 			"  " + product.Command + " providers add anthropic " + api.AnthropicURL + "\n" +
 			"  " + product.Command + " providers add claude-code",
 		Args: cobra.RangeArgs(1, 2),
 		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
-			fields := map[string]string{}
+			fields, name := map[string]string{}, args[0]
 			if len(args) > 1 {
 				fields[api.URLField] = args[1]
+			} else if strings.Contains(name, "://") {
+				fields[api.URLField], name = name, ""
 			}
 			given := map[string]string{api.ModelField: model, api.AppField: app, api.KeepAliveField: keepAlive, api.ContextField: strconv.Itoa(context),
 				usage.LimitField: limit, usage.WindowBudgetField: windowBudget, usage.WeeklyBudgetField: weeklyBudget, usage.WindowField: window}
@@ -61,7 +65,7 @@ func newProvidersAddCmd() *cobra.Command {
 					fields[field] = value
 				}
 			}
-			added, err := client.AddProvider(args[0], fields, replace)
+			added, err := client.AddProvider(cmp.Or(called, name), fields, replace)
 			if err != nil {
 				return err
 			}
@@ -81,6 +85,7 @@ func newProvidersAddCmd() *cobra.Command {
 			return nil
 		}),
 	}
+	add.Flags().StringVar(&called, "name", "", "what to call it")
 	add.Flags().StringVar(&model, api.ModelField, "", "the model prompts run on with it when their list gives none")
 	add.Flags().StringVar(&app, api.AppField, "", "the app that serves it on this machine, kept open while it's in use")
 	add.Flags().StringVar(&keepAlive, api.KeepAliveField, "", "how long its server keeps the model loaded after a request (default 1m)")

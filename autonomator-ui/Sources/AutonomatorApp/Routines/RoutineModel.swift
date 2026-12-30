@@ -271,7 +271,13 @@ final class RoutineModel: ObservableObject, RowsFollower {
         apply(key) { $0.settingsReset(key) }
     }
 
-    private func apply(_ key: String, _ change: @escaping @Sendable (CLI) -> Result<SettingState, CLI.Failure>) {
+    func changeProviders(_ setting: String, _ command: [String]) {
+        apply(setting) { $0.call(LLMProviders.self, command) }
+    }
+
+    private func apply<Answer: Sendable>(
+        _ key: String, _ change: @escaping @Sendable (CLI) -> Result<Answer, CLI.Failure>
+    ) {
         Task {
             errors[key] = await cli.background(change).failureMessage
             loadSettings()

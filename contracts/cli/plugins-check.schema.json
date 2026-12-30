@@ -36,7 +36,9 @@
             "sign-out",
             "show",
             "set",
-            "add"
+            "add",
+            "earlier",
+            "later"
           ]
         },
         "label": {

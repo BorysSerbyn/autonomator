@@ -47,6 +47,11 @@ func NewSettings(c cli.CLI, win fyne.Window, follow Follow, async, aside Async, 
 
 func (s *Settings) Content() fyne.CanvasObject { return s.scroll }
 
+func (s *Settings) UpdateWords(sections []contract.Section) {
+	s.providers.words = wordsOf(sections, "providers")
+	s.providers.draw()
+}
+
 func (s *Settings) Load() {
 	s.whileShown(func(ctx context.Context) {
 		s.follow(ctx, s.providers.followed, "providers", "list", "--watch")

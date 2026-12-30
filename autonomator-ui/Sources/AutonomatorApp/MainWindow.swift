@@ -46,6 +46,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
                 words = paths.sections
                 list(paths.pages ?? [])
                 (pages[.notifications] as? NotificationsModel)?.words = words.named(.notifications)
+                (pages[.settings] as? SettingsModel)?.providers.words = words.named(.providers)
             }
             readingWords = nil
         }
@@ -219,7 +220,9 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
             model.granted = { [weak self] in bringToFront(self?.window) }
             return model
         case .settings:
-            return SettingsModel(cli: cli, openGroups: settingsOpenGroups)
+            let model = SettingsModel(cli: cli, openGroups: settingsOpenGroups)
+            model.providers.words = words.named(.providers)
+            return model
         case .updates:
             return updates.model
         case .templateUpdates:

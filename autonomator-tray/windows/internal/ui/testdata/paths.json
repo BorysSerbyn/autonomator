@@ -62,6 +62,17 @@
           "empty": "What an automation tells you in its run shows here."
         }
       ]
+    },
+    {
+      "name": "providers",
+      "noun": "provider",
+      "title": "Providers",
+      "emptyTitle": "Add what your prompts run on",
+      "empty": "Prompts need a provider. Programs run without one.",
+      "errorTitle": "Couldn't read the providers",
+      "footer": "Each automation runs on the first provider in its own list that's enabled here. A problem doesn't move it to the next one; disabling the provider does.",
+      "staleTitle": "Not responding",
+      "staleText": "The daemon isn't updating its status, so what's shown may be out of date."
     }
   ]
 }

@@ -170,6 +170,19 @@ extension CLI {
         return call(Components.Schemas.Change.self, arguments, trailing: trailing)
     }
 
+    public func automationsProvider(_ name: String, provider: String, earlier: Bool = false, effort: String? = nil, later: Bool = false, model: String? = nil, remove: Bool = false) -> Result<Components.Schemas.LLMProvidersView, Failure> {
+        var arguments: [String] = ["automations", "provider"]
+        if earlier { arguments.append("--earlier") }
+        if let value = effort { arguments += ["--effort", value] }
+        if later { arguments.append("--later") }
+        if let value = model { arguments += ["--model", value] }
+        if remove { arguments.append("--remove") }
+        var trailing: [String] = []
+        trailing.append(name)
+        trailing.append(provider)
+        return call(Components.Schemas.LLMProvidersView.self, arguments, trailing: trailing)
+    }
+
     public func automationsReport(_ automation: String, description: String? = nil, dryRun: Bool = false, includeLogs: Bool = false, runs: Int? = nil, since: String? = nil, title: String? = nil) -> Result<Components.Schemas.ReportOutput, Failure> {
         var arguments: [String] = ["automations", "report"]
         if let value = description { arguments += ["--description", value] }
@@ -431,7 +444,7 @@ extension CLI {
         return call(Components.Schemas.PluginView.self, arguments, trailing: trailing)
     }
 
-    public func providersAdd(_ name: String, url: String? = nil, app: String? = nil, budgetWeeklyUsd: String? = nil, budgetWindow: String? = nil, budgetWindowUsd: String? = nil, context: Int? = nil, keepAlive: String? = nil, model: String? = nil, replace: Bool = false, usageLimit: String? = nil) -> Result<Components.Schemas.ProviderView, Failure> {
+    public func providersAdd(_ name: String, url: String? = nil, app: String? = nil, budgetWeeklyUsd: String? = nil, budgetWindow: String? = nil, budgetWindowUsd: String? = nil, context: Int? = nil, keepAlive: String? = nil, model: String? = nil, name: String? = nil, replace: Bool = false, usageLimit: String? = nil) -> Result<Components.Schemas.ProviderView, Failure> {
         var arguments: [String] = ["providers", "add"]
         if let value = app { arguments += ["--app", value] }
         if let value = budgetWeeklyUsd { arguments += ["--budget-weekly-usd", value] }
@@ -440,6 +453,7 @@ extension CLI {
         if let value = context { arguments += ["--context", String(value)] }
         if let value = keepAlive { arguments += ["--keep-alive", value] }
         if let value = model { arguments += ["--model", value] }
+        if let value = name { arguments += ["--name", value] }
         if replace { arguments.append("--replace") }
         if let value = usageLimit { arguments += ["--usage-limit", value] }
         var trailing: [String] = []

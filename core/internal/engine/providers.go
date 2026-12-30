@@ -33,6 +33,10 @@ func (c *Client) EnableProvider(name string, on bool) error {
 }
 
 func (a *App) setProviderHere(ctx context.Context, x *providerSet) error {
+	if x.Name == "" {
+		_ = a.graph.settle(ctx)
+		x.Name = a.graph.freeName(providers.NameFor(x.Fields[api.URLField]))
+	}
 	if err := a.providerNameFree(x.Name); err != nil {
 		return err
 	}

@@ -160,6 +160,10 @@ func Sections() []Section {
 				{Filter: "run", Source: notifications.SourceRun, Title: edge.Titles, EmptyTitle: "No notifications from " + edge.Nouns,
 					Empty: "What an " + edge.Noun + " tells you in its run shows here."},
 			}}),
+		stale(Section{Name: "providers", Noun: "provider", Title: "Providers",
+			EmptyTitle: "Add what your prompts run on", Empty: "Prompts need a provider. Programs run without one.",
+			ErrorTitle: "Couldn't read the providers",
+			Footer:     "Each " + edge.Noun + " runs on the first provider in its own list that's enabled here. A problem doesn't move it to the next one; disabling the provider does."}),
 	}
 }
 

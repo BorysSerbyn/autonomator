@@ -274,19 +274,24 @@ type LLMProviderRow struct {
 	Skipped      string         `json:"skipped,omitempty"`
 	Health       string         `json:"health"`
 	Problems     []SetupProblem `json:"problems,omitempty"`
+	ModelHelp    string         `json:"modelHelp"`
+	Change       []string       `json:"change"`
+	Actions      []Action       `json:"actions"`
 	CantDo       []SetupProblem `json:"cantDo,omitempty"`
 }
 
 type LLMProvidersView struct {
-	About    string             `json:"about"`
-	Setting  string             `json:"setting"`
-	Own      bool               `json:"own"`
-	InFile   bool               `json:"inFile"`
-	CanReset bool               `json:"canReset"`
-	Problems []SetupProblem     `json:"problems,omitempty"`
-	Blocks   []SetupProblem     `json:"blocks,omitempty"`
-	List     []LLMProviderRow   `json:"list"`
-	Others   []OtherLLMProvider `json:"others"`
+	About      string             `json:"about"`
+	Setting    string             `json:"setting"`
+	Own        bool               `json:"own"`
+	InFile     bool               `json:"inFile"`
+	CanReset   bool               `json:"canReset"`
+	Problems   []SetupProblem     `json:"problems,omitempty"`
+	Blocks     []SetupProblem     `json:"blocks,omitempty"`
+	List       []LLMProviderRow   `json:"list"`
+	Others     []OtherLLMProvider `json:"others"`
+	NoOthers   string             `json:"noOthers,omitempty"`
+	EffortHelp string             `json:"effortHelp"`
 }
 
 type LimitHit struct {
@@ -383,9 +388,8 @@ type On struct {
 }
 
 type OtherLLMProvider struct {
-	Name  string `json:"name"`
-	Title string `json:"title"`
-	State string `json:"state,omitempty"`
+	Name string `json:"name"`
+	Add  Action `json:"add"`
 }
 
 type Overridden struct {
@@ -552,6 +556,8 @@ type ProviderOfferView struct {
 	SignIn       *Action           `json:"signIn,omitempty"`
 	Settings     []ProviderSetting `json:"settings"`
 	NoLimit      string            `json:"noLimit,omitempty"`
+	NameHelp     string            `json:"nameHelp,omitempty"`
+	KeyHelp      string            `json:"keyHelp,omitempty"`
 	Add          []string          `json:"add,omitempty"`
 	Steps        []ProviderStep    `json:"steps,omitempty"`
 	Scripts      []ProviderScript  `json:"scripts,omitempty"`
@@ -1240,6 +1246,7 @@ type ServerTriedView struct {
 	Added       []string          `json:"added"`
 	Text        string            `json:"text"`
 	Settings    []ProviderSetting `json:"settings"`
+	Add         []string          `json:"add"`
 }
 
 type Setting struct {

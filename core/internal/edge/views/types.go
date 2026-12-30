@@ -203,7 +203,7 @@ type PluginCheck struct {
 }
 
 type Action struct {
-	Name    string   `json:"name" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=review,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=catch-up,enum=dismiss,enum=edit,enum=delete,enum=memories,enum=allow,enum=open,enum=trust,enum=install,enum=connect,enum=enable,enum=disable,enum=check,enum=remove,enum=sign-out,enum=show,enum=set,enum=add"`
+	Name    string   `json:"name" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=review,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=catch-up,enum=dismiss,enum=edit,enum=delete,enum=memories,enum=allow,enum=open,enum=trust,enum=install,enum=connect,enum=enable,enum=disable,enum=check,enum=remove,enum=sign-out,enum=show,enum=set,enum=add,enum=earlier,enum=later"`
 	Label   string   `json:"label" desc:"Label is what a button or menu item for it says."`
 	Command []string "json:\"command\" desc:\"Command takes it: the CLI's arguments after its executable, to run as\\nthey are (with --json, but sign-in, which asks in a browser: --browser),\\nplus what the action asks for: fire's --event-json, dismiss's occurrence\\nor --all, edit's --from, report's --title and --description.\""
 	Confirm *Confirm `json:"confirm,omitempty" desc:"Confirm, when set, is what to ask before taking it."`
@@ -236,7 +236,7 @@ type RemotesView struct {
 }
 
 type Section struct {
-	Name       string          `json:"name" jsonschema:"enum=automations,enum=streams,enum=notifications" desc:"Name is the section's, as views' section says it."`
+	Name       string          `json:"name" jsonschema:"enum=automations,enum=streams,enum=notifications,enum=providers" desc:"Name is the section's, as views' section says it."`
 	Noun       string          `json:"noun" desc:"Noun is what one of its things is called (\"routine\", \"hook\",\n\"stream\"), for sentences such as a bug report's."`
 	Title      string          `json:"title"`
 	Subtitle   string          `json:"subtitle,omitempty"`

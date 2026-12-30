@@ -50,7 +50,15 @@ func TestAnAutomationsProvidersAreShownSetAndReset(t *testing.T) {
 		t.Errorf("to add: %+v", l.Others)
 	}
 
-	mustCLI(t, cfg, "settings", "set", setting, "desk effort=low, claude-code")
+	desk := l.Others[0].Add
+	mustCLI(t, cfg, append(desk.Command, "--effort", "low")...)
+	shown(append(authors, "desk effort=low")...)
+	mustCLI(t, cfg, "automations", "provider", "brief", "desk", "--earlier")
+	l = shown("codex (Not set up)", "desk effort=low (Runs on this)", "claude-code model=opus effort=high")
+	for _, change := range [][]string{append(l.List[2].Change, "--model", "", "--effort", ""), l.List[0].Actions[1].Command} {
+		mustCLI(t, cfg, change...)
+	}
+	cliFails(t, cfg, "codex isn't on its list", "automations", "provider", "brief", "codex", "--remove")
 	l = shown("desk effort=low (Runs on this)", "claude-code")
 	if !l.Own || !l.CanReset || !strings.Contains(l.About, "in place of the author's") || l.List[0].Uses != "default model · low" || l.List[0].DefaultModel != "qwen3:8b" || len(l.Problems) != 0 {
 		t.Errorf("my own: %+v", l)

@@ -129,3 +129,36 @@ func (l LLMProviders) check() error {
 	}
 	return nil
 }
+
+type LLMProviderChange struct {
+	Provider      string
+	Model, Effort *string
+	By            int
+	Remove        bool
+}
+
+func (l LLMProviders) Changed(c LLMProviderChange) (LLMProviders, error) {
+	list := slices.Clone(l)
+	at := slices.IndexFunc(list, func(p LLMProvider) bool { return p.Name == c.Provider })
+	switch {
+	case at < 0 && (c.Remove || c.By != 0):
+		return nil, fmt.Errorf("%s isn't on its list", c.Provider)
+	case c.Remove:
+		list = slices.Delete(list, at, at+1)
+		return list, list.check()
+	case at < 0:
+		list, at = append(list, LLMProvider{Name: c.Provider}), len(list)
+	}
+	is := list[at]
+	for option, value := range map[string]*string{"model": c.Model, "effort": c.Effort} {
+		if value == nil {
+			continue
+		}
+		if err := is.set(option, *value); err != nil && *value != "" {
+			return nil, err
+		}
+	}
+	to := min(max(at+c.By, 0), len(list)-1)
+	list = slices.Insert(slices.Delete(list, at, at+1), to, is)
+	return list, list.check()
+}

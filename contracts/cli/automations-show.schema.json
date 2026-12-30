@@ -36,7 +36,9 @@
             "sign-out",
             "show",
             "set",
-            "add"
+            "add",
+            "earlier",
+            "later"
           ]
         },
         "label": {
@@ -413,6 +415,23 @@
           "type": "array",
           "description": "Problems are the provider's own, for the one it runs on."
         },
+        "modelHelp": {
+          "type": "string"
+        },
+        "change": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Change is the command that changes what the list says of it: add --model or --effort with what I choose, empty for its default."
+        },
+        "actions": {
+          "items": {
+            "$ref": "#/$defs/Action"
+          },
+          "type": "array",
+          "description": "Actions move it on the list, and take it off: earlier, later and remove, each only where it makes sense."
+        },
         "cantDo": {
           "items": {
             "$ref": "#/$defs/SetupProblem"
@@ -430,7 +449,10 @@
         "uses",
         "efforts",
         "runsOn",
-        "health"
+        "health",
+        "modelHelp",
+        "change",
+        "actions"
       ]
     },
     "LLMProvidersView": {
@@ -441,7 +463,7 @@
         },
         "setting": {
           "type": "string",
-          "description": "Setting is the key that changes it: \"settings set\" takes the whole list as each row's Text, joined by commas, and \"settings reset\" brings back the file's."
+          "description": "Setting is the key that it's kept in: \"settings reset\" brings back the file's. Each row has the commands that change it."
         },
         "own": {
           "type": "boolean",
@@ -480,7 +502,14 @@
             "$ref": "#/$defs/OtherLLMProvider"
           },
           "type": "array",
-          "description": "Others are those set up that aren't on the list, to add to it, by title."
+          "description": "Others are those set up that aren't on the list, to add to it, by title. NoOthers says so when there are none."
+        },
+        "noOthers": {
+          "type": "string"
+        },
+        "effortHelp": {
+          "type": "string",
+          "description": "EffortHelp says what a row's effort is; ModelHelp, on each row, what its model is."
         }
       },
       "additionalProperties": false,
@@ -492,7 +521,8 @@
         "inFile",
         "canReset",
         "list",
-        "others"
+        "others",
+        "effortHelp"
       ]
     },
     "Noun": {
@@ -529,19 +559,16 @@
         "name": {
           "type": "string"
         },
-        "title": {
-          "type": "string"
-        },
-        "state": {
-          "type": "string",
-          "description": "State is \"Disabled\" while it is: it can be listed, and is passed over."
+        "add": {
+          "$ref": "#/$defs/Action",
+          "description": "Add lists it last. Its label says when it's disabled: it can be listed, and is passed over."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "name",
-        "title"
+        "add"
       ]
     },
     "Part": {

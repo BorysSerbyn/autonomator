@@ -88,9 +88,10 @@ func TestAddingProviders(t *testing.T) {
 		"providers list --json":                        "[]",
 		"providers offers --json":                      "@provider-offers.json",
 		"providers try --json -- http://desk:11434/v1": "@server-tried.json",
-		"providers add localhost http://desk:11434/v1 --model qwen3:8b --json": `{"name":"desk",
+		"providers add http://desk:11434/v1 --name localhost --model qwen3:8b --json": `{"name":"desk",
 			"signIn":{"actions":[{"name":"sign-in","label":"Add Key…","command":["auth","login","desk"]}]}}`,
 	})
+	s.UpdateWords(appWords(t))
 	mustShow(t, s.Content(), "Add what your prompts run on", "Installed, signed in", "Running, 3 models", "Another server")
 	adds := func() []*widget.Button {
 		var found []*widget.Button
@@ -116,7 +117,7 @@ func TestAddingProviders(t *testing.T) {
 	model := all[*commitEntry](asked(t, s))[0]
 	typed(&model.Entry, "qwen3:8b")
 	test.Tap(button(t, asked(t, s), "Add"))
-	f.mustHaveRun(t, "providers add localhost http://desk:11434/v1 --model qwen3:8b --json", "auth login desk --browser")
+	f.mustHaveRun(t, "providers add http://desk:11434/v1 --name localhost --model qwen3:8b --json", "auth login desk --browser")
 	if s.win.Canvas().Overlays().Top() != nil {
 		t.Error("still asking once it's added")
 	}
@@ -149,7 +150,7 @@ func newHookListing(t *testing.T, view string, openSettings func()) (*Hook, *fak
 }
 
 func TestAnAutomationsProviders(t *testing.T) {
-	const set = "settings set --json -- automations.standup.llmProviders "
+	const change = "automations provider standup "
 	opened := 0
 	r, f := newHookListing(t, withProviders(t, func(v *contract.HookView) { v.WontRun = "It won't run: Claude Code isn't signed in." }), func() { opened++ })
 	mustShow(t, r.Content(), "It won't run: Claude Code isn't signed in.", "autono auth login claude-code --browser")
@@ -172,7 +173,7 @@ func TestAnAutomationsProviders(t *testing.T) {
 		t.Error("the first moves up, or the last down")
 	}
 	test.Tap(arrows[1])
-	f.mustHaveRun(t, set+"codex model=gpt-5-codex effort=medium, claude-code model=opus effort=high, apple")
+	f.mustHaveRun(t, change+"claude-code --later --json")
 
 	test.Tap(rowOf(t, r.Content(), "Runs on this"))
 	model := entryWith(t, r.Content(), "opus")
@@ -180,20 +181,21 @@ func TestAnAutomationsProviders(t *testing.T) {
 		t.Error("no models to choose from")
 	}
 	typed(&model.Entry, "")
-	f.mustHaveRun(t, set+"claude-code effort=high, codex model=gpt-5-codex effort=medium, apple")
+	f.mustHaveRun(t, change+"claude-code --model  --json")
 	for _, choose := range all[*widget.Select](r.llmProviders.view) {
 		choose.SetSelected("low")
 	}
-	f.mustHaveRun(t, set+"claude-code model=opus effort=low, codex model=gpt-5-codex effort=medium, apple")
+	f.mustHaveRun(t, change+"claude-code --effort low --json")
 	r.llmProviders.addMenu().Items[0].Action()
-	f.mustHaveRun(t, set+"claude-code model=opus effort=high, codex model=gpt-5-codex effort=medium, apple, anthropic")
+	f.mustHaveRun(t, change+"anthropic --json")
 }
 
 func TestAnAutomationWithNoProviderToRunOn(t *testing.T) {
 	r, f := newHookListing(t, withProviders(t, func(v *contract.HookView) {
 		v.WontRun = "It won't run: none of its providers is set up and enabled."
 		p := v.LLMProviders
-		p.List, p.Others = p.List[1:2], nil
+		p.List, p.Others, p.NoOthers = p.List[1:2], nil, "All those in Settings are listed."
+		p.List[0].Actions = nil
 		p.Blocks = []contract.SetupProblem{{Actions: []contract.Action{
 			{Name: "enable", Label: "Enable Codex", Command: []string{"providers", "enable", "codex"}},
 			{Name: "set", Command: []string{"settings", "set", p.Setting}, Setting: p.Setting},

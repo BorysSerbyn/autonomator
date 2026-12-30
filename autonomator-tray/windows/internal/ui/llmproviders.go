@@ -12,6 +12,7 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
@@ -67,9 +68,9 @@ func (l *llmProviders) rows() []fyne.CanvasObject {
 		widget.ShowPopUpMenuAtRelativePosition(l.addMenu(), l.hook.win.Canvas(), fyne.NewPos(0, add.Size().Height), add)
 	}
 	last := container.NewHBox(add)
-	if len(l.is.Others) == 0 {
+	if l.is.NoOthers != "" {
 		add.Disable()
-		last.Add(secondaryLine("All those in Settings are listed."))
+		last.Add(secondaryLine(l.is.NoOthers))
 	}
 	return append(rows, divider(), padded(8, 8, rowInset, rowInset, last))
 }
@@ -77,36 +78,13 @@ func (l *llmProviders) rows() []fyne.CanvasObject {
 func (l *llmProviders) addMenu() *fyne.Menu {
 	var items []*fyne.MenuItem
 	for _, o := range l.is.Others {
-		label := o.Title
-		if o.State != "" {
-			label += " (" + o.State + ")"
-		}
-		items = append(items, fyne.NewMenuItem(label, func() { l.save(append(l.texts(), o.Name)) }))
+		items = append(items, fyne.NewMenuItem(o.Add.Label, func() { l.change(o.Add) }))
 	}
 	return fyne.NewMenu("", items...)
 }
 
-func (l *llmProviders) texts() []string {
-	texts := make([]string, len(l.is.List))
-	for i, row := range l.is.List {
-		texts[i] = row.Text
-	}
-	return texts
-}
-
-func (l *llmProviders) save(texts []string) { l.hook.set(l.is.Setting, strings.Join(texts, ", ")) }
-
-func (l *llmProviders) change(i int, model, effort string) {
-	text := l.is.List[i].Name
-	if model != "" {
-		text += " model=" + model
-	}
-	if effort != "" {
-		text += " effort=" + effort
-	}
-	texts := l.texts()
-	texts[i] = text
-	l.save(texts)
+func (l *llmProviders) change(a contract.Action) {
+	l.hook.apply(l.is.Setting, func() error { return l.hook.cli.Take(nil, a) })
 }
 
 func (l *llmProviders) row(i int) fyne.CanvasObject {
@@ -128,22 +106,17 @@ func (l *llmProviders) row(i int) fyne.CanvasObject {
 		l.readModels(is.Name)
 	}, container.NewBorder(nil, nil, about, nil, uses))
 
-	move := func(icon fyne.Resource, can bool, to func([]string) []string) fyne.CanvasObject {
-		b := widget.NewButtonWithIcon("", icon, func() { l.save(to(l.texts())) })
+	buttons := container.NewHBox()
+	for _, move := range []struct {
+		name string
+		icon fyne.Resource
+	}{{"earlier", upIcon}, {"later", downIcon}, {"remove", theme.CancelIcon()}} {
+		a, can := cli.Find(is.Actions, move.name)
+		b := widget.NewButtonWithIcon("", move.icon, func() { l.change(a) })
 		b.Importance = widget.LowImportance
 		enableIf(b, can)
-		return b
+		buttons.Add(b)
 	}
-	swap := func(j int) func([]string) []string {
-		return func(texts []string) []string {
-			texts[i], texts[j] = texts[j], texts[i]
-			return texts
-		}
-	}
-	buttons := container.NewHBox(
-		move(upIcon, i > 0, swap(i-1)),
-		move(downIcon, i < len(l.is.List)-1, swap(i+1)),
-		move(theme.CancelIcon(), len(l.is.List) > 1, func(texts []string) []string { return slices.Delete(texts, i, i+1) }))
 
 	rows := []fyne.CanvasObject{container.NewBorder(nil, nil, nil, padded(0, 0, 0, rowInset-8, buttons), line)}
 	if said := l.said(is); len(said) > 0 {
@@ -195,14 +168,13 @@ func (l *llmProviders) readModels(name string) {
 
 func (l *llmProviders) inside(i int) fyne.CanvasObject {
 	is := l.is.List[i]
-	about := "When unset, its default."
-	if is.Exactly != "" {
-		about += " " + is.Model + " is " + is.Exactly + " now."
+	says := func(flag, value string) {
+		l.change(contract.Action{Name: "set", Command: append(slices.Clone(is.Change), flag, value)})
 	}
 	model := settingRow(l.hook.win, contract.ProviderSetting{
 		SettingState: contract.SettingState{ValueText: is.Model, IsDefault: true},
-		Label:        "Model", Help: about, Placeholder: cmp.Or(is.DefaultModel, "unset"), Choices: l.models[is.Name],
-	}, "", false, func(v string) { l.change(i, strings.TrimSpace(v), is.Effort) }, nil)
+		Label:        "Model", Help: is.ModelHelp, Placeholder: cmp.Or(is.DefaultModel, "unset"), Choices: l.models[is.Name],
+	}, "", false, func(v string) { says("--model", strings.TrimSpace(v)) }, nil)
 
 	efforts := append([]string{unsetEffort}, is.Efforts...)
 	if is.Effort != "" && !slices.Contains(efforts, is.Effort) {
@@ -212,9 +184,9 @@ func (l *llmProviders) inside(i int) fyne.CanvasObject {
 		if v == unsetEffort {
 			v = ""
 		}
-		l.change(i, is.Model, v)
+		says("--effort", v)
 	})
-	effort := controlRow(lines(widget.NewLabel("Effort"), secondary("How hard the model thinks. When unset, the model's own default.")), choose)
+	effort := controlRow(lines(widget.NewLabel("Effort"), secondary(l.is.EffortHelp)), choose)
 	return dividedCard([]fyne.CanvasObject{model, effort})
 }
 

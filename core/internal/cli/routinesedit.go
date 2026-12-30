@@ -22,6 +22,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 func newClockShowCmd(g group) *cobra.Command {
@@ -371,4 +372,55 @@ func problemsUnder(ps []views.SetupProblem) (lines string) {
 		}
 	}
 	return lines
+}
+
+func newRunsOnCmd() *cobra.Command {
+	var model, effort string
+	var earlier, later, remove bool
+	cmd := &cobra.Command{
+		Use:   "provider <name> <provider>",
+		Short: "Add a provider to those a prompt can run on, or change what its list says of one",
+		Long: "It runs on the first on its list that's set up and enabled. One that isn't on the list yet is added at its end. The list becomes your own then, in place of its file's: `" +
+			product.Command + " settings reset " + automations.Key("<name>", settings.LLMProvidersField) + "` brings that one back.",
+		Example: "  " + product.Command + " " + edge.Tree + " provider standup codex --effort high\n" +
+			"  " + product.Command + " " + edge.Tree + " provider standup codex --earlier\n" +
+			"  " + product.Command + " " + edge.Tree + " provider standup codex --remove",
+		Args: cobra.ExactArgs(2),
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
+			change := settings.LLMProviderChange{Provider: args[1], Remove: remove}
+			for flag, to := range map[string]**string{"model": &change.Model, "effort": &change.Effort} {
+				if cmd.Flags().Changed(flag) {
+					value, _ := cmd.Flags().GetString(flag)
+					*to = &value
+				}
+			}
+			switch {
+			case earlier:
+				change.By = -1
+			case later:
+				change.By = 1
+			}
+			if err := client.ListLLMProvider(args[0], change); err != nil {
+				return err
+			}
+			is, err := client.ShownHook(args[0])
+			if err != nil {
+				return err
+			}
+			shown := views.Hook(is, time.Now()).LLMProviders
+			if wantsJSON(cmd) {
+				return writeJSON(cmd.OutOrStdout(), shown)
+			}
+			printWhatItRunsOn(cmd.OutOrStdout(), shown)
+			return nil
+		}),
+	}
+	cmd.Flags().StringVar(&model, "model", "", "the model it runs on there (empty: the provider's default)")
+	cmd.Flags().StringVar(&effort, "effort", "", "how hard the model thinks (empty: its default)")
+	cmd.Flags().BoolVar(&earlier, "earlier", false, "try it before the one above it")
+	cmd.Flags().BoolVar(&later, "later", false, "try it after the one below it")
+	cmd.Flags().BoolVar(&remove, "remove", false, "take it off the list")
+	cmd.MarkFlagsMutuallyExclusive("earlier", "later", "remove")
+	jsonFlag(cmd.Flags(), views.LLMProvidersView{})
+	return cmd
 }

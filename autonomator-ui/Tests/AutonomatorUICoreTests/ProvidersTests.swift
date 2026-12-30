@@ -22,7 +22,7 @@ private func added(_ name: String) -> String {
 
 private func tried(_ url: String, _ name: String, needsKey: Bool, model: String = "") -> String {
     """
-    {"url":"\(url)","name":"\(name)","answers":true,"needsKey":\(needsKey),"models":[],"added":[],"text":"It answers",
+    {"url":"\(url)","name":"\(name)","add":["providers","add","\(url)"],"answers":true,"needsKey":\(needsKey),"models":[],"added":[],"text":"It answers",
      "settings":[\(setting("providers.\(name).model", "Default model", model, askedAs: "--model")),
        \(setting("providers.\(name).context", "Context", "0"))]}
     """
@@ -30,7 +30,7 @@ private func tried(_ url: String, _ name: String, needsKey: Bool, model: String 
 
 private let offers = """
     [{"kind":"anthropic","title":"Anthropic's API","about":"","added":[],"canAdd":true,"needsKey":true,
-      "name":"anthropic","url":"https://api.anthropic.com","add":["providers","add","anthropic"],
+      "name":"anthropic","url":"https://api.anthropic.com","add":["providers","add","https://api.anthropic.com"],
       "settings":[\(setting("providers.anthropic.budget", "Budget", "", askedAs: "--budget-window-usd"))]},
      {"kind":"api","title":"Another server","about":"","added":[],"canAdd":true,"asksURL":true,"settings":[]}]
     """
@@ -39,7 +39,7 @@ private let offers = """
 @Test func aProviderIsAddedWithWhatWasAnsweredAndThenItsKeyIsAskedFor() async throws {
     let (cli, log) = try scriptedCLI([
         "providers offers --json": offers,
-        "providers add --budget-window-usd 5 --json -- anthropic https://api.anthropic.com": added("anthropic"),
+        "providers add https://api.anthropic.com --name anthropic --budget-window-usd 5 --json": added("anthropic"),
     ])
     var signsIn: [String: Action?] = [:]
     let adding = AddProvider(cli: cli) { signsIn[$0] = $1 }
@@ -57,7 +57,7 @@ private let offers = """
         "providers offers --json": offers,
         "providers try --json -- http://desk:1/v1": tried("http://desk:1/v1", "desk", needsKey: false, model: "qwen3"),
         "providers try --name mine --json -- http://desk:2/v1": tried("http://desk:2/v1", "mine", needsKey: true),
-        "providers add --json -- mine http://desk:2/v1": "!mine is taken",
+        "providers add http://desk:2/v1 --name mine --json": "!mine is taken",
     ])
     let adding = AddProvider(cli: cli) { _, _ in }
     await adding.look()
@@ -79,7 +79,7 @@ private let offers = """
 @Test func anInstallShowsItsStepsUntilOneFailsOrAllAreDone() async throws {
     let offer = """
         [{"kind":"api","title":"Apple Intelligence","about":"","name":"apple","added":[],"canAdd":true,"settings":[],
-          "steps":[{"title":"Install it","state":"waiting"}]}]
+          "add":["providers","install","apple","--yes"],"steps":[{"title":"Install it","state":"waiting"}]}]
         """
     let line = { (state: String, done: Bool, failed: Bool) in
         #"{"name":"apple","done":\#(done),"failed":\#(failed),"text":"","steps":[{"title":"Install it","state":"\#(state)"}]}"#
@@ -99,21 +99,4 @@ private let offers = """
         #expect(adding.install?.steps.first?.state.rawValue == state && adding.error == nil)
         #expect(installed == (done ? ["apple"] : []))
     }
-}
-
-@Test func aChangeToAnAutomationsProvidersIsTheWholeListWithIt() throws {
-    let row = { (name: String, text: String) in
-        #"{"name":"\#(name)","title":"","text":"\#(text)","uses":"","efforts":[],"runsOn":false,"health":"ok"}"#
-    }
-    let list = try CoreJSON.decoder().decode(
-        LLMProviders.self,
-        from: Data(
-            """
-            {"about":"","setting":"s","own":true,"inFile":false,"canReset":true,"others":[],
-             "list":[\(row("claude-code", "claude-code model=opus effort=high")),\(row("codex", "codex"))]}
-            """.utf8))
-    #expect(list.adding("ollama") == "claude-code model=opus effort=high, codex, ollama")
-    #expect(list.swapping(0, 1) == "codex, claude-code model=opus effort=high")
-    #expect(list.removing(1) == "claude-code model=opus effort=high")
-    #expect(list.changing(0, model: "", effort: "low") == "claude-code effort=low, codex")
 }

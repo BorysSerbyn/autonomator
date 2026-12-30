@@ -108,6 +108,10 @@ func (x *settingChanged) act(ctx context.Context, d *daemon, _ io.Writer) (any, 
 	return d.live.app.changeSettingHere(ctx, x)
 }
 
+func (x *llmProviderListed) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	return d.live.app.listLLMProviderHere(ctx, x)
+}
+
 func (x *providerSet) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 	if err := d.live.app.setProviderHere(ctx, x); err != nil {
 		return nil, err

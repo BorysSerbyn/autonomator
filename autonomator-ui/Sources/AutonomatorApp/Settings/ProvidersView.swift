@@ -12,6 +12,7 @@ final class ProvidersModel: ObservableObject {
     @Published var working: [String: String] = [:]
     @Published var errors: [String: String] = [:]
     @Published var adding: AddProvider?
+    @Published var words: Components.Schemas.Section?
     let cli: CLI
     static let all = ""
     private var following: Following?
@@ -167,8 +168,8 @@ struct ProvidersCard: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             HealthDot(health: "attention")
             VStack(alignment: .leading, spacing: 2) {
-                Text("Add what your prompts run on").font(.headline)
-                Text("Prompts need a provider. Programs run without one.")
+                Text(model.words?.emptyTitle ?? "").font(.headline)
+                Text(model.words?.empty ?? "")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -179,7 +180,7 @@ struct ProvidersCard: View {
             divider
             OfferRows(offers: offers) { model.add($0) }
             divider
-            footnote("You can add several. Each automation runs on the first one in its own list that's set up here.")
+            footnote(model.words?.footer ?? "")
         } else if model.unlisted == nil {
             divider
             ReadingRow(text: "Looking at what's here…")
@@ -192,9 +193,7 @@ struct ProvidersCard: View {
             row(provider)
         }
         divider
-        footnote(
-            "Each automation runs on the first provider in its own list that's enabled here. "
-                + "A problem doesn't move it to the next one; disabling the provider does.")
+        footnote(model.words?.footer ?? "")
     }
 
     @ViewBuilder private func row(_ provider: ProviderView) -> some View {

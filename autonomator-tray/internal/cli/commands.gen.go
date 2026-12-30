@@ -317,6 +317,38 @@ func (c CLI) AutomationsPause(automation string) (contract.Change, error) {
 	return out, c.answer(&out, args, trailing)
 }
 
+type AutomationsProviderFlags struct {
+	Earlier bool
+	Effort  string
+	Later   bool
+	Model   string
+	Remove  bool
+}
+
+func (c CLI) AutomationsProvider(name string, provider string, f AutomationsProviderFlags) (contract.LLMProvidersView, error) {
+	args := []string{"automations", "provider"}
+	if f.Earlier {
+		args = append(args, "--earlier")
+	}
+	if f.Effort != "" {
+		args = append(args, "--effort", f.Effort)
+	}
+	if f.Later {
+		args = append(args, "--later")
+	}
+	if f.Model != "" {
+		args = append(args, "--model", f.Model)
+	}
+	if f.Remove {
+		args = append(args, "--remove")
+	}
+	var trailing []string
+	trailing = append(trailing, name)
+	trailing = append(trailing, provider)
+	var out contract.LLMProvidersView
+	return out, c.answer(&out, args, trailing)
+}
+
 type AutomationsReportFlags struct {
 	Description string
 	DryRun      bool
@@ -783,6 +815,7 @@ type ProvidersAddFlags struct {
 	Context         *int
 	KeepAlive       string
 	Model           string
+	Name            string
 	Replace         bool
 	UsageLimit      string
 }
@@ -809,6 +842,9 @@ func (c CLI) ProvidersAdd(name string, url string, f ProvidersAddFlags) (contrac
 	}
 	if f.Model != "" {
 		args = append(args, "--model", f.Model)
+	}
+	if f.Name != "" {
+		args = append(args, "--name", f.Name)
 	}
 	if f.Replace {
 		args = append(args, "--replace")

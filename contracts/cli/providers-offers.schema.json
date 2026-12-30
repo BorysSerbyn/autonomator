@@ -36,7 +36,9 @@
             "sign-out",
             "show",
             "set",
-            "add"
+            "add",
+            "earlier",
+            "later"
           ]
         },
         "label": {
@@ -160,12 +162,19 @@
         "noLimit": {
           "type": "string"
         },
+        "nameHelp": {
+          "type": "string",
+          "description": "NameHelp and KeyHelp say what its name is for and how its key is asked for, where it takes one."
+        },
+        "keyHelp": {
+          "type": "string"
+        },
         "add": {
           "items": {
             "type": "string"
           },
           "type": "array",
-          "description": "Add is the command that adds it; with Steps, it runs programs on this computer, so show the steps and scripts and ask first."
+          "description": "Add is the command that adds it, with what's suggested for its Settings: add each that's answered as its askedAs and the answer, and a name typed for it as --name. With Steps, it runs programs on this computer, so show the steps and scripts and ask first."
         },
         "steps": {
           "items": {

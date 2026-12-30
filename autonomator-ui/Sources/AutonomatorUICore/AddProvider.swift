@@ -104,15 +104,14 @@ public final class AddProvider: ObservableObject, Identifiable {
 
     public func add() async {
         guard ready, let offer else { return }
+        let named = isNamed ? ["--name", trimmed(name)] : []
         let given = asked.flatMap { setting -> [String] in
-            let answer = self.answer(to: setting)
-            guard let flag = setting.askedAs, answer != setting.defaultText else { return [] }
+            guard let flag = setting.askedAs, let answer = answers[flag] else { return [] }
             return [flag, answer]
         }
-        let command = isNamed ? ["providers", "add"] : offer.add ?? []
-        let trailing = isNamed ? [trimmed(name), trimmed(url)] : []
+        let command = (tried?.add ?? offer.add ?? []) + named + given
         (doing, error) = (.adding, nil)
-        let result = await cli.background { $0.call(ProviderView.self, command + given, trailing: trailing) }
+        let result = await cli.background { $0.call(ProviderView.self, command) }
         doing = nil
         switch result {
         case .success(let provider):
@@ -122,10 +121,10 @@ public final class AddProvider: ObservableObject, Identifiable {
     }
 
     public func installAndAdd() {
-        guard doing == nil, let name = offer?.name else { return }
+        guard doing == nil, let command = offer?.add else { return }
         (doing, error) = (.installing, nil)
         installing = Following.started(
-            cli: cli, arguments: ["providers", "install", name, "--yes"], again: false
+            cli: cli, arguments: command, again: false
         ) { [weak self] (pushed: Result<ProviderInstall, CLI.Failure>) in
             self?.installed(pushed)
         }

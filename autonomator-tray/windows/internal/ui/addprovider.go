@@ -191,11 +191,14 @@ func (a *addProvider) add() {
 		return
 	}
 	command := slices.Clone(a.of.Add)
+	if a.tried != nil {
+		command = slices.Clone(a.tried.Add)
+	}
 	if a.hasAName() {
-		command = []string{"providers", "add", strings.TrimSpace(a.name.Text), strings.TrimSpace(a.url.Text)}
+		command = append(command, "--name", strings.TrimSpace(a.name.Text))
 	}
 	for _, s := range a.settings() {
-		if v := a.answer(s); v != s.DefaultText {
+		if v, answered := a.answers[s.AskedAs]; answered {
 			command = append(command, s.AskedAs, v)
 		}
 	}
@@ -331,13 +334,13 @@ func (a *addProvider) form() []fyne.CanvasObject {
 	}
 	var who []fyne.CanvasObject
 	if a.hasAName() && (a.tried != nil || !a.isAServer()) {
-		name := field("Name", "Automations list it by this name.", fixedWidth(200, a.name))
+		name := field("Name", a.of.NameHelp, fixedWidth(200, a.name))
 		if a.tried != nil && a.tried.NameProblem != "" && a.name.Text == a.tried.Name {
 			name = container.New(&stackLayout{}, name, padded(-8, 0, rowInset-8, rowInset-8, errorRow(a.tried.NameProblem)))
 		}
 		who = append(who, name)
 		if a.needsKey() {
-			who = append(who, inset(lines(widget.NewLabel("Key"), secondary("Add opens a page in your browser to enter it. It's kept in your keyring."))))
+			who = append(who, inset(lines(widget.NewLabel("Key"), secondary(a.of.KeyHelp))))
 		}
 	}
 	objects := []fyne.CanvasObject{}

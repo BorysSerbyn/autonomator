@@ -36,15 +36,13 @@ struct LLMProvidersCard: View {
             HStack(spacing: 10) {
                 Menu("Add…") {
                     ForEach(providers.others, id: \.name) { other in
-                        Button(other.title + (other.state.map { " (\($0))" } ?? "")) {
-                            save(providers.adding(other.name))
-                        }
+                        Button(other.add.label) { change(other.add.command) }
                     }
                 }
                 .fixedSize()
                 .disabled(providers.others.isEmpty)
-                if providers.others.isEmpty {
-                    Text("All those in Settings are listed.").font(.subheadline).foregroundStyle(.secondary)
+                if let none = providers.noOthers {
+                    Text(none).font(.subheadline).foregroundStyle(.secondary)
                 }
             }
             .padding(.horizontal, SettingsMetrics.rowInset)
@@ -54,7 +52,7 @@ struct LLMProvidersCard: View {
 
     private var divider: some View { Divider().padding(.leading, SettingsMetrics.rowInset) }
 
-    private func save(_ list: String) { model.set(providers.setting, list) }
+    private func change(_ command: [String]) { model.changeProviders(providers.setting, command) }
 
     @ViewBuilder private func row(_ index: Int, _ provider: LLMProviderRow) -> some View {
         let isOpen = open.contains(provider.name)
@@ -75,16 +73,14 @@ struct LLMProvidersCard: View {
                 Spacer(minLength: 8)
                 Text(provider.uses).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
             }
-            changer("arrow.up", "Try it earlier", index > 0) { providers.swapping(index, index - 1) }
-            changer("arrow.down", "Try it later", index < providers.list.count - 1) {
-                providers.swapping(index, index + 1)
-            }
-            changer("xmark", "Take it off the list", providers.list.count > 1) { providers.removing(index) }
+            changer("arrow.up", provider.action(.earlier))
+            changer("arrow.down", provider.action(.later))
+            changer("xmark", provider.action(.remove))
         }
         .padding(.trailing, SettingsMetrics.rowInset)
         said(provider)
         if isOpen {
-            choices(index, provider)
+            choices(provider)
                 .padding(.leading, 34)
                 .padding(.trailing, 10)
                 .padding(.bottom, 10)
@@ -98,18 +94,16 @@ struct LLMProvidersCard: View {
         if open.contains(name) { model.readProviderModels() }
     }
 
-    private func changer(
-        _ image: String, _ help: String, _ can: Bool, _ list: @escaping () -> String
-    ) -> some View {
+    private func changer(_ image: String, _ action: Action?) -> some View {
         Button {
-            save(list())
+            if let action { change(action.command) }
         } label: {
             Image(systemName: image).frame(width: 18, height: 18)
         }
         .buttonStyle(.borderless)
-        .disabled(!can)
-        .help(help)
-        .accessibilityLabel(help)
+        .disabled(action == nil)
+        .help(action?.label ?? "")
+        .accessibilityLabel(action?.label ?? "")
     }
 
     @ViewBuilder private func said(_ provider: LLMProviderRow) -> some View {
@@ -140,23 +134,22 @@ struct LLMProvidersCard: View {
         }
     }
 
-    private func choices(_ index: Int, _ provider: LLMProviderRow) -> some View {
+    private func choices(_ provider: LLMProviderRow) -> some View {
         let (model, effort) = (provider.model ?? "", provider.effort ?? "")
-        let exactly = provider.exactly.map { " \(model) is \($0) now." } ?? ""
         let efforts = provider.efforts + (provider.efforts.contains(effort) || effort.isEmpty ? [] : [effort])
         return SettingsCard(nested: true) {
-            ControlRow("Model", about: "When unset, its default.\(exactly)") {
+            ControlRow("Model", about: provider.modelHelp) {
                 SettingField(
                     label: "Model", value: model, prompt: provider.defaultModel ?? "unset",
                     choices: self.model.providerModels[provider.name] ?? []
-                ) { save(providers.changing(index, model: $0.trimmingCharacters(in: .whitespaces), effort: effort)) }
+                ) { change(provider.change + ["--model", $0.trimmingCharacters(in: .whitespaces)]) }
             }
             divider
-            ControlRow("Effort", about: "How hard the model thinks. When unset, the model's own default.") {
+            ControlRow("Effort", about: providers.effortHelp) {
                 Picker(
                     "Effort",
                     selection: Binding(
-                        get: { effort }, set: { save(providers.changing(index, model: model, effort: $0)) })
+                        get: { effort }, set: { change(provider.change + ["--effort", $0]) })
                 ) {
                     Text("unset").tag("")
                     ForEach(efforts, id: \.self) { Text($0).tag($0) }

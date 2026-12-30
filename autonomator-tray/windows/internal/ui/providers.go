@@ -34,6 +34,7 @@ type providers struct {
 	open     map[string]bool
 	working  map[string]string
 	errors   map[string]string
+	words    contract.Section
 }
 
 func newProviders(c cli.CLI, win fyne.Window, async, aside Async, resized func()) *providers {
@@ -124,8 +125,7 @@ func (p *providers) rows() []fyne.CanvasObject {
 		for _, is := range p.list {
 			rows = append(rows, divider(), p.row(is))
 		}
-		rows = append(rows, divider(), inset(secondary("Each automation runs on the first provider in its own list that's enabled here. "+
-			"A problem doesn't move it to the next one; disabling the provider does.")))
+		rows = append(rows, divider(), inset(secondary(p.words.Footer)))
 	case p.read:
 		rows = append(rows, p.noneSetUp()...)
 	case p.unlisted == "":
@@ -135,9 +135,9 @@ func (p *providers) rows() []fyne.CanvasObject {
 }
 
 func (p *providers) noneSetUp() []fyne.CanvasObject {
-	title := heading("Add what your prompts run on", false)
+	title := heading(p.words.EmptyTitle, false)
 	rows := []fyne.CanvasObject{divider(), inset(padded(0, 0, 8, 0, besideFirst(healthDot("attention", false, 10), title,
-		lines(title, secondary("Prompts need a provider. Programs run without one.")))))}
+		lines(title, secondary(p.words.Empty)))))}
 	if p.unlisted != "" {
 		return rows
 	}
@@ -145,7 +145,7 @@ func (p *providers) noneSetUp() []fyne.CanvasObject {
 		return append(rows, divider(), inset(container.NewHBox(spinner(), secondaryLine("Looking at what's here…"))))
 	}
 	rows = append(rows, offerRows(p.offers, func(o contract.ProviderOfferView) { newAddProvider(p).ask(o) })...)
-	return append(rows, divider(), inset(secondary("You can add several. Each automation runs on the first one in its own list that's set up here.")))
+	return append(rows, divider(), inset(secondary(p.words.Footer)))
 }
 
 func (p *providers) row(is contract.ProviderView) fyne.CanvasObject {

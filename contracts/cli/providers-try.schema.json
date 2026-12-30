@@ -156,6 +156,13 @@
       },
       "type": "array",
       "description": "Settings are what it would have once added under Name, to ask before adding it: its first model, and the rest at their defaults."
+    },
+    "add": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "description": "Add is the command that adds it, as an offer's."
     }
   },
   "additionalProperties": false,
@@ -168,7 +175,8 @@
     "models",
     "added",
     "text",
-    "settings"
+    "settings",
+    "add"
   ],
   "title": "autono providers try --json",
   "description": "ServerTriedView is `providers try --json`: what a URL answered before it's added."

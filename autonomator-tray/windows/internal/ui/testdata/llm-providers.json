@@ -63,6 +63,37 @@
             }
           ]
         }
+      ],
+      "modelHelp": "When unset, its default.",
+      "change": [
+        "automations",
+        "provider",
+        "standup",
+        "claude-code"
+      ],
+      "actions": [
+        {
+          "name": "later",
+          "label": "Try it later",
+          "command": [
+            "automations",
+            "provider",
+            "standup",
+            "claude-code",
+            "--later"
+          ]
+        },
+        {
+          "name": "remove",
+          "label": "Take it off the list",
+          "command": [
+            "automations",
+            "provider",
+            "standup",
+            "claude-code",
+            "--remove"
+          ]
+        }
       ]
     },
     {
@@ -81,7 +112,49 @@
       ],
       "runsOn": false,
       "skipped": "Disabled",
-      "health": "none"
+      "health": "none",
+      "modelHelp": "When unset, its default.",
+      "change": [
+        "automations",
+        "provider",
+        "standup",
+        "codex"
+      ],
+      "actions": [
+        {
+          "name": "earlier",
+          "label": "Try it earlier",
+          "command": [
+            "automations",
+            "provider",
+            "standup",
+            "codex",
+            "--earlier"
+          ]
+        },
+        {
+          "name": "later",
+          "label": "Try it later",
+          "command": [
+            "automations",
+            "provider",
+            "standup",
+            "codex",
+            "--later"
+          ]
+        },
+        {
+          "name": "remove",
+          "label": "Take it off the list",
+          "command": [
+            "automations",
+            "provider",
+            "standup",
+            "codex",
+            "--remove"
+          ]
+        }
+      ]
     },
     {
       "name": "apple",
@@ -96,17 +169,67 @@
       ],
       "runsOn": false,
       "skipped": "Not set up",
-      "health": "none"
+      "health": "none",
+      "modelHelp": "When unset, its default.",
+      "change": [
+        "automations",
+        "provider",
+        "standup",
+        "apple"
+      ],
+      "actions": [
+        {
+          "name": "earlier",
+          "label": "Try it earlier",
+          "command": [
+            "automations",
+            "provider",
+            "standup",
+            "apple",
+            "--earlier"
+          ]
+        },
+        {
+          "name": "remove",
+          "label": "Take it off the list",
+          "command": [
+            "automations",
+            "provider",
+            "standup",
+            "apple",
+            "--remove"
+          ]
+        }
+      ]
     }
   ],
   "others": [
     {
       "name": "anthropic",
-      "title": "anthropic"
+      "add": {
+        "name": "add",
+        "label": "anthropic",
+        "command": [
+          "automations",
+          "provider",
+          "standup",
+          "anthropic"
+        ]
+      }
     },
     {
       "name": "ollama",
-      "title": "ollama"
+      "add": {
+        "name": "add",
+        "label": "ollama",
+        "command": [
+          "automations",
+          "provider",
+          "standup",
+          "ollama"
+        ]
+      }
     }
-  ]
+  ],
+  "effortHelp": "How hard the model thinks. When unset, the model's own default."
 }
