@@ -90,6 +90,12 @@ func TestAnAutomationsProvidersAreShownSetAndReset(t *testing.T) {
 		cliFails(t, cfg, why, "settings", "set", setting, list)
 	}
 
+	mustCLI(t, cfg, "settings", "set", "providers.desk.url", "http://localhost:1/v1")
+	mustCLI(t, cfg, "settings", "set", setting, "desk")
+	if on := shown("desk (Runs on this)").List[0]; len(on.Problems) != 1 || on.Problems[0].Text != "Nothing answers at http://localhost:1/v1" {
+		t.Errorf("its provider's own problem: %+v", on.Problems)
+	}
+
 	mustCLI(t, cfg, "settings", "reset", setting)
 	shown(authors...)
 	if out := mustCLI(t, cfg, "automations", "show", "brief"); !strings.Contains(out, "1. codex (Not set up)\n") {

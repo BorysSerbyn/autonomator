@@ -52,7 +52,7 @@ func llmProviders(of string, f *engine.PromptProviders) *LLMProvidersView {
 		return nil
 	}
 	v := &LLMProvidersView{About: "It runs on the first one that's set up and enabled.", Setting: automations.Key(of, settings.LLMProvidersField), Own: f.Own, InFile: f.InFile, CanReset: f.Own && f.InFile,
-		Problems: whatItCantDo(f.Wrong, f.Each), List: []LLMProviderRow{}, Others: []OtherLLMProvider{}}
+		Problems: problemsShown(f.Wrong, f.Each), List: []LLMProviderRow{}, Others: []OtherLLMProvider{}}
 	switch {
 	case v.CanReset:
 		v.About += " This is your own list, in place of the author's."
@@ -77,7 +77,7 @@ const isDisabled = "Disabled"
 func llmProviderRow(p engine.PromptProvider) LLMProviderRow {
 	r := LLMProviderRow{Name: p.Name, Title: p.Title, Text: settings.LLMProvider{Name: p.Name, Model: p.Model, Effort: p.Effort}.String(),
 		Model: p.Model, Exactly: p.Exactly, Effort: p.Effort, DefaultModel: p.DefaultModel, Uses: "default model", Efforts: p.Efforts, RunsOn: p.RunsOn, Health: p.Health,
-		Problems: problemsSaid(p.Problems), CantDo: whatItCantDo(p.CantDo, []engine.PromptProvider{p})}
+		Problems: problemsShown(p.Problems, []engine.PromptProvider{p}), CantDo: problemsShown(p.CantDo, []engine.PromptProvider{p})}
 	if p.Model != "" {
 		r.Uses = p.Model
 	}
@@ -95,7 +95,7 @@ func llmProviderRow(p engine.PromptProvider) LLMProviderRow {
 	return r
 }
 
-func whatItCantDo(problems []engine.SetupProblem, on []engine.PromptProvider) []SetupProblem {
+func problemsShown(problems []engine.SetupProblem, on []engine.PromptProvider) []SetupProblem {
 	out := problemsSaid(problems)
 	for i, p := range out {
 		if !slices.ContainsFunc(on, func(of engine.PromptProvider) bool { return strings.HasPrefix(p.Text, of.Title+" ") }) {
