@@ -219,12 +219,22 @@ struct TurnOnSheet<Row: ReviewShown>: View {
             if let review = turnOn.review?.review, let unmet = review.unmet, !unmet.isEmpty {
                 UnmetRows(title: review.unmetTitle ?? "", unmet: unmet)
             }
+            if let text = turnOn.allBelow?.confirm?.text {
+                Text(text)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             HStack {
                 if turnOn.working { ProgressView().controlSize(.small) }
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button(turnOn.confirmTitle) { Task { await turnOn.confirm() } }
+                if let all = turnOn.allBelow {
+                    Button(turnOn.confirmTitle(all)) { Task { await turnOn.confirm(allBelowToo: true) } }
+                        .disabled(turnOn.review == nil || turnOn.working)
+                }
+                Button(turnOn.confirmTitle(turnOn.action)) { Task { await turnOn.confirm() } }
                     .keyboardShortcut(.defaultAction)
                     .disabled(turnOn.review == nil || turnOn.action == nil || turnOn.working)
             }

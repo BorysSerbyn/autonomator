@@ -7,6 +7,8 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
+
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 var openMeetReplies = map[string]string{
@@ -100,6 +102,26 @@ var briefReplies = map[string]string{
 	"runs --limit 50 --json -- brief":      `{"runs":[]}`,
 	"memory list --routine brief --json":   "@memories-standup.json",
 	"hooks trust brief --check --json":     "@trust-brief.json",
+}
+
+func TestTurningOnARoutineWithAllItReliesOn(t *testing.T) {
+	replies := map[string]string{"hooks trust brief --yes --resume-all --json": "{}"}
+	for k, v := range briefReplies {
+		replies[k] = v
+	}
+	h, f, _ := newRoutineOnEvents(t, "brief", replies)
+	h.turnOn.actions = func() []contract.Action {
+		return append(h.actions(), contract.Action{Name: "turn-on-all", Label: "Turn On All", Review: true,
+			Command: []string{"hooks", "trust", "brief", "--yes", "--resume-all"},
+			Confirm: &contract.Confirm{Title: "Trust and Turn On All", Text: "It also turns on collector."}})
+	}
+	test.Tap(button(t, h.Content(), "Turn On…"))
+	mustShow(t, review(t, h.turnOn), "It also turns on collector.", "Trust and Turn On")
+	test.Tap(button(t, review(t, h.turnOn), "Trust and Turn On All"))
+	f.mustHaveRun(t, "hooks trust brief --yes --resume-all --json")
+	if h.turnOn.dialog != nil {
+		t.Fatal("the review stayed open once it was all on")
+	}
 }
 
 func TestTurningOnARoutineAndItsStream(t *testing.T) {

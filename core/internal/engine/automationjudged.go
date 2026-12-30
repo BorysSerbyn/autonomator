@@ -217,7 +217,7 @@ func (n *automation) judged(is automationSet, runs runsGo, facts automationFacts
 	v := statustree.Verdict{NotTakenIn: taken == nil, DueACheck: facts.unread, Target: runs.opens, Runs: &statustree.Activity{Off: !is.enabled && !is.gone, Busy: runs.busy}}
 	v.Target.Hook, v.Target.Section = n.name, n.sectionOf(is.def)
 	v.Target = v.Target.Aimed("")
-	v.Untrusted = is.untrusted != nil
+	v.Untrusted, v.Paused = is.untrusted != nil, is.installed && !is.enabled
 	if v.Runs.HoldsBack = runs.unwell; is.installed && !is.enabled && is.pastRate == nil {
 		v.Runs.HoldsBack = &problem.Problem{What: said.T(n.name + " is paused"), Fix: said.T(said.Cmd(Hooks.Name(), "resume", n.name)), Severity: problem.Error, Opens: v.Target}
 	}

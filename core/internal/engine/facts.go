@@ -60,6 +60,7 @@ type HookFacts struct {
 	ToolsError    string                `json:"toolsError,omitempty"`
 	Dependencies  []DependencyFacts     `json:"dependencies"`
 	Unmet         []said.Text           `json:"unmet,omitempty"`
+	PausedBelow   []string              `json:"pausedBelow,omitempty"`
 	Warnings      []string              `json:"warnings,omitempty"`
 }
 

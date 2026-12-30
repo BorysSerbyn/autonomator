@@ -1,5 +1,5 @@
 cli.changeLogMu: one line at a time in the log of what MCP changed
-engine.Dataset.moving: one change at a time to the files in a dataset's folder, which are on disk
+Dataset.moving: one change at a time to the files in a dataset's folder, which are on disk
 engine.logging: one line at a time in the daemon's log
 enginetest.*: tests only
 llm.runVersion: tests put another in its place

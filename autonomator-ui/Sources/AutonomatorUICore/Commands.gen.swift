@@ -197,10 +197,11 @@ extension CLI {
         return call(Components.Schemas.HookView.self, arguments, trailing: trailing)
     }
 
-    public func automationsTrust(_ automation: String, check: Bool = false, resume: Bool = false, yes: Bool = false) -> Result<Components.Schemas.HookView, Failure> {
+    public func automationsTrust(_ automation: String, check: Bool = false, resume: Bool = false, resumeAll: Bool = false, yes: Bool = false) -> Result<Components.Schemas.HookView, Failure> {
         var arguments: [String] = ["automations", "trust"]
         if check { arguments.append("--check") }
         if resume { arguments.append("--resume") }
+        if resumeAll { arguments.append("--resume-all") }
         if yes { arguments.append("--yes") }
         var trailing: [String] = []
         trailing.append(automation)

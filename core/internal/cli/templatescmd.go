@@ -129,7 +129,7 @@ func newTemplatesInstallCmd() *cobra.Command {
 			"plugins, datasets, stream and apps, itself or through each other. One that's there already is kept as it is. If one " +
 			"can't be installed, those it installed are removed again (a dataset's files never are). " +
 			"Each starts off and untrusted, and a plugin isn't tried: `" + edge.Tree + " trust <name> --resume` shows everything it needs, " +
-			"trusts it all and turns on that one; the " + edge.Nouns + " it relies on are turned on with `" + edge.Tree + " resume <name>`. " +
+			"trusts it all and turns on that one; the " + edge.Nouns + " it relies on are turned on with `" + edge.Tree + " resume <name>`, or all at once with `--resume-all` instead. " +
 			"Values come from --set, then the template's defaults; required ones without a value are asked for (or an " +
 			"error, without a terminal). With no template, in a terminal, it asks which projects I work on, then which " +
 			"of their templates and those for any project to install (the installer runs it on a first install).",

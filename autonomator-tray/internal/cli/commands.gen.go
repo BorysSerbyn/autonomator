@@ -368,9 +368,10 @@ func (c CLI) AutomationsShow(automation string) (contract.HookView, error) {
 }
 
 type AutomationsTrustFlags struct {
-	Check  bool
-	Resume bool
-	Yes    bool
+	Check     bool
+	Resume    bool
+	ResumeAll bool
+	Yes       bool
 }
 
 func (c CLI) AutomationsTrust(automation string, f AutomationsTrustFlags) (contract.HookView, error) {
@@ -380,6 +381,9 @@ func (c CLI) AutomationsTrust(automation string, f AutomationsTrustFlags) (contr
 	}
 	if f.Resume {
 		args = append(args, "--resume")
+	}
+	if f.ResumeAll {
+		args = append(args, "--resume-all")
 	}
 	if f.Yes {
 		args = append(args, "--yes")

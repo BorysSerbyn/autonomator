@@ -18,10 +18,21 @@ type TrustReview struct {
 	Changes   []string
 	Also      []string
 	TurnOn    TurnOn
+	Paused    []string
 	Unmet     []runstatus.Reason
 	Approval  trust.Approval
 	Approvals map[string]trust.Approval
+
+	PausedKeys []string
 }
+
+type TurningOn int
+
+const (
+	OnlyTrust TurningOn = iota
+	OnlyIt
+	AllBelowToo
+)
 
 type (
 	reviewAsked struct{ Store, Name string }
@@ -66,7 +77,9 @@ func (g *graph) review(s Store, name string) (any, error) {
 	if !rv.Trusted {
 		r.Approvals[o.Key()] = rv.Approval
 	}
-	r.Unmet = problem.Reasons(problem.EachOnce(append(t.Unfit, statustree.WhatStops(statusesBelow(o)...).OnceTrusted()...)))
+	below := statusesBelow(o)
+	r.Paused, r.PausedKeys = statustree.Paused(below...)
+	r.Unmet = problem.Reasons(problem.EachOnce(append(t.Unfit, statustree.WhatStops(below...).OnceTrusted()...)))
 	for _, y := range trustedWith(needsBelow(o)) {
 		if rv := reviewOf(y); !rv.Why.IsZero() {
 			r.Approvals[y.Key()], r.Also = rv.Approval, append(r.Also, calledByKey(y.Key()))
@@ -92,7 +105,7 @@ func beginsOnceTrusted(approved map[string]trust.Approval) (apps []statustree.No
 	return apps, begins || len(apps) > 0
 }
 
-func (c *Client) ApplyTrust(s Store, name string, r *TrustReview, resume bool) (said.Text, error) {
+func (c *Client) ApplyTrust(s Store, name string, r *TrustReview, on TurningOn) (said.Text, error) {
 	if err := c.asks(&trusted{Approvals: r.Approvals, At: time.Now()}); err != nil {
 		return said.Text{}, err
 	}
@@ -106,11 +119,20 @@ func (c *Client) ApplyTrust(s Store, name string, r *TrustReview, resume bool) (
 	for _, also := range r.Also {
 		done = append(done, said.T("Trusted its "+also))
 	}
-	if resume {
-		if _, err := c.SetEnabled(s, name, true); err != nil {
+	if on != OnlyTrust {
+		turning := &turnedOn{Store: s.Name(), Name: name, On: true}
+		if on == AllBelowToo {
+			turning.WithIt = r.PausedKeys
+		}
+		if err := c.asks(turning); err != nil {
 			return said.Text{}, err
 		}
+	}
+	if on != OnlyTrust && r.TurnOn.Resumes {
 		done = append(done, r.TurnOn.Resumed)
+	}
+	if on == AllBelowToo && len(r.Paused) > 0 {
+		done = append(done, said.T("Turned on "+strings.Join(r.Paused, ", ")+" too"))
 	}
 	after, err := answered[TrustReview](c, &reviewAsked{s.Name(), name})
 	if err != nil {

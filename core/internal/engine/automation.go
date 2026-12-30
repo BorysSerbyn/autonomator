@@ -225,6 +225,7 @@ func (rd readiness) view(needs []dependsOn) *HookFacts {
 		v.Program = programView(needs, Hooks, d.Name(), *d.Program)
 	}
 	describeTrigger(d, &v, rd, offered)
+	v.PausedBelow, _ = statustree.Paused(rd.is.Below...)
 	v.Actions = actions(d, v, rd)
 	return &v
 }
@@ -245,6 +246,10 @@ func actions(d automations.Definition, v HookFacts, rd readiness) Offers {
 		as.add("stop", "", name)
 	}
 	as.toggle(tree, name, rd.needsTurnOn(), v.Enabled, v.Trusted, "--resume")
+	if i := slices.IndexFunc(as, func(a Offer) bool { return a.Name == "turn-on" }); i >= 0 && len(v.PausedBelow) > 0 {
+		as[i].Review = true
+		as.add("turn-on-all", tree, name, "--resume-all").Review = true
+	}
 	as.add("logs", tree, name)
 	as.add("report", tree, name)
 	if d.Prompt != nil {

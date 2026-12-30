@@ -204,7 +204,7 @@ func TestAskingForAThingJustEditedTakesTheEdit(t *testing.T) {
 	if err != nil || r.Trusted {
 		t.Fatalf("reviewed %+v: %v", r, err)
 	}
-	if _, err := asked(a).ApplyTrust(Hooks, "backup", r, false); err != nil {
+	if _, err := asked(a).ApplyTrust(Hooks, "backup", r, OnlyTrust); err != nil {
 		t.Fatal(err)
 	}
 	finished(t, byDaemon(a, "backup", false))

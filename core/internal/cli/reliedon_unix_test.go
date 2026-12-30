@@ -62,6 +62,39 @@ func TestAReviewShowsEachThingOnceAndOnlyWhatTheYesWontSettle(t *testing.T) {
 	}
 }
 
+func TestOneYesTurnsOnAllThatsBelowWhenIAskForIt(t *testing.T) {
+	c := newChain(t)
+	c.adds("collector", "true\n")
+	c.adds("analysis", "true\n", "collector")
+	c.adds("report", "echo reported\n", "analysis")
+	offered := func(label string) {
+		t.Helper()
+		i := slices.IndexFunc(c.says("report").Actions, func(a views.Action) bool { return a.Name == "turn-on-all" })
+		if label == "" && i < 0 {
+			return
+		}
+		if i < 0 || c.says("report").Actions[i].Confirm.Title != label {
+			t.Fatalf("it offers %+v, not %q", c.says("report").Actions, label)
+		}
+	}
+	offered("Trust and Turn On All")
+	mustCLI(t, c.cfg, "automations", "trust", "report", "--yes")
+	offered("Turn On All")
+	if out := mustCLI(t, c.cfg, "automations", "trust", "report", "--yes", "--resume-all"); !strings.Contains(out, "Turned on analysis, collector too") {
+		t.Fatalf("it says %q", out)
+	}
+	for _, name := range []string{"collector", "analysis", "report"} {
+		c.wants(name, runstatus.HealthOK, "")
+		if is := c.says(name); !is.Enabled || !is.Trusted {
+			t.Fatalf("%s isn't on: %+v", name, is)
+		}
+	}
+	offered("")
+	mustCLI(t, c.cfg, "automations", "pause", "collector")
+	mustCLI(t, c.cfg, "automations", "trust", "report", "--yes", "--resume-all")
+	mustCLI(t, c.cfg, "run", "report")
+}
+
 func (c chain) adds(name, body string, reliesOn ...string) {
 	c.t.Helper()
 	desc := "executable: ./prog\nwrites: false\nschedule: \"0 9 1 1 *\"\n"

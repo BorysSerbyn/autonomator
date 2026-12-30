@@ -46,7 +46,7 @@ public final class TurnOn<Row: Reviewable>: ObservableObject {
     @Published public private(set) var review: Row?
     @Published public private(set) var loadError: String?
     public let pending: PendingAction
-    public var working: Bool { pending.isPending("turn-on") }
+    public var working: Bool { pending.isPending("turn-on") || pending.isPending("turn-on-all") }
     @Published public private(set) var error: String?
     public let signIns: SignIns
     public var afterSignIn: () -> Void = {}
@@ -75,7 +75,9 @@ public final class TurnOn<Row: Reviewable>: ObservableObject {
 
     public var action: Action? { (review ?? view())?.action("turn-on") }
 
-    public var confirmTitle: String { action.map { $0.confirm?.title ?? $0.label } ?? "" }
+    public var allBelow: Action? { (review ?? view())?.action("turn-on-all") }
+
+    public func confirmTitle(_ action: Action?) -> String { action.map { $0.confirm?.title ?? $0.label } ?? "" }
 
     public func start() {
         guard let view = view(), let turnOn = view.action("turn-on") else { return }
@@ -116,10 +118,10 @@ public final class TurnOn<Row: Reviewable>: ObservableObject {
         }
     }
 
-    public func confirm() async {
+    public func confirm(allBelowToo: Bool = false) async {
         error = nil
-        let turnOn = action
-        error = await pending.run("turn-on", label: "Turning On…", then: turnedOn) { [cli] in
+        let turnOn = allBelowToo ? allBelow : action
+        error = await pending.run(allBelowToo ? "turn-on-all" : "turn-on", label: "Turning On…", then: turnedOn) { [cli] in
             await cli.background { $0.take(turnOn)?.message }
         }
         if error == nil { showing = false }

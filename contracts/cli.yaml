@@ -308,6 +308,7 @@ commands:
     example: |-
       autono automations trust digest --check --json   # review only
       autono automations trust digest --yes --resume    # trust it and turn it on
+      autono automations trust digest --yes --resume-all  # and everything it needs that's paused
     flags:
       - name: --check
         type: bool
@@ -318,6 +319,9 @@ commands:
       - name: --resume
         type: bool
         usage: also turn it on, if it's off (turns it on in one step)
+      - name: --resume-all
+        type: bool
+        usage: also turn it on, with everything it needs that's paused, such as the automations it relies on
       - name: --yes
         type: bool
         usage: don't ask (after reviewing what it can reach)

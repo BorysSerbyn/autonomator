@@ -290,6 +290,7 @@ func (s *Stream) judged(file fileSays[streamDefinition], unmoved *json.RawMessag
 	file.unusable = s.unusableWith(file, unmoved, paused)
 	v := file.judgedOf(s)
 	v.Offers = &statustree.Offer{Of: s.offers(file.def)}
+	v.Paused = paused != nil
 	v.Combines = streamAndItsApps{s.name, paused != nil, failing, s.needsOf(file.def)}
 	return hooks.shownIn(v)
 }

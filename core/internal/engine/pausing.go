@@ -22,6 +22,7 @@ func (c *Client) SetEnabled(s Store, name string, on bool) (path string, err err
 type turnedOn struct {
 	Store, Name string
 	On          bool
+	WithIt      []string
 	Path        string
 }
 
@@ -34,11 +35,19 @@ func (c *turnedOn) apply(g *graph) error {
 	if !ok {
 		return said.Errorf("a %s isn't paused or resumed", said.NounOf(c.Store))
 	}
+	turning := []pausable{n}
+	for _, key := range c.WithIt {
+		if n, pauses := g.exists.At(key).(pausable); pauses {
+			turning = append(turning, n)
+		}
+	}
 	c.Path = x.Path()
 	var now *pause
 	if !c.On {
 		now = &pause{}
 	}
-	n.pausing().Store(now)
+	for _, n := range turning {
+		n.pausing().Store(now)
+	}
 	return nil
 }

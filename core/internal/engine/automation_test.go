@@ -158,7 +158,7 @@ func TestTrustingAHookWhoseStreamIsntInstalledTrustsTheHookAlone(t *testing.T) {
 	if why, _ := a.Untrusted(x.Store(), x.Name()); why.IsZero() {
 		t.Fatal("a trust that failed trusted the hook anyway")
 	}
-	if _, err := a.ApplyTrust(x.Store(), x.Name(), r, false); err != nil {
+	if _, err := a.ApplyTrust(x.Store(), x.Name(), r, engine.OnlyTrust); err != nil {
 		t.Fatal(err)
 	}
 	if why, err := a.Untrusted(x.Store(), x.Name()); err != nil || !why.IsZero() {

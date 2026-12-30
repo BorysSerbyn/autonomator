@@ -124,6 +124,16 @@ func (ss Stops) That(which func(Stop) bool) (ps []problem.Problem) {
 	return problem.EachOnce(ps)
 }
 
+func Paused(heads ...*Status) (names, keys []string) {
+	walk(heads, func(s *Status) bool {
+		if s.Paused {
+			names, keys = append(names, s.Of.Name()), append(keys, s.Of.Key())
+		}
+		return true
+	})
+	return names, keys
+}
+
 func TakenIn(heads ...*Status) bool {
 	all := true
 	walk(heads, func(s *Status) bool {

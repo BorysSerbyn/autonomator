@@ -41,6 +41,7 @@ components:
             - stop
             - review
             - turn-on
+            - turn-on-all
             - pause
             - resume
             - logs
@@ -63,8 +64,8 @@ components:
           type: string
         review:
           description: |-
-            Review is true when taking it trusts something not yet reviewed: show
-            its review (the review action's output) first, and take it from there.
+            Review is true when taking it trusts something not yet reviewed, or
+            leaves something it needs paused: show its review (the review action's output) first, and take it from there.
           type: boolean
         setting:
           description: |-

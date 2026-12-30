@@ -63,6 +63,7 @@ type turnOn struct {
 	showing     bool
 	dialog      *modal
 	confirmB    *widget.Button
+	allB        *widget.Button
 	review      *reviewed
 	loadError   string
 	err         string
@@ -143,7 +144,18 @@ func (t *turnOn) button() *widget.Button {
 	return b
 }
 
-func (t *turnOn) working() bool { return t.pending.action == t.verb }
+const turnOnAll = "turn-on-all"
+
+func (t *turnOn) working() bool {
+	return t.pending.action == t.verb || t.pending.action == turnOnAll
+}
+
+func confirms(a contract.Action) string {
+	if a.Confirm != nil && a.Confirm.Title != "" {
+		return a.Confirm.Title
+	}
+	return strings.TrimSuffix(a.Label, "…")
+}
 
 func (t *turnOn) update() {
 	t.pending.redraw()
@@ -152,15 +164,19 @@ func (t *turnOn) update() {
 	}
 	t.dialog.show(t.view())
 	a, _ := t.action()
-	label := strings.TrimSuffix(a.Label, "…")
-	if a.Confirm != nil && a.Confirm.Title != "" {
-		label = a.Confirm.Title
-	}
-	t.confirmB.SetText(label)
-	if t.review == nil || t.working() {
-		t.confirmB.Disable()
+	t.confirmB.SetText(confirms(a))
+	if all, offered := cli.Find(t.actions(), turnOnAll); offered {
+		t.allB.SetText(confirms(all))
+		t.allB.Show()
 	} else {
-		t.confirmB.Enable()
+		t.allB.Hide()
+	}
+	for _, b := range []*widget.Button{t.confirmB, t.allB} {
+		if t.review == nil || t.working() {
+			b.Disable()
+		} else {
+			b.Enable()
+		}
 	}
 }
 
@@ -168,12 +184,13 @@ func (t *turnOn) open() {
 	if t.dialog == nil {
 		t.showing = true
 		t.confirmB = widget.NewButton("", t.confirm)
+		t.allB = widget.NewButton("", func() { t.take(turnOnAll) })
 		t.confirmB.Importance = widget.HighImportance
 		title := "Turn on " + t.name
 		if a, _ := t.action(); t.verb != "turn-on" {
 			title = strings.TrimSuffix(a.Label, "…") + " " + t.name
 		}
-		t.dialog = showModal(t.win, title, []fyne.CanvasObject{widget.NewButton("Cancel", t.cancel), t.confirmB},
+		t.dialog = showModal(t.win, title, []fyne.CanvasObject{widget.NewButton("Cancel", t.cancel), t.allB, t.confirmB},
 			func() { t.showing, t.dialog = false, nil })
 	}
 	t.reload()
@@ -232,10 +249,12 @@ func (t *turnOn) reload() {
 	})
 }
 
-func (t *turnOn) confirm() {
+func (t *turnOn) confirm() { t.take(t.verb) }
+
+func (t *turnOn) take(verb string) {
 	t.err = ""
-	t.pending.run(t.verb, t.busyText(), func() error {
-		return t.cli.Act(nil, t.actions(), t.verb)
+	t.pending.run(verb, t.busyText(), func() error {
+		return t.cli.Act(nil, t.actions(), verb)
 	}, t.turnedOn, func(err error) {
 		if err != nil {
 			t.err = err.Error()
@@ -290,6 +309,9 @@ func (t *turnOn) view() fyne.CanvasObject {
 			title := text(r.UnmetTitle)
 			title.Importance = widget.WarningImportance
 			objects = append(objects, inset(container.NewVBox(append([]fyne.CanvasObject{title}, problemLines(r.Unmet)...)...)))
+		}
+		if all, offered := cli.Find(t.actions(), turnOnAll); offered && all.Confirm != nil {
+			objects = append(objects, inset(secondary(all.Confirm.Text)))
 		}
 		objects = append(objects, newDisclosure(t.detailsOpen, false, func() {
 			t.detailsOpen = !t.detailsOpen

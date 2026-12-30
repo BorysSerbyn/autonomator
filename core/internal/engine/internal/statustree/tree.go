@@ -30,6 +30,7 @@ type Verdict struct {
 	NotTakenIn bool
 	DueACheck  bool
 	Untrusted  bool
+	Paused     bool
 	Runs       *Activity
 	Outcome    runstatus.Outcome
 	Offers     *Offer

@@ -59,7 +59,7 @@ Each left out keeps the default.
 ## Trust
 - **Nothing runs for real that I haven't trusted**: a prompt with its servers, its tools, the built-in ones included, the values it fixes for them, and its folder; a program or a stream with its exact files, checked each time it starts; a plugin with its file and the code that names; a dataset with its file and its conversion script; a hook with what it acts on too. A change to any of these takes the trust away until I review it again. A change to a prompt's words, schedule, model or other settings doesn't
 - **Dry runs**: a prompt's needs no trust; a program's does, since it runs the program
-- **One review, one yes**: it says what the thing can do, with its write tools apart from its read tools, and covers the streams, apps, datasets and automations it depends on, and its plugins not yet trusted, each shown with what it runs. It turns on only the one I chose, and names each automation below that's still paused. It warns when a hook that can write acts on outside data
+- **One review, one yes**: it says what the thing can do, with its write tools apart from its read tools, and covers the streams, apps, datasets and automations it depends on, and its plugins not yet trusted, each shown with what it runs. It turns on the one I chose, and names what's paused below it, which one more button turns on too. It warns when a hook that can write acts on outside data
 - **A plugin I add by command is trusted as it's added**, since adding it runs it. One I put there by hand waits for my yes, and until then nothing of it runs, its check included. A change to a plugin takes the trust from its accounts too
 - **Permissions are shown in the review but aren't part of trust**: the OS grants those
 
