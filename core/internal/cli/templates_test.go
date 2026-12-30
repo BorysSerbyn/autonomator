@@ -54,7 +54,6 @@ func digest(version, body string) string {
 func TestTemplatesInstall(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	dir := useTemplates(t, nil)
-	enginetest.AddProvider(t, cfg, "claude-code", nil)
 	enginetest.Daemon(t, cfg)
 	cliFails(t, cfg, "no templates", "templates", "install", "personal/digest")
 	putTemplates(t, dir, map[string]string{
@@ -161,7 +160,6 @@ func TestTemplateUpdates(t *testing.T) {
 		"projects/acme/standup.prompt": "---\nautonomator.version: \"1.0\"\n" + plain[4:]})
 	routine := filepath.Join(filepath.Dir(cfg), "automations", "prompts", "digest.prompt")
 	enginetest.WritePrompt(t, filepath.Join(filepath.Dir(cfg), "automations"), "standup", plain)
-	enginetest.AddProvider(t, cfg, "claude-code", nil)
 	stop := enginetest.Daemon(t, cfg)
 	updated := func(files map[string]string) {
 		stop()
@@ -205,7 +203,7 @@ func TestTemplateUpdates(t *testing.T) {
 	cliFails(t, cfg, "", "templates", "override", "digest")
 }
 
-func TestAMachineWithoutAProviderTakesNoPromptAndIsntAskedForOne(t *testing.T) {
+func TestAMachineSetToNeedNoProviderTakesNoPromptUntilItHasOne(t *testing.T) {
 	useTemplates(t, map[string]string{
 		"personal/digest.prompt":         "---\nautonomator.llmProviders: [claude-code]\nautonomator.outcome: {done: It went., nothingToDo: []}\n---\nDigest.\n",
 		"personal/cleaner/template.yaml": "description: Cleans up\n",
@@ -219,7 +217,7 @@ func TestAMachineWithoutAProviderTakesNoPromptAndIsntAskedForOne(t *testing.T) {
 	refuses := func(fix string) {
 		t.Helper()
 		for _, args := range [][]string{{"automations", "create", "brief", "--source", source}, {"templates", "install", "personal/digest"}} {
-			if out, err := cli(t, cfg, args...); err == nil || !strings.Contains(err.Error()+out, "none is enabled") || !strings.Contains(err.Error()+out, fix) {
+			if out, err := cli(t, cfg, args...); err == nil || !strings.Contains(err.Error()+out, "no provider is enabled") || !strings.Contains(err.Error()+out, fix) {
 				t.Errorf("%v: %v %s", args, err, out)
 			}
 		}
@@ -227,12 +225,22 @@ func TestAMachineWithoutAProviderTakesNoPromptAndIsntAskedForOne(t *testing.T) {
 			t.Errorf("it offers %+v", rows)
 		}
 	}
+	takes := func(name string) {
+		t.Helper()
+		mustCLI(t, cfg, "automations", "create", name, "--source", source)
+		mustCLI(t, cfg, "templates", "install", "personal/digest", "--as", name+"-digest")
+		if rows := cliJSON[[]views.TemplateInfo](t, cfg, "templates", "list"); len(rows) != 2 {
+			t.Errorf("it offers %+v", rows)
+		}
+	}
 	mustCLI(t, cfg, "providers", "disable", "claude-code")
+	takes("while-disabled")
+	mustCLI(t, cfg, "settings", "set", "llm.needs-provider", "false")
 	refuses("providers enable claude-code")
 	mustCLI(t, cfg, "automations", "update", "standup", "--source", source)
+	mustCLI(t, cfg, "providers", "enable", "claude-code")
+	takes("with-one")
 	mustCLI(t, cfg, "providers", "remove", "claude-code")
-	refuses("providers add claude-code")
-	mustCLI(t, cfg, "settings", "set", "llm.needs-provider", "false")
 	refuses("providers add claude-code")
 	mustCLI(t, cfg, "templates", "install", "personal/cleaner")
 	enginetest.WritePrompt(t, a.Layout.Automations(), "dropped", source)
@@ -248,6 +256,6 @@ func TestAMachineWithoutAProviderTakesNoPromptAndIsntAskedForOne(t *testing.T) {
 	if p := setupAbout(t, cfg, "No provider is set up"); p != nil {
 		t.Errorf("setup asks for a provider: %+v", p)
 	}
-	mustCLI(t, cfg, "providers", "add", "claude-code")
-	mustCLI(t, cfg, "templates", "install", "personal/digest")
+	mustCLI(t, cfg, "settings", "reset", "llm.needs-provider")
+	takes("before-the-first")
 }

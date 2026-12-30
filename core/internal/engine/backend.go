@@ -36,7 +36,10 @@ var noneSetUp = problem.Problem{
 		addsProvider("anthropic"), "` or `", addsProvider("ollama"), "`"),
 }
 
-func (a *App) nowhereToRunPrompts() error {
+func (a *App) runsNoPrompts() error {
+	if is, _ := a.settingsRead(); is.Bool(settings.NeedsProvider) {
+		return nil
+	}
 	fix := noneSetUp.Fix
 	for n := range a.graph.providersSetUp() {
 		switch {
@@ -47,7 +50,7 @@ func (a *App) nowhereToRunPrompts() error {
 			fix = said.T("`", said.Cmd("providers", "enable", n.name), "`")
 		}
 	}
-	return problem.Problem{What: said.T("prompts need a provider to run on, and none is enabled"), Fix: fix}.Err()
+	return problem.Problem{What: said.T("this machine runs no prompts: no provider is enabled, and it's set to need none (" + settings.NeedsProvider + ")"), Fix: fix}.Err()
 }
 
 func (n *configFile) heedsWhatsSetUp(_ context.Context, a *App, _ tryAgain) (ownChange[*configFile], error) {

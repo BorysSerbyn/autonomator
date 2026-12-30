@@ -135,10 +135,6 @@
           "type": "boolean",
           "description": "RunsHere is false for templates for another OS (listed with --all)."
         },
-        "needsProvider": {
-          "type": "boolean",
-          "description": "NeedsProvider is true for a template that runs on a model while no provider is enabled (listed with --all): installing it is refused."
-        },
         "installed": {
           "type": "boolean",
           "description": "Installed is true when one of its kind with the template's name exists."

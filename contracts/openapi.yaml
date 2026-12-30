@@ -6075,9 +6075,6 @@ components:
           type: array
         name:
           type: string
-        needsProvider:
-          description: 'NeedsProvider is true for a template that runs on a model while no provider is enabled (listed with --all): installing it is refused.'
-          type: boolean
         params:
           items:
             $ref: '#/components/schemas/Parameter'

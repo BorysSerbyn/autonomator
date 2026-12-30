@@ -347,7 +347,7 @@ func (a *App) writeHook(ctx context.Context, parsed automations.Definition, stag
 	name := parsed.Name()
 	if parsed.Prompt != nil {
 		if a.graph.at(Hooks, name) == nil {
-			if err := a.nowhereToRunPrompts(); err != nil {
+			if err := a.runsNoPrompts(); err != nil {
 				return warning, err
 			}
 		}

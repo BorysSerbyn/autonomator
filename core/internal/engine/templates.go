@@ -51,13 +51,12 @@ func promptOf(t templates.Template, name string, raw []byte) (Installation, erro
 type TemplateFacts struct {
 	templates.Template
 	RunsHere         bool            `json:"runsHere"`
-	NeedsProvider    bool            `json:"needsProvider,omitempty"`
 	Installed        bool            `json:"installed"`
 	InstalledVersion string          `json:"installedVersion,omitempty"`
 	With             []TemplateFacts `json:"with,omitempty"`
 }
 
-func (t TemplateFacts) Installable() bool { return t.RunsHere && !t.NeedsProvider && !t.Installed }
+func (t TemplateFacts) Installable() bool { return t.RunsHere && !t.Installed }
 
 type templatesListed struct{ All bool }
 
@@ -78,9 +77,9 @@ func (a *App) templates(all bool) ([]TemplateFacts, error) {
 	if err != nil {
 		return nil, err
 	}
-	records, nowhere := a.installRecords(list), a.nowhereToRunPrompts() != nil
+	records, noPrompts := a.installRecords(list), a.runsNoPrompts() != nil
 	info := func(t templates.Template) TemplateFacts {
-		row := TemplateFacts{Template: t, RunsHere: t.RunsHere(), NeedsProvider: t.Model && nowhere, Installed: a.graph.at(formStore(t), t.Name) != nil}
+		row := TemplateFacts{Template: t, RunsHere: t.RunsHere(), Installed: a.graph.at(formStore(t), t.Name) != nil}
 		if rec, ok := records[t.Name]; ok && row.Installed && rec.Template == t.ID {
 			row.InstalledVersion = rec.Version
 		}
@@ -95,7 +94,7 @@ func (a *App) templates(all bool) ([]TemplateFacts, error) {
 	}
 	rows := []TemplateFacts{}
 	for _, t := range list {
-		if broughtAlong[t.ID] {
+		if broughtAlong[t.ID] || t.Model && noPrompts {
 			continue
 		}
 		row := info(t)
@@ -113,7 +112,7 @@ func (a *App) templates(all bool) ([]TemplateFacts, error) {
 			}
 			row.With = append(row.With, wi)
 		}
-		if !all && (!row.RunsHere || row.NeedsProvider) {
+		if !all && !row.RunsHere {
 			continue
 		}
 		rows = append(rows, row)
@@ -162,7 +161,7 @@ func (a *App) planTemplate(id, as string) (TemplatePlan, error) {
 	if !t.RunsHere() {
 		return TemplatePlan{}, fmt.Errorf("%s runs on %s, not %s", t.ID, strings.Join(t.Platforms, ", "), prompts.Platform())
 	}
-	if err := a.nowhereToRunPrompts(); err != nil && t.Model {
+	if err := a.runsNoPrompts(); err != nil && t.Model {
 		return TemplatePlan{}, fmt.Errorf("%s: %w", t.ID, err)
 	}
 	plan := TemplatePlan{Name: cmp.Or(as, t.Name), Template: t}

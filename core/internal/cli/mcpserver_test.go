@@ -277,7 +277,6 @@ func servedEndpoint(t *testing.T, s *autonomatorServer) (e mcp.Endpoint, authori
 
 func TestServeEndToEnd(t *testing.T) {
 	s := testServer(t)
-	enginetest.AddProvider(t, s.configPath, "claude-code", nil)
 	withNotesServer(t, s.configPath)
 	if _, err := cli(t, s.configPath, "mcp", "token", "http://127.0.0.1:1/mcp"); err == nil {
 		t.Fatal("a token before the daemon ever served MCP")
