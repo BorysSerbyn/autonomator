@@ -54,7 +54,7 @@ func newTrustCmd(g group) *cobra.Command {
 			}
 			view := func() (any, error) {
 				if check {
-					return views.Hook(reviewed, time.Now()), nil
+					return views.HookReview(reviewed, r.Unmet, time.Now()), nil
 				}
 				v, err := client.ReviewView(name, r)
 				v.CheckedTools, v.ToolsError, v.Warnings = reviewed.CheckedTools, reviewed.ToolsError, reviewed.Warnings
@@ -67,7 +67,7 @@ func newTrustCmd(g group) *cobra.Command {
 						return err
 					}
 					if !wantsJSON(cmd) {
-						showTrust(cmd, views.Hook(reviewed, time.Now()), map[string]bool{})
+						showReview(cmd, views.HookReview(reviewed, r.Unmet, time.Now()))
 					}
 					return nil
 				}})
@@ -159,59 +159,55 @@ func confirmTrust(cmd *cobra.Command, yes bool, question string) error {
 	return nil
 }
 
-func showTrust(cmd *cobra.Command, out views.HookView, shown map[string]bool) {
+func showReview(cmd *cobra.Command, out views.HookView) {
+	w := cmd.OutOrStdout()
+	showTrust(cmd, out)
+	for _, row := range out.Review.Trusts {
+		if row.Stream != nil {
+			continue
+		}
+		fmt.Fprintf(w, "\n%s is trusted with it. %s\n", row.Title, row.TrustedTooText)
+		switch {
+		case row.Automation != nil:
+			showTrust(cmd, *row.Automation)
+		case row.App != nil:
+			describeExternalApp(cmd, *row.App)
+		case row.Plugin != nil:
+			describePlugin(w, *row.Plugin)
+		case row.Dataset != nil:
+			describeDataset(w, *row.Dataset)
+		}
+	}
+	describeUnmet(w, *out.Review)
+}
+
+func describeUnmet(w io.Writer, r views.ReviewView) {
+	if len(r.Unmet) == 0 {
+		return
+	}
+	fmt.Fprintf(w, "\n%s\n", r.UnmetTitle)
+	for _, p := range r.Unmet {
+		fmt.Fprintf(w, "  %s\n", problemSaid(p))
+	}
+}
+
+func showTrust(cmd *cobra.Command, out views.HookView) {
 	describeSurface(cmd, out)
 	var held []views.DependencyRow
-	var signIns, above []string
+	var signIns []string
 	for _, row := range out.Dependencies {
-		is := "the " + row.Called + " " + row.Name
-		again := shown[is] && (row.App != nil || row.Plugin != nil || row.Dataset != nil)
-		shown[is] = shown[is] || row.TrustedToo
-		switch {
-		case again:
-			above = append(above, is)
-		case row.App != nil && row.TrustedToo:
-			describeExternalApp(cmd, *row.App)
-		case row.Plugin != nil && row.TrustedToo:
-			describePlugin(cmd.OutOrStdout(), *row.Plugin)
-		case row.Dataset != nil && row.TrustedToo:
-			describeDataset(cmd.OutOrStdout(), *row.Dataset)
-		case row.SignIn != nil && !row.SignIn.SignedIn:
+		if row.SignIn != nil && !row.SignIn.SignedIn {
 			signIns = append(signIns, "`"+row.SignIn.Fix+"`")
 		}
 		if row.Off {
 			held = append(held, row)
 		}
 	}
-	if len(above) > 0 {
-		fmt.Fprintf(cmd.OutOrStdout(), "It uses %s too, shown above.\n", strings.Join(above, " and "))
-	}
 	if len(signIns) > 0 {
 		fmt.Fprintf(cmd.OutOrStdout(), "It needs signing in before it works: %s.\n", strings.Join(signIns, ", "))
 	}
 	describeHolds(cmd.OutOrStdout(), held)
 	describePermissions(cmd.OutOrStdout(), out.Dependencies)
-	describeReliedOn(cmd, out, shown)
-}
-
-func describeReliedOn(cmd *cobra.Command, out views.HookView, shown map[string]bool) {
-	w := cmd.OutOrStdout()
-	for _, row := range out.Dependencies {
-		on := row.Automation
-		if on == nil {
-			continue
-		}
-		fmt.Fprintf(w, "\n%s relies on the "+edge.Noun+" %s.\n", out.Name, on.Name)
-		if !on.Enabled && on.Path != "" {
-			fmt.Fprintf(w, "%s is paused, and this doesn't turn it on: %s doesn't run until it is.\n", on.Name, out.Name)
-		}
-		if row.TrustedToo {
-			fmt.Fprintf(w, "%s, with all it needs, is trusted with it.\n", on.Name)
-			showTrust(cmd, *on, shown)
-		} else {
-			describeReliedOn(cmd, *on, shown)
-		}
-	}
 }
 
 func describeHolds(w io.Writer, held []views.DependencyRow) {

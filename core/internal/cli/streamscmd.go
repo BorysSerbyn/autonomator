@@ -229,6 +229,9 @@ func newStreamsTrustCmd() *cobra.Command {
 			}
 			view := func() (any, error) {
 				v, err := client.StreamView(name)
+				if check {
+					return views.StreamReview(v, r.Unmet), err
+				}
 				return views.Stream(v), err
 			}
 			return trustFlow(cmd, client, engine.Streams, name, r, trusting{yes: yes, check: check, what: " to run", view: view, describe: func() error {
@@ -236,7 +239,7 @@ func newStreamsTrustCmd() *cobra.Command {
 				if err != nil || wantsJSON(cmd) {
 					return err
 				}
-				out := views.Stream(v)
+				out := views.StreamReview(v, r.Unmet)
 				describeStream(cmd, out)
 				for _, row := range out.Dependencies {
 					if row.App != nil && row.TrustedToo {
@@ -244,6 +247,7 @@ func newStreamsTrustCmd() *cobra.Command {
 					}
 				}
 				describePermissions(cmd.OutOrStdout(), out.Dependencies)
+				describeUnmet(cmd.OutOrStdout(), *out.Review)
 				return nil
 			}})
 		}),

@@ -89,13 +89,30 @@ func WhatRunsBelow(heads ...*Status) (red []problem.Problem, off []*Status) {
 
 func (s *Status) Blocking() *problem.Problem { return problem.Blocking(s.Problems) }
 
+func (s *Status) needsTrust(p problem.Problem) bool { return s.Untrusted && p.Setup }
+
 func Untrusted(heads ...*Status) []problem.Problem {
 	var out []problem.Problem
 	walk(heads, func(s *Status) bool {
-		if i := slices.IndexFunc(s.Problems, func(p problem.Problem) bool { return p.Setup }); s.Untrusted && i >= 0 {
+		if i := slices.IndexFunc(s.Problems, s.needsTrust); i >= 0 {
 			out = append(out, s.Problems[i])
 		}
 		return true
+	})
+	return out
+}
+
+func UnmetOnceTrusted(heads ...*Status) []problem.Problem {
+	var out []problem.Problem
+	walk(heads, func(s *Status) bool {
+		if s.Runs != nil {
+			return false
+		}
+		left := problem.Blocking(slices.DeleteFunc(slices.Clone(s.Problems), s.needsTrust))
+		if left != nil {
+			out = append(out, *left)
+		}
+		return left == nil
 	})
 	return out
 }

@@ -15,19 +15,24 @@ import (
 type reviewed struct {
 	about        string
 	warnings     []string
-	problems     []contract.RunStatusReason
 	dependencies []contract.DependencyRow
-	wontRun      string
-	details      []fyne.CanvasObject
+	contract.ReviewView
+	details []fyne.CanvasObject
 }
 
 func hookReviewed(v contract.HookView) reviewed {
-	return reviewed{about: v.About, warnings: v.Warnings, problems: v.Problems, dependencies: v.Dependencies,
-		wontRun: v.WontRun, details: reach(v, nil)}
+	r := reviewed{about: v.About, warnings: v.Warnings, dependencies: v.Dependencies, details: reach(v, nil)}
+	if v.Review != nil {
+		r.ReviewView = *v.Review
+	}
+	return r
 }
 
 func streamReviewed(v contract.StreamView) reviewed {
-	r := reviewed{about: v.Description, problems: v.Problems, dependencies: v.Dependencies, wontRun: v.WontRun}
+	r := reviewed{about: v.Description, dependencies: v.Dependencies}
+	if v.Review != nil {
+		r.ReviewView = *v.Review
+	}
 	if v.Program != nil {
 		r.details = executableRows(*v.Program, nil, false)
 	}
@@ -262,33 +267,36 @@ func (t *turnOn) view() fyne.CanvasObject {
 			objects = append(objects, padded(4, 2, rowInset-8, rowInset-8, warning("Before you turn it on", w)))
 		}
 		objects = append(objects, t.granter.rows(permissions(r.dependencies, blocks))...)
-		details := append([]fyne.CanvasObject{}, r.details...)
 		for _, row := range r.dependencies {
-			switch {
-			case row.SignIn != nil && !row.SignIn.SignedIn:
+			if row.SignIn != nil && !row.SignIn.SignedIn {
 				objects = append(objects, inset(container.NewBorder(nil, nil, widget.NewIcon(theme.AccountIcon()), t.signInButton(*row.SignIn),
 					lines(widget.NewLabel(row.Name+" needs signing in"),
 						secondary("It can be turned on now; it works once signed in.")))))
-			case row.TrustedToo:
-				objects = append(objects, inset(secondary(row.TrustedTooText)))
-				details = append(details, trustedTooRows(row)...)
 			}
 		}
 		if t.signInError != "" {
 			objects = append(objects, inset(errorRow(t.signInError)))
 		}
-		objects = append(objects, problemsRow(r.problems)...)
+		details := append([]fyne.CanvasObject{}, r.details...)
+		if len(r.Trusts) > 0 {
+			trusts := []fyne.CanvasObject{heading(r.TrustsTitle, false)}
+			for _, row := range r.Trusts {
+				trusts = append(trusts, lines(widget.NewLabel(row.Title), secondary(row.TrustedTooText)))
+				details = append(details, trustedTooRows(row)...)
+			}
+			objects = append(objects, inset(container.NewVBox(trusts...)))
+		}
+		if len(r.Unmet) > 0 {
+			title := text(r.UnmetTitle)
+			title.Importance = widget.WarningImportance
+			objects = append(objects, inset(container.NewVBox(append([]fyne.CanvasObject{title}, problemLines(r.Unmet)...)...)))
+		}
 		objects = append(objects, newDisclosure(t.detailsOpen, false, func() {
 			t.detailsOpen = !t.detailsOpen
 			t.update()
 		}, widget.NewLabel("Details")))
 		if t.detailsOpen {
 			objects = append(objects, padded(0, 4, rowInset-8, rowInset-8, card(true, details...)))
-		}
-		if r.wontRun != "" {
-			l := text(r.wontRun)
-			l.Importance = widget.WarningImportance
-			objects = append(objects, padded(4, 0, rowInset-8, rowInset-8, l))
 		}
 	}
 	if t.err != "" {
@@ -329,11 +337,6 @@ func trustedTooRows(row contract.DependencyRow) []fyne.CanvasObject {
 	}
 	if a := row.Automation; a != nil {
 		rows = append(rows, reach(*a, nil)...)
-		for _, its := range a.Dependencies {
-			if its.TrustedToo {
-				rows = append(rows, trustedTooRows(its)...)
-			}
-		}
 	}
 	if d := row.Dataset; d != nil {
 		for _, fact := range d.Keeps {

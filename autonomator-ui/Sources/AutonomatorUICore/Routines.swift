@@ -20,7 +20,6 @@ extension DependencyRow {
 extension [DependencyRow] {
     public var permissions: [PermissionView] { compactMap(\.permission) }
     public var blocking: [PermissionView] { permissions.filter(\.blocks) }
-    public var trustedToo: [DependencyRow] { filter { $0.trustedToo == true } }
     public var notSignedIn: [Components.Schemas.SignInView] { compactMap(\.signIn).filter { !$0.signedIn } }
 }
 

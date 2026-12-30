@@ -5,6 +5,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -24,6 +25,41 @@ func newChain(t *testing.T) chain {
 	cfg := enginetest.Fixture(t, nil, nil).Layout.Config()
 	enginetest.Daemon(t, cfg)
 	return chain{t, cfg}
+}
+
+func TestAReviewShowsEachThingOnceAndOnlyWhatTheYesWontSettle(t *testing.T) {
+	c := newChain(t)
+	mustCLI(t, c.cfg, "datasets", "add", "days", "--from", datasetFiles(t, daysDataset))
+	uses := func(name, reliesOn string) {
+		desc := "executable: ./prog\nwrites: true\nschedule: \"0 9 1 1 *\"\ndatasets: [days]\n" + reliesOn
+		cliJSON[Change](t, c.cfg, "automations", "create", name, "--from", programSource(t, desc, "true\n"))
+	}
+	uses("collector", "")
+	uses("analysis", "relies-on: [collector]\n")
+	uses("report", "relies-on: [analysis]\n")
+	reviewed := func() (trusts, unmet []string) {
+		r := cliJSON[views.HookView](t, c.cfg, "automations", "trust", "report", "--check").Review
+		for _, row := range r.Trusts {
+			trusts = append(trusts, row.Title)
+		}
+		for _, p := range r.Unmet {
+			unmet = append(unmet, p.Text)
+		}
+		return trusts, unmet
+	}
+	trusts, unmet := reviewed()
+	if !slices.Equal(trusts, []string{"The dataset days", "The automation analysis", "The automation collector"}) ||
+		!slices.Equal(unmet, []string{"analysis is paused", "collector is paused"}) {
+		t.Errorf("it trusts %q, and leaves %q", trusts, unmet)
+	}
+	mustCLI(t, c.cfg, "automations", "resume", "analysis")
+	if _, unmet = reviewed(); !slices.Equal(unmet, []string{"analysis relies on collector, which is paused"}) {
+		t.Errorf("with analysis on, it leaves %q", unmet)
+	}
+	mustCLI(t, c.cfg, "automations", "trust", "report", "--yes", "--resume")
+	if trusts, unmet = reviewed(); len(trusts) != 0 || !slices.Equal(unmet, []string{"analysis relies on collector, which is paused"}) {
+		t.Errorf("once it's trusted, it trusts %q, and leaves %q", trusts, unmet)
+	}
 }
 
 func (c chain) adds(name, body string, reliesOn ...string) {
@@ -57,7 +93,7 @@ func TestOneThatReliesOnAnotherWaitsUntilItsWell(t *testing.T) {
 	c.adds("collector", "true\n")
 
 	review := mustCLI(t, c.cfg, "automations", "trust", "report", "--check")
-	for _, want := range []string{"report relies on the automation analysis", "analysis is paused", "analysis relies on the automation collector", "collector is paused"} {
+	for _, want := range []string{"report relies on it.", "analysis is paused", "analysis relies on it.", "collector is paused"} {
 		if !strings.Contains(review, want) {
 			t.Errorf("the review doesn't say %q:\n%s", want, review)
 		}

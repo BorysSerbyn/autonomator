@@ -27,7 +27,7 @@ func Stream(f engine.StreamFacts) StreamView {
 	for i, e := range v.Events {
 		v.Events[i].HooksText = eventListeners(e.Hooks)
 	}
-	wordRows(v.Dependencies, v.Name)
+	wordRows(v.Dependencies)
 	for i, ac := range v.Actions {
 		v.Actions[i].Help = streamHelps[ac.Name]
 		if ac.Name == "delete" {
@@ -49,7 +49,7 @@ func whatItKeeps(kinds []datasets.Kind) []Fact {
 func SignIns(fs []engine.SignInFacts) []SignInView { return each(fs, signInView) }
 func Plugin(f engine.PluginFacts) PluginView {
 	v := pluginView(f)
-	wordRows(v.Dependencies, v.Name)
+	wordRows(v.Dependencies)
 	return v
 }
 

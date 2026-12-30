@@ -128,33 +128,6 @@ func eventListeners(names []string) string {
 	return "Heard by " + strings.Join(names, ", ")
 }
 
-func trustedTooText(r DependencyRow, of string) string {
-	name := r.Name
-	switch r.Called {
-	case "stream":
-		return "Its stream, " + name + ", is trusted with it: it's what tells " + of + " something happened."
-	case "app":
-		return "Its app, " + name + ", is trusted with it: its scripts check whether it's running, start it and stop it."
-	case "plugin":
-		return "Its plugin, " + name + ", is trusted with it: it's what gives " + of + " its tools."
-	case "automation":
-		all := []string{"The " + edge.Noun + " " + name + ", which " + of + " relies on, is trusted with it, and so is all it needs. While it's paused, it stays paused."}
-		for _, its := range r.Automation.Dependencies {
-			if its.TrustedToo {
-				all = append(all, its.TrustedTooText)
-			}
-		}
-		return strings.Join(all, " ")
-	case "dataset":
-		is := "Its dataset, " + name + ", is trusted with it: it decides what can be written to it, and how long that's kept."
-		if r.Dataset.Migrate != nil {
-			is += " Its migrate script converts the files of an earlier version."
-		}
-		return is
-	}
-	return "Its " + r.Called + ", " + name + ", is trusted with it."
-}
-
 func Sections() []Section {
 	stale := func(s Section) Section {
 		s.StaleTitle, s.StaleText = "Not responding", "The daemon isn't updating its status, so what's shown may be out of date."

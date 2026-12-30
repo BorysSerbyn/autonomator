@@ -309,7 +309,7 @@ private func reviewable(_ name: String, _ actions: String) throws -> HookView {
     await turnOn.load()
     let review = try #require(turnOn.review)
     #expect(turnOn.action?.label == "Trust and Turn On…" && turnOn.action?.review == true)
-    #expect(review.rows.notSignedIn.map(\.name) == ["cal"] && review.rows.trustedToo.map(\.called) == ["stream"])
+    #expect(review.rows.notSignedIn.map(\.name) == ["cal"])
     await turnOn.confirm()
     #expect(!turnOn.showing && turnOn.error == nil && reloaded == 1)
     #expect(ran(log) == ["routines trust open-meet --check --json", "routines trust open-meet --yes --resume --json"])

@@ -3,7 +3,7 @@ import SwiftUI
 
 protocol ReviewShown: Reviewable {
     associatedtype Details: View
-    var wontRun: String? { get }
+    var review: Components.Schemas.ReviewView? { get }
     var reviewWarnings: [String] { get }
     @MainActor @ViewBuilder var reviewDetails: Details { get }
 }
@@ -88,15 +88,29 @@ struct TurnOnReview<Row: ReviewShown>: View {
                     .foregroundStyle(.secondary)
             }
         }
-        ForEach(review.rows.trustedToo, id: \.identity) { row in
-            Label(row.trustedTooText ?? "", systemImage: row.symbol)
-                .font(.subheadline)
-                .fixedSize(horizontal: false, vertical: true)
+        let trusts = review.review?.trusts ?? []
+        if !trusts.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(review.review?.trustsTitle ?? "").font(.headline)
+                ForEach(trusts, id: \.identity) { row in
+                    Label {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(row.title)
+                            Text(row.trustedTooText ?? "")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    } icon: {
+                        Image(systemName: row.symbol)
+                    }
+                }
+            }
         }
         DisclosureGroup("Details", isExpanded: $detailsOpen) {
             SettingsCard(nested: true) {
                 review.reviewDetails
-                ForEach(review.rows.trustedToo, id: \.identity) { row in
+                ForEach(trusts, id: \.identity) { row in
                     Divider().padding(.leading, SettingsMetrics.rowInset)
                     CardTitle(row.title, systemImage: row.symbol)
                     TrustedTooRows(row: row)
@@ -122,10 +136,6 @@ struct TrustedTooRows: View {
         }
         if let automation = row.automation {
             TrustReviewView(routine: automation)
-            ForEach(automation.dependencies.trustedToo, id: \.identity) { its in
-                CardTitle(its.title, systemImage: its.symbol)
-                AnyView(TrustedTooRows(row: its))
-            }
         }
         if let dataset = row.dataset {
             DatasetReviewRows(dataset: dataset)
@@ -206,11 +216,8 @@ struct TurnOnSheet<Row: ReviewShown>: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             if let error = turnOn.error { RowError(message: error) }
-            if let wontRun = turnOn.review?.wontRun, !wontRun.isEmpty {
-                Label(wontRun, systemImage: "hand.raised.fill")
-                    .font(.subheadline)
-                    .foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
+            if let review = turnOn.review?.review, let unmet = review.unmet, !unmet.isEmpty {
+                UnmetRows(title: review.unmetTitle ?? "", unmet: unmet)
             }
             HStack {
                 if turnOn.working { ProgressView().controlSize(.small) }
@@ -224,6 +231,28 @@ struct TurnOnSheet<Row: ReviewShown>: View {
         }
         .padding(20)
         .frame(width: 540)
+    }
+}
+
+struct UnmetRows: View {
+    let title: String
+    let unmet: [Components.Schemas.RunStatusReason]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(title, systemImage: "hand.raised.fill").foregroundStyle(.orange)
+            ForEach(Array(unmet.enumerated()), id: \.offset) { _, need in
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(need.text)
+                    if let fix = need.fix, !fix.isEmpty {
+                        Text(fix).foregroundStyle(.secondary)
+                    }
+                }
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .font(.subheadline)
     }
 }
 

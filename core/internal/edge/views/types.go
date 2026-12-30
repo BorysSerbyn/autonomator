@@ -66,6 +66,7 @@ type HookView struct {
 	CheckedTools  []mcp.Tool            `json:"checkedTools,omitempty" desc:"CheckedTools are its allowlisted tools with the server offering each and\nwhether it's read-only, in a trust review (absent when its servers\ncouldn't be reached)."`
 	ToolsError    string                `json:"toolsError,omitempty" desc:"ToolsError says why its tools couldn't be checked (e.g. a server needs\na sign-in)."`
 	Dependencies  []DependencyRow       `json:"dependencies" desc:"Dependencies are everything it depends on, its own and those of what it\ndepends on (its plugins, its stream), each once, as its graph is walked:\nthe stream it listens to, its plugins, apps, permissions and sign-ins, and\nthe automations it relies on, each with its own."`
+	Review        *ReviewView           `json:"review,omitempty" desc:"Review is what to weigh before saying yes, in a trust review (trust\n--check) only."`
 	Warnings      []string              `json:"warnings,omitempty" desc:"Warnings are what to weigh before trusting it (a prompt on events\nwith write tools acts on outside event data), and what couldn't be worked out."`
 }
 
@@ -86,8 +87,8 @@ type DependencyRow struct {
 	Off            bool            `json:"off,omitempty" desc:"Off is true for an app held closed while it runs, rather than needed\nrunning."`
 	By             []string        `json:"by" desc:"By is what declares it, each named as a sentence would name it (\"its\nplugin imcp\", \"its stream mail-watch\", or \"it\" for its own)."`
 	TrustedToo     bool            `json:"trustedToo,omitempty" desc:"TrustedToo is true while it isn't trusted and trusting what depends on it\ntrusts it too (a trust review then shows an app's scripts by checksum)."`
-	Title          string          `json:"title" desc:"Title names it as what it is to what depends on it (\"Its stream, cal\"),\nto head its details."`
-	TrustedTooText string          `json:"trustedTooText,omitempty" desc:"TrustedTooText says, while TrustedToo, what trusting it with what\ndepends on it means (\"Its stream, cal, is trusted with it: …\")."`
+	Title          string          `json:"title" desc:"Title names it as what it is to what depends on it (\"Its stream, cal\"), or\nby itself in a review (\"The stream cal\"), to head its details."`
+	TrustedTooText string          `json:"trustedTooText,omitempty" desc:"TrustedTooText says, in a review's trusts, what uses it and what trusting it means."`
 	App            *AppView        `json:"app,omitempty"`
 	Permission     *PermissionView `json:"permission,omitempty"`
 	SignIn         *SignInView     `json:"signIn,omitempty"`
@@ -95,6 +96,13 @@ type DependencyRow struct {
 	Plugin         *PluginView     `json:"plugin,omitempty"`
 	Automation     *HookView       `json:"automation,omitempty" desc:"Automation is one it relies on, whole: what that one depends on is in its\nown dependencies, and not in this list."`
 	Dataset        *DatasetView    `json:"dataset,omitempty"`
+}
+
+type ReviewView struct {
+	TrustsTitle string             `json:"trustsTitle,omitempty" desc:"TrustsTitle heads Trusts."`
+	Trusts      []DependencyRow    `json:"trusts,omitempty" desc:"Trusts are what the same yes trusts beside it, itself or through\nanother, each once however many use it. An automation's own dependencies\nare still in it, but those that are trusted too are rows of this list."`
+	UnmetTitle  string             `json:"unmetTitle,omitempty" desc:"UnmetTitle heads Unmet."`
+	Unmet       []runstatus.Reason `json:"unmet,omitempty" desc:"Unmet is what will still keep it from running once it's trusted and\nturned on, each with its fix: never what the yes itself settles."`
 }
 
 type AppView struct {
@@ -189,6 +197,7 @@ type StreamView struct {
 	ModeText     string                `json:"modeText,omitempty" desc:"ModeText says how it runs, in words (\"Polls every 5m\", \"Runs live\")."`
 	Summary      string                `json:"summary,omitempty" desc:"Summary is where it stands in a few words (\"Stopped: …\" while an app\nit needs is held closed, its worst problem, or ModeText),\nand Health its status: the worst of its problems (a pause is one), none\nwhile it's stopped."`
 	Health       runstatus.Health      `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none"`
+	Review       *ReviewView           `json:"review,omitempty" desc:"Review is what to weigh before saying yes, in a trust review (trust\n--check) only."`
 	WontRun      string                `json:"wontRun,omitempty" desc:"WontRun says, while something it needs keeps it from running (a\npermission, a sign-in, an app, a stream), that it won't run, and why."`
 }
 

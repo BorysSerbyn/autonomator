@@ -62,7 +62,9 @@ func (x *automationDefinition) turnOn(a *App) (TurnOn, error) {
 	if rd.broken() {
 		return TurnOn{}, rd.wrong.Err()
 	}
-	return turnOnOf(a, x.Definition, rd), nil
+	t := turnOnOf(a, x.Definition, rd)
+	t.Unfit = rd.unfitOnceTrusted()
+	return t, nil
 }
 
 func (n *automation) settled(def *automationDefinition) *automationDefinition {

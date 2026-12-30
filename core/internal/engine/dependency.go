@@ -173,6 +173,19 @@ func whatStopsAbove(below []*statustree.Status) (stops []problem.Problem) {
 	return append(stops, whatHoldsBack(below)...)
 }
 
+func whatStopsOnceTrusted(below []*statustree.Status) (stops []problem.Problem) {
+	settled := statustree.Untrusted(below...)
+	is := func(p problem.Problem) func(problem.Problem) bool {
+		return func(o problem.Problem) bool { return o.On == p.On && o.What.String() == p.What.String() }
+	}
+	for _, p := range append(statustree.UnmetOnceTrusted(below...), whatHoldsBack(below)...) {
+		if !slices.ContainsFunc(settled, is(p)) && !slices.ContainsFunc(stops, is(p)) {
+			stops = append(stops, p)
+		}
+	}
+	return stops
+}
+
 func unmetWhats(below []*statustree.Status) []said.Text {
 	var out []said.Text
 	for _, p := range whatStopsAbove(below) {
