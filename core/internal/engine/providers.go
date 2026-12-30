@@ -67,7 +67,10 @@ func (a *App) writesProvider(ctx context.Context, name string, replace bool, wri
 		return err
 	}
 	n := a.graph.provider(name)
-	left := n.formerKeys(had)
+	left := n.formerKeys()
+	if had {
+		left = n.keysNoLongerUsed()
+	}
 	if len(left) == 0 {
 		return nil
 	}

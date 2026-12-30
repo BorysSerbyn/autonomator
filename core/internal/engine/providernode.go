@@ -128,15 +128,16 @@ func (n *providerNode) hadKeys(keys []string) {
 	n.former.Store(&keys)
 }
 
-func (n *providerNode) formerKeys(hadItsFile bool) (keys []string) {
+func (n *providerNode) formerKeys() []string {
 	if had := n.former.Load(); had != nil {
-		keys = slices.Clone(*had)
+		return slices.Clone(*had)
 	}
-	if hadItsFile {
-		now := n.keysNow()
-		keys = slices.DeleteFunc(keys, func(key string) bool { return slices.Contains(now, key) })
-	}
-	return keys
+	return nil
+}
+
+func (n *providerNode) keysNoLongerUsed() []string {
+	now := n.keysNow()
+	return slices.DeleteFunc(n.formerKeys(), func(key string) bool { return slices.Contains(now, key) })
 }
 
 type formerKeysDeleted struct{ of *providerNode }
@@ -163,7 +164,7 @@ func (n *providerNode) signIns() (list []signin.SignIn) {
 }
 
 func (n *providerNode) ownSecrets() []string {
-	keys := append(n.formerKeys(true), n.keysNow()...)
+	keys := append(n.keysNoLongerUsed(), n.keysNow()...)
 	slices.Sort(keys)
 	return keys
 }
