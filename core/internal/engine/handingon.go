@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"maps"
 	"slices"
 	"time"
 
@@ -27,27 +26,22 @@ func (g *graph) handsOnWhatCame(ctx context.Context, stream string, evs []occurr
 }
 
 func (g *graph) handsOn(ctx context.Context, stream string, evs []streams.ToHandOn) {
-	each, to := map[string][]mainloop.Given{}, g.listeningOnceBuilt(ctx, stream)
+	var each []mainloop.Given
+	to := g.listeningOnceBuilt(ctx, stream)
 	for _, ev := range evs {
-		for _, one := range given(to, ev.Observed) {
-			if name := whose(one); ev.IsFor(name) {
-				each[name] = append(each[name], one)
-			}
-		}
-	}
-	ended := map[string]func(context.Context) error{}
-	for _, name := range slices.Sorted(maps.Keys(each)) {
-		ended[name] = g.loop.Gives(ctx, each[name]...)
+		each = append(each, slices.DeleteFunc(given(to, ev.Observed), func(one mainloop.Given) bool { return !ev.IsFor(whose(one)) })...)
 	}
 	var errs []error
 	done := &handedOn{stream: stream, evs: evs, exceptTo: map[string][]string{}}
-	for _, name := range slices.Sorted(maps.Keys(each)) {
-		if err := ended[name](ctx); err != nil {
-			errs = append(errs, err)
-			for _, one := range each[name] {
-				id := one.Observed[0].ID
-				done.exceptTo[id] = append(done.exceptTo[id], name)
-			}
+	failed := map[string]bool{}
+	for i, err := range g.loop.GivesEach(ctx, each...)(ctx) {
+		if err == nil {
+			continue
+		}
+		name, id := whose(each[i]), each[i].Observed[0].ID
+		done.exceptTo[id] = append(done.exceptTo[id], name)
+		if !failed[name] {
+			failed[name], errs = true, append(errs, err)
 		}
 	}
 	left := done.left()
