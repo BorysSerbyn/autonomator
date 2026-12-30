@@ -53,6 +53,34 @@ func TestATimeThatPassesWhileWhatItReliesOnIsRedIsAGapOnlyIfEachRunCounts(t *tes
 	}
 }
 
+func TestAnEventThatComesWhileItsHeldBackIsAGapToCatchUpOnIfEachRunCounts(t *testing.T) {
+	a := testApp(t)
+	trustedProgram(t, a, "analysis", "", "true\n")
+	setEnabled(t, a, "analysis", true)
+	addStream(t, a, "cal", "executable: ./watch\nmode: poll\ninterval: 5m\n", "true\n")
+	addOnEvents(t, a, "sheet", "routine.yaml", recordingHook+"relies-on: [analysis]\neach-run: stands-alone\n", "cat >> got.jsonl\n")
+	addOnEvents(t, a, "report", "routine.yaml", recordingHook+"relies-on: [analysis]\n", "cat >> got.jsonl\n")
+	recordRan(t, a, "analysis", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeFailed})
+	hear(listen(t, a), "cal", event("m1", "meeting.started", time.Now()))
+	told := len(notificationsOf(t, a))
+	for name, want := range map[string]int{"sheet": 1, "report": 0} {
+		if gaps, err := asked(a).Gaps(name, time.Now()); err != nil || len(gaps) != want || !a.graph.toDo(name).items.Empty() && want == 0 || len(gotEvents(a, name)) != 0 {
+			t.Fatalf("held back, %s has the gaps %+v, %v", name, gaps, err)
+		}
+	}
+	recordRan(t, a, "analysis", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess})
+	a = a.reloaded(t)
+	caughtUpBy(t, a, "sheet")
+	if got := gotEvents(a, "sheet"); !slices.Equal(got, []string{"m1"}) {
+		t.Fatalf("caught up on %v", got)
+	}
+	for _, n := range notificationsOf(t, a)[told:] {
+		if n.Hook != "analysis" && !n.Gaps {
+			t.Fatalf("being held back was told: %+v", n)
+		}
+	}
+}
+
 func TestAfterAFailureWhatReliesOnItWaitsUntilOneOfItsRunsSucceeds(t *testing.T) {
 	a := testApp(t)
 	trustedProgram(t, a, "analysis", "", "true\n")
