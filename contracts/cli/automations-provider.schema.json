@@ -326,7 +326,7 @@
   "properties": {
     "about": {
       "type": "string",
-      "description": "About says how the list works, and whose it is (\"It runs on the first one that's set up and enabled. This is your own list, in place of the author's.\")."
+      "description": "About says how the list works, and whose it is (\"It runs on the first one that's set up and enabled. This is your own list, in place of the author's.\"), and that a model or effort its file gives outside a list isn't used while the list is my own."
     },
     "setting": {
       "type": "string",

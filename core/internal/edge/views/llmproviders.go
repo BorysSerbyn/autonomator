@@ -14,7 +14,7 @@ import (
 )
 
 type LLMProvidersView struct {
-	About    string             `json:"about" desc:"About says how the list works, and whose it is (\"It runs on the first one that's set up and enabled. This is your own list, in place of the author's.\")."`
+	About    string             `json:"about" desc:"About says how the list works, and whose it is (\"It runs on the first one that's set up and enabled. This is your own list, in place of the author's.\"), and that a model or effort its file gives outside a list isn't used while the list is my own."`
 	Setting  string             `json:"setting" desc:"Setting is the key that it's kept in: \"settings reset\" brings back the file's. Each row has the commands that change it."`
 	Own      bool               `json:"own" desc:"Own is true while the list is mine, not its file's."`
 	InFile   bool               `json:"inFile" desc:"InFile is whether its file has a list. CanReset is whether there's one to go back to: the list is my own, and its file has one."`
@@ -67,6 +67,14 @@ func llmProviders(of string, f *engine.PromptProviders) *LLMProvidersView {
 		v.About += " This is your own list, in place of the author's."
 	case f.Own:
 		v.About += " This is your own list."
+	}
+	switch {
+	case f.UnusedModel != "" && f.UnusedEffort != "":
+		v.About += " The model and effort in its file aren't used."
+	case f.UnusedModel != "":
+		v.About += " The model in its file isn't used."
+	case f.UnusedEffort != "":
+		v.About += " The effort in its file isn't used."
 	}
 	for i, p := range f.Each {
 		row := llmProviderRow(p)

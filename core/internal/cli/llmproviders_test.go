@@ -135,6 +135,10 @@ func TestAPromptThatListsNoProviderSaysSoItself(t *testing.T) {
 	if l := cliJSON[views.HookView](t, cfg, "automations", "show", "former").LLMProviders; len(l.Problems) != 1 || !strings.Contains(l.Problems[0].Fix, `"<provider> model=opus effort=high"`) {
 		t.Errorf("the model and effort it gives do nothing: %+v", l.Problems)
 	}
+	mustCLI(t, cfg, "settings", "set", "automations.former.llmProviders", "claude-code")
+	if out := mustCLI(t, cfg, "automations", "show", "former"); !strings.Contains(out, "This is your own list. The model and effort in its file aren't used.") {
+		t.Errorf("a list of my own leaves the file's unused:\n%s", out)
+	}
 	mustCLI(t, cfg, "settings", "set", "automations.brief.llmProviders", "claude-code")
 	if l := cliJSON[views.HookView](t, cfg, "automations", "show", "brief").LLMProviders; !l.Own || l.CanReset || len(l.Problems) != 0 {
 		t.Fatalf("its list is mine, and there's none to go back to: %+v", l)

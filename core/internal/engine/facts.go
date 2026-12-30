@@ -63,11 +63,13 @@ type HookFacts struct {
 }
 
 type PromptProviders struct {
-	Own    bool             `json:"own"`
-	InFile bool             `json:"inFile"`
-	Each   []PromptProvider `json:"each"`
-	Others []OtherProvider  `json:"others"`
-	Wrong  []SetupProblem   `json:"wrong,omitempty"`
+	Own          bool             `json:"own"`
+	InFile       bool             `json:"inFile"`
+	UnusedModel  string           `json:"unusedModel,omitempty"`
+	UnusedEffort string           `json:"unusedEffort,omitempty"`
+	Each         []PromptProvider `json:"each"`
+	Others       []OtherProvider  `json:"others"`
+	Wrong        []SetupProblem   `json:"wrong,omitempty"`
 }
 
 type PromptProvider struct {

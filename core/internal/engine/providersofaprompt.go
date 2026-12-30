@@ -13,6 +13,9 @@ import (
 func (d *automationDefinition) itsProviders(on itsProvider, all []listable) *PromptProviders {
 	written, _ := d.Values[settings.LLMProvidersField].(settings.LLMProviders)
 	is := &PromptProviders{Own: d.Config.LLM.OwnProviders, InFile: len(written) > 0, Each: []PromptProvider{}, Others: []OtherProvider{}}
+	if is.Own {
+		is.UnusedModel, is.UnusedEffort = d.Prompt.Unlisted.Model, d.Prompt.Unlisted.Effort
+	}
 	listed := map[string]bool{}
 	for _, p := range d.providers() {
 		row := PromptProvider{Name: p.Name, Model: p.Model, Effort: p.Effort, Health: runstatus.HealthNone}
