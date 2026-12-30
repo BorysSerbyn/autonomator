@@ -16,8 +16,10 @@ func (d *automationDefinition) itsProviders(on attachment, all []listable) *Prom
 	for _, p := range d.providers() {
 		row := PromptProvider{Name: p.Name, Model: p.Model, Effort: p.Effort, Health: runstatus.HealthNone}
 		i := slices.IndexFunc(all, func(x listable) bool { return x.name == p.Name })
-		x := listable{providerOffer: notSetUp(p.Name)}
-		if row.NotSetUp = i < 0; !row.NotSetUp {
+		var x listable
+		if row.NotSetUp = i < 0; row.NotSetUp {
+			x.providerOffer = notSetUp(p.Name)
+		} else {
 			x = all[i]
 		}
 		row.Title, row.Efforts, row.Disabled = x.title, append([]string{}, x.running(p.Model).Efforts()...), !row.NotSetUp && !x.enabled
