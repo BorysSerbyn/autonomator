@@ -262,8 +262,14 @@ func (b *backend) New() (llm.Runner, error) {
 }
 
 func (b *backend) Info() llm.Info {
-	return llm.Info{RunsOn: runsOn(b.to), NoLimit: "Its runs have no list price, so there's no budget to set.", Settings: []string{settings.OfProvider(b.name, URLField), settings.OfProvider(b.name, ModelField)},
-		DefaultModel: settings.OfProvider(b.name, ModelField)}
+	is := llm.Info{RunsOn: runsOn(b.to), DefaultModel: settings.OfProvider(b.name, ModelField)}
+	if Protocol(b.to.URL) == AnthropicProtocol {
+		is.Description, is.Fields, is.Ignores = "Anthropic's API with your key, paid per token", anyAPIsFields, serversFields
+		return is
+	}
+	is.Description, is.Fields, is.Ignores = "An OpenAI-compatible server, hosted or your own", Fields, usage.BudgetFields
+	is.NoLimit, is.Experimental = "Its runs have no list price, so there's no budget to set.", true
+	return is
 }
 
 func (b *backend) App() string {

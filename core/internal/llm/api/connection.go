@@ -2,11 +2,20 @@ package api
 
 import (
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
+
+const (
+	Anthropic = "anthropic"
+	Apple     = "apple"
+	Ollama    = "ollama"
+)
+
+var KnownNames = []string{Anthropic, Apple, Ollama}
 
 type Connection struct {
 	URL, Model, App, KeepAlive string
@@ -21,7 +30,9 @@ const (
 	KeepAliveField = "keep-alive"
 )
 
-var Fields = []settings.Field{
+var Fields = slices.Concat(anyAPIsFields, serversFields)
+
+var anyAPIsFields = []settings.Field{
 	{
 		Name: URLField, Type: settings.TypeString, Default: "",
 		Description: "The URL of its API. Anthropic's (" + AnthropicURL + ") speaks its own protocol and its runs count toward " +
@@ -35,6 +46,9 @@ var Fields = []settings.Field{
 		Description: "The model a prompt runs on with it when its llmProviders give none: its name on that API (e.g. claude-sonnet-5-5, " +
 			"gpt-5.5, qwen3:8b). Empty: each prompt has to give one.",
 	},
+}
+
+var serversFields = []settings.Field{
 	{
 		Name: ContextField, Type: settings.TypeInt, Default: 0, Min: new(0.0), Unit: "tokens",
 		Description: "How much the model holds at once, prompt and answer together. Below 16000, a run isn't asked for its " +

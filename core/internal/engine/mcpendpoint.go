@@ -10,6 +10,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -139,8 +140,7 @@ func (n *mcpEndpoint) itsCheck(a *App) (check func(context.Context) (string, err
 func (a *App) connectsItself() (to []llm.Backend) {
 	for _, name := range registry.Names() {
 		if n := a.graph.provider(name); n != nil && n.present() && n.enabled() {
-			b, _ := registry.Get(name, n.env())
-			to = append(to, b)
+			to = append(to, registry.Of(name, api.Connection{}, n.env()))
 		}
 	}
 	return to

@@ -7,6 +7,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
@@ -41,9 +42,8 @@ func (o *CommandsOwn) ConnectPlugin(ctx context.Context, name string) (*mcp.Sess
 }
 
 func (o *CommandsOwn) SignsItselfIn(name string) (signsIn func(ctx context.Context, says io.Writer) error, itself bool) {
-	b, there := registry.Get(name, llm.Env{})
-	own, itself := b.(llm.SignsItselfIn)
-	if !there || !itself {
+	own, itself := registry.Of(name, api.Connection{}, llm.Env{}).(llm.SignsItselfIn)
+	if !itself {
 		return nil, false
 	}
 	return func(ctx context.Context, says io.Writer) error {

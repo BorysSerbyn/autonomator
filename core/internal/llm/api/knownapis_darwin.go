@@ -19,7 +19,7 @@ func onThisMachine() []KnownAPI {
 		Name:       "Apple Intelligence on this Mac, through apfel",
 		Title:      "Apple Intelligence",
 		Pitch:      "The small model built into macOS, through an app called apfel.",
-		Connection: "apple",
+		Connection: Apple,
 		Server:     ApfelServer,
 		URL:        ApfelURL,
 		Model:      appleModel,

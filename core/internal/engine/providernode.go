@@ -9,6 +9,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
@@ -154,7 +155,7 @@ func (g *graph) providersSetUp() iter.Seq[*providerNode] { return installed[*pro
 
 func (n *providerNode) signIns() (list []signin.SignIn) {
 	if def := n.definition.Load(); def != nil {
-		for _, key := range backendOver(n.name, def.API, n.g.app.LLMEnv()).Keys() {
+		for _, key := range registry.Of(n.name, def.API, n.g.app.LLMEnv()).Keys() {
 			list = append(list, signin.With(key))
 		}
 	}
@@ -178,7 +179,7 @@ func (n *providerNode) keysNow() (keys []string) {
 
 func (n *providerNode) appThatServesIt() string {
 	if def := n.definition.Load(); def != nil {
-		return backendOver(n.name, def.API, n.g.app.LLMEnv()).App()
+		return registry.Of(n.name, def.API, n.g.app.LLMEnv()).App()
 	}
 	return ""
 }

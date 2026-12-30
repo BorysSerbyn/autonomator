@@ -542,7 +542,6 @@ type ProviderInstall struct {
 
 type ProviderOfferView struct {
 	Name         string            `json:"name,omitempty"`
-	Kind         string            `json:"kind"`
 	Title        string            `json:"title"`
 	About        string            `json:"about"`
 	State        string            `json:"state,omitempty"`
@@ -611,7 +610,6 @@ type ProviderView struct {
 	Subtitle     string             `json:"subtitle"`
 	Path         string             `json:"path"`
 	Description  string             `json:"description,omitempty"`
-	Kind         string             `json:"kind"`
 	RunsOn       string             `json:"runsOn,omitempty"`
 	Experimental bool               `json:"experimental,omitempty"`
 	Enabled      bool               `json:"enabled"`

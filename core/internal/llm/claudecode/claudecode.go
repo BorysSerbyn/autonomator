@@ -192,7 +192,7 @@ func (b *backend) New() (llm.Runner, error) {
 }
 
 func (*backend) Info() llm.Info {
-	return llm.Info{Title: "Claude Code", RunsOn: "Your Claude plan", About: "Runs on your Claude plan.",
+	return llm.Info{Title: "Claude Code", RunsOn: "Your Claude plan", About: "Runs on your Claude plan.", Description: "Claude Code on your Claude subscription",
 		Models: []string{"opus", "sonnet", "haiku"}, DefaultModel: "Claude Code's default", Builtins: Protocols.Newest().Builtins()}
 }
 func (*backend) Able() llm.Able     { return able{} }

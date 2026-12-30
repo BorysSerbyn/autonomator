@@ -135,6 +135,8 @@ func TestProviders(t *testing.T) {
 	cliFails(t, cfg, "isn't an http(s) URL", "providers", "add", "other", "localhost:2")
 	cliFails(t, cfg, "codex has no \"url\"", "providers", "add", "codex", "http://localhost:2/v1")
 	cliFails(t, cfg, "can't be named api", "providers", "add", "api", "http://localhost:2/v1")
+	cliFails(t, cfg, "budget-window-usd does nothing on the provider desk", "settings", "set", "providers.desk.budget-window-usd", "5")
+	cliFails(t, cfg, "budget-window-usd does nothing on the provider other", "providers", "add", "other", "http://localhost:2/v1", "--budget-window-usd", "5")
 	mustCLI(t, cfg, "settings", "set", "providers.desk.model", "llama3.2:3b")
 	rows := cliJSON[[]views.ProviderView](t, cfg, "providers", "list")
 	if len(rows) != 1 || rows[0].Name != "desk" || rows[0].URL != "http://localhost:1/v1" || rows[0].Model != "llama3.2:3b" || rows[0].Context != 4096 {

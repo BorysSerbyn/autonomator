@@ -101,9 +101,6 @@
           "type": "string",
           "description": "Name is what adding it would call it; absent for a server of one's own, which is named after its URL (\"providers try\")."
         },
-        "kind": {
-          "type": "string"
-        },
         "title": {
           "type": "string"
         },
@@ -193,7 +190,6 @@
       "additionalProperties": false,
       "type": "object",
       "required": [
-        "kind",
         "title",
         "about",
         "added",

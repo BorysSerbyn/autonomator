@@ -20,7 +20,7 @@ import (
 
 const formerEffort = "effort"
 
-var givenToEveryPrompt = []string{formerClaudeCode, formerCodex, "anthropic", "apple", "ollama"}
+var givenToEveryPrompt = append([]string{formerClaudeCode, formerCodex}, api.KnownNames...)
 
 type formerPrompt struct {
 	Model    string   `yaml:"model"`
@@ -99,7 +99,7 @@ func (was formerPrompt) listing(had map[string]string, names []string, on settin
 	var list settings.LLMProviders
 	for i, name := range names {
 		switch {
-		case name == "" || slices.Index(names, name) < i || len(was.Backends) > 0 && !slices.Contains(was.Backends, settings.BackendKind(name)):
+		case name == "" || slices.Index(names, name) < i || len(was.Backends) > 0 && !slices.Contains(was.Backends, formerBackendOf(name)):
 		case name == on.Name:
 			list = append(list, on)
 		default:
@@ -112,8 +112,15 @@ func (was formerPrompt) listing(had map[string]string, names []string, on settin
 	return had
 }
 
+func formerBackendOf(provider string) string {
+	if provider == formerClaudeCode || provider == formerCodex {
+		return provider
+	}
+	return formerAPI
+}
+
 func (was formerPrompt) runningOn(provider string, to api.Connection) string {
-	if settings.BackendKind(provider) != settings.ModelAPI {
+	if formerBackendOf(provider) != formerAPI {
 		return was.Model
 	}
 	prefix, id, prefixed := strings.Cut(was.Model, "/")

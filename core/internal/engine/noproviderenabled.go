@@ -2,6 +2,7 @@ package engine
 
 import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
@@ -21,7 +22,7 @@ func noneEnabled(setUp []offeredProvider) *problem.Problem {
 		return &problem.Problem{What: said.T("No provider is enabled"), Fix: said.T(enables...)}
 	}
 	return &problem.Problem{What: said.T("No provider is set up"), Fix: said.T("add one that prompts can run on: `", addsProvider("claude-code"), "`, `",
-		addsProvider("codex"), "`, `", addsProvider("anthropic"), "` or `", addsProvider("ollama"), "`")}
+		addsProvider("codex"), "`, `", addsProvider(api.Anthropic), "` or `", addsProvider(api.Ollama), "`")}
 }
 
 type appAndItsProviders struct{ setUp int }

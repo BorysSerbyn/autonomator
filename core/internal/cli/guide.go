@@ -386,21 +386,15 @@ func inputsTable() (GuideTable, error) {
 
 func providersTable() (GuideTable, error) {
 	t := GuideTable{ID: "providers", Columns: []string{"Provider", "Models", "Efforts", "Default model", "Built-in tools", "What it is"}}
-	for _, kind := range settings.BackendKinds() {
-		b, ok := backendOfKind(kind)
-		if !ok {
-			return t, fmt.Errorf("no backend %q", kind)
-		}
-		name, models := kind, "its own names"
-		if kind == settings.ModelAPI {
-			name = "a name of your own (anthropic, ollama...)"
-		} else if known := b.Info().Models; len(known) > 0 {
+	for _, b := range append(registry.All(llm.Env{}), registry.Of(api.Anthropic, api.Connection{URL: api.AnthropicURL}, llm.Env{}), registry.Of("<name>", api.Connection{}, llm.Env{})) {
+		models, what := "its own names", b.Info().Description
+		if known := b.Info().Models; len(known) > 0 {
 			models += ": " + strings.Join(known, ", ") + "..."
 		}
-		efforts := strings.Join(b.Able().Efforts(), ", ")
-		if kind == settings.ModelAPI {
-			efforts += "; none of them on Anthropic's"
+		if b.Info().Experimental {
+			what += " (experimental, untested)"
 		}
+		efforts := cmp.Or(strings.Join(b.Able().Efforts(), ", "), "none")
 		builtins := "none"
 		if b.Info().Builtins != nil {
 			builtins = "the ones listed below"
@@ -408,23 +402,15 @@ func providersTable() (GuideTable, error) {
 				builtins = "any of its tool names; common ones below"
 			}
 		}
-		t.Rows = append(t.Rows, []string{name, models, efforts, views.Describe(b.Info().DefaultModel), builtins, settings.BackendHelp[kind]})
+		t.Rows = append(t.Rows, []string{b.Name(), models, efforts, views.Describe(b.Info().DefaultModel), builtins, what})
 	}
 	return t, nil
 }
 
-func backendOfKind(kind string) (llm.Backend, bool) {
-	if kind == settings.ModelAPI {
-		return registry.OverAnAPI("<name>", api.Connection{}, llm.Env{}), true
-	}
-	return registry.Get(kind, llm.Env{})
-}
-
 func builtinsTable() (GuideTable, error) {
 	t := GuideTable{ID: "builtins", Columns: []string{"Tool", "Provider", "Dry runs", "Allows"}}
-	for _, name := range settings.BackendKinds() {
-		b, ok := backendOfKind(name)
-		if !ok || b.Info().Builtins == nil {
+	for _, b := range registry.All(llm.Env{}) {
+		if b.Info().Builtins == nil {
 			continue
 		}
 		for _, tool := range b.Info().Builtins.Tools {
@@ -432,7 +418,7 @@ func builtinsTable() (GuideTable, error) {
 			if tool.ReadOnly {
 				dry = "kept"
 			}
-			t.Rows = append(t.Rows, []string{tool.Name, name, dry, tool.Allows})
+			t.Rows = append(t.Rows, []string{tool.Name, b.Name(), dry, tool.Allows})
 		}
 	}
 	return t, nil

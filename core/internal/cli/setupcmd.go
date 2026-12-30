@@ -301,7 +301,7 @@ func setupProvider(cmd *cobra.Command, client *engine.CommandsOwn, p *prompt, is
 			return err
 		}
 	}
-	if is.URL == "" || api.Protocol(is.URL) == api.AnthropicProtocol {
+	if is.SignIn.Own || is.SignIn.NeedsKey {
 		return nil
 	}
 	served, err := client.ModelsServed(ctx, is.Name)

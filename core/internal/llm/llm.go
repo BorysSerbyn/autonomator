@@ -12,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
@@ -66,9 +67,11 @@ func (AbleToRunAll) CheckBuiltins([]string) error { return nil }
 
 type Info struct {
 	Title, RunsOn  string
+	Description    string
 	About, NoLimit string
 	Experimental   bool
-	Settings       []string
+	Fields         []settings.Field
+	Ignores        []settings.Field
 	Models         []string
 	DefaultModel   string
 	Builtins       *BuiltinSet
@@ -97,6 +100,10 @@ type Key struct {
 	Name, Kind, Key, Label string
 	Optional               bool
 	Elsewhere              string
+}
+
+func NeedsAKey(b Backend) bool {
+	return slices.ContainsFunc(b.Keys(), func(k Key) bool { return k.Key != "" && !k.Optional })
 }
 
 func (k Key) Stored(s secrets.Store) (string, error) {

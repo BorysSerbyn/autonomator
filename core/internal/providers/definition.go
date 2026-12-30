@@ -25,21 +25,52 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
 )
 
-func isAnAPI(name string) bool { return settings.BackendKind(name) == settings.ModelAPI }
+type provider struct {
+	name            string
+	fields, ignores []settings.Field
+}
 
-func fieldsOf(name string) []settings.Field {
-	if isAnAPI(name) {
-		return slices.Concat(api.Fields, usage.BudgetFields)
+func at(name, url string) provider {
+	on := registry.Of(name, api.Connection{URL: url}, llm.Env{})
+	return provider{name, slices.Concat(on.Info().Fields, on.Usage().Fields()), on.Info().Ignores}
+}
+
+func (p provider) all() []settings.Field { return slices.Concat(p.fields, p.ignores) }
+
+func (p provider) knows(field string) (settings.Setting, error) {
+	defs := settings.FieldSettings("", nil, p.all())
+	if i := slices.IndexFunc(defs, func(s settings.Setting) bool { return s.Key == field }); i >= 0 {
+		return defs[i], nil
 	}
-	if b, there := registry.Get(name, llm.Env{}); there && b.Usage().Kind() == usage.KindPlan {
-		return usage.PlanFields
+	if len(defs) == 0 {
+		return settings.Setting{}, fmt.Errorf("the provider %s has no %q: nothing about it is set in its file but its description", p.name, field)
+	}
+	return settings.Setting{}, fmt.Errorf("a provider has no %q (it has %s)", field, strings.Join(settings.FieldNames(p.all()), ", "))
+}
+
+func (p provider) takes(field string) error {
+	if _, err := p.knows(field); err != nil {
+		return err
+	}
+	if slices.Contains(settings.FieldNames(p.ignores), field) {
+		return fmt.Errorf("%s does nothing on the provider %s (it takes %s)", field, p.name, strings.Join(settings.FieldNames(p.fields), ", "))
 	}
 	return nil
 }
 
-func applies(field settings.Setting, to api.Connection) bool {
-	budgeted := slices.ContainsFunc(usage.BudgetFields, func(f settings.Field) bool { return strings.HasSuffix(field.Key, "."+f.Name) })
-	return !budgeted || api.Protocol(to.URL) == api.AnthropicProtocol
+func TakesAURL(name string) bool { return at(name, "").takes(api.URLField) == nil }
+
+func Check(name string, fields map[string]string) error {
+	its := at(name, fields[api.URLField])
+	for _, field := range slices.Sorted(maps.Keys(fields)) {
+		if err := its.takes(field); err != nil {
+			return err
+		}
+	}
+	if !TakesAURL(name) {
+		return nil
+	}
+	return (api.OpenAICompat{BaseURL: fields[api.URLField]}).CheckURL()
 }
 
 type Definition struct {
@@ -47,10 +78,6 @@ type Definition struct {
 	API      api.Connection
 	Limits   usage.Limits
 	Settings settings.Values
-}
-
-func (d Definition) Set() []settings.State {
-	return slices.DeleteFunc(d.Settings.States(), func(st settings.State) bool { return !applies(st.Setting, d.API) })
 }
 
 func SettingsOfNew(name, url string) []settings.State {
@@ -62,7 +89,7 @@ func SettingsOfNew(name, url string) []settings.State {
 	if err != nil {
 		return nil
 	}
-	return d.Set()
+	return d.Settings.States()
 }
 
 type fileKeys struct {
@@ -119,50 +146,40 @@ func Parse(name, path, source string) (Definition, error) {
 	if err != nil {
 		return Definition{}, err
 	}
-	saved := map[string]any{}
+	url, _ := keys.Fields[api.URLField].(string)
+	its, saved := at(name, url), map[string]any{}
 	for _, field := range slices.Sorted(maps.Keys(keys.Fields)) {
-		if _, err := fieldNamed(name, field); err != nil {
+		if _, err := its.knows(field); err != nil {
 			return Definition{}, fmt.Errorf("%s: %w", filepath.Base(path), err)
 		}
-		if v := keys.Fields[field]; v != nil {
+		if v := keys.Fields[field]; v != nil && its.takes(field) == nil {
 			saved[settings.OfProvider(name, field)] = v
 		}
 	}
-	vals, err := settings.ValuesOf(settings.FieldSettings(settings.OfProvider(name, ""), nil, fieldsOf(name)), saved)
+	vals, err := settings.ValuesOf(settings.FieldSettings(settings.OfProvider(name, ""), nil, its.fields), saved)
 	if err != nil {
 		return Definition{}, err
 	}
 	return Definition{File: file, Settings: vals, Limits: usage.LimitsIn(vals, settings.OfProvider(name, "")), API: api.ConnectionIn(vals, func(field string) string { return settings.OfProvider(name, field) })}, nil
 }
 
-func fieldNamed(of, name string) (settings.Setting, error) {
-	fields := fieldsOf(of)
-	defs := settings.FieldSettings("", nil, fields)
-	if i := slices.IndexFunc(defs, func(s settings.Setting) bool { return s.Key == name }); i >= 0 {
-		return defs[i], nil
-	}
-	if len(fields) == 0 {
-		return settings.Setting{}, fmt.Errorf("the provider %s has no %q: nothing about it is set in its file but its description", of, name)
-	}
-	return settings.Setting{}, fmt.Errorf("a provider has no %q (it has %s)", name, strings.Join(settings.FieldNames(fields), ", "))
-}
-
 func Write(dir, name string, fields map[string]string) error {
 	return edit(dir, name, true, func(file *yaml.Node) error {
-		if !isAnAPI(name) && yamlfile.Get(file, "description") == nil {
-			what, _, _ := strings.Cut(settings.BackendHelp[name], " (")
+		if !TakesAURL(name) && yamlfile.Get(file, "description") == nil {
+			what := registry.Of(name, api.Connection{}, llm.Env{}).Info().Description
 			yamlfile.Set(file, "description", &yaml.Node{Kind: yaml.ScalarNode, Value: what})
 		}
+		its := at(name, fields[api.URLField])
 		for field := range fields {
-			if _, err := fieldNamed(name, field); err != nil {
+			if _, err := its.knows(field); err != nil {
 				return err
 			}
 		}
-		for _, f := range fieldsOf(name) {
+		for _, f := range its.all() {
 			value, given := fields[f.Name]
 			if !given && f.Name != api.URLField {
 				yamlfile.Delete(file, f.Name)
-			} else if err := put(file, name, f.Name, value); err != nil {
+			} else if err := its.puts(file, f.Name, value); err != nil {
 				return err
 			}
 		}
@@ -172,7 +189,15 @@ func Write(dir, name string, fields map[string]string) error {
 
 func Set(dir, name, field, value string) error {
 	return edit(dir, name, false, func(file *yaml.Node) error {
-		if err := put(file, name, field, value); err != nil || field != api.URLField {
+		var url string
+		if is := yamlfile.Get(file, api.URLField); is != nil {
+			url = is.Value
+		}
+		its := at(name, url)
+		if err := its.takes(field); err != nil {
+			return err
+		}
+		if err := its.puts(file, field, value); err != nil || field != api.URLField {
 			return err
 		}
 		return (api.OpenAICompat{BaseURL: yamlfile.Get(file, field).Value}).CheckURL()
@@ -181,7 +206,7 @@ func Set(dir, name, field, value string) error {
 
 func Reset(dir, name, field string) error {
 	return edit(dir, name, false, func(file *yaml.Node) error {
-		if _, err := fieldNamed(name, field); err != nil {
+		if _, err := at(name, "").knows(field); err != nil {
 			return err
 		}
 		if field == api.URLField {
@@ -192,8 +217,8 @@ func Reset(dir, name, field string) error {
 	})
 }
 
-func put(file *yaml.Node, of, field, value string) error {
-	def, err := fieldNamed(of, field)
+func (p provider) puts(file *yaml.Node, field, value string) error {
+	def, err := p.knows(field)
 	if err != nil {
 		return err
 	}

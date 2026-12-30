@@ -189,7 +189,7 @@ func (b *backend) New() (llm.Runner, error) {
 }
 
 func (*backend) Info() llm.Info {
-	return llm.Info{Title: "Codex", RunsOn: "Codex's own sign-in", About: "OpenAI's Codex CLI, on its own sign-in.",
+	return llm.Info{Title: "Codex", RunsOn: "Codex's own sign-in", About: "OpenAI's Codex CLI, on its own sign-in.", Description: "OpenAI's Codex CLI",
 		NoLimit:      "The app can't read Codex's usage, so it sets no limit. A run that hits Codex's own fails, and says so.",
 		Experimental: true, DefaultModel: "Codex's default", Builtins: Protocols.Newest().Builtins()}
 }

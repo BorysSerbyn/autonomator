@@ -13,6 +13,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -27,7 +28,6 @@ type providerReading struct {
 	state             llm.State
 	app               string
 	keyStored         bool
-	signsItselfIn     bool
 	statusLineMissing bool
 	unreadSignIn      bool
 }
@@ -41,8 +41,8 @@ func (n *providerNode) read(ctx context.Context, _ *App, j dispatch.Job) (ownCha
 	if !env.KnownCLI.StillStands(time.Now()) {
 		env.KnownCLI = nil
 	}
-	env.KnownCLI = backendOver(n.name, def.API, env).CLI()
-	b := backendOver(n.name, def.API, env)
+	env.KnownCLI = registry.Of(n.name, def.API, env).CLI()
+	b := registry.Of(n.name, def.API, env)
 	r := providerReading{of: def.API, app: b.App()}
 	for _, key := range n.keysNow() {
 		_, stored, err := secrets.Lookup(env.Secrets, key)
@@ -56,7 +56,7 @@ func (n *providerNode) read(ctx context.Context, _ *App, j dispatch.Job) (ownCha
 		}
 		return signedOut.Value
 	})
-	if _, r.signsItselfIn = b.(llm.SignsItselfIn); r.signsItselfIn {
+	if _, own := b.(llm.SignsItselfIn); own {
 		r.unreadSignIn = r.state.SignIn == "" && !r.state.Problem.IsZero()
 	}
 	var err error
@@ -86,7 +86,7 @@ func (n *providerNode) asksWhatItServes(ctx context.Context, _ *App, j dispatch.
 	if def == nil || r == nil || r.state.SignIn != "" || !n.enabled() && !byHand(j) {
 		return nil, nil
 	}
-	on, serves := backendOver(n.name, def.API, n.env()).(llm.ServesModels)
+	on, serves := registry.Of(n.name, def.API, n.env()).(llm.ServesModels)
 	was, readFor, every, named := n.served.Load(), def.API.URL, servedKept, n.modelsAskedOfIt(def)
 	last := was.readOf(readFor)
 	if last.Problem != "" {
@@ -191,11 +191,11 @@ func (n *providerNode) setFix(field, value string) said.Text {
 	return said.T(said.Cmd("settings", "set", settings.OfProvider(n.name, field), value))
 }
 
-func (r *providerReading) signInFix(name string) said.Text {
-	if r.signsItselfIn && !product.Server() {
-		return said.T(said.Cmd("auth", "login", name, "--browser"))
+func (n *providerNode) signInFix(to api.Connection) said.Text {
+	if _, own := registry.Of(n.name, to, llm.Env{}).(llm.SignsItselfIn); own && !product.Server() {
+		return said.T(said.Cmd("auth", "login", n.name, "--browser"))
 	}
-	return SignInFix(name)
+	return SignInFix(n.name)
 }
 
 func (n *providerNode) connectionProblem(def *providerDefinition, r *providerReading, served *servedRead) []problem.Problem {
@@ -203,7 +203,7 @@ func (n *providerNode) connectionProblem(def *providerDefinition, r *providerRea
 	is := served.readOf(to.URL)
 	switch server := (api.OpenAICompat{BaseURL: to.URL}); {
 	case r.state.SignIn != "":
-		return []problem.Problem{blockingSetup(r.state.Problem, r.signInFix(n.name))}
+		return []problem.Problem{blockingSetup(r.state.Problem, n.signInFix(to))}
 	case to.URL != "" && server.CheckURL() != nil:
 		return []problem.Problem{blockingSetup(r.state.Problem, n.setFix(api.URLField, "<url>"))}
 	case !r.state.Problem.IsZero():
@@ -234,7 +234,7 @@ func (n *providerNode) knowsItHas(model string) bool {
 	if def == nil {
 		return true
 	}
-	if _, says := backendOver(n.name, def.API, llm.Env{}).(llm.ServesModels); !says {
+	if _, says := registry.Of(n.name, def.API, llm.Env{}).(llm.ServesModels); !says {
 		return true
 	}
 	return n.offering(def, n.served.Load()).has(model)

@@ -24,8 +24,7 @@ type ProviderView struct {
 	Subtitle     string             `json:"subtitle" desc:"Subtitle says what it is and what uses it (\"Your Claude plan · 2 automations use it\")."`
 	Path         string             `json:"path" desc:"Path is its file."`
 	Description  string             `json:"description,omitempty"`
-	Kind         string             `json:"kind" desc:"Kind is what runs prompts on it: claude-code, codex, or api, a model API. RunsOn says it in words (\"qwen3:8b at desk:11434\")."`
-	RunsOn       string             `json:"runsOn,omitempty"`
+	RunsOn       string             `json:"runsOn,omitempty" desc:"RunsOn says what runs prompts on it (\"Your Claude plan\", \"qwen3:8b at desk:11434\")."`
 	Experimental bool               `json:"experimental,omitempty"`
 	Enabled      bool               `json:"enabled" desc:"Enabled is false while it's disabled: nothing can run on it, and its file and key stay."`
 	Health       runstatus.Health   `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its colour: error for a problem that would keep an automation from using it, whether or not one does, attention for one that wouldn't (its usage limit reached), ok, or none while it's disabled or not checked yet. HealthText says it in words."`
@@ -75,19 +74,19 @@ type ProviderSetting struct {
 
 type settingWords struct {
 	field, label, help, placeholder string
-	onlyServers, ofUsage, asked     bool
+	ofUsage, asked                  bool
 }
 
 var providerSettingWords = []settingWords{
-	{usage.LimitField, "Usage limit", "Past this share of the 5-hour or weekly limit, scheduled runs don't start. Runs you start still do.", "", false, true, true},
-	{usage.WindowBudgetField, "Budget in any ", "Past either budget, scheduled runs don't start. 0: no limit.", "", false, true, true},
-	{usage.WeeklyBudgetField, "Budget in any 7 days", "0: no limit.", "", false, true, true},
-	{usage.WindowField, "Short budget's length", "At most 7 days.", "", false, true, false},
-	{api.URLField, "URL", "The server's address. Its key is for this server only: another URL needs its key again.", "", true, false, false},
-	{api.ModelField, "Default model", "For " + edge.Nouns + " whose list gives no model for it.", "None", false, false, true},
-	{api.ContextField, "Context size", "How much the model holds at once, prompt and answer together. 0: not known.", "", true, false, false},
-	{api.KeepAliveField, "Keep loaded", "How long the server keeps the model in memory after a run. Ollama heeds it.", "The server's own", true, false, false},
-	{api.AppField, "App that serves it", "Kept open while this provider is enabled.", "None", true, false, false},
+	{usage.LimitField, "Usage limit", "Past this share of the 5-hour or weekly limit, scheduled runs don't start. Runs you start still do.", "", true, true},
+	{usage.WindowBudgetField, "Budget in any ", "Past either budget, scheduled runs don't start. 0: no limit.", "", true, true},
+	{usage.WeeklyBudgetField, "Budget in any 7 days", "0: no limit.", "", true, true},
+	{usage.WindowField, "Short budget's length", "At most 7 days.", "", true, false},
+	{api.URLField, "URL", "The server's address. Its key is for this server only: another URL needs its key again.", "", false, false},
+	{api.ModelField, "Default model", "For " + edge.Nouns + " whose list gives no model for it.", "None", false, true},
+	{api.ContextField, "Context size", "How much the model holds at once, prompt and answer together. 0: not known.", "", false, false},
+	{api.KeepAliveField, "Keep loaded", "How long the server keeps the model in memory after a run. Ollama heeds it.", "The server's own", false, false},
+	{api.AppField, "App that serves it", "Kept open while this provider is enabled.", "None", false, false},
 }
 
 func Providers(rows []engine.Provider, now time.Time) []ProviderView {
@@ -100,7 +99,7 @@ func Providers(rows []engine.Provider, now time.Time) []ProviderView {
 
 func Provider(p engine.Provider, now time.Time) ProviderView {
 	v := ProviderView{
-		Name: p.Name, Title: p.Title, Path: p.Path, Description: p.Description, Kind: p.Kind, RunsOn: p.RunsOn, Experimental: p.Experimental,
+		Name: p.Name, Title: p.Title, Path: p.Path, Description: p.Description, RunsOn: p.RunsOn, Experimental: p.Experimental,
 		Enabled: p.Enabled, Health: p.Health, HealthText: providerHealth(p), UsedBy: append([]string{}, p.UsedBy...), UsedByText: usedByText(len(p.UsedBy)),
 		SignIn: providerSignIn(p), Settings: providerSettings(p), Actions: providerActions(p),
 		URL: p.URL, Model: p.Model, Models: p.Models, Efforts: append([]string{}, p.Efforts...), Context: p.Context, App: p.App, KeepAlive: p.KeepAlive,
@@ -110,7 +109,7 @@ func Provider(p engine.Provider, now time.Time) ProviderView {
 		is := SetupProblem{Reason: sp.Reason, Actions: fixActions(sp.FixSaid)}
 		is.Text = words.Capitalize(is.Text)
 		for i, a := range is.Actions {
-			if a.Name == "sign-in" && p.Kind == settings.ModelAPI {
+			if a.Name == "sign-in" && !p.SignIn.Own {
 				is.Actions[i].Label = addKey
 			}
 		}
@@ -170,7 +169,7 @@ func withoutIt(p engine.Provider, by string) string {
 	switch {
 	case by == "disable":
 		return used + "Nothing can run on it until it's enabled again. Its settings and key stay."
-	case p.Kind != settings.ModelAPI:
+	case p.SignIn.Own:
 		return used + "Its settings here are deleted. " + p.Title + " itself stays installed and signed in."
 	case p.SignIn.KeyStored:
 		return used + "Its settings and its key are deleted."
@@ -190,7 +189,7 @@ func signInAction(name, label string, flags ...string) Action {
 func providerSignIn(p engine.Provider) ProviderSignInView {
 	v := ProviderSignInView{KeyStored: p.SignIn.KeyStored, Actions: []Action{}}
 	switch {
-	case p.Kind == settings.ModelAPI:
+	case !p.SignIn.Own:
 		v.Title, v.State = "Key", "None stored"
 		v.Note = "Kept in your keyring, for " + (api.OpenAICompat{BaseURL: p.URL}).Host() + " only."
 		label := addKey
@@ -212,7 +211,7 @@ func providerSignIn(p engine.Provider) ProviderSignInView {
 		if p.SignIn.KeyStored {
 			v.Note = "A token of yours is stored here, and used in place of " + p.Title + "'s own sign-in."
 		}
-		if p.SignIn.Own && p.SignIn.SignedOut && !product.Server() {
+		if p.SignIn.SignedOut && !product.Server() {
 			v.Actions = append(v.Actions, signInAction(p.Name, signIn, "--browser"))
 		}
 	default:
@@ -226,17 +225,13 @@ func providerSignIn(p engine.Provider) ProviderSignInView {
 
 func providerSettings(p engine.Provider) []ProviderSetting {
 	out := []ProviderSetting{}
-	anthropics := api.Protocol(p.URL) == api.AnthropicProtocol
 	for _, w := range providerSettingWords {
-		if anthropics && w.onlyServers {
-			continue
-		}
 		i := slices.IndexFunc(p.Settings, func(st settings.State) bool { return st.Key == settings.OfProvider(p.Name, w.field) })
 		if i < 0 {
 			continue
 		}
 		is := ProviderSetting{State: p.Settings[i], Label: w.label, Help: w.help, Placeholder: w.placeholder, Needed: w.field == api.URLField, OfUsage: w.ofUsage}
-		if w.asked && (w.ofUsage || !anthropics) {
+		if w.asked && (w.ofUsage || !p.SignIn.NeedsKey) {
 			is.AskedAs = "--" + w.field
 		}
 		switch w.field {
@@ -302,7 +297,6 @@ func inTheLast(length string) string { return "in the last " + length }
 
 type ProviderOfferView struct {
 	Name         string            `json:"name,omitempty" desc:"Name is what adding it would call it; absent for a server of one's own, which is named after its URL (\"providers try\")."`
-	Kind         string            `json:"kind"`
 	Title        string            `json:"title"`
 	About        string            `json:"about" desc:"About says what it is in a line, and State what was found of it here (\"Installed, signed in\", \"Running, 3 models\")."`
 	State        string            `json:"state,omitempty"`
@@ -353,7 +347,7 @@ func ProviderOffers(found []engine.ProviderOffer) []ProviderOfferView {
 	for _, o := range found {
 		out = append(out, providerOffer(o))
 	}
-	return append(out, ProviderOfferView{Kind: settings.ModelAPI, Title: "Another server", About: "Any OpenAI-compatible one, by its URL: hosted, or your own.",
+	return append(out, ProviderOfferView{Title: "Another server", About: "Any OpenAI-compatible one, by its URL: hosted, or your own.",
 		Experimental: true, Added: []string{}, Settings: []ProviderSetting{}, CanAdd: true, AsksURL: true, NameHelp: nameHelp, KeyHelp: keyHelp})
 }
 
@@ -373,15 +367,12 @@ func adds(as string, asked []ProviderSetting) []string {
 }
 
 func providerOffer(o engine.ProviderOffer) ProviderOfferView {
-	v := ProviderOfferView{Name: o.Name, Kind: o.Kind, Title: o.Title, About: o.About, Experimental: o.Experimental, URL: o.URL, Models: o.Served.Names(),
-		Added: append([]string{}, o.Added...), CanAdd: len(o.Added) == 0, State: offerState(o), Settings: settingsOfNew(o.Name, o.URL, o.Served.Names(), o.Settings),
+	v := ProviderOfferView{Name: o.Name, Title: o.Title, About: o.About, Experimental: o.Experimental, URL: o.URL, Models: o.Served.Names(),
+		Added: append([]string{}, o.Added...), CanAdd: len(o.Added) == 0 || o.NeedsKey, NeedsKey: o.NeedsKey, State: offerState(o), Settings: settingsOfNew(engine.Provider{Name: o.Name, Models: o.Served.Names(), Settings: o.Settings, SignIn: engine.ProviderSignIn{NeedsKey: o.NeedsKey}}),
 		Ready: ready(o), NoLimit: o.NoLimit}
 	v.Add = adds(cmp.Or(o.URL, o.Name), v.Settings)
 	if o.URL != "" {
 		v.NameHelp, v.KeyHelp = nameHelp, keyHelp
-	}
-	if api.Protocol(o.URL) == api.AnthropicProtocol && o.Kind == settings.ModelAPI {
-		v.CanAdd, v.NeedsKey = true, true
 	}
 	if known, app := api.ServedBy(o.App); app {
 		v.Add, v.Steps = []string{"providers", "install", known.Connection, "--yes"}, InstallSteps(known)
@@ -399,28 +390,25 @@ func providerOffer(o engine.ProviderOffer) ProviderOfferView {
 	return v
 }
 
-func settingsOfNew(name, url string, models []string, states []settings.State) []ProviderSetting {
-	all := providerSettings(engine.Provider{Name: name, URL: url, Models: models, Settings: states})
+func settingsOfNew(p engine.Provider) []ProviderSetting {
+	all := providerSettings(p)
 	for i, s := range all {
-		if s.Key == settings.OfProvider(name, api.ModelField) && len(models) > 0 {
-			all[i].Value, all[i].ValueText, all[i].IsDefault = models[0], models[0], false
+		if s.Key == settings.OfProvider(p.Name, api.ModelField) && len(p.Models) > 0 {
+			all[i].Value, all[i].ValueText, all[i].IsDefault = p.Models[0], p.Models[0], false
 		}
 	}
 	return all
 }
 
 func ready(o engine.ProviderOffer) bool {
-	if o.Kind == settings.ModelAPI {
-		return o.App == "" && api.Protocol(o.URL) != api.AnthropicProtocol && o.Served.Problem == ""
-	}
-	return !o.NotInstalled && o.State.SignIn == "" && o.State.Problem.IsZero()
+	return !o.NeedsKey && o.App == "" && o.Served.Problem == "" && !o.NotInstalled && o.State.SignIn == "" && o.State.Problem.IsZero()
 }
 
 func offerState(o engine.ProviderOffer) string {
 	switch {
 	case len(o.Added) > 0 && o.URL == "":
 		return "Added"
-	case o.Kind == settings.ModelAPI && api.Protocol(o.URL) == api.AnthropicProtocol:
+	case o.NeedsKey:
 		return "Needs a key"
 	case len(o.Added) > 0:
 		return "Added as " + strings.Join(o.Added, ", ")
@@ -428,11 +416,11 @@ func offerState(o engine.ProviderOffer) string {
 		return o.App + " is installed"
 	case o.App != "":
 		return o.App + " gets installed first"
-	case o.Kind == settings.ModelAPI && o.Served.Unlisted != "":
+	case o.URL != "" && o.Served.Unlisted != "":
 		return "Running"
-	case o.Kind == settings.ModelAPI && o.Served.Problem == "":
+	case o.URL != "" && o.Served.Problem == "":
 		return "Running, " + words.Counted(len(o.Served.Models), "model")
-	case o.Kind == settings.ModelAPI:
+	case o.URL != "":
 		return "Not running"
 	case o.NotInstalled:
 		return "Not installed"
@@ -485,7 +473,7 @@ type ServerTriedView struct {
 func ServerTried(t engine.ServerTried) ServerTriedView {
 	is := t.Served
 	v := ServerTriedView{URL: t.URL, Name: t.Name, NameProblem: t.NameProblem, Answers: is.Problem == "" || is.NeedsKey, NeedsKey: is.NeedsKey,
-		Models: is.Names(), Added: append([]string{}, t.Added...), Settings: settingsOfNew(t.Name, t.URL, is.Names(), t.Settings)}
+		Models: is.Names(), Added: append([]string{}, t.Added...), Settings: settingsOfNew(engine.Provider{Name: t.Name, Models: is.Names(), Settings: t.Settings, SignIn: engine.ProviderSignIn{NeedsKey: t.NeedsKey}})}
 	v.Add = adds(t.URL, v.Settings)
 	switch {
 	case is.NeedsKey:

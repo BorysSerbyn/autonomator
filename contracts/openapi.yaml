@@ -2467,8 +2467,6 @@ components:
           type: boolean
         keyHelp:
           type: string
-        kind:
-          type: string
         models:
           items:
             type: string
@@ -2510,7 +2508,6 @@ components:
         url:
           type: string
       required:
-        - kind
         - title
         - about
         - added
@@ -2730,9 +2727,6 @@ components:
           type: string
         keepAlive:
           type: string
-        kind:
-          description: 'Kind is what runs prompts on it: claude-code, codex, or api, a model API. RunsOn says it in words ("qwen3:8b at desk:11434").'
-          type: string
         model:
           type: string
         models:
@@ -2751,6 +2745,7 @@ components:
             $ref: '#/components/schemas/SetupProblem'
           type: array
         runsOn:
+          description: RunsOn says what runs prompts on it ("Your Claude plan", "qwen3:8b at desk:11434").
           type: string
         settings:
           description: Settings are the ones that matter for it, in the order to show them. The settings command lists them all.
@@ -2782,7 +2777,6 @@ components:
         - title
         - subtitle
         - path
-        - kind
         - enabled
         - health
         - healthText

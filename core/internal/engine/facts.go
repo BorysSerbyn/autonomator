@@ -258,25 +258,26 @@ type AsOf[T any] struct {
 func asOf[T any](is T, day time.Time) *AsOf[T] { return &AsOf[T]{is, day} }
 
 type Provider struct {
-	Name, Path, Description, Kind string
-	Title, RunsOn, NoLimit        string
-	Enabled, Experimental         bool
-	URL, Model, App, KeepAlive    string
-	Context                       int
-	TooSmallToAsk                 bool
-	Settings                      []settings.State
-	Health                        runstatus.Health
-	Checked                       bool
-	Problems                      []SetupProblem
-	UsedBy                        []string
-	SignIn                        ProviderSignIn
-	Models, Efforts, Apps         []string
-	Usage                         *usage.Report
-	served                        llm.Served
+	Name, Path, Description    string
+	Title, RunsOn, NoLimit     string
+	Enabled, Experimental      bool
+	URL, Model, App, KeepAlive string
+	Context                    int
+	TooSmallToAsk              bool
+	Settings                   []settings.State
+	Health                     runstatus.Health
+	Checked                    bool
+	Problems                   []SetupProblem
+	UsedBy                     []string
+	SignIn                     ProviderSignIn
+	Models, Efforts, Apps      []string
+	Usage                      *usage.Report
+	served                     llm.Served
 }
 
 type ProviderSignIn struct {
 	Own       bool
+	NeedsKey  bool
 	SignedOut bool
 	Unknown   bool
 	KeyStored bool
@@ -287,20 +288,22 @@ func (p Provider) To() api.Connection {
 }
 
 type ProviderOffer struct {
-	Name, Kind, URL, App string
-	Title, About         string
-	NoLimit              string
-	Experimental         bool
-	State                llm.State
-	Served               llm.Served
-	AppInstalled         bool
-	NotInstalled         bool
-	Added                []string
-	NameProblem          string
-	Settings             []settings.State
+	Name, URL, App string
+	NeedsKey       bool
+	Title, About   string
+	NoLimit        string
+	Experimental   bool
+	State          llm.State
+	Served         llm.Served
+	AppInstalled   bool
+	NotInstalled   bool
+	Added          []string
+	NameProblem    string
+	Settings       []settings.State
 }
 
 type ServerTried struct {
+	NeedsKey        bool
 	URL, Host, Name string
 	Settings        []settings.State
 	Added           []string

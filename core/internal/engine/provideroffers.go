@@ -14,7 +14,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 func (g *graph) providerOffers(ctx context.Context) []ProviderOffer {
@@ -23,7 +22,7 @@ func (g *graph) providerOffers(ctx context.Context) []ProviderOffer {
 	var looks []func(*ProviderOffer)
 	for _, b := range registry.All(g.app.LLMEnv()) {
 		about := b.Info()
-		o := ProviderOffer{Name: b.Name(), Kind: b.Name(), Title: about.Title, About: about.About, NoLimit: about.NoLimit, Experimental: about.Experimental}
+		o := ProviderOffer{Name: b.Name(), Title: about.Title, About: about.About, NoLimit: about.NoLimit, Experimental: about.Experimental}
 		if n := g.provider(b.Name()); n != nil {
 			o.Added = []string{n.name}
 		} else if err := g.app.providerNameFree(b.Name()); err != nil {
@@ -37,13 +36,14 @@ func (g *graph) providerOffers(ctx context.Context) []ProviderOffer {
 		})
 	}
 	for _, known := range api.KnownAPIs {
-		each = append(each, ProviderOffer{Name: g.freeName(known.Connection), Kind: settings.ModelAPI, URL: known.URL, App: known.Needs(), Title: known.Title, About: known.Pitch,
-			Experimental: api.Protocol(known.URL) != api.AnthropicProtocol, Added: g.providersOver(known)})
+		on := registry.Of(known.Connection, api.Connection{URL: known.URL}, llm.Env{})
+		each = append(each, ProviderOffer{Name: g.freeName(known.Connection), URL: known.URL, App: known.Needs(), Title: known.Title, About: known.Pitch,
+			Experimental: on.Info().Experimental, NeedsKey: llm.NeedsAKey(on), Added: g.providersOver(known)})
 		looks = append(looks, func(o *ProviderOffer) {
 			if o.App != "" {
 				_, err := exec.LookPath(o.App)
 				o.AppInstalled = err == nil
-			} else if api.Protocol(o.URL) != api.AnthropicProtocol {
+			} else if !o.NeedsKey {
 				o.Served = servedWithNoKey(ctx, o.Name, o.URL)
 			}
 		})
@@ -70,7 +70,7 @@ func (g *graph) providerOffers(ctx context.Context) []ProviderOffer {
 }
 
 func servedWithNoKey(ctx context.Context, name, url string) llm.Served {
-	if on, serves := registry.OverAnAPI(name, api.Connection{URL: url}, llm.Env{Secrets: secrets.NewMemory()}).(llm.ServesModels); serves {
+	if on, serves := registry.Of(name, api.Connection{URL: url}, llm.Env{Secrets: secrets.NewMemory()}).(llm.ServesModels); serves {
 		return whatItServes(ctx, on)
 	}
 	return llm.Served{}
@@ -82,7 +82,7 @@ func (g *graph) freeName(name string) string {
 
 func (g *graph) providersOver(known api.KnownAPI) (names []string) {
 	for n := range g.providersSetUp() {
-		if def := n.definition.Load(); def != nil && settings.BackendKind(n.name) == settings.ModelAPI && known.Is(def.API) {
+		if def := n.definition.Load(); def != nil && known.Is(def.API) {
 			names = append(names, n.name)
 		}
 	}
@@ -101,6 +101,7 @@ func (g *graph) triesServer(ctx context.Context, url, name string) (ServerTried,
 	} else if g.provider(is.Name) != nil {
 		is.NameProblem = "there's already a provider called " + is.Name
 	}
+	is.NeedsKey = llm.NeedsAKey(registry.Of(is.Name, api.Connection{URL: url}, llm.Env{}))
 	is.Served, is.Settings = servedWithNoKey(ctx, is.Name, url), providers.SettingsOfNew(is.Name, url)
 	return is, nil
 }

@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
@@ -193,7 +193,7 @@ func (a *App) signInsOfProviders() (list []signin.SignIn) {
 }
 
 func (a *App) secretNameFree(s Store, name string, secrets []programs.Secret) error {
-	if _, taken := a.signInsBeside().Find(name); len(secrets) > 0 && (taken || slices.Contains(settings.BackendKinds(), name)) {
+	if _, taken := a.signInsBeside().Find(name); len(secrets) > 0 && (taken || slices.Contains(registry.Names(), name)) {
 		return said.Errorf("%s is already a sign-in's name (`%s`): give a %s with secrets another name", name, said.Cmd("auth", "login", name), said.NounOf(s.section()))
 	}
 	return nil

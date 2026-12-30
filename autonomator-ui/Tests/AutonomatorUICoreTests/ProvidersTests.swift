@@ -13,7 +13,7 @@ private func setting(_ key: String, _ label: String, _ value: String, askedAs fl
 
 private func added(_ name: String) -> String {
     """
-    {"name":"\(name)","title":"\(name)","subtitle":"","path":"/p","kind":"api","enabled":true,"health":"attention",
+    {"name":"\(name)","title":"\(name)","subtitle":"","path":"/p","enabled":true,"health":"attention",
      "healthText":"","usedBy":[],"usedByText":"","settings":[],"actions":[],"efforts":[],
      "signIn":{"title":"Key","state":"None","note":"","keyStored":false,
        "actions":[{"name":"sign-in","label":"Add Key…","command":["auth","login","\(name)"]}]}}
@@ -29,10 +29,10 @@ private func tried(_ url: String, _ name: String, needsKey: Bool, model: String 
 }
 
 private let offers = """
-    [{"kind":"anthropic","title":"Anthropic's API","about":"","added":[],"canAdd":true,"needsKey":true,
+    [{"title":"Anthropic's API","about":"","added":[],"canAdd":true,"needsKey":true,
       "name":"anthropic","url":"https://api.anthropic.com","add":["providers","add","https://api.anthropic.com"],
       "settings":[\(setting("providers.anthropic.budget", "Budget", "", askedAs: "--budget-window-usd"))]},
-     {"kind":"api","title":"Another server","about":"","added":[],"canAdd":true,"asksURL":true,"settings":[]}]
+     {"title":"Another server","about":"","added":[],"canAdd":true,"asksURL":true,"settings":[]}]
     """
 
 @MainActor
@@ -78,7 +78,7 @@ private let offers = """
 @MainActor
 @Test func anInstallShowsItsStepsUntilOneFailsOrAllAreDone() async throws {
     let offer = """
-        [{"kind":"api","title":"Apple Intelligence","about":"","name":"apple","added":[],"canAdd":true,"settings":[],
+        [{"title":"Apple Intelligence","about":"","name":"apple","added":[],"canAdd":true,"settings":[],
           "add":["providers","install","apple","--yes"],"steps":[{"title":"Install it","state":"waiting"}]}]
         """
     let line = { (state: String, done: Bool, failed: Bool) in

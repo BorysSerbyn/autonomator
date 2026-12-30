@@ -53,23 +53,6 @@ const (
 	ModelAPI      = "api"
 )
 
-var backendKinds = []string{"claude-code", ModelAPI, "codex"}
-
-func BackendKinds() []string { return slices.Clone(backendKinds) }
-
-func BackendKind(backend string) string {
-	if slices.Contains(backendKinds, backend) {
-		return backend
-	}
-	return ModelAPI
-}
-
-var BackendHelp = map[string]string{
-	"claude-code": "Claude Code on your Claude subscription (recommended)",
-	ModelAPI:      "A model API with your key: Anthropic's, paid per token, or any OpenAI-compatible server, hosted or your own",
-	"codex":       "OpenAI's Codex CLI (experimental, untested)",
-}
-
 func ptr(f float64) *float64 { return &f }
 
 var Registry = []Setting{

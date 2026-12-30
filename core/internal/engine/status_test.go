@@ -468,7 +468,7 @@ func TestEachSettingTheUsageIsMeasuredByHasItMeasuredAgain(t *testing.T) {
 	}
 	t.Cleanup(func() { measureUsage = was })
 	a := testApp(t)
-	addProvider(t, a, "mine", map[string]string{"url": "http://localhost:1/v1"})
+	addProvider(t, a, "mine", map[string]string{"url": "https://api.anthropic.com"})
 	mine := a.graph.provider("mine")
 	read := func() int {
 		t.Helper()
@@ -484,18 +484,21 @@ func TestEachSettingTheUsageIsMeasuredByHasItMeasuredAgain(t *testing.T) {
 	set := func(field, value string) func() error {
 		return func() error { _, err := asked(a).SetSetting("providers.mine."+field, value); return err }
 	}
-	for what, change := range map[string]func() error{
-		"it moved to Anthropic's API": set("url", "https://api.anthropic.com"),
-		"its short budget changed":    set("budget-window-usd", "1"),
-		"its weekly budget changed":   set("budget-weekly-usd", "3"),
-		"its short budget's length":   set("budget-window", "2h"),
-		"it was enabled again": func() error {
+	for _, now := range []struct {
+		what   string
+		change func() error
+	}{
+		{"its short budget changed", set("budget-window-usd", "1")},
+		{"its weekly budget changed", set("budget-weekly-usd", "3")},
+		{"its short budget's length", set("budget-window", "2h")},
+		{"it was enabled again", func() error {
 			return errors.Join(asked(a).EnableProvider("mine", false), set("budget-window-usd", "9")(), asked(a).EnableProvider("mine", true))
-		},
+		}},
+		{"it moved to another server", set("url", "http://localhost:1/v1")},
 	} {
 		before := measured
-		if worked(t, change()); measured == before {
-			t.Errorf("%s, and a scheduled run could start by what was measured before", what)
+		if worked(t, now.change()); measured == before {
+			t.Errorf("%s, and a scheduled run could start by what was measured before", now.what)
 		}
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
@@ -15,8 +16,6 @@ const (
 )
 
 var formerFields = []string{formerBackends, formerEffort}
-
-var formerAPIs = []any{"anthropic", "apple", "ollama"}
 
 func listsProviders(values map[string]any, model string) error {
 	written, lists := values[settings.LLMProvidersField]
@@ -50,7 +49,9 @@ func formerList(backends any, model string, effort any) (settings.LLMProviders, 
 	var names []any
 	for _, item := range items {
 		if item == settings.ModelAPI {
-			names = append(names, formerAPIs...)
+			for _, name := range api.KnownNames {
+				names = append(names, name)
+			}
 		} else {
 			names = append(names, item)
 		}

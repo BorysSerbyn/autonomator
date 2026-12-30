@@ -162,7 +162,7 @@ func (was formerInstall) keepsConnection(fields map[string]string) (name string,
 	}
 	base := providers.NameFor(fields["url"])
 	if fields["app"] == formerAppleServer {
-		base = "apple"
+		base = api.Apple
 	}
 	name = providers.Free(base, func(name string) bool { return slices.Contains(there, name) || l.signsInAs(name) })
 	return name, was.adds(name, fields)

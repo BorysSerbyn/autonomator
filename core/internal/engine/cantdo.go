@@ -8,6 +8,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
@@ -21,7 +22,7 @@ func (o providerOffer) cantDo(of string, p settings.LLMProvider, wants *LLMConfi
 		cant(said.TextOf(err), said.T("give it another on the list, or none: `", relists, "`"))
 	}
 	if asks := wants.asksAnAgent(); len(asks) > 0 && !is.IsAnAgent() {
-		cant(said.T(o.title+" can't "+strings.Join(asks, ", ")+": only Claude Code and Codex do"), said.T("put one of them before it on the list: `", relists, "`"))
+		cant(said.T(o.title+" can't "+strings.Join(asks, ", ")+": only "+strings.Join(agents(), " and ")+" do"), said.T("put one of them before it on the list: `", relists, "`"))
 	} else if err := is.CheckBuiltins(wants.BuiltinTools); err != nil {
 		cant(said.T("on "+o.title+", "+err.Error()), said.T("`", said.Cmd("settings", "set", automations.Key(of, "builtinTools"), "<tools>"), "`, or list another provider: `", relists, "`"))
 	}
@@ -46,6 +47,15 @@ func (o providerOffer) cantDo(of string, p settings.LLMProvider, wants *LLMConfi
 		out[len(out)-1].JudgedAtTheTurn = true
 	}
 	return out
+}
+
+func agents() (titles []string) {
+	for _, b := range registry.All(llm.Env{}) {
+		if b.Able().IsAnAgent() {
+			titles = append(titles, b.Info().Title)
+		}
+	}
+	return titles
 }
 
 func (c *LLMConfig) asksAnAgent() (what []string) {

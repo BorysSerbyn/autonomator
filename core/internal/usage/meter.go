@@ -3,11 +3,14 @@ package usage
 import (
 	"context"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 type Meter interface {
 	Measure(ctx context.Context, in Inputs) (Measured, error)
 	Kind() string
+	Fields() []settings.Field
 }
 
 type Measured struct {
@@ -30,6 +33,8 @@ type PlanMeter struct{}
 
 func (PlanMeter) Kind() string { return KindPlan }
 
+func (PlanMeter) Fields() []settings.Field { return PlanFields }
+
 func (PlanMeter) Measure(ctx context.Context, in Inputs) (Measured, error) {
 	plan := in.Plan.refreshed(in.MaxAge, in.Now, func() ([]Limit, error) { return in.Fetch(ctx) })
 	return Measured{AssessPlan(plan, in.StatusLine, in.LimitsHit, in.Limits, in.Now), plan}, nil
@@ -38,6 +43,8 @@ func (PlanMeter) Measure(ctx context.Context, in Inputs) (Measured, error) {
 type BudgetMeter struct{}
 
 func (BudgetMeter) Kind() string { return KindBudget }
+
+func (BudgetMeter) Fields() []settings.Field { return BudgetFields }
 
 func (BudgetMeter) Measure(_ context.Context, in Inputs) (Measured, error) {
 	runs, err := in.Runs(in.Now.Add(-Week))
@@ -50,6 +57,8 @@ func (BudgetMeter) Measure(_ context.Context, in Inputs) (Measured, error) {
 type NoMeter struct{}
 
 func (NoMeter) Kind() string { return KindNone }
+
+func (NoMeter) Fields() []settings.Field { return nil }
 
 func (NoMeter) Measure(context.Context, Inputs) (Measured, error) {
 	return Measured{Report: Report{Kind: KindNone, Windows: []Window{}}}, nil

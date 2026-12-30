@@ -8,6 +8,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
@@ -15,7 +16,7 @@ import (
 const PlanUsageMaxAge = 10 * time.Minute
 
 func (n *providerNode) measuredUsage(ctx context.Context, asked usageAsked, now time.Time) (usage.Measured, error) {
-	b := backendOver(asked.provider, asked.to, n.env())
+	b := registry.Of(asked.provider, asked.to, n.env())
 	return b.Usage().Measure(ctx, usage.Inputs{Now: now, Plan: n.plan(), StatusLine: n.seen.Load().OrNone(), LimitsHit: n.limitsHit(), MaxAge: PlanUsageMaxAge, Limits: asked.limits,
 		Fetch: b.PlanUsage,
 		Runs: func(since time.Time) ([]usage.Run, error) {

@@ -26,16 +26,16 @@ func NameFor(server string) string {
 	case err != nil || u.Hostname() == "":
 		return noName
 	case api.Protocol(server) == api.AnthropicProtocol:
-		return "anthropic"
+		return api.Anthropic
 	case u.Port() == ollamasPort:
-		return "ollama"
+		return api.Ollama
 	}
 	host := strings.ToLower(u.Hostname())
 	if net.ParseIP(host) == nil {
 		host = strings.Join(slices.DeleteFunc(strings.Split(host, "."), func(part string) bool { return slices.Contains(sayNothing, part) }), "-")
 	}
 	name := cmp.Or(strings.Trim(notInAName.ReplaceAllString(host, "-"), "-"), noName)
-	if !isAnAPI(name) || Nameable(name) != nil {
+	if !TakesAURL(name) || Nameable(name) != nil {
 		return name + "-api"
 	}
 	return name

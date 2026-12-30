@@ -3,6 +3,7 @@ package engine
 import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
@@ -49,7 +50,7 @@ func (n *providerNode) runs(p settings.LLMProvider) (attachment, error) {
 	if err != nil {
 		return attachment{}, err
 	}
-	is := attachment{p, backendOver(n.name, withModel(def.API, p.Model), n.env())}
+	is := attachment{p, registry.Of(n.name, withModel(def.API, p.Model), n.env())}
 	is.Model, err = n.offering(def, n.served.Load()).exactly(p.Model)
 	return is, err
 }

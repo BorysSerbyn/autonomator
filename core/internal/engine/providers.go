@@ -9,6 +9,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -40,10 +41,8 @@ func (a *App) setProviderHere(ctx context.Context, x *providerSet) error {
 	if err := a.providerNameFree(x.Name); err != nil {
 		return err
 	}
-	if settings.BackendKind(x.Name) == settings.ModelAPI {
-		if err := (api.OpenAICompat{BaseURL: x.Fields[api.URLField]}).CheckURL(); err != nil {
-			return err
-		}
+	if err := providers.Check(x.Name, x.Fields); err != nil {
+		return err
 	}
 	return a.writesProvider(ctx, x.Name, x.Replace, func(dir string) error { return providers.Write(dir, x.Name, x.Fields) })
 }
@@ -133,7 +132,7 @@ func (a *App) servedBy(ctx context.Context, name string) (llm.Served, error) {
 	if err != nil {
 		return llm.Served{}, err
 	}
-	s, serves := backendOver(name, def.API, n.env()).(llm.ServesModels)
+	s, serves := registry.Of(name, def.API, n.env()).(llm.ServesModels)
 	if !serves {
 		return llm.Served{}, errNoModels
 	}

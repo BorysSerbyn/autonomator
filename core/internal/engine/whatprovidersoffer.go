@@ -9,9 +9,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
+	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 type providerOffer struct {
@@ -28,7 +28,7 @@ type offeredProvider struct {
 }
 
 func (o providerOffer) running(model string) llm.Able {
-	return backendOver(o.name, withModel(o.to, model), llm.Env{}).Able()
+	return registry.Of(o.name, withModel(o.to, model), llm.Env{}).Able()
 }
 
 func (o providerOffer) exactly(model string) (string, error) {
@@ -72,20 +72,13 @@ func whatCanBeListed(rows []*Provider) (all []listable) {
 	return all
 }
 
-func backendOver(name string, to api.Connection, env llm.Env) llm.Backend {
-	if b, onThisMachine := registry.Get(name, env); onThisMachine {
-		return b
-	}
-	return registry.OverAnAPI(name, to, env)
-}
-
 func withModel(to api.Connection, model string) api.Connection {
 	to.Model = cmp.Or(model, to.Model)
 	return to
 }
 
 func titleOf(name string, to api.Connection) string {
-	return cmp.Or(backendOver(name, to, llm.Env{}).Info().Title, name)
+	return cmp.Or(registry.Of(name, to, llm.Env{}).Info().Title, name)
 }
 
 func ProviderTitle(name string) string {
@@ -94,7 +87,7 @@ func ProviderTitle(name string) string {
 
 func addsProvider(name string) said.Part {
 	add := []string{"add", name}
-	if settings.BackendKind(name) == settings.ModelAPI {
+	if providers.TakesAURL(name) {
 		add = append(add, cmp.Or(knownAs(name).URL, "<url>"))
 	}
 	return said.Cmd("providers", add...)

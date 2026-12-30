@@ -38,8 +38,8 @@ func (k KnownAPI) Script(name string) string {
 }
 
 var KnownAPIs = append([]KnownAPI{
-	{Name: "Anthropic's API", Title: "Anthropic's API", Pitch: "Claude models, paid per token.", Connection: "anthropic", URL: AnthropicURL},
-	{Name: "Ollama on this machine", Title: "Ollama", Pitch: "Models of your own, on this computer.", Connection: "ollama", Server: "Ollama", URL: OllamaURL, Gets: "ollama pull"},
+	{Name: "Anthropic's API", Title: "Anthropic's API", Pitch: "Claude models, paid per token.", Connection: Anthropic, URL: AnthropicURL},
+	{Name: "Ollama on this machine", Title: "Ollama", Pitch: "Models of your own, on this computer.", Connection: Ollama, Server: "Ollama", URL: OllamaURL, Gets: "ollama pull"},
 }, onThisMachine()...)
 
 const (

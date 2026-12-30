@@ -24,7 +24,10 @@ var backends = struct {
 	overAnAPI: api.New,
 }
 
-func OverAnAPI(name string, to api.Connection, e llm.Env) llm.Backend {
+func Of(name string, to api.Connection, e llm.Env) llm.Backend {
+	if its, there := backends.named[name]; there {
+		return its(e)
+	}
 	return backends.overAnAPI(name, to, e)
 }
 
@@ -35,14 +38,6 @@ func Names() []string {
 	}
 	slices.Sort(out)
 	return out
-}
-
-func Get(name string, e llm.Env) (llm.Backend, bool) {
-	newBackend, ok := backends.named[name]
-	if !ok {
-		return nil, false
-	}
-	return newBackend(e), true
 }
 
 func All(e llm.Env) []llm.Backend {

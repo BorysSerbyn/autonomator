@@ -320,12 +320,9 @@
         "description": {
           "type": "string"
         },
-        "kind": {
-          "type": "string",
-          "description": "Kind is what runs prompts on it: claude-code, codex, or api, a model API. RunsOn says it in words (\"qwen3:8b at desk:11434\")."
-        },
         "runsOn": {
-          "type": "string"
+          "type": "string",
+          "description": "RunsOn says what runs prompts on it (\"Your Claude plan\", \"qwen3:8b at desk:11434\")."
         },
         "experimental": {
           "type": "boolean"
@@ -419,7 +416,6 @@
         "title",
         "subtitle",
         "path",
-        "kind",
         "enabled",
         "health",
         "healthText",

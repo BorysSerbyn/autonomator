@@ -1,7 +1,6 @@
 [
   {
     "name": "claude-code",
-    "kind": "claude-code",
     "title": "Claude Code",
     "about": "Runs on your Claude plan.",
     "state": "Installed, signed in",
@@ -35,7 +34,6 @@
   },
   {
     "name": "codex",
-    "kind": "codex",
     "title": "Codex",
     "about": "OpenAI's Codex CLI, on its own sign-in.",
     "state": "Installed, not signed in",
@@ -62,7 +60,6 @@
   },
   {
     "name": "anthropic",
-    "kind": "api",
     "title": "Anthropic's API",
     "about": "Claude models, paid per token.",
     "state": "Needs a key",
@@ -140,7 +137,6 @@
   },
   {
     "name": "ollama",
-    "kind": "api",
     "title": "Ollama",
     "about": "Models of your own, on this computer.",
     "state": "Running, 3 models",
@@ -239,7 +235,6 @@
     "keyHelp": "Add opens a page in your browser to enter it. It's kept in the Secret Service keyring."
   },
   {
-    "kind": "api",
     "title": "Another server",
     "about": "Any OpenAI-compatible one, by its URL: hosted, or your own.",
     "experimental": true,
