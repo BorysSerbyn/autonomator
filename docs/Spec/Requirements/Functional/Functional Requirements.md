@@ -88,7 +88,7 @@ Each left out keeps the default.
 - **A program uses one directly, a prompt only through a plugin of mine**, which has its own tools and instructions. The app gives a prompt no tools for it
 - **It deletes a file once its time is over**, counted from when it was last written, wherever in the dataset it lies
 - **A new version can bring a script that converts what's there**, once I trust it. What uses the dataset waits until that's done. The files as they were are kept for 30 days, and a script that fails changes nothing
-- **What got in some other way and doesn't fit is set aside**: the dataset is red but works. It's deleted when its time is over, or stays until I remove it if its kind can't be told. Rules I change without a new version move nothing: the dataset is red until they fit what's there
+- **What got in some other way and doesn't fit is set aside**: the dataset is yellow, and works. It's deleted when its time is over, or stays until I remove it if its kind can't be told. Rules I change without a new version move nothing: the dataset is red until they fit what's there
 - **One that's missing, broken, untrusted, not converted or can't be written to** is red, and what uses it doesn't run. One that only can't be written to can still be read
 - **Updating or removing one never deletes what's in it**, and one still in use isn't removed. Once it's removed, nothing deletes its files when their time is over
 
@@ -189,7 +189,7 @@ Each left out keeps the default.
 - **Yellow**: nothing is broken, but something wants me: a notification to acknowledge, gaps, a usage limit reached, no provider, a setting left in the wrong place, an update that failed, or something the app couldn't check
 - **Grey**: nothing is on, and nothing else needs me. A paused automation is grey, with its problems still listed on it. The app is grey too for a moment after it starts, until it has heard how everything is
 - **Green**: everything that's on is fine. Red wins over yellow, and yellow over grey and green
-- **An automation is red as soon as something it needs is**, before any run fails, and doesn't run while that's so, whoever starts it. A run that comes due looks at everything it needs once more first; one that's refused is recorded, saying what stopped it. Its own last failure doesn't stop it, and nor does yellow
+- **An automation is red as soon as something it needs is**, before any run fails, and doesn't run while that's so, whoever starts it. A run that comes due looks at everything it needs once more first. One that's stopped is a gap if each of its runs counts, and is forgotten otherwise; one I start by hand says what stops it. Its own last failure doesn't stop it, and nor does yellow
 - **Pulsing**: something is running, mine or a remote's, whatever the colour. A run changes its automation's colour only once it ends: one that succeeds makes it green, or yellow where each run stands on its own and one is still a gap
 - **Remotes count**: a remote's red or yellow is mine too
 - **Within seconds**: a change shows almost at once, and a remote out of reach within a minute

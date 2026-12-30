@@ -23,7 +23,7 @@ The menu lists each reason; click one to open the run it's about.
 | *routine* can't be scheduled | Usually not trusted (after a change to what it can reach), a missing folder, a server that isn't added, or a required parameter without a value. The detail says which; `automations trust <name>` for trust |
 | *routine* needs a sign-in | `autono auth login <server>` |
 | *routine* or *hook* needs a permission | A plugin, program or stream it uses needs something macOS hasn't allowed the app (Input Monitoring, Notifications, …). `autono permissions request <permission>` asks macOS; if it asked before, turn it on at the System Settings address the command prints. `autono permissions list` shows what needs what. "Not checked yet" means the daemon hasn't run yet |
-| A run was refused | Something the routine or hook needs is red, and nothing runs over that: a sign-in, a plugin, a provider, its stream, or a config file that can't be read (that stops them all). The run says which. Fix that, and the next run goes ahead |
+| *routine* or *hook* doesn't run | Something it needs is red, and nothing runs over that: a sign-in, a plugin, a provider, a dataset, its stream, or a config file that can't be read (that stops them all). `status` says which, and so does running it by hand. Fix that, and the next run goes ahead |
 | *routine* failed | Read the run (`runs show <id>`, or click the reason). Fix it, then run it again |
 | *routine* was skipped | Over the usage limit ([[Guides/Settings#Usage limit\|Usage limit]]) |
 | *routine* missed its run | The computer was asleep or off past the routine's `staleness`, or other runs took too long. Run it by hand if it still matters (`run <name>`); one whose runs stand alone has it as a gap to catch up (`automations catch-up <name>`) |
@@ -33,7 +33,7 @@ The menu lists each reason; click one to open the run it's about.
 | *hook* can't run | A hook that's on, whose stream is missing, not trusted, failing (its polls fail, or, live, it keeps ending) or can't open an app it needs, or which isn't trusted. `autono automations show <name>` and `autono streams show <stream>` say which; a stream that isn't trusted is trusted with the hook (`autono automations trust <name>`, or **Turn On…** on its screen) ([[Guides/Writing a hook\|Writing a hook]]) |
 | *hook* was paused: it was due to run … | It ran far past its rate: its action may set it off again. Fix that, then `autono automations resume <name>` (it says *was skipped* until its next run); `autono automations pause <name>` keeps it off and calm |
 
-A routine stays red until its next run goes well (or you pause it).
+A routine whose own run failed stays red until its next run goes well (or you pause it). One that's red because of something it needs is well again as soon as that is.
 
 ## Run history
 `autono runs` lists recent runs with their outcome and reason; `autono runs show <id>` shows one in full: its inputs, every tool call with what it returned, what it wrote (and any write errors), tokens and its final reply. In the menu bar app, a routine's **Runs** tab shows the same. Dry runs aren't recorded: run them in a terminal (`run <name> --dry-run`) to see what they do.
