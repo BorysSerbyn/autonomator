@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -503,6 +504,38 @@ func TestAFollowerHearsWhyThereIsNothingAndThenOnlyWhatsNewToIt(t *testing.T) {
 	}
 	if part, why := theirs(); why != nil {
 		t.Fatalf("the remote was added, and it got %v, %v", part, why)
+	}
+}
+
+func TestABurstIsFollowedAsOneGo(t *testing.T) {
+	a := testApp(t)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
+	addOnEvents(t, a, "notes", "program.yaml", recordingHook, "read ev; echo \"$ev\" >> got.jsonl; sleep 0.02; case \"$ev\" in *m5*) exit 1;; esac\n")
+	setEnabled(t, a, "notes", true)
+	p := listen(t, a)
+	p.disp.Wait()
+	var shown atomic.Int32
+	began := make(chan struct{})
+	go func() {
+		_ = a.graph.watching.follow(t.Context(), argsFor(StatusQuery{Detail: runstatus.DetailAll}), func(any, error) error {
+			if shown.Add(1) == 1 {
+				close(began)
+			}
+			return nil
+		})
+	}()
+	<-began
+	const events = 10
+	var burst []occurrence.Observed
+	for i := range events {
+		burst = append(burst, event(fmt.Sprintf("m%d", i+1), "meeting.started", time.Now()))
+	}
+	hear(p, "cal", burst...)
+	if ran := gotEvents(a, "notes"); len(ran) != events {
+		t.Fatalf("it ran for %q", ran)
+	}
+	if n := shown.Load() - 1; n == 0 || n > events {
+		t.Errorf("%d updates for a burst of %d, each run of which follows the one before", n, events)
 	}
 }
 
