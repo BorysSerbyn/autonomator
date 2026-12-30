@@ -30,7 +30,7 @@ class Autonomator < Formula
       Start the daemon now and at login (a systemd user unit, __DAEMON_LABEL__),
       and the tray in desktop sessions (an autostart entry, __UI_LABEL__):
         #{opt_libexec}/share/autonomator/install-app.sh login-items
-      Then set it up (templates, the model backend, sign-ins):
+      Then set it up (a provider to run prompts on, templates, sign-ins):
         autono setup
       Secrets go to the Secret Service keyring through secret-tool (libsecret-tools).
       Update with `brew upgrade autonomator`. Before `brew uninstall`:

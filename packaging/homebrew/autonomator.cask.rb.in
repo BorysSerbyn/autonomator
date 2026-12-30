@@ -35,5 +35,5 @@ cask "autonomator" do
     "~/Library/Logs/autonomator",
   ]
 
-  caveats "Set it up with `autono setup` (templates, the model backend, sign-ins)."
+  caveats "Set it up with `autono setup` (a provider to run prompts on, templates, sign-ins)."
 end
