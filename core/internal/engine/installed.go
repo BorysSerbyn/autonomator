@@ -23,13 +23,17 @@ type definedByFile interface {
 	take(x Definition, why *unloaded)
 }
 
-type needsTrust interface {
+type savedFromFile interface {
 	definedByFile
 	savedThing
+	dropLogs() error
+}
+
+type needsTrust interface {
+	savedFromFile
 	installed() *Installed
 	kind() Store
 	defined() Installation
-	dropLogs() error
 }
 
 type FromFile struct {
@@ -58,6 +62,7 @@ type unloaded struct {
 func (f *FromFile) Name() string        { return f.name }
 func (f *FromFile) fromFile() *FromFile { return f }
 func (*FromFile) DefinedByAFile()       {}
+func (*FromFile) dropLogs() error       { return nil }
 
 func (f *FromFile) notLoading(defined bool) *problem.Problem {
 	return f.notLoadingAs(f.unloaded.Load(), defined)

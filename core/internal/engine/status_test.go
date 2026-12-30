@@ -5,6 +5,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -25,7 +26,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
@@ -144,9 +144,11 @@ func TestAServerThatAsksForASignInIsRedOnceUntilItHasOne(t *testing.T) {
 	if got, want := asked(), []string{"the plugin cal isn't signed in setup=true autono auth login cal"}; !slices.Equal(got, want) {
 		t.Fatalf("signed out: %q, want %q", got, want)
 	}
-	_, unmet := claimFor(needsBelow(a.graph.automation("agenda")), a.graph.automation("agenda"), true)
-	if run := runOutcome(time.Now(), time.Now(), unmet); run.Outcome != runstatus.OutcomeNeedsReauth {
-		t.Fatalf("a run that needs it: %+v", run)
+	agenda := a.graph.automation("agenda")
+	stops := agenda.canStart(t.Context(), agenda.runnable(), agenda.actionNeeds(agenda.runnable()))
+	var cant cantStart
+	if !errors.As(stops, &cant) || cant.red.Of.Key() != "sign-in:cal" {
+		t.Fatalf("a run that needs it: %v", stops)
 	}
 	if err := a.Plugins.Secrets.Set("cal-key", "s3cret"); err != nil {
 		t.Fatal(err)
@@ -183,7 +185,7 @@ func TestAServerThatRejectedASignInIsAskedAgainOnlyOnceItHasANewOne(t *testing.T
 	command := func() int64 {
 		t.Helper()
 		before := asked.Load()
-		ownOf(a).asksToCheck(&backendNode{}, &SignIn{name: "cal"})
+		ownOf(a).asksToCheck(Providers.node(testProvider), &SignIn{name: "cal"})
 		p.disp.Wait()
 		return asked.Load() - before
 	}
@@ -206,15 +208,15 @@ func TestAServerThatRejectedASignInIsAskedAgainOnlyOnceItHasANewOne(t *testing.T
 
 func TestOverTheUsageLimitIsAttentionOnTheApp(t *testing.T) {
 	was := measureUsage
-	measureUsage = func(context.Context, *App, usageAsked) (usage.Measured, error) {
+	measureUsage = func(context.Context, *providerNode, usageAsked) (usage.Measured, error) {
 		return usage.Measured{Report: usage.Report{Over: true, Reason: "the plan's 5-hour usage is at 95%"}}, nil
 	}
 	t.Cleanup(func() { measureUsage = was })
 	a := testApp(t)
 	live := newGraph()
 	judgedOn(t, a, live, time.Now())
-	_ = live.run(t.Context(), live.backend().checker)
-	_ = live.run(t.Context(), live.backend().counter)
+	_ = live.run(t.Context(), usedProvider(live).checker)
+	_ = live.run(t.Context(), usedProvider(live).counter)
 	s := judgedOn(t, a, live, time.Now())
 	if !slices.ContainsFunc(s.Reaching(), func(r runstatus.Reason) bool {
 		return r.Health == runstatus.HealthAttention && r.Text == "scheduled runs don't start: the plan's 5-hour usage is at 95%"
@@ -296,8 +298,9 @@ func TestAPausedStreamIsRedAndSoIsWhatHearsIt(t *testing.T) {
 	if s.Head().Status.Health != runstatus.HealthError || s.Row("brief").Health != runstatus.HealthError {
 		t.Fatalf("the app and the hook's row: %s, %+v", s.Head().Status.Health, s.Row("brief"))
 	}
-	if ok(a.graph.automationNamed("brief"))(t).assess().runs() {
-		t.Fatal("a hook on a paused stream can run")
+	brief := a.graph.automation("brief")
+	if err := brief.canStart(t.Context(), brief.runnable(), brief.actionNeeds(brief.runnable())); err == nil || !strings.Contains(err.Error(), "the stream cal is paused") {
+		t.Fatalf("a hook on a paused stream ran: %v", err)
 	}
 	if v := ok(asked(a).StreamView("cal"))(t); v.Node.Status.Health != runstatus.HealthError {
 		t.Fatalf("the paused stream's row: %+v", v)
@@ -462,36 +465,43 @@ func TestWhatsShownAndWhatsAskedForAreTheSameInEveryDetail(t *testing.T) {
 
 func TestEachSettingTheUsageIsMeasuredByHasItMeasuredAgain(t *testing.T) {
 	was, measured := measureUsage, 0
-	measureUsage = func(context.Context, *App, usageAsked) (usage.Measured, error) {
+	measureUsage = func(context.Context, *providerNode, usageAsked) (usage.Measured, error) {
 		measured++
 		return usage.Measured{}, nil
 	}
 	t.Cleanup(func() { measureUsage = was })
 	a := testApp(t)
+	addProvider(t, a, "mine", map[string]string{"url": "https://api.anthropic.com"})
+	mine := a.graph.provider("mine")
 	read := func() int {
 		t.Helper()
 		before := measured
-		told(t, a)
-		change, err := readUsage(t.Context(), a, dispatch.Job{})
-		if err != nil {
+		if err := sensedNow(a, mine, mine.readsItsUsage); err != nil {
 			t.Fatal(err)
-		}
-		if change != nil {
-			if err := change(a.graph.backend()); err != nil {
-				t.Fatal(err)
-			}
 		}
 		return measured - before
 	}
 	if first, again := read(), read(); first != 1 || again != 0 {
 		t.Fatalf("measured %d times, then %d with nothing changed", first, again)
 	}
-	for key, value := range map[string]string{"llm.backend": "claude-code", "llm.usage-limit": "50", "llm.budget.window": "2h", "llm.budget.window-usd": "1", "llm.budget.weekly-usd": "3"} {
-		if err := (settings.Store{Path: a.Layout.Config()}).Set(key, value); err != nil {
-			t.Fatal(err)
-		}
-		if n := read(); n != 1 {
-			t.Errorf("%s changed, and it's measured %d times", key, n)
+	set := func(field, value string) func() error {
+		return func() error { _, err := asked(a).SetSetting("providers.mine."+field, value); return err }
+	}
+	for _, now := range []struct {
+		what   string
+		change func() error
+	}{
+		{"its short budget changed", set("budget-window-usd", "1")},
+		{"its weekly budget changed", set("budget-weekly-usd", "3")},
+		{"its short budget's length", set("budget-window", "2h")},
+		{"it was enabled again", func() error {
+			return errors.Join(asked(a).EnableProvider("mine", false), set("budget-window-usd", "9")(), asked(a).EnableProvider("mine", true))
+		}},
+		{"it moved to another server", set("url", "http://localhost:1/v1")},
+	} {
+		before := measured
+		if worked(t, now.change()); measured == before {
+			t.Errorf("%s, and a scheduled run could start by what was measured before", now.what)
 		}
 	}
 }

@@ -19,6 +19,8 @@ import (
 	"testing"
 	"time"
 
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/cli/internal/browser"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
@@ -34,7 +36,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/testhome"
 	"github.com/BorysSerbyn/autonomator/core/internal/watch"
 	"github.com/BorysSerbyn/autonomator/core/serve"
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 const cliEnv = "AUTONO_TEST_AS_CLI"
@@ -299,7 +300,7 @@ func TestServeEndToEnd(t *testing.T) {
 		t.Helper()
 		return ok(cs.CallTool(context.Background(), &sdk.CallToolParams{Name: name, Arguments: args}))(t)
 	}
-	src := "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [notes]\nautonomator.schedule: \"0 9 * * 1-5\"\n---\nSay hi. {{> memories}}\n"
+	src := "---\nautonomator.llmProviders: [claude-code]\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [notes]\nautonomator.schedule: \"0 9 * * 1-5\"\n---\nSay hi. {{> memories}}\n"
 	if res := call("automations_create", map[string]any{"automation": "hello", "source": src}); res.IsError {
 		t.Fatalf("create: %s", resultText(res))
 	}
@@ -309,7 +310,7 @@ func TestServeEndToEnd(t *testing.T) {
 	if res := call("status", map[string]any{"detail": "graph"}); !res.IsError || !strings.Contains(resultText(res), "minimum, tree, all") {
 		t.Fatalf("status drew its graph for a model: %s", resultText(res))
 	}
-	onEvents := "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [notes]\non: {stream: inbox}\n---\nSay hi.\n"
+	onEvents := "---\nautonomator.llmProviders: [claude-code]\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [notes]\non: {stream: inbox}\n---\nSay hi.\n"
 	if res := call("automations_create", map[string]any{"automation": "greet", "source": onEvents}); res.IsError {
 		t.Fatalf("a prompt on events from its text: %s", resultText(res))
 	}

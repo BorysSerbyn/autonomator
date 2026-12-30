@@ -24,6 +24,9 @@ type Protocol interface {
 	Builtins() *llm.BuiltinSet
 	PlanLimit(msg string, now time.Time) *llm.PlanLimitError
 	SignInHint(msg string) string
+	SignInArgs() []string
+	SignedInArgs() []string
+	SignedIn(stdout []byte) (bool, error)
 	StatusLine() (statusline.Format, error)
 	StatusLineUsage(input []byte) (usage.Windows, error)
 }
@@ -66,7 +69,7 @@ type ClaudeRun struct {
 }
 
 type ClaudeResult struct {
-	Text                                    string
+	Text, Model                             string
 	Structured                              any
 	IsError                                 bool
 	Subtype                                 string

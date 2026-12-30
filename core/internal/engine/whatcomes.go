@@ -43,9 +43,9 @@ func hasAPlace(def *automationDefinition, place *occurrence.Place) bool {
 func (n *toDoList) listener() occurrence.Listener {
 	of := n.whose()
 	if of == nil {
-		return occurrence.Listener{Name: n.name, Standing: func() occurrence.Standing { return occurrence.Off }}
+		return occurrence.Listener{Name: n.name, Listens: func() bool { return false }}
 	}
-	l := occurrence.Listener{Name: n.name, Standing: sync.OnceValue(of.standing), Resumes: n.resumes(of), Recorded: n.recorded(of)}
+	l := occurrence.Listener{Name: n.name, Listens: sync.OnceValue(of.listens), Resumes: n.resumes(of), Recorded: n.recorded(of)}
 	if def := of.runnable(); def != nil {
 		l.Trigger = def.Config.Trigger
 		if def.On != nil {
@@ -101,7 +101,7 @@ func (n *toDoList) hears(ev occurrence.Observed, l occurrence.Listener) occurren
 	if t, ticked := occurrence.TickOf(ev); ev.Stream == theClock && ticked {
 		return l.Hears(t, is)
 	}
-	if l.Trigger.Expect.Set() && l.Standing() == occurrence.Ready {
+	if l.Trigger.Expect.Set() && l.Listens() {
 		is = is.Heeds(n.name, l.Trigger.Expect, ev.At)
 	}
 	return occurrence.Heard{Place: is, Due: occurrence.Of(n.name, occurrence.OnEvent, ev)}
@@ -128,9 +128,6 @@ func (n *toDoList) takesInWhatComes(_ context.Context, _ *App, j dispatch.Job) (
 
 func (n *toDoList) takesIn(ev occurrence.Observed, of *automation, l occurrence.Listener) error {
 	is := n.hears(ev, l)
-	if err := n.misses(is.Passed); err != nil {
-		return err
-	}
 	n.moveTo(is.Place)
 	if heardAt := cmp.Or(ev.Heard, time.Now()); !is.Due.Empty() && of.takes(is.Due, heardAt) {
 		return n.takesOn(is.Due, heardAt, of, l)
@@ -140,13 +137,7 @@ func (n *toDoList) takesIn(ev occurrence.Observed, of *automation, l occurrence.
 
 func (n *automation) takes(what occurrence.Actual, heardAt time.Time) bool {
 	rd := n.assess()
-	if rd.turnedOff() != "" {
-		return false
-	}
-	if len(rd.heldBack) > 0 {
-		return rd.Config.StandsAlone
-	}
-	if !rd.runs() && !n.g.stillBuilds(n) {
+	if rd.off() != "" {
 		return false
 	}
 	if late, stale := what.Stale(heardAt, rd.Config.Staleness); stale && !rd.Config.StandsAlone && !what.IsATime() {

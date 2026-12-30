@@ -73,12 +73,12 @@ func (n *Dataset) checkFiles(ctx context.Context, _ *App, _ dispatch.Job) (ownCh
 	return func(n *Dataset) error { return n.files.holds(is) }, errors.Join(unlisted, unread)
 }
 
-func (is *datasetFiles) blocksUseBy(def datasets.Definition) (why *problem.Problem, unlooked bool) {
+func (is *datasetFiles) keepsItFromUse(def datasets.Definition) (why *problem.Problem, unlooked bool) {
 	switch held := is.held; {
 	case is.readFor != def.Source() || held == nil || held.Version != def.Version && held.Empty:
 		return nil, true
 	case held.Version < def.Version && def.Migrate != "":
-		return &problem.Problem{Severity: problem.Attention, Quiet: true,
+		return &problem.Problem{Severity: problem.Error, Quiet: true,
 			What: said.T(fmt.Sprintf("is converting what's in it from version %d to %d, and can be used once that's done", held.Version, def.Version))}, false
 	case held.Version != def.Version:
 		return is.ofAnotherVersion(def), false
@@ -125,7 +125,7 @@ func (is *datasetFiles) setAside(name string) *problem.Problem {
 	if is.aside.Files == 0 {
 		return nil
 	}
-	return &problem.Problem{Severity: problem.Error, What: said.T("set aside " + filesThatDontFit(is.aside.Files, is.aside.Why)),
+	return &problem.Problem{Severity: problem.Attention, What: said.T("set aside " + filesThatDontFit(is.aside.Files, is.aside.Why)),
 		Fix: said.T("write back what's worth keeping, corrected (`", said.Cmd("datasets", "files", "write", name, "<file>", "--from", "<path>"), "`), then empty "+is.aside.In)}
 }
 

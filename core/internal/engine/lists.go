@@ -7,26 +7,18 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 func (n *appNode) lists(g *graph) {
-	hooks := alongWhatExists(g, func(x *automation) evaluating.Input[row[HookFacts]] { return x.row })
+	hooks := rowsOfAutomations(g)
 	n.hookRows = g.evaluator(n, "the automations", evaluating.Of3(hooks, n.remotesRows(Hooks), n.today, listing[HookFacts]))
 	n.streamRows = g.evaluator(n, "the streams", evaluating.Of4(alongWhatExists(g, func(x *Stream) evaluating.Input[row[StreamFacts]] { return x.row }),
 		hooks, n.remotesRows(Streams), n.today, streamListing))
 }
 
-func alongWhatExists[N statustree.Node, V any](g *graph, of func(N) evaluating.Input[V]) evaluating.Input[[]V] {
-	return evaluating.Each(g.whatExists(), func(all []statustree.Node) (each []evaluating.Input[V]) {
-		for _, n := range all {
-			if x, is := n.(N); is {
-				each = append(each, of(x))
-			}
-		}
-		return each
-	})
+func rowsOfAutomations(g *graph) evaluating.Input[[]row[HookFacts]] {
+	return alongWhatExists(g, func(x *automation) evaluating.Input[row[HookFacts]] { return x.row })
 }
 
 func (n *appNode) remotesRows(s Store) evaluating.Input[[]Followed] {

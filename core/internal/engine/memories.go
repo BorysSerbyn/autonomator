@@ -177,17 +177,17 @@ func (a *App) compacted(ctx context.Context, hook string) (CompactOutput, error)
 		out.After = out.Before
 		return out, nil
 	}
-	b, err := a.graph.backend().chosen()
+	on, err := n.runsOn()
 	if err != nil {
 		return CompactOutput{}, err
 	}
-	backend, err := b.New()
+	backend, err := on.backend.New()
 	if err != nil {
 		return CompactOutput{}, err
 	}
 	ag := &llm.Agent{Connect: a.Plugins.Connect, Backend: backend}
 	res, err := ag.Run(ctx, llm.Request{
-		Name: "memory-compact", Source: compactPrompt, Origin: "memory compact",
+		Name: "memory-compact", Source: compactPrompt, Origin: "memory compact", Model: on.Model, Effort: on.Effort,
 		Input: map[string]any{"memories": out.Before},
 	})
 	if err != nil {

@@ -39,6 +39,9 @@ final class RoutineModel: ObservableObject, RowsFollower {
     let bugReport: BugReport
     @Published var signingIn = false
     @Published var signInError: String?
+    @Published var providerModels: [String: [String]] = [:]
+    @Published var fixingProvider = false
+    @Published var providerError: String?
     @Published var actionError: String?
     let pending: PendingAction
     private var pendingChanges: AnyCancellable?
@@ -77,7 +80,9 @@ final class RoutineModel: ObservableObject, RowsFollower {
 
     var granter: PermissionGranter { turnOn.granter }
     var scheduleSetting: SettingState? { settings.first { $0._type == .cron } }
-    var otherSettings: [SettingState] { settings.filter { $0._type != .cron } }
+    var otherSettings: [SettingState] {
+        settings.filter { $0._type != .cron && $0.key != detail?.llmProviders?.setting }
+    }
     var tabs: [Tab] { Tab.allCases.filter { $0 != .memories || can("memories") } }
 
     func can(_ action: String) -> Bool { detail?.can(action) ?? false }
@@ -266,7 +271,13 @@ final class RoutineModel: ObservableObject, RowsFollower {
         apply(key) { $0.settingsReset(key) }
     }
 
-    private func apply(_ key: String, _ change: @escaping @Sendable (CLI) -> Result<SettingState, CLI.Failure>) {
+    func changeProviders(_ setting: String, _ action: Action, _ to: [String]) {
+        apply(setting) { $0.take(LLMProviders.self, action, to) }
+    }
+
+    private func apply<Answer: Sendable>(
+        _ key: String, _ change: @escaping @Sendable (CLI) -> Result<Answer, CLI.Failure>
+    ) {
         Task {
             errors[key] = await cli.background(change).failureMessage
             loadSettings()
@@ -334,6 +345,22 @@ final class RoutineModel: ObservableObject, RowsFollower {
             signInError = failure?.message
             loadDetail()
             if turnOn.review != nil { await turnOn.load() }
+        }
+    }
+
+    func readProviderModels() {
+        Task {
+            guard case .success(let list) = await cli.background({ $0.providersList() }) else { return }
+            providerModels = Dictionary(list.map { ($0.name, $0.models ?? []) }) { _, newest in newest }
+        }
+    }
+
+    func fixProvider(_ action: Action) {
+        fixingProvider = true
+        Task {
+            let failure = await cli.background { action.name == .sign_hyphen_in ? $0.signIn(action) : $0.take(action) }
+            (fixingProvider, providerError) = (false, failure?.message)
+            loadDetail()
         }
     }
 

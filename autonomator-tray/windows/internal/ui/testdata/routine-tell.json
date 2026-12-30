@@ -107,7 +107,6 @@
  ],
  "source": "---\nautonomator.on: {stream: home-key}\n---\nTell me.\n",
  "builtinTools": [],
- "effort": "",
  "session": "",
  "called": "prompt",
  "problems": [

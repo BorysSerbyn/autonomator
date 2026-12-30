@@ -6,7 +6,7 @@
   "patternProperties": {
     "^automations\\.[a-z0-9][a-z0-9-]*\\.builtinTools$": {
       "default": [],
-      "description": "Agent CLI built-in tools the run may use, allowed explicitly, in the backend's own names: claude-code's tools (e.g. Read, Grep, Bash, Edit); on codex shell, write (the sandbox may write in the run's folder), network (with write), web_search, view_image. Dry runs get only those that can't change anything. Defaults to `autonomator.builtinTools` (or `builtinTools`) in the automation's file.",
+      "description": "Built-in tools the run may use (on Claude Code and Codex), allowed explicitly, in the provider's own names: Claude Code's tools (e.g. Read, Grep, Bash, Edit); on Codex shell, write (the sandbox may write in the run's folder), network (with write), web_search, view_image. Dry runs get only those that can't change anything. Defaults to `autonomator.builtinTools` (or `builtinTools`) in the automation's file.",
       "items": {
         "type": "string"
       },
@@ -45,28 +45,18 @@
       "type": "string",
       "x-type": "enum"
     },
-    "^automations\\.[a-z0-9][a-z0-9-]*\\.effort$": {
-      "default": "default",
-      "description": "How hard the model thinks; default leaves it to the model backend. none turns thinking off (on an OpenAI-compatible API only); there, the api backend takes none, low, medium or high, sent as reasoning_effort. Defaults to `autonomator.effort` (or `effort`) in the automation's file.",
-      "enum": [
-        "default",
-        "none",
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max"
-      ],
+    "^automations\\.[a-z0-9][a-z0-9-]*\\.folder$": {
+      "description": "Folder the run works in (on Claude Code and Codex), with its project instructions added to the automation's (CLAUDE.md on Claude Code, AGENTS.md on Codex). Without one, runs work in an empty temporary folder, or, with session save, in an empty folder of the automation's own that's kept. Defaults to `autonomator.folder` (or `folder`) in the automation's file.",
       "type": "string",
-      "x-type": "enum",
+      "x-type": "path",
       "x-when": [
         "prompt"
       ]
     },
-    "^automations\\.[a-z0-9][a-z0-9-]*\\.folder$": {
-      "description": "Folder the run works in (agent CLI backends), with its project instructions added to the automation's (CLAUDE.md on claude-code, AGENTS.md on codex). Without one, runs work in an empty temporary folder, or, with session save, in an empty folder of the automation's own that's kept. Defaults to `autonomator.folder` (or `folder`) in the automation's file.",
+    "^automations\\.[a-z0-9][a-z0-9-]*\\.llmProviders$": {
+      "description": "The providers it can run on, in order of preference: it runs on the first that's set up and enabled, and never moves on because one has a problem or is past its limit. Each may have a model and an effort (how hard the model thinks: Claude Code and Codex take low, medium, high, xhigh or max; an OpenAI-compatible API takes none, low, medium or high; Anthropic's API takes none of them); left out, the provider's own defaults. As a setting: claude-code model=opus effort=high, codex. Defaults to `autonomator.llmProviders` (or `llmProviders`) in the automation's file.",
       "type": "string",
-      "x-type": "path",
+      "x-type": "llm-providers",
       "x-when": [
         "prompt"
       ]
@@ -97,7 +87,7 @@
     },
     "^automations\\.[a-z0-9][a-z0-9-]*\\.session$": {
       "default": "discard",
-      "description": "save keeps the agent CLI session and records its ID, folder and backend with the run, so it can be resumed from that folder with that backend's CLI (the automation's folder, or one of its own when it has none); discard leaves nothing behind. Defaults to `autonomator.session` (or `session`) in the automation's file.",
+      "description": "save keeps the session (on Claude Code and Codex) and records its ID, folder and provider with the run, so it can be resumed from that folder with that CLI (the automation's folder, or one of its own when it has none); discard leaves nothing behind. Defaults to `autonomator.session` (or `session`) in the automation's file.",
       "enum": [
         "discard",
         "save"
@@ -123,6 +113,69 @@
       "description": "How long a run may take before it's stopped and recorded as failed. Defaults to `autonomator.timeout` (or `timeout`) in the automation's file.",
       "type": "string",
       "x-type": "duration"
+    },
+    "^providers\\.[a-z0-9][a-z0-9-]*\\.app$": {
+      "default": "",
+      "description": "The app that serves its URL on this machine (`apps list` names them): it's kept open while this provider is enabled. Empty: none, the server is looked after elsewhere. In the provider's own file, providers/<name>.yaml, as `app`.",
+      "type": "string",
+      "x-type": "string"
+    },
+    "^providers\\.[a-z0-9][a-z0-9-]*\\.budget-weekly-usd$": {
+      "default": 20,
+      "description": "What runs may spend on it in the rolling 7 days (0: no limit); past it, scheduled runs on it don't start. In the provider's own file, providers/<name>.yaml, as `budget-weekly-usd`.",
+      "minimum": 0,
+      "type": "number",
+      "x-type": "number",
+      "x-unit": "USD"
+    },
+    "^providers\\.[a-z0-9][a-z0-9-]*\\.budget-window$": {
+      "default": "5h",
+      "description": "Length of its rolling short budget window, at most 7 days. In the provider's own file, providers/<name>.yaml, as `budget-window`.",
+      "type": "string",
+      "x-type": "duration"
+    },
+    "^providers\\.[a-z0-9][a-z0-9-]*\\.budget-window-usd$": {
+      "default": 2,
+      "description": "What runs may spend on it in the rolling short window (0: no limit); past it, scheduled runs on it don't start. In the provider's own file, providers/<name>.yaml, as `budget-window-usd`.",
+      "minimum": 0,
+      "type": "number",
+      "x-type": "number",
+      "x-unit": "USD"
+    },
+    "^providers\\.[a-z0-9][a-z0-9-]*\\.context$": {
+      "default": 0,
+      "description": "How much the model holds at once, prompt and answer together. Below 16000, a run isn't asked for its outcome, which leaves the room to the prompt: it's done if what the app checks itself held. 0: what autonomator knows of the model, as it does of Apple's; if nothing, it's asked. In the provider's own file, providers/<name>.yaml, as `context`.",
+      "minimum": 0,
+      "type": "integer",
+      "x-type": "int",
+      "x-unit": "tokens"
+    },
+    "^providers\\.[a-z0-9][a-z0-9-]*\\.keep-alive$": {
+      "default": "1m",
+      "description": "How long an OpenAI-compatible server keeps the model loaded after the last request from anyone, sent with each request (Ollama's keep_alive; other servers ignore it). 0 unloads after each request; empty leaves the server's own. In the provider's own file, providers/<name>.yaml, as `keep-alive`.",
+      "type": "string",
+      "x-type": "string"
+    },
+    "^providers\\.[a-z0-9][a-z0-9-]*\\.model$": {
+      "default": "",
+      "description": "The model an automation runs on with it when its llmProviders give none: its name on that API (e.g. claude-sonnet-5-5, gpt-5.5, qwen3:8b). Empty: each automation has to give one. In the provider's own file, providers/<name>.yaml, as `model`.",
+      "type": "string",
+      "x-type": "string"
+    },
+    "^providers\\.[a-z0-9][a-z0-9-]*\\.url$": {
+      "default": "",
+      "description": "The URL of its API. Anthropic's (https://api.anthropic.com) speaks its own protocol and its runs count toward its budgets at list prices; any other URL speaks the OpenAI-compatible one: OpenAI's (https://api.openai.com/v1), DeepSeek, Kimi, or your own server such as Ollama (http://localhost:11434/v1), llama.cpp's llama-server, vLLM or LM Studio (experimental, untested); those runs have no list price. Its key: `auth login <name>` (Ollama needs none), which goes to this server only. In the provider's own file, providers/<name>.yaml, as `url`.",
+      "type": "string",
+      "x-type": "string"
+    },
+    "^providers\\.[a-z0-9][a-z0-9-]*\\.usage-limit$": {
+      "default": 90,
+      "description": "Scheduled runs on it don't start while the Claude plan's 5-hour or weekly usage is above this share (they're recorded as skipped); runs started by hand still run. A run that hits the plan's limit stops scheduled runs until it resets. In the provider's own file, providers/<name>.yaml, as `usage-limit`.",
+      "maximum": 100,
+      "minimum": 0,
+      "type": "number",
+      "x-type": "percent",
+      "x-unit": "%"
     }
   },
   "properties": {
@@ -134,7 +187,7 @@
     },
     "apps.keep-open": {
       "default": true,
-      "description": "Keep open the apps that automations and streams need (iMCP, say): the daemon runs an app's start script when it isn't running and something that's on needs it. Off, a closed one stays closed until a run opens the apps it needs first.",
+      "description": "Keep open the apps that automations and streams need (iMCP, say): the daemon runs an app's start script when it isn't running and something that's on needs it. Off, a closed one stays closed until a run opens the apps it needs first. A provider's app is kept open while the provider is enabled, on or off.",
       "type": "boolean",
       "x-type": "bool"
     },
@@ -154,84 +207,15 @@
       "x-type": "int",
       "x-unit": "days"
     },
-    "llm.api.app": {
-      "default": "",
-      "description": "The app that serves llm.api.url on this machine (`apps list` names them): it's kept open, and the backend is red while it's closed. Empty: none, the server is looked after elsewhere.",
-      "type": "string",
-      "x-type": "string"
-    },
-    "llm.api.context": {
-      "default": 0,
-      "description": "How much the model holds at once, prompt and answer together. Below 16000, a run isn't asked for its outcome, which leaves the room to the prompt: it's done if what the app checks itself held. 0: what autonomator knows of the model, as it does of Apple's; if nothing, it's asked.",
-      "minimum": 0,
-      "type": "integer",
-      "x-type": "int",
-      "x-unit": "tokens"
-    },
-    "llm.api.keep-alive": {
-      "default": "1m",
-      "description": "How long an OpenAI-compatible server keeps the model loaded after the last request from anyone, sent with each request (Ollama's keep_alive; other servers ignore it). 0 unloads after each request; empty leaves the server's own.",
-      "type": "string",
-      "x-type": "string"
-    },
-    "llm.api.model": {
-      "default": "",
-      "description": "The model automations run on with the api backend: its name on llm.api.url (e.g. claude-sonnet-5-5, gpt-5.5, qwen3:8b). It replaces the model an automation names, unless that's one named for llm.api.url's protocol (anthropic/<model> on Anthropic's API; openai/<model> on any other, so a model whose name has a slash is written openai/org/model, e.g. openai/hf.co/org/model). Empty: each automation's own.",
-      "type": "string",
-      "x-type": "string"
-    },
-    "llm.api.url": {
-      "default": "https://api.anthropic.com",
-      "description": "The model API the api backend runs automations on. Anthropic's API (the default) speaks its own protocol and its runs count toward the llm.budget.* budgets at list prices; any other URL speaks the OpenAI-compatible one: OpenAI's (https://api.openai.com/v1), DeepSeek, Kimi, or your own server such as Ollama (http://localhost:11434/v1), llama.cpp's llama-server, vLLM or LM Studio (experimental, untested); those runs have no list price. Its key: `auth login api` (Ollama needs none).",
-      "type": "string",
-      "x-type": "string"
-    },
-    "llm.backend": {
-      "default": "api",
-      "description": "What runs your automations.",
-      "enum": [
-        "claude-code",
-        "api",
-        "codex",
-        "none"
-      ],
-      "type": "string",
-      "x-type": "enum"
-    },
-    "llm.budget.weekly-usd": {
-      "default": 20,
-      "description": "Spend on Anthropic's API allowed in the rolling 7 days (0: no limit); past it, scheduled runs don't start.",
-      "minimum": 0,
-      "type": "number",
-      "x-type": "number",
-      "x-unit": "USD"
-    },
-    "llm.budget.window": {
-      "default": "5h",
-      "description": "Length of the rolling short budget window (runs on Anthropic's API), at most 7 days.",
-      "type": "string",
-      "x-type": "duration"
-    },
-    "llm.budget.window-usd": {
-      "default": 2,
-      "description": "Spend on Anthropic's API allowed in the rolling short window (0: no limit); past it, scheduled runs don't start.",
-      "minimum": 0,
-      "type": "number",
-      "x-type": "number",
-      "x-unit": "USD"
-    },
-    "llm.usage-limit": {
-      "default": 90,
-      "description": "Scheduled runs don't start while the Claude plan's 5-hour or weekly usage is above this share (they're recorded as skipped); runs started by hand still run. A run that hits the plan's limit stops scheduled runs until it resets.",
-      "maximum": 100,
-      "minimum": 0,
-      "type": "number",
-      "x-type": "percent",
-      "x-unit": "%"
+    "llm.needs-provider": {
+      "default": true,
+      "description": "Whether having no provider enabled is a problem. Off, for a machine that only runs programs and streams, it isn't one.",
+      "type": "boolean",
+      "x-type": "bool"
     },
     "mcp.connect": {
       "default": true,
-      "description": "Connect Claude Code or Codex, when it's the backend, to the app's MCP server, so its sessions can use the app: the daemon adds the server to its config when it's missing. Off, its config is left as it is.",
+      "description": "Connect Claude Code and Codex, each while it's an enabled provider, to the app's MCP server, so their sessions can use the app: the daemon adds the server to their config when it's missing. Off, their config is left as it is.",
       "type": "boolean",
       "x-type": "bool"
     },
@@ -287,16 +271,7 @@
   "title": "autono settings",
   "type": "object",
   "x-order": [
-    "llm.backend",
-    "llm.api.url",
-    "llm.api.model",
-    "llm.api.context",
-    "llm.api.app",
-    "llm.api.keep-alive",
-    "llm.usage-limit",
-    "llm.budget.window",
-    "llm.budget.window-usd",
-    "llm.budget.weekly-usd",
+    "llm.needs-provider",
     "history.retention-days",
     "history.max-runs",
     "notifications.retention-days",

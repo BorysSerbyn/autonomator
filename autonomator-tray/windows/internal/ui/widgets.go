@@ -282,6 +282,24 @@ func (l *widthLayout) MinSize(objects []fyne.CanvasObject) fyne.Size {
 	return fyne.NewSize(l.width, h)
 }
 
+func trailing(o fyne.CanvasObject, widest float32) fyne.CanvasObject {
+	return container.New(&trailingLayout{widest: widest}, o)
+}
+
+type trailingLayout struct{ widest float32 }
+
+func (l *trailingLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
+	width := min(l.widest, size.Width)
+	for _, o := range objects {
+		o.Move(fyne.NewPos(size.Width-width, 0))
+		o.Resize(fyne.NewSize(width, size.Height))
+	}
+}
+
+func (l *trailingLayout) MinSize(objects []fyne.CanvasObject) fyne.Size {
+	return (&stackLayout{}).MinSize(objects)
+}
+
 func right(o ...fyne.CanvasObject) fyne.CanvasObject {
 	return container.NewHBox(append([]fyne.CanvasObject{layout.NewSpacer()}, o...)...)
 }
@@ -294,6 +312,7 @@ type disclosure struct {
 	hover    *canvas.Rectangle
 	vertical float32
 	copies   []copyItem
+	first    fyne.CanvasObject
 }
 
 func newDisclosure(open, prominent bool, toggle func(), content fyne.CanvasObject) *disclosure {
@@ -306,7 +325,11 @@ func newDisclosure(open, prominent bool, toggle func(), content fyne.CanvasObjec
 }
 
 func (d *disclosure) CreateRenderer() fyne.WidgetRenderer {
-	row := container.NewBorder(nil, nil, container.NewCenter(padded(0, 0, 0, 4, chevron(d.open))), nil, d.content)
+	mark := container.NewCenter(padded(0, 0, 0, 4, chevron(d.open)))
+	row := fyne.CanvasObject(container.NewBorder(nil, nil, mark, nil, d.content))
+	if d.first != nil {
+		row = besideFirst(mark, d.first, d.content)
+	}
 	return widget.NewSimpleRenderer(container.NewStack(d.hover, padded(d.vertical-6, d.vertical-6, rowInset-2, rowInset, row)))
 }
 
@@ -432,8 +455,11 @@ type commitEntry struct {
 	commit    func(string)
 }
 
-func newCommitEntry(value string, commit func(string)) *commitEntry {
+func newCommitEntry(win fyne.Window, value string, choices []string, commit func(string)) *commitEntry {
 	e := &commitEntry{committed: value, commit: commit}
+	if len(choices) > 0 {
+		e.ActionItem = e.offers(win, choices)
+	}
 	e.ExtendBaseWidget(e)
 	e.SetText(value)
 	e.OnSubmitted = func(string) { e.save() }
@@ -446,6 +472,26 @@ func (e *commitEntry) save() {
 	}
 	e.committed = e.Text
 	e.commit(e.Text)
+}
+
+func (e *commitEntry) offers(win fyne.Window, choices []string) fyne.CanvasObject {
+	open := widget.NewButtonWithIcon("", theme.MenuDropDownIcon(), func() {
+		var items []*fyne.MenuItem
+		for _, c := range choices {
+			items = append(items, fyne.NewMenuItem(c, func() {
+				e.SetText(c)
+				e.save()
+			}))
+		}
+		widget.ShowPopUpMenuAtRelativePosition(fyne.NewMenu("", items...), win.Canvas(), fyne.NewPos(0, e.Size().Height), e)
+	})
+	open.Importance = widget.LowImportance
+	return open
+}
+
+func typing(win fyne.Window) bool {
+	e, on := win.Canvas().Focused().(*commitEntry)
+	return on && e.Text != e.committed
 }
 
 func (e *commitEntry) FocusLost() {
@@ -468,8 +514,6 @@ func icon(name string) fyne.Resource {
 		return theme.ConfirmIcon()
 	case "list":
 		return ChecklistIcon
-	case "gauge":
-		return theme.InfoIcon()
 	}
 	return theme.QuestionIcon()
 }

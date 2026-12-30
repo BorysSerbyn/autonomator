@@ -52,8 +52,8 @@ try {
     $daemon = Start-Process -FilePath $cli -ArgumentList 'daemon' -PassThru -WindowStyle Hidden
     for ($i = 0; $i -lt 50 -and -not (Daemon-Up); $i++) { Start-Sleep -Milliseconds 200 }
     if (-not (Daemon-Up)) { Fail "the installed daemon doesn't answer" }
-    $backend = & $cli settings get llm.backend --json | Out-String
-    if ($backend -notmatch '"isDefault":\s*true') { Fail "--yes chose a backend: $backend" }
+    $providers = & $cli providers list --json | Out-String
+    if ($providers -match '"name":') { Fail "--yes added a provider: $providers" }
     if (-not (Test-Path -LiteralPath (Join-Path $app 'bin\autonomator-start.exe'))) { Fail 'no autonomator-start beside the CLI (it starts the daemon at login)' }
     if (-not (Test-Path -LiteralPath (Join-Path $app 'bin\autonomator-tray.exe'))) { Fail 'no tray beside the CLI' }
     if (-not (Test-Path -LiteralPath (Join-Path $app 'bin\autonomator-windows.exe'))) { Fail 'no windows app beside the CLI' }

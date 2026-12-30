@@ -12,58 +12,24 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
-func usageView(r *contract.UsageReport, problem string) []fyne.CanvasObject {
-	limit := fyne.CanvasObject(container.NewHBox())
-	if r != nil && !r.TitleInBody && r.Title != "" {
-		l := secondary(r.Title)
-		l.Wrapping = fyne.TextWrapOff
-		limit = l
-	}
-	objects := []fyne.CanvasObject{
-		padded(6, 6, rowInset-8, rowInset-8, container.NewBorder(nil, nil,
-			container.NewCenter(widget.NewIcon(primaryIcon("gauge"))), container.NewCenter(limit), heading("LLM usage", true))),
-		divider(),
-	}
-	inset := func(o fyne.CanvasObject) fyne.CanvasObject { return padded(6, 6, rowInset-8, rowInset-8, o) }
-	switch {
-	case r != nil && r.TitleInBody:
-		objects = append(objects, inset(secondary(r.Title)))
-	case r != nil:
-		objects = append(objects, reportRows(r)...)
-	case problem != "":
-		objects = append(objects, inset(errorRow(problem)))
-	default:
-		objects = append(objects, inset(container.NewHBox(spinner(), secondaryLine("Reading usage…"))))
-	}
-	if r != nil && r.Over && r.Reason != "" {
-		objects = append(objects, inset(errorRow(r.Reason)))
-	}
-	return objects
-}
-
 func reportRows(r *contract.UsageReport) []fyne.CanvasObject {
-	var objects []fyne.CanvasObject
-	for _, w := range r.Windows {
-		objects = append(objects, windowRow(w, r.LimitPercent))
+	var rows []fyne.CanvasObject
+	for i, w := range r.Windows {
+		var captions []string
+		if w.Caption != "" {
+			captions = []string{w.Caption}
+		}
+		if i == len(r.Windows)-1 {
+			captions = append(captions, r.Notes...)
+		}
+		rows = append(rows, windowRow(w, r.LimitPercent, captions))
 	}
-	var notes []fyne.CanvasObject
-	for _, n := range r.Notes {
-		notes = append(notes, secondary(n))
-	}
-	switch {
-	case len(notes) > 0 && len(r.Windows) > 0:
-		objects = append(objects, padded(0, 8, rowInset-8+114, rowInset-8, lines(notes...)))
-	case len(notes) > 0:
-		objects = append(objects, padded(-12, 6, rowInset-8, rowInset-8, lines(notes...)))
-	}
-	return objects
+	return rows
 }
 
-func measured(w contract.UsageWindow) bool { return w.UsedPercent != nil || w.SpentUSD != nil }
-
-func windowRow(w contract.UsageWindow, limit float64) fyne.CanvasObject {
+func windowRow(w contract.UsageWindow, limit float64, captions []string) fyne.CanvasObject {
 	amount := widget.NewLabel(w.Text)
-	if !measured(w) {
+	if w.UsedPercent == nil && w.SpentUSD == nil {
 		amount.Importance = widget.LowImportance
 	}
 	var share, tick *float64
@@ -82,16 +48,12 @@ func windowRow(w contract.UsageWindow, limit float64) fyne.CanvasObject {
 	if w.Over {
 		amount.Importance = widget.DangerImportance
 	}
-	return usageRow(w.Label, newUsageBar(share, tick, w.Over), amount, w.Caption)
-}
-
-func usageRow(label string, bar fyne.CanvasObject, amount *widget.Label, caption string) fyne.CanvasObject {
 	amount.Alignment = fyne.TextAlignTrailing
 	amount.TextStyle = fyne.TextStyle{Monospace: true}
-	line := container.NewBorder(nil, nil, fixedWidth(110, widget.NewLabel(label)), fixedWidth(160, amount), bar)
-	box := container.NewVBox(line)
-	if caption != "" {
-		box.Add(padded(-8, 0, 114, 0, secondary(caption)))
+	line := container.NewBorder(nil, nil, fixedWidth(110, widget.NewLabel(w.Label)), fixedWidth(160, amount), newUsageBar(share, tick, w.Over))
+	box := lines(line)
+	for _, c := range captions {
+		box.Add(padded(0, 0, 106, 0, secondary(c)))
 	}
 	return padded(2, 2, rowInset-8, rowInset-8, box)
 }

@@ -37,6 +37,7 @@ func TestANeedNotReadYetLetsNothingRunOrBeTrusted(t *testing.T) {
 	a := testApp(t)
 	addApp(t, a, "bridge", "true\n", "true\n", true)
 	trustedProgram(t, a, "backup", "needs: [bridge]\nschedule: \"0 9 * * *\"\neach-run: stands-alone\n", "true\n")
+	trustedProgram(t, a, "report", "needs: [bridge]\n", "true\n")
 	missedAt(t, a, "backup", time.Now().Add(-time.Hour))
 	if err := a.change(&catchUpRequested{Name: "backup", At: time.Now()}); err != nil {
 		t.Fatal(err)
@@ -45,16 +46,13 @@ func TestANeedNotReadYetLetsNothingRunOrBeTrusted(t *testing.T) {
 
 	readable := unreadable(t, a, Apps)
 	g, ctx := a.reloaded(t).graph, t.Context()
-	n := g.automation("backup")
+	n, byHand := g.automation("backup"), g.automation("report")
 	_, trusts := g.review(Hooks, "backup")
-	runs := (&automationRun{g: g, n: n, def: n.runnable(), log: os.Stderr}).run(ctx)
+	runs := (&automationRun{g: g, n: byHand, def: byHand.runnable(), log: os.Stderr}).run(ctx)
 	for asked, err := range map[string]error{"trusted": trusts, "run": runs} {
 		if err == nil || !strings.Contains(err.Error(), "bridge isn't read yet") {
 			t.Errorf("%s before the app it needs is read: %v", asked, err)
 		}
-	}
-	if n.assess().runs() {
-		t.Error("it's given to the clock before the app it needs is read")
 	}
 	if err := g.mayCatchUp(n.runnable()); err == nil || !strings.Contains(err.Error(), "catching up already") {
 		t.Errorf("asked to catch up while it does: %v", err)
@@ -69,8 +67,8 @@ func TestANeedNotReadYetLetsNothingRunOrBeTrusted(t *testing.T) {
 	if err := n.carriesOut(ctx, j); err != nil {
 		t.Errorf("its catch-up doesn't have the app it needs read, and go on: %v", err)
 	}
-	if _, err := g.review(Hooks, "backup"); err != nil || !n.assess().runs() {
-		t.Fatalf("once it's read, it runs: %v, and its review: %v", n.assess().runs(), err)
+	if _, err := g.review(Hooks, "backup"); err != nil || !n.assess().isOn() {
+		t.Fatalf("once it's read, it runs: %v, and its review: %v", n.assess().isOn(), err)
 	}
 }
 
@@ -194,7 +192,7 @@ func TestAFolderThatCantBeReadKeepsWhatItHeldAndStopsNoCommand(t *testing.T) {
 		t.Fatalf("a prompt can't be added: %v", err)
 	}
 	bridge := a.graph.externalApp("bridge")
-	if ps := verdictNow(a.graph.dataFolder()).Problems; len(ps) != 1 || !hasFile(bridge) || !a.graph.automation("backup").assess().runs() {
+	if ps := verdictNow(a.graph.dataFolder()).Problems; len(ps) != 1 || !hasFile(bridge) || !a.graph.automation("backup").assess().isOn() {
 		t.Fatalf("the data folder says %v, the app is there: %v", ps, hasFile(bridge))
 	}
 	readable()

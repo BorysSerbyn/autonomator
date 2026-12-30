@@ -19,6 +19,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 | `plugins/<name>/` | A plugin: its `plugin.yaml`, and its code when that's in the folder | yes |
 | `datasets/<name>/` | A dataset's `dataset.yaml` | yes |
 | `remotes/<name>.yaml` | A remote | yes |
+| `providers/<name>.yaml` | A provider | yes |
 | `program-data/<name>/`, `stream-data/<name>/` | Where a program or a stream works | |
 | `dataset-data/<name>/` | What's in a dataset, changed only through its commands: a folder per version (`v2/`), with its files beside the `dataset.yaml` they fit. The highest is what it holds. What didn't fit is in `set-aside/` | |
 | `history/<name>/`, `to-do/<name>/`, `notifications/` | Runs, what an automation still has to run and its gaps, and notifications, a JSON file each | |
@@ -30,7 +31,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 | `mcp-changes.jsonl`, `update.log` | What Claude changed, and updates | |
 
 - **Anything else in it** is the daemon's own bookkeeping, and may change between versions
-- **Config is read strictly**: a key it doesn't know is an error. A config that doesn't load stops nothing: the daemon runs, the error shows once, on the config, and each setting that can't be read takes its default
+- **Config is read strictly**: a key it doesn't know is an error. While it doesn't load, the daemon goes on, but no automation runs: each takes its settings from it. The error shows once, on the config. A setting in the wrong place is yellow, and stops nothing
 - **Comments in `config.yaml` are kept** when the app changes a setting
 - **Files are written whole**, so a crash never leaves half of one
 - **A saved file the daemon can't read is set aside**, never overwritten, and shown as an error until I repair or delete it
@@ -118,12 +119,13 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 ## Model backends
 - **`claude-code` and `codex` run the CLI I have installed**, without its own setup: none of my MCP servers, hooks, memory or project settings, and no API key from the environment
 - **CLI versions**: one too old to work with is a problem that says how to update it; what the app knows of a CLI is kept per version, so a newer one goes on working as the last it knows
-- **`api` keys** are stored per protocol, so a key is only ever sent to its own kind of API. An OpenAI-compatible server needs none unless it asks
+- **In `providers/<name>.yaml`**: for a model API, its `url`, and optionally the `model` for prompts that name none and a `description`. One on Anthropic's API holds its budgets too; any other, the `context` it holds, the `app` that serves it and how long it keeps the model loaded (`keep-alive`). `claude-code` holds its usage limit, and `codex` only a description
+- **A model API's key** is stored for its provider and its server's address, so it's only ever sent there. An OpenAI-compatible server needs none unless it asks
 - **Effort, folder instructions and structured results** work on each backend as far as it supports them; what one doesn't support is a problem before the run, or said in its settings
 - **A tool call may take an hour**; the run's timeout is what ends it. Ending a run ends its CLI, what the CLI started, and its calls
 
 ## Usage limit
-- **`claude-code`**: `llm.usage-limit`, a share of the plan's 5-hour and weekly usage, read from Claude Code without spending tokens, at most every 10 minutes, and never saved, so a start asks again. If it can't be read, runs go ahead, and setup offers to read it from Claude Code's status line, keeping the one I had
+- **`claude-code`**: `usage-limit`, a share of the plan's 5-hour and weekly usage, read from Claude Code without spending tokens, at most every 10 minutes, and never saved, so a start asks again. If it can't be read, runs go ahead, and setup offers to read it from Claude Code's status line, keeping the one I had
 - **`api` on Anthropic's API**: dollars per window and per week, from each run's tokens and a price table. A run on a model with no known price isn't counted, and says so
 
 ## Runs
@@ -155,7 +157,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 - **Served by the daemon on `127.0.0.1`**, over Streamable HTTP, at `/mcp`, and `/mcp/read-only` with only the tools that read. Every request needs the token in `mcp.json`, made new each time the daemon starts, and DNS rebinding is refused
 - **When it can't be served**, the app is red and tells me, tries again every minute, and tells me when it's back
 - **`autono mcp serve`** relays a client that speaks stdio, and stays connected through the daemon's restarts and updates
-- **`autono mcp connect`** registers it with Claude Code and Codex. The daemon does it by itself for the one that's the backend, unless `mcp.connect` is off
+- **`autono mcp connect`** registers it with Claude Code and Codex. The daemon does it by itself for each that's an enabled provider, unless `mcp.connect` is off
 - **Its tools are CLI commands**, named by their path (`automations_create`), and take the same arguments. Which ones, and what they leave to me, is in [[Spec/Requirements/Functional/Agentic Functional Requirements|Agentic Functional Requirements]]
 
 ## `autono serve`

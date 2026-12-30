@@ -120,7 +120,7 @@ func TestPermissionsThatCantBeCheckedAreAttentionOnTheirSystem(t *testing.T) {
 	}
 }
 
-func TestATellingProblemGoneIsARecoveryWhateverIsOnlyShown(t *testing.T) {
+func TestAThingHasRecoveredOnceNothingOnItIsRed(t *testing.T) {
 	a := testApp(t)
 	n := a.graph.dataFolder()
 	var fails error
@@ -149,6 +149,10 @@ func TestATellingProblemGoneIsARecoveryWhateverIsOnlyShown(t *testing.T) {
 	told("can't try: it broke")
 	told()
 	fails = nil
+	told()
+	if err := watch.log().Worked(time.Now()); err != nil {
+		t.Fatal(err)
+	}
 	told("data folder recovered")
 }
 

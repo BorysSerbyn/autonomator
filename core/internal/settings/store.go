@@ -20,7 +20,6 @@ type State struct {
 	IsDefault   bool   `json:"isDefault"`
 	ValueText   string "json:\"valueText\" desc:\"ValueText and DefaultText are the values written the way `settings set`\\ntakes them (\\\"\\\" when unset), for frontends to show and send back as is.\""
 	DefaultText string `json:"defaultText"`
-	Inactive    string `json:"inactive,omitempty" desc:"Inactive says why the setting has no effect now: it's for another\nllm.backend than the one in use."`
 }
 
 type Store struct {

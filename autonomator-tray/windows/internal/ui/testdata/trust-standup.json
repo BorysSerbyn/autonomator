@@ -24,7 +24,6 @@
   "path": "",
   "enabled": false,
   "timeout": "",
-  "effort": "",
   "session": "",
   "called": "prompt",
   "when": "By hand",

@@ -3,7 +3,6 @@ package registry
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -12,49 +11,41 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/codex"
 )
 
-var backends = map[string]func(llm.Env) llm.Backend{
-	api.APIBackend:  api.New,
-	claudecode.Name: claudecode.New,
-	codex.Name:      codex.New,
-	llm.NoBackend:   llm.NewNone,
+type overAnAPI = func(name string, to api.Connection, e llm.Env) llm.Backend
+
+var backends = struct {
+	named     map[string]func(llm.Env) llm.Backend
+	overAnAPI overAnAPI
+}{
+	named: map[string]func(llm.Env) llm.Backend{
+		claudecode.Name: claudecode.New,
+		codex.Name:      codex.New,
+	},
+	overAnAPI: api.New,
+}
+
+func Of(name string, to api.Connection, e llm.Env) llm.Backend {
+	if its, there := backends.named[name]; there {
+		return its(e)
+	}
+	return backends.overAnAPI(name, to, e)
 }
 
 func Names() []string {
-	out := make([]string, 0, len(backends))
-	for name := range backends {
+	out := make([]string, 0, len(backends.named))
+	for name := range backends.named {
 		out = append(out, name)
 	}
 	slices.Sort(out)
 	return out
 }
 
-func Get(name string, e llm.Env) (llm.Backend, bool) {
-	newBackend, ok := backends[name]
-	if !ok {
-		return nil, false
-	}
-	return newBackend(e), true
-}
-
 func All(e llm.Env) []llm.Backend {
 	out := []llm.Backend{}
 	for _, name := range Names() {
-		out = append(out, backends[name](e))
+		out = append(out, backends.named[name](e))
 	}
 	return out
-}
-
-func Select(e llm.Env) (llm.Backend, error) {
-	vals, err := e.Settings()
-	if err != nil {
-		return nil, err
-	}
-	name := vals.String("llm.backend")
-	b, ok := Get(name, e)
-	if !ok {
-		return nil, fmt.Errorf("unknown llm.backend %q", name)
-	}
-	return b, nil
 }
 
 type Connected struct {
@@ -62,10 +53,10 @@ type Connected struct {
 	Already         bool
 }
 
-func ConnectMCP(ctx context.Context, e llm.Env, want llm.MCPRegistration) ([]Connected, error) {
+func ConnectMCP(ctx context.Context, to []llm.Backend, want llm.MCPRegistration) ([]Connected, error) {
 	out := []Connected{}
 	var errs []error
-	for _, b := range All(e) {
+	for _, b := range to {
 		c, ok := b.MCP()
 		if !ok {
 			continue
@@ -86,14 +77,20 @@ func ConnectMCP(ctx context.Context, e llm.Env, want llm.MCPRegistration) ([]Con
 	return out, nil
 }
 
+func ReplaceAPIsForTests(over overAnAPI) (undo func()) {
+	orig := backends.overAnAPI
+	backends.overAnAPI = over
+	return func() { backends.overAnAPI = orig }
+}
+
 func ReplaceForTests(name string, newBackend func(llm.Env) llm.Backend) (undo func()) {
-	orig, had := backends[name]
-	backends[name] = newBackend
+	orig, had := backends.named[name]
+	backends.named[name] = newBackend
 	return func() {
 		if had {
-			backends[name] = orig
+			backends.named[name] = orig
 		} else {
-			delete(backends, name)
+			delete(backends.named, name)
 		}
 	}
 }

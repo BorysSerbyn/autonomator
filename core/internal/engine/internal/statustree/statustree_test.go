@@ -54,7 +54,7 @@ func whats(ps []problem.Problem) []string {
 
 func TestWhatPassesUp(t *testing.T) {
 	beyond := is("beyond", has(wrong("beyond is broken", problem.Error)))
-	unmet := is("unmet", has(problem.Problem{What: said.T("unmet isn't there"), Severity: problem.Error, Blocks: true}), beyond)
+	unmet := is("unmet", has(problem.Problem{What: said.T("unmet isn't there"), Severity: problem.Error, HidesBelow: true}), beyond)
 	shared := is("shared", has(wrong("shared is slow", problem.Attention)))
 	runs := is("on", has(wrong("on failed", problem.Error)), shared, unmet)
 	paused := is("off", turned(off, wrong("off failed", problem.Error)), shared)
@@ -72,35 +72,39 @@ func TestWhatPassesUp(t *testing.T) {
 	if got := runs.PassedUp(); len(got) != 3 || got[1].On != shared.Of {
 		t.Fatalf("passed up: %+v", got)
 	}
+	if got := statustree.DeepestRed(runs); got != beyond {
+		t.Fatalf("unmet: %+v", got)
+	}
 }
 
-func TestWhatStopsSomethingIsAllBelowItThatItsNeedsAndWhatItReliesOnLack(t *testing.T) {
-	lacks := func(what string, setup bool) verdict {
-		return verdict{Untrusted: setup, Problems: []problem.Problem{{What: said.T(what), Severity: problem.Error, Setup: setup, Blocks: true}}}
+func TestWhatsRedBelowSomethingIsSaidOnceAndNotTwiceByWhatNeedsIt(t *testing.T) {
+	unusable := func(what string, setup bool) verdict {
+		return verdict{Untrusted: setup, Problems: []problem.Problem{{What: said.T(what), Severity: problem.Error, Setup: setup, HidesBelow: true}}}
 	}
-	paused := func() *statustree.Activity {
-		return &statustree.Activity{Off: true, HoldsBack: new(wrong("it's paused", problem.Error))}
-	}
-	app := is("app", lacks("app isn't there", false))
-	stream := is("stream", lacks("stream isn't trusted", true), app)
-	hidden := is("hidden", lacks("said by what's above it", false))
-	plugin := is("plugin", lacks("plugin can't be reached", false), hidden, is("tools", lacks("tools aren't trusted", true)))
-	slow := is("slow", has(wrong("slow, and works", problem.Error)))
-	source := is("source", turned(on, wrong("source failed", problem.Error)), slow)
-	supplier := is("supplier", turned(paused()), app, source)
+	app := is("app", unusable("app isn't there", false))
+	stream := is("stream", unusable("stream isn't trusted", true), app)
+	hidden := is("hidden", unusable("said by what's above it", false))
+	plugin := is("plugin", unusable("plugin can't be reached", false), hidden, is("tools", unusable("tools aren't trusted", true)))
+	source := is("source", turned(on, wrong("source failed", problem.Error)), is("slow", has(wrong("slow", problem.Error))))
+	off := turned(off, wrong("supplier failed", problem.Error))
+	off.Paused = new(wrong("supplier is paused", problem.Error))
+	supplier := is("supplier", off, app, source)
 	well := is("well", turned(on, wrong("well is late", problem.Attention)))
+	below := []*statustree.Status{stream, plugin, supplier, well}
 
-	stops := statustree.WhatStops(stream, plugin, slow, supplier, well)
-	if got := whats(stops.Untrusted()); !slices.Equal(got, []string{"stream isn't trusted", "tools aren't trusted"}) {
+	if got := whats(statustree.AllRed(below...)); !slices.Equal(got, []string{"stream isn't trusted", "app isn't there", "plugin can't be reached", "supplier failed", "source failed", "slow"}) {
+		t.Errorf("red below: %q", got)
+	}
+	if got := whats(statustree.Untrusted(below...)); !slices.Equal(got, []string{"stream isn't trusted", "tools aren't trusted"}) {
 		t.Errorf("a yes would settle %q", got)
 	}
-	if got := whats(stops.OnceTrusted()); !slices.Equal(got, []string{"app isn't there", "plugin can't be reached", "it's paused", "source failed", "slow, and works"}) {
-		t.Errorf("a yes would leave %q", got)
+	if got := statustree.Paused(below...); !slices.Equal(got, []*statustree.Status{supplier}) {
+		t.Errorf("paused: %+v", got)
 	}
 }
 
 func TestTheStatusOfATree(t *testing.T) {
-	signIn := is("google", has(problem.Problem{What: said.T("sign in to google"), Severity: problem.Error, Setup: true, Blocks: true}))
+	signIn := is("google", has(problem.Problem{What: said.T("sign in to google"), Severity: problem.Error, Setup: true, HidesBelow: true}))
 	brief := is("brief", verdict{Problems: has(wrong("brief is slow", problem.Attention)).Problems, Shows: row{runstatus.Entry{Name: "brief", Enabled: true}}}, signIn)
 	digest := is("digest", verdict{Runs: off, Shows: row{runstatus.Entry{Name: "digest"}}})
 	failed := wrong("homelab: standup failed", problem.Error)
@@ -142,7 +146,7 @@ func TestTheStatusOfATree(t *testing.T) {
 }
 
 func TestTheTreeIsEveryNodeOnceWithWhatReachesIt(t *testing.T) {
-	signIn := is("google", has(problem.Problem{What: said.T("sign in to google"), Severity: problem.Error, Setup: true, Blocks: true}))
+	signIn := is("google", has(problem.Problem{What: said.T("sign in to google"), Severity: problem.Error, Setup: true, HidesBelow: true}))
 	brief := is("brief", turned(running, wrong("brief is slow", problem.Attention)), signIn)
 	s := is("top", verdict{}, brief, is("digest", turned(off), signIn)).Snapshot(false)
 	var keys []string

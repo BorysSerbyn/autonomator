@@ -42,12 +42,12 @@ var nodeKinds = map[string]runstatus.GraphKind{
 	"permission":     {Title: "Permission", Icon: edge.IconLock},
 	"app":            {Title: "App", Icon: edge.IconWindow},
 	remotePrefix:     {Title: "Remote", Icon: edge.IconServer},
+	providerPrefix:   {Title: "Provider", Icon: edge.IconServer},
 	historyPrefix:    {Title: "History", Icon: edge.IconClock},
 	toDoPrefix:       {Title: "To-do list", Icon: edge.IconClock},
 }
 
 var manyRelyOn = map[string]runstatus.GraphKind{
-	"backend":                 {Title: "LLM", Icon: edge.IconCircle},
 	"stream:what's asked for": nodeKinds["stream"],
 }
 
@@ -55,6 +55,7 @@ const (
 	headKey          = "core"
 	automationPrefix = "automation"
 	remotePrefix     = "remote"
+	providerPrefix   = "provider"
 	historyPrefix    = "history"
 	toDoPrefix       = "to-do"
 )
@@ -86,6 +87,7 @@ func groupsBelowHead(nodes []runstatus.Node) map[string]legendGroup {
 	groups, internal := map[string]legendGroup{}, leftWithoutWhatsInstalled(nodes)
 	for _, n := range nodes[1:] {
 		_, many := manyRelyOn[n.Key]
+		many = many || isOfKind(n.Key, providerPrefix)
 		switch {
 		case insideRemote(n):
 		case isOfKind(n.Key, automationPrefix):

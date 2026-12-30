@@ -1,7 +1,14 @@
 app: app.go livegraph.go layout.go server.go
-usage: usage.go
-the model backend: backend.go
-the backend's node: backendnode.go
+the status line: statusline.go
+the provider: providernode.go providerreading.go providerrow.go providerusage.go
+the spend: spending.go
+providers: providers.go provideroffers.go
+installing what serves a provider: providerinstall.go
+the list of providers: providerslisted.go
+what a provider offers: whatprovidersoffer.go
+the provider a prompt runs on: whichprovider.go
+having a provider: noproviderenabled.go
+what a backend is given: backendenv.go
 the clock: clockstream.go
 the data folder: datafolder.go
 the login shell: loginshell.go
@@ -41,7 +48,7 @@ what's told of the evaluators: evaluatorfacts.go
 remembering the last changes: lastchanges.go
 rows: rows.go
 the lists: lists.go
-automations: automation.go unwrittenruns.go pingid.go hookstore.go runconfig.go trigger.go llm.go program.go readiness.go lastrun.go automationjudged.go reliedon.go
+automations: automation.go unwrittenruns.go pingid.go hookstore.go runconfig.go trigger.go attached.go llm.go cantdo.go providersofaprompt.go program.go readiness.go lastrun.go automationjudged.go reliedon.go
 the app's node: appnode.go desiredgraph.go realgraph.go
 the main loop: mainloop.go
 the status: status.go
@@ -52,6 +59,7 @@ running streams: runningstreams.go
 a stream's state and log: heldstream.go
 plugins: plugin.go pluginstore.go
 a remote: remotenode.go remotetree.go
+what an app offers: appoffer.go
 datasets: dataset.go datasetstore.go datasetupkeep.go
 what's in a dataset: datasetfiles.go
 external apps: externalapp.go holds.go claiming.go
@@ -79,7 +87,6 @@ acknowledging: acknowledging.go
 remotes: remotes.go remotesession.go remotenotifications.go qualify.go
 update: update.go autoupdate.go updatedetach_*.go
 review: review.go
-
 reports: reports.go
 the daemon's log: logf.go daemonlog.go daemonlog_*.go
 keeping the daemon's log short: daemonlogkeptshort.go
@@ -88,4 +95,4 @@ the client: client.go dialing.go
 memories: memories.go
 words: words.go
 wiring: wiring.go
-migrations: migrate.go newerversion.go migrateformerfiles.go migratenotify.go migrateremotecopies.go migratesetupnotifications.go migratenames.go migratestreams.go migratesettings.go migrateprompts.go migrateprocess.go migrateprocess_*.go migraterunnables.go migratestores.go migraterecords.go migraterunfacts.go migratestatusfile.go migratestate.go migratelocks.go migrateapprecords.go migratepermissions.go migratewrites.go migratenotificationwords.go migratefollowed.go migratedaemonfiles.go migratereactors.go migrategapmarks.go migrateappevents.go migrateclock.go migrategapsfromhistory.go migratestreamstate.go migrateinbox.go migrateopenreds.go migratestatefiles.go migrateownstate.go migrateprogramdata.go migrateprogramsecrets.go migratememories.go migraterebuilt.go migratestreamlogs.go migratestatejson.go migrateheardpings.go migrateelements.go migrateremotefiles.go migratepluginfolders.go migratetodolist.go migratebesidethegraph.go migratestatusline.go
+migrations: migrate.go newerversion.go migrateformerfiles.go migratenotify.go migrateremotecopies.go migratesetupnotifications.go migratenames.go migratestreams.go migratesettings.go migrateprompts.go migrateprocess.go migrateprocess_*.go migraterunnables.go migratestores.go migraterecords.go migraterunfacts.go migratestatusfile.go migratestate.go migratelocks.go migrateapprecords.go migratepermissions.go migratewrites.go migratenotificationwords.go migratefollowed.go migratedaemonfiles.go migratereactors.go migrategapmarks.go migrateappevents.go migrateclock.go migrategapsfromhistory.go migratestreamstate.go migrateinbox.go migrateopenreds.go migratestatefiles.go migrateownstate.go migrateprogramdata.go migrateprogramsecrets.go migratememories.go migraterebuilt.go migratestreamlogs.go migratestatejson.go migrateheardpings.go migrateelements.go migrateremotefiles.go migratepluginfolders.go migratetodolist.go migratebesidethegraph.go migratestatusline.go migrateproviders.go migrateapfel.go migratelimits.go migrateproviderlists.go migratespend.go

@@ -29,7 +29,7 @@ func TestTheTriggerAndActionSayWhatSettingsItHas(t *testing.T) {
 	if keys["staleness"] != "2m" || keys["rate"] != 5 {
 		t.Fatalf("settings: %v", keys)
 	}
-	for _, none := range []string{"effort", "schedule"} {
+	for _, none := range []string{"llmProviders", "schedule"} {
 		if _, ok := keys[none]; ok {
 			t.Errorf("a program on events has %s", none)
 		}
@@ -42,7 +42,7 @@ func TestTheTriggerAndActionSayWhatSettingsItHas(t *testing.T) {
 	if r.Prompt == nil || !r.Batch || r.On.Stream != "inbox" {
 		t.Fatalf("%+v", r)
 	}
-	if keys := settingsOf(r, ""); keys["rate"] != 10 || keys["effort"] != "default" || keys["staleness"] != "10m" {
+	if keys := settingsOf(r, ""); keys["rate"] != 10 || keys["staleness"] != "10m" {
 		t.Fatalf("settings: %v", keys)
 	}
 	if r, err := Parse("triage", "x.prompt", "---\nautonomator.on.stream: inbox\n---\nGo."); err != nil || r.On.Stream != "inbox" || r.On.Type != "" {
@@ -81,7 +81,7 @@ func TestParseRefuses(t *testing.T) {
 		"prompt both":          {"x.prompt", "---\nautonomator.on: {stream: w}\nautonomator.schedule: \"0 9 * * *\"\n---\nGo.", "not both"},
 		"prompt batch":         {"x.prompt", "---\nautonomator.batch: true\n---\nGo.", "batch is for a "},
 		"prompt parameters":    {"x.prompt", "---\nautonomator.on: {stream: w}\nautonomator.parameters:\n  - {name: x, type: string}\n---\nGo.", "parameters"},
-		"prompt effort":        {"x.prompt", "---\nautonomator.effort: extreme\n---\nGo.", "effort"},
+		"provider's option":    {"x.prompt", "---\nautonomator.llmProviders: [{codex: {speed: high}}]\n---\nGo.", "speed"},
 		"expect on a schedule": {"hook.yaml", "executable: ./act\nwrites: false\nschedule: \"0 9 * * *\"\nexpect: {schedule: \"0 9 * * *\", grace: 1h}\n", "expect is for a "},
 		"expect without grace": {"hook.yaml", "executable: ./act\nwrites: false\non: {stream: w}\nexpect: {schedule: \"0 9 * * *\"}\n", "expect needs schedule"},
 		"expect bad cron":      {"hook.yaml", "executable: ./act\nwrites: false\non: {stream: w}\nexpect: {schedule: daily, grace: 1h}\n", "expect.schedule"},

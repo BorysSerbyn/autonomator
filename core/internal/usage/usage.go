@@ -11,6 +11,7 @@ const (
 const Week = 7 * 24 * time.Hour
 
 type Report struct {
+	Provider     string       `json:"provider,omitempty"`
 	Kind         string       `json:"kind"`
 	LimitPercent float64      `json:"limitPercent,omitempty"`
 	Windows      []Window     `json:"windows"`
@@ -20,7 +21,7 @@ type Report struct {
 	Models       []ModelUsage `json:"models,omitempty"`
 	Over         bool         `json:"over"`
 	Reason       string       `json:"reason,omitempty"`
-	Fix          string       `json:"-"`
+	Raise        string       `json:"-"`
 	CantRead     bool         `json:"-"`
 }
 

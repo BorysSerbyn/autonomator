@@ -59,7 +59,7 @@ func (w *whichFailed) ran(hook, failed string) {
 func (f *flow[In, Out]) whyFailed() string { return f.failures.Load().why(f.Name()) }
 
 func (f *flow[In, Out]) failure(why string) *problem.Problem {
-	is := &problem.Problem{What: said.T("can't " + f.Name() + ": " + why), Severity: problem.Attention, Quiet: true, PassesPause: true, Blocks: f.does.blocks}
+	is := &problem.Problem{What: said.T("can't " + f.Name() + ": " + why), Severity: problem.Attention, Quiet: true, PassesPause: true}
 	if f.kind == runstatus.Actuator {
 		is.Severity, is.Quiet, is.Fix = problem.Error, false, f.fix
 	}

@@ -152,3 +152,18 @@ func kindNamed(key string) func() thing {
 	}
 	return nil
 }
+
+func (g *graph) whatExists() evaluating.Input[[]statustree.Node] {
+	return evaluating.State(partOf((&appNode{}).Key(), whatExists), func() []statustree.Node { return g.exists.All() })
+}
+
+func alongWhatExists[N statustree.Node, V any](g *graph, of func(N) evaluating.Input[V]) evaluating.Input[[]V] {
+	return evaluating.Each(g.whatExists(), func(all []statustree.Node) (each []evaluating.Input[V]) {
+		for _, n := range all {
+			if x, is := n.(N); is {
+				each = append(each, of(x))
+			}
+		}
+		return each
+	})
+}

@@ -10,11 +10,9 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
-	"time"
 
 	"github.com/openai/openai-go"
 	"github.com/openai/openai-go/option"
@@ -23,6 +21,7 @@ import (
 )
 
 type OpenAICompat struct {
+	Connected       string
 	BaseURL, APIKey string
 	KeepAlive       string
 	ReasoningEffort string
@@ -106,9 +105,16 @@ func withBody(req *http.Request, body []byte) *http.Request {
 	return r
 }
 
+func (c OpenAICompat) Host() string {
+	if u, err := url.Parse(c.BaseURL); err == nil && u.Host != "" {
+		return u.Host
+	}
+	return c.BaseURL
+}
+
 func (c OpenAICompat) CheckURL() error {
 	if c.BaseURL == "" {
-		return errors.New("no URL is set")
+		return errors.New("its URL isn't set")
 	}
 	u, err := url.Parse(c.BaseURL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
@@ -117,73 +123,17 @@ func (c OpenAICompat) CheckURL() error {
 	return nil
 }
 
-const ProbeTimeout = 3 * time.Second
-
 type NeedsKeyError struct {
-	BaseURL string
-	Status  int
-	Refused bool
+	Connected, BaseURL string
+	Status             int
+	Refused            bool
 }
 
 func (e *NeedsKeyError) Error() string {
 	if e.Refused {
-		return fmt.Sprintf("the server at %s refuses its API key (HTTP %d): `%s auth login %s` with another", e.BaseURL, e.Status, product.Command, APIBackend)
+		return fmt.Sprintf("the server at %s refuses its API key (HTTP %d): `%s auth login %s` with another", e.BaseURL, e.Status, product.Command, e.Connected)
 	}
-	return fmt.Sprintf("the server at %s needs an API key (HTTP %d): `%s auth login %s`", e.BaseURL, e.Status, product.Command, APIBackend)
-}
-
-func (c OpenAICompat) Models(ctx context.Context) (ids []string, ok bool, err error) {
-	ctx, cancel := context.WithTimeout(ctx, ProbeTimeout)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(c.BaseURL, "/")+"/models", nil)
-	if err != nil {
-		return nil, false, err
-	}
-	if c.APIKey != "" {
-		req.Header.Set("Authorization", "Bearer "+c.APIKey)
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return nil, false, fmt.Errorf("nothing answers at %s%s", c.BaseURL, c.hint())
-	}
-	defer func() { _ = resp.Body.Close() }()
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	switch {
-	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
-		return nil, false, &NeedsKeyError{BaseURL: c.BaseURL, Status: resp.StatusCode, Refused: c.APIKey != ""}
-	case resp.StatusCode == http.StatusNotFound:
-		return nil, false, fmt.Errorf("the server at %s has no OpenAI-compatible API there (HTTP 404 for /models): check llm.api.url (it usually ends in /v1)", c.BaseURL)
-	case resp.StatusCode/100 != 2:
-		return nil, false, fmt.Errorf("the server at %s answered with an error (HTTP %d)", c.BaseURL, resp.StatusCode)
-	}
-	var list struct {
-		Data []struct {
-			ID string `json:"id"`
-		} `json:"data"`
-	}
-	if json.Unmarshal(body, &list) != nil || list.Data == nil {
-		return nil, false, nil
-	}
-	ids = []string{}
-	for _, m := range list.Data {
-		ids = append(ids, m.ID)
-	}
-	return ids, true, nil
-}
-
-func (c OpenAICompat) Probe(ctx context.Context, model string) error {
-	ids, ok, err := c.Models(ctx)
-	if err != nil || !ok {
-		return err
-	}
-	if slices.Contains(ids, model) || (!strings.Contains(model, ":") && slices.Contains(ids, model+":latest")) {
-		return nil
-	}
-	has := "it has none"
-	if len(ids) > 0 {
-		has = "it has " + strings.Join(ids, ", ")
-	}
-	return fmt.Errorf("the server at %s doesn't have the model %s (%s; on Ollama, `ollama pull %s`)", c.BaseURL, model, has, model)
+	return fmt.Sprintf("the server at %s needs an API key (HTTP %d): `%s auth login %s`", e.BaseURL, e.Status, product.Command, e.Connected)
 }
 
 func (c OpenAICompat) plainError(err error) error {
@@ -209,8 +159,10 @@ func (c OpenAICompat) plainError(err error) error {
 
 func (c OpenAICompat) hint() string {
 	var servers []string
-	for _, k := range knownAt(c.BaseURL) {
-		servers = append(servers, k.Server)
+	for _, k := range KnownAPIs {
+		if k.Is(Connection{URL: c.BaseURL}) {
+			servers = append(servers, k.Server)
+		}
 	}
 	if len(servers) == 0 {
 		return ""

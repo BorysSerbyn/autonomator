@@ -198,7 +198,7 @@ func TestCatchingUpWarnsPastTheUsageLimit(t *testing.T) {
 	if _, err := a.SetSetting("automations.r.each-run", "stands-alone"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.Usage(context.Background()); err != nil {
+	if _, err := a.Usage(context.Background(), ""); err != nil {
 		t.Fatal(err)
 	}
 	if p, err := a.PlanCatchUp("r", engine.Backfill{}, true, time.Now()); err != nil || !strings.Contains(p.Warning, "95%") {

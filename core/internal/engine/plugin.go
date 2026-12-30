@@ -11,6 +11,8 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -21,9 +23,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type Plugin struct {
@@ -65,7 +65,7 @@ func (p *Plugin) unusable() *problem.Problem {
 
 func (p *Plugin) stopped() said.Text {
 	if wrong := p.unusable(); wrong != nil {
-		return said.TextOf(blocks(p, *wrong).Err())
+		return said.TextOf(unusable(p, *wrong).Err())
 	}
 	return said.Text{}
 }
@@ -184,8 +184,8 @@ func (g *graph) refusedBy(ctx context.Context, plugin string) (stoppedBy string)
 		return ""
 	}
 	_ = g.run(ctx, s.checker)
-	if stops, _ := whatStops(needsOf([]edge{{to: p}})); stops != nil {
-		return stops.Key()
+	if stops := statustree.DeepestRed(statusNow(p)); stops != nil {
+		return stops.Of.Key()
 	}
 	return ""
 }
@@ -219,9 +219,6 @@ func (p *Plugin) Implies() desired.Says { return itself(p, false).Needing(p.need
 func (p *Plugin) judged(file fileSays[pluginDefinition], reach *pluginReach, hooks hooksGo) statustree.Verdict {
 	v, r := file.judgedOf(p), reach.readFor(file.def)
 	v.DueACheck, v.Offers = r != nil && r.outdated, &statustree.Offer{Of: p.offers(r)}
-	if r != nil && r.signIn {
-		v.Outcome = runstatus.OutcomeNeedsReauth
-	}
 	switch {
 	case v.NotTakenIn, file.unusable != nil, r == nil, r.outdated:
 	case r.signIn:
@@ -245,7 +242,6 @@ func promptDependencies(r prompts.Prompt) Dependencies {
 	for _, s := range r.Servers {
 		ds.Add(Plugins.key(s), false)
 	}
-	ds.Add((&backendNode{}).Key(), false)
 	return append(ds, theAppsOwnTools.needs(r.Tools)...)
 }
 
@@ -273,7 +269,7 @@ func (p *Plugin) described(is *statustree.Status, file fileSays[pluginDefinition
 
 func (p *Plugin) view(users dependents) PluginFacts {
 	v := *whatItSays(p).Plugin
-	v.Dependencies, v.Dependents = dependencyRows(evaluating.Now(needsOfIts(p)), statustree.WhatStops(statusNow(p).Below...).Untrusted()...), users.on(p)
+	v.Dependencies, v.Dependents = dependencyRows(evaluating.Now(needsOfIts(p)), statustree.Untrusted(statusNow(p).Below...)...), users.on(p)
 	return v
 }
 
@@ -291,8 +287,6 @@ func (p *Plugin) restore(states atomicfile.States, key string) error {
 	p.keep(v.savedInstallation)
 	return err
 }
-
-func (*Plugin) dropLogs() error { return nil }
 
 func (p *Plugin) ownSecrets() []string {
 	set := p.g.app.signIns()

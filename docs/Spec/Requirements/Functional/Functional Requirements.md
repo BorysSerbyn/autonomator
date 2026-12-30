@@ -30,12 +30,13 @@ What the app does for me. Its words are in the [[Glossary]]. Commands, their fla
 ### What a prompt can set
 Each left out keeps the default.
 - **Servers and tools**: the servers it uses and the tools it may call, two accounts of one plugin included
-- **Timeout**, and **effort** (how hard the model thinks)
+- **Providers**: the ones it can run on, in order of preference, each with a model and an effort (how hard the model thinks) of its own
+- **Timeout**
 - **Folder**: where it works instead of an empty temporary folder, with that folder's own project instructions (`CLAUDE.md`, `AGENTS.md`)
 - **Built-in tools**: which of the agent CLI's own tools it gets; none by default
 - **Save session**: keep the agent's session, so I can resume it in that CLI
 - **Parameters**: values that make a shared routine mine, asked for at install and changeable later
-- **Platforms and backends** it works on
+- **Platforms** it works on
 
 ## Programs
 - **An executable of mine**, with a file saying what it runs, whether it writes, and what it needs. The app runs its own copy of both; updating it copies them again
@@ -78,7 +79,7 @@ Each left out keeps the default.
 
 ## Apps
 - **Installed and trusted once each**: its scripts run only once I trust them. One that something needs, or holds closed, can't be deleted. An app that a build ships a template for is installed from it, already trusted, when something first needs it
-- **Kept open**: the daemon opens an app that isn't running as soon as something that's on needs it, and tries again every five minutes if it doesn't open, which is a problem until it does (`apps.keep-open` turns this off). A command that turns on what needs the app returns once that's been tried, and succeeds either way. A run opens what it needs first, waiting up to 20 seconds for each, and fails, saying why, when one doesn't open. An app that's merely closed isn't a problem, unless the model backend needs it
+- **Kept open**: the daemon opens an app that isn't running as soon as something that's on needs it, and tries again every five minutes if it doesn't open, which is a problem until it does (`apps.keep-open` turns this off). A command that turns on what needs the app returns once that's been tried, and succeeds either way. A run opens what it needs first, waiting up to 20 seconds for each, and fails, saying why, when one doesn't open. An app that's merely closed isn't a problem, unless it serves a provider: then it's kept open whatever that setting says
 - **Held closed**: a program can have an app quit while it runs, for work the app mustn't be open for. The app opens again after the last such run, if it was running before the first, and even if a run died. If it doesn't quit, the run fails and nothing is forced. If it can't be opened again, that's a problem until it can. A run that needs it waits, and a stream that needs it stops without turning red
 
 ## Datasets
@@ -87,7 +88,7 @@ Each left out keeps the default.
 - **A program uses one directly, a prompt only through a plugin of mine**, which has its own tools and instructions. The app gives a prompt no tools for it
 - **It deletes a file once its time is over**, counted from when it was last written, wherever in the dataset it lies
 - **A new version can bring a script that converts what's there**, once I trust it. What uses the dataset waits until that's done. The files as they were are kept for 30 days, and a script that fails changes nothing
-- **What got in some other way and doesn't fit is set aside**: the dataset is red but works. It's deleted when its time is over, or stays until I remove it if its kind can't be told. Rules I change without a new version move nothing: the dataset is red until they fit what's there
+- **What got in some other way and doesn't fit is set aside**: the dataset is yellow, and works. It's deleted when its time is over, or stays until I remove it if its kind can't be told. Rules I change without a new version move nothing: the dataset is red until they fit what's there
 - **One that's missing, broken, untrusted, not converted or can't be written to** is red, and what uses it doesn't run. One that only can't be written to can still be read
 - **Updating or removing one never deletes what's in it**, and one still in use isn't removed. Once it's removed, nothing deletes its files when their time is over
 
@@ -98,13 +99,18 @@ Each left out keeps the default.
 - **On Linux** only input monitoring is checked. Windows asks for none
 
 ## Model backend
-- **One of four**, chosen by a setting: Claude Code on my Claude plan (`claude-code`), a model API with my key (`api`: Anthropic's, or any OpenAI-compatible one, hosted or my own), OpenAI's Codex CLI on my Codex sign-in (`codex`), or no model at all (`none`). OpenAI-compatible APIs and `codex` are experimental, and said to be where they're chosen
-- **An app can serve it**: a model server on my machine can be an app the backend needs, which is kept open like any other. The backend is red as soon as it closes, and well again once it's back
+- **Providers**: what I've set up to run prompts, each a file with a name: Claude Code on my Claude plan (`claude-code`), OpenAI's Codex CLI on my Codex sign-in (`codex`), and any number of model APIs, Anthropic's or any OpenAI-compatible one, hosted or my own. Adding one never changes another. OpenAI-compatible APIs and `codex` are experimental, and said to be where they're chosen
+- **Each prompt says which it can run on**, in order of preference, and runs on the first that's set up and enabled. There's no default, and it doesn't move to another because that one has a problem or is past its limit. When none can be used, that's a problem of the prompt's, and it doesn't run
+- **I can replace a prompt's list** with my own, models and efforts included, and go back to its author's
+- **One I disable** can't be used, and keeps its file and key
+- **One with a problem** is red if the problem would keep an automation from using it, and yellow if it wouldn't, whether or not anything uses it. Disabling it silences it
+- **An app can serve it**: a model server on my machine can be an app the provider needs, kept open while that provider is enabled. The provider is red as soon as it closes, and well again once it's back
 - **Apple Intelligence** runs my prompts through apfel, a third-party server, as such an app. On a Mac that can have it, setup offers it, and installs and adds apfel if I agree
-- **Every prompt relies on it**, as on anything else it needs: the backend's problems are each prompt's too, and a run doesn't start while the backend can't work
-- **With `none`**, setup asks for no sign-in, templates offer only what needs no model, and a prompt can't be added or run. Choosing a backend later needs no reinstall
-- **Which model**: prompts name Claude models. On another API they all run on the one model I set for it, unless one names a model of that API's
-- **Usage limit**: runs on a schedule or an event don't start past a share of my Claude plan, or past the dollars I set for Anthropic's API. On any other backend there's no limit, and a run that hits Codex's own fails, saying so. While I'm over it the status is yellow; a run that comes due is recorded as skipped, with why, and turns its automation red. A run I start, or a catch-up, still runs, with a warning. `usage` shows where I stand
+- **Every prompt relies on it**, as on anything else it needs: its provider's problems are each prompt's too
+- **With no provider enabled**, that's a problem until one is, and a prompt doesn't run
+- **A machine that only runs programs** can say it needs no provider, in the installer or the CLI. Then having none isn't a problem, templates offer only what needs no model, and a prompt can't be added. Adding or enabling one later needs no reinstall
+- **Which model**: the one the prompt's list names for that provider, or else the provider's own. A family, such as `sonnet`, is the newest model of it the provider offers, so a new release needs no change; an exact name keeps to that one. History says which model a run used. `codex` takes only exact names
+- **Usage limit**: each provider has its own, and only what runs on it is held back. Runs on a schedule or an event don't start past a share of my Claude plan, or past the dollars I set for Anthropic's API. On any other provider there's no limit, and a run that hits Codex's own fails, saying so. While I'm over it the status is yellow; a run that comes due is recorded as skipped, with why, and turns its automation red. A run I start, or a catch-up, still runs, with a warning. `usage` shows where I stand
 - **No dollar figure is ever worked out** for runs on a plan
 
 ## Runs
@@ -179,11 +185,11 @@ Each left out keeps the default.
 - **From remotes**: shown on every desktop connected, saying which remote. Acknowledging one anywhere acknowledges it everywhere. What was sent while a remote was out of reach is listed, not popped up; what it says as it restarts on a new version still pops up
 
 ## Status
-- **Red**: something is broken or can't work without me: a run failed, was missed, skipped or needs a sign-in; something it needs is missing, untrusted or failing; a file of mine can't be read; setup isn't finished; a remote can't be reached, runs an incompatible version or has no daemon running; a part of the app is stuck; the daemon isn't responding
-- **Yellow**: nothing is broken, but something wants me: a notification to acknowledge, gaps, the usage limit reached, no backend chosen, an update that failed, or something the app couldn't check
+- **Red**: something is broken or can't work without me: a run failed, was missed, skipped or needs a sign-in; something it needs is missing, untrusted or failing; a provider I've enabled can't be used; a file of mine can't be read, the config included, which every automation needs; setup isn't finished; a remote can't be reached, runs an incompatible version or has no daemon running; a part of the app is stuck; the daemon isn't responding
+- **Yellow**: nothing is broken, but something wants me: a notification to acknowledge, gaps, a usage limit reached, no provider, a setting left in the wrong place, an update that failed, or something the app couldn't check
 - **Grey**: nothing is on, and nothing else needs me. A paused automation is grey, with its problems still listed on it. The app is grey too for a moment after it starts, until it has heard how everything is
 - **Green**: everything that's on is fine. Red wins over yellow, and yellow over grey and green
-- **An automation is red as soon as something it needs is**, before any run fails
+- **An automation is red as soon as something it needs is**, before any run fails, and doesn't run while that's so, whoever starts it. A run that comes due looks at everything it needs once more first. One that's stopped is a gap if each of its runs counts, and is forgotten otherwise; one I start by hand says what stops it. Its own last failure doesn't stop it, and nor does yellow
 - **Pulsing**: something is running, mine or a remote's, whatever the colour. A run changes its automation's colour only once it ends: one that succeeds makes it green, or yellow where each run stands on its own and one is still a gap
 - **Remotes count**: a remote's red or yellow is mine too
 - **Within seconds**: a change shows almost at once, and a remote out of reach within a minute
@@ -205,9 +211,9 @@ The app can be managed without a terminal, and everything the UI does is in the 
 - **Graph**: the app in the middle, what each thing needs on a ring further out, and each remote a centre of its own with its automations around it, and nothing else of it. Pointing at a thing lights its lines and says how it is; clicking opens it. A legend of four groups hides and shows each: Automation for everything I installed and whatever only my things rely on, Remote, Internal for what the app has without them, and Shared for what so many things rely on that its lines would swamp the drawing, the model backend first. Internal and Shared start hidden, and hiding Remote hides each remote's automations with it. Hiding changes no colour, and what a hidden thing needs stays joined to what needs it. It zooms, moves, fits, and follows the status
 - **Dev mode**, off by default, adds two views to the graph page, for whoever wants to see how the app works inside: control loops and evaluators. The bar with back and forward switches between them
 - **Control loops**: each thing stands above a line marked outside: its sensors come up from the line, its actuators go back down to it, and its controllers sit above it. A thing that judges itself ends at a figure of me, told by the status; a loop that nothing closes is drawn heavy and left open. Things tended alike share a frame, and an arrow from one thing to another says its change triggers the other. Only control loop elements are drawn, never an automation's own run. The legend hides and shows its groups here too, each view keeping its own choice, and this one opens showing only Internal and Shared
-- **Evaluators**: a graph for each thing that's followed (the status, setup, automations, streams, notifications, remotes, updates and usage), from the state it's made of, through its evaluators, to what's shown. It opens on **Everything**, which shows them all together. Each change plays through as it happens: what ran, what came out the same and so went no further, and which of the graphs it changed. The latest can be played again, and each graph's last one is kept. A notification leads back to the change that sent it. When nothing happens, nothing moves
+- **Evaluators**: a graph for each thing that's followed (the status, setup, automations, streams, notifications, remotes, updates and providers), from the state it's made of, through its evaluators, to what's shown. It opens on **Everything**, which shows them all together. Each change plays through as it happens: what ran, what came out the same and so went no further, and which of the graphs it changed. The latest can be played again, and each graph's last one is kept. A notification leads back to the change that sent it. When nothing happens, nothing moves
 - **Setup**: each thing left that only I can do, with a button that does it
-- **Settings**: start at login, usage, remotes, each with its problems and their fixes, and every app-wide setting
+- **Settings**: start at login, the providers, each with its problems, usage and settings, to add, disable or remove, remotes, folded to a line that says how many and what's wrong, and opened to see each with its problems and their fixes, and every app-wide setting
 - **Updates**: the installed version and a newer one with their notes, automatic updates on or off, what an update is doing, and why one failed or waits
 - **Copying**: any status, reason, error or output can be copied
 

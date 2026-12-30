@@ -33,11 +33,12 @@ const (
 )
 
 type Window struct {
-	Kind   WindowKind `json:"kind"`
-	Name   string     `json:"name,omitempty"`
-	Review bool       `json:"review,omitempty"`
-	Run    string     `json:"run,omitempty"`
-	Gaps   bool       `json:"gaps,omitempty"`
+	Kind    WindowKind `json:"kind"`
+	Name    string     `json:"name,omitempty"`
+	Review  bool       `json:"review,omitempty"`
+	Run     string     `json:"run,omitempty"`
+	Gaps    bool       `json:"gaps,omitempty"`
+	Remotes bool       `json:"remotes,omitempty"`
 }
 
 const WindowsApp = "autonomator-windows"

@@ -1,0 +1,183 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "providers-try.schema.json",
+  "$defs": {
+    "ProviderSetting": {
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "bool",
+            "int",
+            "number",
+            "percent",
+            "duration",
+            "cron",
+            "enum",
+            "string",
+            "path",
+            "list",
+            "llm-providers"
+          ]
+        },
+        "default": true,
+        "description": {
+          "type": "string"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "enum": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "enumHelp": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object",
+          "description": "EnumHelp says in a line what each enum value means, for choosing one:\nsetup lists them, the Settings window shows the selected one's."
+        },
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "notImplemented": {
+          "type": "boolean",
+          "description": "NotImplemented marks a setting declared ahead of the feature that uses it:\nit can be set, but has no effect yet."
+        },
+        "unlisted": {
+          "type": "boolean",
+          "description": "Unlisted is a setting that settings list leaves out: it's set by its name."
+        },
+        "value": true,
+        "isDefault": {
+          "type": "boolean"
+        },
+        "valueText": {
+          "type": "string",
+          "description": "ValueText and DefaultText are the values written the way `settings set`\ntakes them (\"\" when unset), for frontends to show and send back as is."
+        },
+        "defaultText": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string",
+          "description": "Label names it, and Help says what it does, in words to show; Placeholder is what to show while it's empty."
+        },
+        "help": {
+          "type": "string"
+        },
+        "placeholder": {
+          "type": "string"
+        },
+        "choices": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Choices are values to offer: the models its server has, or the apps here. Another can be typed."
+        },
+        "needed": {
+          "type": "boolean",
+          "description": "Needed is true for what it can't be without (its URL): there's nothing to reset it to."
+        },
+        "ofUsage": {
+          "type": "boolean",
+          "description": "OfUsage is true for a limit or a budget, to show beside its usage."
+        },
+        "askedAs": {
+          "type": "string",
+          "description": "AskedAs is the flag of \"providers add\" that sets it, for those worth asking before it's added."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "key",
+        "type",
+        "default",
+        "description",
+        "value",
+        "isDefault",
+        "valueText",
+        "defaultText",
+        "label",
+        "help"
+      ],
+      "description": "ProviderSetting is one of a provider's settings, with its words."
+    }
+  },
+  "properties": {
+    "url": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string",
+      "description": "Name is what it would be called: the one given, or one suggested from its URL. NameProblem says why it can't be."
+    },
+    "nameProblem": {
+      "type": "string"
+    },
+    "answers": {
+      "type": "boolean",
+      "description": "Answers is whether a model API answers there; Text says what was found in a line."
+    },
+    "needsKey": {
+      "type": "boolean"
+    },
+    "models": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "description": "Models are the ones it has, as far as it says so without a key."
+    },
+    "added": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "description": "Added are the providers that have this URL already."
+    },
+    "text": {
+      "type": "string"
+    },
+    "settings": {
+      "items": {
+        "$ref": "#/$defs/ProviderSetting"
+      },
+      "type": "array",
+      "description": "Settings are what it would have once added under Name, to ask before adding it: its first model, and the rest at their defaults."
+    },
+    "add": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "description": "Add is the command that adds it, as an offer's."
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "url",
+    "name",
+    "answers",
+    "needsKey",
+    "models",
+    "added",
+    "text",
+    "settings",
+    "add"
+  ],
+  "title": "autono providers try --json",
+  "description": "ServerTriedView is `providers try --json`: what a URL answered before it's added."
+}

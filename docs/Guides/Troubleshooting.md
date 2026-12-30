@@ -5,13 +5,13 @@ Back to [[Home]]. See also [[Guides/The menu bar app|The menu bar app]], [[Guide
 autono status --check
 ```
 
-It shows everything the app relies on as a tree, a mark on each, and under each thing its own problems, the ones behind a red or yellow dot: the daemon, the backend, sign-ins, permissions, servers that can't be reached, streams, apps, each routine that's on (trust, settings, its last run, gaps) and your remotes. Each comes with its fix, often the command to run.
+It shows everything the app relies on as a tree, a mark on each, and under each thing its own problems, the ones behind a red or yellow dot: the daemon, the providers, sign-ins, permissions, servers that can't be reached, streams, apps, each routine that's on (trust, settings, its last run, gaps) and your remotes. Each comes with its fix, often the command to run.
 
 Narrower checks:
 - `autono automations check [<name>]`: whether a routine would run (file, settings, servers, allowed tools), paused or not
 - `autono plugins check [<name>]`: whether servers start and what tools they offer, as the daemon reads them now
 - `autono auth status`: every sign-in (servers, the model API, routines', hooks' and streams' secrets), whether it's signed in, and its fix
-- `autono usage`: where you stand against the usage limit
+- `autono usage`: where each provider stands against its usage limit
 
 ## Why the dot is red
 The menu lists each reason; click one to open the run it's about.
@@ -23,6 +23,7 @@ The menu lists each reason; click one to open the run it's about.
 | *routine* can't be scheduled | Usually not trusted (after a change to what it can reach), a missing folder, a server that isn't added, or a required parameter without a value. The detail says which; `automations trust <name>` for trust |
 | *routine* needs a sign-in | `autono auth login <server>` |
 | *routine* or *hook* needs a permission | A plugin, program or stream it uses needs something macOS hasn't allowed the app (Input Monitoring, Notifications, …). `autono permissions request <permission>` asks macOS; if it asked before, turn it on at the System Settings address the command prints. `autono permissions list` shows what needs what. "Not checked yet" means the daemon hasn't run yet |
+| *routine* or *hook* doesn't run | Something it needs is red, and nothing runs over that: a sign-in, a plugin, a provider, a dataset, its stream, or a config file that can't be read (that stops them all). `status` says which, and so does running it by hand. Fix that, and the next run goes ahead |
 | *routine* failed | Read the run (`runs show <id>`, or click the reason). Fix it, then run it again |
 | *routine* was skipped | Over the usage limit ([[Guides/Settings#Usage limit\|Usage limit]]) |
 | *routine* missed its run | The computer was asleep or off past the routine's `staleness`, or other runs took too long. Run it by hand if it still matters (`run <name>`); one whose runs stand alone has it as a gap to catch up (`automations catch-up <name>`) |
@@ -32,7 +33,7 @@ The menu lists each reason; click one to open the run it's about.
 | *hook* can't run | A hook that's on, whose stream is missing, not trusted, failing (its polls fail, or, live, it keeps ending) or can't open an app it needs, or which isn't trusted. `autono automations show <name>` and `autono streams show <stream>` say which; a stream that isn't trusted is trusted with the hook (`autono automations trust <name>`, or **Turn On…** on its screen) ([[Guides/Writing a hook\|Writing a hook]]) |
 | *hook* was paused: it was due to run … | It ran far past its rate: its action may set it off again. Fix that, then `autono automations resume <name>` (it says *was skipped* until its next run); `autono automations pause <name>` keeps it off and calm |
 
-A routine stays red until its next run goes well (or you pause it).
+A routine whose own run failed stays red until its next run goes well (or you pause it). One that's red because of something it needs is well again as soon as that is.
 
 ## Run history
 `autono runs` lists recent runs with their outcome and reason; `autono runs show <id>` shows one in full: its inputs, every tool call with what it returned, what it wrote (and any write errors), tokens and its final reply. In the menu bar app, a routine's **Runs** tab shows the same. Dry runs aren't recorded: run them in a terminal (`run <name> --dry-run`) to see what they do.
@@ -57,12 +58,12 @@ To send the logs another way, **Export Logs…** (or `autono automations logs <n
 
 ## Common problems
 - **A server's tool is missing from `automations check`**: the server doesn't offer it, often for lack of a scope or permission on your account. Check the server's scopes, sign in again, and look at `autono mcp tools <server>`
-- **"Claude Code isn't installed"**: the `claude-code` backend can't find `claude`. Install Claude Code and sign in to it; the app looks it up on your login shell's `PATH`
+- **"Claude Code isn't installed"**: the `claude-code` provider can't find `claude`. Install Claude Code and sign in to it; the app looks it up on your login shell's `PATH`
 - **Claude Code isn't logged in during scheduled runs**: store a token with `claude setup-token` and `autono auth login claude-code`
-- **The model reloads between a run's turns** (`api` on Ollama): a tool call took longer than `llm.api.keep-alive` (1 minute), so Ollama freed the model: raise it (`settings set llm.api.keep-alive 5m`), or empty it to keep Ollama's own 5 minutes
-- **"no model to run it on"** or **"set llm.api.model"** (`api` on a server other than Anthropic's): set the model routines run on, its name on your server: `autono settings set llm.api.model qwen3:8b` (`ollama list` shows the ones you've pulled)
-- **"it runs on …, but"** (`api` on a server other than Anthropic's): `nothing answers at …` means the server isn't running at `llm.api.url` (for Ollama, start it); `doesn't have the model` means it has no model by that name (for Ollama, `ollama pull <model>`); `needs an API key` means `autono auth login api`. A run that fails with "ended without reporting an outcome", or keeps calling tools wrong, is usually a model too small to call tools reliably: try a bigger one
-- **"Codex isn't installed"** or **"Codex isn't signed in"**: the `codex` backend can't find `codex` on your login shell's `PATH`, or `codex login status` says it isn't signed in. Install the Codex CLI and run `codex login`. Runs read the sign-in from `~/.codex/auth.json`: one Codex keeps in the system keyring (`cli_auth_credentials_store`) isn't seen
+- **The model reloads between a run's turns** (Ollama): a tool call took longer than its provider's `keep-alive` (1 minute), so Ollama freed the model: raise it (`settings set providers.ollama.keep-alive 5m`), or empty it to keep Ollama's own 5 minutes
+- **"no model to run it on"** (a server other than Anthropic's): neither the routine's list nor the provider names a model: set the provider's, its name on your server: `autono settings set providers.ollama.model qwen3:8b` (`ollama list` shows the ones you've pulled)
+- **"it runs on …, but"** (a server other than Anthropic's): `nothing answers at …` means the server isn't running at the provider's `url` (for Ollama, start it); `doesn't have the model` means it has no model by that name, nor an alias or a family of it (for Ollama, `ollama pull <model>`; else name another in the routine's `llmProviders`); `needs an API key` means `autono auth login <provider>`. A run that fails with "ended without reporting an outcome", or keeps calling tools wrong, is usually a model too small to call tools reliably: try a bigger one
+- **"Codex isn't installed"** or **"Codex isn't signed in"**: the `codex` provider can't find `codex` on your login shell's `PATH`, or `codex login status` says it isn't signed in. Install the Codex CLI and run `autono auth login codex`. Runs read the sign-in from `~/.codex/auth.json`: one Codex keeps in the system keyring (`cli_auth_credentials_store`) isn't seen
 - **"Codex's usage limit is reached"**: the run hit your Codex plan's limit; it says when to try again. The app can't see Codex's usage ahead of time, so scheduled runs still start
 - **A secret "can't be read"** (`auth status` shows a problem, or a backend or routine says so): the Keychain (macOS) or keyring (Linux) holding it is locked. On macOS, unlock the login Keychain in Keychain Access. On Linux it says **"the keyring is locked"**: your secrets are in the Secret Service keyring, which is locked. A desktop session unlocks it when you log in; on a machine without one, unlock it yourself (for GNOME Keyring, `gnome-keyring-daemon --unlock`), then try again. Other `secret-tool` errors (no keyring running) are fixed the same way
 - **Routines' notifications don't pop up** (Linux): the app's frontends show them, so a machine without a desktop session shows none; they're still in `autono notifications list`, and on a remote's desktops ([[Guides/Remotes#Notifications from a remote|Notifications from a remote]])

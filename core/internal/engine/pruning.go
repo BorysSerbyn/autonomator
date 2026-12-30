@@ -58,8 +58,8 @@ func pruneLog[T thing](of T, log func(T) *stateAndLog) deciding[T] {
 	}
 }
 
-func pruneSpend(_ context.Context, a *App, _ tryAgain) (ownChange[*backendNode], error) {
-	spent, err := a.graph.backend().spends().Listed()
+func pruneSpend(_ context.Context, a *App, _ tryAgain) (ownChange[*spending], error) {
+	spent, err := a.graph.spending().spends().Listed()
 	var old []string
 	for _, s := range spent {
 		if time.Since(s.At) > usage.Week {
@@ -69,5 +69,5 @@ func pruneSpend(_ context.Context, a *App, _ tryAgain) (ownChange[*backendNode],
 	if len(old) == 0 {
 		return nil, err
 	}
-	return func(n *backendNode) error { return n.spends().Drop(old...) }, err
+	return func(n *spending) error { return n.spends().Drop(old...) }, err
 }

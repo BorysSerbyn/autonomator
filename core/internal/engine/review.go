@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 	"io"
-	"slices"
 	"strings"
 	"time"
 
@@ -80,10 +79,13 @@ func (g *graph) review(s Store, name string) (any, error) {
 		r.Approvals[o.Key()] = rv.Approval
 	}
 	below := statusesBelow(o)
-	r.Paused, r.PausedKeys = statustree.Paused(below...)
-	stops := statustree.WhatStops(below...)
-	r.Unmet = problem.Reasons(problem.EachOnce(slices.Concat(t.Unfit, stops.OnceTrusted())))
-	r.UnmetOnceAllOn = problem.Reasons(problem.EachOnce(slices.Concat(t.Unfit, stops.OnceAllOn())))
+	left := problem.Without(problem.EachOnce(append(t.Unfit, statustree.AllRed(below...)...)), statustree.Untrusted(below...))
+	r.Unmet = problem.Reasons(left)
+	for _, s := range statustree.Paused(below...) {
+		r.Paused, r.PausedKeys = append(r.Paused, s.Of.Name()), append(r.PausedKeys, s.Of.Key())
+		left = problem.Without(left, []problem.Problem{*s.Paused})
+	}
+	r.UnmetOnceAllOn = problem.Reasons(left)
 	for _, y := range trustedWith(needsBelow(o)) {
 		if rv := reviewOf(y); !rv.Why.IsZero() {
 			r.Approvals[y.Key()], r.Also = rv.Approval, append(r.Also, calledByKey(y.Key()))

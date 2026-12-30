@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"regexp"
@@ -37,7 +38,7 @@ func (b *ClaudeCode) protocol() Protocol {
 
 func (*ClaudeCode) Name() string { return "claude-code" }
 
-var ErrNoClaude = errors.New("claude-code backend: the `claude` CLI isn't on PATH (https://claude.com/claude-code)")
+var ErrNoClaude error = &llm.NotInstalledError{Text: "claude-code backend: the `claude` CLI isn't on PATH (https://claude.com/claude-code)"}
 
 func FindClaude() (string, error) {
 	for _, p := range append([]string{"claude"}, claudeInstalls()...) {
@@ -53,8 +54,8 @@ func (b *ClaudeCode) Command(ctx context.Context, r llm.CLIRun) (*exec.Cmd, erro
 	if err != nil {
 		return nil, err
 	}
-	if r.Effort == "none" {
-		return nil, errors.New(`effort "none" (no thinking) is only supported by the api backend on an OpenAI-compatible API; Claude Code takes low, medium, high, xhigh or max`)
+	if err := llm.CheckEffort("Claude Code", able{}, r.Effort); err != nil {
+		return nil, err
 	}
 	builtins, err := claudeBuiltins(b.protocol().Builtins(), r.BuiltinTools, r.DryRun)
 	if err != nil {
@@ -118,7 +119,7 @@ func (b *ClaudeCode) Result(_ llm.CLIRun, stdout, stderr []byte, runErr error) (
 		return nil, fmt.Errorf("claude: unreadable output: %s", msg)
 	}
 	out := &llm.Output{
-		Text: res.Text, InputTokens: res.InputTokens, OutputTokens: res.OutputTokens,
+		Text: res.Text, Model: res.Model, InputTokens: res.InputTokens, OutputTokens: res.OutputTokens,
 		CachedTokens: res.CachedTokens, Structured: res.Structured,
 	}
 	if res.IsError || runErr != nil {
@@ -141,7 +142,7 @@ func ClaudeModel(name string) (string, error) {
 	if id, ok := llm.ModelID(name, llm.AnthropicProvider); ok {
 		return id, nil
 	}
-	return "", fmt.Errorf("the claude-code backend runs only Claude models, not %q", name)
+	return "", fmt.Errorf("only Claude models run on Claude Code, not %q", name)
 }
 
 const Name = "claude-code"
@@ -192,24 +193,58 @@ func (b *backend) New() (llm.Runner, error) {
 }
 
 func (*backend) Info() llm.Info {
-	return llm.Info{ModelProviders: []string{llm.AnthropicProvider}, DefaultModel: "Claude Code's default", Builtins: Protocols.Newest().Builtins()}
+	return llm.Info{Title: "Claude Code", RunsOn: "Your Claude plan", About: "Runs on your Claude plan.", Description: "Claude Code on your Claude subscription",
+		Models: []string{"opus", "sonnet", "haiku"}, DefaultModel: "Claude Code's default", Builtins: Protocols.Newest().Builtins()}
 }
 func (*backend) Able() llm.Able     { return able{} }
 func (*backend) Usage() usage.Meter { return usage.PlanMeter{} }
 
 type able struct{ llm.AbleToRunAll }
 
-func (able) AgentModel(model string) (string, error) { return ClaudeModel(model) }
+func (able) RunsOn(model string) (string, error) { return ClaudeModel(model) }
+
+func (able) Efforts() []string { return []string{"low", "medium", "high", "xhigh", "max"} }
 
 func (able) CheckBuiltins(names []string, fixed llm.Fixed) error {
 	return cmp.Or(CheckClaudeBuiltins(names), Protocols.Newest().Builtins().CheckFixed(names, fixed))
 }
 
 func (b *backend) Ready() (said.Text, string) {
-	if _, _, err := b.find(); err != nil {
+	if _, err := b.claudeCode(); err != nil {
 		return llm.CLIProblem("Claude Code", err, ErrNoClaude, "claude", "https://claude.com/claude-code"), ""
 	}
 	return said.Text{}, ""
+}
+
+func (b *backend) SignedOut(ctx context.Context) said.Text {
+	cc, err := b.claudeCode()
+	if err != nil {
+		return said.Text{}
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if in, err := SignedIn(ctx, cc); err != nil || in {
+		return said.Text{}
+	}
+	return said.T("Claude Code isn't signed in")
+}
+
+var SignedIn = func(ctx context.Context, cc *ClaudeCode) (bool, error) {
+	cmd := exec.CommandContext(ctx, cc.Path, cc.protocol().SignedInArgs()...)
+	cmd.Env = cc.env()
+	out, err := cmd.Output()
+	if exit := (*exec.ExitError)(nil); err != nil && !errors.As(err, &exit) {
+		return false, err
+	}
+	return cc.protocol().SignedIn(out)
+}
+
+func (b *backend) SignsIn(ctx context.Context, says io.Writer) error {
+	is, protocol, err := b.find()
+	if err != nil {
+		return err
+	}
+	return llm.SignsInWith(ctx, says, is.Path, os.Environ(), protocol.SignInArgs()...)
 }
 
 func (b *backend) PlanUsage(ctx context.Context) ([]usage.Limit, error) {

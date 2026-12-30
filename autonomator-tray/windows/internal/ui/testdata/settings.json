@@ -1,103 +1,9 @@
 [
   {
-    "key": "llm.backend",
-    "type": "enum",
-    "default": "api",
-    "description": "What runs your automations.",
-    "enum": [
-      "claude-code",
-      "api",
-      "codex"
-    ],
-    "enumHelp": {
-      "api": "A model API with your key: Anthropic's, paid per token, or any OpenAI-compatible server, hosted or your own (llm.api.url)",
-      "claude-code": "Claude Code on your Claude subscription (recommended)",
-      "codex": "OpenAI's Codex CLI (experimental, untested)"
-    },
-    "value": "api",
-    "isDefault": false,
-    "valueText": "api",
-    "defaultText": "api"
-  },
-  {
-    "key": "llm.api.url",
-    "type": "string",
-    "default": "https://api.anthropic.com",
-    "description": "The model API the api backend runs routines on. Anthropic's API (the default) speaks its own protocol and its runs count toward the llm.budget.* budgets at list prices; any other URL speaks the OpenAI-compatible one: OpenAI's (https://api.openai.com/v1), DeepSeek, Kimi, or your own server such as Ollama (http://localhost:11434/v1), llama.cpp's llama-server, vLLM or LM Studio (experimental, untested); those runs have no list price. Its key: `auth login api` (Ollama needs none).",
-    "backend": "api",
-    "value": "http://localhost:11434/v1",
-    "isDefault": false,
-    "valueText": "http://localhost:11434/v1",
-    "defaultText": "https://api.anthropic.com"
-  },
-  {
-    "key": "llm.api.model",
-    "type": "string",
-    "default": "",
-    "description": "The model routines run on with the api backend: its name on llm.api.url (e.g. claude-sonnet-5-5, gpt-5.5, qwen3:8b). It replaces the model a routine names, unless that's one named for llm.api.url's protocol (anthropic/\u003cmodel\u003e on Anthropic's API; openai/\u003cmodel\u003e on any other, so a model whose name has a slash is written openai/org/model, e.g. openai/hf.co/org/model). Empty: each routine's own.",
-    "backend": "api",
-    "value": "qwen3:8b",
-    "isDefault": false,
-    "valueText": "qwen3:8b",
-    "defaultText": ""
-  },
-  {
-    "key": "llm.usage-limit",
-    "type": "percent",
-    "default": 90,
-    "description": "Scheduled runs don't start while the Claude plan's 5-hour or weekly usage is above this share (they're recorded as skipped); runs started by hand still run. A run that hits the plan's limit stops scheduled runs until it resets.",
-    "unit": "%",
-    "min": 0,
-    "max": 100,
-    "backend": "claude-code",
-    "value": 90,
-    "isDefault": true,
-    "valueText": "90",
-    "defaultText": "90",
-    "inactive": "only used with llm.backend claude-code"
-  },
-  {
-    "key": "llm.budget.window",
-    "type": "duration",
-    "default": "5h",
-    "description": "Length of the rolling short budget window (runs on Anthropic's API).",
-    "backend": "api",
-    "value": "5h",
-    "isDefault": true,
-    "valueText": "5h",
-    "defaultText": "5h"
-  },
-  {
-    "key": "llm.budget.window-usd",
-    "type": "number",
-    "default": 2,
-    "description": "Spend on Anthropic's API allowed in the rolling short window (0: no limit); past it, scheduled runs don't start.",
-    "unit": "USD",
-    "min": 0,
-    "backend": "api",
-    "value": 2,
-    "isDefault": true,
-    "valueText": "2",
-    "defaultText": "2"
-  },
-  {
-    "key": "llm.budget.weekly-usd",
-    "type": "number",
-    "default": 20,
-    "description": "Spend on Anthropic's API allowed in the rolling 7 days (0: no limit); past it, scheduled runs don't start.",
-    "unit": "USD",
-    "min": 0,
-    "backend": "api",
-    "value": 20,
-    "isDefault": true,
-    "valueText": "20",
-    "defaultText": "20"
-  },
-  {
     "key": "history.retention-days",
     "type": "int",
     "default": 90,
-    "description": "How long run history and logs are kept.",
+    "description": "How long run history and logs are kept (an automation whose runs stand alone keeps those in its catch-up-window besides).",
     "unit": "days",
     "min": 1,
     "value": 90,
@@ -106,10 +12,96 @@
     "defaultText": "90"
   },
   {
+    "key": "history.max-runs",
+    "type": "int",
+    "default": 10000,
+    "description": "How many runs of each automation history keeps, the newest (one whose runs stand alone keeps those in its catch-up-window besides).",
+    "unit": "runs",
+    "min": 100,
+    "value": 10000,
+    "isDefault": true,
+    "valueText": "10000",
+    "defaultText": "10000"
+  },
+  {
+    "key": "notifications.retention-days",
+    "type": "int",
+    "default": 30,
+    "description": "How long the app's notifications are kept (those waiting to be acknowledged are kept until acknowledged).",
+    "unit": "days",
+    "min": 1,
+    "value": 30,
+    "isDefault": true,
+    "valueText": "30",
+    "defaultText": "30"
+  },
+  {
     "key": "runs.failure-notifications",
     "type": "bool",
     "default": true,
-    "description": "Notify me when a routine, hook or stream turns red, once until it's well again (clicking one opens what it's about: the run, if it's about one).",
+    "description": "Notify me when an automation or stream turns red, once until it's well again (clicking one opens what it's about: the run, if it's about one).",
+    "value": true,
+    "isDefault": true,
+    "valueText": "true",
+    "defaultText": "true"
+  },
+  {
+    "key": "mcp.connect",
+    "type": "bool",
+    "default": true,
+    "description": "Connect Claude Code and Codex, each while it's an enabled provider, to the app's MCP server, so their sessions can use the app: the daemon adds the server to their config when it's missing. Off, their config is left as it is.",
+    "value": true,
+    "isDefault": true,
+    "valueText": "true",
+    "defaultText": "true"
+  },
+  {
+    "key": "pings.port",
+    "type": "int",
+    "default": 0,
+    "description": "The port the daemon takes pings on, on 127.0.0.1 only, while an automation that's on listens to the pings stream: each has its own URL there (`automations show`). 0 takes a port of this user's own, between 20000 and 29999 and the same each time, so two users of one computer don't take the same one.",
+    "min": 0,
+    "max": 65535,
+    "value": 0,
+    "isDefault": true,
+    "valueText": "0",
+    "defaultText": "0"
+  },
+  {
+    "key": "apps.keep-open",
+    "type": "bool",
+    "default": true,
+    "description": "Keep open the apps that automations and streams need (iMCP, say): the daemon runs an app's start script when it isn't running and something that's on needs it. Off, a closed one stays closed until a run opens the apps it needs first. A provider's app is kept open while the provider is enabled, on or off.",
+    "value": true,
+    "isDefault": true,
+    "valueText": "true",
+    "defaultText": "true"
+  },
+  {
+    "key": "remotes.other-apps",
+    "type": "bool",
+    "default": true,
+    "description": "Whether a remote can be another app built on the same engine, when it speaks the same protocol. Off, only this app.",
+    "value": true,
+    "isDefault": true,
+    "valueText": "true",
+    "defaultText": "true"
+  },
+  {
+    "key": "app.dev-mode",
+    "type": "bool",
+    "default": false,
+    "description": "Also show how the app works inside: the graph page then offers its control loops and its evaluators, beside what everything relies on.",
+    "value": false,
+    "isDefault": true,
+    "valueText": "false",
+    "defaultText": "false"
+  },
+  {
+    "key": "update.auto",
+    "type": "bool",
+    "default": true,
+    "description": "Install new releases by themselves, as soon as no automation is running (the daemon checks every hour). A notification says when one is installed, or failed.",
     "value": true,
     "isDefault": true,
     "valueText": "true",
@@ -129,12 +121,12 @@
     "key": "memories.max-chars",
     "type": "int",
     "default": 4000,
-    "description": "How much each routine's memories may hold: what each of its runs gets, kept small. Past it, `memory add` asks to compact first.",
+    "description": "How much each automation's memories may hold: what each of its runs gets, kept small. Past it, `memory add` asks to compact first.",
     "unit": "characters",
     "min": 200,
-    "value": 4000,
-    "isDefault": true,
-    "valueText": "4000",
+    "value": 5000,
+    "isDefault": false,
+    "valueText": "5000",
     "defaultText": "4000"
   }
 ]

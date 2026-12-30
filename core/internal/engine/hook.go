@@ -124,7 +124,6 @@ func (p pace) left(last lastRun) time.Duration {
 type deed struct {
 	name, short string
 	atMost      time.Duration
-	blocks      bool
 	inItsWords  bool
 }
 
@@ -137,11 +136,6 @@ func (d deed) shortly(what string) deed {
 
 func (d deed) forAtMost(this time.Duration) deed {
 	d.atMost = this
-	return d
-}
-
-func (d deed) blockingWhenItFails() deed {
-	d.blocks = true
 	return d
 }
 

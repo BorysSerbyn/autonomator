@@ -21,11 +21,11 @@ func TestPlan(t *testing.T) {
 		return p.refreshed(10*time.Minute, now.Add(after), fetch)
 	}
 	assess := func(p Plan, limit float64, after time.Duration) Report {
-		return AssessPlan(p, Windows{}, Windows{}, limit, now.Add(after))
+		return AssessPlan(p, Windows{}, Windows{}, Limits{Percent: limit}, now.Add(after))
 	}
 	p := refreshed(Plan{}, 0, fetch)
 	r := assess(p, 50, 0)
-	if !r.Over || !strings.Contains(r.Reason, "5-hour usage is at 62%, past llm.usage-limit (50%)") || r.FetchedAt == nil {
+	if !r.Over || !strings.Contains(r.Reason, "5-hour usage is at 62%, past its limit (50%)") || r.FetchedAt == nil {
 		t.Errorf("over 50%%: %+v", r)
 	}
 	if len(r.Models) != 1 || r.Models[0].Model != "Fable" {
@@ -73,7 +73,7 @@ func TestTheLatestWordOnAPlansWindowStands(t *testing.T) {
 	var saw Windows
 	used := func(p Plan, hit Windows, after time.Duration) (session, weekly float64) {
 		t.Helper()
-		r := AssessPlan(p, saw, hit, 100, now.Add(after))
+		r := AssessPlan(p, saw, hit, Limits{Percent: 100}, now.Add(after))
 		return *r.Windows[0].UsedPercent, *r.Windows[1].UsedPercent
 	}
 	if s, w := used(plan, Windows{}, 0); s != 10 || w != 20 {
@@ -86,17 +86,17 @@ func TestTheLatestWordOnAPlansWindowStands(t *testing.T) {
 	if s, w := used(plan, hit, 2*time.Minute); s != 33 || w != 100 {
 		t.Fatalf("a limit hit since: %v, %v", s, w)
 	}
-	if r := AssessPlan(plan, Windows{}, hit, 100, now.Add(2*time.Minute)); !r.Over || !strings.Contains(r.Reason, "weekly limit is reached") {
+	if r := AssessPlan(plan, Windows{}, hit, Limits{Percent: 100}, now.Add(2*time.Minute)); !r.Over || !strings.Contains(r.Reason, "weekly limit is reached") {
 		t.Fatalf("a limit hit: %+v", r)
 	}
 	if s, w := used(plan, hit, 25*time.Hour); s != 0 || w != 0 {
 		t.Fatalf("once all have reset: %v, %v", s, w)
 	}
 	unknown := (&LimitHit{Window: "session"}).Windows(now)
-	if r := AssessPlan(Plan{}, Windows{}, unknown, 100, now.Add(59*time.Minute)); !r.Over || *r.Windows[0].UsedPercent != 100 {
+	if r := AssessPlan(Plan{}, Windows{}, unknown, Limits{Percent: 100}, now.Add(59*time.Minute)); !r.Over || *r.Windows[0].UsedPercent != 100 {
 		t.Fatalf("a limit that doesn't say when it resets: %+v", r)
 	}
-	if r := AssessPlan(Plan{}, Windows{}, unknown, 100, now.Add(time.Hour)); r.Over || len(r.Windows) != 0 {
+	if r := AssessPlan(Plan{}, Windows{}, unknown, Limits{Percent: 100}, now.Add(time.Hour)); r.Over || len(r.Windows) != 0 {
 		t.Fatalf("an hour later: %+v", r)
 	}
 }
@@ -110,14 +110,14 @@ func TestAssessBudget(t *testing.T) {
 		{now.Add(-6 * time.Hour), 3},
 		{now.Add(-8 * 24 * time.Hour), 50},
 	}
-	r := AssessBudget(runs, b, now)
+	r := AssessBudget(runs, Limits{Budgets: b}, now)
 	if r.Kind != "budget" || !r.Over || !strings.Contains(r.Reason, "last 5h is $1.10, past its $1.00 budget") {
 		t.Errorf("over the short window: %+v", r)
 	}
 	if w := r.Windows[1]; w.Length != "7d" || *w.SpentUSD < 4.09 || *w.SpentUSD > 4.11 || w.Over {
 		t.Errorf("week: %+v", w)
 	}
-	if r := AssessBudget(runs, Budgets{Window: 5 * time.Hour}, now); r.Over {
+	if r := AssessBudget(runs, Limits{Budgets: Budgets{Window: 5 * time.Hour}}, now); r.Over {
 		t.Errorf("no budgets: %+v", r)
 	}
 }

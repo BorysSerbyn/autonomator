@@ -24,11 +24,13 @@ const (
 	TypeString   Type = "string"
 	TypePath     Type = "path"
 	TypeList     Type = "list"
+
+	TypeLLMProviders Type = "llm-providers"
 )
 
-var Types = []Type{TypeBool, TypeInt, TypeNumber, TypePercent, TypeDuration, TypeCron, TypeEnum, TypeString, TypePath, TypeList}
+var ParameterTypes = []Type{TypeBool, TypeInt, TypeNumber, TypePercent, TypeDuration, TypeCron, TypeEnum, TypeString, TypePath, TypeList}
 
-func (t Type) Valid() bool { return slices.Contains(Types, t) }
+var Types = append(slices.Clone(ParameterTypes), TypeLLMProviders)
 
 type Setting struct {
 	Key            string            `json:"key"`
@@ -41,74 +43,22 @@ type Setting struct {
 	Min            *float64          `json:"min,omitempty"`
 	Max            *float64          `json:"max,omitempty"`
 	NotImplemented bool              `json:"notImplemented,omitempty" desc:"NotImplemented marks a setting declared ahead of the feature that uses it:\nit can be set, but has no effect yet."`
-	Backend        string            `json:"backend,omitempty" desc:"Backend is the llm.backend it applies to; empty: every backend."`
+	Unlisted       bool              `json:"unlisted,omitempty" desc:"Unlisted is a setting that settings list leaves out: it's set by its name."`
 }
 
-const OllamaURL = "http://localhost:11434/v1"
-
 const PingsPort = "pings.port"
+
+const (
+	NeedsProvider = "llm.needs-provider"
+	ModelAPI      = "api"
+)
 
 func ptr(f float64) *float64 { return &f }
 
 var Registry = []Setting{
 	{
-		Key: "llm.backend", Type: TypeEnum, Default: "api", Enum: []string{"claude-code", "api", "codex", "none"},
-		Description: "What runs your prompts.",
-		EnumHelp: map[string]string{
-			"claude-code": "Claude Code on your Claude subscription (recommended)",
-			"api":         "A model API with your key: Anthropic's, paid per token, or any OpenAI-compatible server, hosted or your own (llm.api.url)",
-			"codex":       "OpenAI's Codex CLI (experimental, untested)",
-			"none":        "No model: only programs and streams run",
-		},
-	},
-	{
-		Key: "llm.api.url", Type: TypeString, Default: "https://api.anthropic.com", Backend: "api",
-		Description: "The model API the api backend runs prompts on. Anthropic's API (the default) speaks its own protocol " +
-			"and its runs count toward the llm.budget.* budgets at list prices; any other URL speaks the OpenAI-compatible " +
-			"one: OpenAI's (https://api.openai.com/v1), DeepSeek, Kimi, or your own server such as Ollama " +
-			"(http://localhost:11434/v1), llama.cpp's llama-server, vLLM or LM Studio (experimental, untested); those runs " +
-			"have no list price. Its key: `auth login api` (Ollama needs none).",
-	},
-	{
-		Key: "llm.api.model", Type: TypeString, Default: "", Backend: "api",
-		Description: "The model prompts run on with the api backend: its name on llm.api.url (e.g. claude-sonnet-5-5, " +
-			"gpt-5.5, qwen3:8b). It replaces the model a prompt names, unless that's one named for llm.api.url's protocol " +
-			"(anthropic/<model> on Anthropic's API; openai/<model> on any other, so a model whose name has a slash is " +
-			"written openai/org/model, e.g. openai/hf.co/org/model). Empty: each prompt's own.",
-	},
-	{
-		Key: "llm.api.context", Type: TypeInt, Default: 0, Min: ptr(0), Unit: "tokens", Backend: "api",
-		Description: "How much the model holds at once, prompt and answer together. Below 16000, a run isn't asked for its " +
-			"outcome, which leaves the room to the prompt: it's done if what the app checks itself held. 0: what autonomator knows of the model, as it does of Apple's; if nothing, it's asked.",
-	},
-	{
-		Key: "llm.api.app", Type: TypeString, Default: "", Backend: "api",
-		Description: "The app that serves llm.api.url on this machine (`apps list` names them): it's kept open, and the " +
-			"backend is red while it's closed. Empty: none, the server is looked after elsewhere.",
-	},
-	{
-		Key: "llm.api.keep-alive", Type: TypeString, Default: "1m", Backend: "api",
-		Description: "How long an OpenAI-compatible server keeps the model loaded after the last request from anyone, sent " +
-			"with each request (Ollama's keep_alive; other servers ignore it). 0 unloads after each request; empty leaves " +
-			"the server's own.",
-	},
-	{
-		Key: "llm.usage-limit", Type: TypePercent, Default: 90.0, Min: ptr(0), Max: ptr(100), Unit: "%", Backend: "claude-code",
-		Description: "Scheduled runs don't start while the Claude plan's 5-hour or weekly usage is above this share " +
-			"(they're recorded as skipped); runs started by hand still run. A run that hits the plan's limit stops " +
-			"scheduled runs until it resets.",
-	},
-	{
-		Key: "llm.budget.window", Type: TypeDuration, Default: "5h", Backend: "api",
-		Description: "Length of the rolling short budget window (runs on Anthropic's API), at most 7 days.",
-	},
-	{
-		Key: "llm.budget.window-usd", Type: TypeNumber, Default: 2.0, Min: ptr(0), Unit: "USD", Backend: "api",
-		Description: "Spend on Anthropic's API allowed in the rolling short window (0: no limit); past it, scheduled runs don't start.",
-	},
-	{
-		Key: "llm.budget.weekly-usd", Type: TypeNumber, Default: 20.0, Min: ptr(0), Unit: "USD", Backend: "api",
-		Description: "Spend on Anthropic's API allowed in the rolling 7 days (0: no limit); past it, scheduled runs don't start.",
+		Key: NeedsProvider, Type: TypeBool, Default: true, Unlisted: true,
+		Description: "Whether having no provider enabled is a problem. Off, for a machine that only runs programs and streams, it isn't one.",
 	},
 	{
 		Key: "history.retention-days", Type: TypeInt, Default: 90, Min: ptr(1), Unit: "days",
@@ -130,8 +80,8 @@ var Registry = []Setting{
 	},
 	{
 		Key: "mcp.connect", Type: TypeBool, Default: true,
-		Description: "Connect Claude Code or Codex, when it's the backend, to the app's MCP server, so its sessions can " +
-			"use the app: the daemon adds the server to its config when it's missing. Off, its config is left as it is.",
+		Description: "Connect Claude Code and Codex, each while it's an enabled provider, to the app's MCP server, so their sessions can " +
+			"use the app: the daemon adds the server to their config when it's missing. Off, their config is left as it is.",
 	},
 	{
 		Key: PingsPort, Type: TypeInt, Default: 0, Min: ptr(0), Max: ptr(65535),
@@ -143,7 +93,7 @@ var Registry = []Setting{
 		Key: "apps.keep-open", Type: TypeBool, Default: true,
 		Description: "Keep open the apps that prompts, programs and streams need (iMCP, say): the daemon runs an app's " +
 			"start script when it isn't running and something that's on needs it. Off, a closed one stays closed until " +
-			"a run opens the apps it needs first.",
+			"a run opens the apps it needs first. A provider's app is kept open while the provider is enabled, on or off.",
 	},
 	{
 		Key: "remotes.other-apps", Type: TypeBool, Default: true,
@@ -236,22 +186,24 @@ var RunFields = []Field{
 
 var PromptFields = []Field{
 	{
-		Name: "effort", Type: TypeEnum, Default: "default",
-		Enum: []string{"default", "none", "low", "medium", "high", "xhigh", "max"},
-		Description: "How hard the model thinks; default leaves it to the model backend. none turns thinking off " +
-			"(on an OpenAI-compatible API only); there, the api backend takes none, low, medium or high, sent as reasoning_effort.",
+		Name: LLMProvidersField, Type: TypeLLMProviders,
+		Description: "The providers it can run on, in order of preference: it runs on the first that's set up and enabled, and never " +
+			"moves on because one has a problem or is past its limit. Each may have a model and an effort (how hard the model " +
+			"thinks: Claude Code and Codex take low, medium, high, xhigh or max; an OpenAI-compatible API takes none, low, medium or high; " +
+			"Anthropic's API takes none of them); left out, " +
+			"the provider's own defaults. As a setting: claude-code model=opus effort=high, codex.",
 	},
 	{
 		Name: "folder", Type: TypePath,
-		Description: "Folder the run works in (agent CLI backends), with its project instructions added to the prompt's " +
-			"(CLAUDE.md on claude-code, AGENTS.md on codex). " +
+		Description: "Folder the run works in (on Claude Code and Codex), with its project instructions added to the prompt's " +
+			"(CLAUDE.md on Claude Code, AGENTS.md on Codex). " +
 			"Without one, runs work in an empty temporary folder, or, with session save, in an empty folder of its " +
 			"own that's kept.",
 	},
 	{
 		Name: "session", Type: TypeEnum, Default: "discard", Enum: []string{"discard", "save"},
-		Description: "save keeps the agent CLI session and records its ID, folder and backend with the run, so it can " +
-			"be resumed from that folder with that backend's CLI (its folder, or one of its own when it has " +
+		Description: "save keeps the session (on Claude Code and Codex) and records its ID, folder and provider with the run, so it can " +
+			"be resumed from that folder with that CLI (its folder, or one of its own when it has " +
 			"none); discard leaves nothing behind.",
 	},
 	{
@@ -261,8 +213,8 @@ var PromptFields = []Field{
 	},
 	{
 		Name: "builtinTools", Type: TypeList, Default: []string{},
-		Description: "Agent CLI built-in tools the run may use, allowed explicitly, in the backend's own names: " +
-			"claude-code's tools (e.g. Read, Grep, Bash, Edit); on codex shell, write (the sandbox may write in the " +
+		Description: "Built-in tools the run may use (on Claude Code and Codex), allowed explicitly, in the provider's own names: " +
+			"Claude Code's tools (e.g. Read, Grep, Bash, Edit); on Codex shell, write (the sandbox may write in the " +
 			"run's folder), network (with write), web_search, view_image. Dry runs get only those that can't change anything.",
 	},
 }
@@ -367,8 +319,17 @@ func (s Setting) Parse(input string) (any, error) {
 			}
 		}
 		return s.checkItems(items)
+	case TypeLLMProviders:
+		return s.keyed(LLMProvidersIn(in))
 	}
 	return nil, fmt.Errorf("%s: unsupported type %s", s.Key, s.Type)
+}
+
+func (s Setting) keyed(list LLMProviders, err error) (any, error) {
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", s.Key, err)
+	}
+	return list, nil
 }
 
 func (s Setting) checkItems(items []string) ([]string, error) {
@@ -397,6 +358,14 @@ func (s Setting) Normalize(v any) (any, error) {
 				items = append(items, str)
 			}
 			return s.checkItems(items)
+		}
+	}
+	if s.Type == TypeLLMProviders {
+		switch list := v.(type) {
+		case LLMProviders:
+			return list, nil
+		case []any:
+			return s.keyed(LLMProvidersOf(list))
 		}
 	}
 	return s.Parse(fmt.Sprint(v))

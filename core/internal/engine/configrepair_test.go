@@ -13,11 +13,7 @@ import (
 
 func TestAConfigBrokenAtStartAndMendedByHandClearsWithinSeconds(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
-	cfg := a.Layout.Config()
-	good, err := os.ReadFile(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
+	cfg, good := a.Layout.Config(), []byte("settings: {}\n")
 	if err := os.WriteFile(cfg, []byte("settings: [\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}

@@ -69,7 +69,8 @@ final class SetupViewModel: ObservableObject, Page {
     private func loadSettings() {
         guard problems.contains(where: { $0.actions.contains { $0.setting != nil } }) else { return }
         reveal.need { [self] in
-            if case .success(let list) = await cli.background({ $0.settingsList(scope: "app") }) { settings = list }
+            let listed = await cli.background { $0.settingsList(scope: "providers") }
+            if case .success(let list) = listed { settings = list }
         }
     }
 

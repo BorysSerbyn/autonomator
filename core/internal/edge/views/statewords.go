@@ -49,6 +49,7 @@ var stateWords = map[string]string{
 	"read":            "what was read of it",
 	"outdated":        "whether that's out of date",
 	"usage":           "its usage",
+	"served":          "what its server has",
 	"unspent":         "spend it couldn't save",
 	"content":         "what's in it",
 	"newer":           "whether a newer version wrote it",

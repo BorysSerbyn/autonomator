@@ -208,6 +208,9 @@ func TestCodexModelAndEffort(t *testing.T) {
 	if _, err := Model("anthropic/claude-haiku-5-5"); err == nil || !strings.Contains(err.Error(), "only OpenAI models") {
 		t.Errorf("a Claude model: %v", err)
 	}
+	if _, err := (able{}).RunsOn("sol"); err == nil || !strings.Contains(err.Error(), "only a model's exact name") {
+		t.Errorf("a family: %v", err)
+	}
 	for _, e := range []string{"", "max"} {
 		if got, err := codexEffort(Protocols.Newest(), e); err != nil || got != e {
 			t.Errorf("effort %q: %q %v", e, got, err)
@@ -272,7 +275,7 @@ func TestCodexThroughCLI(t *testing.T) {
 		t.Fatalf("not saved: %+v %v", out, err)
 	}
 	var exit *exec.ExitError
-	if _, err := b.Run(context.Background(), llm.Job{Name: "t", Source: "---\nmodel: googleai/gemini\n---\nx"}); err == nil || errors.As(err, &exit) {
+	if _, err := b.Run(context.Background(), llm.Job{Name: "t", Source: "x", Model: "googleai/gemini"}); err == nil || errors.As(err, &exit) {
 		t.Fatalf("a non-OpenAI model: %v", err)
 	}
 }

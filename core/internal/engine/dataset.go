@@ -39,8 +39,8 @@ func (n *Dataset) judgedToRead(file fileSays[datasetDefinition], files *datasetF
 	v.DueACheck = files == nil
 	if file.unusable == nil && files != nil {
 		var why *problem.Problem
-		if why, v.DueACheck = files.blocksUseBy(file.def.Definition); why != nil && (why.Severity == problem.Error || problem.Blocking(hooks.problems) == nil) {
-			v.Problems = append(v.Problems, blocks(n, *why))
+		if why, v.DueACheck = files.keepsItFromUse(file.def.Definition); why != nil && (!why.Quiet || len(problem.Errors(hooks.problems)) == 0) {
+			v.Problems = append(v.Problems, unusable(n, *why))
 		}
 	}
 	return v
@@ -49,21 +49,26 @@ func (n *Dataset) judgedToRead(file fileSays[datasetDefinition], files *datasetF
 func (n *Dataset) judged(file fileSays[datasetDefinition], files *datasetFiles, hooks hooksGo) statustree.Verdict {
 	v := n.judgedToRead(file, files, hooks)
 	if file.unusable == nil && files != nil {
-		if p := files.cantBeWritten(); p != nil {
-			v.Problems = append(v.Problems, blocks(n, *p))
-		}
-		if p := files.setAside(n.name); p != nil {
-			about := blocks(n, *p)
-			about.Blocks = false
-			v.Problems = append(v.Problems, about)
+		for _, p := range []*problem.Problem{files.cantBeWritten(), files.setAside(n.name)} {
+			if p != nil {
+				v.Problems = append(v.Problems, unusable(n, *p))
+			}
 		}
 	}
 	return hooks.shownIn(v)
 }
 
-func (n *Dataset) usable() (*datasetDefinition, error) {
-	v := verdictNow(n)
-	if p := problem.Blocking(v.Problems); p != nil {
+func (n *Dataset) usable() (*datasetDefinition, error) { return n.usableAs(verdictNow(n)) }
+
+func (n *Dataset) readable() (*datasetDefinition, error) {
+	if def, err := n.usableAs(n.judgedToRead(evaluating.Now(n.file), n.files.Load(), hooksGo{})); err == nil {
+		return def, nil
+	}
+	return n.usable()
+}
+
+func (n *Dataset) usableAs(v statustree.Verdict) (*datasetDefinition, error) {
+	for _, p := range problem.Errors(v.Problems) {
 		return nil, p.Err()
 	}
 	def := n.definition.Load()
@@ -71,14 +76,6 @@ func (n *Dataset) usable() (*datasetDefinition, error) {
 		return nil, errors.New("the dataset " + n.name + " hasn't been looked through yet: try again")
 	}
 	return def, nil
-}
-
-func (n *Dataset) readable() (*datasetDefinition, error) {
-	file := evaluating.Now(n.file)
-	if v := n.judgedToRead(file, n.files.Load(), hooksGo{}); v.Checked() && problem.Blocking(v.Problems) == nil {
-		return file.def, nil
-	}
-	return n.usable()
 }
 
 func (n *Dataset) described(is *statustree.Status, file fileSays[datasetDefinition], files *datasetFiles) DependencyFacts {

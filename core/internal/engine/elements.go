@@ -53,7 +53,7 @@ func (f *flow[In, Out]) goes(of thing) evaluating.Input[hookGoes] {
 
 func (f *flow[In, Out]) stuck() *problem.Problem {
 	return &problem.Problem{What: said.T("it's stuck: it began to " + f.Name() + " more than " + settings.DurationText(f.does.atMost) + " ago and hasn't finished"),
-		Fix: said.T("if the computer is asking you for something, such as to unlock the Keychain or keyring, answer it; if not, ", restartTheDaemon()), Severity: problem.Error, PassesPause: true, Blocks: f.does.blocks}
+		Fix: said.T("if the computer is asking you for something, such as to unlock the Keychain or keyring, answer it; if not, ", restartTheDaemon()), Severity: problem.Error, PassesPause: true}
 }
 
 var turnOf = map[runstatus.ElementKind]dispatch.Turn{runstatus.Sensor: dispatch.Anytime, runstatus.Controller: dispatch.Settling}
@@ -92,7 +92,9 @@ func (f *flow[In, Out]) hearsEachTick() bool {
 }
 
 func (g *graph) controller[T thing](of T, d deed, decide deciding[T], first fromStateChange, more ...fromStateChange) *Controller {
-	return own(g, of, runstatus.Controller, d, append([]fromStateChange{first}, more...), decide.once().of(of))
+	c := own(g, of, runstatus.Controller, d, append([]fromStateChange{first}, more...), decide.once().of(of))
+	of.tendedBy().controllers = append(of.tendedBy().controllers, c)
+	return c
 }
 
 func (g *graph) builder[T thing](of T, d deed, decide deciding[T], first fromStateChange, more ...fromStateChange) *Controller {
@@ -123,6 +125,7 @@ func (g *graph) actuator(of thing, d deed, fix said.Text, p pace, act acting, fi
 		return toOutside{t.request, func(ctx context.Context, _ func(news) error) (bool, error) { return true, t.do(ctx) }}, nil
 	})
 	h.pace, h.fix = p, fix
+	of.tendedBy().actuators = append(of.tendedBy().actuators, h)
 	return h
 }
 
@@ -213,5 +216,4 @@ func (g *graph) taker[T takesWhatsItsOwn](of T, d deed, from thing, take decidin
 		}
 		return take(ctx, a, again)
 	}, hears, rewritten...)
-	of.tendedBy().taker = taker
 }

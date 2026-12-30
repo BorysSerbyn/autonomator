@@ -66,13 +66,13 @@ func TestCLIGivesToolsWhatTheyNeed(t *testing.T) {
 	src := "---\nmodel: anthropic/claude-haiku-5-5\n---\n{{role \"system\"}}Be {{> memories}}.\n{{role \"user\"}}Today is {{today}}."
 	out, err := (&CLI{Tool: fake}).Run(context.Background(), Job{
 		Name: "t", Source: src, Input: map[string]any{"today": "Wednesday"},
-		Partials: map[string]string{"memories": "brief"}, Tools: []Tool{tool}, MaxTurns: 7,
+		Partials: map[string]string{"memories": "brief"}, Tools: []Tool{tool}, MaxTurns: 7, Model: "opus",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	r := fake.run
-	if strings.TrimSpace(r.System) != "Be brief." || strings.TrimSpace(r.User) != "Today is Wednesday." || r.Model != "anthropic/claude-haiku-5-5" || r.MaxTurns != 7 || r.MCP.Name != CLIServer() {
+	if strings.TrimSpace(r.System) != "Be brief." || strings.TrimSpace(r.User) != "Today is Wednesday." || r.Model != "opus" || r.MaxTurns != 7 || r.MCP.Name != CLIServer() {
 		t.Fatalf("run = %+v", r)
 	}
 	if strings.Join(fake.tools, ",") != "secret_word" || !fake.tokenOK {

@@ -19,12 +19,14 @@ import (
 	"testing"
 	"time"
 
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 func TestWhatTurnsRedAndRecoversAtOnceIsToldBoth(t *testing.T) {
@@ -115,7 +117,7 @@ func TestANotificationKnowsWhichChangeItTellsOf(t *testing.T) {
 	p := pipelineOf(t, a)
 	p.disp.Wait()
 	now := time.Now()
-	recordRun(a, occurrence.At("one", occurrence.OnEvent, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeFailed})
+	recordRun(a, occurrence.At("one", occurrence.Manual, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeFailed})
 	p.disp.Wait()
 	changes := a.graph.evaluatorsFacts().Changes
 	notified := slices.IndexFunc(changes, func(c ChangeFacts) bool { return slices.Contains(c.State, partOf(notifyToolKey, theNotices)) })
@@ -123,7 +125,10 @@ func TestANotificationKnowsWhichChangeItTellsOf(t *testing.T) {
 		t.Fatalf("one failed, and the changes are %+v", changes)
 	}
 	red := slices.IndexFunc(changes, func(c ChangeFacts) bool { return c.Began.Equal(*changes[notified].Because) })
-	if red < 0 || !slices.Contains(changes[red].State, automationKey+"one: unwritten") {
+	turnedRed := func(r RanFacts) bool {
+		return r.Evaluator == partOf(automationKey+"one", TheStatus) && r.New && r.Health == runstatus.HealthError
+	}
+	if red < 0 || !slices.ContainsFunc(changes[red].Ran, turnedRed) {
 		t.Errorf("the notification is put down to %s, and the changes are %+v", changes[notified].Because, changes)
 	}
 }
@@ -254,7 +259,7 @@ func (w listening) says(health map[string]runstatus.Health, want ...string) {
 	s := w.a.graph.shownAt(w.t, time.Now())
 	for name, want := range health {
 		if got := s.Row(name).Health; got != want {
-			w.t.Errorf("%s: %s, want %s", name, got, want)
+			w.t.Errorf("%s: %s, want %s: %+v", name, got, want, s.Row(name).Problems)
 		}
 	}
 	var titles []string
@@ -283,11 +288,19 @@ func (w listening) checks(things ...statustree.Node) {
 	}
 }
 
-func (w listening) stopped(name, by string, outcome runstatus.Outcome) {
+func (w listening) stopped(name string, tells ...string) {
 	w.t.Helper()
-	err := w.runs(name)
-	if run := w.a.graph.automation(name).lastRun(); err == nil || run.StoppedBy != by || run.Outcome != outcome {
+	n := w.a.graph.automation(name)
+	before, told := n.lastRun(), len(notificationsOf(w.t, w.a))
+	if err, run := w.runs(name), n.lastRun(); err == nil || run != before && (before == nil || run.ID != before.ID) {
 		w.t.Fatalf("%s: %v, recorded as %+v", name, err, run)
+	}
+	var titles []string
+	for _, n := range notificationsOf(w.t, w.a)[told:] {
+		titles = append(titles, n.Title)
+	}
+	if !slices.Equal(titles, tells) {
+		w.t.Errorf("told that %s was stopped: %q, want %q", name, titles, tells)
 	}
 }
 
@@ -300,7 +313,7 @@ func (w listening) ran(name string) {
 
 const red, green = runstatus.HealthError, runstatus.HealthOK
 
-const notInstalled = "Runs with claude-code, but it isn't installed"
+const notInstalled = "it isn't installed"
 
 func promptsOnABackend(t *testing.T, names ...string) (listening, *fakeModel) {
 	t.Helper()
@@ -320,59 +333,85 @@ func TestABrokenBackendIsToldOnceHoweverManyPromptsItStops(t *testing.T) {
 	addOnEvents(t, w.a, "backup", "routine.yaml", "executable: ./act\nwrites: false\nschedule: \"0 0 1 1 *\"\n", "exit 1\n")
 	setEnabled(t, w.a, "backup", true)
 	m.wrong = "it isn't installed"
-	w.checks(w.a.graph.backend())
+	w.checks(usedProvider(w.a.graph))
 	w.says(map[string]runstatus.Health{"brief": red, "sorter": red, "backup": green})
-	w.stopped("brief", "backend", runstatus.OutcomeFailed)
-	w.says(nil, notInstalled)
+	w.stopped("brief", notInstalled)
+	w.says(nil)
 	if n := notificationsOf(t, w.a)[0]; n.Action != "show-setup" {
 		t.Fatalf("it opens %+v", n.Target)
 	}
-	w.stopped("sorter", "backend", runstatus.OutcomeFailed)
+	w.stopped("sorter")
 	w.says(nil)
 
 	m.wrong = ""
-	w.checks(w.a.graph.backend())
-	w.says(map[string]runstatus.Health{"brief": red, "sorter": red}, "backend recovered")
+	w.checks(usedProvider(w.a.graph))
+	w.says(map[string]runstatus.Health{"brief": green, "sorter": green}, "claude-code recovered")
 	w.says(nil)
 	m.wrong = "it isn't installed"
-	w.checks(w.a.graph.backend())
+	w.checks(usedProvider(w.a.graph))
 	w.says(nil)
-	w.stopped("brief", "backend", runstatus.OutcomeFailed)
-	w.says(nil, notInstalled)
+	w.stopped("brief", notInstalled)
+	w.says(nil)
 
 	m.wrong = ""
 	w.ran("brief")
 	w.ran("sorter")
-	w.says(map[string]runstatus.Health{"brief": green, "sorter": green}, "backend recovered")
+	w.says(map[string]runstatus.Health{"brief": green, "sorter": green}, "claude-code recovered")
 	if err := w.runs("backup"); err == nil {
 		t.Fatal("a program that fails didn't")
 	}
 	w.says(map[string]runstatus.Health{"backup": red, "brief": green}, "backup failed")
 }
 
-func TestARunStoppedByWhatIsWellAgainBeforeItsHeardIsToldItself(t *testing.T) {
-	w, m := promptsOnABackend(t, "brief")
-	m.wrong = "it isn't installed"
-	w.checks(w.a.graph.backend())
-	w.stopped("brief", "backend", runstatus.OutcomeFailed)
-	m.wrong = ""
-	w.checks(w.a.graph.backend())
-	w.says(map[string]runstatus.Health{"brief": red}, "brief failed")
-	w.ran("brief")
-	w.says(map[string]runstatus.Health{"brief": green}, "brief recovered")
+func TestABrokenProviderIsRedAndToldOnceWhateverUsesItUntilItsDisabled(t *testing.T) {
+	a, was := testApp(t), whatItServes
+	const down = "nothing answers at it"
+	whatItServes = func(context.Context, llm.ServesModels, ...string) llm.Served {
+		return llm.Served{Problem: down, Unreachable: true}
+	}
+	t.Cleanup(func() { whatItServes = was })
+	addProvider(t, a, "mine", map[string]string{"url": "http://localhost:1/v1", "model": "small"})
+	for _, name := range []string{"brief", "sorter"} {
+		writePrompt(t, a, name, "autonomator.outcome: {done: Done, nothingToDo: []}\n")
+		setEnabled(t, a, name, true)
+	}
+	providers := func(names ...string) {
+		t.Helper()
+		for _, name := range names {
+			worked(t, a.graph.run(t.Context(), a.graph.provider(name).checker))
+			worked(t, a.graph.run(t.Context(), a.graph.provider(name).asker))
+		}
+	}
+	providers("mine", testProvider)
+	w := listening{t, a}
+	health := func(want runstatus.Health) {
+		t.Helper()
+		if got := a.graph.shownAt(t, time.Now()).Nodes[0].Status.Health; got != want {
+			t.Errorf("the app is %s, want %s", got, want)
+		}
+	}
+	w.says(map[string]runstatus.Health{"brief": red, "sorter": red}, down, down)
+	w.says(nil)
+	worked(t, asked(a).EnableProvider(testProvider, false))
+	for _, name := range []string{"brief", "sorter"} {
+		setEnabled(t, a, name, false)
+	}
+	health(red)
+	worked(t, asked(a).EnableProvider("mine", false))
+	health(runstatus.HealthAttention)
 }
 
 func TestARunIsNeverRefusedOnAnOldReading(t *testing.T) {
 	w, m := promptsOnABackend(t, "brief")
 	m.wrong = "it isn't installed"
-	w.checks(w.a.graph.backend())
+	w.checks(usedProvider(w.a.graph))
 	m.wrong = ""
 	w.ran("brief")
 
 	addOnEvents(t, w.a, "backup", "routine.yaml", "executable: ./act\nwrites: false\nschedule: \"0 0 1 1 *\"\nsecrets:\n  - name: token\n", "true\n")
 	setEnabled(t, w.a, "backup", true)
 	w.checks(w.a.graph.signIn("backup"))
-	w.stopped("backup", "sign-in:backup", runstatus.OutcomeNeedsReauth)
+	w.stopped("backup", "backup isn't signed in")
 	if err := w.a.Plugins.Secrets.Set(tokenOf(w.a, "backup"), "s3cret"); err != nil {
 		t.Fatal(err)
 	}
@@ -397,8 +436,8 @@ func TestWhatFailedByItselfHasntRecoveredWhenItsNextRunIsStopped(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.checks(a.graph.signIn("backup"))
-	w.stopped("backup", "sign-in:backup", runstatus.OutcomeNeedsReauth)
-	w.says(map[string]runstatus.Health{"backup": red}, "backup isn't signed in")
+	w.stopped("backup", "backup isn't signed in")
+	w.says(map[string]runstatus.Health{"backup": red})
 }
 
 func calServer(t *testing.T) (url string, refuses *atomic.Pointer[string]) {
@@ -443,15 +482,15 @@ func TestASignInSeveralShareIsToldOnce(t *testing.T) {
 	signIn := w.a.graph.signIn("cal")
 	w.checks(signIn, cal)
 	w.says(map[string]runstatus.Health{"agenda": red, "digest": red})
-	w.stopped("agenda", "sign-in:cal", runstatus.OutcomeNeedsReauth)
-	w.says(nil, "cal isn't signed in")
-	w.stopped("digest", "sign-in:cal", runstatus.OutcomeNeedsReauth)
+	w.stopped("agenda", "cal isn't signed in")
+	w.says(nil)
+	w.stopped("digest")
 	w.says(nil)
 	if err := w.a.Plugins.Secrets.Set("cal-key", "s3cret"); err != nil {
 		t.Fatal(err)
 	}
 	w.checks(signIn, cal)
-	w.says(map[string]runstatus.Health{"agenda": red, "digest": red}, "cal recovered")
+	w.says(map[string]runstatus.Health{"agenda": runstatus.HealthAttention, "digest": runstatus.HealthAttention}, "cal recovered")
 }
 
 func TestASignInRefusedInTheMiddleOfARunIsToldAsItsOwn(t *testing.T) {
@@ -468,9 +507,11 @@ func TestASignInRefusedInTheMiddleOfARunIsToldAsItsOwn(t *testing.T) {
 			w.checks(w.a.graph.signIn("cal"), cal)
 			w.says(nil)
 			refuses.Store(&what)
-			w.stopped("agenda", "sign-in:cal", runstatus.OutcomeNeedsReauth)
+			if err := w.runs("agenda"); err == nil || w.a.graph.automation("agenda").lastRun().StoppedBy != "sign-in:cal" {
+				t.Fatalf("%v, recorded as %+v", err, w.a.graph.automation("agenda").lastRun())
+			}
 			w.says(map[string]runstatus.Health{"digest": red}, "cal isn't signed in")
-			w.stopped("digest", "sign-in:cal", runstatus.OutcomeNeedsReauth)
+			w.stopped("digest")
 			w.says(nil)
 		})
 	}

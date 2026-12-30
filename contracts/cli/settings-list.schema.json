@@ -19,7 +19,8 @@
             "enum",
             "string",
             "path",
-            "list"
+            "list",
+            "llm-providers"
           ]
         },
         "default": true,
@@ -52,9 +53,9 @@
           "type": "boolean",
           "description": "NotImplemented marks a setting declared ahead of the feature that uses it:\nit can be set, but has no effect yet."
         },
-        "backend": {
-          "type": "string",
-          "description": "Backend is the llm.backend it applies to; empty: every backend."
+        "unlisted": {
+          "type": "boolean",
+          "description": "Unlisted is a setting that settings list leaves out: it's set by its name."
         },
         "value": true,
         "isDefault": {
@@ -66,10 +67,6 @@
         },
         "defaultText": {
           "type": "string"
-        },
-        "inactive": {
-          "type": "string",
-          "description": "Inactive says why the setting has no effect now: it's for another\nllm.backend than the one in use."
         }
       },
       "additionalProperties": false,

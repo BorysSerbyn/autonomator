@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 
@@ -21,6 +22,17 @@ var formerSections = []FormerSection{
 	{Key: "mcpServers", Now: "plugins/<name>/plugin.yaml"},
 	{Key: "accounts", Now: "plugins/<name>/plugin.yaml, with accountOf"},
 	{Key: "remotes", Now: "remotes/<name>.yaml"},
+}
+
+const FormerAPISettings = "llm.api."
+
+func FormerSettings(saved map[string]any) (there []FormerSection) {
+	for _, key := range slices.Sorted(maps.Keys(saved)) {
+		if strings.HasPrefix(key, FormerAPISettings) {
+			there = append(there, FormerSection{Key: key, Now: "providers/<name>.yaml"})
+		}
+	}
+	return there
 }
 
 func DefaultPath() (string, error) {

@@ -46,6 +46,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
                 words = paths.sections
                 list(paths.pages ?? [])
                 (pages[.notifications] as? NotificationsModel)?.words = words.named(.notifications)
+                (pages[.settings] as? SettingsModel)?.providers.words = words.named(.providers)
             }
             readingWords = nil
         }
@@ -73,10 +74,12 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         }
     }
 
-    func show(_ destination: Destination, run: String? = nil, review: Bool = false, gaps: Bool = false) {
+    func show(
+        _ destination: Destination, run: String? = nil, review: Bool = false, gaps: Bool = false, remotes: Bool = false
+    ) {
         let opening = window == nil
         makeWindow()
-        go(run: run, review: review, gaps: gaps) {
+        go(run: run, review: review, gaps: gaps, remotes: remotes) {
             if opening { $0 = NavigationState(showing: destination) } else { $0.show(destination) }
         }
         bringToFront(window)
@@ -96,18 +99,20 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         apply(next)
     }
 
-    func push(_ destination: Destination, run: String? = nil, review: Bool = false, gaps: Bool = false) {
-        go(run: run, review: review, gaps: gaps) { $0.push(destination) }
+    func push(
+        _ destination: Destination, run: String? = nil, review: Bool = false, gaps: Bool = false, remotes: Bool = false
+    ) {
+        go(run: run, review: review, gaps: gaps, remotes: remotes) { $0.push(destination) }
     }
 
     func open(_ target: Target, pushing: Bool = false) {
         switch target {
         case .url(let url): NSWorkspace.shared.open(url)
-        case .show(let destination, let run, let gaps, let review):
+        case .show(let destination, let run, let gaps, let review, let remotes):
             if pushing {
-                push(destination, run: run, review: review, gaps: gaps)
+                push(destination, run: run, review: review, gaps: gaps, remotes: remotes)
             } else {
-                show(destination, run: run, review: review, gaps: gaps)
+                show(destination, run: run, review: review, gaps: gaps, remotes: remotes)
             }
         }
     }
@@ -143,14 +148,17 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
     }
 
     private func go(
-        run: String? = nil, review: Bool = false, gaps: Bool = false, _ change: (inout NavigationState) -> Void
+        run: String? = nil, review: Bool = false, gaps: Bool = false, remotes: Bool = false,
+        _ change: (inout NavigationState) -> Void
     ) {
         var next = nav
         change(&next)
-        apply(next, run: run, review: review, gaps: gaps)
+        apply(next, run: run, review: review, gaps: gaps, remotes: remotes)
     }
 
-    private func apply(_ next: NavigationState, run: String? = nil, review: Bool = false, gaps: Bool = false) {
+    private func apply(
+        _ next: NavigationState, run: String? = nil, review: Bool = false, gaps: Bool = false, remotes: Bool = false
+    ) {
         for destination in next.open where pages[destination] == nil {
             pages[destination] = makePage(destination)
         }
@@ -161,6 +169,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         guard let shown = pages[nav.shown] else { return }
         let arrive = { [self] in
             load(shown)
+            if remotes { (shown as? SettingsModel)?.showRemotes() }
             guard let automation = shown as? RoutineModel else { return }
             if let run { automation.showRun(run) }
             if review { shown.reveal.then(automation.review) }
@@ -211,7 +220,9 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
             model.granted = { [weak self] in bringToFront(self?.window) }
             return model
         case .settings:
-            return SettingsModel(cli: cli, openGroups: settingsOpenGroups)
+            let model = SettingsModel(cli: cli, openGroups: settingsOpenGroups)
+            model.providers.words = words.named(.providers)
+            return model
         case .updates:
             return updates.model
         case .templateUpdates:
@@ -340,7 +351,11 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         case let page as DrawnPage:
             page.view
         case let model as RoutineModel:
-            RoutineDetailView(model: model, openStream: { [weak self] in self?.push(.stream($0)) })
+            RoutineDetailView(
+                model: model,
+                openStream: { [weak self] in self?.push(.stream($0)) },
+                openSettings: { [weak self] in self?.push(.settings) }
+            )
         case let model as StreamModel:
             StreamDetailView(model: model, openHook: { [weak self] in self?.push(.automation($0)) })
         default:

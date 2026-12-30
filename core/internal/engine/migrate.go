@@ -16,6 +16,8 @@ import (
 	"strings"
 	"time"
 
+	"go.yaml.in/yaml/v3"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
@@ -26,7 +28,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
-	"go.yaml.in/yaml/v3"
 )
 
 type migration func(a *App, s secrets.Store) error
@@ -94,6 +95,11 @@ var migrations = []migration{
 	whatsLeftToRunIsAList,
 	nothingKeptBesideTheGraph,
 	statusLineCarriesMine,
+	apiAsAProvider,
+	apfelOffOllamasPort,
+	limitsWithTheirProvider,
+	eachPromptListsItsProviders,
+	spendOnItsProvider,
 }
 
 func retired(*App, secrets.Store) error { return nil }

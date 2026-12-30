@@ -35,6 +35,8 @@ func Draw(m *Model, asked runstatus.FollowedAsked) *runstatus.Followed {
 		l.list(asked.Graph, graphOf(asked.Graph).title, string(Automations), l.Seen.Automations)
 	case engine.EndStreams:
 		l.list(asked.Graph, graphOf(asked.Graph).title, "streams", l.Seen.Streams)
+	case engine.EndProviders:
+		l.list(asked.Graph, graphOf(asked.Graph).title, "providers", l.Seen.Providers)
 	default:
 		l.small(graphOf(asked.Graph))
 	}
@@ -52,7 +54,7 @@ func Draw(m *Model, asked runstatus.FollowedAsked) *runstatus.Followed {
 }
 
 func (l *layout) isSmall() bool {
-	return !slices.Contains([]string{"", engine.EndStatus, engine.EndAutomations, engine.EndStreams}, l.word)
+	return !slices.Contains([]string{"", engine.EndStatus, engine.EndAutomations, engine.EndStreams, engine.EndProviders}, l.word)
 }
 
 func (l *layout) finished() {

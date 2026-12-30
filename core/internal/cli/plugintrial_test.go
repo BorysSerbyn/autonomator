@@ -85,11 +85,12 @@ func TestPluginPathsStayInside(t *testing.T) {
 
 func TestRoutineToolsChecked(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
+	enginetest.AddProvider(t, cfg, "claude-code", nil)
 	enginetest.Daemon(t, cfg)
 	mustCLI(t, cfg, "plugins", "add", "fx", "--dir", pluginFolder(t, "good"))
 	file := filepath.Join(filepath.Dir(cfg), "routines", "r.prompt")
 	src := func(server, tool, writes string) string {
-		return "---\nautonomator.outcome: {done: It did it., nothingToDo: [], writes: [" + writes + "]}\nautonomator.servers: [" + server + "]\ntools: [" + tool + "]\n---\nGo. {{> memories}}\n"
+		return "---\nautonomator.llmProviders: [claude-code]\nautonomator.outcome: {done: It did it., nothingToDo: [], writes: [" + writes + "]}\nautonomator.servers: [" + server + "]\ntools: [" + tool + "]\n---\nGo. {{> memories}}\n"
 	}
 	for want, source := range map[string]string{
 		"prompt lists tools no connected server offers: missing_thing": src("fx", "missing_thing", ""),
@@ -120,7 +121,7 @@ func TestAPluginsToolsAreItsStateAndAnAutomationJudgesItsAllowlistByThem(t *test
 	cfg := enginetest.Fixture(t, nil, nil).Layout.Config()
 	stop := enginetest.Daemon(t, cfg)
 	mustCLI(t, cfg, "plugins", "add", "fx", "--dir", pluginFolder(t, "good"))
-	mustCLI(t, cfg, "routines", "create", "r", "--source", "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [fx]\ntools: [read_thing]\n---\nGo. {{> memories}}\n")
+	mustCLI(t, cfg, "routines", "create", "r", "--source", "---\nautonomator.llmProviders: [claude-code]\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [fx]\ntools: [read_thing]\n---\nGo. {{> memories}}\n")
 	stop()
 	file := pluginFile(cfg, "fx")
 	good := ok(os.ReadFile(file))(t)

@@ -17,8 +17,9 @@ function Say([string]$msg) { [Console]::Error.WriteLine($msg) }
 function Die([string]$msg) { throw "install.ps1: $msg" }
 function Have([string]$cmd) { [bool](Get-Command $cmd -ErrorAction SilentlyContinue) }
 
-function Backend-Chosen([string]$cli) {
-    return (Native { & $cli settings get llm.backend --json }) -match '"isDefault":\s*false'
+function Provider-Chosen([string]$cli) {
+    if ((Native { & $cli providers list --json }) -match '"name":') { return $true }
+    return [bool]((Native { & $cli settings get llm.needs-provider --json }) -match '"isDefault":\s*false')
 }
 
 function Daemon-Up([string]$cli) {
@@ -142,12 +143,12 @@ function Main([string[]]$argv) {
     $cli = Join-Path $bin "$COMMAND.exe"
     if (-not (($env:Path -split ';') -contains $bin)) { $env:Path = "$env:Path;$bin" }
     $interactive = -not $yes -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected
-    $next = "Next: ``$COMMAND setup`` sets up the model backend, sign-ins and what's installed (``$COMMAND setup --json`` lists what's left)."
+    $next = "Next: ``$COMMAND setup`` sets up a provider to run prompts on, sign-ins and what's installed (``$COMMAND setup --json`` lists what's left)."
     if (-not $interactive) { Say $next; return }
     With-Daemon $cli {
-        $steps = "model backend, sign-ins, trusting what's installed"
-        if (-not (Backend-Chosen $cli)) {
-            & $cli setup --backend
+        $steps = "a provider, sign-ins, trusting what's installed"
+        if (-not (Provider-Chosen $cli)) {
+            & $cli setup --provider
             & $cli templates install
             $steps = "sign-ins, trusting what's installed"
         }

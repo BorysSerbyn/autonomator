@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"time"
@@ -28,7 +29,6 @@ type Backend interface {
 	CLI() *InstalledCLI
 	Able() Able
 	Ready() (problem said.Text, signIn string)
-	ReachModel(ctx context.Context, model string) *Problem
 	Usage() usage.Meter
 	PlanUsage(ctx context.Context) ([]usage.Limit, error)
 	Keys() []Key
@@ -36,58 +36,55 @@ type Backend interface {
 }
 
 type Able interface {
-	AgentModel(model string) (string, error)
-	ModelProblem(model string) *Problem
+	RunsOn(model string) (string, error)
+	Efforts() []string
+	IsAnAgent() bool
 	CheckBuiltins(names []string, fixed Fixed) error
 }
 
-type NotKnown struct{}
-
-func (NotKnown) AgentModel(string) (string, error) { return "", nil }
-
-func (NotKnown) ModelProblem(string) *Problem { return nil }
-
-func (NotKnown) CheckBuiltins([]string, Fixed) error { return nil }
+func CheckEffort(of string, is Able, effort string) error {
+	takes := is.Efforts()
+	switch {
+	case effort == "" || slices.Contains(takes, effort):
+		return nil
+	case len(takes) == 0:
+		return fmt.Errorf("%s takes no effort", of)
+	}
+	return fmt.Errorf("%s has no effort %q: it takes %s", of, effort, strings.Join(takes, ", "))
+}
 
 type AbleToRunAll struct{}
 
-func (AbleToRunAll) AgentModel(model string) (string, error) { return model, nil }
+func (AbleToRunAll) RunsOn(model string) (string, error) { return model, nil }
 
-func (AbleToRunAll) ModelProblem(string) *Problem { return nil }
+func (AbleToRunAll) Efforts() []string {
+	return []string{"none", "low", "medium", "high", "xhigh", "max"}
+}
+
+func (AbleToRunAll) IsAnAgent() bool { return true }
 
 func (AbleToRunAll) CheckBuiltins([]string, Fixed) error { return nil }
 
 type Info struct {
+	Title, RunsOn  string
+	Description    string
+	About, NoLimit string
 	Experimental   bool
-	Settings       []string
-	Optional       []string
-	ModelProviders []string
+	Fields         []settings.Field
+	Ignores        []settings.Field
+	Models         []string
 	DefaultModel   string
 	Builtins       *BuiltinSet
 }
 
 type Env struct {
-	ReadSettings func() (settings.Values, error)
-	Secrets      secrets.Store
-	KnownCLI     *InstalledCLI
+	Secrets  secrets.Store
+	KnownCLI *InstalledCLI
 }
 
-func (e Env) Settings() (settings.Values, error) {
-	if e.ReadSettings == nil {
-		return settings.Values{}, errors.New("no settings to read")
-	}
-	return e.ReadSettings()
-}
-
-type ServesModels interface {
-	Served(ctx context.Context) Served
-}
-
-type Served struct {
-	Models               []string
-	Listed               bool
-	NeedsKey, KeyRefused bool
-	Problem              string
+type SignsItselfIn interface {
+	SignsIn(ctx context.Context, says io.Writer) error
+	SignedOut(ctx context.Context) said.Text
 }
 
 type Problem struct{ Text, Fix said.Text }
@@ -102,8 +99,11 @@ func (p Problem) Err() error {
 type Key struct {
 	Name, Kind, Key, Label string
 	Optional               bool
-	Unlisted               bool
 	Elsewhere              string
+}
+
+func NeedsAKey(b Backend) bool {
+	return slices.ContainsFunc(b.Keys(), func(k Key) bool { return k.Key != "" && !k.Optional })
 }
 
 func (k Key) Stored(s secrets.Store) (string, error) {
@@ -120,24 +120,15 @@ type State struct {
 	Experimental bool
 }
 
-func StateOf(b Backend) State {
+func StateOf(b Backend, signedOut func(SignsItselfIn) said.Text) State {
 	s := State{Name: b.Name(), Experimental: b.Info().Experimental}
 	s.Problem, s.SignIn = b.Ready()
+	if own, itself := b.(SignsItselfIn); itself && s.Problem.IsZero() {
+		if s.Problem = signedOut(own); !s.Problem.IsZero() {
+			s.SignIn = b.Name()
+		}
+	}
 	return s
-}
-
-func (s State) Status() said.Text {
-	name := s.Name
-	switch {
-	case s.Name == NoBackend:
-		return said.T("No model backend: only programs and streams run")
-	case s.Experimental:
-		name += " (experimental, untested)"
-	}
-	if s.Problem.IsZero() {
-		return said.T("Runs with " + name + ", ready")
-	}
-	return said.T("Runs with "+name+", but ", s.Problem)
 }
 
 type PlanLimitError struct {
@@ -185,16 +176,6 @@ func (s BuiltinSet) ReadOnly(name string) bool {
 	return false
 }
 
-const NoBackend = "none"
-
-var NoModel = Problem{Text: said.T("this install has no model backend (llm.backend is " + NoBackend + ")"),
-	Fix: said.T(said.Cmd("settings", "set", "llm.backend", "<"+strings.Join(modelBackends(), "|")+">"))}
-
-func modelBackends() []string {
-	def, _ := settings.Lookup("llm.backend")
-	return slices.DeleteFunc(slices.Clone(def.Enum), func(b string) bool { return b == NoBackend })
-}
-
 type Unsupported struct{}
 
 func (Unsupported) Info() Info { return Info{} }
@@ -207,8 +188,6 @@ func (Unsupported) Able() Able { return AbleToRunAll{} }
 
 func (Unsupported) Ready() (problem said.Text, signIn string) { return said.Text{}, "" }
 
-func (Unsupported) ReachModel(context.Context, string) *Problem { return nil }
-
 func (Unsupported) Usage() usage.Meter { return usage.NoMeter{} }
 
 func (Unsupported) PlanUsage(context.Context) ([]usage.Limit, error) { return nil, nil }
@@ -216,17 +195,3 @@ func (Unsupported) PlanUsage(context.Context) ([]usage.Limit, error) { return ni
 func (Unsupported) Keys() []Key { return nil }
 
 func (Unsupported) MCP() (MCPConfig, bool) { return MCPConfig{}, false }
-
-type none struct{ Unsupported }
-
-type ableToRunNothing struct{ AbleToRunAll }
-
-func (ableToRunNothing) AgentModel(string) (string, error) { return "", NoModel.Err() }
-func (ableToRunNothing) ModelProblem(string) *Problem      { return &NoModel }
-
-func (none) Able() Able { return ableToRunNothing{} }
-
-func NewNone(Env) Backend { return none{} }
-
-func (none) Name() string         { return NoBackend }
-func (none) New() (Runner, error) { return nil, NoModel.Err() }
