@@ -114,7 +114,7 @@ func TestWhatWasKeptOfEachThingMovesToAFileOfItsOwn(t *testing.T) {
 	if now := string(ok(os.ReadFile(prompt))(t)); now != strings.Replace(src, "autonomator.enabled: false\n", "", 1) {
 		t.Errorf("the prompt: %s", now)
 	}
-	if rec := a.graph.automation("brief").template.Load(); rec == nil || rec.Installed != ok(a.installedHash("brief"))(t) || exists(a.formerInstalls().Path) {
+	if rec := a.graph.automation("brief").template.Load(); rec == nil || rec.Installed != ok(a.installedHash("automation:brief"))(t) || exists(a.formerInstalls().Path) {
 		t.Errorf("its template's record counts it as edited: %+v", rec)
 	}
 }

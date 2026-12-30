@@ -48,6 +48,12 @@ func (rd readiness) isOn() bool {
 	return rd.enabled && !rd.broken() && rd.lacks == nil && len(rd.untrusted) == 0
 }
 
+func (rd readiness) unfit() []problem.Problem { return problem.Errors(rd.is.Combined) }
+
+func (rd readiness) keepsItFromRunning() []problem.Problem {
+	return problem.EachOnce(append(rd.unfit(), statustree.AllRed(rd.is.Below...)...))
+}
+
 func (rd readiness) off() (why string) {
 	n := rd.node
 	switch {
@@ -179,7 +185,7 @@ func (n *automation) wrongAs(def *automationDefinition, why *unloaded, present b
 }
 
 func (n *automation) Implies() desired.Says {
-	says := itself(n, len(n.itsUnwritten()) > 0).Needing(n.needs()...).Hearing(streamKey + whatsAskedFor).Needing(desired.Line{To: configKey})
+	says := itself(n, len(n.itsUnwritten()) > 0).Needing(n.saysItNeeds()...).Hearing(streamKey + whatsAskedFor).Needing(desired.Line{To: configKey})
 	for _, part := range whatComesTo(automationKey) {
 		says = says.Needing(desired.Line{To: part + n.name})
 	}
@@ -191,12 +197,12 @@ func (n *automation) Implies() desired.Says {
 	return says
 }
 
-func (n *automation) needs() Dependencies {
+func (n *automation) saysItNeeds() Dependencies {
 	def := n.shown()
 	if def == nil {
 		return nil
 	}
-	needs := append(actionDependencies(def.Definition), triggerDependencies(n.g.app, def.Definition)...)
+	needs := slices.Concat(actionDependencies(def.Definition), whatItReliesOn(def.Definition), triggerDependencies(n.g.app, def.Definition))
 	if on := n.g.firstUsable(def.providers()); on != nil {
 		needs.Add(on.Key(), false)
 	}

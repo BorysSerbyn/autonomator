@@ -40,6 +40,7 @@ const (
 type Prompt struct {
 	Servers   []string
 	Tools     []string
+	Fixed     llm.Fixed
 	Params    []Param
 	Platforms []string
 	Outcome   llm.Contract
@@ -63,11 +64,21 @@ type Field struct {
 	Description string
 }
 
+const ReliesOnKey = "relies-on"
+
+const ReliesOnMeans = "The other prompts and programs it relies on, by name. While one of them is red, paused or not installed, " +
+	"it's red too and doesn't run, by hand or otherwise, until they're all well. Trusting it trusts them too, and doesn't turn them on."
+
 var Fields = []Field{
 	{Name: "servers", Type: "list", Description: "The plugins its tools come from, the MCP servers added with `plugins add`. " +
 		"Needed for every tool it lists but the app's own."},
+	{Name: "fixed", Type: "plugin: argument: value", Description: "Values it gives its plugins that the model can't change " +
+		"(`{cogsworth: {project: acme}}`): each is an argument that every tool of that plugin it lists takes. The model isn't " +
+		"offered it, the app sends it with every call, and a call that gives another is refused. Part of what's trusted. A " +
+		"prompt that has any can't have built-in tools that reach files or commands."},
 	{Name: "parameters", Type: "list of parameters", Description: "Values that differ per person or project, each a " +
 		"setting of its own (its params.<name>); see Parameters."},
+	{Name: ReliesOnKey, Type: "list", Description: ReliesOnMeans},
 	{Name: "platforms", Type: "list", Description: "The platforms it runs on (" + strings.Join(Platforms, ", ") + "); left out, all."},
 	{Name: "version", Type: "text", Description: "A template's version, shown beside it and what was installed from it " +
 		"(e.g. \"1.2.0\"); whether a template changed is told by its content, not this."},
@@ -117,6 +128,8 @@ func Platform() string {
 func (r Prompt) RunsHere() bool {
 	return len(r.Platforms) == 0 || slices.Contains(r.Platforms, Platform())
 }
+
+func (r Prompt) UsesTools() bool { return len(r.Tools) > 0 || len(r.Fixed) > 0 }
 
 type Set struct {
 	Prompts  []Definition
@@ -206,6 +219,7 @@ func parseSource(path, name string, raw []byte) (Definition, error) {
 	}
 	ext := doc.Ext[Namespace]
 	var outcome map[string]any
+	var fixed any
 	for ns, entries := range doc.Ext {
 		switch {
 		case ns == Namespace:
@@ -214,6 +228,12 @@ func parseSource(path, name string, raw []byte) (Definition, error) {
 			for field, v := range entries {
 				outcome[field] = v
 			}
+		case ns == Namespace+".fixed":
+			byPlugin := map[string]any{}
+			for plugin, v := range entries {
+				byPlugin[plugin] = v
+			}
+			fixed = byPlugin
 		case ns == Namespace+".on" || ns == Namespace+".expect":
 			key := strings.TrimPrefix(ns, Namespace+".")
 			section := map[string]any{}
@@ -284,6 +304,11 @@ func parseSource(path, name string, raw []byte) (Definition, error) {
 				return Definition{}, fmt.Errorf("%s.outcome is written twice", Namespace)
 			}
 			outcome = m
+		case k == "fixed":
+			if fixed != nil {
+				return Definition{}, fmt.Errorf("%s.fixed is written twice", Namespace)
+			}
+			fixed = cmp.Or(v, any(""))
 		case k == "platforms":
 			if err := decodeStrict(map[string]any{"p": v}, &struct {
 				P *[]string `json:"p"`
@@ -301,11 +326,17 @@ func parseSource(path, name string, raw []byte) (Definition, error) {
 	if err := llm.CheckToolNames(servers, doc.Tools); err != nil {
 		return Definition{}, fmt.Errorf("tools: %w", err)
 	}
+	var held llm.Fixed
+	if fixed != nil {
+		if held, err = llm.ParseFixed(fixed, servers); err != nil {
+			return Definition{}, fmt.Errorf("%s.fixed: %w", Namespace, err)
+		}
+	}
 	contract, err := parseOutcome(outcome, doc.Tools)
 	if err != nil {
 		return Definition{}, err
 	}
-	r := Prompt{Servers: servers, Tools: doc.Tools, Params: params, Platforms: platforms, Outcome: contract, Output: doc.Raw["output"] != nil}
+	r := Prompt{Servers: servers, Tools: doc.Tools, Fixed: held, Params: params, Platforms: platforms, Outcome: contract, Output: doc.Raw["output"] != nil}
 	if _, err := CheckParams(params); err != nil {
 		return Definition{}, err
 	}

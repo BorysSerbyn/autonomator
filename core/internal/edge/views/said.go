@@ -6,6 +6,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
+	"github.com/BorysSerbyn/autonomator/core/internal/datasets"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/schedule"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -13,7 +14,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-var storeNouns = map[string]string{edge.Tree: edge.Noun, edge.ClockNouns: edge.ClockNoun, edge.EventNouns: edge.EventNoun, "streams": "stream", "apps": "app", "plugins": "plugin", "remotes": "remote", "providers": "provider"}
+var storeNouns = map[string]string{edge.Tree: edge.Noun, edge.ClockNouns: edge.ClockNoun, edge.EventNouns: edge.EventNoun, "streams": "stream", "apps": "app", "plugins": "plugin", "datasets": "dataset", "remotes": "remote", "providers": "provider"}
 
 func Noun(section string) string {
 	if n, ok := storeNouns[section]; ok {
@@ -22,7 +23,7 @@ func Noun(section string) string {
 	return cmp.Or(section, edge.Noun)
 }
 
-var fromFiles = map[string]string{"program": automations.ProgramFile, "stream": streams.File, "app": apps.File}
+var fromFiles = map[string]string{"program": automations.ProgramFile, "stream": streams.File, "app": apps.File, "dataset": datasets.File}
 
 func cmd(args ...string) string { return product.Command + " " + strings.Join(args, " ") }
 

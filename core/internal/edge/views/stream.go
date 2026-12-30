@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/datasets"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -26,7 +27,7 @@ func Stream(f engine.StreamFacts) StreamView {
 	for i, e := range v.Events {
 		v.Events[i].HooksText = eventListeners(e.Hooks)
 	}
-	wordRows(v.Dependencies, v.Name)
+	wordRows(v.Dependencies)
 	for i, ac := range v.Actions {
 		v.Actions[i].Help = streamHelps[ac.Name]
 		if ac.Name == "delete" {
@@ -36,12 +37,19 @@ func Stream(f engine.StreamFacts) StreamView {
 	return v
 }
 
-func App(f engine.AppFacts) AppView                { return appView(f) }
-func Apps(fs []engine.AppFacts) []AppView          { return each(fs, appView) }
+func App(f engine.AppFacts) AppView                   { return appView(f) }
+func Apps(fs []engine.AppFacts) []AppView             { return each(fs, appView) }
+func Dataset(f engine.DatasetFacts) DatasetView       { return datasetView(f) }
+func Datasets(fs []engine.DatasetFacts) []DatasetView { return each(fs, datasetView) }
+
+func whatItKeeps(kinds []datasets.Kind) []Fact {
+	return each(kinds, func(k datasets.Kind) Fact { return Fact{k.Name, k.Path + ", kept " + k.KeptFor()} })
+}
+
 func SignIns(fs []engine.SignInFacts) []SignInView { return each(fs, signInView) }
 func Plugin(f engine.PluginFacts) PluginView {
 	v := pluginView(f)
-	wordRows(v.Dependencies, v.Name)
+	wordRows(v.Dependencies)
 	return v
 }
 

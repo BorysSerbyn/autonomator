@@ -37,7 +37,7 @@ func (d *automationDefinition) itsProviders(on itsProvider, all []listable) *Pro
 		if id, _ := x.exactly(p.Model); id != cmp.Or(p.Model, x.to.Model) {
 			row.Exactly = id
 		}
-		cant := x.cantDo(d.Name(), p, d.Config.LLM)
+		cant := x.cantDo(d.Name(), p, d.Config.LLM, d.Prompt.Fixed)
 		row.CantDo = setupProblems(cant)
 		if row.RunsOn = on.provider == p.Name; row.RunsOn {
 			row.Health, row.Problems = x.health, x.problems

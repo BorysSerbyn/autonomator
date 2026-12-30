@@ -9,7 +9,8 @@ The words the spec and the app use, and what each means here.
 - **Stream**: what prints events: a program I install, polled or live, or one built into the app
 - **App**, as something an automation needs: software outside autono, with scripts that say whether it's running, open it and quit it. "The app" is Autonomator itself
 - **Plugin**: an MCP server I add for prompts to use. An **account** is the same plugin again, signed in as someone else
-- **Template**: an automation, a stream or an app to install a copy of
+- **Dataset**: files that several automations share, each in a format I set
+- **Template**: an automation, a stream, an app, a plugin or a dataset to install a copy of, with what it needs
 - **Sign-in**: anything that has secrets of its own, by its name: a provider, a plugin, a program or a stream
 - **Model backend**: what runs prompts: Claude Code, a model API or Codex
 - **Provider**: a model backend I've set up, by its name: `claude-code`, `codex`, or a model API of mine such as `ollama`

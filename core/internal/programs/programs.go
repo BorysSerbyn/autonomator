@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
@@ -56,6 +57,8 @@ var Fields = []Field{
 		"with its start script before it runs, and kept open while it's on."},
 	{"holds", "list", "The apps it holds closed while it runs (their names, as `apps list` has them): " +
 		"each is quit with its stop script first, and opened again afterwards if it was running and nothing else still holds it."},
+	{"datasets", "list", "The datasets it reads or writes (their names, as `datasets list` has them), with the `datasets files` " +
+		"commands: while one can't be used, it doesn't run."},
 }
 
 func FieldsWithout(names ...string) []Field {
@@ -86,8 +89,8 @@ func CheckValues(file string, defs []settings.Setting) error {
 }
 
 type Dependency struct {
-	App, Permission string
-	TurnedOff       bool
+	App, Permission, Dataset string
+	TurnedOff                bool
 }
 
 type Keys struct {
@@ -102,6 +105,7 @@ type Declared struct {
 	Permissions []string `yaml:"permissions"`
 	Needs       []string `yaml:"needs"`
 	Holds       []string `yaml:"holds"`
+	Datasets    []string `yaml:"datasets"`
 }
 
 func (d Declared) Rows(file string) ([]Dependency, error) {
@@ -130,7 +134,10 @@ func (d Declared) Rows(file string) ([]Dependency, error) {
 			out = append(out, Dependency{App: app, TurnedOff: key.off})
 		}
 	}
-	return out, nil
+	for _, name := range d.Datasets {
+		out = append(out, Dependency{Dataset: name})
+	}
+	return out, installation.CheckUsed(file, "datasets", "a dataset", d.Datasets)
 }
 
 func Build(file string, f Keys, writes *bool) (Program, error) {

@@ -113,6 +113,7 @@ func TestEachNodeKeepsItsKindsTitleAndIconWhateverItsGroup(t *testing.T) {
 		{"stream:cal", "automation", "Stream", "wave", true},
 		{"plugin:p", "automation", "Plugin", "plug", false},
 		{"sign-in:g", "automation", "Sign-in", "key", false},
+		{"dataset:d", "automation", "Dataset", "database", true},
 		{"permission:x", "automation", "Permission", "lock", false},
 		{"app:mail", "automation", "App", "window", true},
 		{"remote:r", "remote", "Remote", "server", false},

@@ -43,7 +43,7 @@ func (o *CommandsOwn) TrustAppOf(ctx context.Context, known api.KnownAPI) error 
 	if err != nil {
 		return err
 	}
-	_, err = o.ApplyTrust(Apps, name, reviewed, false)
+	_, err = o.ApplyTrust(Apps, name, reviewed, OnlyTrust)
 	return err
 }
 

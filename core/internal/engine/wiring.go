@@ -2,17 +2,18 @@ package engine
 
 import (
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
+	"github.com/BorysSerbyn/autonomator/core/internal/datasets"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
-	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 )
 
 func init() {
-	Streams = &streamStore{place{name: "streams", noun: "stream", descFiles: []string{streams.File}, dir: Layout.Streams, required: true, shared: true}}
-	Apps = &appStore{place{name: "apps", noun: "app", descFiles: []string{apps.File}, dir: Layout.Apps, shared: true}}
-	Plugins = &pluginStore{place{name: "plugins", noun: "plugin", descFiles: []string{plugins.File}, dir: Layout.Plugins}}
-	stores = []Store{Hooks, Streams, Apps, Plugins}
+	Streams = &streamStore{place{name: "streams", noun: "stream", descFiles: []string{streams.File}, dir: Layout.Streams, required: true, shared: true, beforeRecords: true}}
+	Apps = &appStore{place{name: "apps", noun: "app", descFiles: []string{apps.File}, dir: Layout.Apps, shared: true, listedAlone: true, beforeRecords: true}}
+	Plugins = &pluginStore{place{name: "plugins", noun: "plugin", descFiles: []string{plugins.File}, dir: Layout.Plugins, listedAlone: true}}
+	Datasets = &datasetStore{place{name: "datasets", noun: "dataset", descFiles: []string{datasets.File}, dir: Layout.Datasets, required: true}}
+	stores = []Store{Hooks, Streams, Apps, Plugins, Datasets}
 	for _, s := range stores {
 		fileStores = append(fileStores, s)
 		kindsOfThings = append(kindsOfThings, kindOfThing{prefix: s.key(""), named: func(name string) thing { return s.node(name) }, state: s.Name()})
@@ -20,11 +21,13 @@ func init() {
 	Remotes = &remoteStore{place{name: "remotes", noun: "remote", dir: Layout.Remotes}}
 	Providers = &providerStore{place{name: "providers", noun: "provider", dir: Layout.Providers}}
 	fileStores = append(fileStores, Remotes, Providers)
-	promptStore = Hooks.(templates.Form)
-	templateForms = []templates.Form{promptStore, Streams.(templates.Form), Apps.(templates.Form)}
-	requests = []any{&notificationsAsked{}, &notificationAsked{}, &followedAsked{}, &remotesListed{}, &providersListed{}, &configuredAsked{}, &pluginsToConnect{}, &signInsToStore{}, &settingsAsked{}, &settingAsked{}, &memoriesAsked{}, &templatesListed{}, &templatePlanned{}, &templateUpdatesAsked{}, &runsPageAsked{}, &runEntryAsked{}, &hookAsked{}, &hooksListed{}, &streamAsked{}, &streamsListed{}, &appAsked{}, &appsListed{}, &pluginsAsked{}, &signInsAsked{}, &permissionsAsked{}, &reviewAsked{}, &untrustedAsked{}, &dependentsAsked{}, &catchUpPlanned{}, &gapsAsked{}, &updateAsked{},
+	promptStore = formOf(Hooks)
+	for _, s := range stores {
+		templateForms = append(templateForms, formOf(s))
+	}
+	requests = []any{&notificationsAsked{}, &notificationAsked{}, &followedAsked{}, &remotesListed{}, &providersListed{}, &configuredAsked{}, &pluginsToConnect{}, &signInsToStore{}, &settingsAsked{}, &settingAsked{}, &memoriesAsked{}, &templatesListed{}, &templatePlanned{}, &templateUpdatesAsked{}, &runsPageAsked{}, &runEntryAsked{}, &hookAsked{}, &hooksListed{}, &streamAsked{}, &streamsListed{}, &appAsked{}, &appsListed{}, &datasetAsked{}, &datasetsListed{}, &datasetFilesListed{}, &datasetFileRead{}, &pluginsAsked{}, &signInsAsked{}, &permissionsAsked{}, &reviewAsked{}, &untrustedAsked{}, &dependentsAsked{}, &catchUpPlanned{}, &gapsAsked{}, &updateAsked{},
 		&dismissedGaps{}, &trusted{}, &notified{}, &delivered{}, &releaseRead{}, &statusLineSaw{}, &updateStarting{}, &acknowledged{}, &catchUpRequested{}, &dismissedStreamError{}, &settingChanged{}, &llmProviderListed{}, &memoryAdded{}, &memoryRemoved{}, &memoryEdited{}, &memoriesCompacted{}, &turnedOn{}, &remoteSet{}, &providerSet{},
-		&deleteAct{}, &stopAct{}, &checkAct{}, &exportAct{}, &catchUpAct{}, &permissionAct{}, &runAct{}, &appOpenAct{}, &providersCheckAct{}, &providerOffersAct{}, &serverTryAct{}, &pluginsCheckAct{}, &hooksCheckAct{}, &servedAct{}, &acknowledgeAct{}, &usageAct{}, &setupAct{}, &reachAct{}, &compactAct{}, &defineAct{}, &reviewAct{}, &templateInstallAct{}, &templatesOverrideAct{}, &templatesSkipAct{}}
+		&deleteAct{}, &stopAct{}, &checkAct{}, &exportAct{}, &catchUpAct{}, &permissionAct{}, &runAct{}, &appOpenAct{}, &datasetWriteAct{}, &datasetDeleteAct{}, &providersCheckAct{}, &providerOffersAct{}, &serverTryAct{}, &pluginsCheckAct{}, &hooksCheckAct{}, &servedAct{}, &acknowledgeAct{}, &usageAct{}, &setupAct{}, &reachAct{}, &compactAct{}, &defineAct{}, &reviewAct{}, &templateInstallAct{}, &templatesOverrideAct{}, &templatesSkipAct{}}
 	templateOf = (*graph).shippedAs
 	kindsOfThings = append(kindsOfThings, kindOfThing{prefix: remoteKey, named: func(name string) thing { return Remotes.node(name) }}, kindOfThing{prefix: providerKey, named: func(name string) thing { return Providers.node(name) }, state: Providers.Name()}, kindOfThing{prefix: signInKey, named: func(name string) thing { return &SignIn{name: name} }}, kindOfThing{prefix: permissionKey, named: func(name string) thing { return &Permission{id: name} }},
 		kindOfThing{prefix: historyKey, named: func(name string) thing { return &runHistory{name: name, of: automationKey + name} }, comesTo: automationKey, folder: Layout.History},

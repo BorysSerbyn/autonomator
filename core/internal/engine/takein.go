@@ -111,10 +111,14 @@ func (a *App) writesFile(ctx context.Context, c *fileWritten) error {
 	unsettled := errors.Join(heeded(ctx), a.graph.settle(ctx))
 	_ = a.graph.checkWhatsDue(ctx)
 	if err := c.taken(a.graph); err != nil {
-		return fmt.Errorf("its file is written, but %w", cmp.Or(unsettled, err))
+		return writtenAnyway{fmt.Errorf("its file is written, but %w", cmp.Or(unsettled, err))}
 	}
 	return nil
 }
+
+type writtenAnyway struct{ error }
+
+func (w writtenAnyway) Unwrap() error { return w.error }
 
 func (a *App) writesConfig(w func() error) error { return a.writesTheConfig(context.Background(), w) }
 

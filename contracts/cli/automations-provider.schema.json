@@ -12,6 +12,7 @@
             "stop",
             "review",
             "turn-on",
+            "turn-on-all",
             "pause",
             "resume",
             "logs",
@@ -58,7 +59,7 @@
         },
         "review": {
           "type": "boolean",
-          "description": "Review is true when taking it trusts something not yet reviewed: show\nits review (the review action's output) first, and take it from there."
+          "description": "Review is true when taking it trusts something not yet reviewed, or\nleaves something it needs paused: show its review (the review action's output) first, and take it from there."
         },
         "help": {
           "type": "string",

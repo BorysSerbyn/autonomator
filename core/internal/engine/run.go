@@ -224,7 +224,8 @@ func (r *automationRun) neverBegan(ctx context.Context, called time.Time, err er
 func (r *automationRun) refused(err error) error {
 	if r.entry.ID != "" {
 		now := time.Now()
-		r.finish(taskOutcome(now, now, err))
+		run := taskOutcome(now, now, err)
+		r.finish(run)
 	}
 	return err
 }

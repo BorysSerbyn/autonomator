@@ -199,7 +199,7 @@ func rowOf(piece string) string {
 	return thing
 }
 
-var kinds = []string{"automation", "provider", "plugin", "tool", "sign-in", "app", "stream", "permission"}
+var kinds = []string{"automation", "provider", "plugin", "tool", "sign-in", "app", "dataset", "stream", "permission"}
 
 func byKind(a, b *Thing) int {
 	return cmp.Or(cmp.Compare(placeAmong(kinds, a.Kind), placeAmong(kinds, b.Kind)), cmp.Compare(a.Name, b.Name))

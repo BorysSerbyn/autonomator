@@ -16,8 +16,7 @@ type defineAct struct {
 	Store, Name string
 	From        string
 	Text        string
-	Staged      string
-	Replace     bool
+	howDefined
 }
 
 func (o *CommandsOwn) Add(ctx context.Context, s Store, name, from string, replace bool) (Defined, error) {
@@ -28,7 +27,7 @@ func (o *CommandsOwn) addFrom(ctx context.Context, s Store, name, from string, r
 	if err := o.stagingAllowed(); err != nil {
 		return Defined{}, err
 	}
-	x := defineAct{Store: s.Name(), Name: name, From: from, Replace: replace}
+	x := defineAct{Store: s.Name(), Name: name, From: from, howDefined: howDefined{Replace: replace}}
 	defer x.unstage()
 	if err := x.readFrom(o.Layout, s); err != nil {
 		return Defined{}, err
@@ -36,13 +35,12 @@ func (o *CommandsOwn) addFrom(ctx context.Context, s Store, name, from string, r
 	return requested[Defined](ctx, o.Client, &x, log)
 }
 
-func (a *App) define(ctx context.Context, s Store, name, from string, replace bool) (Defined, error) {
-	x := defineAct{Store: s.Name(), Name: name, From: from, Replace: replace}
+func (a *App) define(ctx context.Context, x defineAct, log io.Writer) (Defined, error) {
 	defer x.unstage()
-	if err := x.readFrom(a.Layout, s); err != nil {
+	if err := x.readFrom(a.Layout, storeNamed(x.Store)); err != nil {
 		return Defined{}, err
 	}
-	return a.defineHere(ctx, x, io.Discard)
+	return a.defineHere(ctx, x, log)
 }
 
 func (x *defineAct) unstage() { _ = os.RemoveAll(x.Staged) }
@@ -77,7 +75,7 @@ func (a *App) defineHere(ctx context.Context, x defineAct, log io.Writer) (Defin
 	if err != nil {
 		return Defined{}, err
 	}
-	d, err := parsed.define(ctx, a, x.Staged, x.Replace, log)
+	d, err := parsed.define(ctx, a, x.howDefined, log)
 	if err != nil {
 		return d, err
 	}

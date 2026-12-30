@@ -13,7 +13,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
-func (o providerOffer) cantDo(of string, p settings.LLMProvider, wants *LLMConfig) (out []problem.Problem) {
+func (o providerOffer) cantDo(of string, p settings.LLMProvider, wants *LLMConfig, fixed llm.Fixed) (out []problem.Problem) {
 	is, relists := o.running(p.Model), listsProviders(of)
 	cant := func(what, fix said.Text) {
 		out = append(out, problem.Problem{What: what, Fix: fix, Severity: problem.Error})
@@ -23,7 +23,7 @@ func (o providerOffer) cantDo(of string, p settings.LLMProvider, wants *LLMConfi
 	}
 	if asks := wants.asksAnAgent(); len(asks) > 0 && !is.IsAnAgent() {
 		cant(said.T(o.title+" can't "+strings.Join(asks, ", ")+": only "+strings.Join(agents(), " and ")+" do"), said.T("put one of them before it on the list: `", relists, "`"))
-	} else if err := is.CheckBuiltins(wants.BuiltinTools); err != nil {
+	} else if err := is.CheckBuiltins(wants.BuiltinTools, fixed); err != nil {
 		cant(said.T("on "+o.title+", "+err.Error()), said.T("`", said.Cmd("settings", "set", automations.Key(of, "builtinTools"), "<tools>"), "`, or list another provider: `", relists, "`"))
 	}
 	_, err := is.RunsOn(p.Model)
@@ -81,7 +81,7 @@ func cantRunOn(d automations.Definition, c RunConfig, offered []any) (out []prob
 			if p.Name != o.name {
 				continue
 			}
-			out = o.cantDo(d.Name(), p, c.LLM)
+			out = o.cantDo(d.Name(), p, c.LLM, d.Prompt.Fixed)
 			if len(d.Prompt.Outcome.NothingToDo) > 0 && !d.Prompt.Output && !llm.AsksOutcome(o.running(p.Model)) {
 				out = append(out, problem.Problem{Severity: problem.Attention,
 					What: said.T("its model's context is too small to ask it how a run went, so a run with nothing to do is recorded as done; an output schema can say it")})

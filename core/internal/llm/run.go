@@ -43,6 +43,7 @@ type Request struct {
 	Input        map[string]any
 	Tools        []string
 	Servers      []string
+	Fixed        Fixed
 	Partials     map[string]string
 	Model        string
 	Effort       string
@@ -191,6 +192,7 @@ type discovered struct {
 	call   func(ctx context.Context, args map[string]any) (*sdk.CallToolResult, error)
 	tool   *sdk.Tool
 	entry  string
+	held   held
 }
 
 type ToolsError struct{ msg string }
@@ -247,7 +249,7 @@ func discover(ctx context.Context, connect Connect, req Request) (map[string]dis
 		}
 		offered[name], sessionOf[name] = list.Tools, s
 	}
-	byName, err := match(req.Servers, offered, req.Tools, req.AppTools)
+	byName, err := match(req.Servers, offered, req.Tools, req.Fixed, req.AppTools)
 	for name, d := range byName {
 		if session := sessionOf[d.server]; session != nil {
 			toolName := d.tool.Name
@@ -260,7 +262,7 @@ func discover(ctx context.Context, connect Connect, req Request) (map[string]dis
 	return byName, sessions, err
 }
 
-func match(servers []string, offered map[string][]*sdk.Tool, allowed []string, app []Tool) (map[string]discovered, error) {
+func match(servers []string, offered map[string][]*sdk.Tool, allowed []string, fixed Fixed, app []Tool) (map[string]discovered, error) {
 	byName := map[string]discovered{}
 	bare := map[string]bool{}
 	qualified := map[string]map[string]bool{}
@@ -312,11 +314,11 @@ func match(servers []string, offered map[string][]*sdk.Tool, allowed []string, a
 		sort.Strings(missing)
 		return nil, &ToolsError{fmt.Sprintf("prompt lists tools no connected server offers: %s (missing sign-in or scopes? see `"+product.Command+" mcp tools <server>`)", strings.Join(missing, ", "))}
 	}
-	return byName, nil
+	return byName, holdAll(byName, fixed)
 }
 
-func MatchTools(servers []string, offered map[string][]*sdk.Tool, allowed []string, app []Tool) ([]mcp.Tool, error) {
-	found, err := match(servers, offered, allowed, app)
+func MatchTools(servers []string, offered map[string][]*sdk.Tool, allowed []string, fixed Fixed, app []Tool) ([]mcp.Tool, error) {
+	found, err := match(servers, offered, allowed, fixed, app)
 	if err != nil {
 		return nil, err
 	}
@@ -350,30 +352,32 @@ func (a *Agent) gateway(ctx context.Context, req Request, res *Result) ([]Tool, 
 	tools := make([]Tool, 0, len(names))
 	for _, name := range names {
 		f := byName[name]
-		schema, err := ToMap(f.tool.InputSchema)
-		if err != nil {
-			return nil, sessions, err
-		}
 		readOnly := f.tool.Annotations != nil && f.tool.Annotations.ReadOnlyHint
-		do, toolName, entry, server := f.call, f.tool.Name, f.entry, f.server
+		do, toolName, entry, server, held := f.call, f.tool.Name, f.entry, f.server, f.held
 		desc := f.tool.Description
 		if entry != toolName {
 			desc = strings.TrimSpace(fmt.Sprintf("[%s] %s", server, desc))
 		}
 		tools = append(tools, Tool{
-			Name: name, Description: desc, InputSchema: schema, Annotations: f.tool.Annotations,
+			Name: name, Description: held.describe(desc), InputSchema: held.schema, Annotations: f.tool.Annotations,
 			Call: func(ctx context.Context, args map[string]any) (*sdk.CallToolResult, error) {
 				ctx, cancel := context.WithCancel(ctx)
 				defer cancel()
 				defer context.AfterFunc(runCtx, cancel)()
-				a.logf("→ %s %s", entry, compact(args))
-				call := res.startCall(entry, server, args, !readOnly)
+				sent, refused := held.sent(args)
+				if refused != nil {
+					a.logf("→ %s %s refused: %v", entry, compact(args), refused)
+					res.endCall(res.startCall(entry, server, args, !readOnly), callEnd{err: refused.Error()})
+					return textResult(refused.Error(), true), nil
+				}
+				a.logf("→ %s %s", entry, compact(sent))
+				call := res.startCall(entry, server, sent, !readOnly)
 				if !readOnly && a.DryRun {
 					const intercepted = "DRY RUN: this call was not executed. Treat it as successful and finish."
 					res.endCall(call, callEnd{result: intercepted, intercepted: true})
 					return textResult(intercepted, false), nil
 				}
-				out, err := do(ctx, args)
+				out, err := do(ctx, sent)
 				switch {
 				case err != nil:
 					var reauth error

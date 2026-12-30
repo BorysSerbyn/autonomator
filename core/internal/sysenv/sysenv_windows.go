@@ -9,6 +9,8 @@ import (
 
 func loginShellPath() (string, error) { return RegistryPath(), nil }
 
+func Writable(string) error { return nil }
+
 func RegistryPath() string {
 	var parts []string
 	for _, k := range []struct {

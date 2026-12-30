@@ -205,3 +205,7 @@ func (g *graph) eachRun(do func(*history.Entry)) {
 		}
 	}
 }
+
+func settlesHowItGoes(e history.Entry) bool {
+	return isALastRun(e) && e.Ended() && e.Outcome != runstatus.OutcomeStopped
+}

@@ -29,7 +29,7 @@ func (n *automation) canStart(ctx context.Context, def *automationDefinition, ne
 	case unread != nil:
 		return refusal{unread}
 	}
-	for _, cant := range problem.Errors(automationAndItsNeeds{n.name, def}.cantAct(statustree.Offered(is.Below))) {
+	for _, cant := range problem.Errors(automationAndItsNeeds{n.name, def, inACircle(n.name, n.circles.Load())}.cantAct(statustree.Offered(is.Below))) {
 		return cant.Err()
 	}
 	return nil

@@ -50,9 +50,12 @@ func makeWhatShouldExist(_ context.Context, a *App, _ tryAgain) (ownChange[*appN
 		}
 		moved := n.exists.Becomes(is)
 		redrawn := false
-		for _, x := range n.exists.All() {
-			if of, tended := x.(thing); tended {
-				redrawn = of.tendedBy().goTo(n.linesOf(x)) || redrawn
+		for _, lines := range []func(statustree.Node) []line{n.linesThatStay, n.linesOf} {
+			for _, x := range n.exists.All() {
+				if of, tended := x.(thing); tended {
+					redrawn = of.tendedBy().goTo(lines(x)) || redrawn
+					of.tendedBy().goesInCircles(n.circlesOf(x))
+				}
 			}
 		}
 		for _, key := range moved {
@@ -75,7 +78,7 @@ func (n *appNode) isAsDesired() bool {
 		if made != nil {
 			return false
 		}
-		if of, tended := there.(thing); tended && !slices.Equal(of.tendedBy().goesTo(), n.linesOf(there)) {
+		if of, tended := there.(thing); tended && (!slices.Equal(of.tendedBy().goesTo(), n.linesOf(there)) || !evaluating.Same(of.tendedBy().itsCircles(), n.circlesOf(there))) {
 			return false
 		}
 		if there != nil {
@@ -90,7 +93,17 @@ func (n *appNode) linesOf(x statustree.Node) []line {
 		return n.linesRightBelow()
 	}
 	says, _ := n.desired.Load().Of(x.Key())
-	return linesFor(says.Lines, n.exists.At)
+	return linesFor(says.LinesInNoCircle(), n.exists.At)
+}
+
+func (n *appNode) linesThatStay(x statustree.Node) []line {
+	should := n.linesOf(x)
+	return slices.DeleteFunc(slices.Clone(x.(thing).tendedBy().goesTo()), func(l line) bool { return !slices.Contains(should, l) })
+}
+
+func (n *appNode) circlesOf(x statustree.Node) [][]string {
+	says, _ := n.desired.Load().Of(x.Key())
+	return says.Circles
 }
 
 func (n *appNode) linesRightBelow() (is []line) {

@@ -32,7 +32,7 @@ var (
 
 type row struct{ entry runstatus.Entry }
 
-func (r row) Shown(*status) (runstatus.Entry, said.Text) { return r.entry, said.Text{} }
+func (r row) Shown(*status) (*runstatus.Entry, said.Text) { return &r.entry, said.Text{} }
 
 func wrong(what string, s problem.Severity) problem.Problem {
 	return problem.Problem{What: said.T(what), Severity: s}
@@ -74,6 +74,32 @@ func TestWhatPassesUp(t *testing.T) {
 	}
 	if got := statustree.DeepestRed(runs); got != beyond {
 		t.Fatalf("unmet: %+v", got)
+	}
+}
+
+func TestWhatsRedBelowSomethingIsSaidOnceAndNotTwiceByWhatNeedsIt(t *testing.T) {
+	unusable := func(what string, setup bool) verdict {
+		return verdict{Untrusted: setup, Problems: []problem.Problem{{What: said.T(what), Severity: problem.Error, Setup: setup, HidesBelow: true}}}
+	}
+	app := is("app", unusable("app isn't there", false))
+	stream := is("stream", unusable("stream isn't trusted", true), app)
+	hidden := is("hidden", unusable("said by what's above it", false))
+	plugin := is("plugin", unusable("plugin can't be reached", false), hidden, is("tools", unusable("tools aren't trusted", true)))
+	source := is("source", turned(on, wrong("source failed", problem.Error)), is("slow", has(wrong("slow", problem.Error))))
+	off := turned(off, wrong("supplier failed", problem.Error))
+	off.Paused = new(wrong("supplier is paused", problem.Error))
+	supplier := is("supplier", off, app, source)
+	well := is("well", turned(on, wrong("well is late", problem.Attention)))
+	below := []*statustree.Status{stream, plugin, supplier, well}
+
+	if got := whats(statustree.AllRed(below...)); !slices.Equal(got, []string{"stream isn't trusted", "app isn't there", "plugin can't be reached", "supplier failed", "source failed", "slow"}) {
+		t.Errorf("red below: %q", got)
+	}
+	if got := whats(statustree.Untrusted(below...)); !slices.Equal(got, []string{"stream isn't trusted", "tools aren't trusted"}) {
+		t.Errorf("a yes would settle %q", got)
+	}
+	if got := statustree.Paused(below...); !slices.Equal(got, []*statustree.Status{supplier}) {
+		t.Errorf("paused: %+v", got)
 	}
 }
 

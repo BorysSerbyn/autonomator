@@ -3,7 +3,7 @@ import SwiftUI
 
 protocol ReviewShown: Reviewable {
     associatedtype Details: View
-    var wontRun: String? { get }
+    var review: Components.Schemas.ReviewView? { get }
     var reviewWarnings: [String] { get }
     @MainActor @ViewBuilder var reviewDetails: Details { get }
 }
@@ -88,15 +88,29 @@ struct TurnOnReview<Row: ReviewShown>: View {
                     .foregroundStyle(.secondary)
             }
         }
-        ForEach(review.rows.trustedToo, id: \.identity) { row in
-            Label(row.trustedTooText ?? "", systemImage: row.symbol)
-                .font(.subheadline)
-                .fixedSize(horizontal: false, vertical: true)
+        let trusts = review.review?.trusts ?? []
+        if !trusts.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(review.review?.trustsTitle ?? "").font(.headline)
+                ForEach(trusts, id: \.identity) { row in
+                    Label {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(row.title)
+                            Text(row.trustedTooText ?? "")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    } icon: {
+                        Image(systemName: row.symbol)
+                    }
+                }
+            }
         }
         DisclosureGroup("Details", isExpanded: $detailsOpen) {
             SettingsCard(nested: true) {
                 review.reviewDetails
-                ForEach(review.rows.trustedToo, id: \.identity) { row in
+                ForEach(trusts, id: \.identity) { row in
                     Divider().padding(.leading, SettingsMetrics.rowInset)
                     CardTitle(row.title, systemImage: row.symbol)
                     TrustedTooRows(row: row)
@@ -120,6 +134,12 @@ struct TrustedTooRows: View {
         if let plugin = row.plugin {
             PluginReviewRows(plugin: plugin)
         }
+        if let automation = row.automation {
+            TrustReviewView(routine: automation)
+        }
+        if let dataset = row.dataset {
+            DatasetReviewRows(dataset: dataset)
+        }
     }
 }
 
@@ -131,6 +151,23 @@ struct PluginReviewRows: View {
             InfoRow(label: fact.label) { PathText(path: fact.text) }
         }
         ChangedRow(changes: plugin.changes ?? [])
+    }
+}
+
+struct DatasetReviewRows: View {
+    let dataset: Components.Schemas.DatasetView
+
+    var body: some View {
+        ForEach(Array((dataset.keeps ?? []).enumerated()), id: \.offset) { _, fact in
+            InfoRow(label: fact.label) { Text(fact.text) }
+        }
+        if let script = dataset.migrate {
+            InfoRow(label: "Migrate") {
+                PathText(path: script.path)
+                ChecksumLine(checksum: script.checksum ?? "")
+            }
+        }
+        ChangedRow(changes: dataset.changes ?? [])
     }
 }
 
@@ -179,10 +216,13 @@ struct TurnOnSheet<Row: ReviewShown>: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             if let error = turnOn.error { RowError(message: error) }
-            if let wontRun = turnOn.review?.wontRun, !wontRun.isEmpty {
-                Label(wontRun, systemImage: "hand.raised.fill")
+            if let review = turnOn.review?.review, let unmet = review.unmet, !unmet.isEmpty {
+                UnmetRows(title: review.unmetTitle ?? "", unmet: unmet)
+            }
+            if let text = turnOn.allBelow?.confirm?.text {
+                Text(text)
                     .font(.subheadline)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack {
@@ -190,13 +230,39 @@ struct TurnOnSheet<Row: ReviewShown>: View {
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button(turnOn.confirmTitle) { Task { await turnOn.confirm() } }
+                if let all = turnOn.allBelow {
+                    Button(turnOn.confirmTitle(all)) { Task { await turnOn.confirm(allBelowToo: true) } }
+                        .disabled(turnOn.review == nil || turnOn.working)
+                }
+                Button(turnOn.confirmTitle(turnOn.action)) { Task { await turnOn.confirm() } }
                     .keyboardShortcut(.defaultAction)
                     .disabled(turnOn.review == nil || turnOn.action == nil || turnOn.working)
             }
         }
         .padding(20)
         .frame(width: 540)
+    }
+}
+
+struct UnmetRows: View {
+    let title: String
+    let unmet: [Components.Schemas.RunStatusReason]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(title, systemImage: "hand.raised.fill").foregroundStyle(.orange)
+            ForEach(Array(unmet.enumerated()), id: \.offset) { _, need in
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(need.text)
+                    if let fix = need.fix, !fix.isEmpty {
+                        Text(fix).foregroundStyle(.secondary)
+                    }
+                }
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .font(.subheadline)
     }
 }
 
@@ -358,10 +424,10 @@ struct DependencyRowView: View {
     }
 
     private var state: String? {
-        row.app?.runningText ?? row.stream?.summary ?? row.signIn.map {
+        row.app?.runningText ?? row.stream?.summary ?? row.automation?.summary ?? row.signIn.map {
             $0.unreadable ?? ($0.signedIn ? "Signed in" : "Not signed in")
         }
-            ?? row.plugin?.description
+            ?? row.plugin?.description ?? row.dataset?.description
     }
 }
 
@@ -370,6 +436,8 @@ extension DependencyRow {
         if stream != nil { return "antenna.radiowaves.left.and.right" }
         if app != nil { return "app.badge" }
         if plugin != nil { return "puzzlepiece.extension" }
+        if automation != nil { return "clock" }
+        if dataset != nil { return iconSymbol("database") }
         return "checkmark.shield"
     }
 }

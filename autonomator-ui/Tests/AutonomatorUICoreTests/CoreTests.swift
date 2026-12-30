@@ -309,7 +309,7 @@ private func reviewable(_ name: String, _ actions: String) throws -> HookView {
     await turnOn.load()
     let review = try #require(turnOn.review)
     #expect(turnOn.action?.label == "Trust and Turn On…" && turnOn.action?.review == true)
-    #expect(review.rows.notSignedIn.map(\.name) == ["cal"] && review.rows.trustedToo.map(\.called) == ["stream"])
+    #expect(review.rows.notSignedIn.map(\.name) == ["cal"])
     await turnOn.confirm()
     #expect(!turnOn.showing && turnOn.error == nil && reloaded == 1)
     #expect(ran(log) == ["routines trust open-meet --check --json", "routines trust open-meet --yes --resume --json"])
@@ -323,8 +323,12 @@ private func digest(_ actions: String) -> String {
 @Test func turningOnWithNoScreenReadsItFirstAndSaysWhyItCouldnt() async throws {
     let (cli, log) = try scriptedCLI([
         "automations show --json -- digest": digest(actions(("review", "routines trust digest --check"))),
-        "routines trust digest --check --json": digest(actions(("turn-on", "routines trust digest --yes --resume"))),
+        "routines trust digest --check --json": digest(
+            actions(
+                ("turn-on", "routines trust digest --yes --resume"),
+                ("turn-on-all", "routines trust digest --yes --resume-all"))),
         "routines trust digest --yes --resume --json": "!the config file is locked",
+        "routines trust digest --yes --resume-all --json": "!analysis has another file now",
         "automations show --json -- gone": "!no routine named gone",
     ])
     let turnOn = TurnOn<HookView>(name: "digest", cli: cli) { $0.automationsShow("digest") }
@@ -338,6 +342,8 @@ private func digest(_ actions: String) -> String {
             "automations show --json -- digest", "routines trust digest --check --json",
             "routines trust digest --yes --resume --json",
         ])
+    await turnOn.confirm(allBelowToo: true)
+    #expect(turnOn.error == "analysis has another file now" && ran(log).last == "routines trust digest --yes --resume-all --json")
     let gone = TurnOn<HookView>(name: "gone", cli: cli) { $0.automationsShow("gone") }
     await gone.load()
     #expect(gone.review == nil && gone.loadError == "no routine named gone")

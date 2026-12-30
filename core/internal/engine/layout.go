@@ -6,6 +6,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
+	"github.com/BorysSerbyn/autonomator/core/internal/datasets"
 	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -87,6 +88,12 @@ func (l Layout) MCPEndpoint() string { return l.in("mcp.json") }
 func (l Layout) secretsFile() string { return l.in("secrets.json") }
 
 func (l Layout) Plugins() string { return l.in("plugins") }
+
+func (l Layout) Datasets() string { return datasets.Dir(l.Data()) }
+
+func (l Layout) DatasetFiles(name string) datasets.Folder {
+	return datasets.Folder(l.in("dataset-data", name))
+}
 
 func (l Layout) SessionFolder(hook string) string { return l.in("session-folders", hook) }
 

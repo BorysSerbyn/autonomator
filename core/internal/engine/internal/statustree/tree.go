@@ -30,6 +30,7 @@ type Verdict struct {
 	NotTakenIn bool
 	DueACheck  bool
 	Untrusted  bool
+	Paused     *problem.Problem
 	Runs       *Activity
 	Outcome    runstatus.Outcome
 	Offers     *Offer
@@ -41,7 +42,9 @@ type Verdict struct {
 	Elsewhere  *Judgement
 }
 
-type Activity struct{ Off, Busy bool }
+type Activity struct {
+	Off, Busy bool
+}
 
 type Offer struct{ Of any }
 
@@ -50,7 +53,7 @@ type Combiner interface {
 }
 
 type Shower interface {
-	Shown(is *Status) (runstatus.Entry, said.Text)
+	Shown(is *Status) (row *runstatus.Entry, says said.Text)
 }
 
 type Judgement struct {
@@ -105,8 +108,7 @@ func StatusOf(of Node, v Verdict, below []*Status) *Status {
 	}
 	s.workOut()
 	if v.Shows != nil {
-		row, says := v.Shows.Shown(s)
-		s.Row, s.Says = &row, says
+		s.Row, s.Says = v.Shows.Shown(s)
 	}
 	return s
 }

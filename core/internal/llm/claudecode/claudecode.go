@@ -3,6 +3,7 @@ package claudecode
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -204,7 +205,9 @@ func (able) RunsOn(model string) (string, error) { return ClaudeModel(model) }
 
 func (able) Efforts() []string { return []string{"low", "medium", "high", "xhigh", "max"} }
 
-func (able) CheckBuiltins(names []string) error { return CheckClaudeBuiltins(names) }
+func (able) CheckBuiltins(names []string, fixed llm.Fixed) error {
+	return cmp.Or(CheckClaudeBuiltins(names), Protocols.Newest().Builtins().CheckFixed(names, fixed))
+}
 
 func (b *backend) Ready() (said.Text, string) {
 	if _, err := b.claudeCode(); err != nil {

@@ -339,6 +339,7 @@ commands:
     example: |-
       autono automations trust digest --check --json   # review only
       autono automations trust digest --yes --resume    # trust it and turn it on
+      autono automations trust digest --yes --resume-all  # and everything it needs that's paused
     flags:
       - name: --check
         type: bool
@@ -349,6 +350,9 @@ commands:
       - name: --resume
         type: bool
         usage: also turn it on, if it's off (turns it on in one step)
+      - name: --resume-all
+        type: bool
+        usage: also turn it on, with everything it needs that's paused, such as the automations it relies on
       - name: --yes
         type: bool
         usage: don't ask (after reviewing what it can reach)
@@ -370,6 +374,101 @@ commands:
   - command: daemon
     usage: autono daemon
     summary: Run routines on their schedules and hooks on streams' events (what starts at login)
+  - command: datasets add
+    usage: autono datasets add <dataset> [flags]
+    summary: Add a dataset from its dataset.yaml; it can be used once trusted
+    example: autono datasets add notes --from ./notes/dataset.yaml
+    flags:
+      - name: --from
+        type: string
+        usage: the dataset's description file
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/datasets-add.schema.json
+  - command: datasets files delete
+    usage: autono datasets files delete <dataset> <file> [flags]
+    summary: Delete one file of a dataset
+    flags:
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/datasets-files-delete.schema.json
+  - command: datasets files list
+    usage: autono datasets files list <dataset> [<pattern>] [flags]
+    summary: 'List a dataset''s files: their kind, size and when they were last written'
+    example: autono datasets files list notes 'days/2026-01-*.json' --json
+    flags:
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/datasets-files-list.schema.json
+  - command: datasets files read
+    usage: autono datasets files read <dataset> <file>
+    summary: Print a dataset's file, as it was written
+    example: autono datasets files read notes days/2026-01-31.json
+  - command: datasets files write
+    usage: autono datasets files write <dataset> <file> [flags]
+    summary: Write a file to a dataset, if it fits
+    example: autono datasets files write notes days/2026-01-31.json --from ./today.json
+    flags:
+      - name: --from
+        type: string
+        usage: read the content from this path, rather than from stdin (- for stdin)
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/datasets-files-write.schema.json
+  - command: datasets list
+    usage: autono datasets list [flags]
+    summary: 'List datasets: their version, trust, and what relies on them'
+    flags:
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/datasets-list.schema.json
+  - command: datasets remove
+    usage: autono datasets remove <dataset> [flags]
+    summary: 'Remove a dataset: its dataset.yaml and trust; its files stay, and nothing deletes them any more'
+    flags:
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/datasets-remove.schema.json
+  - command: datasets show
+    usage: autono datasets show <dataset> [flags]
+    summary: 'Show a dataset: its dataset.yaml, trust, and where its files are'
+    flags:
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/datasets-show.schema.json
+  - command: datasets trust
+    usage: autono datasets trust <dataset> [flags]
+    summary: Review what a dataset keeps, and trust it
+    flags:
+      - name: --check
+        type: bool
+        usage: only show what it keeps and what changed; trust nothing
+      - name: --json
+        type: bool
+        usage: machine-readable output
+      - name: --yes
+        type: bool
+        usage: don't ask (after reviewing it)
+    jsonOutput: cli/datasets-trust.schema.json
+  - command: datasets update
+    usage: autono datasets update <dataset> [flags]
+    summary: Replace a dataset's dataset.yaml and migrate script; it needs trusting again
+    example: autono datasets add notes --from ./notes/dataset.yaml
+    flags:
+      - name: --from
+        type: string
+        usage: the dataset's description file
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/datasets-update.schema.json
   - command: guide
     usage: autono guide [<topic>] [flags]
     summary: How to write an automation or add a plugin, by topic; a tool's name as the topic gives its full help
@@ -1129,7 +1228,7 @@ commands:
     jsonOutput: cli/streams-update.schema.json
   - command: templates install
     usage: autono templates install [<template>] [flags]
-    summary: 'Install a template: an automation, a stream or an app; it starts off and untrusted'
+    summary: 'Install a template and everything it needs: each starts off and untrusted'
     example: |-
       autono templates install projects/acme/standup
       autono templates install personal/digest --set lookback=72h
@@ -1146,7 +1245,7 @@ commands:
     jsonOutput: cli/templates-install.schema.json
   - command: templates list
     usage: autono templates list [flags]
-    summary: List templates for this OS (--all for every OS); a hook comes with its stream, as one
+    summary: List templates for this OS (--all for every OS), each with what it brings
     flags:
       - name: --all
         type: bool

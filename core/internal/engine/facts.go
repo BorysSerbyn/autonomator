@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -12,7 +11,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
+	"github.com/BorysSerbyn/autonomator/core/internal/datasets"
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -41,6 +42,7 @@ type HookFacts struct {
 	Tools         []string              `json:"tools"`
 	BuiltinTools  []string              `json:"builtinTools"`
 	LLMProviders  *PromptProviders      `json:"llmProviders,omitempty"`
+	Fixed         llm.Fixed             `json:"fixed,omitempty"`
 	Schedule      string                `json:"schedule,omitempty"`
 	Staleness     string                `json:"staleness,omitempty"`
 	Timeout       string                `json:"timeout"`
@@ -59,6 +61,7 @@ type HookFacts struct {
 	ToolsError    string                `json:"toolsError,omitempty"`
 	Dependencies  []DependencyFacts     `json:"dependencies"`
 	Unmet         []said.Text           `json:"unmet,omitempty"`
+	PausedBelow   []string              `json:"pausedBelow,omitempty"`
 	Warnings      []string              `json:"warnings,omitempty"`
 }
 
@@ -106,6 +109,8 @@ type DependencyFacts struct {
 	SignIn     *SignInFacts     `json:"signIn,omitempty"`
 	Stream     *StreamFacts     `json:"stream,omitempty"`
 	Plugin     *PluginFacts     `json:"plugin,omitempty"`
+	Automation *HookFacts       `json:"automation,omitempty"`
+	Dataset    *DatasetFacts    `json:"dataset,omitempty"`
 }
 
 type AppFacts struct {
@@ -200,6 +205,20 @@ type PluginFacts struct {
 	Warnings     []string           `json:"warnings,omitempty"`
 	Dependencies []DependencyFacts  `json:"dependencies,omitempty"`
 	Dependents   []DependentFacts   `json:"dependents,omitempty"`
+}
+
+type DatasetFacts struct {
+	FileFacts
+	Name       string             `json:"name"`
+	Source     string             `json:"source,omitempty"`
+	Version    int                `json:"version,omitempty"`
+	Kinds      []datasets.Kind    `json:"kinds,omitempty"`
+	Migrate    *ScriptFacts       `json:"migrate,omitempty"`
+	Folder     string             `json:"folder,omitempty"`
+	Trusted    bool               `json:"trusted"`
+	Changes    []string           `json:"changes,omitempty"`
+	Problems   []runstatus.Reason `json:"problems,omitempty"`
+	Dependents []DependentFacts   `json:"dependents,omitempty"`
 }
 
 type PluginChecked struct {

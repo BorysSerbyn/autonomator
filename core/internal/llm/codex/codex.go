@@ -206,7 +206,9 @@ func (able) RunsOn(model string) (string, error) {
 
 func (able) Efforts() []string { return Protocols.Newest().Efforts() }
 
-func (able) CheckBuiltins(names []string) error { return CheckCodexBuiltins(names) }
+func (able) CheckBuiltins(names []string, fixed llm.Fixed) error {
+	return cmp.Or(CheckCodexBuiltins(names), Protocols.Newest().Builtins().CheckFixed(names, fixed))
+}
 
 func (b *backend) Ready() (said.Text, string) {
 	if _, _, err := b.find(); err != nil {

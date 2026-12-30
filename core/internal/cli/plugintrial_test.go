@@ -28,7 +28,7 @@ func servePluginFixture(mode string) {
 	noop := func(context.Context, *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
 		return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: "ok"}}}, nil
 	}
-	schema := map[string]any{"type": "object"}
+	schema := map[string]any{"type": "object", "properties": map[string]any{"project": map[string]any{"type": "string"}}}
 	if mode != "empty" {
 		srv.AddTool(&sdk.Tool{Name: "read_thing", InputSchema: schema, Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true}}, noop)
 		ann := &sdk.ToolAnnotations{}

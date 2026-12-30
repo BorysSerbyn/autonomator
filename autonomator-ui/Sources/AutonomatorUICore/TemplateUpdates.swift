@@ -50,8 +50,8 @@ public final class TemplateUpdates: ObservableObject {
         switch result {
         case .success(let list):
             updates = list
-            let names = Set(selectable.map(\.name))
-            ticked.formIntersection(names)
+            let ids = Set(selectable.map(\.id))
+            ticked.formIntersection(ids)
         case .failure(let failure):
             error = failure.message
         }
@@ -59,28 +59,28 @@ public final class TemplateUpdates: ObservableObject {
 
     public var selectable: [TemplateUpdate] { updates.filter { $0.blockedReason == nil } }
 
-    public func isTicked(_ name: String) -> Bool { ticked.contains(name) }
+    public func isTicked(_ id: String) -> Bool { ticked.contains(id) }
 
-    public func setTicked(_ name: String, _ on: Bool) {
-        guard !busy, selectable.contains(where: { $0.name == name }) else { return }
-        if on { ticked.insert(name) } else { ticked.remove(name) }
+    public func setTicked(_ id: String, _ on: Bool) {
+        guard !busy, selectable.contains(where: { $0.id == id }) else { return }
+        if on { ticked.insert(id) } else { ticked.remove(id) }
     }
 
     public func selectAll() {
         guard !busy else { return }
-        ticked = Set(selectable.map(\.name))
+        ticked = Set(selectable.map(\.id))
     }
 
     public var canOverride: Bool { phase == .choosing && !toOverride.isEmpty }
 
-    public var toOverride: [String] { selectable.map(\.name).filter(ticked.contains) }
+    public var toOverride: [String] { selectable.map(\.id).filter(ticked.contains) }
 
     public func override() async {
         guard canOverride else { return }
-        let (names, limit) = (toOverride, Self.overrideTimeout)
+        let (ids, limit) = (toOverride, Self.overrideTimeout)
         phase = .overriding
         error = nil
-        switch await cli.background({ $0.within(limit).templatesOverride(names, skipRest: true) }) {
+        switch await cli.background({ $0.within(limit).templatesOverride(ids, skipRest: true) }) {
         case .success(let output):
             overridden = output.overridden
         case .failure(let failure):

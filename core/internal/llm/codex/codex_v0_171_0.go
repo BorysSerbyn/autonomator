@@ -105,7 +105,7 @@ var codexBuiltins0_171_0 = llm.BuiltinSet{Tools: []llm.BuiltinTool{
 	{Name: codexShell, Allows: "running commands, in Codex's sandbox (read-only without write)", ReadOnly: true},
 	{Name: codexWrite, Allows: "commands and Codex's file edits changing files in the run's folder"},
 	{Name: codexNetwork, Allows: "commands reaching the network (with write)"},
-	{Name: codexWebSearch, Allows: "searching the web", ReadOnly: true},
+	{Name: codexWebSearch, Allows: "searching the web", ReadOnly: true, WebOnly: true},
 	{Name: codexViewImage, Allows: "looking at image files", ReadOnly: true},
 }}
 

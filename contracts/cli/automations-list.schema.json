@@ -12,6 +12,7 @@
             "stop",
             "review",
             "turn-on",
+            "turn-on-all",
             "pause",
             "resume",
             "logs",
@@ -58,7 +59,7 @@
         },
         "review": {
           "type": "boolean",
-          "description": "Review is true when taking it trusts something not yet reviewed: show\nits review (the review action's output) first, and take it from there."
+          "description": "Review is true when taking it trusts something not yet reviewed, or\nleaves something it needs paused: show its review (the review action's output) first, and take it from there."
         },
         "help": {
           "type": "string",
@@ -201,6 +202,75 @@
       ],
       "description": "Confirm is what to ask before taking an action."
     },
+    "DatasetView": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string",
+          "description": "Path is its dataset.yaml in the app's folders (absent while it isn't installed)."
+        },
+        "description": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string",
+          "description": "Source is its dataset.yaml as written (datasets show)."
+        },
+        "version": {
+          "type": "integer",
+          "description": "Version is the version of the dataset its dataset.yaml describes."
+        },
+        "keeps": {
+          "items": {
+            "$ref": "#/$defs/Fact"
+          },
+          "type": "array",
+          "description": "Keeps is each kind of file it keeps, by name: where files of that kind go, and how long they're kept."
+        },
+        "migrate": {
+          "$ref": "#/$defs/ExternalAppScript",
+          "description": "Migrate is its copy of the script that converts the files of an earlier version; it runs only once it's trusted."
+        },
+        "folder": {
+          "type": "string",
+          "description": "Folder is where its files are, apart from its dataset.yaml: updating or removing the dataset leaves them there."
+        },
+        "trusted": {
+          "type": "boolean",
+          "description": "Trusted is whether its dataset.yaml is what I trusted; until it is, nothing in it can be read or written."
+        },
+        "changes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Changes since it was last trusted."
+        },
+        "problems": {
+          "items": {
+            "$ref": "#/$defs/RunStatusReason"
+          },
+          "type": "array",
+          "description": "Problems are what's wrong with it, as status lists them for it, each with its fix."
+        },
+        "dependents": {
+          "items": {
+            "$ref": "#/$defs/DependentRow"
+          },
+          "type": "array",
+          "description": "Dependents are what runs that relies on it, itself or through a plugin."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "trusted"
+      ],
+      "description": "DatasetView is a dataset: what it keeps and where, whether it's trusted, and what relies on it."
+    },
     "DependencyRow": {
       "properties": {
         "name": {
@@ -208,7 +278,7 @@
         },
         "called": {
           "type": "string",
-          "description": "Called is what it is, in a word (app, permission, sign-in, stream,\nplugin), for saying it: its view is the one field of the row set."
+          "description": "Called is what it is, in a word (app, permission, sign-in, stream,\nplugin, automation, dataset), for saying it: its view is the one field of the row set."
         },
         "off": {
           "type": "boolean",
@@ -227,11 +297,11 @@
         },
         "title": {
           "type": "string",
-          "description": "Title names it as what it is to what depends on it (\"Its stream, cal\"),\nto head its details."
+          "description": "Title names it as what it is to what depends on it (\"Its stream, cal\"), or\nby itself in a review (\"The stream cal\"), to head its details."
         },
         "trustedTooText": {
           "type": "string",
-          "description": "TrustedTooText says, while TrustedToo, what trusting it with what\ndepends on it means (\"Its stream, cal, is trusted with it: …\")."
+          "description": "TrustedTooText says, in a review's trusts, what uses it and what trusting it means."
         },
         "app": {
           "$ref": "#/$defs/AppView"
@@ -248,6 +318,13 @@
         },
         "plugin": {
           "$ref": "#/$defs/PluginView"
+        },
+        "automation": {
+          "$ref": "#/$defs/HookView",
+          "description": "Automation is one it relies on, whole: what that one depends on is in its\nown dependencies, and not in this list."
+        },
+        "dataset": {
+          "$ref": "#/$defs/DatasetView"
         }
       },
       "additionalProperties": false,
@@ -310,7 +387,7 @@
       "required": [
         "path"
       ],
-      "description": "ExternalAppScript is an app's start or stop script, by its checksum."
+      "description": "ExternalAppScript is a script of an app or a dataset, by its checksum."
     },
     "ExtraView": {
       "properties": {
@@ -562,7 +639,7 @@
         },
         "wontRun": {
           "type": "string",
-          "description": "WontRun says, while something it needs keeps it from running (a\npermission, a sign-in, an app, a stream), that it won't run, and why."
+          "description": "WontRun says, while something it needs keeps it from running (a\npermission, a sign-in, an app, a stream, an automation it relies on),\nthat it won't run, and why."
         },
         "batch": {
           "type": "boolean",
@@ -584,6 +661,13 @@
         "llmProviders": {
           "$ref": "#/$defs/LLMProvidersView",
           "description": "LLMProviders are the providers a prompt can run on, and the one it runs on; absent for a program."
+        },
+        "fixed": {
+          "items": {
+            "$ref": "#/$defs/Fact"
+          },
+          "type": "array",
+          "description": "Fixed are the values it gives its plugins that the model can't change, a\nline each (\"cogsworth's project\", \"acme\" as JSON writes it), which\ntrusting it approves."
         },
         "schedule": {
           "type": "string",
@@ -632,7 +716,7 @@
         },
         "trusted": {
           "type": "boolean",
-          "description": "Trusted is whether it may run for real: what it can reach is what I\ntrusted, and so is each app or stream it depends on; its problems say\nwhy not."
+          "description": "Trusted is whether it may run for real: what it can reach is what I\ntrusted, and so is everything it depends on; its problems say\nwhy not."
         },
         "changes": {
           "items": {
@@ -669,7 +753,11 @@
             "$ref": "#/$defs/DependencyRow"
           },
           "type": "array",
-          "description": "Dependencies are everything it depends on, its own and those of what it\ndepends on (its plugins, its stream), each once, as its graph is walked:\nthe stream it listens to, its plugins, apps, permissions and sign-ins."
+          "description": "Dependencies are everything it depends on, its own and those of what it\ndepends on (its plugins, its stream), each once, as its graph is walked:\nthe stream it listens to, its plugins, apps, permissions and sign-ins, and\nthe automations it relies on, each with its own."
+        },
+        "review": {
+          "$ref": "#/$defs/ReviewView",
+          "description": "Review is what to weigh before saying yes, in a trust review (trust\n--check) only."
         },
         "warnings": {
           "items": {
@@ -1166,6 +1254,34 @@
         "secrets"
       ],
       "description": "ProgramView is a program: the copy of its executable the app runs, and what its description file declares."
+    },
+    "ReviewView": {
+      "properties": {
+        "trustsTitle": {
+          "type": "string",
+          "description": "TrustsTitle heads Trusts."
+        },
+        "trusts": {
+          "items": {
+            "$ref": "#/$defs/DependencyRow"
+          },
+          "type": "array",
+          "description": "Trusts are what the same yes trusts beside it, itself or through\nanother, each once however many use it. An automation's own dependencies\nare still in it, but those that are trusted too are rows of this list."
+        },
+        "unmetTitle": {
+          "type": "string",
+          "description": "UnmetTitle heads Unmet."
+        },
+        "unmet": {
+          "items": {
+            "$ref": "#/$defs/RunStatusReason"
+          },
+          "type": "array",
+          "description": "Unmet is what will still keep it from running once it's trusted and\nturned on, each with its fix: never what the yes itself settles."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
     },
     "RunStatusCatchingUp": {
       "properties": {
@@ -1887,6 +2003,10 @@
             "attention",
             "none"
           ]
+        },
+        "review": {
+          "$ref": "#/$defs/ReviewView",
+          "description": "Review is what to weigh before saying yes, in a trust review (trust\n--check) only."
         },
         "wontRun": {
           "type": "string",

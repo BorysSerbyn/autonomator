@@ -62,7 +62,9 @@ func (x *automationDefinition) turnOn(a *App) (TurnOn, error) {
 	if rd.broken() {
 		return TurnOn{}, rd.wrong.Err()
 	}
-	return turnOnOf(a, x.Definition, rd), nil
+	t := turnOnOf(a, x.Definition, rd)
+	t.Unfit = rd.unfit()
+	return t, nil
 }
 
 func (n *automation) settled(def *automationDefinition) *automationDefinition {
@@ -198,7 +200,7 @@ func (rd readiness) view(needs []dependsOn, all []listable) *HookFacts {
 	def, offered := rd.def, statustree.Offered(rd.is.Below)
 	d := def.Definition
 	v := HookFacts{Entry: rd.entry(), Node: rd.is.Describe(), FileFacts: fileFacts(d.File), Called: calledOf(d), Tools: []string{}, BuiltinTools: []string{}}
-	v.Dependencies, v.Trusted, v.Unmet = dependencyRows(needs, rd.untrusted...), len(rd.untrusted) == 0, unmet(rd.is.Below)
+	v.Dependencies, v.Trusted, v.Unmet = dependencyRows(needs, rd.untrusted...), len(rd.untrusted) == 0, whatsOf(rd.keepsItFromRunning())
 	c := rd.Config
 	v.Timeout, v.Folder = settings.DurationText(c.Timeout), c.WorkFolder
 	v.EachRun = settings.EachRunSupersedes
@@ -211,6 +213,9 @@ func (rd readiness) view(needs []dependsOn, all []listable) *HookFacts {
 		v.Program = programView(needs, Hooks, d.Name(), *d.Program)
 	}
 	describeTrigger(d, &v, rd, offered)
+	for _, s := range statustree.Paused(rd.is.Below...) {
+		v.PausedBelow = append(v.PausedBelow, s.Of.Name())
+	}
 	v.Actions = actions(d, v, rd)
 	return &v
 }
@@ -231,6 +236,10 @@ func actions(d automations.Definition, v HookFacts, rd readiness) Offers {
 		as.add("stop", "", name)
 	}
 	as.toggle(tree, name, rd.needsTurnOn(), v.Enabled, v.Trusted, "--resume")
+	if i := slices.IndexFunc(as, func(a Offer) bool { return a.Name == "turn-on" }); i >= 0 && len(v.PausedBelow) > 0 {
+		as[i].Review = true
+		as.add("turn-on-all", tree, name, "--resume-all").Review = true
+	}
 	as.add("logs", tree, name)
 	as.add("report", tree, name)
 	if d.Prompt != nil {
@@ -348,11 +357,14 @@ func (c *Client) CreatePrompt(ctx context.Context, name, file, source string, re
 	if parsed.Prompt == nil {
 		return Defined{}, ErrFromAFile()
 	}
-	return requested[Defined](ctx, c, &defineAct{Store: Hooks.Name(), Name: name, From: name + prompts.Ext, Text: source, Replace: replace}, io.Discard)
+	return requested[Defined](ctx, c, &defineAct{Store: Hooks.Name(), Name: name, From: name + prompts.Ext, Text: source, howDefined: howDefined{Replace: replace}}, io.Discard)
 }
 
 func (a *App) writeHook(ctx context.Context, parsed automations.Definition, staged string, replace bool) (warning said.Text, err error) {
 	name := parsed.Name()
+	if err := a.checkCircle(parsed); err != nil {
+		return warning, err
+	}
 	if parsed.Prompt != nil {
 		if a.graph.at(Hooks, name) == nil {
 			if err := a.runsNoPrompts(); err != nil {

@@ -1,6 +1,8 @@
 package problem
 
 import (
+	"slices"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
@@ -68,6 +70,21 @@ func (p Problem) Err() error {
 		return said.Errorf("%s: `%s`", p.What, p.Fix)
 	}
 	return said.Errorf("%s: %s", p.What, p.Fix)
+}
+
+func EachOnce(ps []Problem) (once []Problem) {
+	for _, p := range ps {
+		if !slices.ContainsFunc(once, func(o Problem) bool { return o.What.String() == p.What.String() }) {
+			once = append(once, p)
+		}
+	}
+	return once
+}
+
+func Without(ps, those []Problem) []Problem {
+	return slices.DeleteFunc(slices.Clone(ps), func(p Problem) bool {
+		return slices.ContainsFunc(those, func(o Problem) bool { return o.What.String() == p.What.String() })
+	})
 }
 
 func Errors(ps []Problem) []Problem {

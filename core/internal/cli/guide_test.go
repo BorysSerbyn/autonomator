@@ -9,6 +9,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
+	"github.com/BorysSerbyn/autonomator/core/internal/datasets"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -47,6 +48,9 @@ func TestGuide(t *testing.T) {
 	}
 	for _, f := range apps.Fields {
 		documented["apps"] = append(documented["apps"], "`"+f.Name+"` (")
+	}
+	for _, f := range datasets.Fields {
+		documented["datasets"] = append(documented["datasets"], "`"+f.Name+"` (")
 	}
 	for _, f := range settings.EventFields {
 		documented["hooks"] = append(documented["hooks"], "`"+f.Name+"` (")
@@ -99,5 +103,8 @@ func TestGuideExamplesParse(t *testing.T) {
 	}
 	if _, err := apps.Parse("photos", "app.yaml", blocks(read("apps.md"), "yaml")[0]); err != nil {
 		t.Errorf("the example app.yaml: %v", err)
+	}
+	if _, err := datasets.Parse("field-notes", "dataset.yaml", blocks(read("datasets.md"), "yaml")[0]); err != nil {
+		t.Errorf("the example dataset.yaml: %v", err)
 	}
 }

@@ -18,6 +18,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
@@ -257,7 +258,7 @@ func TestTrustingAProgramTrustsTheAppItNeeds(t *testing.T) {
 	if err != nil || !slices.Equal(r.Also, []string{"app cal-app"}) || len(v.Dependencies) != 1 || !v.Dependencies[0].TrustedToo || v.Dependencies[0].App.Start.Checksum == "" {
 		t.Fatalf("%v %+v", err, r)
 	}
-	if _, err := asked(a).ApplyTrust(x.Store(), x.Name(), r, false); err != nil {
+	if _, err := asked(a).ApplyTrust(x.Store(), x.Name(), r, OnlyTrust); err != nil {
 		t.Fatal(err)
 	}
 	if v := ok(asked(a).AppView("cal-app"))(t); !v.Trusted {
@@ -335,7 +336,7 @@ func TestAProblemIsSaidOnceWhateverPathsLeadToIt(t *testing.T) {
 		}
 		a.LoadInstallations()
 		var out []string
-		for _, what := range unmet(statusesBelow(ok(a.graph.automationNamed(hook.Name()))(t))) {
+		for _, what := range whatsOf(statustree.AllRed(statusesBelow(ok(a.graph.automationNamed(hook.Name()))(t))...)) {
 			out = append(out, what.String())
 		}
 		return out
@@ -514,7 +515,7 @@ func TestAnAppIsCheckedAsItsTrusted(t *testing.T) {
 		t.Fatal("an app that isn't trusted shows as running, so its script ran")
 	}
 	r := ok(c.ReviewTrust(Apps, "cal-app"))(t)
-	if _, err := c.ApplyTrust(Apps, "cal-app", r, false); err != nil {
+	if _, err := c.ApplyTrust(Apps, "cal-app", r, OnlyTrust); err != nil {
 		t.Fatal(err)
 	}
 	if v := ok(c.AppView("cal-app"))(t); !v.Running {

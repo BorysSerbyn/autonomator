@@ -1,7 +1,7 @@
 shell: app.go outputs.go prompt.go annotations.go version.go shell_*.go
 tools: tools.go
 forwarding: qualified.go servecmd.go remotescmd.go rows.go
-installations: routinescmd.go routinesedit.go routinespause.go streamscmd.go trustcmd.go appscmd.go
+installations: routinescmd.go routinesedit.go routinespause.go streamscmd.go trustcmd.go appscmd.go datasetscmd.go
 runs: run.go stopcmd.go runscmd.go gapscmd.go statuscmd.go bugreport.go
 mcp: mcpserver.go mcprelay.go mcpendpoint.go mcptools.go mcpconnect.go secretpage.go auth.go
 app: setupcmd.go settings.go templatescmd.go templateupdatescmd.go updatecmd.go uninstallcmd.go usagecmd.go memorycmd.go notifications.go permissionscmd.go pluginscmd.go providerscmd.go providerinstall.go loginitems.go paths.go schedulecmd.go guide.go daemon*.go

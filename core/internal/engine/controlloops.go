@@ -180,6 +180,15 @@ func (n *ExternalApp) tend(g *graph) {
 	g.describes(n, evaluating.Of4(n.status, n.file, &n.running, &n.claims, n.described))
 }
 
+func (n *Dataset) tend(g *graph) {
+	g.tendInstalled(n)
+	g.check(n, does("check the dataset "+n.name).shortly("check it").forAtMost(looksWithin), n.checkFiles, every(time.Minute))
+	g.actuator(n, does("convert what's in the dataset "+n.name).shortly("convert what's in it").forAtMost(ConvertsWithin+time.Minute), n.convertFix(), pace{}, n.converts, changeTo(n))
+	g.actuator(n, does("tidy the dataset "+n.name).shortly("tidy it").forAtMost(looksWithin), said.T("let the app write there, and it's tried again by itself"), pace{retryAfter: tidiesAgain}, n.tidies, changeTo(n))
+	g.judges(n, evaluating.Of3(n.readsItsFile(g, n), &n.files, g.hooksGoing(n), n.judged))
+	g.describes(n, evaluating.Of3(n.status, n.file, &n.files, n.described))
+}
+
 func (n *remoteNode) tend(g *graph) {
 	g.stream(n, n.following(), n.follow)
 	g.sensor(n, does("reach "+n.name).shortly("reach it"), n.hear, onStream(n.following()))

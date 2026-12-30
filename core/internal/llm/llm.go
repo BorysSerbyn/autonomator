@@ -39,7 +39,7 @@ type Able interface {
 	RunsOn(model string) (string, error)
 	Efforts() []string
 	IsAnAgent() bool
-	CheckBuiltins(names []string) error
+	CheckBuiltins(names []string, fixed Fixed) error
 }
 
 func CheckEffort(of string, is Able, effort string) error {
@@ -63,7 +63,7 @@ func (AbleToRunAll) Efforts() []string {
 
 func (AbleToRunAll) IsAnAgent() bool { return true }
 
-func (AbleToRunAll) CheckBuiltins([]string) error { return nil }
+func (AbleToRunAll) CheckBuiltins([]string, Fixed) error { return nil }
 
 type Info struct {
 	Title, RunsOn  string
@@ -149,6 +149,7 @@ func (e *PlanLimitError) String() string {
 type BuiltinTool struct {
 	Name, Allows string
 	ReadOnly     bool
+	WebOnly      bool
 }
 
 type BuiltinSet struct {

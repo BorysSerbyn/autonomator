@@ -22,13 +22,13 @@ struct TemplateUpdatesView: View {
                     }
                 } else {
                     SettingsCard {
-                        ForEach(Array(model.updates.enumerated()), id: \.element.name) { i, update in
+                        ForEach(Array(model.updates.enumerated()), id: \.element.id) { i, update in
                             if i > 0 { Divider().padding(.leading, SettingsMetrics.rowInset) }
                             TemplateUpdateRow(
                                 update: update,
                                 ticked: Binding(
-                                    get: { model.isTicked(update.name) },
-                                    set: { model.setTicked(update.name, $0) }),
+                                    get: { model.isTicked(update.id) },
+                                    set: { model.setTicked(update.id, $0) }),
                                 disabled: model.busy)
                         }
                     }
@@ -114,10 +114,8 @@ struct TemplateUpdateRow: View {
                         .font(.subheadline)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if let with = update.with, !with.isEmpty {
-                    note(
-                        "Also updates its stream\(with.count == 1 ? "" : "s") \(with.joined(separator: ", ")).",
-                        systemImage: "arrow.triangle.branch", tint: .secondary)
+                if let with = update.withText, !with.isEmpty {
+                    note(with, systemImage: "arrow.triangle.branch", tint: .secondary)
                 }
                 if let blocked = update.blockedReason {
                     note("Can't be overridden: \(blocked)", systemImage: "nosign", tint: .secondary)
@@ -166,7 +164,7 @@ struct TemplateUpdatesDone: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
-                ForEach(overridden, id: \.name) { item in
+                ForEach(overridden, id: \.id) { item in
                     HStack(spacing: 6) {
                         Text(verbatim: item.name).font(.body.weight(.medium))
                         Tag(text: item.kind.rawValue)
@@ -174,6 +172,7 @@ struct TemplateUpdatesDone: View {
                             Text(verbatim: version).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 8)
+                        if item.added == true { Tag(text: "New") }
                         if item.trusted {
                             Tag(text: "Trusted", tint: .green)
                         } else {

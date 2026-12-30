@@ -7,6 +7,8 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
+
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 var openMeetReplies = map[string]string{
@@ -102,6 +104,26 @@ var briefReplies = map[string]string{
 	"hooks trust brief --check --json":     "@trust-brief.json",
 }
 
+func TestTurningOnARoutineWithAllItReliesOn(t *testing.T) {
+	replies := map[string]string{"hooks trust brief --yes --resume-all --json": "{}"}
+	for k, v := range briefReplies {
+		replies[k] = v
+	}
+	h, f, _ := newRoutineOnEvents(t, "brief", replies)
+	h.turnOn.actions = func() []contract.Action {
+		return append(h.actions(), contract.Action{Name: "turn-on-all", Label: "Turn On All", Review: true,
+			Command: []string{"hooks", "trust", "brief", "--yes", "--resume-all"},
+			Confirm: &contract.Confirm{Title: "Trust and Turn On All", Text: "It also turns on collector."}})
+	}
+	test.Tap(button(t, h.Content(), "Turn On…"))
+	mustShow(t, review(t, h.turnOn), "It also turns on collector.", "Trust and Turn On")
+	test.Tap(button(t, review(t, h.turnOn), "Trust and Turn On All"))
+	f.mustHaveRun(t, "hooks trust brief --yes --resume-all --json")
+	if h.turnOn.dialog != nil {
+		t.Fatal("the review stayed open once it was all on")
+	}
+}
+
 func TestTurningOnARoutineAndItsStream(t *testing.T) {
 	replies := map[string]string{"hooks trust brief --yes --resume --json": "{}"}
 	for k, v := range briefReplies {
@@ -117,12 +139,12 @@ func TestTurningOnARoutineAndItsStream(t *testing.T) {
 	c = review(t, h.turnOn)
 	mustShow(t, c, "Turn on brief", "When a meeting.started event (from cal)", "Before you turn it on",
 		"it can write (Bash) and acts on outside event data", "cal needs signing in",
-		"It can be turned on now; it works once signed in", "Its stream, cal, is trusted with it.",
-		"Its app, zoom, is trusted with it.")
+		"It can be turned on now; it works once signed in", "Trusted with it", "The stream cal", "It tells brief something happened.",
+		"The app zoom")
 	mustNotShow(t, c, "Trusting it lets it run for real")
 	test.Tap(rowOf(t, review(t, h.turnOn), "Details"))
-	mustShow(t, review(t, h.turnOn), "Built-in tools", "Bash", "Its stream, cal", "Watches", "My calendar",
-		"/home/me/.config/acme/streams/cal/watch", "cal-token", "Its app, zoom", "/home/me/.config/acme/apps/zoom/start",
+	mustShow(t, review(t, h.turnOn), "Built-in tools", "Bash", "The stream cal", "Watches", "My calendar",
+		"/home/me/.config/acme/streams/cal/watch", "cal-token", "The app zoom", "/home/me/.config/acme/apps/zoom/start",
 		"SHA-256 5d41402abc4b…", "/home/me/.config/acme/apps/zoom/stop", "SHA-256 7d793037a076…")
 	test.Tap(button(t, review(t, h.turnOn), "Sign In"))
 	f.mustHaveRun(t, "auth login cal --browser")

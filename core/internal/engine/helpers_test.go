@@ -658,7 +658,7 @@ func addProvider(t *testing.T, a *App, name string, fields map[string]string) {
 func trusts(t *testing.T, a *App, s Store, name string) {
 	t.Helper()
 	r := ok(asked(a).ReviewTrust(s, name))(t)
-	if _, err := asked(a).ApplyTrust(s, name, r, false); err != nil {
+	if _, err := asked(a).ApplyTrust(s, name, r, OnlyTrust); err != nil {
 		t.Fatal(err)
 	}
 }

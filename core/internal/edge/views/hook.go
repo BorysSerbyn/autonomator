@@ -5,6 +5,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
@@ -41,17 +42,31 @@ func Hook(f engine.HookFacts, now time.Time) HookView {
 			v.ModelText, v.ModelDefault = modelText(f.LLMProviders)
 		}
 	}
-	wordRows(v.Dependencies, v.Name)
+	for i, d := range f.Dependencies {
+		if d.Automation != nil {
+			v.Dependencies[i].Automation = new(Hook(*d.Automation, now))
+		}
+	}
+	wordRows(v.Dependencies)
 	for i, ac := range v.Actions {
 		v.Actions[i].Help = actionHelp(onEvents, ac.Name, v.Trusted)
 		switch {
 		case ac.Name == "turn-on" && ac.Review:
-			v.Actions[i].Confirm = &Confirm{Title: trustAndTurnOn, Text: said.turnOnNote}
+			v.Actions[i].Confirm = &Confirm{Title: turnsOn(ac.Name, v.Trusted), Text: said.turnOnNote}
+		case ac.Name == "turn-on-all":
+			v.Actions[i].Confirm = &Confirm{Title: turnsOn(ac.Name, v.Trusted), Text: "“" + turnsOn(ac.Name, v.Trusted) + "” also turns on " + listed(f.PausedBelow) + "."}
 		case ac.Name == "delete":
 			v.Actions[i].Confirm = &Confirm{Title: "Delete " + v.Name + "?", Text: deleteText(v.Program != nil)}
 		}
 	}
 	return v
+}
+
+func fixedValues(f llm.Fixed) (out []Fact) {
+	for argument, value := range f.Each {
+		out = append(out, Fact{Label: argument, Text: value})
+	}
+	return out
 }
 
 func lastEvent(rows []DependencyRow, now time.Time) []Fact {
@@ -63,11 +78,8 @@ func lastEvent(rows []DependencyRow, now time.Time) []Fact {
 	return nil
 }
 
-func wordRows(rows []DependencyRow, of string) {
+func wordRows(rows []DependencyRow) {
 	for i, r := range rows {
 		rows[i].Title = "Its " + r.Called + ", " + r.Name
-		if r.TrustedToo {
-			rows[i].TrustedTooText = trustedTooText(r.Called, r.Name, of)
-		}
 	}
 }

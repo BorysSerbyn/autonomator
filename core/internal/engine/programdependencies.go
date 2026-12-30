@@ -7,9 +7,12 @@ import (
 func programDependencies(name string, p programs.Program) Dependencies {
 	var ds Dependencies
 	for _, d := range p.Dependencies {
-		if d.Permission != "" {
+		switch {
+		case d.Permission != "":
 			ds.Add(permissionKey+d.Permission, false)
-		} else {
+		case d.Dataset != "":
+			ds.Add(datasetKey+d.Dataset, false)
+		default:
 			ds.Add(appKey+d.App, d.TurnedOff)
 		}
 	}

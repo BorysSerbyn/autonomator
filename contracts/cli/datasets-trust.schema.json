@@ -1,0 +1,221 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "datasets-trust.schema.json",
+  "$defs": {
+    "DependentRow": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "off": {
+          "type": "boolean",
+          "description": "Off is true when it holds this closed while it runs, rather than needing\nit running."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "description": "DependentRow is one automation or stream that depends on a thing, and whether it holds it off."
+    },
+    "ExternalAppScript": {
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "checksum": {
+          "type": "string",
+          "description": "Checksum is its SHA-256 (trust is keyed to it)."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "path"
+      ],
+      "description": "ExternalAppScript is a script of an app or a dataset, by its checksum."
+    },
+    "Fact": {
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "label",
+        "text"
+      ]
+    },
+    "RunStatusReason": {
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "open-url",
+            "show-run",
+            "show-stream",
+            "show-updates",
+            "show-setup",
+            "show-notifications",
+            "show-remotes",
+            "show-page",
+            "show-app"
+          ],
+          "description": "Action is what choosing it shows, worked out by the core: open-url\n(open URL with the system's default handler), show-run (Hook's\nwindow, on Run if there's one, on its gaps with Gaps), show-stream\n(Stream's window), show-updates (the app's updates), show-setup\n(setup), show-notifications (the notifications waiting for me to\nacknowledge them), show-remotes (Remote, among the remotes, with\nits problems), show-page (Page) or show-app (the\napp). show-updates, show-setup, show-page and show-app are this app's own pages: a problem or a thing on a remote gives show-remotes\ninstead. Frontends map it one to one."
+        },
+        "url": {
+          "type": "string",
+          "description": "URL, for open-url: an http or https link."
+        },
+        "routine": {
+          "type": "string",
+          "description": "Hook and Run (a history ID, as `runs show` takes it) are what it's about."
+        },
+        "section": {
+          "type": "string",
+          "enum": [
+            "routines",
+            "hooks"
+          ],
+          "description": "Section is the section Hook is shown in."
+        },
+        "run": {
+          "type": "string"
+        },
+        "gaps": {
+          "type": "boolean",
+          "description": "Gaps is true, with show-run, when it's about its gaps: show its window\non them."
+        },
+        "stream": {
+          "type": "string",
+          "description": "Stream is the stream it's about."
+        },
+        "remote": {
+          "type": "string",
+          "description": "Remote is the remote it's about, or the one it comes from."
+        },
+        "review": {
+          "type": "boolean",
+          "description": "Review is true, with show-run, when it's about neither a run nor gaps:\nshow its window on its review."
+        },
+        "page": {
+          "type": "string",
+          "description": "Page is, with show-page, the ID of the page to show, one of those that\npaths lists: a page this app adds."
+        },
+        "text": {
+          "type": "string",
+          "description": "Text says what's wrong (\"standup failed\", \"the app mail isn't installed\");\nFix how to fix it, when there's a fix, for frontends to show on demand."
+        },
+        "fix": {
+          "type": "string"
+        },
+        "health": {
+          "type": "string",
+          "enum": [
+            "error",
+            "attention"
+          ],
+          "description": "Health is its severity: error, or attention (gaps to catch up,\nnotifications to acknowledge)."
+        },
+        "setup": {
+          "type": "boolean",
+          "description": "Setup is true for a one-time step only I can take (trust it, sign in,\nallow a permission), which setup lists."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Quiet is true for a problem that's only shown: no notification tells of it."
+        },
+        "node": {
+          "type": "string",
+          "description": "Node is the key of the node in the status tree it's a problem of."
+        },
+        "stoppedBy": {
+          "type": "string",
+          "description": "StoppedBy is the key of the node whose problem stopped what this one is\nof, when that's why: it's told there, once for everything it stopped."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "action",
+        "text",
+        "health"
+      ],
+      "description": "Reason is one problem, the one shape every problem has: what's wrong, its fix, its severity and where choosing it leads."
+    }
+  },
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "path": {
+      "type": "string",
+      "description": "Path is its dataset.yaml in the app's folders (absent while it isn't installed)."
+    },
+    "description": {
+      "type": "string"
+    },
+    "source": {
+      "type": "string",
+      "description": "Source is its dataset.yaml as written (datasets show)."
+    },
+    "version": {
+      "type": "integer",
+      "description": "Version is the version of the dataset its dataset.yaml describes."
+    },
+    "keeps": {
+      "items": {
+        "$ref": "#/$defs/Fact"
+      },
+      "type": "array",
+      "description": "Keeps is each kind of file it keeps, by name: where files of that kind go, and how long they're kept."
+    },
+    "migrate": {
+      "$ref": "#/$defs/ExternalAppScript",
+      "description": "Migrate is its copy of the script that converts the files of an earlier version; it runs only once it's trusted."
+    },
+    "folder": {
+      "type": "string",
+      "description": "Folder is where its files are, apart from its dataset.yaml: updating or removing the dataset leaves them there."
+    },
+    "trusted": {
+      "type": "boolean",
+      "description": "Trusted is whether its dataset.yaml is what I trusted; until it is, nothing in it can be read or written."
+    },
+    "changes": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "description": "Changes since it was last trusted."
+    },
+    "problems": {
+      "items": {
+        "$ref": "#/$defs/RunStatusReason"
+      },
+      "type": "array",
+      "description": "Problems are what's wrong with it, as status lists them for it, each with its fix."
+    },
+    "dependents": {
+      "items": {
+        "$ref": "#/$defs/DependentRow"
+      },
+      "type": "array",
+      "description": "Dependents are what runs that relies on it, itself or through a plugin."
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "name",
+    "trusted"
+  ],
+  "title": "autono datasets trust --json",
+  "description": "DatasetView is a dataset: what it keeps and where, whether it's trusted, and what relies on it."
+}

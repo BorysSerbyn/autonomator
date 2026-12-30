@@ -77,15 +77,39 @@ func (s *Status) Red() *problem.Problem {
 	return nil
 }
 
-func Untrusted(heads ...*Status) []problem.Problem {
-	var out []problem.Problem
+func AllRed(heads ...*Status) (red []problem.Problem) {
 	walk(heads, func(s *Status) bool {
-		if p := s.Red(); s.Untrusted && p != nil {
-			out = append(out, *p)
+		var hidden bool
+		for _, p := range problem.Errors(s.Problems) {
+			red, hidden = append(red, p), hidden || p.HidesBelow && !s.awaitsTrust(p)
+		}
+		return !hidden
+	})
+	return red
+}
+
+func (s *Status) awaitsTrust(p problem.Problem) bool { return s.Untrusted && p.Setup }
+
+func Untrusted(heads ...*Status) (awaiting []problem.Problem) {
+	walk(heads, func(s *Status) bool {
+		for _, p := range problem.Errors(s.Problems) {
+			if s.awaitsTrust(p) {
+				awaiting = append(awaiting, p)
+			}
 		}
 		return true
 	})
-	return out
+	return awaiting
+}
+
+func Paused(heads ...*Status) (paused []*Status) {
+	walk(heads, func(s *Status) bool {
+		if s.Paused != nil {
+			paused = append(paused, s)
+		}
+		return true
+	})
+	return paused
 }
 
 func TakenIn(heads ...*Status) bool {

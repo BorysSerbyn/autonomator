@@ -55,6 +55,7 @@ const (
 	IconGet       = "get"
 	IconGauge     = "gauge"
 	IconDone      = "done"
+	IconDatabase  = "database"
 )
 
 func Icon(section string, run bool) string {
