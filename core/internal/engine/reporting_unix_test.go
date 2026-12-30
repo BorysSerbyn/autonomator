@@ -7,9 +7,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -46,6 +49,63 @@ func TestWhatTurnsRedAndRecoversAtOnceIsToldBoth(t *testing.T) {
 	}
 	if want := []string{"one failed", "two failed", "one recovered"}; !slices.Equal(told, want) {
 		t.Fatalf("told %q, want %q", told, want)
+	}
+}
+
+func TestARunChangesTheVerdictOnlyOnceItEnds(t *testing.T) {
+	for eachRun, onceItWorksAgain := range map[string]runstatus.Health{"supersedes-previous": runstatus.HealthOK, "stands-alone": runstatus.HealthAttention} {
+		a := testApp(t)
+		gate := filepath.Join(t.TempDir(), "ends-")
+		addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
+		addOnEvents(t, a, "notes", "program.yaml", recordingHook+"each-run: "+eachRun+"\n",
+			"read ev; id=${ev#*'\"id\":\"'}; id=${id%%'\"'*}\nwhile [ ! -e '"+gate+"'$id ]; do sleep 0.01; done\nexit $(cat '"+gate+"'$id)\n")
+		p := listen(t, a)
+		p.disp.Wait()
+		verdict, told, runs := runstatus.HealthOK, []string(nil), 0
+		shows := func(when string, running bool) {
+			t.Helper()
+			is := judgedStatus(t, a, time.Now()).Row("notes")
+			var titles []string
+			for _, n := range notificationsOf(t, a) {
+				titles = append(titles, n.Title)
+			}
+			if is.Health != verdict || is.Running != running || !slices.Equal(titles, told) {
+				t.Errorf("%s, %s: %s, running %v, told %q; want %s, %v, %q", eachRun, when, is.Health, is.Running, titles, verdict, running, told)
+			}
+		}
+		run := func(exits string, becomes runstatus.Health, tells ...string) {
+			t.Helper()
+			now, id := time.Now(), fmt.Sprint("m", runs)
+			runs++
+			recordRan(t, a, "notes", runstatus.Run{ID: "notes/waits", StartedAt: now, QueuedAt: &now, Outcome: runstatus.OutcomeQueued})
+			p.disp.Wait()
+			shows("while a run waits", false)
+			x := a.graph.automation("notes")
+			if err := a.change(&changeOf[*automation]{x, func(n *automation) error {
+				n.forgetsRuns(func(r *unwrittenRun) bool { return r.ID == "notes/waits" })
+				return nil
+			}}); err != nil {
+				t.Fatal(err)
+			}
+			p.prints("cal", []occurrence.Observed{event(id, "meeting.started", now)})
+			until(t, "ran", func() bool {
+				last := x.lastRun()
+				return last != nil && last.Outcome == runstatus.OutcomeRunning && last.Deadline != nil
+			})
+			shows("while a run goes", true)
+			if err := os.WriteFile(gate+id, []byte(exits), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			p.disp.Wait()
+			verdict, told = becomes, append(told, tells...)
+			shows("once a run exited with "+exits, false)
+		}
+		run("0", runstatus.HealthOK)
+		run("1", runstatus.HealthError, "notes failed")
+		run("1", runstatus.HealthError)
+		run("0", onceItWorksAgain, "notes recovered")
+		run("0", onceItWorksAgain)
+		run("1", runstatus.HealthError, "notes failed")
 	}
 }
 

@@ -127,10 +127,10 @@ func (n *automation) howItsRunsGo(is automationSet, runs runsRead, kept toDoRead
 		}
 		last.Health, out.ran.LastRun = last.Outcome.Health(), last
 	}
-	trouble, run := runTrouble(n.name, runs.last, now)
+	trouble, failed := runTrouble(n.name, runs, now)
 	switch oldest := out.ran.OldestGap; {
-	case run != "":
-		out.opens.Run = run
+	case failed != nil:
+		out.opens.Run = failed.ID
 	case oldest != nil:
 		out.opens.Run, out.opens.Gaps = oldest.Run, true
 	}
@@ -146,9 +146,9 @@ func (n *automation) howItsRunsGo(is automationSet, runs runsRead, kept toDoRead
 		}
 	}
 	if !trouble.IsZero() {
-		p := problem.Problem{What: trouble, Severity: problem.Error, StoppedBy: runs.last.StoppedBy}
-		if run != "" {
-			p.Fix = said.T(said.Cmd("runs", "show", run))
+		p := problem.Problem{What: trouble, Severity: problem.Error}
+		if failed != nil {
+			p.Fix, p.StoppedBy, p.Failed = said.T(said.Cmd("runs", "show", failed.ID)), failed.StoppedBy, failed
 		}
 		out.problems = append(out.problems, p)
 	}

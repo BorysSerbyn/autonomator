@@ -31,15 +31,14 @@ func busy(r runstatus.Ran) bool {
 	return r.LastRun != nil && !r.LastRun.Ended()
 }
 
-func runTrouble(name string, last *runstatus.Run, now time.Time) (what said.Text, run string) {
+func runTrouble(name string, runs runsRead, now time.Time) (what said.Text, failed *runstatus.Run) {
 	switch {
-	case last == nil:
-	case stuck(*last, now):
-		return said.T(name + " is stuck: its run is still going past its deadline"), ""
-	case last.Outcome != runstatus.OutcomeRunning && last.Outcome.Health() == runstatus.HealthError:
-		return said.T(name + " " + outcomeText(last.Outcome)), last.ID
+	case runs.last != nil && stuck(*runs.last, now):
+		return said.T(name + " is stuck: its run is still going past its deadline"), nil
+	case runs.ended != nil && runs.ended.Outcome.Health() == runstatus.HealthError:
+		return said.T(name + " " + outcomeText(runs.ended.Outcome)), runs.ended
 	}
-	return said.Text{}, ""
+	return said.Text{}, nil
 }
 
 func outcomeText(o runstatus.Outcome) string {

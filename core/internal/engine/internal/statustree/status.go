@@ -129,7 +129,7 @@ func (s *Status) Snapshot(grey bool) *runstatus.Snapshot {
 			node = NotCheckedYet(node)
 		}
 		out.Nodes = append(out.Nodes, node)
-		if grey || s.busy() || s.unchecked {
+		if grey || s.unchecked {
 			out.Held[s.Of.Key()] = true
 		}
 		if _, only := s.Of.(OnlySpeaksUp); only && len(s.Problems) == 0 {
