@@ -331,6 +331,13 @@ func (d *Dispatcher) Busy(name string) bool {
 	return t != nil && t.busy
 }
 
+func (d *Dispatcher) GoesLater(name string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	t := d.targets[name]
+	return t != nil && t.later != nil
+}
+
 func (d *Dispatcher) Drop(name string) (dropped []Job) {
 	d.mu.Lock()
 	defer d.mu.Unlock()

@@ -147,7 +147,7 @@ func (g *graph) mayCatchUp(ctx context.Context, def *automationDefinition) error
 	if err := n.mayRun(def, false); err != nil {
 		return err
 	}
-	return n.canStart(ctx)
+	return n.canStart(ctx, true)
 }
 
 const CatchUpMax = 20

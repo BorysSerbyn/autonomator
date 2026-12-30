@@ -158,7 +158,7 @@ func (r *automationRun) turn(ctx context.Context, called time.Time) (release fun
 		}
 		r.entry.Folder, r.entry.Extra = r.def.Config.WorkFolder, r.extra
 		needed := r.n.actionNeeds(r.def)
-		if err := r.n.canStart(ctx); err != nil {
+		if err := r.n.canStart(ctx, !r.admitted); err != nil {
 			return nil, err
 		}
 		release, err = r.g.takeTurn(ctx, claimFor(needsOf(edgesTo(r.n, needed)), r.n, !r.dryRun), func(reason string) {
@@ -175,7 +175,7 @@ func (r *automationRun) turn(ctx context.Context, called time.Time) (release fun
 			release()
 			return nil, err
 		case evaluating.Same(r.n.runnable(), r.def) && slices.Equal(r.n.actionNeeds(r.def), needed):
-			if err = r.n.canStart(ctx); err == nil && r.def.Prompt != nil {
+			if err = r.n.canStart(ctx, !r.admitted); err == nil && r.def.Prompt != nil {
 				r.on, err = r.n.runsOn()
 			}
 			if err != nil {

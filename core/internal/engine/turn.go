@@ -15,10 +15,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
-func (n *automation) canStart(ctx context.Context) error {
+func (n *automation) canStart(ctx context.Context, hurries bool) error {
 	why := n.whatKeepsItFromRunning()
 	if len(why) > 0 || !n.knowsItsModel() {
-		n.goesThroughItsLoops(ctx)
+		n.goesThroughItsLoops(ctx, hurries)
 		why = n.whatKeepsItFromRunning()
 	}
 	switch red := statustree.DeepestRed(statusesBelow(n)...); {
@@ -54,12 +54,22 @@ type notStarted struct {
 
 func (c *notStarted) apply(g *graph) error {
 	c.of.forgetsRuns(func(u *unwrittenRun) bool { return u.ID == c.run.ID })
+	if c.run.Counted {
+		c.of.keptBack.Store(new(append(c.of.keptBackSince(time.Now().Add(-rateWindow)), c.run.StartedAt)))
+	}
 	err := c.of.toDo().letsPass(c.run, c.of)
 	red := statustree.DeepestRed(statusesBelow(c.of)...)
 	if red == nil || g.notifyTool().told().Red(red.Of.Key()) {
 		return err
 	}
 	return errors.Join(err, Notification{reporters.RedNotice(red.Of.Key(), red.Red().Reason(), time.Now())}.apply(g))
+}
+
+func (n *automation) keptBackSince(from time.Time) (at []time.Time) {
+	if kept := n.keptBack.Load(); kept != nil {
+		at = slices.DeleteFunc(slices.Clone(*kept), func(t time.Time) bool { return !t.After(from) })
+	}
+	return at
 }
 
 func (n *toDoList) letsPass(run history.Entry, of *automation) error {
@@ -77,7 +87,7 @@ func (n *toDoList) letsPass(run history.Entry, of *automation) error {
 	return errors.Join(errs...)
 }
 
-func (n *automation) goesThroughItsLoops(ctx context.Context) {
+func (n *automation) goesThroughItsLoops(ctx context.Context, hurries bool) {
 	var checks, sensors, controllers, actuators []Hook
 	add := func(to *[]Hook, hooks ...Hook) {
 		for _, h := range hooks {
@@ -90,7 +100,11 @@ func (n *automation) goesThroughItsLoops(ctx context.Context) {
 		add(&checks, of.check())
 		add(&sensors, of.tendedBy().sensors...)
 		add(&controllers, of.tendedBy().controllers...)
-		add(&actuators, of.tendedBy().actuators...)
+		for _, h := range of.tendedBy().actuators {
+			if hurries || !n.g.disp.GoesLater(h.Name()) {
+				add(&actuators, h)
+			}
+		}
 	}
 	for _, hooks := range [][]Hook{checks, sensors, controllers, actuators} {
 		_ = n.g.run(ctx, hooks...)

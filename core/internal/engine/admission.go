@@ -224,7 +224,7 @@ func (n *automation) counted(now time.Time) (attempts, started int) {
 			count(e)
 		}
 	})
-	return attempts, started
+	return attempts + len(n.keptBackSince(now.Add(-rateWindow))), started
 }
 
 func (is admission) Full(j dispatch.Job) {

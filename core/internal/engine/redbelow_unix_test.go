@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -89,6 +90,33 @@ func TestWhatItReliesOnIsCheckedBeforeItRuns(t *testing.T) {
 	}
 }
 
+func TestItsRateAndAnActuatorsPaceHoldWhileSomethingIsRed(t *testing.T) {
+	a := testApp(t)
+	log := filepath.Join(t.TempDir(), "starts")
+	addApp(t, a, "bridge", "false\n", "echo start >> '"+log+"'\nexit 1\n", true)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "sleep 100\n")
+	addOnEvents(t, a, "notes", "hook.yaml", recordingHook+"needs: [bridge]\nrate: 2\n", "true\n")
+	setEnabled(t, a, "notes", true)
+	p, n := listen(t, a), a.graph.automation("notes")
+	for i := range LoopFactor * 2 {
+		p.prints("cal", []occurrence.Observed{event(fmt.Sprint(i), "meeting.started", time.Now())})
+		eventually(t, "it wasn't let pass", func() bool {
+			return len(n.keptBackSince(time.Now().Add(-time.Hour))) == i+1 && n.toDo().items.Empty()
+		})
+	}
+	if got := starts(log); got != 1 || n.lastRun() != nil {
+		t.Errorf("its app was started %d times within minutes, and it's recorded as %+v", got, n.lastRun())
+	}
+	if err := (listening{t, a}).runs("notes"); err == nil || starts(log) != 2 {
+		t.Errorf("run by hand: %v, and its app was started %d times", err, starts(log))
+	}
+	p.prints("cal", []occurrence.Observed{event("one too many", "meeting.started", time.Now())})
+	eventually(t, "due past its rate, it's still on", func() bool { return !n.enabled() })
+	if r := n.lastRun(); r == nil || !strings.Contains(r.Reason, "due to run 7 times") {
+		t.Fatalf("recorded as %+v", r)
+	}
+}
+
 func TestWhateverIsRedBelowAnAutomationStopsItsRunsAndIsToldOnce(t *testing.T) {
 	w, _ := promptsOnABackend(t, "brief")
 	addStream(t, w.a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
@@ -114,7 +142,7 @@ func TestWhateverIsRedBelowAnAutomationStopsItsRunsAndIsToldOnce(t *testing.T) {
 
 	worked(t, known(w.a.graph, newStream("cal")).log().Failed("it can't connect", time.Now()))
 	notes := w.a.graph.automation("notes")
-	if err := notes.canStart(t.Context()); err == nil || !strings.Contains(err.Error(), "it can't connect") {
+	if err := notes.canStart(t.Context(), true); err == nil || !strings.Contains(err.Error(), "it can't connect") {
 		t.Fatalf("its stream is failing: %v", err)
 	}
 	w.ran("brief")
