@@ -249,11 +249,11 @@ func TestSigningInToACodingAgentsOwnCLI(t *testing.T) {
 		return all[slices.IndexFunc(all, func(o views.ProviderOfferView) bool { return o.Name == "codex" })]
 	}
 	o := offer()
-	if o.State != "Installed, not signed in" || o.SignIn == nil {
+	if o.State != "Installed, not signed in" || o.Ready || o.NoLimit == "" || o.SignIn == nil {
 		t.Fatalf("offered before it's signed in: %+v", o)
 	}
 	mustCLI(t, cfg, o.SignIn.Command...)
-	if o := offer(); o.State != "Installed, signed in" || o.SignIn != nil {
+	if o := offer(); o.State != "Installed, signed in" || !o.Ready || o.SignIn != nil {
 		t.Errorf("signed in before it's added: %+v", o)
 	}
 	must(t, os.Remove(in))
