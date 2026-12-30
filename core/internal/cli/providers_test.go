@@ -199,7 +199,7 @@ func TestProvidersInstall(t *testing.T) {
 	if is, err := install(); err != nil || !is.Done || is.Name != "here" || slices.ContainsFunc(is.Steps, func(s views.ProviderStep) bool { return s.State != views.StepDone }) {
 		t.Fatalf("installed: %+v, %v", is, err)
 	}
-	if o := offer(); o.CanAdd || !slices.Equal(o.Added, []string{"here"}) {
+	if o := offer(); o.CanAdd || !slices.Equal(o.Added, []string{"here"}) || o.State != "Added as here" {
 		t.Errorf("added: %+v", o)
 	}
 	if is, err := install(); err != nil || !is.Done {

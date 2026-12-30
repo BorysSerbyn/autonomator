@@ -391,14 +391,14 @@ func offerState(o engine.ProviderOffer) string {
 	switch {
 	case len(o.Added) > 0 && o.URL == "":
 		return "Added"
-	case o.App != "" && len(o.Added) > 0:
+	case o.Kind == settings.ModelAPI && api.Protocol(o.URL) == api.AnthropicProtocol:
+		return "Needs a key"
+	case len(o.Added) > 0:
 		return "Added as " + strings.Join(o.Added, ", ")
 	case o.App != "" && o.AppInstalled:
 		return o.App + " is installed"
 	case o.App != "":
 		return o.App + " gets installed first"
-	case o.Kind == settings.ModelAPI && api.Protocol(o.URL) == api.AnthropicProtocol:
-		return "Needs a key"
 	case o.Kind == settings.ModelAPI && o.Served.Problem == "":
 		return "Running, " + words.Counted(len(o.Served.Models), "model")
 	case o.Kind == settings.ModelAPI:
