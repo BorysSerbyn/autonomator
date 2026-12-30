@@ -103,29 +103,35 @@ func (g *graph) subscribedTo(stream string) *subscribedTo {
 }
 
 func (g *graph) heard(ctx context.Context, stream string, evs ...occurrence.Observed) (by int) {
-	each := g.givenOnceBuilt(ctx, stream, evs)
+	to := g.listeningOnceBuilt(ctx, stream)
+	var each []mainloop.Given
+	for _, ev := range evs {
+		each = append(each, given(to, ev)...)
+	}
 	g.loop.Gives(ctx, each...)
 	return len(each)
 }
 
-func (g *graph) wantedOf(stream string) streams.Wanted {
+func (g *graph) whoHears(stream string) streams.WhoHears {
 	list := g.subscribedTo(stream).list.Load()
-	return func(ev occurrence.Observed) bool {
-		return list == nil || g.loop.StillBuilds() || slices.ContainsFunc(list.to[fromTheOutside], func(t *trigger) bool { return t.hears(ev) })
+	return func(ev occurrence.Observed) (names []string, some bool) {
+		if list == nil || g.loop.StillBuilds() {
+			return nil, true
+		}
+		for _, to := range given(list.to[fromTheOutside], ev) {
+			names = append(names, whose(to))
+		}
+		return names, len(names) > 0
 	}
 }
 
-func (g *graph) givenOnceBuilt(ctx context.Context, stream string, evs []occurrence.Observed) (each []mainloop.Given) {
-	var to []*trigger
+func whose(given mainloop.Given) string { return given.To.(Hook).of().Name() }
+
+func (g *graph) listeningOnceBuilt(ctx context.Context, stream string) []*trigger {
 	if g.loop.OnceBuilt(ctx) != nil {
-		to = g.subscribersOf(stream).to[fromTheOutside]
-	} else {
-		to = g.subscribedTo(stream).hearing(fromTheOutside)
+		return g.subscribersOf(stream).to[fromTheOutside]
 	}
-	for _, ev := range evs {
-		each = append(each, given(to, ev)...)
-	}
-	return each
+	return g.subscribedTo(stream).hearing(fromTheOutside)
 }
 
 func (g *graph) hearsAChange(turn mainloop.Turn, part string, each func(t mainloop.Trigger)) {

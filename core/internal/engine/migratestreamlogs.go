@@ -114,7 +114,7 @@ func (r formerStreamRead) into(dir string) error {
 	var errs []error
 	for _, id := range slices.SortedFunc(maps.Keys(r.Seen), func(x, y string) int { return r.Seen[x].Compare(r.Seen[y]) }) {
 		if now.Sub(r.Seen[id]) <= streams.SeenFor {
-			_, err := log.New([]occurrence.Observed{{ID: id}}, log.Cursor(), r.Seen[id], streams.NotWanted)
+			_, err := log.New([]occurrence.Observed{{ID: id}}, log.Cursor(), r.Seen[id], streams.NoOne)
 			errs = append(errs, err)
 		}
 	}

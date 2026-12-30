@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -134,9 +135,11 @@ func TestABatchThatBeganBeforeACrashIsntRunAgainHoweverBig(t *testing.T) {
 	p := listen(t, a)
 	askedToRun(a, "first")
 	<-m.started
+	var batch []occurrence.Observed
 	for i := range 5 {
 		ev := event(fmt.Sprint(i), "meeting.started", time.Now())
 		ev.Data = map[string]any{"notes": strings.Repeat("x", history.EventsCap/2)}
+		batch = append(batch, ev)
 		p.prints("cal", []occurrence.Observed{ev})
 	}
 	stillWaiting := t.TempDir()
@@ -149,6 +152,9 @@ func TestABatchThatBeganBeforeACrashIsntRunAgainHoweverBig(t *testing.T) {
 	startedAgain(t, b, "triage")
 	if outcomes, _ := ranFor(t, b, "triage"); outcomes[runstatus.OutcomeSuccess] != 1 || len(outcomes) != 1 {
 		t.Fatalf("the batch: %v", outcomes)
+	}
+	if takesIn(b, "triage", batch...); len(b.graph.toDo("triage").items.Waiting()) != 0 {
+		t.Fatalf("handed on again, %d of it wait", len(b.graph.toDo("triage").items.Waiting()))
 	}
 }
 
@@ -188,11 +194,13 @@ func TestAnEventLoggedBeforeACrashIsHandedOnAfterIt(t *testing.T) {
 		stream, staleness string
 		handedOn          bool
 		want              runstatus.Outcome
+		older             bool
 	}{
-		"to no one yet":                {"cal", "1h", false, runstatus.OutcomeSuccess},
-		"by a stream of the app's own": {"app-events", "1h", false, runstatus.OutcomeSuccess},
-		"once it went stale":           {"cal", "1s", false, runstatus.OutcomeMissed},
-		"to one who has it already":    {"cal", "1h", true, runstatus.OutcomeSuccess},
+		"to no one yet":                {"cal", "1h", false, runstatus.OutcomeSuccess, false},
+		"by an older version":          {"cal", "1h", false, runstatus.OutcomeSuccess, true},
+		"by a stream of the app's own": {"app-events", "1h", false, runstatus.OutcomeSuccess, false},
+		"once it went stale":           {"cal", "1s", false, runstatus.OutcomeMissed, false},
+		"to one who has it already":    {"cal", "1h", true, runstatus.OutcomeSuccess, false},
 	} {
 		t.Run(how, func(t *testing.T) {
 			a := testApp(t)
@@ -202,6 +210,13 @@ func TestAnEventLoggedBeforeACrashIsHandedOnAfterIt(t *testing.T) {
 			evs := []occurrence.Observed{{ID: "1", Type: "status", At: time.Now(), Stream: c.stream}}
 			must(t, a.graph.writer.apply(&streamReading{Name: c.stream, Read: streams.Read{At: time.Now(), Events: evs}}))
 			b := whatACrashLeaves(t, a)
+			for _, file := range ok(filepath.Glob(filepath.Join(b.Layout.StreamLog(c.stream), "*.json")))(t) {
+				if logged := mustRead(t, file); c.older {
+					writeFile(t, file, regexp.MustCompile(`,\s*"heardBy":\s*\[[^]]*\]`).ReplaceAllString(logged, ""))
+				} else if !strings.Contains(logged, `"heardBy"`) {
+					t.Fatalf("who heard it isn't logged: %s", logged)
+				}
+			}
 			if c.handedOn {
 				takesIn(a, "acts", evs...)
 				must(t, os.CopyFS(b.Layout.ToDo("acts"), os.DirFS(a.Layout.ToDo("acts"))))
@@ -291,8 +306,10 @@ func TestAnEventThatCantBePutOnTheListIsHandedOnAgain(t *testing.T) {
 	a := testApp(t)
 	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
 	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook, "cat >> got.jsonl\n")
+	addOnEvents(t, a, "greet", "routine.yaml", recordingHook, "cat >> got.jsonl\n")
 	p, n := listen(t, a), a.graph.automation("open-meet")
 	started(a, "cal")
+	setEnabled(t, a, "greet", false)
 	inTheWay := a.Layout.ToDo("open-meet")
 	must(t, os.MkdirAll(a.Layout.ToDos(), 0o700))
 	writeFile(t, inTheWay, "")
@@ -301,10 +318,21 @@ func TestAnEventThatCantBePutOnTheListIsHandedOnAgain(t *testing.T) {
 		t.Fatalf("not on the list, it's still to hand on: %v; the list says %v", left, n.toDo().unfiled.why.Load())
 	}
 	must(t, os.Remove(inTheWay))
+	setEnabled(t, a, "greet", true)
+	waitUntil(t, "its resuming saved", func() bool {
+		raw, _ := os.ReadFile(a.Layout.StateOf("automation:greet"))
+		return !strings.Contains(string(raw), `"paused"`)
+	})
 	b := whatACrashLeaves(t, a)
 	startedAgain(t, b, "open-meet")
 	waitUntil(t, "its run", func() bool { return slices.Equal(gotEvents(b, "open-meet"), []string{"1"}) })
 	waitUntil(t, "it's handed on", func() bool { return len(b.graph.streamLog("cal").ToHandOn()) == 0 })
+	waitUntil(t, "nothing running", func() bool {
+		return len(b.graph.toDo("greet").items.Waiting()) == 0 && !b.graph.runsOrWillRun("greet")
+	})
+	if got := gotEvents(b, "greet"); len(got) != 0 {
+		t.Fatalf("one that was paused as it came ran for %v", got)
+	}
 }
 
 func TestFiftyWaitBehindARunAndMoreAreMissed(t *testing.T) {
