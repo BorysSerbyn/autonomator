@@ -34,6 +34,11 @@ func command(c said.Command) string {
 	if f, ok := fromFiles[c.From]; ok {
 		args = append(args, "--from", "<folder>/"+f)
 	}
+	for i, arg := range args {
+		if strings.Contains(arg, " ") {
+			args[i] = `"` + arg + `"`
+		}
+	}
 	return cmd(args...)
 }
 

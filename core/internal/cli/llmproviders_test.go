@@ -132,7 +132,7 @@ func TestAPromptThatListsNoProviderSaysSoItself(t *testing.T) {
 		t.Fatalf("%+v", v.LLMProviders)
 	}
 	mustCLI(t, cfg, "automations", "create", "former", "--source", "---\nmodel: opus\nautonomator.effort: high\nautonomator.outcome: {done: It did it., nothingToDo: []}\n---\nGo. {{> memories}}\n")
-	if l := cliJSON[views.HookView](t, cfg, "automations", "show", "former").LLMProviders; len(l.Problems) != 1 || !strings.Contains(l.Problems[0].Fix, "<provider> model=opus effort=high") {
+	if l := cliJSON[views.HookView](t, cfg, "automations", "show", "former").LLMProviders; len(l.Problems) != 1 || !strings.Contains(l.Problems[0].Fix, `"<provider> model=opus effort=high"`) {
 		t.Errorf("the model and effort it gives do nothing: %+v", l.Problems)
 	}
 	mustCLI(t, cfg, "settings", "set", "automations.brief.llmProviders", "claude-code")
