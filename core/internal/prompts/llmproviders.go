@@ -17,7 +17,7 @@ const (
 
 var formerFields = []string{formerBackends, formerEffort}
 
-func listsProviders(values map[string]any, model string) error {
+func listsProviders(values map[string]any, model string) (unlisted settings.LLMProvider, err error) {
 	written, lists := values[settings.LLMProvidersField]
 	backends, former := values[formerBackends]
 	effort, hasEffort := values[formerEffort]
@@ -25,26 +25,36 @@ func listsProviders(values map[string]any, model string) error {
 	delete(values, formerEffort)
 	switch {
 	case lists && former:
-		return errors.New("it takes the place of " + Namespace + "." + formerBackends + ": keep only this one")
+		return unlisted, errors.New("it takes the place of " + Namespace + "." + formerBackends + ": keep only this one")
 	case lists && (model != "" || hasEffort):
-		return errors.New("each provider on the list has its own model and effort: move the file's there ({claude-code: {model: opus, effort: high}})")
+		return unlisted, errors.New("each provider on the list has its own model and effort: move the file's there ({claude-code: {model: opus, effort: high}})")
 	case former:
-		list, err := formerList(backends, model, effort)
+		list, err := formerList(backends, formerly(model, effort))
 		values[settings.LLMProvidersField] = list
-		return err
+		return unlisted, err
 	case !lists:
-		return nil
+		return formerly(model, effort), nil
 	}
 	items, ok := written.([]any)
 	if !ok {
-		return errors.New("want a list of providers ([claude-code, codex])")
+		return unlisted, errors.New("want a list of providers ([claude-code, codex])")
 	}
 	list, err := settings.LLMProvidersOf(items)
 	values[settings.LLMProvidersField] = list
-	return err
+	return unlisted, err
 }
 
-func formerList(backends any, model string, effort any) (settings.LLMProviders, error) {
+func formerly(model string, effort any) (gives settings.LLMProvider) {
+	if gives.Model = model; strings.HasPrefix(model, llm.AnthropicProvider+"/") || strings.HasPrefix(model, llm.OpenAIProvider+"/") {
+		_, gives.Model, _ = strings.Cut(model, "/")
+	}
+	if effort != nil && effort != "default" {
+		gives.Effort = fmt.Sprint(effort)
+	}
+	return gives
+}
+
+func formerList(backends any, gives settings.LLMProvider) (settings.LLMProviders, error) {
 	items, _ := backends.([]any)
 	var names []any
 	for _, item := range items {
@@ -60,11 +70,6 @@ func formerList(backends any, model string, effort any) (settings.LLMProviders, 
 	if err != nil {
 		return nil, fmt.Errorf("from %s.%s: %w", Namespace, formerBackends, err)
 	}
-	if list[0].Model = model; strings.HasPrefix(model, llm.AnthropicProvider+"/") || strings.HasPrefix(model, llm.OpenAIProvider+"/") {
-		_, list[0].Model, _ = strings.Cut(model, "/")
-	}
-	if effort != nil && effort != "default" {
-		list[0].Effort = fmt.Sprint(effort)
-	}
+	list[0].Model, list[0].Effort = gives.Model, gives.Effort
 	return list, nil
 }

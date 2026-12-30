@@ -131,6 +131,10 @@ func TestAPromptThatListsNoProviderSaysSoItself(t *testing.T) {
 	if l := v.LLMProviders; l == nil || l.Own || l.InFile || len(l.List) != 0 || len(l.Problems) != 1 || l.Problems[0].Text != "It lists no provider" {
 		t.Fatalf("%+v", v.LLMProviders)
 	}
+	mustCLI(t, cfg, "automations", "create", "former", "--source", "---\nmodel: opus\nautonomator.effort: high\nautonomator.outcome: {done: It did it., nothingToDo: []}\n---\nGo. {{> memories}}\n")
+	if l := cliJSON[views.HookView](t, cfg, "automations", "show", "former").LLMProviders; len(l.Problems) != 1 || !strings.Contains(l.Problems[0].Fix, "<provider> model=opus effort=high") {
+		t.Errorf("the model and effort it gives do nothing: %+v", l.Problems)
+	}
 	mustCLI(t, cfg, "settings", "set", "automations.brief.llmProviders", "claude-code")
 	if l := cliJSON[views.HookView](t, cfg, "automations", "show", "brief").LLMProviders; !l.Own || l.CanReset || len(l.Problems) != 0 {
 		t.Fatalf("its list is mine, and there's none to go back to: %+v", l)

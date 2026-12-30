@@ -44,6 +44,7 @@ type Prompt struct {
 	Platforms []string
 	Outcome   llm.Contract
 	Output    bool
+	Unlisted  settings.LLMProvider
 }
 
 type Definition struct {
@@ -313,7 +314,7 @@ func parseSource(path, name string, raw []byte) (Definition, error) {
 			return Definition{}, fmt.Errorf("%s.platforms: unknown platform %q (want %s)", Namespace, p, strings.Join(Platforms, " or "))
 		}
 	}
-	if err := listsProviders(values, doc.Model); err != nil {
+	if r.Unlisted, err = listsProviders(values, doc.Model); err != nil {
 		return Definition{}, fmt.Errorf("%s.%s: %w", Namespace, settings.LLMProvidersField, err)
 	}
 	return Definition{File: installation.NewFile(name, path, doc.Description, string(raw)), Prompt: r, Values: values, Version: version, Changes: changes}, nil

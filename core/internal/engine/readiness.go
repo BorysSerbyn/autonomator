@@ -388,7 +388,7 @@ func (n *automation) standsAlone() (RunConfig, bool) {
 
 func (n *automation) mayRun(def *automationDefinition, dryRun bool) error {
 	if def.Prompt != nil && n.provider() == nil {
-		return withoutAProvider(n.name, def.providers()).Err()
+		return withoutAProvider(def).Err()
 	}
 	if def.BadSetting != nil || (dryRun && !def.Config.DryRunsNeedTrust) {
 		return nil

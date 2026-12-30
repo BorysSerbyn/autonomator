@@ -25,11 +25,14 @@ func (n *automation) modelOn(provider string) string {
 func (n *automation) provider() *providerNode { return lineTo[*providerNode](n) }
 
 func (n *automation) runsOn() (attachment, error) {
-	on := n.provider()
-	if on == nil {
-		return attachment{}, withoutAProvider(n.name, n.shown().providers()).Err()
+	def, on := n.shown(), n.provider()
+	switch {
+	case def == nil:
+		return attachment{}, errNotInstalled(n.name)
+	case on == nil:
+		return attachment{}, withoutAProvider(def).Err()
 	}
-	listed, _ := n.shown().providers().Named(on.name)
+	listed, _ := def.providers().Named(on.name)
 	return on.runs(listed)
 }
 
@@ -58,8 +61,15 @@ func (g *graph) asksTheirProviders(ctx context.Context, automations []string) {
 	_ = g.run(ctx, asks...)
 }
 
-func withoutAProvider(of string, list settings.LLMProviders) *problem.Problem {
-	if len(list) == 0 {
+func withoutAProvider(def *automationDefinition) *problem.Problem {
+	of, gives := def.Name(), def.Prompt.Unlisted
+	switch {
+	case len(def.providers()) > 0:
+	case gives != settings.LLMProvider{}:
+		gives.Name = "<provider>"
+		return &problem.Problem{What: said.T("it lists no provider, and the model and effort in its file do nothing unless they're a provider's on its list"), Severity: problem.Error,
+			Fix: said.T("give them to the one it can run on: `", said.Cmd("settings", "set", automations.Key(of, settings.LLMProvidersField), gives.String()), "`")}
+	default:
 		return &problem.Problem{What: said.T("it lists no provider"), Fix: said.T("say which it can run on: `", listsProviders(of), "`"), Severity: problem.Error}
 	}
 	return &problem.Problem{What: said.T("none of its providers is set up and enabled"), Severity: problem.Error,

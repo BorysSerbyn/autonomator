@@ -176,7 +176,7 @@ func (n *automation) whatElseItKnows(is automationSet, folder *folderRead, ping 
 		out.inItsFile = n.fileProblems(is.def, folder, isAmong(n.checker.Name(), stuck))
 		if is.def.Prompt != nil {
 			if out.on = itsProviderAmong(lines); out.on.provider == "" {
-				out.on.none = withoutAProvider(n.name, is.def.providers())
+				out.on.none = withoutAProvider(is.def)
 				none := *out.on.none
 				none.What = said.T(n.name+": ", none.What)
 				out.inItsFile = append(out.inItsFile, none)
