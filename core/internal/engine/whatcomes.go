@@ -140,7 +140,13 @@ func (n *toDoList) takesIn(ev occurrence.Observed, of *automation, l occurrence.
 
 func (n *automation) takes(what occurrence.Actual, heardAt time.Time) bool {
 	rd := n.assess()
-	if rd.off() != "" || !rd.runs() && !n.g.stillBuilds(n) {
+	if rd.turnedOff() != "" {
+		return false
+	}
+	if len(rd.heldBack) > 0 {
+		return rd.Config.StandsAlone
+	}
+	if !rd.runs() && !n.g.stillBuilds(n) {
 		return false
 	}
 	if late, stale := what.Stale(heardAt, rd.Config.Staleness); stale && !rd.Config.StandsAlone && !what.IsATime() {

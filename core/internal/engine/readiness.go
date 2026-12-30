@@ -65,6 +65,13 @@ func (rd readiness) standing() occurrence.Standing {
 }
 
 func (rd readiness) off() (why string) {
+	if why = rd.turnedOff(); why == "" && len(rd.heldBack) > 0 {
+		why = "something it relies on went red or was paused"
+	}
+	return why
+}
+
+func (rd readiness) turnedOff() (why string) {
 	n := rd.node
 	switch {
 	case !hasFile(n):
@@ -77,8 +84,6 @@ func (rd readiness) off() (why string) {
 		return "its stream was paused"
 	case len(rd.untrusted) > 0:
 		return "it, or something it needs, lost its trust"
-	case len(rd.heldBack) > 0:
-		return "something it relies on went red or was paused"
 	}
 	return ""
 }
