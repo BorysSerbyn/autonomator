@@ -77,7 +77,7 @@ Each left out keeps the default.
 
 ## Apps
 - **Installed and trusted once each**: its scripts run only once I trust them. One that something needs, or holds closed, can't be deleted. An app that a build ships a template for is installed from it, already trusted, when something first needs it
-- **Kept open**: the daemon opens an app that isn't running as soon as something that's on needs it, and tries again every five minutes if it doesn't open, which is a problem until it does (`apps.keep-open` turns this off). A command that turns on what needs the app returns once that's been tried, and succeeds either way. A run opens what it needs first, waiting up to 20 seconds for each, and fails, saying why, when one doesn't open. An app that's merely closed isn't a problem, unless the model backend needs it
+- **Kept open**: the daemon opens an app that isn't running as soon as something that's on needs it, and tries again every five minutes if it doesn't open, which is a problem until it does (`apps.keep-open` turns this off). A command that turns on what needs the app returns once that's been tried, and succeeds either way. A run opens what it needs first, waiting up to 20 seconds for each, and fails, saying why, when one doesn't open. An app that's merely closed isn't a problem, unless it serves a provider: then it's kept open whatever that setting says
 - **Held closed**: a program can have an app quit while it runs, for work the app mustn't be open for. The app opens again after the last such run, if it was running before the first, and even if a run died. If it doesn't quit, the run fails and nothing is forced. If it can't be opened again, that's a problem until it can. A run that needs it waits, and a stream that needs it stops without turning red
 
 ## Permissions
@@ -94,7 +94,7 @@ Each left out keeps the default.
 - **One with a problem** is red if the problem would keep an automation from using it, and yellow if it wouldn't, whether or not anything uses it. Disabling it silences it
 - **An app can serve it**: a model server on my machine can be an app the provider needs, kept open while that provider is enabled. The provider is red as soon as it closes, and well again once it's back
 - **Apple Intelligence** runs my prompts through apfel, a third-party server, as such an app. On a Mac that can have it, setup offers it, and installs and adds apfel if I agree
-- **Every prompt relies on it**, as on anything else it needs: its provider's problems are each prompt's too, and a run doesn't start while the provider can't work
+- **Every prompt relies on it**, as on anything else it needs: its provider's problems are each prompt's too
 - **With no provider enabled**, that's a problem until one is, and a prompt doesn't run
 - **A machine that only runs programs** can say it needs no provider, in the installer or the CLI. Then having none isn't a problem, templates offer only what needs no model, and a prompt can't be added. Adding or enabling one later needs no reinstall
 - **Which model**: the one the prompt's list names for that provider, or else the provider's own. A family, such as `sonnet`, is the newest model of it the provider offers, so a new release needs no change; an exact name keeps to that one. History says which model a run used. `codex` takes only exact names
@@ -173,11 +173,11 @@ Each left out keeps the default.
 - **From remotes**: shown on every desktop connected, saying which remote. Acknowledging one anywhere acknowledges it everywhere. What was sent while a remote was out of reach is listed, not popped up; what it says as it restarts on a new version still pops up
 
 ## Status
-- **Red**: something is broken or can't work without me: a run failed, was missed, skipped or needs a sign-in; something it needs is missing, untrusted or failing; a provider I've enabled can't be used; a file of mine can't be read; setup isn't finished; a remote can't be reached, runs an incompatible version or has no daemon running; a part of the app is stuck; the daemon isn't responding
-- **Yellow**: nothing is broken, but something wants me: a notification to acknowledge, gaps, a usage limit reached, no provider, an update that failed, or something the app couldn't check
+- **Red**: something is broken or can't work without me: a run failed, was missed, skipped or needs a sign-in; something it needs is missing, untrusted or failing; a provider I've enabled can't be used; a file of mine can't be read, the config included, which every automation needs; setup isn't finished; a remote can't be reached, runs an incompatible version or has no daemon running; a part of the app is stuck; the daemon isn't responding
+- **Yellow**: nothing is broken, but something wants me: a notification to acknowledge, gaps, a usage limit reached, no provider, a setting left in the wrong place, an update that failed, or something the app couldn't check
 - **Grey**: nothing is on, and nothing else needs me. A paused automation is grey, with its problems still listed on it. The app is grey too for a moment after it starts, until it has heard how everything is
 - **Green**: everything that's on is fine. Red wins over yellow, and yellow over grey and green
-- **An automation is red as soon as something it needs is**, before any run fails
+- **An automation is red as soon as something it needs is**, before any run fails, and doesn't run while that's so, whoever starts it. A run that comes due looks at everything it needs once more first; one that's refused is recorded, saying what stopped it. Its own last failure doesn't stop it, and nor does yellow
 - **Pulsing**: something is running, mine or a remote's, whatever the colour. A run changes its automation's colour only once it ends: one that succeeds makes it green, or yellow where each run stands on its own and one is still a gap
 - **Remotes count**: a remote's red or yellow is mine too
 - **Within seconds**: a change shows almost at once, and a remote out of reach within a minute

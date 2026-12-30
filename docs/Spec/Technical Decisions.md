@@ -285,7 +285,10 @@ The app remembers the last few changes that went through its evaluators, as stat
 ## Decision: what the colours mean
 Red means something can't do its job, so it's shown before a run fails and not after, and I can fix it first. Yellow means something wants me and nothing is broken, so red never hides behind something to read. What each covers is in [[Spec/Requirements/Functional/Functional Requirements#Status|Status]].
 
+So red alone says whether an automation runs: while anything below it is red, it doesn't. That's one rule for every kind of thing, and the colour I see is the reason I'm given.
+
 ### Rejected
+- **Marking which problems stop a run**: a second answer beside the colour, and runs that started over something red
 - **Red for what waits on me**: a real failure would look the same
 - **A paused stream as grey**: what hears it can't do its job, and each link would have to say whether grey matters across it
 

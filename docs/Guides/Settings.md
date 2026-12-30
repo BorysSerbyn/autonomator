@@ -20,7 +20,7 @@ autono settings set providers.ollama.model qwen3:8b   # one provider's
 | `notifications.retention-days` | `30` | How long the app's notifications are kept; ones waiting for you to acknowledge them are kept until you do |
 | `runs.failure-notifications` | `true` | The app's own notification when a routine, hook, stream or app turns red, and when it recovers |
 | `mcp.connect` | `true` | Connect Claude Code and Codex, each while it's an enabled provider, to the app's MCP server, so their sessions can use the app. Off, their config is left as it is. |
-| `apps.keep-open` | `true` | Keep open the apps that routines, hooks and streams need (iMCP, say): the daemon runs an app's start script while one that's on needs it and it isn't running. Off, a closed one stays closed until a run opens what it needs first. `plugins.open-apps` was its name |
+| `apps.keep-open` | `true` | Keep open the apps that routines, hooks and streams need (iMCP, say): the daemon runs an app's start script while one that's on needs it and it isn't running. Off, a closed one stays closed until a run opens what it needs first, except one that serves a provider, which is always kept open. `plugins.open-apps` was its name |
 | `remotes.other-apps` | `true` | Whether a remote can be another app built on the same engine, when it speaks the same protocol; off, only this app. See [[Guides/Remotes\|Remotes]] |
 | `app.dev-mode` | `false` | Show how the app works inside: the graph page also offers its **Control loops** and its **Evaluators** |
 | `memories.max-chars` | `4000` | How much each memories file may hold |

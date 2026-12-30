@@ -29,7 +29,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 | `mcp-changes.jsonl`, `update.log` | What Claude changed, and updates | |
 
 - **Anything else in it** is the daemon's own bookkeeping, and may change between versions
-- **Config is read strictly**: a key it doesn't know is an error. A config that doesn't load stops nothing: the daemon runs, the error shows once, on the config, and each setting that can't be read takes its default
+- **Config is read strictly**: a key it doesn't know is an error. While it doesn't load, the daemon goes on, but no automation runs: each takes its settings from it. The error shows once, on the config. A setting in the wrong place is yellow, and stops nothing
 - **Comments in `config.yaml` are kept** when the app changes a setting
 - **Files are written whole**, so a crash never leaves half of one
 - **A saved file the daemon can't read is set aside**, never overwritten, and shown as an error until I repair or delete it
