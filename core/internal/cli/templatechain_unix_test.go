@@ -156,3 +156,91 @@ func TestATemplateThatCantBeInstalledWholeLeavesNothing(t *testing.T) {
 		t.Errorf("kept %+v", got.Kept)
 	}
 }
+
+func TestAnUpdateIsTakenWholeWithTheValuesAlreadyThereOrNotAtAll(t *testing.T) {
+	cfg := enginetest.Fixture(t, nil, nil).Layout.Config()
+	data := filepath.Dir(cfg)
+	files := diaryTemplates(t, filepath.Join(t.TempDir(), "started"))
+	parameters := "autonomator.parameters: [{name: project, type: string}]\n"
+	files["acme/brief.prompt"] = promptOf + parameters + "autonomator.servers: [diary]\ntools: [read_thing]\n---\nBrief {{project}}.\n"
+	dir := useTemplates(t, files)
+	stop := enginetest.Daemon(t, cfg)
+	mustCLI(t, cfg, "templates", "install", "acme/brief", "--set", "project=acme")
+	mustCLI(t, cfg, "automations", "trust", "brief", "--yes", "--resume")
+	if out, err := cliIn(t, cfg, `{"text": "a"}`, "datasets", "files", "write", "diary", "days/mon.json"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	updated := func(files map[string]string) {
+		stop()
+		putTemplates(t, dir, files)
+		stop = enginetest.Daemon(t, cfg)
+	}
+	works := files["acme/tools/diary/bin/server"]
+	updated(map[string]string{
+		"acme/data/diary/dataset.yaml": strings.Replace(daysDataset, "version: 1", "version: 2\nmigrate: ./migrate", 1),
+		"acme/data/diary/migrate":      "#!/bin/sh\nsed -i.was s/a/b/ days/mon.json && rm days/mon.json.was\n",
+		"acme/tools/diary/bin/server":  "#!/bin/sh\nexit 1\n",
+		"acme/brief.prompt":            promptOf + parameters + "autonomator.servers: [diary]\nautonomator.relies-on: [fetch]\ntools: [read_thing]\n---\nBrief {{project}} now.\n",
+		"acme/fetch/template.yaml":     "version: \"1\"\nparams: [{name: project, type: string, default: none}]\n",
+		"acme/fetch/program.yaml":      "executable: ./run\nwrites: false\nschedule: \"0 9 1 1 *\"\nargs: [\"{{project}}\"]\n",
+		"acme/fetch/run":               "#!/bin/sh\ntrue\n",
+	})
+	read := func() string {
+		out, _ := cli(t, cfg, "datasets", "files", "read", "diary", "days/mon.json")
+		return out
+	}
+	brief := filepath.Join(data, "automations", "prompts", "brief.prompt")
+	was := string(ok(os.ReadFile(brief))(t))
+	asItWas := func(after string) {
+		t.Helper()
+		if is := string(ok(os.ReadFile(brief))(t)); is != was {
+			t.Errorf("%s, brief is now:\n%s", after, is)
+		}
+		if is := cliJSON[views.DatasetView](t, cfg, "datasets", "show", "diary"); is.Version != 1 || !is.Trusted || read() != `{"text": "a"}` {
+			t.Errorf("%s, the dataset is %+v, and holds %s", after, is, read())
+		}
+		if _, err := os.Stat(filepath.Join(data, "automations", "programs", "fetch")); err == nil {
+			t.Errorf("%s, fetch is left behind", after)
+		}
+		if u := outdated(t, cfg)["brief"]; u.Edited != engine.EditedNo || u.Blocked != "" {
+			t.Errorf("%s, it's offered as %+v", after, u)
+		}
+	}
+	cliFails(t, cfg, "the plugin diary", "templates", "override", "brief")
+	asItWas("once its plugin's trial failed")
+
+	updated(map[string]string{"acme/tools/diary/bin/server": works + "# new\n"})
+	must(t, os.Chmod(filepath.Dir(brief), 0o500))
+	_, err := cli(t, cfg, "templates", "override", "brief")
+	must(t, os.Chmod(filepath.Dir(brief), 0o700))
+	if err == nil {
+		t.Fatal("it was put where nothing can be written")
+	}
+	asItWas("once the last of it couldn't be written")
+
+	for _, o := range cliJSON[OverrideOutput](t, cfg, "templates", "override", "brief").Overridden {
+		if o.Trusted == o.Added {
+			t.Errorf("%s: %+v", o.ID, o)
+		}
+	}
+	if args := cliJSON[views.HookView](t, cfg, "automations", "show", "fetch").Program.Args; !slices.Equal(args, []string{"acme"}) {
+		t.Errorf("fetch is given %q, not brief's project", args)
+	}
+	if is := waitFor(t, read, `{"text": "b"}`); is != `{"text": "b"}` {
+		t.Errorf("what was in the dataset isn't converted: %q", is)
+	}
+	stop()
+}
+
+func TestAPluginThatCantRunHereIsLeftOutWithWhatOnlyItNeeds(t *testing.T) {
+	cfg := enginetest.Fixture(t, nil, nil).Layout.Config()
+	files := diaryTemplates(t, filepath.Join(t.TempDir(), "started"))
+	files["acme/tools/diary/template.yaml"] = "version: \"1\"\nplatforms: [plan9]\n"
+	files["acme/data/diary/template.yaml"] = "version: \"1\"\nplatforms: [plan9]\n"
+	files["acme/brief.prompt"] = promptOf + "autonomator.servers: [diary]\n---\nBrief.\n"
+	useTemplates(t, files)
+	enginetest.Daemon(t, cfg)
+	if got := cliJSON[InstallOutput](t, cfg, "templates", "install", "acme/brief"); len(got.Also) != 0 {
+		t.Errorf("brought %+v", got.Also)
+	}
+}

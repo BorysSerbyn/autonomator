@@ -42,9 +42,9 @@ type TemplateUpdate struct {
 	WithEdited       []string `json:"withEdited,omitempty"`
 	Adds             []string `json:"adds,omitempty" desc:"Adds are what its new version needs that isn't there, as With names\nthem: installed with it from their templates, not trusted."`
 
-	of   templates.Template
-	rec  installs.Record
-	adds []templates.Template
+	of    templates.Template
+	rec   installs.Record
+	takes []fromTemplate
 }
 
 type Overridden struct {
@@ -54,23 +54,6 @@ type Overridden struct {
 	Version string `json:"version,omitempty"`
 	Trusted bool   `json:"trusted" desc:"Trusted is whether it's trusted now: kept when it was before."`
 	Added   bool   `json:"added,omitempty" desc:"Added is true when it wasn't there: the new version of another needs it."`
-}
-
-func (a *App) RecordInstall(s Store, name string, t templates.Template, values map[string]string) error {
-	h, err := a.installedHash(s.key(name))
-	if err != nil {
-		return err
-	}
-	rec := installs.Record{Template: t.ID, Version: t.Version, Hash: t.Hash, Installed: h}
-	if t.Folder() && len(t.Params) > 0 {
-		rec.Values = map[string]string{}
-		for _, p := range t.Params {
-			if v, ok := values[p.Name]; ok {
-				rec.Values[p.Name] = v
-			}
-		}
-	}
-	return a.change(&installRecorded{ID: s.key(name), Record: rec})
 }
 
 type installRecorded struct {
@@ -249,21 +232,25 @@ func withoutVersion(src string) string {
 	}), "\n")
 }
 
-func paramSet(p prompts.Param, n configurable) bool {
-	text, ok := n.chosen()["params."+p.Name]
-	_, err := p.Setting("").Parse(text)
-	return ok && err == nil
+func chosenParams(n configurable) map[string]string {
+	params := map[string]string{}
+	for key, v := range n.chosen() {
+		if param, is := strings.CutPrefix(key, paramSetting); is {
+			params[param] = v
+		}
+	}
+	return params
 }
 
 func paramsAreOf(t templates.Template, n configurable, x Installation) bool {
-	have := 0
+	have, chosen := 0, chosenParams(n)
 	vals, _ := n.valuesOf(x)
 	for _, s := range vals.States() {
-		if _, field, _ := automations.KeyOf(s.Key); strings.HasPrefix(field, "params.") && !s.IsDefault {
+		if _, field, _ := automations.KeyOf(s.Key); strings.HasPrefix(field, paramSetting) && !s.IsDefault {
 			have++
 		}
 	}
-	return have == len(t.Params) && !slices.ContainsFunc(t.Params, func(p prompts.Param) bool { return !paramSet(p, n) })
+	return have == len(t.Params) && !slices.ContainsFunc(t.Params, func(p prompts.Param) bool { return !takes(p, chosen) })
 }
 
 type templateUpdatesAsked struct{ All bool }
@@ -299,15 +286,13 @@ func (a *App) templateUpdates(all bool) ([]TemplateUpdate, error) {
 				u.Edited = EditedYes
 			}
 		}
-		if u.Blocked = a.blockedByBackend(t); u.Blocked == "" {
-			u.Blocked = needsValues(t, a.valuesFor(o, t, rec))
-		}
+		u.Blocked = a.blockedByBackend(t)
 		byID[id] = u
 	}
 	out := []TemplateUpdate{}
 	for _, id := range slices.Sorted(maps.Keys(byID)) {
 		if u := byID[id]; all || !u.Skipped {
-			a.updatesBelow(&u, list, recs, byID)
+			a.updatesWith(&u, list, recs, byID)
 			out = append(out, u)
 		}
 	}
@@ -315,13 +300,22 @@ func (a *App) templateUpdates(all bool) ([]TemplateUpdate, error) {
 	return out, nil
 }
 
-func (a *App) updatesBelow(u *TemplateUpdate, list []templates.Template, recs map[string]installs.Record, byID map[string]TemplateUpdate) {
+func (a *App) updatesWith(u *TemplateUpdate, list []templates.Template, recs map[string]installs.Record, byID map[string]TemplateUpdate) {
 	below, err := u.of.Brought(list, func(form templates.Form, name string) bool {
 		_, err := findShipped(list, recs[form.(Store).key(name)].Template)
 		return a.hasInstalled(form, name) && err != nil
 	})
 	if err != nil {
 		u.Blocked = cmp.Or(u.Blocked, err.Error())
+	}
+	known := a.valuesAt(u.ID, u.rec)
+	for _, w := range below {
+		id := formStore(w).key(w.Name)
+		for param, v := range a.valuesAt(id, recs[id]) {
+			if _, have := known[param]; !have {
+				known[param] = v
+			}
+		}
 	}
 	for _, w := range below {
 		id := formStore(w).key(w.Name)
@@ -332,16 +326,28 @@ func (a *App) updatesBelow(u *TemplateUpdate, list []templates.Template, recs ma
 			if is.Edited != EditedNo {
 				u.WithEdited = append(u.WithEdited, id)
 			}
-			if is.Blocked != "" {
-				u.Blocked = cmp.Or(u.Blocked, calledByKey(id)+": "+is.Blocked)
+			if why := a.takesUpdate(u, is, known); why != "" {
+				u.Blocked = cmp.Or(u.Blocked, calledByKey(id)+": "+why)
 			}
 		case !a.hasInstalled(w.Form, w.Name):
-			u.Adds, u.adds = append(u.Adds, id), append(u.adds, w)
-			if why := cmp.Or(a.blockedByBackend(w), needsValues(w, u.rec.Values)); why != "" {
+			u.Adds, u.takes = append(u.Adds, id), append(u.takes, fromTemplate{Template: w, as: w.Name, values: fitting(w.Params, known)})
+			if why := cmp.Or(a.blockedByBackend(w), needsValues(w, known)); why != "" {
 				u.Blocked = cmp.Or(u.Blocked, calledByKey(id)+", which it needs now: "+why)
 			}
 		}
 	}
+	u.Blocked = cmp.Or(u.Blocked, a.takesUpdate(u, *u, known))
+}
+
+func (a *App) takesUpdate(u *TemplateUpdate, is TemplateUpdate, known map[string]string) (blocked string) {
+	values := fitting(is.of.Params, a.valuesAt(is.ID, is.rec))
+	for _, p := range is.of.Params {
+		if _, have := values[p.Name]; !have && p.Required && takes(p, known) {
+			values[p.Name] = known[p.Name]
+		}
+	}
+	u.takes = append(u.takes, fromTemplate{Template: is.of, as: is.Name, values: values, replaces: &is.rec})
+	return cmp.Or(is.Blocked, needsValues(is.of, values))
 }
 
 func (a *App) blockedByBackend(t templates.Template) string {
@@ -355,24 +361,39 @@ func (a *App) blockedByBackend(t templates.Template) string {
 	return ""
 }
 
-func (a *App) valuesFor(o needsTrust, t templates.Template, rec installs.Record) map[string]string {
-	n, ok := o.(configurable)
-	if t.Folder() || !ok {
-		return rec.Values
+func (a *App) valuesAt(id string, rec installs.Record) map[string]string {
+	values := maps.Clone(rec.Values)
+	if values == nil {
+		values = map[string]string{}
 	}
-	values := map[string]string{}
-	for _, p := range t.Params {
-		if paramSet(p, n) {
-			values[p.Name] = n.chosen()["params."+p.Name]
+	if o, err := a.graph.installedAs(id); err == nil {
+		if n, ok := o.(configurable); ok {
+			maps.Copy(values, chosenParams(n))
 		}
 	}
 	return values
 }
 
+func takes(p prompts.Param, values map[string]string) bool {
+	v, ok := values[p.Name]
+	_, err := p.Setting("").Parse(v)
+	return ok && err == nil
+}
+
+func fitting(params []prompts.Param, values map[string]string) map[string]string {
+	fit := map[string]string{}
+	for _, p := range params {
+		if takes(p, values) {
+			fit[p.Name] = values[p.Name]
+		}
+	}
+	return fit
+}
+
 func needsValues(t templates.Template, values map[string]string) string {
 	var missing []string
 	for _, p := range t.Params {
-		if _, ok := values[p.Name]; p.Required && !ok {
+		if p.Required && !takes(p, values) {
 			missing = append(missing, p.Name)
 		}
 	}
@@ -419,9 +440,16 @@ func (a *App) skipTemplateUpdates(names []string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	return a.skips(named)
+}
+
+func (a *App) skips(ups []TemplateUpdate) ([]string, error) {
 	skipped := []string{}
+	if len(ups) == 0 {
+		return skipped, nil
+	}
 	c := &updatesSkipped{Hashes: map[string]string{}, Was: map[string]installs.Record{}}
-	for _, u := range named {
+	for _, u := range ups {
 		c.Hashes[u.ID], c.Was[u.ID] = u.of.Hash, u.rec
 		skipped = append(skipped, u.ID)
 	}
@@ -437,114 +465,64 @@ func findShipped(list []templates.Template, id string) (templates.Template, erro
 	return templates.Template{}, fmt.Errorf("no template %s", id)
 }
 
-type templatesOverrideAct struct{ Names []string }
-
-func (c *Client) OverrideFromTemplates(ctx context.Context, names []string, log io.Writer) ([]Overridden, error) {
-	return requested[[]Overridden](ctx, c, &templatesOverrideAct{names}, log)
+type OverrideAsked struct {
+	Names         []string
+	All, SkipRest bool
 }
 
-func (a *App) overrideFromTemplates(ctx context.Context, names []string, log io.Writer) ([]Overridden, error) {
+type OverrideDone struct {
+	Overridden []Overridden
+	Skipped    []string
+}
+
+type templatesOverrideAct OverrideAsked
+
+func (c *Client) OverrideFromTemplates(ctx context.Context, q OverrideAsked, log io.Writer) (OverrideDone, error) {
+	return requested[OverrideDone](ctx, c, (*templatesOverrideAct)(&q), log)
+}
+
+func (a *App) overrideFromTemplates(ctx context.Context, q OverrideAsked, log io.Writer) (OverrideDone, error) {
+	done := OverrideDone{Overridden: []Overridden{}}
 	ups, err := a.templateUpdates(true)
 	if err != nil {
-		return nil, err
+		return done, err
 	}
-	named, err := updatesNamed(ups, names)
-	if err != nil {
-		return nil, err
+	offered := slices.DeleteFunc(slices.Clone(ups), func(u TemplateUpdate) bool { return u.Skipped || u.Blocked != "" })
+	named := offered
+	if !q.All {
+		if named, err = updatesNamed(ups, q.Names); err != nil {
+			return done, err
+		}
 	}
-	var done []Overridden
-	did := func(id string) bool { return slices.ContainsFunc(done, func(o Overridden) bool { return o.ID == id }) }
+	var all []fromTemplate
 	for _, u := range named {
 		if u.Blocked != "" {
-			return nil, fmt.Errorf("%s: %s", u.Name, u.Blocked)
+			return done, fmt.Errorf("%s: %s", u.Name, u.Blocked)
+		}
+		for _, t := range u.takes {
+			if !slices.ContainsFunc(all, func(o fromTemplate) bool { return o.id() == t.id() }) {
+				all = append(all, t)
+			}
 		}
 	}
-	for _, u := range named {
-		for _, w := range u.adds {
-			if id := formStore(w).key(w.Name); !did(id) {
-				if _, err := a.installOne(ctx, w, w.Name, u.rec.Values, log); err != nil {
-					return done, fmt.Errorf("installing the %s %s (%s), which %s needs now: %w", w.Kind, w.Name, w.ID, u.Name, err)
-				}
-				done = append(done, Overridden{ID: id, Name: w.Name, Kind: w.Kind, Version: w.Version, Added: true})
-				if err := a.RecordInstall(formStore(w), w.Name, w, u.rec.Values); err != nil {
-					return done, err
-				}
-			}
-		}
-		for _, id := range append(slices.Clone(u.With), u.ID) {
-			if did(id) {
-				continue
-			}
-			i := slices.IndexFunc(ups, func(u TemplateUpdate) bool { return u.ID == id })
-			o, err := a.override(ctx, ups[i], log)
-			if err != nil {
-				return done, fmt.Errorf("overriding %s with %s: %w", ups[i].Name, ups[i].Template, err)
-			}
-			done = append(done, o)
+	if len(all) == 0 {
+		return done, nil
+	}
+	taken, err := a.takeFromTemplates(ctx, all, log)
+	if err != nil {
+		return done, err
+	}
+	for _, t := range all {
+		_, trusted := taken.Approvals[t.id()]
+		done.Overridden = append(done.Overridden, Overridden{ID: t.id(), Name: t.as, Kind: t.Kind, Version: t.Version, Trusted: trusted, Added: t.replaces == nil})
+	}
+	if q.SkipRest {
+		rest := slices.DeleteFunc(offered, func(u TemplateUpdate) bool { _, did := taken.Records[u.ID]; return did })
+		if done.Skipped, err = a.skips(rest); err != nil {
+			return done, fmt.Errorf("all of it is updated, but the rest couldn't be left as it is: %w", err)
 		}
 	}
 	return done, nil
-}
-
-func (a *App) override(ctx context.Context, u TemplateUpdate, log io.Writer) (Overridden, error) {
-	trusted, err := a.trustedNow(u.ID)
-	if err != nil {
-		return Overridden{}, err
-	}
-	if err := a.replaceFrom(ctx, u, trusted, log); err != nil {
-		return Overridden{}, err
-	}
-	if trusted {
-		if err := a.trustNow(u.ID); err != nil {
-			return Overridden{}, fmt.Errorf("it's replaced, but trusting it again failed: %w", err)
-		}
-		_ = a.graph.checkWhatsDue(ctx)
-	}
-	h, err := a.installedHash(u.ID)
-	if err != nil {
-		return Overridden{}, err
-	}
-	rec := installs.Record{Template: u.of.ID, Version: u.of.Version, Hash: u.of.Hash, Installed: h, Values: u.rec.Values}
-	if err := a.change(&installRecorded{ID: u.ID, Record: rec}); err != nil {
-		return Overridden{}, err
-	}
-	return Overridden{ID: u.ID, Name: u.Name, Kind: u.of.Kind, Version: u.of.Version, Trusted: trusted}, nil
-}
-
-func (a *App) replaceFrom(ctx context.Context, u TemplateUpdate, trusted bool, log io.Writer) error {
-	t := u.of
-	if !t.Folder() {
-		src, err := os.ReadFile(t.Path)
-		if err != nil {
-			return err
-		}
-		x, err := promptOf(t, u.Name, src)
-		if err == nil {
-			_, err = a.written(ctx, x, "", true)
-		}
-		return err
-	}
-	tmp, err := os.MkdirTemp("", "template-")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.RemoveAll(tmp) }()
-	desc, err := t.Stage(ctx, u.rec.Values, tmp, log)
-	if err == nil {
-		_, err = a.define(ctx, defineAct{Store: formStore(t).Name(), Name: u.Name, From: desc, howDefined: howDefined{Replace: true, Unapproved: !trusted}}, log)
-	}
-	return err
-}
-
-func (a *App) trustedNow(id string) (bool, error) {
-	o, err := a.graph.installedAs(id)
-	if err != nil {
-		return false, err
-	}
-	if o.defined() == nil {
-		return false, o.fromFile().notLoading(false).Err()
-	}
-	return reviewOf(o).Trusted, nil
 }
 
 func (a *App) trustNow(id string) error {

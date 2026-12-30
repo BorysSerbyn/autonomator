@@ -29,7 +29,7 @@ type Template struct {
 	Backends                    []string        `json:"backends,omitempty" desc:"Backends it works with (llm.backend values); none: any."`
 	Params                      []prompts.Param `json:"params,omitempty"`
 	Build                       *Build          `json:"build,omitempty" desc:"Build is how its executable is built when it's installed (a program's\nor a stream's that ships as source)."`
-	With                        []string        `json:"with,omitempty" desc:"With are the templates it brings, by ID: everything it depends on\nthat a template is, itself or through another it brings (the automations\nit relies on, its plugins, the datasets they use, the stream it listens\nto, the apps they need), what the others need first. Those that aren't\ninstalled are installed with it."`
+	With                        []string        `json:"with,omitempty" desc:"With are the templates it brings, by ID: everything it depends on\nthat a template is, itself or through another it brings (the automations\nit relies on, its plugins, the datasets they use, the stream it listens\nto, the apps they need), what the others need first. Those that aren't\ninstalled are installed with it. A plugin or an app that doesn't run on\nthis OS is left out, with what only it needs."`
 	Version                     string          `json:"version,omitempty" desc:"Version is its version (autonomator.version, or template.yaml's\nversion), for me to read, and Changes what changed in it. Hash is its\ncontent's (Hash): what tells whether it changed since it was installed."`
 	Changes                     string          `json:"changes,omitempty"`
 	Hash                        string          `json:"hash"`
@@ -182,7 +182,7 @@ func Check(dir string, prompt Form, forms []Form) error {
 		return err
 	}
 	for _, t := range all {
-		if _, err := t.Brought(all, nil); err != nil {
+		if _, err := t.broughtAnywhere(all); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", t.ID, err))
 		}
 	}

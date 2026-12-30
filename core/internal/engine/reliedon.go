@@ -14,6 +14,8 @@ import (
 
 func (*automation) called() string { return "automation" }
 
+func (*automation) seesToItsNeeds() bool { return true }
+
 func (n *automation) Named() said.Text { return said.T("the automation " + n.name) }
 
 func whatItReliesOn(d automations.Definition) (on Dependencies) {
@@ -43,15 +45,6 @@ func (a *App) checkCircle(d automations.Definition) error {
 		}
 	}
 	return nil
-}
-
-func reliesOnNoSupply(name string, offered []any) (ps []problem.Problem) {
-	for _, o := range offered {
-		if from, is := o.(noSupply); is {
-			ps = append(ps, from.said(name+" relies on "+from.name+", which "))
-		}
-	}
-	return ps
 }
 
 type heldBack struct{ error }

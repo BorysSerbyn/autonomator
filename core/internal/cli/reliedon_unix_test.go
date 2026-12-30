@@ -53,11 +53,11 @@ func TestAReviewShowsEachThingOnceAndOnlyWhatTheYesWontSettle(t *testing.T) {
 		t.Errorf("it trusts %q, and leaves %q", trusts, unmet)
 	}
 	mustCLI(t, c.cfg, "automations", "resume", "analysis")
-	if _, unmet = reviewed(); !slices.Equal(unmet, []string{"analysis relies on collector, which is paused"}) {
+	if _, unmet = reviewed(); !slices.Equal(unmet, []string{"collector is paused"}) {
 		t.Errorf("with analysis on, it leaves %q", unmet)
 	}
 	mustCLI(t, c.cfg, "automations", "trust", "report", "--yes", "--resume")
-	if trusts, unmet = reviewed(); len(trusts) != 0 || !slices.Equal(unmet, []string{"analysis relies on collector, which is paused"}) {
+	if trusts, unmet = reviewed(); len(trusts) != 0 || !slices.Equal(unmet, []string{"collector is paused"}) {
 		t.Errorf("once it's trusted, it trusts %q, and leaves %q", trusts, unmet)
 	}
 }
@@ -112,8 +112,8 @@ func TestOneThatReliesOnAnotherWaitsUntilItsWell(t *testing.T) {
 	cliFails(t, c.cfg, "analysis is paused", "run", "report")
 
 	mustCLI(t, c.cfg, "automations", "resume", "analysis")
-	c.wants("report", runstatus.HealthError, "analysis relies on collector, which is paused")
-	cliFails(t, c.cfg, "collector, which is paused", "run", "report", "--dry-run")
+	c.wants("report", runstatus.HealthError, "collector is paused")
+	cliFails(t, c.cfg, "collector is paused", "run", "report", "--dry-run")
 	mustCLI(t, c.cfg, "automations", "resume", "collector")
 	c.wants("report", runstatus.HealthOK, "")
 	mustCLI(t, c.cfg, "run", "report")

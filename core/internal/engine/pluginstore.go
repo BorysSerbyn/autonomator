@@ -74,7 +74,7 @@ func (x *pluginDefinition) define(ctx context.Context, a *App, how howDefined, l
 		defer func() { _ = os.RemoveAll(staged) }()
 	}
 	if !how.Unapproved {
-		trial, err := a.tried(ctx, x.Definition, staged, log)
+		trial, err := a.trial(ctx, x.Definition, staged, log)
 		if err != nil {
 			return done, err
 		}
@@ -95,7 +95,12 @@ func (x *pluginDefinition) define(ctx context.Context, a *App, how howDefined, l
 	return done, a.trustWith(map[string]trust.Approval{Plugins.key(name): ap})
 }
 
-func (a *App) tried(ctx context.Context, d plugins.Definition, staged string, log io.Writer) (t plugins.Trial, err error) {
+func (x *pluginDefinition) tried(ctx context.Context, a *App, staged string, log io.Writer) error {
+	_, err := a.trial(ctx, x.Definition, staged, log)
+	return err
+}
+
+func (a *App) trial(ctx context.Context, d plugins.Definition, staged string, log io.Writer) (t plugins.Trial, err error) {
 	d, err = plugins.Staged(d, staged)
 	if err != nil {
 		return t, err

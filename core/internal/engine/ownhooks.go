@@ -16,6 +16,7 @@ type thing interface {
 	joined(g *graph)
 	tend(g *graph)
 	tendedBy() *tending
+	seesToItsNeeds() bool
 	check() Hook
 	along() any
 	itsHooks(yield func(Hook) bool)
@@ -56,6 +57,8 @@ type line struct {
 func (t *tending) joined(g *graph) { t.g = g }
 
 func (t *tending) tendedBy() *tending { return t }
+
+func (*tending) seesToItsNeeds() bool { return false }
 
 func (t *tending) goTo(is []line) (moved bool) {
 	if moved = !slices.Equal(t.goesTo(), is); moved {
