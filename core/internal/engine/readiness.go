@@ -101,10 +101,8 @@ func (g *graph) assess(name string) (readiness, error) {
 	return n.assess(), nil
 }
 
-func (n *automation) assess() readiness { return n.assessIn(&evaluating.Look{}) }
-
-func (n *automation) assessIn(look *evaluating.Look) readiness {
-	is := statusIn(look, n)
+func (n *automation) assess() readiness {
+	is := statusNow(n)
 	rd := is.Shows.(automationShown).readiness(is)
 	rd.node, rd.lacks = n, n.g.needsTakenIn(n)
 	return rd
@@ -241,6 +239,7 @@ type automation struct {
 	paused     value[pause]
 	attached   value[attachment]
 	automator  *Automator
+	set        *evaluating.Output[automationSet]
 	runsGo     *evaluating.Output[runsGo]
 	row        *evaluating.Output[row[HookFacts]]
 	ping       value[pingKept]

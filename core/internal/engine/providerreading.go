@@ -284,7 +284,7 @@ func (n *providerNode) tendsItself(g *graph) {
 	g.check(n, does("check the provider "+n.name).shortly("check it"), n.read, every(time.Minute).onlyWhile(on))
 	n.asker = g.sensor(n, does("ask what the provider "+n.name+" serves").shortly("ask what it serves"), n.asksWhatItServes, every(time.Minute).onlyWhile(on))
 	n.counter = g.sensor(n, does("read how much of the provider "+n.name+" is used").shortly("read how much of it is used"), n.readsItsUsage, every(usageTicks).onlyWhile(on))
-	g.controller(n, does("heed which automations use the provider "+n.name).shortly("heed which automations use it"), n.heedsWhatUsesIt, changeBelow(n, n.mayBeUsedBy), changeToIts(&appNode{}, whatExists))
+	g.controller(n, does("heed which automations use the provider "+n.name).shortly("heed which automations use it"), n.heedsWhatUsesIt, whateverChanges(n, n.mayBeUsedAnew))
 }
 
 func statusLineMissing(e llm.Env) (bool, error) {

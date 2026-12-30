@@ -3,9 +3,11 @@ package engine
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -70,9 +72,13 @@ func (n *automation) keepsOpen(e *ExternalApp) bool {
 }
 
 func (n *automation) isOn(look *evaluating.Look) bool {
-	if !n.enabled() {
-		return false
-	}
-	rd := n.assessIn(look)
-	return !rd.broken() && rd.lacks == nil && len(rd.untrusted) == 0
+	is := evaluating.NowIn(look, n.set)
+	return is.enabled && is.wrong == nil && is.untrusted == nil && !reliesOnUntrustedOrUnread(look, n)
+}
+
+func reliesOnUntrustedOrUnread(look *evaluating.Look, n statustree.Node) bool {
+	return slices.ContainsFunc(nodesBelow(n), func(b statustree.Node) bool {
+		is, installed := b.(interface{ isUntrusted(*evaluating.Look) bool })
+		return !takenIn(b) || installed && is.isUntrusted(look) || reliesOnUntrustedOrUnread(look, b)
+	})
 }

@@ -106,11 +106,7 @@ func verdictNow(n statustree.Node) statustree.Verdict {
 }
 
 func statusNow(n statustree.Node) *statustree.Status {
-	return statusIn(&evaluating.Look{}, n)
-}
-
-func statusIn(look *evaluating.Look, n statustree.Node) *statustree.Status {
-	return evaluating.NowIn(look, n.(thing).tendedBy().status)
+	return evaluating.Now(n.(thing).tendedBy().status)
 }
 
 func statusesBelow(n statustree.Node) []*statustree.Status { return statusNow(n).Below }
