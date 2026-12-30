@@ -76,7 +76,7 @@ func apiAsAProvider(a *App, s secrets.Store) error {
 	if err := was.keepsAgents(backend); err != nil {
 		return leftAsIs(err)
 	}
-	inUse := !was.runsNone && (backend == formerAPI || backend == "" && (given || hasKey))
+	inUse := !was.runsNone && (backend == formerAPI || backend == "" && (given || hasKey || unread != nil))
 	moved := backend == "" && was.connectedTo(fields["url"]) != ""
 	var name string
 	if given || inUse {

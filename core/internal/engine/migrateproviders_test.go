@@ -10,10 +10,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 func providerFiles(t *testing.T, a *App) map[string]string {
@@ -156,6 +159,43 @@ func TestAKeyThatCantBeReadIsMovedToItsProviderLater(t *testing.T) {
 	}
 	if left, config := a.Layout.leftUnconverted(), mustRead(t, a.Layout.Config()); len(left) > 0 || strings.Contains(config, "llm.") || len(providerFiles(t, a)) != 1 {
 		t.Errorf("left %q, %q\n%s", left, providerFiles(t, a), config)
+	}
+}
+
+func TestAPromptOnAnthropicsAPIByDefaultKeepsAllItHadWhileTheKeyringIsLocked(t *testing.T) {
+	a := emptyApp(t)
+	writeFile(t, a.Layout.Config(), "settings:\n    llm.budget.weekly-usd: 3.5\n    history.retention-days: 7\n")
+	worked(t, a.Plugins.Secrets.Set("anthropic-api-key", "sk-ant"))
+	keyring := &lockable{Store: a.Plugins.Secrets, locked: true}
+	a.Plugins.Secrets = keyring
+	const src = "---\nmodel: claude-opus-5-5\n---\nGo."
+	writeFile(t, promptPath(a.Layout, "brief", src), src)
+	ok(a.graph.spending().spends().Append(spend{Run: usage.Run{StartedAt: time.Now(), CostUSD: 1}, Backend: "api"}))(t)
+	keeps := func(when string, a *App) {
+		t.Helper()
+		if got := providerFiles(t, a); !maps.Equal(got, map[string]string{"anthropic": "url: https://api.anthropic.com\nbudget-weekly-usd: 3.5\n"}) {
+			t.Errorf("%s, the files: %q", when, got)
+		}
+		if got := a.graph.automation("brief").chosen()[settings.LLMProvidersField]; got != "anthropic model=claude-opus-5-5, claude-code, codex, apple, ollama" {
+			t.Errorf("%s, it runs on: %q", when, got)
+		}
+		if spent := a.graph.spending().on("anthropic", time.Now().Add(-time.Hour)); len(spent) != 1 {
+			t.Errorf("%s, what it spent: %v", when, spent)
+		}
+		if got := mustRead(t, a.Layout.Config()); got != "settings:\n    history.retention-days: 7\n" {
+			t.Errorf("%s, the config: %s", when, got)
+		}
+	}
+	a = asIfBefore(t, a, apiAsAProvider)
+	keeps("locked", a)
+	if left := strings.Join(a.Layout.leftUnconverted(), "; "); !strings.Contains(left, "the keychain is locked") {
+		t.Errorf("locked, left: %q", left)
+	}
+	keyring.locked = false
+	restarted(a)
+	keeps("unlocked", a)
+	if got, _ := keyring.Get(api.SecretKey("anthropic", api.AnthropicURL)); got != "sk-ant" || len(a.Layout.leftUnconverted()) > 0 {
+		t.Errorf("unlocked, its key: %q, left %q", got, a.Layout.leftUnconverted())
 	}
 }
 
