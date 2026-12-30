@@ -40,6 +40,8 @@ func (f *flow[In, Out]) goes(of thing) evaluating.Input[hookGoes] {
 	return evaluating.Of3(f.inForceAs(), &of.tendedBy().failed, &of.tendedBy().stuck, func(as *runstatus.Element, failed *failedHooks, stuck *[]string) hookGoes {
 		why := failed.why(f.Name())
 		switch {
+		case isAmong(f.Name(), stuck) && f.does.inItsWords:
+			return hookGoes{as: as}
 		case isAmong(f.Name(), stuck):
 			return hookGoes{as, f.stuck()}
 		case as != nil && why != "":

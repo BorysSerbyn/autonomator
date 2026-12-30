@@ -70,21 +70,6 @@ func dependencyRows(needs []dependsOn, untrusted ...problem.Problem) []Dependenc
 	return rows
 }
 
-type knowsMore interface {
-	Dependency
-	asOfNow(*DependencyFacts)
-}
-
-func (g *graph) asOfNow(rows []DependencyFacts) {
-	for d := range all[knowsMore](g) {
-		for i, r := range rows {
-			if r.Name == d.Name() && r.Called == d.called() {
-				d.asOfNow(&rows[i])
-			}
-		}
-	}
-}
-
 type dependent struct {
 	by  pausable
 	off bool

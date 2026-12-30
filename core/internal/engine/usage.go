@@ -1,12 +1,13 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
@@ -15,31 +16,40 @@ import (
 
 const PlanUsageMaxAge = 10 * time.Minute
 
-func (a *App) measuredUsage(ctx context.Context, asked usageAsked, now time.Time) (usage.Report, error) {
-	b, ok := registry.Get(asked.backend, a.LLMEnv())
+func (n *backendNode) statusLine() usage.Windows { return n.seen.Load().OrNone() }
+
+func (a *App) measuredUsage(ctx context.Context, asked usageAsked, now time.Time) (is usage.Measured, err error) {
+	n := a.graph.backend()
+	b, ok := registry.Get(asked.backend, n.env())
 	if !ok {
-		return usage.Report{}, fmt.Errorf("no backend %q", asked.backend)
+		return is, fmt.Errorf("no backend %q", asked.backend)
 	}
-	return b.Usage().Measure(ctx, usage.Inputs{Now: now, PlanPath: a.Layout.PlanUsage(), MaxAge: PlanUsageMaxAge, LimitPercent: asked.percent, Budgets: asked.budgets,
+	return b.Usage().Measure(ctx, usage.Inputs{Now: now, Plan: n.plan(), StatusLine: n.statusLine(), LimitsHit: n.limitsHit(),
+		MaxAge: PlanUsageMaxAge, LimitPercent: asked.percent, Budgets: asked.budgets,
 		Fetch: b.PlanUsage,
-		Runs: func(since time.Time) ([]usage.Run, error) {
-			return a.graph.backend().spentOn(b.Name(), since), nil
-		}})
+		Runs:  func(since time.Time) ([]usage.Run, error) { return n.spentOn(b.Name(), since), nil }})
 }
 
-func (o *CommandsOwn) RecordStatusLine(in []byte, now time.Time) (mine string) {
+type statusLineSaw struct{ usage.Windows }
+
+func (c *statusLineSaw) apply(g *graph) error {
+	n := g.backend()
+	return n.seen.holds(n.statusLine().OrLater(c.SeenAt(time.Now())))
+}
+
+func (o *CommandsOwn) StatusLineSees(in []byte, carried string) (mine string, told func()) {
+	told = func() {}
 	protocol, err := claudecode.ForStatusLine(in)
 	if err != nil {
 		protocol = claudecode.Protocols.Oldest()
-	} else if session, weekly, err := protocol.StatusLineUsage(in); err == nil {
-		_ = usage.RecordStatusLine(o.Layout.PlanUsage(), session, weekly, now)
+	} else if sees, err := protocol.StatusLineUsage(in); err == nil && sees != (usage.Windows{}) {
+		told = o.tells(&statusLineSaw{sees})
 	}
 	format, err := protocol.StatusLine()
 	if err != nil {
-		return ""
+		return "", told
 	}
-	mine, _ = statusline.Original(format, o.Layout.StatusLine())
-	return mine
+	return cmp.Or(format.Carried(carried), o.Layout.formerStatusLine(format)), told
 }
 
 type StatusLineOutput struct {
@@ -47,28 +57,32 @@ type StatusLineOutput struct {
 	Wraps     string `json:"wraps,omitempty" desc:"Wraps is the status line command of mine the app runs (empty: none)."`
 }
 
-func (o *CommandsOwn) SetStatusLine(command string) (StatusLineOutput, error) {
-	format, err := claudecode.StatusLine(o.Layout.agentCLIs())
+func (o *CommandsOwn) SetStatusLine(command string) (out StatusLineOutput, err error) {
+	format, err := claudecode.StatusLine(llm.Env{})
 	if err != nil {
-		return StatusLineOutput{}, err
+		return out, err
 	}
-	if command != "" {
-		err = statusline.Install(format, o.Layout.StatusLine(), command+" "+statusline.Marker)
-	} else {
+	if command == "" {
 		err = o.UninstallStatusLine()
+	} else if err = o.Layout.statusLineCarriesMine(); err == nil {
+		if err = statusline.Install(format, command); err == nil {
+			err = o.Layout.forgetFormerStatusLine()
+		}
 	}
 	if err != nil {
-		return StatusLineOutput{}, err
+		return out, err
 	}
 	o.asksToCheck(&backendNode{})
-	out := StatusLineOutput{}
 	out.Installed, _ = statusline.Installed(format)
-	out.Wraps, _ = statusline.Original(format, o.Layout.StatusLine())
+	out.Wraps = format.WrappedNow()
 	return out, nil
 }
 
 func (o *CommandsOwn) UninstallStatusLine() error {
-	return claudecode.UninstallStatusLine(o.Layout.agentCLIs())
+	if err := o.Layout.statusLineCarriesMine(); err != nil {
+		return err
+	}
+	return claudecode.UninstallStatusLine(llm.Env{})
 }
 
 func (n *backendNode) spentOn(backend string, since time.Time) []usage.Run {
@@ -81,7 +95,7 @@ func (n *backendNode) spentOn(backend string, since time.Time) []usage.Run {
 	return runs
 }
 
-var measureUsage = func(ctx context.Context, a *App, asked usageAsked) (usage.Report, error) {
+var measureUsage = func(ctx context.Context, a *App, asked usageAsked) (usage.Measured, error) {
 	return a.measuredUsage(ctx, asked, time.Now())
 }
 
@@ -93,20 +107,17 @@ func readUsage(ctx context.Context, a *App, j dispatch.Job) (ownChange[*backendN
 		return nil, err
 	}
 	n, now := a.graph.backend(), time.Now()
-	var planned, spent time.Time
-	if info, err := os.Stat(a.Layout.PlanUsage()); err == nil {
-		planned = info.ModTime()
-	}
+	var spent time.Time
 	if ss := n.spending(); len(ss) > 0 {
 		spent = ss[len(ss)-1].StartedAt
 	}
-	readFor := fmt.Sprint(asked, planned.UnixNano(), spent.UnixNano())
+	readFor := fmt.Sprint(asked, n.statusLine().Latest().UnixNano(), spent.UnixNano(), n.limitsHit().Latest())
 	if !byHand(j) && !n.usage.Load().due(now, usageEvery, readFor) {
 		return nil, nil
 	}
-	r, err := measureUsage(ctx, a, asked)
+	is, err := measureUsage(ctx, a, asked)
 	if err != nil {
 		return nil, err
 	}
-	return func(n *backendNode) error { return n.usage.holds(stamped[measured]{measured{r, asked}, readFor, now}) }, nil
+	return func(n *backendNode) error { return n.usage.holds(stamped[measured]{measured{is, asked}, readFor, now}) }, nil
 }

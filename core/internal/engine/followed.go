@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
-	"sync"
 	"time"
 )
 
@@ -12,31 +11,17 @@ type followable interface {
 	follow(ctx context.Context, args map[string]any, send func(part any, why error) error) error
 }
 
-type followed[V comparable, Q, Part any] struct {
+type followers interface {
+	followedBy(of ...string) (next <-chan struct{}, noMore func())
+}
+
+type followed[V, Q, Part any] struct {
+	by   followers
+	what string
+	last func() (is V, known bool)
 	now  func() (V, error)
 	part func(V, Q) (Part, error)
 	pace time.Duration
-	mu   sync.Mutex
-	last V
-	next chan struct{}
-}
-
-func followedAs[V comparable, Q, Part any](now func() (V, error), part func(V, Q) (Part, error)) *followed[V, Q, Part] {
-	return &followed[V, Q, Part]{now: now, part: part, next: make(chan struct{})}
-}
-
-func (f *followed[V, Q, Part]) shows(is V) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.last = is
-	close(f.next)
-	f.next = make(chan struct{})
-}
-
-func (f *followed[V, Q, Part]) shown() (is V, next <-chan struct{}) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.last, f.next
 }
 
 func (f *followed[V, Q, Part]) partNow(which Q) (part Part, err error) {
@@ -52,27 +37,26 @@ type message[Part any] struct {
 	why string
 }
 
-func (f *followed[V, Q, Part]) partOf(is V, which Q) (to message[Part], err error) {
-	var none V
-	if is == none {
-		if is, err = f.now(); err != nil || is == none {
-			return to, err
-		}
+func (f *followed[V, Q, Part]) shown(which Q) (to message[Part], err error) {
+	is, known := f.last()
+	if known {
+		to.is, err = f.part(is, which)
+	} else {
+		to.is, err = f.partNow(which)
 	}
-	to.is, err = f.part(is, which)
+	if err != nil {
+		to = message[Part]{why: err.Error()}
+	}
 	return to, err
 }
 
 func (f *followed[V, Q, Part]) follow(ctx context.Context, args map[string]any, send func(part any, why error) error) error {
 	which := argsOf[Q](args)
+	next, noMore := f.by.followedBy(f.what)
+	defer noMore()
 	var last message[Part]
 	for {
-		is, next := f.shown()
-		now, why := f.partOf(is, which)
-		if why != nil {
-			now = message[Part]{why: why.Error()}
-		}
-		if !reflect.DeepEqual(now, last) {
+		if now, why := f.shown(which); !reflect.DeepEqual(now, last) {
 			if err := send(now.is, why); err != nil {
 				return err
 			}
@@ -89,6 +73,8 @@ func (f *followed[V, Q, Part]) follow(ctx context.Context, args map[string]any, 
 		}
 	}
 }
+
+func neverKept[V any]() (is V, known bool) { return is, false }
 
 func allOfIt[V any](is V, _ struct{}) (V, error) { return is, nil }
 

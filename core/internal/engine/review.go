@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -81,11 +82,23 @@ func (c *Client) ReviewView(name string, r *TrustReview) (HookFacts, error) {
 	return v, err
 }
 
+func beginsOnceTrusted(approved map[string]trust.Approval) (apps []statustree.Node, begins bool) {
+	for key := range approved {
+		if name, is := strings.CutPrefix(key, appKey); is {
+			apps = append(apps, newExternalApp(name))
+		}
+		begins = begins || strings.HasPrefix(key, datasetKey)
+	}
+	return apps, begins || len(apps) > 0
+}
+
 func (c *Client) ApplyTrust(s Store, name string, r *TrustReview, resume bool) (said.Text, error) {
 	if err := c.asks(&trusted{Approvals: r.Approvals, At: time.Now()}); err != nil {
 		return said.Text{}, err
 	}
-	c.asksToCheck()
+	if apps, begins := beginsOnceTrusted(r.Approvals); begins {
+		c.asksToCheck(apps...)
+	}
 	var done []said.Text
 	if _, self := r.Approvals[s.key(name)]; self {
 		done = append(done, said.T("Trusted "+name))

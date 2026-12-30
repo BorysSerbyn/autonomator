@@ -27,7 +27,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
-	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 type ToolsChecked struct {
@@ -170,10 +169,7 @@ func reachOf(ctx context.Context, a *App, d *automationDefinition) (r reached) {
 	return r
 }
 
-type folderRead struct {
-	path  string
-	wrong string
-}
+type folderRead struct{ path, wrong string }
 
 func (n *automation) folder() string { return n.definition.Load().folder() }
 
@@ -196,24 +192,23 @@ func (read *folderRead) unchecked(def *automationDefinition) bool {
 
 const noFolder = "doesn't exist"
 
-var folderAnswersWithin = 5 * time.Second
+const folderAnswersWithin = 5 * time.Second
 
-var isFolder = sysenv.IsFolder
+var isAFolder = sysenv.IsAFolder
 
 func (n *automation) checkFolder(ctx context.Context, _ *App, _ dispatch.Job) (ownChange[*automation], error) {
 	read := folderRead{path: n.folder()}
 	if read.path == "" {
 		return nil, nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, folderAnswersWithin)
-	defer cancel()
-	switch is, unanswered := isFolder(ctx, read.path); {
-	case unanswered != nil:
-		read.wrong = "didn't answer within " + folderAnswersWithin.String()
-		if !n.folderUnchecked() {
-			return nil, errors.New("its folder " + read.path + " " + read.wrong)
-		}
-	case !is:
+	there, err := sysenv.WhileAsked(ctx, func() bool { return isAFolder(read.path) }, func() bool { return n.folder() == read.path })
+	switch {
+	case errors.Is(err, sysenv.ErrNotAsked):
+		return nil, nil
+	case err != nil:
+		return nil, err
+	}
+	if !there {
 		read.wrong = noFolder
 	}
 	return func(n *automation) error { return n.folderIs.holds(read) }, nil
@@ -227,10 +222,20 @@ func (n *automation) folderProblemIn(def *automationDefinition, read *folderRead
 	if read == nil || read.wrong == "" || read.path != def.folder() {
 		return nil
 	}
-	p := &problem.Problem{Severity: problem.Error, What: said.T("its folder " + read.path + " " + read.wrong),
-		Fix: said.T("`", said.Cmd("settings", "set", automations.Key(n.name, "folder"), "<folder>"), "`")}
-	if read.wrong == noFolder {
-		p.Fix = said.T("create it, or ", p.Fix)
+	return &problem.Problem{Severity: problem.Error, What: said.T("its folder " + read.path + " " + read.wrong), Fix: said.T("create it, or ", n.anotherFolder())}
+}
+
+func (n *automation) anotherFolder() said.Text {
+	return said.T("`", said.Cmd("settings", "set", automations.Key(n.name, "folder"), "<folder>"), "`")
+}
+
+const noAnswer = "doesn't answer"
+
+func (n *automation) folderHangs(def *automationDefinition, read *folderRead) *problem.Problem {
+	p := &problem.Problem{Severity: problem.Attention, Quiet: true, PassesPause: true, What: said.T("its folder " + def.folder() + " " + noAnswer),
+		Fix: said.T("if it's on a drive or a server, connect that again, or ", n.anotherFolder())}
+	if read.unchecked(def) {
+		p.Severity, p.Quiet, p.PassesPause = problem.Error, false, false
 	}
 	return p
 }
@@ -386,7 +391,7 @@ func runPrompt(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 		source, input = withExtraInstructions(source, input, rc.extra)
 	}
 	cfg := d.Config.LLM
-	b, err := a.Backend()
+	b, err := a.graph.backend().chosen()
 	if err != nil {
 		return res, err
 	}
@@ -431,12 +436,6 @@ func runPrompt(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 			}
 		}
 		out, err = attempt()
-	}
-	var limit *llm.PlanLimitError
-	if errors.As(err, &limit) {
-		if rerr := usage.RecordLimitHit(a.Layout.PlanUsage(), limit.Window, limit.ResetsAt, time.Now()); rerr != nil {
-			logTo(rc.log, "warning: recording the Claude plan limit: %v", rerr)
-		}
 	}
 	if out != nil && out.SessionID != "" {
 		err = errors.Join(err, rc.note("", out.SessionID))

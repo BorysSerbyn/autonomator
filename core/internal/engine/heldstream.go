@@ -63,6 +63,7 @@ type heldStream struct {
 	streams.Stream
 	doing string
 	from  source
+	fix   said.Text
 }
 
 func (s *heldStream) needed() (streams.Run, bool) {
@@ -80,5 +81,5 @@ func (s *heldStream) cant(failing *streams.Failure) *problem.Problem {
 	if failing == nil {
 		return nil
 	}
-	return &problem.Problem{What: said.T("can't " + s.doing + ": " + failing.Error), Severity: problem.Error, Quiet: true}
+	return &problem.Problem{What: said.T("can't " + s.doing + ": " + failing.Error), Fix: s.fix, Severity: problem.Error, Quiet: s.fix.IsZero()}
 }

@@ -167,20 +167,23 @@ type backend struct {
 
 func New(e llm.Env) llm.Backend { return &backend{env: e} }
 
-var login, mcp llm.Cache
+func (b *backend) find() (*llm.InstalledCLI, Protocol, error) {
+	return llm.FindCLI(&b.env, FindCodex, Protocols)
+}
 
-func (b *backend) find() (string, Protocol, error) {
-	return llm.FindCLI(b.env, FindCodex, Protocols.At)
+func (b *backend) CLI() *llm.InstalledCLI {
+	_, _, _ = b.find()
+	return b.env.KnownCLI
 }
 
 func (*backend) Name() string { return Name }
 
 func (b *backend) New() (llm.Runner, error) {
-	path, protocol, err := b.find()
+	is, protocol, err := b.find()
 	if err != nil {
 		return nil, err
 	}
-	return &llm.CLI{Tool: &Codex{Path: path, Protocol: protocol}}, nil
+	return &llm.CLI{Tool: &Codex{Path: is.Path, Protocol: protocol}}, nil
 }
 
 func (*backend) Info() llm.Info {
@@ -197,20 +200,13 @@ func (able) CheckBuiltins(names []string, fixed llm.Fixed) error {
 }
 
 func (b *backend) Ready() (said.Text, string) {
-	path, protocol, err := b.find()
+	is, protocol, err := b.find()
 	if err != nil {
 		return llm.CLIProblem("Codex", err, ErrNoCodex, "codex", "https://developers.openai.com/codex/cli", Protocols.Newest().LoginCommand()), ""
 	}
-	problem, _ := login.Get(path, func() (string, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		problem, err := CodexLoginStatus(ctx, path, protocol)
-		if err != nil {
-			return "", nil
-		}
-		return problem, nil
-	})
-	if problem != "" {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if problem, err := CodexLoginStatus(ctx, is.Path, protocol); err == nil && problem != "" {
 		return said.T("Codex isn't signed in (" + problem + "): run `" + protocol.LoginCommand() + "` in a terminal"), ""
 	}
 	return said.Text{}, ""
@@ -222,8 +218,11 @@ func (*backend) Keys() []llm.Key {
 }
 
 func (b *backend) MCP() (llm.MCPConfig, bool) {
-	path, protocol, err := b.find()
-	return mcpConfig(path, protocol), err == nil
+	is, protocol, err := b.find()
+	if err != nil {
+		return llm.MCPConfig{}, false
+	}
+	return mcpConfig(is.Path, protocol), true
 }
 
 func mcpConfig(path string, p Protocol) llm.MCPConfig {
@@ -235,7 +234,6 @@ func mcpConfig(path string, p Protocol) llm.MCPConfig {
 	return llm.MCPConfig{
 		Name: name, CLI: "Codex", Command: "codex", Missing: "its sessions don't list its tools",
 		Lists: "its sessions list its tools in every folder", Note: "a new session lists its tools",
-		Cache: &mcp, Path: path,
 		Server: func(context.Context) (llm.MCPServer, bool, error) {
 			file, err := configFile()
 			if err != nil {

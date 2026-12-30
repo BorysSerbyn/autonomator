@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
@@ -17,6 +18,7 @@ type appNode struct {
 	boot        []part
 	desired     desiredGraph
 	exists      *existing.List
+	comesWith   namedValue[comesWithTheApp]
 	decider     *Controller
 	told        subscribedTo
 	running     hasBegun
@@ -26,6 +28,7 @@ type appNode struct {
 	tells       whoTellsWhom
 	lastChanges lastChanges
 	rememberer  *Controller
+	followers   namedValue[pointers[*follower]]
 	topOfTheStatus
 	listsOfTheApp
 	notifications *evaluating.Output[*gathered]
@@ -99,4 +102,36 @@ func (n *appNode) Implies() (says desired.Says) {
 
 func setupProblem(what, fix said.Text, severity problem.Severity) problem.Problem {
 	return problem.Problem{What: what, Fix: fix, Severity: severity, Setup: true, Opens: runstatus.Target{Action: "show-setup"}}
+}
+
+type follower struct {
+	of   []string
+	next chan struct{}
+}
+
+func (g *graph) followedBy(of ...string) (next <-chan struct{}, noMore func()) {
+	f := &follower{of, make(chan struct{}, 1)}
+	is := func(now func(each []*follower) []*follower) {
+		_ = g.writer.apply(&changeOf[*appNode]{g.theApp(), func(n *appNode) error {
+			return n.followers.holds(now(slices.Clone(n.followers.Load().each())))
+		}})
+	}
+	is(func(each []*follower) []*follower { return append(each, f) })
+	return f.next, func() {
+		is(func(each []*follower) []*follower {
+			return slices.DeleteFunc(each, func(o *follower) bool { return o == f })
+		})
+	}
+}
+
+func (g *graph) showsNext(what string) {
+	for _, f := range g.theApp().followers.Load().each() {
+		if !slices.Contains(f.of, what) {
+			continue
+		}
+		select {
+		case f.next <- struct{}{}:
+		default:
+		}
+	}
 }

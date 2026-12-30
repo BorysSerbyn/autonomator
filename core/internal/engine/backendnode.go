@@ -15,6 +15,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -24,13 +25,16 @@ import (
 type backendNode struct {
 	leafOfTheApp
 	tending
-	reading  value[backendReading]
-	outdated value[bool]
-	usage    value[stamped[measured]]
-	spent    value[archive.Archive[spend]]
-	unspent  unsaved
-	counter  *Sensor
-	used     *evaluating.Output[*AsOf[usage.Report]]
+	reading       value[backendReading]
+	outdated      value[bool]
+	cli           value[llm.InstalledCLI]
+	usage         value[stamped[measured]]
+	seen          namedValue[usage.Windows]
+	hitUnrecorded namedValue[usage.Windows]
+	spent         value[archive.Archive[spend]]
+	unspent       unsaved
+	counter       *Sensor
+	used          *evaluating.Output[*AsOf[usage.Report]]
 }
 
 func (g *graph) backend() *backendNode { return known(g, &backendNode{}) }
@@ -66,17 +70,40 @@ type backendReading struct {
 	statusLineMissing bool
 }
 
+func (g *graph) backendsCLIIsMissing() evaluating.Input[bool] {
+	return evaluating.State(partOf((&backendNode{}).Key(), "cli"), func() bool {
+		b := g.backend()
+		return b != nil && b.cli.Load().Missing()
+	})
+}
+
+func (n *backendNode) env() llm.Env {
+	e := n.g.app.LLMEnv()
+	e.KnownCLI = n.cli.Load()
+	return e
+}
+
+func (n *backendNode) chosen() (llm.Backend, error) { return registry.Select(n.env()) }
+
 func readBackend(_ context.Context, a *App, _ dispatch.Job) (ownChange[*backendNode], error) {
 	r, asked := backendReading{}, a.Settings()
-	b, err := a.Backend()
+	env := a.graph.backend().env()
+	if !env.KnownCLI.StillStands(time.Now()) {
+		env.KnownCLI = nil
+	}
+	b, err := registry.Select(env)
 	if err == nil {
+		env.KnownCLI = b.CLI()
 		r.state, r.settings, r.able = llm.StateOf(b), b.Info().Settings, b.Able()
 		r.reads, r.app = slices.Concat(r.settings, b.Info().Optional), b.App()
 		r.chosen, err = a.backendChosen()
 	}
 	r.err, r.readFor = err, chosenIn(asked, r.reads)
-	r.statusLineMissing, err = a.statusLineMissing()
+	if b != nil {
+		r.statusLineMissing, err = statusLineMissing(b, env)
+	}
 	return func(n *backendNode) error {
+		n.cli.Store(env.KnownCLI)
 		return errors.Join(n.reading.holds(r), n.isAwaited())
 	}, err
 }
@@ -111,8 +138,6 @@ func (n *backendNode) Implies() (says desired.Says) {
 }
 
 func (n *backendNode) Named() said.Text { return said.T("the model backend") }
-
-func (n *backendNode) needsRunning(e *ExternalApp) bool { return n.hasLine(line{e, false}) }
 
 func (n *backendNode) keepsOpen(e *ExternalApp) bool { return hasBelow(n, line{e, false}) }
 
@@ -165,7 +190,7 @@ func usageAskedIn(vals settings.Values) (usageAsked, error) {
 }
 
 type measured struct {
-	usage.Report
+	usage.Measured
 	by usageAsked
 }
 
@@ -276,21 +301,48 @@ func (n *backendNode) joined(g *graph) {
 
 func (n *backendNode) spends() *archive.Archive[spend] { return n.spent.Load() }
 
+func (n *backendNode) eachRun(do func(*history.Entry)) {
+	for h := range all[*runHistory](n.g) {
+		h.runs.EachKept(do)
+		for _, e := range h.itsRuns() {
+			do(e)
+		}
+	}
+}
+
 func (n *backendNode) uncounted() (more []spend) {
 	counted := n.spending()
-	count := func(e *history.Entry) {
+	n.eachRun(func(e *history.Entry) {
 		s := spentOn(e)
 		if s != nil && time.Since(s.StartedAt) < usage.Week && !slices.ContainsFunc(counted, s.isFor) && !slices.ContainsFunc(more, s.isFor) {
 			more = append(more, *s)
 		}
-	}
-	for h := range all[*runHistory](n.g) {
-		h.runs.EachKept(count)
-		for _, e := range h.itsRuns() {
-			count(e)
-		}
-	}
+	})
 	return more
+}
+
+func (n *backendNode) plan() (p usage.Plan) {
+	if read := n.usage.Load(); read != nil {
+		p = read.Value.Plan
+	}
+	return p
+}
+
+type hitInADryRun struct{ usage.Windows }
+
+func (c *hitInADryRun) apply(g *graph) error {
+	n := g.backend()
+	return n.hitUnrecorded.holds(n.hitUnrecorded.Load().OrNone().OrLater(c.Windows))
+}
+
+func (n *backendNode) limitsHit() usage.Windows {
+	hit := n.hitUnrecorded.Load().OrNone()
+	n.eachRun(func(e *history.Entry) {
+		if e.PlanLimit != nil && e.FinishedAt != nil {
+			hit = hit.OrLater(e.PlanLimit.Windows(*e.FinishedAt))
+		}
+	})
+	return hit
 }
 
 func (s spend) isFor(as spend) bool {

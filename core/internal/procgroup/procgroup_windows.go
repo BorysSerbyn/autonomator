@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"os/exec"
-	"sync"
 	"syscall"
 	"time"
 
@@ -13,14 +12,18 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/winproc"
 )
 
-var started sync.Map
+type Group struct {
+	cmd   *exec.Cmd
+	since time.Time
+}
 
-func Start(cmd *exec.Cmd) error {
+func (g *Group) Start() error {
+	cmd := g.cmd
 	if cmd.SysProcAttr == nil {
 		cmd.SysProcAttr = &syscall.SysProcAttr{}
 	}
 	cmd.SysProcAttr.CreationFlags |= windows.CREATE_NEW_PROCESS_GROUP
-	started.Store(cmd, time.Now().Add(-time.Second))
+	g.since = time.Now().Add(-time.Second)
 	if err := cmd.Start(); err != nil {
 		return err
 	}
@@ -28,19 +31,11 @@ func Start(cmd *exec.Cmd) error {
 	return nil
 }
 
-func Signal(cmd *exec.Cmd, kill bool) {
-	if cmd.Process == nil {
+func (g *Group) Signal(kill bool) {
+	if g.cmd.Process == nil || !kill && breakGroup(g.cmd.Process.Pid) == nil {
 		return
 	}
-	if !kill && breakGroup(cmd.Process.Pid) == nil {
-		return
-	}
-	since, _ := started.Load(cmd)
-	if kill {
-		started.Delete(cmd)
-	}
-	t, _ := since.(time.Time)
-	killTree(cmd, t)
+	killTree(g.cmd, g.since)
 }
 
 func Interruptible(cmd *exec.Cmd) {

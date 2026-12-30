@@ -74,7 +74,7 @@ What must hold for the axioms to stay true.
 - **Reading is looser.** Any of the app's own hooks but an evaluator may read the state as it likes, a sensor to know what to check. Of those, only a sensor and an actuator read the outside, the actuator to see what differs.
 - **An automator does as it pleases outside,** and is never given the graph, so it can't change the state.
 
-**2. The daemon alone holds state, each piece in one place.** The only reason for a second copy is that one is desired and the other current.
+**2. The daemon alone holds state, each piece in one place.** What the app remembers past the execution of a flow is state, and it's held on a node, what's running now and what was looked up once and kept included. A log isn't state, as long as the app never reads it back. The only reason for a second copy is that one is desired and the other current.
 
 - **What's bounded is in memory**, on the node it describes: trust, a pause, a sign-in that works. Its state file is outside the state: a copy for a restart, which leaves out what's already on disk.
 - **What grows without a bound is on disk**, behind an `archive.Archive`: runs, gaps, spend, notifications. What the archive can tell is never kept in memory beside it.
@@ -148,13 +148,13 @@ A reading that neither an actuator nor a verdict uses is an open loop, and it go
 - **It never waits.** If an input has had no output yet, the job ends without one, and the next trigger starts a new job from scratch.
 - **One controller subscribes them all,** from their triggers. An evaluator never subscribes itself.
 - **A thing's verdict is one, and its status another,** worked out from its verdict and the statuses of what's below it, which carry what those nodes offer.
-- **The watch only shows what it's pushed.** All it keeps is the newest output, and what it last sent to each follower. It may be a split second behind. The status, asked for or watched, is grey until the app has started (the data folder has been read, and the graph is as desired) and everything at the bottom of the tree has been heard once.
+- **The watch only shows what it's pushed.** The newest output is the evaluator's; all that's kept for each follower is what it follows, and that there's something newer. It may be a split second behind. The status, asked for or watched, is grey until the app has started (the data folder has been read, and the graph is as desired) and everything at the bottom of the tree has been heard once.
 - **If an evaluator fails, there's no status.** It's the machinery the status is made of, so its failure isn't a problem of its thing. It has no output any more, so nothing above it has one either, and the status the watch last showed runs out.
 
 **What checks these rules:**
 
 - **The compiler:** what each type of hook hears and puts out, that an evaluator's function takes what its triggers name, that a controller or a sensor changes only its own kind of thing, but for the app's controllers, and that only the dispatcher runs a hook.
-- **`make writes`:** that every hook is a line of the table, only the writer writes a node, a value on a node says itself that it changed, an action changes nothing itself, an evaluator's function uses nothing but its inputs, and only one controller subscribes the evaluators. `writers.txt` and `judgements.txt` name the exceptions, and why.
+- **`make writes`:** that every hook is a line of the table, only the writer writes a node, a value on a node says itself that it changed, an action changes nothing itself, an evaluator's function uses nothing but its inputs, only one controller subscribes the evaluators, and nothing is remembered beside the graph. `writers.txt`, `judgements.txt` and `besidethegraph.txt` name the exceptions, and why.
 - **A test:** that no sensor or controller changed another thing, but the app's controllers.
 - **Review:** what an action reads.
 

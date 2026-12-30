@@ -34,15 +34,6 @@ const DryRunFlag = "--dry-run"
 
 const OutputCap = 64 << 10
 
-var running sync.Map
-
-func KillRunning() {
-	running.Range(func(cmd, _ any) bool {
-		procgroup.Signal(cmd.(*exec.Cmd), true)
-		return true
-	})
-}
-
 type Invocation struct {
 	Executable string
 	Checksum   string
@@ -157,7 +148,8 @@ func Exec(ctx context.Context, inv Invocation) (*Execution, error) {
 		defer func() { _ = in.Close() }()
 		cmd.Stdin = in
 	}
-	startErr := procgroup.Start(cmd)
+	group := procgroup.Of(cmd)
+	startErr := group.Start()
 	_ = w.Close()
 	if outW != nil {
 		_ = outW.Close()
@@ -171,8 +163,6 @@ func Exec(ctx context.Context, inv Invocation) (*Execution, error) {
 		}
 		return nil, fmt.Errorf("couldn't start it: %w", startErr)
 	}
-	running.Store(cmd, struct{}{})
-	defer running.Delete(cmd)
 	exited := make(chan error, 1)
 	go func() { exited <- cmd.Wait() }()
 	var waitErr error
@@ -181,15 +171,15 @@ func Exec(ctx context.Context, inv Invocation) (*Execution, error) {
 	case waitErr = <-exited:
 	case <-ctx.Done():
 		stopped = true
-		procgroup.Signal(cmd, false)
+		group.Signal(false)
 		select {
 		case waitErr = <-exited:
 		case <-time.After(cmp.Or(inv.StopGrace, DefaultStopGrace)):
-			procgroup.Signal(cmd, true)
+			group.Signal(true)
 			waitErr = <-exited
 		}
 	}
-	procgroup.Signal(cmd, true)
+	group.Signal(true)
 	select {
 	case <-copied:
 	case <-time.After(time.Second):

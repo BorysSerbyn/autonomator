@@ -193,7 +193,7 @@ func newUpdateNotesCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "notes [<release>]",
 		Short: "Show a release's notes (this version's by default)",
-		Long: "The release's notes, as its GitHub release has them (Markdown), read from GitHub at most once a day: " +
+		Long: "The release's notes, as its GitHub release has them (Markdown), read from GitHub: " +
 			"this version's, or the release named (v1.2.0). A development build has none.",
 		Annotations: readOnly(),
 		Args:        cobra.MaximumNArgs(1),

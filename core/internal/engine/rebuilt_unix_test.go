@@ -216,8 +216,8 @@ func TestWhatStateHeldThatIsRecordedElsewhereMovesThere(t *testing.T) {
 		if exists(a.Layout.formerState()) {
 			t.Fatal("state.json is still there")
 		}
-		if got := started(a, "app-events").Cursor(); got != "c" || len(a.Layout.LeftAsIs()) != 0 {
-			t.Fatalf("app-events reads from %q, left %q", got, a.Layout.LeftAsIs())
+		if got := started(a, "app-events").Cursor(); got != "c" || len(a.Layout.leftUnconverted()) != 0 {
+			t.Fatalf("app-events reads from %q, left %q", got, a.Layout.leftUnconverted())
 		}
 		a = a.reloaded(t)
 	}

@@ -95,7 +95,7 @@ func tookTime(e history.Entry) bool {
 }
 
 func inShort(e history.Entry) history.Entry {
-	kept := history.Entry{Run: e.Run, Unpriced: e.Unpriced, Counted: e.Counted, EventsNotKept: e.EventsNotKept}
+	kept := history.Entry{Run: e.Run, Unpriced: e.Unpriced, Counted: e.Counted, PlanLimit: e.PlanLimit, EventsNotKept: e.EventsNotKept}
 	for _, ev := range e.Events {
 		kept.Events = append(kept.Events, occurrence.Observed{ID: ev.ID, Stream: ev.Stream, At: ev.At})
 	}

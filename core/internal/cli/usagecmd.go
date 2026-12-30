@@ -10,6 +10,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 	"github.com/spf13/cobra"
 )
@@ -100,6 +101,7 @@ func printBudget(w io.Writer, r usage.Report) {
 }
 
 func newStatusLineCmd() *cobra.Command {
+	var carried string
 	cmd := &cobra.Command{
 		Use:   "statusline",
 		Short: "Claude Code runs this as its status line: it records the plan's usage, then runs yours",
@@ -115,12 +117,16 @@ func newStatusLineCmd() *cobra.Command {
 			if err != nil {
 				return nil
 			}
-			if mine := commandsOwn(l).RecordStatusLine(in, time.Now()); mine != "" {
-				_ = runShell(mine, bytes.NewReader(in), cmd.OutOrStdout(), cmd.ErrOrStderr())
+			mine, told := commandsOwn(l).StatusLineSees(in, carried)
+			defer told()
+			if shown, once := statusline.ShownOnce(mine); mine != "" && once {
+				_ = runShell(mine, bytes.NewReader(in), cmd.OutOrStdout(), cmd.ErrOrStderr(), shown)
 			}
 			return nil
 		},
 	}
+	cmd.Flags().StringVar(&carried, statusline.WrapsFlag, "", "the status line you had, as install writes it here")
+	_ = cmd.Flags().MarkHidden(statusline.WrapsFlag)
 	switchCmd := func(install bool) *cobra.Command {
 		use, short := "uninstall", "Put back the Claude Code status line you had"
 		if install {

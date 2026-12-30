@@ -33,10 +33,11 @@ func (g *graph) buildsItself(boot []part) *graph {
 	g.join(n)
 	loop := mainLoop{g: g, welcomed: map[*subscribedTo]*subscribers{}}
 	g.writer.onceWritten(loop.heardChanges)
+	comes := readWhatComesWithTheApp()
 	keeps := n.told.keeper.on(string(stateChanges))
 	_ = g.writer.apply(&changeOf[*appNode]{n, func(n *appNode) error {
 		n.told.list.Store(&subscribers{of: map[statustree.Node][]*trigger{n: keeps}, to: map[string][]*trigger{anyPart: keeps}})
-		return n.desired.holds(desired.Only(n.Key()).OnceTheySay(map[string]desired.Says{n.Key(): saidBy(n)}))
+		return errors.Join(n.comesWith.holds(comes), n.desired.holds(desired.Only(n.Key()).OnceTheySay(map[string]desired.Says{n.Key(): saidBy(n)})))
 	}})
 	return g
 }

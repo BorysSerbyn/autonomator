@@ -125,6 +125,7 @@ type deed struct {
 	name, short string
 	atMost      time.Duration
 	blocks      bool
+	inItsWords  bool
 }
 
 func does(what string) deed { return deed{name: what, short: what, atMost: time.Minute} }
@@ -141,6 +142,11 @@ func (d deed) forAtMost(this time.Duration) deed {
 
 func (d deed) blockingWhenItFails() deed {
 	d.blocks = true
+	return d
+}
+
+func (d deed) stuckInItsThingsWords() deed {
+	d.inItsWords = true
 	return d
 }
 

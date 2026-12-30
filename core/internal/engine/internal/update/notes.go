@@ -6,27 +6,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"golang.org/x/mod/semver"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 )
 
 type Notes struct {
-	Tag         string     `json:"tag"`
-	Body        string     `json:"body"`
-	URL         string     `json:"url,omitempty"`
-	PublishedAt *time.Time `json:"publishedAt,omitempty"`
-	FetchedAt   time.Time  `json:"fetchedAt"`
+	Tag, Body, URL string
+	PublishedAt    *time.Time
 }
-
-const NotesFresh = 24 * time.Hour
 
 const maxNotes = 1 << 20
 
@@ -56,29 +46,4 @@ func (s Source) Notes(ctx context.Context, tag string) (Notes, error) {
 		return Notes{}, fmt.Errorf("release %s's notes: %w", tag, err)
 	}
 	return Notes{Tag: tag, Body: strings.TrimSpace(rel.Body), URL: rel.URL, PublishedAt: rel.PublishedAt}, nil
-}
-
-func CachedNotes(ctx context.Context, src Source, dir, tag string, now time.Time) (Notes, error) {
-	path := filepath.Join(dir, filepath.Base(tag)+".json")
-	var kept Notes
-	b, err := os.ReadFile(path)
-	haveKept := err == nil && json.Unmarshal(b, &kept) == nil && kept.Tag == tag
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return Notes{}, err
-	}
-	if haveKept && now.Sub(kept.FetchedAt) < NotesFresh && !now.Before(kept.FetchedAt) {
-		return kept, nil
-	}
-	n, err := src.Notes(ctx, tag)
-	if err != nil {
-		if haveKept {
-			return kept, nil
-		}
-		return Notes{}, err
-	}
-	n.FetchedAt = now
-	if err := os.MkdirAll(dir, 0o700); err == nil {
-		_ = atomicfile.WriteJSON(path, n)
-	}
-	return n, nil
 }
