@@ -93,7 +93,7 @@ var Registry = []Setting{
 		Key: "apps.keep-open", Type: TypeBool, Default: true,
 		Description: "Keep open the apps that prompts, programs and streams need (iMCP, say): the daemon runs an app's " +
 			"start script when it isn't running and something that's on needs it. Off, a closed one stays closed until " +
-			"a run opens the apps it needs first.",
+			"a run opens the apps it needs first. A provider's app is kept open while the provider is enabled, on or off.",
 	},
 	{
 		Key: "remotes.other-apps", Type: TypeBool, Default: true,

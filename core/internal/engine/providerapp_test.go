@@ -6,16 +6,19 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 )
 
 func TestAProvidersClosedAppIsItsProblemWhileItsEnabled(t *testing.T) {
 	a := testApp(t)
 	shortAppWait(t)
-	open := filepath.Join(t.TempDir(), "open")
-	addApp(t, a, "server", "[ -e '"+open+"' ]\n", "touch '"+open+"'\n", true)
+	open, works := filepath.Join(t.TempDir(), "open"), filepath.Join(t.TempDir(), "works")
+	addApp(t, a, "server", "[ -e '"+open+"' ]\n", "[ -e '"+works+"' ] || exit 1\ntouch '"+open+"'\n", true)
 	writePrompt(t, a, "brief", "autonomator.outcome: {done: Done, nothingToDo: []}\n")
 	setEnabled(t, a, "brief", false)
 	set := func(key, value string) {
@@ -48,7 +51,7 @@ func TestAProvidersClosedAppIsItsProblemWhileItsEnabled(t *testing.T) {
 	}
 	setEnabled(t, a, "brief", true)
 	brief, _ := a.InstalledAutomation("brief")
-	if ps := a.Assess(brief).Problems(); len(ps) != 1 || ps[0].What.String() != closed || !ps[0].Quiet {
+	if ps := a.Assess(brief).Problems(); !slices.ContainsFunc(ps, func(p problem.Problem) bool { return p.What.String() == closed && p.Quiet }) {
 		t.Fatalf("a prompt has its provider's problem, quietly: %+v", ps)
 	}
 	if _, err := asked(a).Delete(Apps, "server"); err == nil || !strings.Contains(err.Error(), "needed by the provider mine") {
@@ -56,7 +59,7 @@ func TestAProvidersClosedAppIsItsProblemWhileItsEnabled(t *testing.T) {
 	}
 	setEnabled(t, a, "brief", false)
 	worked(t, asked(a).EnableProvider("mine", false))
-	set("apps.keep-open", "true")
+	touch(t, works)
 	look()
 	if keepAppOpen(a, "server"); red() || exists(open) {
 		t.Fatalf("its provider is disabled: red %t, open %t", red(), exists(open))
@@ -64,7 +67,7 @@ func TestAProvidersClosedAppIsItsProblemWhileItsEnabled(t *testing.T) {
 	worked(t, asked(a).EnableProvider("mine", true))
 	look()
 	if red() || !exists(open) {
-		t.Fatalf("its provider is enabled, though no automation that's on uses it: red %t, open %t", red(), exists(open))
+		t.Fatalf("its provider is enabled, though no automation that's on uses it and apps.keep-open is off: red %t, open %t", red(), exists(open))
 	}
 	set("providers.mine.app", "")
 	_ = os.Remove(open)

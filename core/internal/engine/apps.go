@@ -65,7 +65,7 @@ func (s *appStore) inUse(g *graph, name string) error {
 }
 
 func (n *automation) keepsOpen(e *ExternalApp) bool {
-	return hasBelow(n, line{e, false}) && n.assess().isOn()
+	return n.g.app.Settings().Bool("apps.keep-open") && hasBelow(n, line{e, false}) && n.assess().isOn()
 }
 
 func (n *providerNode) keepsOpen(e *ExternalApp) bool { return n.hasLine(line{e, false}) }

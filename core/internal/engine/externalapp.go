@@ -328,9 +328,6 @@ func (e *ExternalApp) mayBeKeptOpenFor() (by []statustree.Node) {
 }
 
 func (e *ExternalApp) keptOpenFor() (by []statustree.Node) {
-	if !e.g.app.Settings().Bool("apps.keep-open") {
-		return nil
-	}
 	for n := range installed[keepsOpen](e.g) {
 		if n.keepsOpen(e) {
 			by = append(by, n)
