@@ -246,7 +246,7 @@ func TestAnEventForAnAutomationThatAlreadyActsWaitsBesideItsRunOrNotAtAll(t *tes
 	useModel(t, a, &fakeModel{})
 	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
 	addOnEvents(t, a, "triage", "triage.prompt", "---\nautonomator.on: {stream: cal}\nautonomator.batch: true\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
-	listen(t, a)
+	listen(t, a).loop.Close()
 	n := a.graph.automation("triage")
 	waits := func(ev occurrence.Observed) { takesIn(a, "triage", ev) }
 	waits(event("1", "meeting.started", time.Now()))
