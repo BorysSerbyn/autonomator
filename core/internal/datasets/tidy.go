@@ -10,17 +10,24 @@ import (
 	"strings"
 )
 
-func (f Folder) stillAsFound(is Found, do func(root *os.Root) error) error {
+func (f Folder) MakeMove(m Move, whileHolding int) error {
+	if all, err := f.versions(); err != nil || len(all) == 0 || all[0] != whileHolding {
+		return err
+	}
 	err := inside(string(f), func(root *os.Root) error {
-		info, err := root.Lstat(is.Path)
-		if err != nil || info.Size() != is.Size || !info.ModTime().Equal(is.ModifiedAt) {
+		info, err := root.Lstat(m.Path)
+		if err != nil || info.Size() != m.Size || !info.ModTime().Equal(m.ModifiedAt) {
 			return err
 		}
-		if err := do(root); err != nil {
-			return err
+		if m.Aside {
+			err = putAside(root, m.Path)
+		} else {
+			err = root.Remove(m.Path)
 		}
-		removeEmptied(root, path.Dir(is.Path))
-		return nil
+		if err == nil {
+			removeEmptied(root, path.Dir(m.Path))
+		}
+		return err
 	})
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -28,63 +35,29 @@ func (f Folder) stillAsFound(is Found, do func(root *os.Root) error) error {
 	return err
 }
 
-func (f Folder) DeleteOverdue(is Found) error {
-	return f.stillAsFound(is, func(root *os.Root) error { return root.Remove(is.Path) })
-}
-
-func (f Folder) SetAside(is Unfit) error {
-	if is.Over {
-		return f.DeleteOverdue(is.Found)
-	}
-	return f.setAside(is.Found)
-}
-
-func (f Folder) setAside(is Found) error {
-	return f.stillAsFound(is, func(root *os.Root) error {
-		to, err := freeToSetAside(root, is.Path)
-		if err != nil {
-			return err
-		}
-		return moveTo(root, is.Path, to)
-	})
-}
-
-func (f Folder) PutAway(ctx context.Context, version int) error {
-	made, err := f.copiesOf(version)
-	if err != nil {
-		return err
-	}
-	return f.eachIn(ctx, versionFolder(version), func(is Found, file string, e fs.DirEntry) error {
-		for _, in := range made {
-			its := path.Join(in, copiedFiles, file)
-			if info, err := os.Lstat(f.at(its)); err == nil && e.Type().IsRegular() && info.Size() == is.Size && info.ModTime().Equal(is.ModifiedAt) {
-				return f.stillAsFound(is, func(root *os.Root) error { return root.Rename(is.Path, its) })
-			}
-		}
-		return f.setAside(is)
-	})
-}
-
-func freeToSetAside(root *os.Root, from string) (string, error) {
-	version, file, _ := strings.Cut(from, "/")
-	to := path.Join(setAside, version, file)
+func putAside(root *os.Root, what string) error {
+	top, rest, _ := strings.Cut(what, "/")
+	to := path.Join(setAside, what)
 	for i := 2; ; i++ {
 		_, err := root.Lstat(to)
 		if errors.Is(err, fs.ErrNotExist) {
-			return to, nil
+			return moveTo(root, what, to)
 		}
 		if err != nil {
-			return "", err
+			return err
 		}
-		to = path.Join(setAside, version+"-"+strconv.Itoa(i), file)
+		to = path.Join(setAside, top+"-"+strconv.Itoa(i), rest)
 	}
 }
 
 func asideFrom(at string) (version int, file string) {
-	in, file, _ := strings.Cut(at, "/")
-	in, _, _ = strings.Cut(in, "-")
-	version, _ = strconv.Atoi(strings.TrimPrefix(in, "v"))
-	return version, file
+	top, rest, _ := strings.Cut(at, "/")
+	top, _, _ = strings.Cut(top, "-")
+	file, isItsFile := strings.CutPrefix(rest, itsFiles+"/")
+	if !isItsFile {
+		return 0, at
+	}
+	return versionOf(top), file
 }
 
 type Aside struct {
@@ -106,18 +79,15 @@ func (f Folder) WhatsSetAside(ctx context.Context, by *Definition) (Aside, error
 
 func (f Folder) whySetAside(by *Definition, is Found, from string, e fs.DirEntry) string {
 	version, file := asideFrom(from)
-	switch {
-	case !e.Type().IsRegular():
-		return notAFile(from)
-	case by == nil || version != by.Version:
-		return from + " is of another version"
+	if by == nil || version != by.Version {
+		return from + " was written beside what the dataset holds"
 	}
-	why, err := f.whyUnfit(by.rules(), is, file)
+	why, err := f.whyUnfit(by.rules(), is, file, e)
 	switch {
 	case err != nil:
 		return from + " can't be read: " + err.Error()
 	case why == "":
-		return from + " fits now"
+		return from + " would fit now"
 	}
 	return why
 }
