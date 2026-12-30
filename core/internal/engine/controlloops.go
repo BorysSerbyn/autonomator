@@ -47,7 +47,7 @@ func (n *toDoList) tend(g *graph) {
 	its, itsHistory := fromStateChange{part: automationKey + n.name, of: automationKey + n.name}, &runHistory{name: n.name}
 	of := "automation " + n.name
 	g.sensor(n, does("take in what "+of+" has to run").shortly("take in what comes"), n.takesInWhatComes, onStream(theClock)).triggers = evaluating.Of1(n.itsDefinition(), n.hearsWhatComes)
-	g.actuator(n, does("ask for what "+of+" has to run").shortly("ask for what's due"), said.Text{}, pace{}, n.asksForWhatsDue, changeToIts(n, theItems), changeTo(itsHistory), changeToIts(itsHistory, theRuns))
+	g.actuator(n, does("ask for what "+of+" has to run").shortly("ask for what's due"), said.Text{}, pace{}, n.asksForWhatsDue, changeToIts(n, theItems), changeToIts(itsHistory, theRuns))
 	catchesUp := evaluating.Of1(n.toDoRead(), toDoRead.catchesUp)
 	g.actuator(n, does("end the catch-up of "+of).shortly("end the catch-up"), said.Text{}, pace{retryAfter: fileAgain}, n.endsItsCatchUp, changeToIts(n, theItems).onlyWhile(catchesUp), its.onlyWhile(catchesUp))
 	g.controller(n, does("settle what "+of+" ran").shortly("settle what ran"), n.settlesWhatRan, changeToIts(itsHistory, theRuns), its.bringing(func(string) bool { return n.isLeftOver() }))
