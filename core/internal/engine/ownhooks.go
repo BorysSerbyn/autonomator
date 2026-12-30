@@ -39,7 +39,7 @@ type tending struct {
 	taker     Hook
 	streams   []*heldStream
 	starters  []Hook
-	reporters []Hook
+	hearPipes []Hook
 	stuck     namedValue[[]string]
 	failed    whichFailed
 	lines     value[pointers[line]]

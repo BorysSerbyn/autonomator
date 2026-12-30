@@ -47,11 +47,11 @@ func TestAnActuatorRunsAtItsPace(t *testing.T) {
 				a := testApp(t)
 				var now atomic.Pointer[step]
 				var runs atomic.Int32
-				h := a.graph.actuator(a.graph.mcpEndpoint(), does("try"), said.Text{}, c.pace, func(*App) task {
+				h := a.graph.actuator(a.graph.mcpEndpoint(), does("try"), said.Text{}, c.pace, func(*App) toOutside {
 					if now.Load().idle {
-						return task{}
+						return toOutside{}
 					}
-					return task{request: now.Load().request, do: func(context.Context) error { runs.Add(1); return now.Load().fails }}
+					return doing(func(context.Context) error { runs.Add(1); return now.Load().fails }).onceFor(now.Load().request)
 				}, changeTo(a.graph.mcpEndpoint()))
 				ctx, cancel := context.WithCancel(context.Background())
 				l := onALoopOfItsOwn(ctx)
@@ -121,12 +121,12 @@ func TestAnActuatorFiredWhileItsJobRunsDecidesAgainAfterwardsAndDoesNothingTwice
 		a := testApp(t)
 		var wanted, is, runs atomic.Int32
 		goesOn := make(chan struct{})
-		h := a.graph.actuator(a.graph.mcpEndpoint(), does("try"), said.Text{}, pace{}, func(*App) task {
+		h := a.graph.actuator(a.graph.mcpEndpoint(), does("try"), said.Text{}, pace{}, func(*App) toOutside {
 			to := wanted.Load()
 			if is.Load() == to {
-				return task{}
+				return toOutside{}
 			}
-			return task{do: func(context.Context) error { runs.Add(1); <-goesOn; is.Store(to); return nil }}
+			return doing(func(context.Context) error { runs.Add(1); <-goesOn; is.Store(to); return nil })
 		}, changeTo(a.graph.mcpEndpoint()))
 		l := onALoopOfItsOwn(t.Context())
 		fires := func(to int32) {

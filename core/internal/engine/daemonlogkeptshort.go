@@ -17,15 +17,15 @@ func (n *appNode) keepsItsLogShort(g *graph) {
 }
 
 func keepsShort(path string, unknown error) acting {
-	return func(*App) task {
+	return func(*App) toOutside {
 		if unknown == nil && !isOver(path, DaemonLogCap) {
-			return task{}
+			return toOutside{}
 		}
-		return task{do: func(context.Context) error {
+		return doing(func(context.Context) error {
 			if unknown != nil {
 				return unknown
 			}
 			return capLog(path)
-		}}
+		})
 	}
 }

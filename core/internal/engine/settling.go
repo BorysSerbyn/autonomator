@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
@@ -109,19 +110,19 @@ func (n *toDoList) settles(is settled, of *automation) error {
 	return nil
 }
 
-func (n *toDoList) asksForWhatsDue(*App) task {
+func (n *toDoList) asksForWhatsDue(*App) toOutside {
 	of := n.whose()
 	if of == nil || of.history().cantBeSaved() {
-		return task{}
+		return toOutside{}
 	}
 	next, _ := n.next(of)
 	if next.IsOver() {
-		return task{}
+		return toOutside{}
 	}
-	return task{do: func(ctx context.Context) error {
+	return doing(func(ctx context.Context) error {
 		n.g.heard(ctx, whatsAskedFor, askingFor(n.name, next))
 		return nil
-	}}
+	})
 }
 
 func (n *toDoList) next(of *automation) (left todo.Item, unread error) {
@@ -133,12 +134,12 @@ func (n *toDoList) next(of *automation) (left todo.Item, unread error) {
 	return todo.Item{}, nil
 }
 
-func (n *toDoList) endsItsCatchUp(*App) task {
+func (n *toDoList) endsItsCatchUp(context.Context, *App, tryAgain) (ownChange[*toDoList], error) {
 	c, of := n.items.CatchingUp(), n.whose()
 	if c == nil || of == nil || c.Left > 0 && (!of.TakenIn() || of.runnable() != nil) {
-		return task{}
+		return nil, nil
 	}
-	return task{noting: &catchUpEnded{Name: n.name}}
+	return func(n *toDoList) error { return n.endsCatchUp(false) }, nil
 }
 
 type catchUpEnded struct {
@@ -147,25 +148,54 @@ type catchUpEnded struct {
 }
 
 func (c *catchUpEnded) apply(g *graph) error {
-	n := g.automation(c.Name)
-	if n == nil {
+	if g.automation(c.Name) == nil {
 		return nil
 	}
-	its := n.toDo().items
-	was := its.CatchingUp()
+	return g.toDo(c.Name).endsCatchUp(c.Stopped)
+}
+
+type caughtUp struct {
+	runstatus.CatchingUp
+	stopped bool
+	at      time.Time
+}
+
+func (n *toDoList) endsCatchUp(stopped bool) error {
+	was := n.items.CatchingUp()
 	if was == nil {
 		return nil
 	}
-	if err := its.EndCatchUp(); err != nil {
+	if err := n.items.EndCatchUp(); err != nil {
 		return err
 	}
-	return n.catchUpNotice(*was, c.Stopped).apply(g)
+	return n.caughtUp.holds(caughtUp{*was, stopped, time.Now()})
 }
 
-func (n *automation) catchUpNotice(c runstatus.CatchingUp, stopped bool) Notification {
+func isAToDoList(key string) bool { return strings.HasPrefix(key, toDoKey) }
+
+func saysHowCatchUpsWent(_ context.Context, a *App, _ tryAgain) (ownChange[*notifyTool], error) {
+	var toldUntil time.Time
+	if at := a.graph.notifyTool().toldOfCatchUps.Load(); at != nil {
+		toldUntil = *at
+	}
+	var told []reporters.Notice
+	latest := toldUntil
+	for n := range all[*toDoList](a.graph) {
+		is, of := n.caughtUp.Load(), n.whose()
+		if is != nil && of != nil && is.at.After(toldUntil) {
+			told, latest = append(told, of.catchUpNotice(*is).notified().Notice), occurrence.Later(latest, is.at)
+		}
+	}
+	if len(told) == 0 {
+		return nil, nil
+	}
+	return func(n *notifyTool) error { return errors.Join(n.files(told), n.toldOfCatchUps.holds(latest)) }, nil
+}
+
+func (n *automation) catchUpNotice(c caughtUp) Notification {
 	took := c.Done + c.Failed + c.Left
 	title := fmt.Sprintf("Caught up %d of %d", c.Done, took)
-	if stopped {
+	if c.stopped {
 		title = fmt.Sprintf("Stopped: caught up %d of %d, %d not run", c.Done, took, c.Left)
 	}
 	if c.Failed > 0 {

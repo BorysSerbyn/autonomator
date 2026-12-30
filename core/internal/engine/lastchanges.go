@@ -31,12 +31,12 @@ func whatReachesThem(ends []end) (names []string) {
 	return names
 }
 
-func showTheLastChanges(a *App) task {
-	return task{do: func(context.Context) error {
+func showTheLastChanges(a *App) toOutside {
+	return doing(func(context.Context) error {
 		a.graph.showsNext(askEvaluators)
 		a.graph.showsNext(askLastChange)
 		return nil
-	}}
+	})
 }
 
 func (g *graph) lastChangesMoved() (time.Time, error) {

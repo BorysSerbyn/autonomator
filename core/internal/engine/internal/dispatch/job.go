@@ -13,8 +13,18 @@ type Job struct {
 	QueuedAt *time.Time
 	Way      Way
 	Admits   Admission
-	Does     func(ctx context.Context, j Job)
+	does     func(ctx context.Context, j Job) error
+	atOnce   bool
 	at       time.Time
+}
+
+func AtOnce(does func(ctx context.Context) error) *Job {
+	return &Job{atOnce: true, does: func(ctx context.Context, _ Job) error { return does(ctx) }}
+}
+
+func (j Job) InTurn(does func(ctx context.Context, j Job) error) *Job {
+	j.does = does
+	return &j
 }
 
 type Way struct {

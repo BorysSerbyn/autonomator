@@ -63,7 +63,11 @@ func own[In input, Out output](g *graph, of thing, kind runstatus.ElementKind, d
 	if f.turn, known = turnOf[kind]; !known {
 		f.turn = mainloop.Acting
 	}
-	of.tendedBy().hooks = append(of.tendedBy().hooks, f)
+	t := of.tendedBy()
+	t.hooks = append(t.hooks, f)
+	if slices.ContainsFunc(on, func(in In) bool { return in.listensTo() != nil }) {
+		t.hearPipes = append(t.hearPipes, f)
+	}
 	return f
 }
 
@@ -81,37 +85,24 @@ func (f *flow[In, Out]) hearsEachTick() bool {
 	return slices.ContainsFunc(evaluating.Now(f.triggers), func(t In) bool { return t.wants() == wanted{stream: theClock} })
 }
 
-func (g *graph) controller[T thing](of T, d deed, decide deciding[T], first fromStateChange, more ...fromStateChange) *Controller {
-	return own(g, of, runstatus.Controller, d, append([]fromStateChange{first}, more...), decide.once().of(of))
+func (g *graph) controller[T thing](of T, d deed, decide deciding[T], first isWithin, more ...isWithin) *Controller {
+	on := []fromWithin{first.within()}
+	for _, t := range more {
+		on = append(on, t.within())
+	}
+	return own(g, of, runstatus.Controller, d, on, decide.once().of(of))
 }
 
-func (g *graph) builder[T thing](of T, d deed, decide deciding[T], first fromStateChange, more ...fromStateChange) *Controller {
+func (g *graph) builder[T thing](of T, d deed, decide deciding[T], first isWithin, more ...isWithin) *Controller {
 	c := g.controller(of, d, decide, first, more...)
 	c.turn = mainloop.Building
 	return c
 }
 
-type acting func(a *App) task
-
-type task struct {
-	request string
-	do      func(ctx context.Context) error
-	noting  Mutation
-}
+type acting func(a *App) toOutside
 
 func (g *graph) actuator(of thing, d deed, fix said.Text, p pace, act acting, first fromStateChange, more ...fromStateChange) *Actuator {
-	h := own(g, of, runstatus.Actuator, d, append([]fromStateChange{first}, more...), func(_ context.Context, a *App, _ mainloop.Fired) (toOutside, error) {
-		t := act(a)
-		if t.noting != nil {
-			return toOutside{request: t.request, do: func(_ context.Context, tell func(news) error) (bool, error) {
-				return true, tell(news{noting: t.noting})
-			}}, nil
-		}
-		if t.do == nil {
-			return toOutside{request: t.request}, nil
-		}
-		return toOutside{request: t.request, do: func(ctx context.Context, _ func(news) error) (bool, error) { return true, t.do(ctx) }}, nil
-	})
+	h := own(g, of, runstatus.Actuator, d, append([]fromStateChange{first}, more...), func(_ context.Context, a *App, _ mainloop.Fired) (toOutside, error) { return act(a), nil })
 	h.pace, h.fix = p, fix
 	return h
 }
@@ -190,7 +181,7 @@ func (f *ownFile) took(was *fileTaken, version string, again bool) {
 	f.taken.Store(&fileTaken{version, again || written, written})
 }
 
-func (g *graph) taker[T takesWhatsItsOwn](of T, d deed, from thing, take deciding[T], rewritten ...fromStateChange) {
+func (g *graph) taker[T takesWhatsItsOwn](of T, d deed, from thing, take deciding[T], rewritten ...isWithin) {
 	var taker *Controller
 	waiting := func() bool {
 		_, there := of.toTakeIn()

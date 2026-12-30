@@ -39,7 +39,7 @@ func (g *graph) wiring() []wiredAs {
 		}
 	}
 	for n := range all[thing](g) {
-		for _, h := range n.tendedBy().reporters {
+		for _, h := range n.tendedBy().hearPipes {
 			for _, to := range h.listensTo() {
 				heard(to, h)
 			}

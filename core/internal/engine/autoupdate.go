@@ -96,27 +96,27 @@ func (c *updateStarting) recordedIn(a update.Attempt) bool {
 	return a.Recorded && !a.Progress.StartedAt.Before(c.At)
 }
 
-func (n *appUpdate) install(a *App) task {
+func (n *appUpdate) install(a *App) toOutside {
 	s := n.start.Load()
 	if s == nil || s.Tag == "" {
-		return task{}
+		return toOutside{}
 	}
-	t := task{request: s.Tag + " at " + s.At.Format(time.RFC3339Nano)}
-	if n.starting(time.Now(), n.attempt.Load()) == s {
-		t.do = func(context.Context) error {
-			logf("update: installing %s automatically (this is %s)", s.Tag, product.Version)
-			err := a.Layout.startUpdate(s.Tag, true)
-			if err == nil {
-				return nil
-			}
-			logf("update: %s couldn't start: %v", s.Tag, err)
-			if tried, unread := a.Layout.updateAttempt(); unread == nil && s.recordedIn(tried) {
-				return nil
-			}
-			return err
+	asked := s.Tag + " at " + s.At.Format(time.RFC3339Nano)
+	if n.starting(time.Now(), n.attempt.Load()) != s {
+		return toOutside{request: asked}
+	}
+	return doing(func(context.Context) error {
+		logf("update: installing %s automatically (this is %s)", s.Tag, product.Version)
+		err := a.Layout.startUpdate(s.Tag, true)
+		if err == nil {
+			return nil
 		}
-	}
-	return t
+		logf("update: %s couldn't start: %v", s.Tag, err)
+		if tried, unread := a.Layout.updateAttempt(); unread == nil && s.recordedIn(tried) {
+			return nil
+		}
+		return err
+	}).onceFor(asked)
 }
 
 type updateAsked struct{}

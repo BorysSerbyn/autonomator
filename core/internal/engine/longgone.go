@@ -15,12 +15,12 @@ func (a *App) longGone(o needsTrust) bool {
 	return o.installed().goneBefore(time.Now().AddDate(0, 0, -a.Settings().Int("history.retention-days"))) && o.saved() != nil
 }
 
-func deleteSecretsOnceGone(o needsTrust) func(a *App) task {
-	return func(a *App) task {
+func deleteSecretsOnceGone(o needsTrust) func(a *App) toOutside {
+	return func(a *App) toOutside {
 		if !a.longGone(o) {
-			return task{}
+			return toOutside{}
 		}
-		return task{do: func(context.Context) error { return deleteSecrets(a.Plugins.Secrets, secretKeysOf(o)) }}
+		return doing(func(context.Context) error { return deleteSecrets(a.Plugins.Secrets, secretKeysOf(o)) })
 	}
 }
 

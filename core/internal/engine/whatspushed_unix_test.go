@@ -706,12 +706,11 @@ func (n *hangs) tend(g *graph) {
 		}
 		return nil, nil
 	}, changeTo(n))
-	g.reporter(n, does("tell"), func(evaluating.Moved[*wholeStatus], []passing.Change) news {
+	g.reporter(n, does("tell"), func(evaluating.Moved[*wholeStatus], []passing.Change) (does func()) {
 		if n.begins.Load() == nil {
-			return news{}
+			return nil
 		}
-		<-n.until
-		return news{lines: []string{"told"}}
+		return func() { <-n.until }
 	}, outputOf(g.theApp().whole))
 	g.judges(n, evaluating.Of1(g.hooksGoing(n), judgesNothing))
 }

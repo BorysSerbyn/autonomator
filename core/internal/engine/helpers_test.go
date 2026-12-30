@@ -179,16 +179,12 @@ func (g *graph) holdingAfter(changed []string, _ bool) {
 			}
 		}
 		if name, ok := strings.CutPrefix(key, automationKey); ok && slices.Contains(changed, key) && g.automation(name) != nil {
-			do(makePing(g.automation(name))(g.app))
+			do(g, makePing(g.automation(name))(g.app))
 		}
 	}
 }
 
-func do(t task) {
-	if t.do != nil {
-		_ = t.do(context.Background())
-	}
-}
+func do(g *graph, o toOutside) { _, _ = o.putOut(context.Background(), g) }
 
 func restarted(a *App) {
 	a.graph.loop.Close()
@@ -297,7 +293,7 @@ func recordMissed(a *App, j dispatch.Job, run runstatus.Run) {
 }
 
 func jobFor(a *App, name string, i todo.Item) dispatch.Job {
-	return loaded(a).automation(name).jobFor(whatsAsked(askingFor(name, i)))
+	return *loaded(a).automation(name).jobFor(whatsAsked(askingFor(name, i)))
 }
 
 func (g *graph) runsOrWillRun(automation string) bool {
@@ -305,7 +301,7 @@ func (g *graph) runsOrWillRun(automation string) bool {
 }
 
 func runsNow(p *pipeline, occ occurrence.Actual) {
-	p.disp.Take(p.a.graph.automation(occ.Hook()).jobFor(occ, nil))
+	_ = p.disp.Take(context.Background(), *p.a.graph.automation(occ.Hook()).jobFor(occ, nil))
 }
 
 func onALoopOfItsOwn(ctx context.Context) *mainloop.Loop {

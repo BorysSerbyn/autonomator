@@ -82,16 +82,16 @@ const (
 )
 
 func makePing(n *automation) acting {
-	return func(a *App) task {
+	return func(a *App) toOutside {
 		if n.ping.Load() == nil || !n.awaitsPing() {
-			return task{}
+			return toOutside{}
 		}
-		return task{do: func(context.Context) error {
+		return doing(func(context.Context) error {
 			if _, stored, err := secrets.Lookup(a.Plugins.Secrets, pingKey(n.name)); stored || err != nil {
 				return err
 			}
 			return a.Plugins.Secrets.Set(pingKey(n.name), pings.NewID())
-		}}
+		})
 	}
 }
 

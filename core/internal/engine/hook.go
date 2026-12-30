@@ -19,7 +19,7 @@ import (
 type (
 	Sensor     = flow[fromOutside, toState]
 	Automator  = flow[fromOutside, toOutside]
-	Controller = flow[fromStateChange, toState]
+	Controller = flow[fromWithin, toState]
 	Actuator   = flow[fromStateChange, toOutside]
 	Evaluator  = flow[fromInput, toWhoListens]
 	Reporter   = flow[fromOutput, toOutside]
@@ -166,21 +166,25 @@ func (s toState) putOut(ctx context.Context, g *graph) (did bool, err error) {
 
 type toOutside struct {
 	request string
-	do      func(ctx context.Context, tell func(news) error) (did bool, err error)
 	job     *dispatch.Job
+}
+
+func doing(does func(ctx context.Context) error) toOutside {
+	return toOutside{job: dispatch.AtOnce(does)}
+}
+
+func (o toOutside) onceFor(request string) toOutside {
+	o.request = request
+	return o
 }
 
 func (o toOutside) asked() string { return o.request }
 
 func (o toOutside) putOut(ctx context.Context, g *graph) (did bool, err error) {
-	switch {
-	case o.job != nil:
-		g.disp.Take(*o.job)
-		return true, nil
-	case o.do == nil:
+	if o.job == nil {
 		return false, nil
 	}
-	return o.do(ctx, g.tell)
+	return true, g.disp.Take(ctx, *o.job)
 }
 
 func taskOutcome(started, finished time.Time, err error) runstatus.Run {

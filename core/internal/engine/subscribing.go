@@ -61,7 +61,7 @@ func (g *graph) subscribersOf(stream string) *subscribers {
 	return l
 }
 
-func (g *graph) keepsSubscribers[T thing](of T, name string, called deed, to func(T) *subscribedTo, also ...fromStateChange) {
+func (g *graph) keepsSubscribers[T thing](of T, name string, called deed, to func(T) *subscribedTo, also ...isWithin) {
 	listensAnew := func(n thing) bool { return !sameTriggers(g.triggersOn(n, name), to(of).triggersOf(n)) }
 	to(of).keeper = g.builder(of, called, func(context.Context, *App, tryAgain) (ownChange[T], error) {
 		if to(of).list.Load() != nil && !anyOf(all[thing](g), listensAnew) && !to(of).hasLost(g) {

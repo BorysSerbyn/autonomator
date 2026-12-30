@@ -100,13 +100,13 @@ const (
 
 var appWait, appPoll = 20 * time.Second, 250 * time.Millisecond
 
-func (e *ExternalApp) keepInLine(*App) task {
+func (e *ExternalApp) keepInLine(*App) toOutside {
 	running, wants := e.wanted()
 	was := e.isRunning()
 	if !wants || e.claimed() && was != nil && *was == running {
-		return task{}
+		return toOutside{}
 	}
-	return task{do: func(ctx context.Context) error {
+	return doing(func(ctx context.Context) error {
 		if err := e.g.run(ctx, e.checker); err != nil {
 			return err
 		}
@@ -118,7 +118,7 @@ func (e *ExternalApp) keepInLine(*App) task {
 		}
 		_ = e.g.run(ctx, e.checker)
 		return nil
-	}}
+	})
 }
 
 func (e *ExternalApp) bring(ctx context.Context, running bool) error {

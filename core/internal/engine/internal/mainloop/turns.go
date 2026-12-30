@@ -169,13 +169,15 @@ func (l *Loop) next() bool {
 
 func (l *Loop) builds() bool { return l.busy[Building] > 0 || len(l.waiting[Building]) > 0 }
 
+func (l *Loop) settles() bool { return l.busy[Settling] > 0 || len(l.waiting[Settling]) > 0 }
+
 func (l *Loop) mayGo(turn Turn, until, now time.Time) bool {
 	switch {
 	case turn == Building || l.stops():
 		return true
 	case l.builds():
 		return false
-	case turn != Acting || l.busy[Settling] == 0 && l.pipes.none():
+	case turn != Acting || !l.settles() && l.pipes.none():
 		return true
 	}
 	return !now.Before(until) && !l.pipes.anyWaitedEnough()

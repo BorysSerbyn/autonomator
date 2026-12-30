@@ -153,8 +153,7 @@ func TestTheLogSaysWhatTurnedEachOneRed(t *testing.T) {
 			}
 			at += found
 		}
-		told, filed := strings.Index(said, "notifying: automation:"+name+" is red\n"), strings.Index(said, "notified: automation:"+name+" is red\n")
-		if told < 0 || filed < told {
+		if !strings.Contains(said, "notified: automation:"+name+" is red\n") {
 			t.Errorf("which notifications it reached isn't there:\n%s", said)
 		}
 	}
@@ -223,24 +222,21 @@ func TestARemotesRedIsPutDownToWhatTheRemoteSaid(t *testing.T) {
 	}
 }
 
-func TestAReporterThatFailsShowsOnTheAppAlone(t *testing.T) {
-	for _, telling := range []string{"true", "false"} {
-		a := testApp(t)
-		writeFile(t, a.Layout.Config(), "settings:\n  "+failureNotificationsSetting+": "+telling+"\n")
-		a.LoadInstallations()
-		worked(t, a.graph.begins(t.Context())(t.Context()))
-		a.graph.loop.Close()
-		for _, name := range []string{"log status changes", "notify of status changes"} {
-			h, _ := hookNamed(a.graph, name).(*Reporter)
-			h.record("", errors.New("no"))
-		}
-		var shown []string
-		for _, r := range judgedStatus(t, a, time.Now()).Reaching() {
-			shown = append(shown, r.Node+": "+r.Text)
-		}
-		if want := []string{"core: can't log status changes: no", "core: can't notify of status changes: no"}; !slices.Equal(shown, want) {
-			t.Errorf("failure notifications %s: shown %q, want %q", telling, shown, want)
-		}
+func TestAHookThatTellsOfTheStatusAndFailsShowsWhereItBelongs(t *testing.T) {
+	a := testApp(t)
+	a.LoadInstallations()
+	worked(t, a.graph.begins(t.Context())(t.Context()))
+	a.graph.loop.Close()
+	logs, _ := hookNamed(a.graph, LogsTheStatus).(*Reporter)
+	logs.record("", errors.New("no"))
+	notifies, _ := hookNamed(a.graph, NotifiesOfTheStatus).(*Controller)
+	notifies.record("", errors.New("no"))
+	var shown []string
+	for _, r := range judgedStatus(t, a, time.Now()).Reaching() {
+		shown = append(shown, r.Node+": "+r.Text)
+	}
+	if want := []string{"core: can't log status changes: no", "tool:notify_me: can't notify of status changes: no"}; !slices.Equal(shown, want) {
+		t.Errorf("shown %q, want %q", shown, want)
 	}
 }
 

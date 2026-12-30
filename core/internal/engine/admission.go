@@ -293,10 +293,10 @@ func stoppedWaiting(queuedAt *time.Time, reason string) runstatus.Run {
 	return runstatus.Run{StartedAt: now, FinishedAt: &now, QueuedAt: queuedAt, Outcome: runstatus.OutcomeStopped, Reason: reason}
 }
 
-func (n *automation) jobFor(why occurrence.Actual, ask any) dispatch.Job {
-	return dispatch.Job{Why: why, Ask: ask, Way: n.way(why), Admits: admission{n}, Does: func(ctx context.Context, j dispatch.Job) {
-		_ = n.carriesOut(mainloop.OnItsOwn(ctx), j)
-	}}
+func (n *automation) jobFor(why occurrence.Actual, ask any) *dispatch.Job {
+	return dispatch.Job{Why: why, Ask: ask, Way: n.way(why), Admits: admission{n}}.InTurn(func(ctx context.Context, j dispatch.Job) error {
+		return n.carriesOut(mainloop.OnItsOwn(ctx), j)
+	})
 }
 
 func (n *automation) way(why occurrence.Actual) dispatch.Way {

@@ -195,12 +195,12 @@ var (
 	followFor  = 3 * time.Minute
 )
 
-func (p *Permission) ask(*App) task {
+func (p *Permission) ask(*App) toOutside {
 	r := p.request.Load()
 	if r == nil {
-		return task{}
+		return toOutside{}
 	}
-	return task{request: r.at.Format(time.RFC3339Nano), do: func(context.Context) error {
+	return doing(func(context.Context) error {
 		if ok, _ := canRequestPermission(p.id); ok {
 			logf("permissions: asking the OS for %s", p.id)
 			askTheOSFor(p.id)
@@ -208,7 +208,7 @@ func (p *Permission) ask(*App) task {
 			logf("permissions: can't ask the OS for %s", p.id)
 		}
 		return nil
-	}}
+	}).onceFor(r.at.Format(time.RFC3339Nano))
 }
 
 type permissionRequested struct {

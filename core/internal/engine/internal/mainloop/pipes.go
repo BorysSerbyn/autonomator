@@ -144,7 +144,7 @@ func (l *Loop) nextPipe() *pipe {
 	if l.builds() && !l.stops() {
 		return nil
 	}
-	return l.pipes.lowest(l.busy[Settling] == 0 || l.stops())
+	return l.pipes.lowest(!l.settles() || l.stops())
 }
 
 func (l *Loop) worksOutThePipes() {
@@ -196,8 +196,9 @@ func (l *Loop) GoesOnTo(evaluators []Hook) {
 func (l *Loop) PutsOut(is occurrence.Observed, to []Hook) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	p := l.pipes.now
 	for _, h := range to {
-		l.arrives(&event{to: h, wanted: true, observed: []occurrence.Observed{is}, until: l.pipes.now.until})
+		l.arrives(&event{to: h, wanted: true, observed: []occurrence.Observed{is}, because: p.changes(), until: p.until})
 	}
 }
 

@@ -49,7 +49,7 @@ func (n *toDoList) tend(g *graph) {
 	g.sensor(n, does("take in what "+of+" has to run").shortly("take in what comes"), n.takesInWhatComes, onStream(theClock)).triggers = evaluating.Of1(n.itsDefinition(), n.hearsWhatComes)
 	g.actuator(n, does("ask for what "+of+" has to run").shortly("ask for what's due"), said.Text{}, pace{}, n.asksForWhatsDue, changeToIts(n, theItems), changeToIts(itsHistory, theRuns))
 	catchesUp := evaluating.Of1(n.toDoRead(), toDoRead.catchesUp)
-	g.actuator(n, does("end the catch-up of "+of).shortly("end the catch-up"), said.Text{}, pace{retryAfter: fileAgain}, n.endsItsCatchUp, changeToIts(n, theItems).onlyWhile(catchesUp), its.onlyWhile(catchesUp))
+	g.controller(n, does("end the catch-up of "+of).shortly("end the catch-up"), n.endsItsCatchUp, changeToIts(n, theItems).onlyWhile(catchesUp), its.onlyWhile(catchesUp)).pace = pace{retryAfter: fileAgain}
 	g.controller(n, does("settle what "+of+" ran").shortly("settle what ran"), n.settlesWhatRan, changeToIts(itsHistory, theRuns), its.bringing(func(string) bool { return n.isLeftOver() }))
 	g.prunes(n, does("prune the to-do list of "+of).shortly("prune it"), n.prune)
 	g.keepsStateFile(n, "the to-do list of "+of)
@@ -79,7 +79,6 @@ func (n *appNode) tend(g *graph) {
 	n.listsRemotes(g)
 	n.saysWhatsLeftToSetUp(g)
 	g.reporter(n, does(LogsTheStatus), g.toLog, outputOf(n.whole).onlyWhile(evaluating.Of1(&n.running, isKept)))
-	g.reporter(n, does(NotifiesOfTheStatus), g.toNotify, outputOf(n.whole).onlyWhile(evaluating.Of1(&n.running, isKept)))
 	g.reporter(n, does("show the watch"), toWhoFollows[watched](g, askWatch), outputOf(n.watched))
 	g.notifications = g.letsFollow(askNotifications, n, n.notifications, g.among)
 	g.letsFollow(askAutomations, n, n.hookRows, (*RowsWithRemotes[HookFacts]).part).pace = betweenLists
@@ -93,6 +92,9 @@ func (n *configFile) tend(g *graph) {
 
 func (n *notifyTool) tend(g *graph) {
 	g.prunes(n, does("prune the notifications"), pruneNotices)
+	app := g.theApp()
+	g.controller(n, does(NotifiesOfTheStatus), notifiesOfTheStatus, outputOf(app.whole).onlyWhile(evaluating.Of1(&app.running, isKept)))
+	g.controller(n, does("say how a catch-up went"), saysHowCatchUpsWent, anyThing(isAToDoList))
 	g.controller(n, does("say the app was updated"), fileUpdateNotice, changeTo(&appUpdate{}))
 	g.controller(n, does("forget what was last told of what's gone"), forgetToldOfGone, changeTo(&dataFolder{}).bringing(func(string) bool { return len(n.toldOfGone()) > 0 }), changeTo(&appNode{}))
 	g.judges(n, evaluating.Of2(&n.why, g.hooksGoing(n), notifyToolJudged))
@@ -226,7 +228,6 @@ func (n *automation) automates(g *graph) {
 	h := n.automator
 	h.g, h.eachAlone, h.triggers = g, true, evaluating.Fixed([]fromOutside{onStream(whatsAskedFor)})
 	h.act = func(_ context.Context, _ *App, by mainloop.Fired) (toOutside, error) {
-		j := n.jobFor(whatsAsked(by.Observed[0]))
-		return toOutside{job: &j}, nil
+		return toOutside{job: n.jobFor(whatsAsked(by.Observed[0]))}, nil
 	}
 }

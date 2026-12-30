@@ -19,9 +19,9 @@ control loop elements: elements.go
 control loops: controlloops.go
 pruning: pruning.go
 what's long gone: longgone.go
+a notification: notification.go
 reporters: reporting.go
 the MCP endpoint: mcpendpoint.go
-telling: telling.go
 the writer: writer.go statechanges.go
 values: value.go
 a new graph: newgraph.go
