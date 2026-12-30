@@ -537,7 +537,7 @@
       "properties": {
         "provider": {
           "type": "string",
-          "description": "Provider is the one it's the usage of: the one asked for, or of those enabled, the one most automations that are on run on. \"providers list\" has the usage of each."
+          "description": "Provider is the one it's the usage of."
         },
         "kind": {
           "type": "string",
@@ -608,7 +608,7 @@
         "over",
         "title"
       ],
-      "description": "Report is usage against the limit, for the provider in use."
+      "description": "Report is the usage of a provider against its limit."
     },
     "UsageWindow": {
       "properties": {

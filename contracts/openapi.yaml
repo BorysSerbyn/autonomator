@@ -6588,7 +6588,7 @@ components:
       type: object
     UsageReport:
       additionalProperties: false
-      description: Report is usage against the limit, for the provider in use.
+      description: Report is the usage of a provider against its limit.
       properties:
         fetchedAt:
           description: |-
@@ -6623,7 +6623,7 @@ components:
           description: Over is true when either window is past its limit; Reason says which.
           type: boolean
         provider:
-          description: 'Provider is the one it''s the usage of: the one asked for, or of those enabled, the one most automations that are on run on. "providers list" has the usage of each.'
+          description: Provider is the one it's the usage of.
           type: string
         readError:
           type: string

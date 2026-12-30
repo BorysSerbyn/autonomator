@@ -12,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
@@ -203,8 +204,13 @@ func (x *appOpenAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, erro
 type usageAct struct{ Provider string }
 
 func (x *usageAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	if x.Provider != "" && d.live.provider(x.Provider) == nil {
-		return nil, d.live.missing(Providers, x.Provider)
+	if of := d.live.provider(x.Provider); x.Provider != "" {
+		switch {
+		case of == nil:
+			return nil, d.live.missing(Providers, x.Provider)
+		case !of.enabled():
+			return nil, said.Errorf("%s is disabled, so its usage isn't read: `%s`", x.Provider, said.Cmd("providers", "enable", x.Provider))
+		}
 	}
 	var counts []Hook
 	for n := range d.live.providersSetUp() {

@@ -135,7 +135,7 @@ var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[trust.Surface]():                    "Surface is what an " + edge.Noun + " can reach.",
 	reflect.TypeFor[trust.Trigger]():                    "Trigger is what a " + edge.EventNoun + " was trusted to act on: a stream's events, of one type (empty: every type), one at a time or in batches.",
 	reflect.TypeFor[usage.ModelUsage]():                 "ModelUsage is one model's weekly limit.",
-	reflect.TypeFor[views.UsageReport]():                "Report is usage against the limit, for the provider in use.",
+	reflect.TypeFor[views.UsageReport]():                "Report is the usage of a provider against its limit.",
 	reflect.TypeFor[views.UsageWindow]():                "Window is usage in one window.",
 	reflect.TypeFor[occurrence.Observed]():              "Event is one thing that happened, as a stream prints it on a line of its own, and as the action of a " + edge.EventNoun + " gets it.",
 }

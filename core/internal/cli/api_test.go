@@ -146,6 +146,7 @@ func TestProviders(t *testing.T) {
 	if rows := cliJSON[[]views.ProviderView](t, cfg, "providers", "list"); rows[0].Enabled {
 		t.Fatalf("disabled: %+v", rows)
 	}
+	cliFails(t, cfg, "desk is disabled", "usage", "desk")
 	a := enginetest.Load(t, cfg)
 	enginetest.WritePrompt(t, a.Layout.Automations(), "r", "---\nautonomator.llmProviders: [desk]\nautonomator.schedule: \"0 0 1 1 *\"\n---\nGo. {{> memories}}\n")
 	enginetest.FilesChanged(t, a)
