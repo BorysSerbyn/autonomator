@@ -7,16 +7,11 @@ import (
 	"os"
 	"regexp"
 	"slices"
-	"time"
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
-	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/providers"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
@@ -50,7 +45,7 @@ func limitsWithTheirProvider(a *App, _ secrets.Store) error {
 		return nil
 	}
 	names, err := providers.Names(l.Providers())
-	left, homeless := []error{err}, maps.Clone(set)
+	left := []error{err}
 	for _, name := range names {
 		d, err := providers.ReadIn(l.Providers(), name)
 		if err != nil {
@@ -64,10 +59,9 @@ func limitsWithTheirProvider(a *App, _ secrets.Store) error {
 			if err := providers.Set(l.Providers(), name, field, set[field]); err != nil {
 				left = append(left, fmt.Errorf("the %s of %s: %w", field, name, err))
 			}
-			delete(homeless, field)
 		}
 	}
-	if err := errors.Join(append(left, a.saysWhichLimitsWent(homeless))...); err != nil {
+	if err := errors.Join(left...); err != nil {
 		return leftAsIs(err)
 	}
 	return yamlfile.EditSection(l.Config(), "settings", func(section *yaml.Node) error {
@@ -76,32 +70,4 @@ func limitsWithTheirProvider(a *App, _ secrets.Store) error {
 		}
 		return nil
 	})
-}
-
-func (a *App) saysWhichLimitsWent(homeless map[string]string) error {
-	if len(homeless) == 0 {
-		return nil
-	}
-	g, err := a.state()
-	if err != nil {
-		return err
-	}
-	adds := map[string][]string{}
-	for _, field := range slices.Sorted(maps.Keys(homeless)) {
-		on := "anthropic"
-		if field == usage.LimitField {
-			on = formerClaudeCode
-		}
-		adds[on] = append(adds[on], "--"+field, homeless[field])
-	}
-	for _, on := range slices.Sorted(maps.Keys(adds)) {
-		_, err = g.notifyTool().file(reporters.Notice{Notification: notifications.Notification{At: time.Now(), Source: notifications.SourceSystem,
-			Title:  "A limit you set has no provider to be on",
-			Body:   "Each provider has its own limits now, and " + notSetUp(on).title + " isn't set up. To add it with the ones you had: " + said.T("`", said.Cmd("providers", slices.Concat([]string{"add", on}, adds[on])...), "`").String(),
-			Target: runstatus.Target{Action: "show-app"}}})
-		if err != nil {
-			return err
-		}
-	}
-	return nil
 }
