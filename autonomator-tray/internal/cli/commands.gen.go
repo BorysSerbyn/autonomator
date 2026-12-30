@@ -791,6 +791,31 @@ func (c CLI) NotificationsOpen(id string) (contract.ClickOutput, error) {
 	return out, c.answer(&out, args, trailing)
 }
 
+func (c CLI) PagesInstall(page string) (contract.PageChanged, error) {
+	args := []string{"pages", "install"}
+	var trailing []string
+	if page != "" {
+		trailing = append(trailing, page)
+	}
+	var out contract.PageChanged
+	return out, c.answer(&out, args, trailing)
+}
+
+func (c CLI) PagesList() ([]contract.OptionalPage, error) {
+	args := []string{"pages", "list"}
+	var trailing []string
+	var out []contract.OptionalPage
+	return out, c.answer(&out, args, trailing)
+}
+
+func (c CLI) PagesUninstall(page string) (contract.PageChanged, error) {
+	args := []string{"pages", "uninstall"}
+	var trailing []string
+	trailing = append(trailing, page)
+	var out contract.PageChanged
+	return out, c.answer(&out, args, trailing)
+}
+
 func (c CLI) Paths() (contract.PathsOutput, error) {
 	args := []string{"paths"}
 	var trailing []string

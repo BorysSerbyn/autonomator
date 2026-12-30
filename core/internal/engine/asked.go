@@ -124,6 +124,14 @@ func (x *templateInstallAct) act(ctx context.Context, d *daemon, log io.Writer) 
 	return d.live.app.installTemplateNamed(ctx, *x, log)
 }
 
+func (x *pageInstallAct) act(ctx context.Context, d *daemon, log io.Writer) (any, error) {
+	return d.live.app.installPageHere(ctx, x.ID, log)
+}
+
+func (x *pageUninstallAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	return d.live.app.uninstallPageHere(ctx, x.ID)
+}
+
 func (x *templatesOverrideAct) act(ctx context.Context, d *daemon, log io.Writer) (any, error) {
 	return d.live.app.overrideFromTemplates(ctx, OverrideAsked(*x), log)
 }

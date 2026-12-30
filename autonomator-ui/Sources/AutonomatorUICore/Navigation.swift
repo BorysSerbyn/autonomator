@@ -144,6 +144,25 @@ public struct NavigationState: Equatable, Sendable {
         at = keptAt
     }
 
+    @discardableResult
+    public mutating func listed(_ pages: [String]) -> Bool {
+        var kept: [Place] = []
+        var keptAt = 0
+        var changed = false
+        for (i, place) in history.enumerated() {
+            var place = place
+            if case .page(let id) = place.section, !pages.contains(id) {
+                place = Place(section: .automations)
+                changed = true
+            }
+            if kept.last != place { kept.append(place) }
+            if i == at { keptAt = kept.count - 1 }
+        }
+        history = kept
+        at = keptAt
+        return changed
+    }
+
     private mutating func go(to place: Place) {
         guard place != self.place else { return }
         history = Array(history[...at].suffix(Self.historyLimit - 1)) + [place]

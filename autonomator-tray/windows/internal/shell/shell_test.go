@@ -539,7 +539,7 @@ func TestASlowPageIsASpinnerUntilItIsWholeAndNeverForAMoment(t *testing.T) {
 func TestWhatIsSlowerThanItsPageSaysItsBeingRead(t *testing.T) {
 	s, slowly, body := slowShell(t)
 	s.Select(nav.Destination{Kind: tray.SettingsWindow})
-	slowly.answer(3)
+	slowly.answer(4)
 	slowly.wait()
 	if got := body(); !strings.Contains(got, "Start at login") || !strings.Contains(got, "Looking at what's here…") {
 		t.Fatalf("the page waits for what can be added: %q", got)

@@ -15,6 +15,7 @@ final class SettingsModel: ObservableObject, Page {
     @Published var expanded: Set<String> = []
     let cli: CLI
     let reveal = Reveal()
+    let pages: OptionalPagesModel
     let providers: ProvidersModel
     let remotes: RemotesModel
     private var generation = 0
@@ -23,6 +24,7 @@ final class SettingsModel: ObservableObject, Page {
 
     init(cli: CLI, openGroups: Set<String>? = nil) {
         self.cli = cli
+        pages = OptionalPagesModel(cli: cli)
         providers = ProvidersModel(cli: cli)
         remotes = RemotesModel(cli: cli)
         if let openGroups {
@@ -34,6 +36,7 @@ final class SettingsModel: ObservableObject, Page {
     func load() {
         providers.follow(from: reveal)
         remotes.follow(from: reveal)
+        reveal.need { [pages] in await pages.load() }
         reload()
     }
 
@@ -126,6 +129,7 @@ struct SettingsView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         SettingsCard { startAtLogin }
+                        OptionalPagesCards(model: model.pages)
                         ProvidersCard(model: model.providers)
                         RemotesCard(model: model.remotes, open: model.isOpen(SettingsModel.remotesID)) {
                             model.toggle(SettingsModel.remotesID)

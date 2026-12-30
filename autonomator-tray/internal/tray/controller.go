@@ -101,6 +101,9 @@ func (t *Tray) Run(ctx context.Context) {
 func (t *Tray) Show(s *contract.RunStatus) {
 	t.mu.Lock()
 	t.status = s
+	if s != nil && s.ValidUntil != nil {
+		t.pages, t.pagesRead = s.Pages, true
+	}
 	t.mu.Unlock()
 	t.render()
 }

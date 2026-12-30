@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
 type Type string
@@ -249,6 +250,15 @@ func FieldSettings(prefix string, fileValues map[string]any, tables ...[]Field) 
 		}
 	}
 	return out
+}
+
+func AddPages(pages []product.Page) {
+	for _, p := range pages {
+		if _, there := Lookup(p.Setting()); p.Optional() && !there {
+			Registry = append(Registry, Setting{Key: p.Setting(), Type: TypeBool, Default: false, Unlisted: true,
+				Description: "Whether the page " + p.Title + " is shown. `pages install " + p.ID + "` turns it on and adds what it works with; `pages uninstall " + p.ID + "` does the opposite."})
+		}
+	}
 }
 
 func Lookup(key string) (Setting, bool) { return lookupIn(Registry, key) }

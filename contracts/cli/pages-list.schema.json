@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pages-list.schema.json",
+  "$defs": {
+    "OptionalPage": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "icon": {
+          "type": "string",
+          "enum": [
+            "home",
+            "clock",
+            "bolt",
+            "wave",
+            "gear",
+            "key",
+            "plug",
+            "lock",
+            "window",
+            "server",
+            "wrench",
+            "circle",
+            "eye",
+            "sliders",
+            "hand",
+            "person",
+            "arrow",
+            "graph",
+            "loop",
+            "history",
+            "bell",
+            "checklist",
+            "get",
+            "gauge",
+            "done"
+          ],
+          "description": "Icon names the symbol it's shown with, one the graph draws its nodes\nas; each frontend maps it, one to one, to a symbol of its own."
+        },
+        "menu": {
+          "type": "boolean",
+          "description": "Menu is true when it has a row of its own in the menu, above Automations."
+        },
+        "description": {
+          "type": "string",
+          "description": "Description says in a sentence what it's for, where it's offered."
+        },
+        "templates": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Templates are the ones it works with. A page that has any is there only\nwhile it's installed, along with what they add; one with none always is."
+        },
+        "installed": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "icon",
+        "installed"
+      ]
+    }
+  },
+  "items": {
+    "$ref": "#/$defs/OptionalPage"
+  },
+  "type": "array",
+  "title": "autono pages list --json"
+}

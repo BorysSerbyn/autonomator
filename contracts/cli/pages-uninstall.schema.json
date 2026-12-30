@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pages-uninstall.schema.json",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "added": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "description": "Added is what installing it added, each its kind and name. All of it is\noff and not trusted."
+    },
+    "removed": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "description": "Removed is what uninstalling it removed."
+    },
+    "kept": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "description": "Kept is what was left as it is: on installing, what was there already;\non uninstalling, what something else uses."
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "id"
+  ],
+  "title": "autono pages uninstall --json"
+}

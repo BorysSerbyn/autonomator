@@ -53,10 +53,10 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
     }
 
     private func list(_ pages: [Components.Schemas.Page]) {
+        guard pages != listedPages else { return }
         listedPages = pages
-        for id in drawnPages.keys where !pages.contains(where: { $0.id == id }) {
-            NSLog("this window draws a page %@, which the app doesn't list", id)
-        }
+        var next = nav
+        if drawn != .nothing, next.listed(pages.map(\.id)) { apply(next) }
     }
 
     var sidebarGroups: [[SidebarSection]] {
@@ -268,6 +268,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
     func update(_ status: RunStatus?, _ rows: [HookView]?) {
         self.status = status
         self.rows = rows
+        if let status, status.validUntil != nil { list(status.pages ?? []) }
         for case let page as any RowsFollower in pages.values {
             page.reveal.hold { page.update(status, rows) }
         }

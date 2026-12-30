@@ -13,6 +13,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/cli"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 type App struct {
@@ -57,6 +58,7 @@ func (a App) apply() {
 	product.ReleaseRepo, product.PublicReleases, product.TeamID = a.ReleaseRepo, a.PublicReleases, a.TeamID
 	product.BugReports = a.BugReports
 	product.Pages, product.Landing = a.Pages, a.Landing
+	settings.AddPages(a.Pages)
 	for dst, v := range map[*string]string{
 		&product.BundlePrefix: bundlePrefix, &product.Version: version, &product.SourceDir: sourceDir,
 		&product.TemplatesDir: templatesDir, &product.ReleaseAPI: releaseAPI, &product.ReleaseWeb: releaseWeb,
@@ -103,6 +105,9 @@ func (a App) validatePages() (errs []error) {
 		}
 		if !slices.Contains(icons.Names, p.Icon) {
 			errs = append(errs, fmt.Errorf("page %q: Icon %q isn't one of %s", p.ID, p.Icon, strings.Join(icons.Names, ", ")))
+		}
+		if p.ID == a.Landing && p.Optional() {
+			errs = append(errs, fmt.Errorf("page %q: it can't be Landing, as it has Templates and isn't there until it's installed", p.ID))
 		}
 		listed = append(listed, p.ID)
 	}

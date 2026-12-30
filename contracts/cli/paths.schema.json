@@ -44,6 +44,17 @@
         "menu": {
           "type": "boolean",
           "description": "Menu is true when it has a row of its own in the menu, above Automations."
+        },
+        "description": {
+          "type": "string",
+          "description": "Description says in a sentence what it's for, where it's offered."
+        },
+        "templates": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Templates are the ones it works with. A page that has any is there only\nwhile it's installed, along with what they add; one with none always is."
         }
       },
       "additionalProperties": false,
