@@ -424,8 +424,8 @@ func settingsSchema() ([]byte, error) {
 		}
 	}
 	for _, f := range settings.FieldSettings("", nil, slices.Concat(api.Fields, usage.BudgetFields, usage.PlanFields)) {
-		f.Description = views.Describe(f.Description) + " In the provider's own file, " + api.Settings + "/<name>.yaml, as `" + f.Key + "`."
-		patterns[`^`+api.Settings+`\.[a-z0-9][a-z0-9-]*\.`+f.Key+`$`] = settingSchema(f)
+		f.Description = views.Describe(f.Description) + " In the provider's own file, " + settings.Providers + "/<name>.yaml, as `" + f.Key + "`."
+		patterns[`^`+settings.Providers+`\.[a-z0-9][a-z0-9-]*\.`+f.Key+`$`] = settingSchema(f)
 	}
 	patterns[keyPattern("params.[a-z][a-z0-9_]*")] = map[string]any{
 		"x-type":      "parameter",

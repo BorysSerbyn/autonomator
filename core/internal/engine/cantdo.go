@@ -27,7 +27,7 @@ func (o providerOffer) cantDo(of string, p settings.LLMProvider, wants *LLMConfi
 	}
 	_, err := is.RunsOn(p.Model)
 	_, unserved := o.exactly(p.Model)
-	ofItsOwn := said.Cmd("settings", "set", api.Setting(o.name, api.ModelField), "<model>")
+	ofItsOwn := said.Cmd("settings", "set", settings.OfProvider(o.name, api.ModelField), "<model>")
 	switch {
 	case err != nil && p.Model != "":
 		cant(said.TextOf(err), said.T("give it another model on the list: `", relists, "`"))

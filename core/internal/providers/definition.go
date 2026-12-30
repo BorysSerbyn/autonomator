@@ -72,7 +72,7 @@ type fileKeys struct {
 
 const ext = ".yaml"
 
-func Dir(dataDir string) string { return filepath.Join(dataDir, api.Settings) }
+func Dir(dataDir string) string { return filepath.Join(dataDir, settings.Providers) }
 
 func Path(dir, name string) string { return filepath.Join(dir, name+ext) }
 
@@ -98,7 +98,7 @@ func ReadIn(dir, name string) (Definition, error) {
 }
 
 func SettingOf(key string) (name, field string, ok bool) {
-	rest, ours := strings.CutPrefix(key, api.Settings+".")
+	rest, ours := strings.CutPrefix(key, settings.Providers+".")
 	name, field, _ = strings.Cut(rest, ".")
 	return name, field, ours && name != "" && field != ""
 }
@@ -125,14 +125,14 @@ func Parse(name, path, source string) (Definition, error) {
 			return Definition{}, fmt.Errorf("%s: %w", filepath.Base(path), err)
 		}
 		if v := keys.Fields[field]; v != nil {
-			saved[api.Setting(name, field)] = v
+			saved[settings.OfProvider(name, field)] = v
 		}
 	}
-	vals, err := settings.ValuesOf(settings.FieldSettings(api.Setting(name, ""), nil, fieldsOf(name)), saved)
+	vals, err := settings.ValuesOf(settings.FieldSettings(settings.OfProvider(name, ""), nil, fieldsOf(name)), saved)
 	if err != nil {
 		return Definition{}, err
 	}
-	return Definition{File: file, Settings: vals, Limits: usage.LimitsIn(vals, api.Setting(name, "")), API: api.ConnectionIn(vals, func(field string) string { return api.Setting(name, field) })}, nil
+	return Definition{File: file, Settings: vals, Limits: usage.LimitsIn(vals, settings.OfProvider(name, "")), API: api.ConnectionIn(vals, func(field string) string { return settings.OfProvider(name, field) })}, nil
 }
 
 func fieldNamed(of, name string) (settings.Setting, error) {
@@ -185,7 +185,7 @@ func Reset(dir, name, field string) error {
 			return err
 		}
 		if field == api.URLField {
-			return said.Errorf("%s needs a URL: set another (`%s`), or remove it (`%s`)", name, said.Cmd("settings", "set", api.Setting(name, field), "<url>"), said.Cmd("providers", "remove", name))
+			return said.Errorf("%s needs a URL: set another (`%s`), or remove it (`%s`)", name, said.Cmd("settings", "set", settings.OfProvider(name, field), "<url>"), said.Cmd("providers", "remove", name))
 		}
 		yamlfile.Delete(file, field)
 		return nil

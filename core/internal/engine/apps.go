@@ -7,6 +7,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 type appAsked struct{ Name string }
@@ -50,7 +51,7 @@ func (s *appStore) inUse(g *graph, name string) error {
 	}
 	for p := range g.providersSetUp() {
 		if p.hasLine(line{e, false}) {
-			return said.Errorf("%s is needed by the provider %s: change that first (`%s`), or remove it", name, p.name, said.Cmd("settings", "reset", api.Setting(p.name, api.AppField)))
+			return said.Errorf("%s is needed by the provider %s: change that first (`%s`), or remove it", name, p.name, said.Cmd("settings", "reset", settings.OfProvider(p.name, api.AppField)))
 		}
 	}
 	users := g.dependents().on(e)

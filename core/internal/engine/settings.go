@@ -43,7 +43,7 @@ type SettingsFound struct {
 const (
 	EverySetting       = "all"
 	AppSettings        = "app"
-	ProviderSettings   = "providers"
+	ProviderSettings   = settings.Providers
 	AutomationSettings = automationsDir
 )
 

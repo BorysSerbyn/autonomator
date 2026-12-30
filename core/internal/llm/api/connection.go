@@ -59,10 +59,6 @@ func ConnectionIn(vals settings.Values, key func(field string) string) Connectio
 		KeepAlive: vals.String(key(KeepAliveField)), Context: vals.Int(key(ContextField))}
 }
 
-const Settings = "providers"
-
-func Setting(connection, field string) string { return Settings + "." + connection + "." + field }
-
 func (c Connection) Key(name string) llm.Key {
 	k := llm.Key{Name: name, Kind: "api-key", Key: SecretKey(name, c.URL), Label: "the API key of " + name + " (" + c.URL + ")", Optional: true}
 	if Protocol(c.URL) == AnthropicProtocol {

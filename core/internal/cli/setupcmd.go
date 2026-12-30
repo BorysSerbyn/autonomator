@@ -341,7 +341,7 @@ func setupProvider(cmd *cobra.Command, client *engine.CommandsOwn, p *prompt, is
 		model = p.Ask(byName)
 	}
 	if model != "" {
-		if _, err := client.SetSetting(api.Setting(is.Name, api.ModelField), model); err != nil {
+		if _, err := client.SetSetting(settings.OfProvider(is.Name, api.ModelField), model); err != nil {
 			return err
 		}
 	}

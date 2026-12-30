@@ -158,7 +158,7 @@
     },
     "^providers\\.[a-z0-9][a-z0-9-]*\\.model$": {
       "default": "",
-      "description": "The model a prompt runs on with it when its llmProviders give none: its name on that API (e.g. claude-sonnet-5-5, gpt-5.5, qwen3:8b). Empty: each prompt has to give one. In the provider's own file, providers/<name>.yaml, as `model`.",
+      "description": "The model an automation runs on with it when its llmProviders give none: its name on that API (e.g. claude-sonnet-5-5, gpt-5.5, qwen3:8b). Empty: each automation has to give one. In the provider's own file, providers/<name>.yaml, as `model`.",
       "type": "string",
       "x-type": "string"
     },
@@ -209,7 +209,7 @@
     },
     "llm.needs-provider": {
       "default": true,
-      "description": "Whether having no provider set up is a problem. Off, for a machine that only runs programs and streams, it isn't one.",
+      "description": "Whether having no provider enabled is a problem. Off, for a machine that only runs programs and streams, it isn't one.",
       "type": "boolean",
       "x-type": "bool"
     },

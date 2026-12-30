@@ -231,7 +231,7 @@ func providerSettings(p engine.Provider) []ProviderSetting {
 		if anthropics && w.onlyServers {
 			continue
 		}
-		i := slices.IndexFunc(p.Settings, func(st settings.State) bool { return st.Key == api.Setting(p.Name, w.field) })
+		i := slices.IndexFunc(p.Settings, func(st settings.State) bool { return st.Key == settings.OfProvider(p.Name, w.field) })
 		if i < 0 {
 			continue
 		}
@@ -258,7 +258,7 @@ func providerSettings(p engine.Provider) []ProviderSetting {
 
 func valueOf(p engine.Provider, field string) string {
 	for _, st := range p.Settings {
-		if st.Key == api.Setting(p.Name, field) {
+		if st.Key == settings.OfProvider(p.Name, field) {
 			return st.ValueText
 		}
 	}
@@ -402,7 +402,7 @@ func providerOffer(o engine.ProviderOffer) ProviderOfferView {
 func settingsOfNew(name, url string, models []string, states []settings.State) []ProviderSetting {
 	all := providerSettings(engine.Provider{Name: name, URL: url, Models: models, Settings: states})
 	for i, s := range all {
-		if s.Key == api.Setting(name, api.ModelField) && len(models) > 0 {
+		if s.Key == settings.OfProvider(name, api.ModelField) && len(models) > 0 {
 			all[i].Value, all[i].ValueText, all[i].IsDefault = models[0], models[0], false
 		}
 	}

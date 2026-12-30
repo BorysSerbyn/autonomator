@@ -17,6 +17,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
@@ -187,7 +188,7 @@ func (n *providerNode) judged(is setProvider, r *providerReading, served *served
 }
 
 func (n *providerNode) setFix(field, value string) said.Text {
-	return said.T(said.Cmd("settings", "set", api.Setting(n.name, field), value))
+	return said.T(said.Cmd("settings", "set", settings.OfProvider(n.name, field), value))
 }
 
 func (r *providerReading) signInFix(name string) said.Text {

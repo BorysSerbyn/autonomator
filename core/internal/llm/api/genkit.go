@@ -13,6 +13,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 
 	"github.com/firebase/genkit/go/ai"
 	"github.com/firebase/genkit/go/core/api"
@@ -211,7 +212,7 @@ func New(name string, to Connection, e llm.Env) llm.Backend {
 }
 
 func (b *backend) load() (Genkit, error) {
-	g, setting := Genkit{Connection: b.to, Connected: b.name}, Setting(b.name, KeepAliveField)
+	g, setting := Genkit{Connection: b.to, Connected: b.name}, settings.OfProvider(b.name, KeepAliveField)
 	g.Context = g.holds()
 	if g.KeepAlive != "" {
 		d, err := time.ParseDuration(g.KeepAlive)
@@ -230,7 +231,7 @@ func (b *backend) load() (Genkit, error) {
 
 func (b *backend) server() (g Genkit, p *llm.Problem, signIn string) {
 	if err := (OpenAICompat{BaseURL: b.to.URL}).CheckURL(); err != nil {
-		return Genkit{}, &llm.Problem{Text: said.T(err.Error()), Fix: said.T(said.Cmd("settings", "set", Setting(b.name, URLField), "<url>"))}, ""
+		return Genkit{}, &llm.Problem{Text: said.T(err.Error()), Fix: said.T(said.Cmd("settings", "set", settings.OfProvider(b.name, URLField), "<url>"))}, ""
 	}
 	g, err := b.load()
 	switch {
@@ -261,8 +262,8 @@ func (b *backend) New() (llm.Runner, error) {
 }
 
 func (b *backend) Info() llm.Info {
-	return llm.Info{RunsOn: runsOn(b.to), NoLimit: "Its runs have no list price, so there's no budget to set.", Settings: []string{Setting(b.name, URLField), Setting(b.name, ModelField)},
-		DefaultModel: Setting(b.name, ModelField)}
+	return llm.Info{RunsOn: runsOn(b.to), NoLimit: "Its runs have no list price, so there's no budget to set.", Settings: []string{settings.OfProvider(b.name, URLField), settings.OfProvider(b.name, ModelField)},
+		DefaultModel: settings.OfProvider(b.name, ModelField)}
 }
 
 func (b *backend) App() string {

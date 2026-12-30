@@ -75,7 +75,7 @@ func ptr(f float64) *float64 { return &f }
 var Registry = []Setting{
 	{
 		Key: NeedsProvider, Type: TypeBool, Default: true, Unlisted: true,
-		Description: "Whether having no provider set up is a problem. Off, for a machine that only runs programs and streams, it isn't one.",
+		Description: "Whether having no provider enabled is a problem. Off, for a machine that only runs programs and streams, it isn't one.",
 	},
 	{
 		Key: "history.retention-days", Type: TypeInt, Default: 90, Min: ptr(1), Unit: "days",

@@ -11,7 +11,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
 )
 
-const LLMProvidersField = "llmProviders"
+const (
+	LLMProvidersField = "llmProviders"
+	Providers         = "providers"
+)
+
+func OfProvider(name, field string) string { return Providers + "." + name + "." + field }
 
 type LLMProvider struct{ Name, Model, Effort string }
 

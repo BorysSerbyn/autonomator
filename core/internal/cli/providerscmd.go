@@ -29,7 +29,7 @@ func newProvidersCmd() *cobra.Command {
 			"  url: " + api.OllamaURL + "   # its API\n" +
 			"  model: qwen3:8b\n" +
 			"  description: The computer under the desk\n\n" +
-			"Only url is needed; `settings list` says what else goes in one, as " + api.Setting("<name>", "<field>") + ", and `settings set` changes it. " +
+			"Only url is needed; `settings list` says what else goes in one, as " + settings.OfProvider("<name>", "<field>") + ", and `settings set` changes it. " +
 			"A file put there is a provider added, an edit is taken in, and a file deleted is a provider removed. One that's disabled keeps its file, and nothing can run on it. " +
 			"Each has a key of its own (`auth login <name>`), a model API's kept for the server its url names: change the url, and it needs its key again.",
 	}
