@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"context"
 	"fmt"
 	"maps"
 	"slices"
@@ -17,7 +16,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 type readiness struct {
@@ -32,9 +30,6 @@ type readiness struct {
 	shown     automationShown
 	found     []problem.Problem
 	untrusted []problem.Problem
-	blocked   []problem.Problem
-	unfit     []problem.Problem
-	heldBack  []problem.Problem
 	lacks     error
 }
 
@@ -49,30 +44,17 @@ func (rd readiness) Err() error {
 
 func (rd readiness) broken() bool { return rd.wrong != nil }
 
-func (rd readiness) runs() bool {
-	return len(rd.untrusted) == 0 && len(rd.blocked) == 0 && rd.lacks == nil
+func (rd readiness) isOn() bool {
+	return rd.enabled && !rd.broken() && rd.lacks == nil && len(rd.untrusted) == 0
 }
 
-func (rd readiness) standing() occurrence.Standing {
-	switch {
-	case !rd.enabled || rd.broken():
-		return occurrence.Off
-	case rd.runs():
-		return occurrence.Ready
-	case rd.Config.Schedule != "" && (len(rd.blocked) > 0 || rd.lacks != nil):
-		return occurrence.Held
-	}
-	return occurrence.Off
+func (rd readiness) unfit() []problem.Problem { return problem.Errors(rd.is.Combined) }
+
+func (rd readiness) keepsItFromRunning() []problem.Problem {
+	return problem.EachOnce(append(rd.unfit(), statustree.AllRed(rd.is.Below...)...))
 }
 
 func (rd readiness) off() (why string) {
-	if why = rd.turnedOff(); why == "" && len(rd.heldBack) > 0 {
-		why = "something it relies on went red or was paused"
-	}
-	return why
-}
-
-func (rd readiness) turnedOff() (why string) {
 	n := rd.node
 	switch {
 	case !hasFile(n):
@@ -95,12 +77,7 @@ func (n *automation) itsHooks(yield func(Hook) bool) {
 	}
 }
 
-func (n *automation) standing() occurrence.Standing {
-	if !n.enabled() || n.streamPaused() {
-		return occurrence.Off
-	}
-	return n.assess().standing()
-}
+func (n *automation) listens() bool { return n.assess().off() == "" }
 
 func (g *graph) assess(name string) (readiness, error) {
 	n, err := g.automationNamed(name)
@@ -208,7 +185,7 @@ func (n *automation) wrongAs(def *automationDefinition, why *unloaded, present b
 }
 
 func (n *automation) Implies() desired.Says {
-	says := itself(n, len(n.itsUnwritten()) > 0).Needing(n.saysItNeeds()...).Hearing(streamKey + whatsAskedFor)
+	says := itself(n, len(n.itsUnwritten()) > 0).Needing(n.saysItNeeds()...).Hearing(streamKey + whatsAskedFor).Needing(desired.Line{To: configKey})
 	for _, part := range whatComesTo(automationKey) {
 		says = says.Needing(desired.Line{To: part + n.name})
 	}
@@ -225,7 +202,19 @@ func (n *automation) saysItNeeds() Dependencies {
 	if def == nil {
 		return nil
 	}
-	return dependenciesOf(n.g.app, def.Definition)
+	needs := slices.Concat(actionDependencies(def.Definition), whatItReliesOn(def.Definition), triggerDependencies(n.g.app, def.Definition))
+	if on := n.g.firstUsable(def.providers()); on != nil {
+		needs.Add(on.Key(), false)
+	}
+	return needs
+}
+
+func (n *automation) actionNeeds(def *automationDefinition) (needs Dependencies) {
+	needs = actionDependencies(def.Definition)
+	if on := n.provider(); on != nil {
+		needs.Add(on.Key(), false)
+	}
+	return needs
 }
 
 func keepsTime(def *automationDefinition) bool {
@@ -342,12 +331,12 @@ func (n *automation) Key() string { return automationKey + n.name }
 
 func (n *automation) waitingNotices() *waitingNotices { return &n.waiting }
 
-func (rd *readiness) Check(ctx context.Context, a *App) {
+func (rd *readiness) Check() {
 	if rd.broken() || rd.def.Prompt == nil {
 		return
 	}
 	from := len(rd.found)
-	checkPrompt(ctx, a, *rd.def.Prompt, rd)
+	checkPrompt(rd)
 	for i := from; i < len(rd.found); i++ {
 		rd.found[i].On, rd.found[i].Severity, rd.found[i].Opens = rd.node, problem.Error, rd.is.Target
 	}
@@ -380,18 +369,9 @@ func (n *automation) standsAlone() (RunConfig, bool) {
 	return def.Config, def.Config.StandsAlone
 }
 
-func (*automation) dropLogs() error { return nil }
-
 func (n *automation) mayRun(def *automationDefinition, dryRun bool) error {
-	if err := n.isTrustedToRun(def, dryRun); err != nil {
-		return err
-	}
-	return n.heldBack()
-}
-
-func (n *automation) isTrustedToRun(def *automationDefinition, dryRun bool) error {
-	if p := unusable(n.g.app, def.Definition); p != nil {
-		return p.Err()
+	if def.Prompt != nil && n.provider() == nil {
+		return withoutAProvider(def).Err()
 	}
 	if def.BadSetting != nil || (dryRun && !def.Config.DryRunsNeedTrust) {
 		return nil

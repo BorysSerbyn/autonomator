@@ -59,17 +59,21 @@ type configRead struct {
 	problem   *problem.Problem
 }
 
-func (*configFile) Name() string  { return "config" }
-func (n *configFile) Key() string { return n.Name() }
+const configKey = "config"
+
+func (*configFile) Name() string { return configKey }
+func (*configFile) Key() string  { return configKey }
 
 func (g *graph) config() *configFile { return known(g, &configFile{}) }
 
 func (n *configFile) problem() *problem.Problem { return n.read().problem }
 
+type configOffer struct{ needsProvider bool }
+
 func configJudged(is *configRead, taken *fileTaken, hooks hooksGo) statustree.Verdict {
 	v := statustree.Verdict{NotTakenIn: taken == nil}
 	if taken != nil && is != nil {
-		v.Problems = is.problems()
+		v.Problems, v.Offers = is.problems(), &statustree.Offer{Of: configOffer{is.values.Bool(settings.NeedsProvider)}}
 	}
 	return hooks.shownIn(v)
 }
@@ -83,7 +87,7 @@ func (is *configRead) problems() (out []problem.Problem) {
 	}
 	for _, former := range is.former {
 		out = append(out, problem.Problem{What: said.T("the config file has " + former.Key + ", which isn't read from there anymore: each is a file of its own now, " + former.Now),
-			Fix: said.T("move it there, or take it out of the file"), Severity: problem.Error, Quiet: true})
+			Fix: said.T("move it there, or take it out of the file"), Severity: problem.Attention, Quiet: true})
 	}
 	return out
 }
@@ -91,7 +95,7 @@ func (is *configRead) problems() (out []problem.Problem) {
 func misplacedSetting(key string) problem.Problem {
 	name, field, _ := automations.KeyOf(key)
 	return problem.Problem{What: said.T("the config file sets " + key + ", which isn't read from there"),
-		Fix: said.T("take it out of the file, and if you still want it: `", said.Cmd("settings", "set", automations.Key(name, field), "<value>"), "`"), Severity: problem.Error, Quiet: true}
+		Fix: said.T("take it out of the file, and if you still want it: `", said.Cmd("settings", "set", automations.Key(name, field), "<value>"), "`"), Severity: problem.Attention, Quiet: true}
 }
 
 func readConfig(path string) (is *configRead, again bool) {
@@ -106,6 +110,7 @@ func readConfig(path string) (is *configRead, again bool) {
 		bad = fmt.Errorf("config %s: %w", path, bad)
 	}
 	now.values, now.wrong = values, cmp.Or(wrong, bad)
+	now.former = append(now.former, config.FormerSettings(saved)...)
 	for _, key := range slices.Sorted(maps.Keys(saved)) {
 		if _, _, own := automations.KeyOf(key); own {
 			now.misplaced = append(now.misplaced, key)

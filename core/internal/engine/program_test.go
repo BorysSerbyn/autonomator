@@ -212,9 +212,9 @@ func TestAProgramsRun(t *testing.T) {
 func TestAFailedRunRecordsItsReasonInWords(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	enginetest.Daemon(t, a.Layout.Config())
-	enginetest.AddProgram(t, a, "sync", "executable: ./prog\nwrites: false\nneeds: [nosuchapp]\n", "true\n", true)
+	enginetest.AddProgram(t, a, "sync", "executable: ./prog\nwrites: false\nsecrets:\n  - name: api-token\n", "true\n", true)
 	if _, err := run(t, a, engine.RunAsked{Name: "sync"}); err == nil {
-		t.Fatal("ran without the app it needs")
+		t.Fatal("ran without the secret it needs")
 	}
 	if r := enginetest.LastRun(a, "sync"); r == nil || r.Reason == "" || strings.Contains(r.Reason, "{") {
 		t.Fatalf("recorded reason: %+v", r)

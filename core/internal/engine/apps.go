@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 type appAsked struct{ Name string }
@@ -47,8 +49,10 @@ func (s *appStore) inUse(g *graph, name string) error {
 	if !there {
 		return nil
 	}
-	if g.backend().hasLine(line{e, false}) {
-		return said.Errorf("%s is needed by the model backend: change that first (`%s`)", name, said.Cmd("setup", "--backend"))
+	for p := range g.providersSetUp() {
+		if p.appThatServesIt() == name {
+			return said.Errorf("%s is needed by the provider %s: change that first (`%s`), or remove it", name, p.name, said.Cmd("settings", "reset", settings.OfProvider(p.name, api.AppField)))
+		}
 	}
 	users := g.dependents().on(e)
 	if by := namesOf(users, false); len(by) > 0 {
@@ -61,10 +65,7 @@ func (s *appStore) inUse(g *graph, name string) error {
 }
 
 func (n *automation) keepsOpen(e *ExternalApp) bool {
-	return hasBelow(n, line{e, false}) && n.isOn()
+	return n.g.app.Settings().Bool("apps.keep-open") && hasBelow(n, line{e, false}) && n.assess().isOn()
 }
 
-func (n *automation) isOn() bool {
-	rd := n.assess()
-	return !rd.broken() && rd.lacks == nil && n.enabled() && len(rd.untrusted) == 0
-}
+func (n *providerNode) keepsOpen(e *ExternalApp) bool { return n.hasLine(line{e, false}) }

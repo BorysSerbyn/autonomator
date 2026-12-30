@@ -63,7 +63,7 @@ func (x *automationDefinition) turnOn(a *App) (TurnOn, error) {
 		return TurnOn{}, rd.wrong.Err()
 	}
 	t := turnOnOf(a, x.Definition, rd)
-	t.Unfit = rd.unfit
+	t.Unfit = rd.unfit()
 	return t, nil
 }
 
@@ -101,26 +101,11 @@ func stopGraceOf(d automations.Definition) time.Duration {
 	return 0
 }
 
-func unusable(a *App, d automations.Definition) *problem.Problem {
-	if d.Prompt != nil {
-		return a.NoModel()
-	}
-	return nil
-}
-
 func actionDependencies(d automations.Definition) Dependencies {
 	if d.Prompt != nil {
 		return promptDependencies(*d.Prompt)
 	}
 	return programDependencies(d.Name(), *d.Program)
-}
-
-func runDependencies(d automations.Definition) Dependencies {
-	return append(actionDependencies(d), whatItReliesOn(d)...)
-}
-
-func dependenciesOf(a *App, d automations.Definition) Dependencies {
-	return append(runDependencies(d), triggerDependencies(a, d)...)
 }
 
 func (n *automation) fileProblems(def *automationDefinition, folder *folderRead, hangs bool) []problem.Problem {
@@ -190,12 +175,12 @@ func (g *graph) readAndAssessed(name string) (readiness, error) {
 	return readiness{}, err
 }
 
-func (n *automation) asRow(is *statustree.Status, why *unloaded, needs []dependsOn, grey bool) row[HookFacts] {
+func (n *automation) asRow(is *statustree.Status, why *unloaded, needs []dependsOn, all []listable, grey bool) row[HookFacts] {
 	rd := is.Shows.(automationShown).readiness(is)
 	if rd.def == nil {
 		return row[HookFacts]{broken: n.brokenAs(why)}
 	}
-	r := row[HookFacts]{is: rd.view(needs)}
+	r := row[HookFacts]{is: rd.view(needs, all)}
 	if rd.broken() {
 		r.is.Warnings = append(r.is.Warnings, rd.wrong.What.String())
 	}
@@ -205,14 +190,17 @@ func (n *automation) asRow(is *statustree.Status, why *unloaded, needs []depends
 	if def := rd.shown.set.runnable(); def != nil {
 		r.hears = def.On
 	}
+	if rd.isOn() {
+		r.uses = rd.shown.on.provider
+	}
 	return r
 }
 
-func (rd readiness) view(needs []dependsOn) *HookFacts {
+func (rd readiness) view(needs []dependsOn, all []listable) *HookFacts {
 	def, offered := rd.def, statustree.Offered(rd.is.Below)
 	d := def.Definition
 	v := HookFacts{Entry: rd.entry(), Node: rd.is.Describe(), FileFacts: fileFacts(d.File), Called: calledOf(d), Tools: []string{}, BuiltinTools: []string{}}
-	v.Dependencies, v.Trusted, v.Unmet = dependencyRows(needs, rd.untrusted...), len(rd.untrusted) == 0, statustree.WhatStops(rd.is.Below...).Said()
+	v.Dependencies, v.Trusted, v.Unmet = dependencyRows(needs, rd.untrusted...), len(rd.untrusted) == 0, whatsOf(rd.keepsItFromRunning())
 	c := rd.Config
 	v.Timeout, v.Folder = settings.DurationText(c.Timeout), c.WorkFolder
 	v.EachRun = settings.EachRunSupersedes
@@ -220,12 +208,14 @@ func (rd readiness) view(needs []dependsOn) *HookFacts {
 		v.EachRun, v.CatchUpWindow = settings.EachRunStandsAlone, settings.DurationText(c.CatchUpWindow)
 	}
 	if d.Prompt != nil {
-		describePrompt(def, &v, offered)
+		describePrompt(def, &v, rd.shown.on, all)
 	} else {
 		v.Program = programView(needs, Hooks, d.Name(), *d.Program)
 	}
 	describeTrigger(d, &v, rd, offered)
-	v.PausedBelow, _ = statustree.Paused(rd.is.Below...)
+	for _, s := range statustree.Paused(rd.is.Below...) {
+		v.PausedBelow = append(v.PausedBelow, s.Of.Name())
+	}
 	v.Actions = actions(d, v, rd)
 	return &v
 }
@@ -283,6 +273,7 @@ type runContext struct {
 	log      io.Writer
 	events   []occurrence.Observed
 	def      *automationDefinition
+	on       attachment
 	id       string
 	note     func(backend, sessionID string) error
 	produced func(*RunResult) error
@@ -374,9 +365,11 @@ func (a *App) writeHook(ctx context.Context, parsed automations.Definition, stag
 	if err := a.checkCircle(parsed); err != nil {
 		return warning, err
 	}
-	if p := parsed.Prompt; p != nil {
-		if p := a.NoModel(); p != nil {
-			return warning, p.Err()
+	if parsed.Prompt != nil {
+		if a.graph.at(Hooks, name) == nil {
+			if err := a.runsNoPrompts(); err != nil {
+				return warning, err
+			}
 		}
 		if warning, err = a.checkTools(ctx, parsed); err != nil {
 			return warning, err

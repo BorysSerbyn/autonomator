@@ -3,7 +3,7 @@ Back to [[Home]]. See also [[Guides/Routines|Routines]], [[Spec/Requirements/Fun
 The app is also an MCP server. Its tools are the commands that making an automation takes: status, automations and runs, the guide, plugins and their tools, and adding, changing, running, firing, stopping and deleting an automation. For everything else, Claude runs the `autono` CLI in its shell (Claude Code, Codex), or tells you which command to run (Claude Desktop). So, asked in plain words, Claude can do almost anything you can with the app.
 
 ## Connect it
-On the `claude-code` backend, setup connects Claude Code for you: `/mcp` lists `autono` in every folder. On `codex`, it connects Codex the same way. To do it yourself:
+While Claude Code is an enabled provider, the app connects it for you: `/mcp` lists `autono` in every folder. It connects Codex the same way. To do it yourself:
 
 ```sh
 autono mcp connect     # registers the daemon's MCP server, by URL, with Claude Code (user scope)

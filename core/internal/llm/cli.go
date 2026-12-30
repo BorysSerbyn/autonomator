@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -110,7 +111,7 @@ func (b *CLI) Run(ctx context.Context, j Job) (*Output, error) {
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
 	run := CLIRun{
-		System: system, User: user, Model: rendered.Model, Effort: j.Effort, MaxTurns: j.MaxTurns,
+		System: system, User: user, Model: j.Model, Effort: j.Effort, MaxTurns: j.MaxTurns,
 		MCP:    MCPEndpoint{Name: CLIServer(), URL: url, Token: token},
 		Folder: j.Folder, SaveSession: j.SaveSession, SessionID: j.SessionID, BuiltinTools: j.BuiltinTools, DryRun: j.DryRun,
 		OutputSchema: OutputSchema(rendered), TempDir: tmp,
@@ -341,6 +342,10 @@ func FindCLI[P Versioned](e *Env, look func() (string, error), speaks Protocols[
 	return is, protocol, err
 }
 
+type NotInstalledError struct{ Text string }
+
+func (e *NotInstalledError) Error() string { return e.Text }
+
 func CLIProblem(name string, err, notFound error, install ...string) said.Text {
 	var old *TooOldError
 	switch {
@@ -354,4 +359,10 @@ func CLIProblem(name string, err, notFound error, install ...string) said.Text {
 		return said.T(text)
 	}
 	return said.F("%s can't be used: %s", name, err)
+}
+
+func SignsInWith(ctx context.Context, says io.Writer, path string, env []string, args ...string) error {
+	cmd := exec.CommandContext(ctx, path, args...)
+	cmd.Env, cmd.Stdout, cmd.Stderr = env, says, says
+	return RunInGroup(cmd)
 }

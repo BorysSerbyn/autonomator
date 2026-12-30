@@ -30,11 +30,13 @@ func saidBy(n statustree.Node) desired.Says {
 	return says
 }
 
+type decidesForOthers interface{ decidesWhatOthersSay() }
+
 func (n *appNode) saysAnew(part string) bool {
-	if part == n.Key() {
+	x := n.exists.At(part)
+	if _, decides := x.(decidesForOthers); decides || part == n.Key() {
 		return slices.ContainsFunc(n.exists.All(), n.saysOther)
 	}
-	x := n.exists.At(part)
 	return x != nil && n.saysOther(x)
 }
 

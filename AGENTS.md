@@ -23,7 +23,7 @@ Your job is to run the commands and to ask the person, never to choose for them.
 - **Linux only**: `secret-tool` (package `libsecret-tools`) for keeping sign-ins, and a systemd user session for starting the daemon at login. Install the package only if they agree.
 - **Already installed?** If `autono version --json` works, the app is there: offer `autono update` instead, and go on to step 3.
 
-Don't install the model backend's tools or the apps behind MCP servers (Claude Code, the Codex CLI, local servers) yourself; setup says when one is needed, and you ask.
+Don't install a provider's tools or the apps behind MCP servers (Claude Code, the Codex CLI, local servers) yourself; setup says when one is needed, and you ask.
 
 ## 2. Install
 Without a checkout:
@@ -52,21 +52,21 @@ On Linux: ask *them* to run `make deps` in their own terminal (it installs Go an
 If `~/.local/bin` isn't on their PATH, use `~/.local/bin/autono` below and tell them how to add it.
 
 ## 3. Walk them through setup
-On a first install with a terminal, the installer asked for the model backend and offered the templates. Without one (`--yes`, or you), do both with them now:
-- **Templates** (optional): run `autono templates list --json` (there may be none: then offer to write their first routine with them instead, or skip). Offer only templates with `supportsBackend`: the others need another backend, and installing them is refused.
+On a first install with a terminal, the installer asked for a provider to run prompts on and offered the templates. Without one (`--yes`, or you), do both with them now:
+- **Templates** (optional): run `autono templates list --json` (there may be none: then offer to write their first routine with them instead, or skip). A template's `llmProviders`, when it has any, are the only providers it runs on until they list others: tell them when none of those is set up.
   1. **Projects**, if any template has a `project`: ask, on its own, which of those projects they work on, naming every one, even when there's only one, plus "none of these". Show no templates yet, and don't assume the answer.
   2. **Templates**: list each template as its own choice, with its id, description and parameters: those of their projects, then those with no project. Never bundle templates into one choice, but a hook is one with the stream it listens to: a stream in its `with` is installed with it (its params are among the routine's), and isn't listed on its own; an app in its `with` is installed with it too, and is also listed on its own. Templates with the same name install as the same routine, so they're alternatives: offer the one of their project. **None are picked by default**: install only the ones they name, asking for each parameter's value (or keeping its default if they say so): `autono templates install <tags>/<name> [--set <param>=<value>]...`.
-- **The backend**: ask which backend runs routines, listing the four choices, one short line each, and recommending `claude-code`:
-  1. `claude-code`: Claude Code on their Claude subscription (recommended)
-  2. `api`: a model API with their key: Anthropic's, paid per token, or any OpenAI-compatible server, hosted (OpenAI, DeepSeek…) or their own (Ollama…)
-  3. `codex`: OpenAI's Codex CLI (experimental, untested)
-  4. `none`: no model at all, for a machine that only runs programs and streams (prompt routines can't be added or run; setting a backend later turns them on)
+- **Providers**: ask which provider their prompts should run on, listing the four choices, one short line each, and recommending Claude Code. There can be several, one enough to start with; each prompt runs on the first on its own list (`llmProviders`) that's set up and enabled:
+  1. `claude-code`: Claude Code on their Claude subscription (recommended): `autono providers add claude-code`
+  2. a model API with their key: Anthropic's, paid per token, or any OpenAI-compatible server, hosted (OpenAI, DeepSeek…) or their own (Ollama…)
+  3. `codex`: OpenAI's Codex CLI (experimental, untested): `autono providers add codex`. If Codex isn't installed or signed in, ask them to install it and run `codex login` themselves (it signs in in their browser)
+  4. none, for a machine that only runs programs and streams: `autono settings set llm.needs-provider false`. Prompts can't be added or run there; enabling a provider later turns them on
 
-  Then `autono settings set llm.backend <choice>`.
-  - **`api`**: ask which model API: Anthropic's (the default, `llm.api.url`) or another URL, which speaks the OpenAI-compatible protocol; set it with `settings set llm.api.url <url>` when it isn't the default. On another server, tell them it's experimental and untested, and that small models often call tools badly: a server of their own needs a model pulled, which *they* do themselves (for Ollama: install it, then `ollama pull <model>`, e.g. `qwen3:8b`); don't install Ollama or pull models yourself. Ask for the model's name on it (`ollama list` shows the ones pulled) and run `settings set llm.api.model <model>`: every routine runs on that model, unless its file names one with `openai/`. For Apple Intelligence, on a Mac with Apple silicon and macOS 26 or later, ask them to run `autono setup --backend` in a terminal: it offers to install apfel, the third-party server it runs through, adds it as an app that is kept open, and sets the URL, the model and `llm.api.app`.
-  - **`codex`**: if Codex isn't installed or signed in, ask them to install it and run `codex login` themselves (it signs in in their browser).
+  For **a model API**, ask which: Anthropic's (`https://api.anthropic.com`), or another URL, which speaks the OpenAI-compatible protocol. Each is a provider of its own, with a name (`anthropic`, `ollama`…): `autono providers add <name> <url> [--model <model>]`. `autono providers list` shows those already there; adding one never changes another. Its key is entered by *them*: `autono auth login <name> --browser`. On another server than Anthropic's, tell them it's experimental and untested, and that small models often call tools badly: a server of their own needs a model pulled, which *they* do themselves (for Ollama, at `http://localhost:11434/v1`: install it, then `ollama pull <model>`, e.g. `qwen3:8b`); don't install Ollama or pull models yourself. Ask for the model's name on it (`ollama list` shows the ones pulled) and give it as `--model`, or later with `autono settings set providers.<name>.model <model>`: a prompt runs on that model when its list gives none for the provider. For Apple Intelligence, on a Mac with Apple silicon and macOS 26 or later, ask them to run `autono setup --provider` in a terminal: it offers to install apfel, the third-party server it runs through, adds it as an app that is kept open, and adds the provider that uses it.
 
-On the `claude-code` backend the app connects Claude Code to its MCP server by itself (unless they turn `mcp.connect` off): tell them a Claude Code session that's already running (yours too) needs a restart to see it.
+  A template or prompt that doesn't list the provider they chose can't run on it until it's added: `autono settings set automations.<name>.llmProviders "<provider> [model=<model>] [effort=<effort>], ..."` replaces the whole list, and `autono settings reset automations.<name>.llmProviders` brings back the author's.
+
+While Claude Code or Codex is an enabled provider, the app connects it to its MCP server by itself (unless they turn `mcp.connect` off): tell them a session that's already running (yours too) needs a restart to see it.
 
 Then:
 ```sh
@@ -77,12 +77,12 @@ lists the setup problems, what only they can set up: each with its `text` (what'
 
 1. Tell them its `text` and `fix`, and ask before doing anything.
 2. With their go-ahead, take its actions:
-   - one with a `setting` sets that setting: ask its value (the backend and its settings, as above), then `autono settings set <setting> <value>`;
+   - one with a `setting` sets that setting: ask its value, then `autono settings set <setting> <value>`;
    - one with `review` trusts something: run its command with `--check --json` instead of `--yes` first, show them what it can reach (its servers, its tools split into writes and reads, an app's scripts and checksums), and run it with `--yes` only if they agree. For a routine or hook, `autono automations trust <name> --yes --resume` trusts it and runs it on its schedule or events together;
    - `sign-in` (`autono auth login <server> --browser`) opens their browser to sign in (or to a local page for a key, which shows first anything to do beforehand). They do it there; secrets never pass through you. Wait for the command to finish;
    - `allow` (`autono permissions request <permission>`) has the OS ask them (macOS shows its prompt once; after that, its `fix` says where in System Settings *they* turn it on);
    - any other, run it as it is.
-3. Run `autono setup --json` again: answers can add problems (choosing a backend can need a sign-in).
+3. Run `autono setup --json` again: answers can add problems (adding a provider can need a sign-in).
 
 Setup is finished when `autono setup --json` lists no problems. Problems they skip stay listed, and `autono setup` can be run again any time.
 
@@ -90,4 +90,4 @@ Setup is finished when `autono setup --json` lists no problems. Problems they sk
 Tell them:
 - what's installed and running (`autono automations list`, and the hourglass in the macOS menu bar or the Linux tray; on GNOME the tray needs the AppIndicator extension, which Ubuntu enables by default);
 - `autono doctor` explains a red light; new releases install by themselves at a quiet moment (`update.auto`; **Manage Updates…** in the menu turns that off, checks and installs now), and `autono update` installs one at once; `autono uninstall` removes the app (`--purge` also removes their config, routines, history, logs and secrets);
-- you (or any MCP client) can do basically anything with the app from now on through its MCP server (on `claude-code`, the app connected it to Claude Code; after a restart `/mcp` lists `autono`): offer to help them write their first routine (`autono guide automations` says how).
+- you (or any MCP client) can do basically anything with the app from now on through its MCP server (with Claude Code as a provider, the app connected it; after a restart `/mcp` lists `autono`): offer to help them write their first routine (`autono guide automations` says how).

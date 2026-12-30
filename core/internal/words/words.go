@@ -1,9 +1,17 @@
 package words
 
 import (
+	"fmt"
 	"strings"
 	"unicode/utf8"
 )
+
+func Counted(n int, what string) string {
+	if n != 1 {
+		what += "s"
+	}
+	return fmt.Sprintf("%d %s", n, what)
+}
 
 func Capitalize(s string) string {
 	if s == "" {

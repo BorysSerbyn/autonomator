@@ -7,7 +7,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -129,25 +128,11 @@ func (d *daemon) keepRefusing(ctx context.Context) error {
 }
 
 func (d *daemon) readNow(ctx context.Context) error {
-	return errors.Join(d.live.run(ctx, d.live.readingHooks()...), d.looksAgainForTheCLI(ctx))
-}
-
-func (d *daemon) usesTheLoginPath(ctx context.Context) {
-	shell := d.live.loginShell()
-	_ = d.live.run(ctx, shell.checker)
-	_ = d.live.run(ctx, shell.keeper)
-}
-
-func (d *daemon) looksAgainForTheCLI(ctx context.Context) error {
-	if !evaluating.Now(d.live.backendsCLIIsMissing()) {
-		return nil
-	}
-	d.usesTheLoginPath(ctx)
-	return d.live.run(ctx, d.live.backend().checker)
+	return errors.Join(d.live.run(ctx, d.live.readingHooks()...), d.live.looksAgainForCLIs(ctx))
 }
 
 func (d *daemon) readsAndStreamsWithTheLoginPath(ctx context.Context) (read func(context.Context) error) {
-	d.usesTheLoginPath(ctx)
+	d.live.usesTheLoginPath(ctx)
 	read = d.live.asksFor(ctx, d.live.readingHooks()...)
 	if err := d.live.runStreams(ctx, d.pl.runner); err != nil {
 		logf("starting the streams: %v", err)
@@ -173,7 +158,12 @@ func (d *daemon) whatsLocal() (checks []Hook) {
 	for s := range all[*SignIn](d.live) {
 		checks = append(checks, s.checker)
 	}
-	return append(checks, d.live.permissionSystem().checker, d.live.backend().checker, d.live.dataFolder().checker, d.live.appUpdate().checker)
+	for n := range d.live.providersSetUp() {
+		if n.enabled() {
+			checks = append(checks, n.checker)
+		}
+	}
+	return append(checks, d.live.permissionSystem().checker, d.live.dataFolder().checker, d.live.appUpdate().checker)
 }
 
 func lockAlone(ctx context.Context, path string) (func(), error) {

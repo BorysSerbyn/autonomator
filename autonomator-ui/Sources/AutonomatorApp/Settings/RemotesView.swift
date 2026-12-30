@@ -3,33 +3,32 @@ import SwiftUI
 
 @MainActor
 final class RemotesModel: ObservableObject {
-    @Published var remotes: [Remote] = []
+    @Published var list: RemotesView?
     @Published var unlisted: String?
     @Published var error: String?
-    @Published var added: RemoteAdded?
-    @Published var working = false
-    @Published var name = ""
-    @Published var destination = ""
-    @Published var command = ""
+    @Published var checking = false
+    @Published var adding: AddRemote?
     let cli: CLI
     private var following: Following?
 
     init(cli: CLI) { self.cli = cli }
 
+    var remotes: [Remote] { list?.remotes ?? [] }
+
     func follow(from reveal: Reveal) {
         guard following == nil else { return }
         let heard = reveal.need()
         following = Following.started(cli: cli, arguments: ["remotes", "list"]) {
-            [weak self] (pushed: Result<[Remote], CLI.Failure>) in
+            [weak self] (pushed: Result<RemotesView, CLI.Failure>) in
             self?.listed(pushed)
             heard()
         }
     }
 
-    private func listed(_ pushed: Result<[Remote], CLI.Failure>) {
+    private func listed(_ pushed: Result<RemotesView, CLI.Failure>) {
         switch pushed {
-        case .success(let list): (remotes, unlisted) = (list, nil)
-        case .failure(let failure): (remotes, unlisted) = ([], failure.message)
+        case .success(let list): (self.list, unlisted) = (list, nil)
+        case .failure(let failure): (list, unlisted) = (nil, failure.message)
         }
     }
 
@@ -40,77 +39,83 @@ final class RemotesModel: ObservableObject {
 
     deinit { following?.stop() }
 
-    func check() {
-        Task {
-            guard let check = await perform({ $0.remotesCheck() }) else { return }
-            (remotes, unlisted) = (check.remotes, nil)
-        }
-    }
+    func add() { adding = AddRemote(cli: cli) }
 
-    func add() {
-        let (name, destination, command) = (trimmed(name), trimmed(destination), trimmed(command))
-        let given = command.isEmpty ? nil : command
+    func check() {
+        checking = true
         Task {
-            guard let added = await perform({ $0.remotesAdd(name, destination: destination, command: given) })
-            else { return }
-            self.added = added
-            self.name = ""
-            self.destination = ""
-            self.command = ""
+            let checked = await cli.background { $0.remotesCheck() }
+            checking = false
+            error = checked.failureMessage
+            if case .success = checked { listed(checked) }
         }
     }
 
     func remove(_ name: String) {
-        Task {
-            _ = await perform { cli -> Result<Void, CLI.Failure> in
-                cli.remotesRemove(name).map { .failure($0) } ?? .success(())
-            }
-        }
-    }
-
-    private func trimmed(_ text: String) -> String { text.trimmingCharacters(in: .whitespaces) }
-
-    private func perform<T: Sendable>(_ work: @escaping @Sendable (CLI) -> Result<T, CLI.Failure>) async -> T? {
-        working = true
-        defer { working = false }
-        switch await cli.background(work) {
-        case .success(let value):
-            error = nil
-            return value
-        case .failure(let failure):
-            error = failure.message
-            return nil
-        }
+        Task { error = await cli.background { $0.remotesRemove(name)?.message } }
     }
 }
 
 struct RemotesCard: View {
     @ObservedObject var model: RemotesModel
+    let open: Bool
+    let toggle: () -> Void
     @State private var removing: String?
 
     var body: some View {
         SettingsCard {
-            CardTitle(title: "Remotes", systemImage: "network") {
-                Button("Check", action: model.check)
-                    .disabled(model.working || model.remotes.isEmpty)
-                    .help("Connect to each remote now")
+            HStack(spacing: 8) {
+                line
+                if open {
+                    Button(model.checking ? "Checking…" : "Check", action: model.check)
+                        .disabled(model.checking || model.remotes.isEmpty)
+                        .help("Connect to each remote now")
+                }
+                Button("Add…", action: model.add)
             }
-            ForEach(model.remotes, id: \.name) { remote in
-                Divider().padding(.leading, SettingsMetrics.rowInset)
-                row(remote)
-            }
-            if let unlisted = model.unlisted {
-                RowError(message: unlisted).padding(.horizontal, SettingsMetrics.rowInset)
-            }
-            Divider().padding(.leading, SettingsMetrics.rowInset)
-            addForm
+            .padding(.trailing, SettingsMetrics.rowInset)
+            if open { rows }
         }
+        .sheet(item: $model.adding) { AddRemoteSheet(adding: $0) }
         .alert(
             "Remove \(removing ?? "")?",
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })
         ) {
             Button("Remove", role: .destructive) { removing.map(model.remove) }
             Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    private var line: some View {
+        let summary = model.unlisted ?? model.list?.summary
+        let health = model.unlisted == nil ? model.list?.health?.rawValue : "error"
+        return DisclosureRow(open: open, help: "the remotes", toggle: toggle) {
+            Image(systemName: "network").foregroundStyle(.secondary).frame(width: 16)
+            Text("Remotes").font(.headline).fixedSize()
+            Spacer(minLength: 8)
+            if let summary {
+                HealthDot(health: health, size: 8)
+                Text(summary).lineLimit(1).truncationMode(.tail).help(summary)
+            }
+            Text(model.list?.count ?? "").font(.subheadline).foregroundStyle(.tertiary).fixedSize()
+        }
+        .copyMenu(CopyItem(title: "Copy Problem", text: summary))
+    }
+
+    @ViewBuilder private var rows: some View {
+        ForEach([model.unlisted, model.error].compactMap { $0 }, id: \.self) { message in
+            RowError(message: message).padding(.horizontal, SettingsMetrics.rowInset).padding(.bottom, 10)
+        }
+        if model.list != nil, model.remotes.isEmpty {
+            Divider().padding(.leading, SettingsMetrics.rowInset)
+            Text("No remotes.")
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, SettingsMetrics.rowInset)
+                .padding(.vertical, 10)
+        }
+        ForEach(model.remotes, id: \.name) { remote in
+            Divider().padding(.leading, SettingsMetrics.rowInset)
+            row(remote)
         }
     }
 
@@ -124,36 +129,8 @@ struct RemotesCard: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button("Remove…") { removing = remote.name }
-                .disabled(model.working)
         }
         .padding(.horizontal, SettingsMetrics.rowInset)
         .padding(.vertical, 10)
-    }
-
-    private var addForm: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                TextField("Name", text: $model.name).frame(width: 120)
-                TextField("user@host", text: $model.destination)
-                TextField("Command (optional)", text: $model.command)
-                Button("Add", action: model.add)
-                    .disabled(model.working || model.name.isEmpty || model.destination.isEmpty)
-            }
-            .textFieldStyle(.roundedBorder)
-            if model.working { ProgressView().controlSize(.small) }
-            if let error = model.error { RowError(message: error) }
-            if let added = model.added {
-                Text("On the remote, put this before your key's line in ~/.ssh/authorized_keys:")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                Text(added.authorizedKeys)
-                    .font(.callout.monospaced())
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .withCopyButton(added.authorizedKeys)
-            }
-        }
-        .padding(.horizontal, SettingsMetrics.rowInset)
-        .padding(.vertical, 12)
     }
 }

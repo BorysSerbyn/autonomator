@@ -23,14 +23,16 @@ const (
 	theClock = "clock"
 
 	widest = 1120.0
+
+	theLastRow = 8.0
 )
 
 var everyKind = []allOfAKind{
 	{string(Automations), "Automations", edge.IconClock, 1},
 	{needs, "What they need", edge.IconPlug, 3},
 	{string(Remotes), "Remotes", edge.IconServer, 5},
-	{itsOwn, "The app itself", edge.IconGear, 6},
-	{theClock, "The clock", edge.IconClock, 7},
+	{itsOwn, "The app itself", edge.IconGear, 7},
+	{theClock, "The clock", edge.IconClock, theLastRow},
 }
 
 func kindIn(t *Thing) string {
@@ -68,9 +70,9 @@ func (d *drawn) lastSteps() (each []*Evaluator) {
 
 func (l *layout) everything() {
 	w, phone := min(l.width, widest), l.width < 480
-	gap, top := max(58, min(84, (l.height-10)/8)), 0.0
+	gap, top := max(58, min(84, (l.height-10)/(theLastRow+1))), 0.0
 	if l.tall {
-		gap = max(56, min(74, (l.height-10)/8))
+		gap = max(56, min(74, (l.height-10)/(theLastRow+1)))
 	}
 	if top = gap/2 + 2; l.tall {
 		top = 34
@@ -107,7 +109,7 @@ func (l *layout) everything() {
 			}
 		}
 		l.kindNamed(kind, len(things), nameX, y)
-		says, height := fmt.Sprintf("%s of state", counted(len(pieces), "piece")), min(46, 12+float64(len(pieces))/14)
+		says, height := fmt.Sprintf("%s of state", words.Counted(len(pieces), "piece")), min(46, 12+float64(len(pieces))/14)
 		if l.tall {
 			height = min(24, height)
 		}
@@ -123,7 +125,7 @@ func (l *layout) everything() {
 		if len(evaluators) == 0 {
 			continue
 		}
-		x, says, high := pillX, counted(len(evaluators), "evaluator"), min(46, 22+float64(len(evaluators))/17)
+		x, says, high := pillX, words.Counted(len(evaluators), "evaluator"), min(46, 22+float64(len(evaluators))/17)
 		if kind.word == string(Automations) {
 			x = autosX
 		}
@@ -142,7 +144,7 @@ func (l *layout) everything() {
 		if l.tall {
 			says = "the day"
 		}
-		l.pill(mark{evaluators: []*Evaluator{l.day}}, autosX, top+7*gap, says, sized{size: textSize, height: 22})
+		l.pill(mark{evaluators: []*Evaluator{l.day}}, autosX, top+theLastRow*gap, says, sized{size: textSize, height: 22})
 	}
 	for i, g := range graphs[1:] {
 		if end := l.end(g.word); end.Shows != nil {
@@ -165,11 +167,11 @@ func (l *layout) everything() {
 	l.heading("State", "what the app knows", stateX, nil)
 	l.heading("Evaluators", "each works out one thing", evaluatorsX, nil)
 	l.heading("What you see", "click one for its graph", endX, nil)
-	l.drawnWide, l.drawnTo = w, top+7*gap+34
+	l.drawnWide, l.drawnTo = w, top+theLastRow*gap+34
 }
 
 func (l *layout) kindNamed(kind allOfAKind, things int, x, y float64) {
-	sub := counted(things, "thing")
+	sub := words.Counted(things, "thing")
 	if kind.word == string(Automations) {
 		sub = fmt.Sprintf("%d of them", things)
 	}
@@ -203,7 +205,7 @@ func ofWhichKinds(things []*Thing) string {
 			}
 		}
 		if n > 0 {
-			said = append(said, counted(n, called))
+			said = append(said, words.Counted(n, called))
 		}
 	}
 	return strings.Join(said, ", ")
@@ -290,9 +292,11 @@ func (l *layout) says(word string) string {
 		if bad > 0 {
 			return fmt.Sprintf("%d of %s", bad, needMeOf(bad, own))
 		}
-		return counted(own, "automation")
+		return words.Counted(own, "automation")
 	case engine.EndStreams:
-		return counted(own(seen.Streams), "stream")
+		return words.Counted(own(seen.Streams), "stream")
+	case engine.EndProviders:
+		return words.Counted(len(seen.Providers), "provider")
 	case engine.EndNotifications:
 		return l.notificationsSay()
 	case engine.EndRemotes:
@@ -302,17 +306,15 @@ func (l *layout) says(word string) string {
 		case 1:
 			return seen.Remotes[0].Name + ": " + words.Uncapitalize(seen.Remotes[0].Says)
 		default:
-			return counted(n, "remote")
+			return words.Counted(n, "remote")
 		}
 	case engine.EndSetup:
 		if n := len(seen.Setup); n > 0 {
-			return counted(n, "thing") + " left"
+			return words.Counted(n, "thing") + " left"
 		}
 		return "Nothing left"
 	case engine.EndUpdates:
 		return seen.Update.Short
-	case engine.EndUsage:
-		return seen.Usage.Short
 	}
 	return "how they hang together"
 }

@@ -41,12 +41,11 @@ type Prompt struct {
 	Servers   []string
 	Tools     []string
 	Fixed     llm.Fixed
-	Model     string
 	Params    []Param
 	Platforms []string
-	Backends  []string
 	Outcome   llm.Contract
 	Output    bool
+	Unlisted  settings.LLMProvider
 }
 
 type Definition struct {
@@ -81,8 +80,6 @@ var Fields = []Field{
 		"setting of its own (its params.<name>); see Parameters."},
 	{Name: ReliesOnKey, Type: "list", Description: ReliesOnMeans},
 	{Name: "platforms", Type: "list", Description: "The platforms it runs on (" + strings.Join(Platforms, ", ") + "); left out, all."},
-	{Name: "backends", Type: "list", Description: "The llm.backend values it works with; left out, all. A template " +
-		"that doesn't list the selected backend won't install."},
 	{Name: "version", Type: "text", Description: "A template's version, shown beside it and what was installed from it " +
 		"(e.g. \"1.2.0\"); whether a template changed is told by its content, not this."},
 	{Name: "changes", Type: "text", Description: "A template's note of what changed in this version, shown when it's " +
@@ -130,10 +127,6 @@ func Platform() string {
 
 func (r Prompt) RunsHere() bool {
 	return len(r.Platforms) == 0 || slices.Contains(r.Platforms, Platform())
-}
-
-func (r Prompt) Supports(backend string) bool {
-	return backend != llm.NoBackend && (len(r.Backends) == 0 || slices.Contains(r.Backends, backend))
 }
 
 func (r Prompt) UsesTools() bool { return len(r.Tools) > 0 || len(r.Fixed) > 0 }
@@ -267,11 +260,11 @@ func parseSource(path, name string, raw []byte) (Definition, error) {
 	for _, n := range settings.FieldNames(settings.ScheduleFields, settings.EventFields, settings.RunFields, settings.PromptFields) {
 		fields[n] = true
 	}
-	for _, n := range TriggerKeys {
+	for _, n := range slices.Concat(TriggerKeys, formerFields) {
 		fields[n] = true
 	}
 	values := map[string]any{}
-	var servers, platforms, backends []string
+	var servers, platforms []string
 	var version, changes string
 	var params []Param
 	for k, v := range ext {
@@ -322,12 +315,6 @@ func parseSource(path, name string, raw []byte) (Definition, error) {
 			}{&platforms}); err != nil {
 				return Definition{}, fmt.Errorf("%s.platforms: %w", Namespace, err)
 			}
-		case k == "backends":
-			if err := decodeStrict(map[string]any{"b": v}, &struct {
-				B *[]string `json:"b"`
-			}{&backends}); err != nil {
-				return Definition{}, fmt.Errorf("%s.backends: %w", Namespace, err)
-			}
 		case k == "permissions":
 			return Definition{}, fmt.Errorf("a prompt has no %s.permissions: it needs what the plugins in %s.servers declare (in their plugin.yaml), shown when it's reviewed", Namespace, Namespace)
 		case fields[k]:
@@ -349,7 +336,7 @@ func parseSource(path, name string, raw []byte) (Definition, error) {
 	if err != nil {
 		return Definition{}, err
 	}
-	r := Prompt{Servers: servers, Tools: doc.Tools, Fixed: held, Model: doc.Model, Params: params, Platforms: platforms, Backends: backends, Outcome: contract, Output: doc.Raw["output"] != nil}
+	r := Prompt{Servers: servers, Tools: doc.Tools, Fixed: held, Params: params, Platforms: platforms, Outcome: contract, Output: doc.Raw["output"] != nil}
 	if _, err := CheckParams(params); err != nil {
 		return Definition{}, err
 	}
@@ -358,17 +345,8 @@ func parseSource(path, name string, raw []byte) (Definition, error) {
 			return Definition{}, fmt.Errorf("%s.platforms: unknown platform %q (want %s)", Namespace, p, strings.Join(Platforms, " or "))
 		}
 	}
-	if def, ok := settings.Lookup("llm.backend"); ok {
-		var named []string
-		for _, b := range backends {
-			if !slices.Contains(def.Enum, b) {
-				return Definition{}, fmt.Errorf("%s.backends: unknown backend %q (want %s)", Namespace, b, strings.Join(def.Enum, " or "))
-			}
-			if !slices.Contains(named, b) {
-				named = append(named, b)
-			}
-		}
-		r.Backends = named
+	if r.Unlisted, err = listsProviders(values, doc.Model); err != nil {
+		return Definition{}, fmt.Errorf("%s.%s: %w", Namespace, settings.LLMProvidersField, err)
 	}
 	return Definition{File: installation.NewFile(name, path, doc.Description, string(raw)), Prompt: r, Values: values, Version: version, Changes: changes}, nil
 }
@@ -451,7 +429,7 @@ func checkParams(params []Param) error {
 		}
 		seen[p.Name] = true
 		def := p.Setting("")
-		if !def.Type.Valid() {
+		if !slices.Contains(settings.ParameterTypes, def.Type) {
 			return fmt.Errorf("%s.parameters: %q: unknown type %q", Namespace, p.Name, p.Type)
 		}
 		if p.Type == string(settings.TypeEnum) && len(p.Enum) == 0 {

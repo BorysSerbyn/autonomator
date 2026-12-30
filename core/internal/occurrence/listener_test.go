@@ -12,15 +12,14 @@ type listening struct {
 	l      Listener
 	place  Place
 	last   time.Time
-	stood  Standing
+	off    bool
 	filed  []Observed
 	passed []time.Time
-	held   []time.Time
 }
 
 func listeningTo(t *testing.T, trigger Trigger, resumes time.Time) *listening {
-	x := &listening{t: t, stood: Ready, place: Place{Listening: &Listening{Schedule: trigger.Schedule, Since: resumes}}}
-	x.l = Listener{Name: "x", Trigger: trigger, Stream: "pings", Standing: func() Standing { return x.stood }, Resumes: func(since time.Time) time.Time { return since },
+	x := &listening{t: t, place: Place{Listening: &Listening{Schedule: trigger.Schedule, Since: resumes}}}
+	x.l = Listener{Name: "x", Trigger: trigger, Stream: "pings", Listens: func() bool { return !x.off }, Resumes: func(since time.Time) time.Time { return since },
 		Recorded: func(missed Observed, _ time.Time) bool {
 			return slices.ContainsFunc(x.filed, func(e Observed) bool { return e.ID == missed.ID })
 		}}
@@ -30,7 +29,7 @@ func listeningTo(t *testing.T, trigger Trigger, resumes time.Time) *listening {
 func (x *listening) hears(now time.Time) Actual {
 	x.t.Helper()
 	is := x.l.Hears(Tick{Since: x.last, At: now}, x.place)
-	x.place, x.held = is.Place, is.Passed
+	x.place = is.Place
 	if again := x.l.Hears(Tick{Since: now, At: now}, x.place); again.Place != x.place {
 		x.t.Fatalf("at %s, a tick that brought nothing changed %+v to %+v", now, x.place, again.Place)
 	}
@@ -40,7 +39,7 @@ func (x *listening) hears(now time.Time) Actual {
 
 func (x *listening) files(occ Actual) Actual {
 	x.t.Helper()
-	x.passed = x.held
+	x.passed = nil
 	if evs := occ.Observed(); len(evs) > 0 {
 		x.filed, x.place = append(x.filed, evs...), x.place.FiledEvents(evs)
 	} else if !occ.Empty() {
@@ -126,23 +125,17 @@ func TestEveryTimeItPassesIsTold(t *testing.T) {
 	x.gives("2026-11-26 09:21", "Thu 09:20")
 }
 
-func TestWhatComesWhileItsHeldIsPassedAndWhatComesWhileItsOffIsNot(t *testing.T) {
-	for _, c := range []struct {
-		stood Standing
-		keeps int
-		gives string
-	}{{Off, 10, ""}, {Held, 10, "not Wed 09:20; not Tue 09:20"}, {Held, 0, ""}} {
-		x := listeningTo(t, Trigger{Schedule: weekdays}, at(t, "2026-11-17 08:00"))
-		x.stood, x.l.Keeps = c.stood, c.keeps
-		x.gives("2026-11-17 09:00", "")
-		x.gives("2026-11-18 09:21", c.gives)
-		if kept := x.place.Listening != nil; kept != (c.stood == Held) {
-			t.Fatalf("standing %d, it keeps its place: %v", c.stood, kept)
-		}
-		x.stood = Ready
-		x.gives("2026-11-18 09:22", "")
-		x.gives("2026-11-19 09:21", "Thu 09:20")
+func TestWhatComesWhileItDoesntListenIsLetGo(t *testing.T) {
+	x := listeningTo(t, Trigger{Schedule: weekdays}, at(t, "2026-11-17 08:00"))
+	x.off, x.l.Keeps = true, 10
+	x.gives("2026-11-17 09:00", "")
+	x.gives("2026-11-18 09:21", "")
+	if x.place.Listening != nil {
+		t.Fatal("it keeps its place")
 	}
+	x.off = false
+	x.gives("2026-11-18 09:22", "")
+	x.gives("2026-11-19 09:21", "Thu 09:20")
 }
 
 func TestAnotherScheduleIsHeardFromTheTickBefore(t *testing.T) {
@@ -205,9 +198,9 @@ func TestAWindowThatClosesUnheardIsMissedOnce(t *testing.T) {
 
 	gives("2026-11-25 08:00", "2026-11-25 10:00", missed)
 
-	x.stood = Off
+	x.off = true
 	gives("2026-11-26 02:00", "2026-11-26 03:30", "")
-	x.stood = Ready
+	x.off = false
 	gives("2026-11-26 03:30", "2026-11-26 05:00", "")
 	gives("2026-11-27 02:30", "2026-11-27 05:00", missed)
 }

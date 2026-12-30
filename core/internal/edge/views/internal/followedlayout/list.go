@@ -43,6 +43,8 @@ type listLayout struct {
 	word        string
 	title       string
 	automations bool
+	streams     bool
+	hearsWhy    string
 	seen        []Row
 	high        float64
 	scale       float64
@@ -54,7 +56,8 @@ type listLayout struct {
 }
 
 func (l *layout) list(word, title, which string, seen []Row) {
-	(&listLayout{layout: l, word: word, title: title, automations: word == engine.EndAutomations, seen: seen, y: listStarts}).draw(which)
+	why := map[string]string{engine.EndStreams: "So a stream's row can say which " + edge.Nouns + " listen", engine.EndProviders: "So a provider's row can say which " + edge.Nouns + " use it"}
+	(&listLayout{layout: l, word: word, title: title, automations: word == engine.EndAutomations, streams: word == engine.EndStreams, hearsWhy: why[word], seen: seen, y: listStarts}).draw(which)
 }
 
 func (l *listLayout) draw(which string) {
@@ -84,7 +87,7 @@ func (l *listLayout) draw(which string) {
 	if len(l.starting) > 0 {
 		fixed++
 	}
-	if l.automations && len(helpers) > 0 || !l.automations {
+	if l.automations && len(helpers) > 0 || l.hearsWhy != "" {
 		fixed++
 	}
 	for _, r := range remotes {
@@ -148,7 +151,7 @@ func (l *listLayout) draw(which string) {
 		}
 		l.y += l.high
 	}
-	if !l.automations {
+	if l.hearsWhy != "" {
 		l.rowsOfAutomations()
 	}
 	for _, r := range remotes {
@@ -278,7 +281,7 @@ func (l *layout) statusElsewhere(t *Thing, x, y, radius float64) {
 }
 
 func (l *listLayout) stateOf(t *Thing) []string {
-	if l.automations {
+	if !l.streams {
 		return l.stateHeard(t.its(engine.ItsRow))
 	}
 	return l.stateHeard(t.its(engine.ItsRow), t.its(engine.WhatItSays))
@@ -307,9 +310,9 @@ func (l *listLayout) itsLine(t *Thing, height float64, open bool) {
 		}
 		l.write(runstatus.FollowedText{Text: "its status ↗", X: l.statuses - 12, Y: middle, Size: smallTextSize, Align: "right", Tone: second, Of: t.Key})
 	case l.names:
-		l.stateIn(t.Key, t.Name, middle, pieces, counted(len(pieces), "piece")+" of state", &press)
+		l.stateIn(t.Key, t.Name, middle, pieces, words.Counted(len(pieces), "piece")+" of state", &press)
 	}
-	if !l.automations {
+	if l.streams {
 		l.whatAStreamSays(t, file, itself, middle, min(14, height*.27))
 	}
 	m := mark{FollowedMark: runstatus.FollowedMark{Row: t.Key}, evaluators: []*Evaluator{itsRow}}
@@ -409,7 +412,7 @@ func (l *listLayout) rowsOfAutomations() {
 	press := l.to(engine.EndAutomations)
 	l.label(row{key: "their rows", name: edge.Nouns, icon: edge.IconClock})
 	l.pill(mark{FollowedMark: runstatus.FollowedMark{Key: "rows of all " + edge.Nouns, Row: "their rows", Press: &press,
-		Hint: runstatus.Hint{Label: counted(len(rows), "row"), Says: []string{"So a stream's row can say which " + edge.Nouns + " listen. Worked out in Automations"}, Does: "Click to go there"}}, evaluators: rows, many: true},
+		Hint: runstatus.Hint{Label: words.Counted(len(rows), "row"), Says: []string{l.hearsWhy + ". Worked out in Automations"}, Does: "Click to go there"}}, evaluators: rows, many: true},
 		l.rowsPill, l.y+l.high/2, says, sized{height: 18, size: smallTextSize, inFull: engine.EndAutomations})
 	l.y += l.high
 }
@@ -485,7 +488,7 @@ func (l *listLayout) whatTheyNeed(own, rest []*Thing) {
 		}
 		pieces := l.stateHeard(itself)
 		if l.names {
-			l.stateIn(t.Key, t.Name, y, pieces, counted(len(pieces), "piece")+" of state", nil)
+			l.stateIn(t.Key, t.Name, y, pieces, words.Counted(len(pieces), "piece")+" of state", nil)
 		}
 		x := l.itself
 		if t.Kind == "sign-in" {
@@ -587,7 +590,7 @@ func (l *listLayout) listHeadings() {
 	}
 	l.heading("State", "what the app knows", l.state-66, nil)
 	l.heading("Status ↗", "from its graph", l.statuses, &toStatus)
-	if l.automations {
+	if !l.streams {
 		l.heading("Its row", "", l.toRow, nil)
 		l.heading("What you see", "each line ends in its row", middle, nil)
 		return

@@ -4,6 +4,7 @@ import SwiftUI
 struct RoutineDetailView: View {
     @ObservedObject var model: RoutineModel
     let openStream: (String) -> Void
+    let openSettings: () -> Void
     @State private var confirmingDelete = false
     @State private var firing = false
     @State private var runningWithExtra = false
@@ -40,9 +41,7 @@ struct RoutineDetailView: View {
                         title: "Couldn't read \(model.name)", message: error, systemImage: "xmark.octagon.fill",
                         tint: .red)
                 }
-                if let detail = model.detail {
-                    WontRunBanner(wontRun: detail.wontRun, permissions: detail.dependencies.permissions, granter: model.granter)
-                }
+                if let detail = model.detail { wontRun(detail) }
                 Picker("Show", selection: $model.tab) {
                     ForEach(model.tabs) { tab in
                         Text(tab.rawValue).tag(tab).disabled(tab == .settings && !model.can("edit"))
@@ -57,7 +56,7 @@ struct RoutineDetailView: View {
                 case .overview: RoutineOverview(model: model, openStream: openStream)
                 case .runs: RoutineRunsView(model: model)
                 case .memories: RoutineMemoriesView(model: model)
-                case .settings: RoutineSettingsView(model: model)
+                case .settings: RoutineSettingsView(model: model, openSettings: openSettings)
                 }
             }
             .padding(20)
@@ -77,6 +76,17 @@ struct RoutineDetailView: View {
         .sheet(isPresented: $firing) { FireSheet(model: model) }
         .sheet(isPresented: $runningWithExtra) {
             if let extra = model.detail?.extra { RunWithExtraSheet(model: model, extra: extra) }
+        }
+    }
+
+    @ViewBuilder private func wontRun(_ detail: HookView) -> some View {
+        let permissions = detail.dependencies.permissions
+        if let why = detail.wontRun, let problems = detail.llmProviders?.blocks, !problems.isEmpty,
+            !permissions.contains(where: \.blocks)
+        {
+            LLMProvidersBanner(model: model, wontRun: why, problems: problems, openSettings: openSettings)
+        } else {
+            WontRunBanner(wontRun: detail.wontRun, permissions: permissions, granter: model.granter)
         }
     }
 
@@ -333,9 +343,13 @@ struct TrustReviewView: View {
 
 struct RoutineSettingsView: View {
     @ObservedObject var model: RoutineModel
+    let openSettings: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            if let providers = model.detail?.llmProviders {
+                LLMProvidersCard(model: model, providers: providers, openSettings: openSettings)
+            }
             SettingsCard {
                 CardTitle("Settings", systemImage: "slider.horizontal.3")
                 SettingRows(entries: entries, errors: model.errors, set: model.set, reset: model.reset)

@@ -14,7 +14,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-var storeNouns = map[string]string{edge.Tree: edge.Noun, edge.ClockNouns: edge.ClockNoun, edge.EventNouns: edge.EventNoun, "streams": "stream", "apps": "app", "plugins": "plugin", "datasets": "dataset", "remotes": "remote"}
+var storeNouns = map[string]string{edge.Tree: edge.Noun, edge.ClockNouns: edge.ClockNoun, edge.EventNouns: edge.EventNoun, "streams": "stream", "apps": "app", "plugins": "plugin", "datasets": "dataset", "remotes": "remote", "providers": "provider"}
 
 func Noun(section string) string {
 	if n, ok := storeNouns[section]; ok {
@@ -34,6 +34,11 @@ func command(c said.Command) string {
 	}
 	if f, ok := fromFiles[c.From]; ok {
 		args = append(args, "--from", "<folder>/"+f)
+	}
+	for i, arg := range args {
+		if strings.Contains(arg, " ") {
+			args[i] = `"` + arg + `"`
+		}
 	}
 	return cmd(args...)
 }

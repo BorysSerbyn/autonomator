@@ -1,7 +1,6 @@
 package views
 
 import (
-	"cmp"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
@@ -40,10 +39,7 @@ func Hook(f engine.HookFacts, now time.Time) HookView {
 		}
 		v.Facts = []Fact{{Label: "Schedule", Text: v.ListText}, {Label: "Next run", Text: v.NextRunText}}
 		if v.Program == nil {
-			v.ModelText = cmp.Or(v.AgentModel, v.Model)
-			if v.ModelText == "" {
-				v.ModelText, v.ModelDefault = backendDefault, true
-			}
+			v.ModelText, v.ModelDefault = modelText(f.LLMProviders)
 		}
 	}
 	for i, d := range f.Dependencies {

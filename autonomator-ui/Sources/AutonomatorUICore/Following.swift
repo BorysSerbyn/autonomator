@@ -3,6 +3,7 @@ import Foundation
 public final class Following: @unchecked Sendable {
     private let cli: CLI
     private let arguments: [String]
+    private let again: Bool
     private let onLine: @Sendable (Data?) -> Void
     private let queue = DispatchQueue(label: "following")
     private var process: Process?
@@ -11,9 +12,10 @@ public final class Following: @unchecked Sendable {
     private var buffer = Data()
     private var stopped = false
 
-    public init(cli: CLI, arguments: [String], onLine: @escaping @Sendable (Data?) -> Void) {
+    public init(cli: CLI, arguments: [String], again: Bool = true, onLine: @escaping @Sendable (Data?) -> Void) {
         self.cli = cli
         self.arguments = arguments
+        self.again = again
         self.onLine = onLine
     }
 
@@ -32,10 +34,11 @@ public final class Following: @unchecked Sendable {
     }
 
     public static func output<Output: Decodable>(
-        cli: CLI, arguments: [String], onOutput: @escaping @Sendable (Result<Output, CLI.Failure>) -> Void
+        cli: CLI, arguments: [String], again: Bool = true,
+        onOutput: @escaping @Sendable (Result<Output, CLI.Failure>) -> Void
     ) -> Following {
-        Following(cli: cli, arguments: arguments + ["--watch"]) { line in
-            guard let line else { return onOutput(.failure(CLI.Failure(message: "couldn't start \(AppInfo.command)"))) }
+        Following(cli: cli, arguments: arguments + ["--watch"], again: again) { line in
+            guard let line else { return onOutput(.failure(CLI.Failure(message: "\(AppInfo.command) isn't running"))) }
             if let output = try? CoreJSON.decoder().decode(Output.self, from: line) {
                 onOutput(.success(output))
             } else {
@@ -45,9 +48,10 @@ public final class Following: @unchecked Sendable {
     }
 
     @MainActor public static func started<Output: Decodable & Sendable>(
-        cli: CLI, arguments: [String], each: @escaping @MainActor (Result<Output, CLI.Failure>) -> Void
+        cli: CLI, arguments: [String], again: Bool = true,
+        each: @escaping @MainActor (Result<Output, CLI.Failure>) -> Void
     ) -> Following {
-        let following = output(cli: cli, arguments: arguments) { (pushed: Result<Output, CLI.Failure>) in
+        let following = output(cli: cli, arguments: arguments, again: again) { (pushed: Result<Output, CLI.Failure>) in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { each(pushed) }
             }
@@ -88,7 +92,7 @@ public final class Following: @unchecked Sendable {
             let data = handle.availableData
             if data.isEmpty { handle.readabilityHandler = nil }
             guard let self else { return }
-            self.queue.async { data.isEmpty ? self.launchLater() : self.consume(data) }
+            self.queue.async { data.isEmpty ? self.ended() : self.consume(data) }
         }
         do {
             try process.run()
@@ -99,8 +103,12 @@ public final class Following: @unchecked Sendable {
         } catch {
             out.fileHandleForReading.readabilityHandler = nil
             onLine(nil)
-            launchLater()
+            if again { launchLater() }
         }
+    }
+
+    private func ended() {
+        if again { launchLater() } else { onLine(nil) }
     }
 
     private func launchLater() {

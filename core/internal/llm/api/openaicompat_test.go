@@ -10,10 +10,10 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 type toolCall struct {
@@ -25,7 +25,6 @@ type fakeOpenAI struct {
 	t               *testing.T
 	turns           [][]toolCall
 	fail            int
-	models          []string
 	refuseKeepAlive bool
 	refused         int
 	badRequest      string
@@ -65,15 +64,7 @@ func (f *fakeOpenAI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	f.auth = append(f.auth, r.Header.Get("Authorization"))
 	w.Header().Set("Content-Type", "application/json")
-	switch {
-	case r.Method == http.MethodGet && r.URL.Path == "/v1/models":
-		data := []map[string]any{}
-		for _, m := range f.models {
-			data = append(data, map[string]any{"id": m, "object": "model"})
-		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"object": "list", "data": data})
-		return
-	case r.Method != http.MethodPost || r.URL.Path != "/v1/chat/completions":
+	if r.Method != http.MethodPost || r.URL.Path != "/v1/chat/completions" {
 		http.NotFound(w, r)
 		return
 	}
@@ -123,7 +114,7 @@ func (f *fakeOpenAI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-const compatRoutine = "---\nmodel: openai/qwen3:1.7b\n---\n{{role \"system\"}}You post updates.\n{{role \"user\"}}Post today's update."
+const compatRoutine = "{{role \"system\"}}You post updates.\n{{role \"user\"}}Post today's update."
 
 func reportCall(outcome string) toolCall {
 	return toolCall{llm.OutcomeTool, map[string]any{"outcome": outcome, "reason": "posted the update"}}
@@ -141,11 +132,7 @@ func closedURL(t *testing.T) string {
 }
 
 func runModel(b *Genkit, model string) error {
-	src := "---\nmodel: " + model + "\n---\nGo."
-	if model == "" {
-		src = "Go."
-	}
-	_, err := b.Run(context.Background(), llm.Job{Name: "r", Source: src, MaxTurns: 3})
+	_, err := b.Run(context.Background(), llm.Job{Name: "r", Source: "---\nmodel: anthropic/claude-sonnet-5-5\n---\nGo.", Model: model, MaxTurns: 3})
 	return err
 }
 
@@ -155,18 +142,12 @@ func TestAnthropicProtocol(t *testing.T) {
 	}))
 	defer anthropicAPI.Close()
 	t.Setenv("ANTHROPIC_BASE_URL", anthropicAPI.URL)
-	b := &Genkit{URL: AnthropicURL, APIKey: "sk-ant-test"}
-	for _, model := range []string{"anthropic/claude-sonnet-5-5", "claude-sonnet-5-5"} {
-		if err := runModel(b, model); err == nil || !strings.Contains(err.Error(), "418") {
-			t.Errorf("%s: %v", model, err)
-		}
+	b := &Genkit{Connection: Connection{URL: AnthropicURL}, Connected: "mine", APIKey: "sk-ant-test"}
+	if err := runModel(b, "claude-sonnet-5-5"); err == nil || !strings.Contains(err.Error(), "418") {
+		t.Errorf("a model of its own: %v", err)
 	}
-	if err := runModel(b, "openai/gpt-5.5"); err == nil || !strings.Contains(err.Error(), "settings set llm.api.model") {
-		t.Errorf("an OpenAI model on Anthropic's API: %v", err)
-	}
-	b.Model = "claude-haiku-5-5"
-	if err := runModel(b, "openai/gpt-5.5"); err == nil || !strings.Contains(err.Error(), "418") {
-		t.Errorf("llm.api.model replaces it: %v", err)
+	if err := runModel(b, ""); err == nil || !strings.Contains(err.Error(), "no model is chosen for mine") {
+		t.Errorf("no model, but its file's: %v", err)
 	}
 }
 
@@ -174,10 +155,11 @@ func TestOpenAIProtocol(t *testing.T) {
 	f := &fakeOpenAI{t: t}
 	srv := httptest.NewServer(f)
 	defer srv.Close()
-	b := &Genkit{URL: srv.URL + "/v1", Model: "qwen3:8b"}
+	b := &Genkit{Connection: Connection{URL: srv.URL + "/v1", Model: "qwen3:8b"}}
 	for model, want := range map[string]string{
-		"anthropic/claude-sonnet-5-5": "qwen3:8b",
-		"openai/gpt-5.5":              "gpt-5.5",
+		"":                    "qwen3:8b",
+		"gpt-5.5":             "gpt-5.5",
+		"hf.co/unsloth/gemma": "hf.co/unsloth/gemma",
 	} {
 		f.requests = nil
 		if err := runModel(b, model); err != nil || len(f.requests) != 1 || f.requests[0].Model != want {
@@ -192,58 +174,105 @@ func TestOpenAIProtocol(t *testing.T) {
 	f.auth = nil
 	keyed := *b
 	keyed.APIKey = "sk-local"
-	if err := runModel(&keyed, "anthropic/claude-haiku-5-5"); err != nil || len(f.auth) != 1 || f.auth[0] != "Bearer sk-local" {
+	if err := runModel(&keyed, ""); err != nil || len(f.auth) != 1 || f.auth[0] != "Bearer sk-local" {
 		t.Errorf("with a key: %v, %q", err, f.auth)
 	}
 
-	none := &Genkit{URL: srv.URL + "/v1"}
-	for model, want := range map[string]string{"anthropic/claude-sonnet-5-5": "settings set llm.api.model <model>", "": "names no model"} {
-		if err := runModel(none, model); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%q with no llm.api.model: %v", model, err)
-		}
+	none := &Genkit{Connection: Connection{URL: srv.URL + "/v1"}, Connected: "mine"}
+	if err := runModel(none, ""); err == nil || !strings.Contains(err.Error(), "no model is chosen for mine") {
+		t.Errorf("no model at all: %v", err)
 	}
 }
 
-func TestOpenAICompatProbe(t *testing.T) {
-	f := &fakeOpenAI{t: t, models: []string{"qwen3:latest", "llama3.2:3b"}}
-	srv := httptest.NewServer(f)
-	defer srv.Close()
-	c := OpenAICompat{BaseURL: srv.URL + "/v1"}
-	for model, want := range map[string]string{
-		"qwen3":     "",
-		"qwen3:32b": "doesn't have the model qwen3:32b (it has qwen3:latest, llama3.2:3b; on Ollama, `ollama pull qwen3:32b`)",
+func TestAServerSaysWhichModelsItHas(t *testing.T) {
+	answering := func(body string) OpenAICompat {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("Authorization") != "Bearer right" {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			_, _ = io.WriteString(w, body)
+		}))
+		t.Cleanup(srv.Close)
+		return OpenAICompat{Connected: "mine", BaseURL: srv.URL, APIKey: "right"}
+	}
+	at := time.Date(2026, 10, 9, 0, 0, 0, 0, time.UTC)
+	for body, want := range map[string]llm.ServedModel{
+		`{"data":[{"id":"gpt-6.2-sol","created":1791504000}]}`:                                    {ID: "gpt-6.2-sol", Released: at},
+		`{"data":[{"id":"claude-haiku-5-5","line":"haiku","created_at":"2026-10-09T00:00:00Z"}]}`: {ID: "claude-haiku-5-5", Family: "haiku", Released: at},
+		`{"data":[{"id":"qwen3:8b","created":"unknown","line":null}]}`:                            {ID: "qwen3:8b"},
 	} {
-		err := c.Probe(context.Background(), model)
-		if (want == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), want)) {
-			t.Errorf("%s: %v, want %q", model, err, want)
+		if is := answering(body).Served(t.Context()); is.Problem != "" || !is.Listed || len(is.Models) != 1 || is.Models[0] != want {
+			t.Errorf("%s: %+v", body, is)
 		}
 	}
-	if err := (OpenAICompat{BaseURL: srv.URL}).Probe(context.Background(), "qwen3"); err == nil || !strings.Contains(err.Error(), "usually ends in /v1") {
-		t.Errorf("without /v1: %v", err)
-	}
-	if err := (OpenAICompat{BaseURL: closedURL(t) + "/v1"}).Probe(context.Background(), "qwen3"); err == nil || !strings.Contains(err.Error(), "nothing answers at") {
-		t.Errorf("unreachable: %v", err)
-	}
-
-	keyed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer right" {
-			w.WriteHeader(http.StatusUnauthorized)
-			return
-		}
-		_, _ = io.WriteString(w, `{"data":[{"id":"deepseek-chat"}]}`)
-	}))
-	defer keyed.Close()
-	for key, want := range map[string]string{
-		"":      "needs an API key (HTTP 401): `autono auth login api`",
-		"right": "",
+	noKey := answering("")
+	noKey.APIKey = ""
+	for want, on := range map[string]OpenAICompat{
+		"needs an API key (HTTP 401): `autono auth login mine`": noKey,
+		"nothing answers at": {BaseURL: closedURL(t) + "/v1"},
 	} {
-		err := (OpenAICompat{BaseURL: keyed.URL, APIKey: key}).Probe(context.Background(), "deepseek-chat")
-		if (want == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), want)) {
-			t.Errorf("key %q: %v, want %q", key, err, want)
+		if is := on.Served(t.Context()); is.Listed || !strings.Contains(is.Problem, want) {
+			t.Errorf("%+v, want %q", is, want)
 		}
 	}
 	if err := (OpenAICompat{BaseURL: "localhost:11434"}).CheckURL(); err == nil {
 		t.Error("a URL without a scheme was taken")
+	}
+}
+
+func TestAModelAServersListLacksIsAskedForByName(t *testing.T) {
+	serves := func(list string, has map[string]string) OpenAICompat {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			name, byName := strings.CutPrefix(r.URL.Path, "/v1/models/")
+			switch id := has[name]; {
+			case !byName:
+				_, _ = io.WriteString(w, list)
+			case id == "":
+				w.WriteHeader(http.StatusNotFound)
+			default:
+				_, _ = io.WriteString(w, `{"id":"`+id+`"}`)
+			}
+		}))
+		t.Cleanup(srv.Close)
+		return OpenAICompat{BaseURL: srv.URL + "/v1"}
+	}
+	list := `{"data":[{"id":"acme-large-4"},{"id":"acme-small-3","created":3}]}`
+	itself := map[string]string{"acme-large-4": "acme-large-4", "acme-tiny-1": "acme-tiny-1-20261001"}
+	for _, tc := range []struct {
+		on                  OpenAICompat
+		named, exact, wrong string
+	}{
+		{on: serves(list, itself), named: "acme-tiny-1", exact: "acme-tiny-1-20261001"},
+		{on: serves(list, itself), named: "small", exact: "acme-small-3"},
+		{on: serves(list, itself), named: "acme-tiny-9", wrong: "doesn't have the model acme-tiny-9"},
+		{on: serves(list, itself), named: "org/acme", exact: "org/acme"},
+		{on: serves(list, nil), named: "acme-tiny-1", exact: "acme-tiny-1"},
+		{on: serves(`{"data":[]}`, nil), named: "acme-tiny-1", wrong: "doesn't have the model acme-tiny-1"},
+	} {
+		id, err := tc.on.Served(t.Context(), tc.named).Exactly(tc.named)
+		if id != tc.exact || (err == nil) != (tc.wrong == "") || err != nil && !strings.Contains(err.Error(), tc.wrong) {
+			t.Errorf("%s: %q %v, want %q %q", tc.named, id, err, tc.exact, tc.wrong)
+		}
+	}
+}
+
+func TestAServerWithNoListOfItsModelsIsntBroken(t *testing.T) {
+	for _, status := range []int{http.StatusForbidden, http.StatusNotFound, http.StatusInternalServerError, 0} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if status == 0 {
+				<-r.Context().Done()
+				return
+			}
+			w.WriteHeader(status)
+		}))
+		t.Cleanup(srv.Close)
+		ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+		is := OpenAICompat{BaseURL: srv.URL, APIKey: "k"}.Served(ctx, "small")
+		cancel()
+		if id, err := is.Exactly("small"); is.Problem != "" || is.NeedsKey || is.Unlisted == "" || id != "small" || err != nil {
+			t.Errorf("HTTP %d: %+v", status, is)
+		}
 	}
 }
 
@@ -256,8 +285,8 @@ func runOptions(t *testing.T, f *fakeOpenAI, effort, keepAlive string) error {
 
 func runOptionsOn(srv *httptest.Server, effort, keepAlive string) error {
 	ag := testAgent(0, false, nil)
-	ag.Backend = &Genkit{URL: srv.URL + "/v1", KeepAlive: keepAlive}
-	_, err := ag.Run(context.Background(), llm.Request{Name: "r", Source: compatRoutine, Servers: []string{"chat"}, Tools: []string{"read", "post"}, Effort: effort})
+	ag.Backend = &Genkit{Connection: Connection{URL: srv.URL + "/v1", KeepAlive: keepAlive}}
+	_, err := ag.Run(context.Background(), llm.Request{Name: "r", Source: compatRoutine, Servers: []string{"chat"}, Tools: []string{"read", "post"}, Model: "qwen3:1.7b", Effort: effort})
 	return err
 }
 
@@ -267,7 +296,7 @@ func TestLocalEffortAndKeepAlive(t *testing.T) {
 		refuse            bool
 		wantEffort, want  string
 	}{
-		{"default", "1m0s", false, "", `"1m0s"`},
+		{"", "1m0s", false, "", `"1m0s"`},
 		{"high", "", false, `"high"`, ""},
 		{"low", "1m0s", true, `"low"`, ""},
 	} {
@@ -285,7 +314,7 @@ func TestLocalEffortAndKeepAlive(t *testing.T) {
 		}
 	}
 	f := &fakeOpenAI{t: t, turns: [][]toolCall{{reportCall("done")}}}
-	if err := runOptions(t, f, "max", ""); err == nil || !strings.Contains(err.Error(), "isn't one OpenAI-compatible models take") || len(f.requests) != 0 {
+	if err := runOptions(t, f, "max", ""); err == nil || !strings.Contains(err.Error(), "has no effort \"max\": it takes none, low, medium, high") || len(f.requests) != 0 {
 		t.Errorf("max: %v, %d requests", err, len(f.requests))
 	}
 	f = &fakeOpenAI{t: t, badRequest: "context length exceeded"}
@@ -302,7 +331,7 @@ func TestARefusedEffortSaysNothingOfKeepAlive(t *testing.T) {
 		t.Fatalf("a refused effort: %v", err)
 	}
 	f.badRequest, f.requests, f.turns = "", nil, [][]toolCall{{{"read", map[string]any{}}}, {reportCall("done")}}
-	if err := runOptionsOn(srv, "default", "1m0s"); err != nil {
+	if err := runOptionsOn(srv, "", "1m0s"); err != nil {
 		t.Fatal(err)
 	}
 	for i, r := range f.requests {
@@ -313,7 +342,7 @@ func TestARefusedEffortSaysNothingOfKeepAlive(t *testing.T) {
 }
 
 func TestAnAnswerThatIsntWholeFailsASmallModelsRun(t *testing.T) {
-	const plain, shaped = "---\nmodel: openai/small\n---\nDescribe it.", "---\nmodel: openai/small\noutput:\n  schema:\n    shows: string\n---\nDescribe it."
+	const plain, shaped = "Describe it.", "---\noutput:\n  schema:\n    shows: string\n---\nDescribe it."
 	for _, tc := range []struct{ source, finish, content, want string }{
 		{plain, "content_filter", "I can't help with that", "refused to answer"},
 		{shaped, "content_filter", `{"shows":"a pa`, "refused to answer"},
@@ -325,8 +354,8 @@ func TestAnAnswerThatIsntWholeFailsASmallModelsRun(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{
 				"message": map[string]any{"role": "assistant", "content": tc.content}, "finish_reason": tc.finish}}})
 		}))
-		ag := &llm.Agent{Backend: &Genkit{URL: srv.URL + "/v1", Context: 4096}}
-		res, err := ag.Run(context.Background(), llm.Request{Name: "r", Source: tc.source})
+		ag := &llm.Agent{Backend: &Genkit{Connection: Connection{URL: srv.URL + "/v1", Context: 4096}}}
+		res, err := ag.Run(context.Background(), llm.Request{Name: "r", Source: tc.source, Model: "small"})
 		srv.Close()
 		if tc.want == "" && (err != nil || !res.NotAsked) || tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
 			t.Errorf("%s, %s: %v, want %q", tc.finish, tc.content, err, tc.want)
@@ -347,20 +376,38 @@ func TestTheServersAppAndAppleContextGoWithTheURL(t *testing.T) {
 		{"https://api.openai.com/v1", "built-in", "", 0},
 		{AnthropicURL, "", "", 0},
 	} {
-		vals, err := settings.ValuesOf(settings.Registry, map[string]any{URLSetting: tc.url, ModelSetting: tc.model, AppSetting: "server"})
-		if err != nil {
+		to := Connection{URL: tc.url, Model: tc.model, App: "server"}
+		env := llm.Env{Secrets: secrets.NewMemory()}
+		if err := env.Secrets.Set(SecretKey("mine", tc.url), "sk"); err != nil {
 			t.Fatal(err)
 		}
-		env := llm.Env{ReadSettings: func() (settings.Values, error) { return vals, nil }, Secrets: secrets.NewMemory()}
-		g, err := Load(env)
-		if app := New(env).App(); err != nil || app != tc.app || g.ContextSize() != tc.context {
-			t.Errorf("%s with %s: app %q, context %d, %v", tc.url, tc.model, app, g.ContextSize(), err)
+		b := New("mine", to, env)
+		sized, _ := b.Able().(interface{ ContextSize() int })
+		if app := b.App(); app != tc.app || sized.ContextSize() != tc.context {
+			t.Errorf("%s with %s: app %q, context %d", tc.url, tc.model, app, sized.ContextSize())
 		}
 	}
 }
 
+func TestAKeyIsKeptForItsConnectionAndItsServer(t *testing.T) {
+	is := SecretKey("mine", "https://api.example.com/v1")
+	for _, same := range []string{"https://API.example.com:443/v2", "https://api.example.com"} {
+		if SecretKey("mine", same) != is {
+			t.Errorf("%s is the same server", same)
+		}
+	}
+	for _, other := range []string{"http://api.example.com/v1", "https://api.example.com:8443/v1", "https://api.example.org/v1", "https://example.com/v1", "https://api.example.com@evil.example/v1"} {
+		if SecretKey("mine", other) == is {
+			t.Errorf("%s gets the key of another server", other)
+		}
+	}
+	if SecretKey("other", "https://api.example.com/v1") == is {
+		t.Error("another connection gets its key")
+	}
+}
+
 func TestAServerIsHeldToTheSchemaOnlyWithoutTools(t *testing.T) {
-	const source = "---\nmodel: openai/small\noutput:\n  schema:\n    shows: string\n---\nDescribe it."
+	const source = "---\noutput:\n  schema:\n    shows: string\n---\nDescribe it."
 	for _, tc := range []struct {
 		tools  []llm.Tool
 		format string
@@ -376,7 +423,7 @@ func TestAServerIsHeldToTheSchemaOnlyWithoutTools(t *testing.T) {
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"{\"shows\":\"a page\"}"},"finish_reason":"stop"}]}`)
 		}))
-		out, err := (&Genkit{URL: srv.URL + "/v1"}).Run(context.Background(), llm.Job{Name: "r", Source: source, Tools: tc.tools, MaxTurns: 2})
+		out, err := (&Genkit{Connection: Connection{URL: srv.URL + "/v1"}}).Run(context.Background(), llm.Job{Name: "r", Model: "small", Source: source, Tools: tc.tools, MaxTurns: 2})
 		srv.Close()
 		if err != nil || out.Structured == nil {
 			t.Fatalf("%s: %v, %+v", tc.format, err, out)

@@ -137,6 +137,12 @@ func TestAutomationsListWatchPrintsEachChange(t *testing.T) {
 			t.Fatalf("said to be fine before everything was heard: %+v", rows)
 		}
 	}
+	mustCLI(t, cfg, "settings", "set", "automations.standup.llmProviders", "codex, claude-code model=opus")
+	for rows := next(); !slices.Equal(rowsOf(rows[0].LLMProviders), []string{"codex (Not set up)", "claude-code model=opus (Runs on this)"}); rows = next() {
+		if len(rows) != 1 {
+			t.Fatalf("its providers: %+v", rows)
+		}
+	}
 	was := []string{"standup"}
 	becomes := func(want ...string) {
 		t.Helper()
@@ -152,7 +158,7 @@ func TestAutomationsListWatchPrintsEachChange(t *testing.T) {
 			}
 		}
 	}
-	const prompt = "---\nautonomator.outcome: {done: It went., nothingToDo: []}\n---\nGo.\n"
+	const prompt = "---\nautonomator.llmProviders: [claude-code]\nautonomator.outcome: {done: It went., nothingToDo: []}\n---\nGo.\n"
 	if out, err := cliIn(t, cfg, prompt, "automations", "create", "added", "--from", "-"); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
@@ -173,4 +179,20 @@ func TestAutomationsListWatchPrintsEachChange(t *testing.T) {
 	cancel()
 	go func() { _, _ = io.Copy(io.Discard, r) }()
 	<-done
+}
+
+func rowsOf(l *views.LLMProvidersView) (rows []string) {
+	for _, p := range l.List {
+		row := p.Text
+		if note := p.RunsOnText + p.Skipped; note != "" {
+			row += " (" + note + ")"
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+type settingOut struct {
+	Key   string `json:"key"`
+	Value any    `json:"value"`
 }

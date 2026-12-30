@@ -26,7 +26,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 const pidStream = "echo $$ > pid.tmp && mv pid.tmp pid\nexec sleep 60\n"
@@ -189,7 +188,7 @@ func TestAStreamThatFailsIsRedBeforeTheNextPass(t *testing.T) {
 func TestWhatAPromptRunsWithShows(t *testing.T) {
 	a := testApp(t)
 	useModel(t, a, &fakeModel{})
-	addOnEvents(t, a, "sorter", "sorter.prompt", "---\nmodel: openai/some-model\nautonomator.schedule: \"0 0 1 1 *\"\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
+	addOnEvents(t, a, "sorter", "sorter.prompt", "---\nautonomator.schedule: \"0 0 1 1 *\"\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
 	startDaemon(t, a, "sorter")
 	asker := NewCommandsOwn(a.Layout, a.Plugins.Secrets)
 	says := func(text string) bool {
@@ -225,13 +224,15 @@ func TestWhatAPromptRunsWithShows(t *testing.T) {
 	}
 	set("automations.sorter.folder", moved)
 	const noKey = "no API key is stored"
-	set("llm.api.url", "https://api.anthropic.com")
-	within(t, "the backend's missing key shows", set("llm.backend", "api"), func() bool { return says(noKey) })
-	signIn(t, asker, api.APIBackend)
+	if _, err := asker.AddProvider("anthropic", map[string]string{"url": api.AnthropicURL}, false); err != nil {
+		t.Fatal(err)
+	}
+	within(t, "the backend's missing key shows", set("automations.sorter.llmProviders", "anthropic"), func() bool { return says(noKey) })
+	signIn(t, asker, "anthropic")
 	within(t, "the sign-in shows", time.Now(), func() bool { return !says(noKey) })
-	const notServed = "isn't one"
+	const notServed = "no model is chosen"
 	within(t, "a model the backend doesn't serve shows", time.Now(), func() bool { return says(notServed) })
-	within(t, "the model it runs instead shows", set("llm.api.model", "claude-some"), func() bool { return !says(notServed) })
+	within(t, "the model it runs instead shows", set("providers.anthropic.model", "claude-some"), func() bool { return !says(notServed) })
 }
 
 type pastes struct{}
@@ -299,7 +300,8 @@ func TestAFolderThatDoesntAnswerHoldsUpNothingAPersonWaitsFor(t *testing.T) {
 			return <-answers
 		}
 		t.Cleanup(func() { close(answers); isAFolder = look })
-		addOnEvents(t, a, "sorter", "sorter.prompt", "---\nautonomator.folder: "+folder+"\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
+		useModel(t, a, &fakeModel{})
+		addOnEvents(t, a, "sorter", "sorter.prompt", "---\nautonomator.llmProviders: [claude-code]\nautonomator.folder: "+folder+"\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
 		n := a.graph.automation("sorter")
 		waits := func(long time.Duration) {
 			t.Helper()
@@ -382,22 +384,20 @@ func TestAPromptIsntJudgedByTheBackendChosenBefore(t *testing.T) {
 	red := func() (shown bool, notices []reporters.Notice) {
 		t.Helper()
 		s := a.graph.shownAt(t, time.Now())
-		return problemSaying(s.Reaching(), "no model backend") != nil, reporters.Told(s, a.graph.notifyTool().told())
+		return problemSaying(s.Reaching(), "none of its providers") != nil, reporters.Told(s, a.graph.notifyTool().told())
 	}
 	read := func() {
 		t.Helper()
-		if err := sensedNow(a, a.graph.backend(), readBackend); err != nil {
-			t.Fatal(err)
-		}
+		providerChecked(t, a)
 	}
-	choosesByHand(t, a, "none")
+	takesTheProviderAway(t, a)
 	read()
 	if shown, notices := red(); !shown || len(notices) != 1 {
 		t.Fatalf("with no backend: %v %+v", shown, notices)
 	}
 	choosesByHand(t, a, "claude-code")
-	if shown, notices := red(); shown || len(notices) != 0 || saysOf(t, a, "backend") != "Not checked yet" {
-		t.Fatalf("the new one not read yet: %v %+v, and it says %q", shown, notices, saysOf(t, a, "backend"))
+	if shown, notices := red(); shown || len(notices) != 0 || saysOf(t, a, "provider:claude-code") != "Not checked yet" {
+		t.Fatalf("the new one not read yet: %v %+v, and it says %q", shown, notices, saysOf(t, a, "provider:claude-code"))
 	}
 	read()
 	if shown, notices := red(); shown || len(notices) != 0 {
@@ -427,20 +427,20 @@ func TestWhatComesBeforeAnEditMadeByHandIsCheckedStillRuns(t *testing.T) {
 	addOnEvents(t, a, "sorter", "sorter.prompt", "---\nautonomator.on: {stream: cal}\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
 	setEnabled(t, a, "brief", true)
 	setEnabled(t, a, "sorter", true)
-	choosesByHand(t, a, "none")
-	_ = sensedNow(a, a.graph.backend(), readBackend)
+	takesTheProviderAway(t, a)
+	providerChecked(t, a)
 	p := pipelineOf(t, a)
 	tick, hour := ticksOn(t, p), time.Now().Truncate(time.Hour)
 	tick(hour.Add(-time.Minute))
 	p.loop.Going.Wait()
 
 	choosesByHand(t, a, "claude-code")
-	writeFile(t, promptPath(a.Layout, "brief", brief(is)), brief(is))
+	writeFile(t, promptPath(a.Layout, "brief", brief(is)), listingProviders(brief(is)))
 	told(t, a)
 	if err := a.TrustNow("brief"); err != nil {
 		t.Fatal(err)
 	}
-	if !verdictNow(a.graph.backend()).DueACheck || saysOf(t, a, "automation:brief") != "Not checked yet" {
+	if !verdictNow(usedProvider(a.graph)).DueACheck || saysOf(t, a, "automation:brief") != "Not checked yet" {
 		t.Fatalf("checked before anything checked them: brief says %q", saysOf(t, a, "automation:brief"))
 	}
 	hear(p, "cal", event("standup", "meeting.started", time.Now()))
@@ -462,16 +462,14 @@ func TestABackendWhoseSettingsJustChangedHoldsNothingBack(t *testing.T) {
 	close(answers)
 	useModel(t, a, &fakeModel{gate: answers})
 	addOnEvents(t, a, "brief", "brief.prompt", "---\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
-	choosesByHand(t, a, "none")
-	_ = sensedNow(a, a.graph.backend(), readBackend)
+	takesTheProviderAway(t, a)
+	providerChecked(t, a)
 	choosesByHand(t, a, "claude-code")
-	if !verdictNow(a.graph.backend()).DueACheck {
+	if !verdictNow(usedProvider(a.graph)).DueACheck {
 		t.Fatal("read before anything read it")
 	}
 	listening{t, a}.ran("brief")
-	if err := a.writesConfig(func() error { return settings.Store{Path: a.Layout.Config()}.Set("llm.backend", "none") }); err != nil {
-		t.Fatal(err)
-	}
+	ok(asked(a).SetSetting("automations.brief.llmProviders", "test"))(t)
 	if err := a.graph.needsTakenIn(a.graph.automation("brief")); err != nil {
 		t.Fatalf("once a command changed the backend: %v", err)
 	}

@@ -144,7 +144,7 @@ func bringsWhatItUses(t *templates.Template, p programs.Program) {
 var (
 	Streams, Apps, Plugins, Datasets Store
 	stores                           []Store
-	Remotes                          fileStore
+	Remotes, Providers               fileStore
 	fileStores                       []fileStore
 	promptStore                      templates.Form
 )

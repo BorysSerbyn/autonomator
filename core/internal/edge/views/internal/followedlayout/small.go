@@ -50,6 +50,7 @@ func aPiece(like, name, says string) inWords {
 
 const (
 	aRemote     = "remote"
+	aProvider   = "provider"
 	theyWait    = "automation: waiting"
 	noticesKept = "tool:notify_me: the notices"
 )
@@ -68,7 +69,7 @@ var inputsInOrder = []inWords{
 	aPiece("config: content", "The settings", "Whether it may update on its own"),
 	{"automation: " + engine.HowItsRunsGo, "How their runs go ↗", "it waits for all of them", runstatus.Hint{Label: "How each " + edge.Noun + "'s runs go", Says: []string{workedOutThere + ". An update waits until none is running"}, Does: "Click to go there"}},
 	aPiece(theApp+": what exists", "What exists", "Which "+edge.Nouns+" there are"),
-	aPiece("backend: usage", "What was last read", "The plan's limits, or what was spent"),
+	{aProvider + ": " + engine.ItsRow, "Each provider ↗", "with how much of it is used", runstatus.Hint{Label: "Each provider's row", Says: []string{"Worked out in Providers"}, Does: "Click to go there"}},
 	{like: theApp + ": " + engine.WhatDayItIs},
 	aPiece("stream: ticked", "The clock", "Its last tick"),
 }
@@ -117,7 +118,7 @@ func (l *layout) listensTo(e *Evaluator) (all []heard) {
 		return cmp.Or(cmp.Compare(rankOf(a.isLike()), rankOf(b.isLike())), cmp.Compare(a.name, b.name))
 	})
 	together := func(a, b input) bool {
-		return a.kind() == b.kind() && (a.kind() == "automation" && a.isLike() == b.isLike() || a.kind() == aRemote && !fewRemotes && a.by == nil && b.by == nil)
+		return a.kind() == b.kind() && (forEachADot(a) && a.isLike() == b.isLike() || a.kind() == aRemote && !fewRemotes && a.by == nil && b.by == nil)
 	}
 	for len(inputs) > 0 {
 		n := 1
@@ -130,11 +131,13 @@ func (l *layout) listensTo(e *Evaluator) (all []heard) {
 	return all
 }
 
+func forEachADot(in input) bool { return in.kind() == string(Automations) || in.kind() == aProvider }
+
 func (l *layout) heardAs(inputs []input, by *Evaluator) heard {
 	in, t := inputs[0], l.things[thingOf(inputs[0].name)]
 	w := l.inWords(in)
 	switch {
-	case in.kind() == "automation":
+	case forEachADot(in):
 		return l.aDotForEach(w, inputs)
 	case len(inputs) > 1:
 		return l.heardOfThemAll(inputs)
@@ -193,8 +196,12 @@ func (l *layout) aDotForEach(w inWords, inputs []input) heard {
 			if in.by == nil {
 				m.pieces = append(m.pieces, in.name)
 			} else {
-				press := l.to(engine.EndStatus)
-				m.evaluators, m.Dashed, m.Press, m.inFull = append(m.evaluators, in.by), true, &press, engine.EndStatus
+				there := engine.EndStatus
+				if in.by.Part == engine.ItsRow {
+					there = engine.EndProviders
+				}
+				press := l.to(there)
+				m.evaluators, m.Dashed, m.Press, m.inFull = append(m.evaluators, in.by), true, &press, there
 			}
 		}
 		l.put(m)

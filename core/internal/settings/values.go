@@ -89,9 +89,6 @@ func (v Values) state(def Setting) State {
 		st.Value, st.IsDefault = value, false
 	}
 	st.ValueText, st.DefaultText = def.Text(st.Value), def.Text(def.Default)
-	if backend := v.String("llm.backend"); def.Backend != "" && def.Backend != backend {
-		st.Inactive = "only used with llm.backend " + def.Backend
-	}
 	return st
 }
 
@@ -120,6 +117,8 @@ func (v Values) Float(key string) float64 { f, _ := v.Value(key).(float64); retu
 func (v Values) String(key string) string { s, _ := v.Value(key).(string); return s }
 
 func (v Values) List(key string) []string { l, _ := v.Value(key).([]string); return l }
+
+func (v Values) LLMProviders(key string) LLMProviders { l, _ := v.Value(key).(LLMProviders); return l }
 
 func (v Values) Duration(key string) (time.Duration, error) {
 	s := v.String(key)

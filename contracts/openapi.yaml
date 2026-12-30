@@ -59,8 +59,16 @@ components:
             - trust
             - install
             - connect
+            - enable
+            - disable
+            - check
+            - remove
+            - sign-out
             - show
             - set
+            - add
+            - move-up
+            - move-down
           type: string
         review:
           description: |-
@@ -144,6 +152,11 @@ components:
           type: string
         inputTokens:
           type: integer
+        model:
+          description: |-
+            Model is the exact model it ran on, also when its list names a family ("haiku") or no model;
+            absent where the provider doesn't say (Codex on its default).
+          type: string
         notAsked:
           description: |-
             NotAsked says its model's context was too small to ask it for a report:
@@ -811,15 +824,6 @@ components:
             sign-in for a program's secrets;
             catch-up and dismiss for gaps. A remote's are those its core takes
             from here.
-        agentEffort:
-          type: string
-        agentModel:
-          description: |-
-            AgentModel and AgentEffort are the model and effort as the configured
-            backend's agent CLI takes them (claude --model/--effort; codex --model and
-            model_reasoning_effort), worked out by the core so frontends never
-            translate; empty means the CLI's default.
-          type: string
         batch:
           description: Batch (a prompt's on events) gives one run every event that waited for it.
           type: boolean
@@ -882,11 +886,6 @@ components:
           type: string
         eachRunText:
           description: EachRunText says EachRun in words.
-          type: string
-        effort:
-          description: |-
-            Effort is its effort setting ("default" leaves it to the
-            backend); empty for a program.
           type: string
         enabled:
           type: boolean
@@ -972,18 +971,19 @@ components:
             ListText is what its row in a list says under its name: its schedule
             ("No schedule" without one), or its events.
           type: string
+        llmProviders:
+          $ref: '#/components/schemas/LLMProvidersView'
+          description: LLMProviders are the providers a prompt can run on, and the one it runs on; absent for a program.
         memoriesText:
           description: MemoriesText says what its memories are, for a prompt.
-          type: string
-        model:
-          description: 'Model is its model as written in its file (empty: the backend''s default).'
           type: string
         modelDefault:
           type: boolean
         modelText:
           description: |-
-            ModelText is its Model row, for a prompt on a schedule: its model, or
-            "The backend's default" (ModelDefault true) without one.
+            ModelText is its Model row, for a prompt on a schedule: the model and the
+            provider it runs on now ("opus · high, on Claude Code"). ModelDefault is true when that's
+            the provider's default model.
           type: string
         name:
           type: string
@@ -1091,7 +1091,7 @@ components:
           type: string
         session:
           description: |-
-            Session is "save" when runs keep their agent CLI session, else
+            Session is "save" when runs keep their session, else
             "discard"; empty for a program.
           type: string
         source:
@@ -1179,7 +1179,6 @@ components:
         - tools
         - builtinTools
         - timeout
-        - effort
         - session
         - trusted
         - dependencies
@@ -1246,6 +1245,136 @@ components:
       required:
         - kind
         - name
+      type: object
+    LLMProviderRow:
+      additionalProperties: false
+      properties:
+        actions:
+          description: 'Actions move it on the list, and take it off: move-up, move-down and remove, each only where it makes sense.'
+          items:
+            $ref: '#/components/schemas/Action'
+          type: array
+        cantDo:
+          description: CantDo is what this one can't do that's asked of it (an effort or a model it doesn't have, a folder, a session, built-in tools). It keeps it from running only on the one it runs on.
+          items:
+            $ref: '#/components/schemas/SetupProblem'
+          type: array
+        change:
+          $ref: '#/components/schemas/Action'
+          description: 'Change changes what the list says of it: add --model or --effort with what I choose, empty for its default.'
+        defaultModel:
+          type: string
+        effort:
+          type: string
+        efforts:
+          description: Efforts are the ones it takes, to choose from; none, when it takes none. The models to offer are in "providers list".
+          items:
+            type: string
+          type: array
+        exactly:
+          description: 'Exactly is the model a family''s name ("haiku") stands for now, where the provider says it: the newest it has.'
+          type: string
+        health:
+          description: Health is the colour of the one it runs on; none for the others.
+          enum:
+            - ok
+            - error
+            - attention
+            - none
+          type: string
+        model:
+          description: Model and Effort are what the list says, absent for the provider's own defaults. DefaultModel is that default, where it's known. Uses says both in words ("opus · high", "default model").
+          type: string
+        modelHelp:
+          type: string
+        name:
+          type: string
+        problems:
+          description: Problems are the provider's own, for the one it runs on.
+          items:
+            $ref: '#/components/schemas/SetupProblem'
+          type: array
+        runsOn:
+          description: 'RunsOn is true for the one it runs on now: the first that''s set up and enabled. RunsOnText says so.'
+          type: boolean
+        runsOnText:
+          type: string
+        skipped:
+          description: 'Skipped says why it''s passed over: "Not set up" or "Disabled".'
+          type: string
+        skippedFix:
+          description: SkippedFix is the command that sets it up or enables it.
+          type: string
+        text:
+          description: Text is the row as the setting takes it ("claude-code model=opus effort=high").
+          type: string
+        title:
+          type: string
+        uses:
+          type: string
+      required:
+        - name
+        - title
+        - text
+        - uses
+        - efforts
+        - runsOn
+        - health
+        - modelHelp
+        - change
+        - actions
+      type: object
+    LLMProvidersView:
+      additionalProperties: false
+      properties:
+        about:
+          description: About says how the list works, and whose it is ("It runs on the first one that's set up and enabled. This is your own list, in place of the author's."), and that a model or effort its file gives outside a list isn't used while the list is my own.
+          type: string
+        blocks:
+          description: Blocks are the problems of its providers that keep it from running now, its own and those of the one it runs on, for a banner that says it won't run to offer their fixes.
+          items:
+            $ref: '#/components/schemas/SetupProblem'
+          type: array
+        canReset:
+          type: boolean
+        effortHelp:
+          description: EffortHelp says what a row's effort is; ModelHelp, on each row, what its model is.
+          type: string
+        inFile:
+          description: 'InFile is whether its file has a list. CanReset is whether there''s one to go back to: the list is my own, and its file has one.'
+          type: boolean
+        list:
+          description: List are the providers it can run on, in order of preference.
+          items:
+            $ref: '#/components/schemas/LLMProviderRow'
+          type: array
+        noOthers:
+          type: string
+        others:
+          description: Others are those set up that aren't on the list, to add to it, by title. NoOthers says so when there are none.
+          items:
+            $ref: '#/components/schemas/OtherLLMProvider'
+          type: array
+        own:
+          description: Own is true while the list is mine, not its file's.
+          type: boolean
+        problems:
+          description: 'Problems are what keeps it from running on any of them: it lists none, none is set up and enabled, or the one it runs on can''t do something it asks for. Each has its fix. A problem of the provider itself is on its row.'
+          items:
+            $ref: '#/components/schemas/SetupProblem'
+          type: array
+        setting:
+          description: 'Setting is the key that it''s kept in: "settings reset" brings back the file''s. Each row has the commands that change it.'
+          type: string
+      required:
+        - about
+        - setting
+        - own
+        - inFile
+        - canReset
+        - list
+        - others
+        - effortHelp
       type: object
     LimitHit:
       additionalProperties: false
@@ -1688,6 +1817,18 @@ components:
           type: string
       required:
         - stream
+      type: object
+    OtherLLMProvider:
+      additionalProperties: false
+      properties:
+        add:
+          $ref: '#/components/schemas/Action'
+          description: 'Add lists it last. Its label says when it''s disabled: it can be listed, and is passed over.'
+        name:
+          type: string
+      required:
+        - name
+        - add
       type: object
     Overridden:
       additionalProperties: false
@@ -2430,6 +2571,378 @@ components:
         - writesText
         - secrets
       type: object
+    ProviderInstall:
+      additionalProperties: false
+      description: 'ProviderInstall is `providers install --json`: each step, and why one failed. With --watch it''s printed as each step starts and ends.'
+      properties:
+        done:
+          description: Done is true once every step is; Failed once one couldn't be, with why in it.
+          type: boolean
+        failed:
+          type: boolean
+        name:
+          type: string
+        steps:
+          items:
+            $ref: '#/components/schemas/ProviderStep'
+          type: array
+        text:
+          description: Text says how it went, in a line.
+          type: string
+      required:
+        - name
+        - done
+        - failed
+        - text
+        - steps
+      type: object
+    ProviderOfferView:
+      additionalProperties: false
+      description: ProviderOfferView is something that can be added as a provider on this computer (one row of `providers offers --json`).
+      properties:
+        about:
+          description: About says what it is in a line, and State what was found of it here ("Installed, signed in", "Running, 3 models").
+          type: string
+        add:
+          description: 'Add is the command that adds it, with what''s suggested for its Settings: add each that''s answered as its askedAs and the answer, and a name typed for it as --name. With Steps, it runs programs on this computer, so show the steps and scripts and ask first.'
+          items:
+            type: string
+          type: array
+        added:
+          description: Added are the providers it was already added as.
+          items:
+            type: string
+          type: array
+        asksURL:
+          description: AsksURL is true when adding it takes a URL first.
+          type: boolean
+        canAdd:
+          description: 'CanAdd is false while adding it (again) makes no sense: State says why. Anthropic''s API can be added more than once, each with a name, key and budgets of its own.'
+          type: boolean
+        experimental:
+          type: boolean
+        keyHelp:
+          type: string
+        models:
+          items:
+            type: string
+          type: array
+        name:
+          description: Name is what adding it would call it; absent for a server of one's own, which is named after its URL ("providers try").
+          type: string
+        nameHelp:
+          description: NameHelp and KeyHelp say what its name is for and how its key is asked for, where it takes one.
+          type: string
+        needsKey:
+          type: boolean
+        noLimit:
+          type: string
+        ready:
+          description: Ready is true when prompts could run on it as soon as it's added.
+          type: boolean
+        scripts:
+          description: Scripts are what adding it trusts to run here.
+          items:
+            $ref: '#/components/schemas/ProviderScript'
+          type: array
+        settings:
+          description: 'Settings are what it would have once added under Name, to ask before adding it: "providers try" has them for another name or URL. NoLimit is why there''s no usage limit among them.'
+          items:
+            $ref: '#/components/schemas/ProviderSetting'
+          type: array
+        signIn:
+          $ref: '#/components/schemas/Action'
+          description: 'SignIn signs in to it, while it''s installed and isn''t: before adding it, or after.'
+        state:
+          type: string
+        steps:
+          items:
+            $ref: '#/components/schemas/ProviderStep'
+          type: array
+        title:
+          type: string
+        url:
+          type: string
+      required:
+        - title
+        - about
+        - added
+        - canAdd
+        - settings
+      type: object
+    ProviderScript:
+      additionalProperties: false
+      description: ProviderScript is a script that adding a provider trusts, as it comes with the app.
+      properties:
+        name:
+          type: string
+        text:
+          type: string
+      required:
+        - name
+        - text
+      type: object
+    ProviderSetting:
+      additionalProperties: false
+      description: ProviderSetting is one of a provider's settings, with its words.
+      properties:
+        askedAs:
+          description: AskedAs is the flag of "providers add" that sets it, for those worth asking before it's added.
+          type: string
+        choices:
+          description: 'Choices are values to offer: the models its server has, or the apps here. Another can be typed.'
+          items:
+            type: string
+          type: array
+        default: {}
+        defaultText:
+          type: string
+        description:
+          type: string
+        enum:
+          items:
+            type: string
+          type: array
+        enumHelp:
+          additionalProperties:
+            type: string
+          description: |-
+            EnumHelp says in a line what each enum value means, for choosing one:
+            setup lists them, the Settings window shows the selected one's.
+          type: object
+        help:
+          type: string
+        isDefault:
+          type: boolean
+        key:
+          type: string
+        label:
+          description: Label names it, and Help says what it does, in words to show; Placeholder is what to show while it's empty.
+          type: string
+        max:
+          type: number
+        min:
+          type: number
+        needed:
+          description: 'Needed is true for what it can''t be without (its URL): there''s nothing to reset it to.'
+          type: boolean
+        notImplemented:
+          description: |-
+            NotImplemented marks a setting declared ahead of the feature that uses it:
+            it can be set, but has no effect yet.
+          type: boolean
+        ofUsage:
+          description: OfUsage is true for a limit or a budget, to show beside its usage.
+          type: boolean
+        placeholder:
+          type: string
+        type:
+          enum:
+            - bool
+            - int
+            - number
+            - percent
+            - duration
+            - cron
+            - enum
+            - string
+            - path
+            - list
+            - llm-providers
+          type: string
+        unit:
+          type: string
+        unlisted:
+          description: 'Unlisted is a setting that settings list leaves out: it''s set by its name.'
+          type: boolean
+        value: {}
+        valueText:
+          description: |-
+            ValueText and DefaultText are the values written the way `settings set`
+            takes them ("" when unset), for frontends to show and send back as is.
+          type: string
+      required:
+        - key
+        - type
+        - default
+        - description
+        - value
+        - isDefault
+        - valueText
+        - defaultText
+        - label
+        - help
+      type: object
+    ProviderSignInView:
+      additionalProperties: false
+      description: ProviderSignInView is a provider's sign-in or key, as a row to show.
+      properties:
+        actions:
+          description: Actions sign in while it isn't, or store the key (sign-in), and delete a stored one (sign-out).
+          items:
+            $ref: '#/components/schemas/Action'
+          type: array
+        keyStored:
+          description: KeyStored is whether a key or token of it is stored here; removing the provider deletes it.
+          type: boolean
+        note:
+          type: string
+        state:
+          type: string
+        title:
+          description: Title names the row ("Sign-in", "Key"), State says where it stands ("Signed in", "Stored"), Note whose it is and where it's kept.
+          type: string
+      required:
+        - title
+        - state
+        - note
+        - keyStored
+        - actions
+      type: object
+    ProviderStep:
+      additionalProperties: false
+      description: ProviderStep is a step of installing a provider's app, and how far it got.
+      properties:
+        detail:
+          type: string
+        fix:
+          type: string
+        state:
+          description: State is how far it got; Why says why it failed, and Fix what to do about it.
+          enum:
+            - waiting
+            - running
+            - done
+            - failed
+          type: string
+        title:
+          type: string
+        url:
+          description: URL is the page to open for that, when there's one.
+          type: string
+        why:
+          type: string
+      required:
+        - title
+        - state
+      type: object
+    ProviderUsage:
+      additionalProperties: false
+      description: ProviderUsage is how much of a provider is used, against its limit or budgets.
+      properties:
+        limitPercent:
+          type: number
+        over:
+          description: 'Over is true past the limit: scheduled runs on it don''t start.'
+          type: boolean
+        percent:
+          description: Percent is how full that window is, 0 to 100, for a bar; absent with no limit to measure against. LimitPercent is where on the bar the limit is.
+          type: number
+        report:
+          $ref: '#/components/schemas/UsageReport'
+        text:
+          description: 'Text says it in a line: the fullest window ("61% of the week", "$0.84 of $2.00 in 5h"), or why there''s nothing to say.'
+          type: string
+      required:
+        - text
+        - over
+        - report
+      type: object
+    ProviderView:
+      additionalProperties: false
+      description: 'ProviderView is a provider, what prompts can run on: how it does, what uses it, how much of it is used, its sign-in or key and its settings (one row of `providers list --json` and `providers check --json`, and what `providers add --json` gives).'
+      properties:
+        actions:
+          $ref: '#/components/schemas/Actions'
+          description: 'Actions are what can be done to it now: check, enable or disable, and remove.'
+        app:
+          type: string
+        context:
+          type: integer
+        description:
+          type: string
+        efforts:
+          description: Efforts are the ones it takes; none, when it takes none.
+          items:
+            type: string
+          type: array
+        enabled:
+          description: 'Enabled is false while it''s disabled: nothing can run on it, and its file and key stay.'
+          type: boolean
+        experimental:
+          type: boolean
+        health:
+          description: 'Health is its colour: error for a problem that would keep an automation from using it, whether or not one does, attention for one that wouldn''t (its usage limit reached), ok, or none while it''s disabled or not checked yet. HealthText says it in words.'
+          enum:
+            - ok
+            - error
+            - attention
+            - none
+          type: string
+        healthText:
+          type: string
+        keepAlive:
+          type: string
+        model:
+          type: string
+        models:
+          description: 'Models are the ones to offer for it: those its server says it has, when last asked, or Claude Code''s names for the newest. Another can be typed.'
+          items:
+            type: string
+          type: array
+        name:
+          type: string
+        path:
+          description: Path is its file.
+          type: string
+        problems:
+          description: Problems are what's wrong with it and with the app that serves it, each with its fix and the actions that take it.
+          items:
+            $ref: '#/components/schemas/SetupProblem'
+          type: array
+        runsOn:
+          description: RunsOn says what runs prompts on it ("Your Claude plan", "qwen3:8b at desk:11434").
+          type: string
+        settings:
+          description: Settings are the ones that matter for it, in the order to show them. The settings command lists them all.
+          items:
+            $ref: '#/components/schemas/ProviderSetting'
+          type: array
+        signIn:
+          $ref: '#/components/schemas/ProviderSignInView'
+        subtitle:
+          description: Subtitle says what it is and what uses it ("Your Claude plan · 2 automations use it").
+          type: string
+        title:
+          description: 'Title is what to call it: Claude Code, Codex, or its name.'
+          type: string
+        url:
+          type: string
+        usage:
+          $ref: '#/components/schemas/ProviderUsage'
+          description: Usage is how much of it is used, once it was read.
+        usedBy:
+          description: UsedBy are the automations that are on and run on it. UsedByText counts them.
+          items:
+            type: string
+          type: array
+        usedByText:
+          type: string
+      required:
+        - name
+        - title
+        - subtitle
+        - path
+        - enabled
+        - health
+        - healthText
+        - usedBy
+        - usedByText
+        - signIn
+        - settings
+        - actions
+        - efforts
+      type: object
     RemoteAdded:
       additionalProperties: false
       description: RemoteAdded is a remote just added, and the options that limit a key to its sessions.
@@ -2483,16 +2996,32 @@ components:
         - state
         - authorizedKeys
       type: object
-    RemotesCheck:
+    RemotesView:
       additionalProperties: false
-      description: RemotesCheck is each remote as it answered now.
+      description: 'RemotesView is the remotes: each as the daemon last saw it (`remotes list --json`) or as it answered now (`remotes check --json`), and all of them in a line.'
       properties:
+        count:
+          description: Count says how many there are ("7 remotes", "None").
+          type: string
+        health:
+          description: Health is the worst of their problems'; absent when none has one.
+          enum:
+            - error
+            - attention
+          type: string
         remotes:
           items:
             $ref: '#/components/schemas/RunStatusRemote'
           type: array
+        summary:
+          description: |-
+            Summary says what's wrong among them in a line: the worst problem of the
+            only remote that has any, else how many have ("2 have problems"); absent
+            when none has.
+          type: string
       required:
         - remotes
+        - count
       type: object
     ReportOutput:
       additionalProperties: false
@@ -2588,6 +3117,11 @@ components:
           type: string
         inputTokens:
           type: integer
+        model:
+          description: |-
+            Model is the exact model it ran on, also when its list names a family ("haiku") or no model;
+            absent where the provider doesn't say (Codex on its default).
+          type: string
         notAsked:
           description: |-
             NotAsked says its model's context was too small to ask it for a report:
@@ -2624,9 +3158,7 @@ components:
       description: Entry is one run's record.
       properties:
         backend:
-          description: |-
-            Backend is the model backend running it, or that ran it (llm.backend's
-            value), once it got as far as the model.
+          description: Backend is the provider running it, or that ran it, by its name, once it got as far as the model.
           type: string
         counted:
           description: |-
@@ -2759,8 +3291,8 @@ components:
           type: string
         stoppedBy:
           description: |-
-            StoppedBy is the key of the node whose problem stopped the run (a
-            sign-in, the backend), when it wasn't one of its own.
+            StoppedBy is the key of the node whose problem stopped the run partway
+            (a sign-in), when it wasn't one of its own.
           type: string
         unpriced:
           description: Unpriced is the model a prompt's run used that has no price, so its cost isn't known.
@@ -4653,9 +5185,7 @@ components:
       description: 'Run is one run as its record has it: the head that history''s records and listings, and run status''s last run, share.'
       properties:
         backend:
-          description: |-
-            Backend is the model backend running it, or that ran it (llm.backend's
-            value), once it got as far as the model.
+          description: Backend is the provider running it, or that ran it, by its name, once it got as far as the model.
           type: string
         deadline:
           description: Deadline is when a running run is stopped (its timeout).
@@ -4755,8 +5285,8 @@ components:
           type: string
         stoppedBy:
           description: |-
-            StoppedBy is the key of the node whose problem stopped the run (a
-            sign-in, the backend), when it wasn't one of its own.
+            StoppedBy is the key of the node whose problem stopped the run partway
+            (a sign-in), when it wasn't one of its own.
           type: string
       required:
         - startedAt
@@ -4872,9 +5402,7 @@ components:
       description: Summary is an entry without the agent result, for listings.
       properties:
         backend:
-          description: |-
-            Backend is the model backend running it, or that ran it (llm.backend's
-            value), once it got as far as the model.
+          description: Backend is the provider running it, or that ran it, by its name, once it got as far as the model.
           type: string
         costUsd:
           description: |-
@@ -4923,6 +5451,9 @@ components:
           description: |-
             ID is the run's history ID, "<name>/<started>" (as `runs show` takes it),
             e.g. "standup/2026-11-19T172022Z" (its start in UTC).
+          type: string
+        model:
+          description: Model is the exact model it ran on, where the provider says it.
           type: string
         occurrence:
           description: |-
@@ -4979,8 +5510,8 @@ components:
           type: string
         stoppedBy:
           description: |-
-            StoppedBy is the key of the node whose problem stopped the run (a
-            sign-in, the backend), when it wasn't one of its own.
+            StoppedBy is the key of the node whose problem stopped the run partway
+            (a sign-in), when it wasn't one of its own.
           type: string
         toolCalls:
           type: integer
@@ -5114,6 +5645,7 @@ components:
             - automations
             - streams
             - notifications
+            - providers
           type: string
         noun:
           description: |-
@@ -5175,13 +5707,59 @@ components:
         - emptyTitle
         - empty
       type: object
+    ServerTriedView:
+      additionalProperties: false
+      description: 'ServerTriedView is `providers try --json`: what a URL answered before it''s added.'
+      properties:
+        add:
+          description: Add is the command that adds it, as an offer's.
+          items:
+            type: string
+          type: array
+        added:
+          description: Added are the providers that have this URL already.
+          items:
+            type: string
+          type: array
+        answers:
+          description: Answers is whether a model API answers there; Text says what was found in a line.
+          type: boolean
+        models:
+          description: Models are the ones it has, as far as it says so without a key.
+          items:
+            type: string
+          type: array
+        name:
+          description: 'Name is what it would be called: the one given, or one suggested from its URL. NameProblem says why it can''t be.'
+          type: string
+        nameProblem:
+          type: string
+        needsKey:
+          type: boolean
+        settings:
+          description: 'Settings are what it would have once added under Name, to ask before adding it: its first model, and the rest at their defaults.'
+          items:
+            $ref: '#/components/schemas/ProviderSetting'
+          type: array
+        text:
+          type: string
+        url:
+          type: string
+      required:
+        - url
+        - name
+        - answers
+        - needsKey
+        - models
+        - added
+        - text
+        - settings
+        - add
+      type: object
     SettingState:
       additionalProperties: false
       description: State is a setting with its effective value.
       properties:
-        backend:
-          description: 'Backend is the llm.backend it applies to; empty: every backend.'
-          type: string
         default: {}
         defaultText:
           type: string
@@ -5198,11 +5776,6 @@ components:
             EnumHelp says in a line what each enum value means, for choosing one:
             setup lists them, the Settings window shows the selected one's.
           type: object
-        inactive:
-          description: |-
-            Inactive says why the setting has no effect now: it's for another
-            llm.backend than the one in use.
-          type: string
         isDefault:
           type: boolean
         key:
@@ -5228,9 +5801,13 @@ components:
             - string
             - path
             - list
+            - llm-providers
           type: string
         unit:
           type: string
+        unlisted:
+          description: 'Unlisted is a setting that settings list leaves out: it''s set by its name.'
+          type: boolean
         value: {}
         valueText:
           description: |-
@@ -5249,7 +5826,7 @@ components:
       type: object
     SetupOutput:
       additionalProperties: false
-      description: 'SetupOutput is `setup --json`: the setup problems, what only I can set up (the model backend, sign-ins, permissions, trusting automations and apps).'
+      description: 'SetupOutput is `setup --json`: the setup problems, what only I can set up (providers, sign-ins, permissions, trusting automations and apps).'
       properties:
         badge:
           description: |-
@@ -5433,6 +6010,16 @@ components:
         - name
         - signedIn
         - fix
+      type: object
+    SignedInOutput:
+      additionalProperties: false
+      description: SignedInOutput is `auth login --json`.
+      properties:
+        name:
+          description: Name is what was signed in to, or whose key was stored (else the command fails).
+          type: string
+      required:
+        - name
       type: object
     SkipOutput:
       additionalProperties: false
@@ -5809,11 +6396,6 @@ components:
       additionalProperties: false
       description: TemplateInfo is one row of `templates list --json`.
       properties:
-        backends:
-          description: 'Backends it works with (llm.backend values); none: any.'
-          items:
-            type: string
-          type: array
         build:
           $ref: '#/components/schemas/TemplateBuild'
           description: |-
@@ -5855,6 +6437,11 @@ components:
             - plugin
             - dataset
           type: string
+        llmProviders:
+          description: 'LLMProviders are the providers its author lists, in order of preference: once installed, it runs on the first that''s set up and enabled, and another list can be set. Absent for a program, a stream or an app, and for a prompt that lists none: it runs once it''s given a list.'
+          items:
+            type: string
+          type: array
         name:
           type: string
         params:
@@ -5872,11 +6459,6 @@ components:
           type: string
         runsHere:
           description: RunsHere is false for templates for another OS (listed with --all).
-          type: boolean
-        supportsBackend:
-          description: |-
-            SupportsBackend is false for a template that doesn't work with the
-            selected backend (llm.backend): installing it is refused.
           type: boolean
         tags:
           items:
@@ -5907,7 +6489,6 @@ components:
         - tags
         - hash
         - runsHere
-        - supportsBackend
         - installed
       type: object
     TemplateUpdate:
@@ -6224,7 +6805,7 @@ components:
       type: object
     UsageReport:
       additionalProperties: false
-      description: Report is usage against the limit, for the backend in use.
+      description: Report is the usage of a provider against its limit.
       properties:
         fetchedAt:
           description: |-
@@ -6236,15 +6817,15 @@ components:
         kind:
           description: |-
             Kind is "plan" (claude-code: the Claude plan's usage against
-            llm.usage-limit), "budget" (api on Anthropic's API: spend against llm.budget.*) or "none"
-            (a backend with no usage limit in the app, e.g. codex: no windows, never over).
+            its usage-limit), "budget" (Anthropic's API: spend against its budgets) or "none"
+            (a provider with no usage limit in the app, e.g. codex: no windows, never over).
           enum:
             - plan
             - budget
             - none
           type: string
         limitPercent:
-          description: LimitPercent is llm.usage-limit (plan).
+          description: LimitPercent is the provider's usage-limit (plan).
           type: number
         models:
           description: Models are single models' weekly limits (plan; shown, not applied).
@@ -6258,6 +6839,9 @@ components:
         over:
           description: Over is true when either window is past its limit; Reason says which.
           type: boolean
+        provider:
+          description: Provider is the one it's the usage of.
+          type: string
         readError:
           type: string
         reason:
@@ -6271,11 +6855,11 @@ components:
         title:
           description: |-
             Title says what's measured, in words, to show above Windows (or alone,
-            for a backend with no usage limit); Notes are lines to show below them.
+            for a provider with no usage limit); Notes are lines to show below them.
           type: string
         titleInBody:
           description: |-
-            TitleInBody is true when Title is all there is to say (a backend with no
+            TitleInBody is true when Title is all there is to say (a provider with no
             usage limit): show it in the card's body, not its header.
           type: boolean
         windows:

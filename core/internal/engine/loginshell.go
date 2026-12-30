@@ -67,3 +67,9 @@ func (n *loginShell) use(a *App) toOutside {
 }
 
 func (n *loginShell) Key() string { return n.Name() }
+
+func (g *graph) usesTheLoginPath(ctx context.Context) {
+	shell := g.loginShell()
+	_ = g.run(ctx, shell.checker)
+	_ = g.run(ctx, shell.keeper)
+}

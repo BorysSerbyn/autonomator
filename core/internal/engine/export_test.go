@@ -42,8 +42,8 @@ func (a *App) RunNow(x *automationDefinition, ev *occurrence.Observed, now time.
 
 func MeasureUsage(t interface{ Cleanup(func()) }) {
 	was := measureUsage
-	measureUsage = func(ctx context.Context, a *App, asked usageAsked) (usage.Measured, error) {
-		return a.measuredUsage(ctx, asked, time.Now())
+	measureUsage = func(ctx context.Context, n *providerNode, asked usageAsked) (usage.Measured, error) {
+		return n.measuredUsage(ctx, asked, time.Now())
 	}
 	t.Cleanup(func() { measureUsage = was })
 }

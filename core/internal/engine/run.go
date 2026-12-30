@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
@@ -41,6 +42,7 @@ type automationRun struct {
 	g        *graph
 	n        *automation
 	def      *automationDefinition
+	on       attachment
 	occ      occurrence.Actual
 	ask      *runAsk
 	dryRun   bool
@@ -126,7 +128,7 @@ func (r *automationRun) run(ctx context.Context) error {
 		return errors.New("missed: " + reason)
 	}
 	if !r.dryRun && r.def.Config.UsesModel {
-		if skip := r.g.overBudget(occ, r.log); skip != "" {
+		if skip := r.n.overBudget(occ, r.log); skip != "" {
 			r.finish(runstatus.Run{StartedAt: started, FinishedAt: &started, Outcome: runstatus.OutcomeSkipped, Reason: skip})
 			return errors.New("skipped: " + skip)
 		}
@@ -157,24 +159,11 @@ func (r *automationRun) turn(ctx context.Context, called time.Time) (release fun
 			return nil, refusal{err}
 		}
 		r.entry.Folder, r.entry.Extra = r.def.Config.WorkFolder, r.extra
-		needed := runDependencies(r.def.Definition)
-		r.checksWhatStops(ctx, needed)
-		if err := needsAre(r.n, needed, isChecked); err != nil {
-			return nil, refusal{err}
-		}
-		switch p := r.n.folderProblem(); {
-		case p != nil:
-			return nil, refusal{p.Err()}
-		case ctx.Err() != nil:
-			return nil, ctx.Err()
-		case r.n.folderUnchecked():
-			return nil, refusal{fmt.Errorf("its folder %s %s", r.n.folder(), noAnswer)}
-		}
-		c, err := claimFor(needsOf(edgesTo(r.n, actionDependencies(r.def.Definition))), r.n, !r.dryRun)
-		if err != nil {
+		needed := r.n.actionNeeds(r.def)
+		if err := r.n.canStart(ctx, r.def, needed); err != nil {
 			return nil, err
 		}
-		release, err = r.g.takeTurn(ctx, c, func(reason string) {
+		release, err = r.g.takeTurn(ctx, claimFor(needsOf(edgesTo(r.n, needed)), r.n, !r.dryRun), func(reason string) {
 			if r.queuedAt == nil {
 				r.queuedAt = &called
 			}
@@ -187,37 +176,17 @@ func (r *automationRun) turn(ctx context.Context, called time.Time) (release fun
 		case err != nil:
 			release()
 			return nil, err
-		case evaluating.Same(r.n.runnable(), r.def):
-			if err := r.n.heldBack(); err != nil {
+		case evaluating.Same(r.n.runnable(), r.def) && slices.Equal(r.n.actionNeeds(r.def), needed):
+			if err = r.n.canStart(ctx, r.def, needed); err == nil && r.def.Prompt != nil {
+				r.on, err = r.n.runsOn()
+			}
+			if err != nil {
 				release()
-				return nil, refusal{err}
+				return nil, err
 			}
 			return release, nil
 		}
 		release()
-	}
-}
-
-func (r *automationRun) checksWhatStops(ctx context.Context, needed Dependencies) {
-	var checks, takers []Hook
-	if r.n.folderUnchecked() || r.n.folderProblem() != nil {
-		checks = append(checks, r.n.checker)
-	}
-	for _, n := range needsOf(edgesTo(r.n, needed)) {
-		of, tended := n.to.(thing)
-		stops := blocking(n.to) != nil
-		if !tended || !stops && isChecked(n.to) {
-			continue
-		}
-		if h := of.check(); h != nil {
-			checks = append(checks, h)
-		}
-		if h := of.tendedBy().taker; stops && h != nil {
-			takers = append(takers, h)
-		}
-	}
-	if len(checks) > 0 {
-		_ = errors.Join(r.g.run(ctx, checks...), r.g.run(ctx, takers...))
 	}
 }
 
@@ -233,6 +202,7 @@ func (r refusal) Unwrap() error { return r.error }
 
 func (r *automationRun) neverBegan(ctx context.Context, called time.Time, err error) error {
 	var no refusal
+	var cant cantStart
 	switch {
 	case daemonStops(ctx) && r.admitted:
 		if err := r.g.writer.apply(&changeOf[*automation]{r.n, func(n *automation) error {
@@ -244,6 +214,13 @@ func (r *automationRun) neverBegan(ctx context.Context, called time.Time, err er
 		return errNextStart
 	case errors.As(err, &no):
 		return r.refused(no.error)
+	case errors.As(err, &cant):
+		if !r.dryRun {
+			if err := r.g.writer.apply(&notStarted{r.n, r.live(droppedRun(r.queuedAt, "not run: "+cant.Error())), cant.red}); err != nil {
+				logf("%s: %v", r.n.name, err)
+			}
+		}
+		return cant.error
 	case daemonStops(ctx):
 		now := time.Now()
 		r.finish(runstatus.Run{StartedAt: called, FinishedAt: &now, Outcome: runstatus.OutcomeMissed, Reason: notStartedReason})
@@ -256,9 +233,6 @@ func (r *automationRun) refused(err error) error {
 	if r.entry.ID != "" {
 		now := time.Now()
 		run := taskOutcome(now, now, err)
-		if errors.As(err, new(heldBack)) {
-			run = stoppedWaiting(r.queuedAt, "not run: "+err.Error())
-		}
 		r.finish(run)
 	}
 	return err
@@ -289,7 +263,7 @@ func (r *automationRun) record(run runstatus.Run) error {
 func (r *automationRun) finish(run runstatus.Run) {
 	if r.dryRun {
 		if hit := r.entry.PlanLimit; hit != nil {
-			_ = r.g.writer.apply(&hitInADryRun{hit.Windows(*run.FinishedAt)})
+			_ = r.g.writer.apply(&hitInADryRun{hit.Windows(*run.FinishedAt), r.entry.Backend})
 		}
 		return
 	}
@@ -341,7 +315,7 @@ func (r *automationRun) context() runContext {
 	if !r.dryRun {
 		id = r.entry.ID
 	}
-	return runContext{occ: r.occ, started: r.started, dryRun: r.dryRun, extra: r.extra, log: r.log, def: r.def, id: id, tell: r.tellsAs(r.entry.ID, r.def.Section()),
+	return runContext{occ: r.occ, started: r.started, dryRun: r.dryRun, extra: r.extra, log: r.log, def: r.def, on: r.on, id: id, tell: r.tellsAs(r.entry.ID, r.def.Section()),
 		note: func(backend, sessionID string) error {
 			return r.change(&runChanged{Backend: backend, SessionID: sessionID})
 		},
@@ -433,18 +407,14 @@ func ends(a *App, e history.Entry) (recorded func(ctx context.Context) error) {
 
 func runOutcome(started, finished time.Time, runErr error) runstatus.Run {
 	run := taskOutcome(started, finished, runErr)
-	var unmet unmetError
-	switch {
-	case errors.As(runErr, &unmet):
-		run.Outcome, run.StoppedBy = cmp.Or(verdictNow(unmet.stoppedBy).Outcome, runstatus.OutcomeFailed), unmet.stoppedBy.Key()
-	case errors.Is(runErr, mcp.ErrNeedsReauth):
+	if errors.Is(runErr, mcp.ErrNeedsReauth) {
 		run.Outcome = runstatus.OutcomeNeedsReauth
 	}
 	return run
 }
 
-func (g *graph) overBudget(occ occurrence.Actual, log io.Writer) string {
-	over := g.backend().overBudget()
+func (n *automation) overBudget(occ occurrence.Actual, log io.Writer) string {
+	over := n.overLimit()
 	if over == "" {
 		return ""
 	}

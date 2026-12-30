@@ -15,7 +15,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-const promptOf = "---\nautonomator.schedule: 0 9 1 1 *\nautonomator.outcome: {done: It went., nothingToDo: []}\n"
+const promptOf = "---\nautonomator.llmProviders: [claude-code]\nautonomator.schedule: 0 9 1 1 *\nautonomator.outcome: {done: It went., nothingToDo: []}\n"
 
 func diaryTemplates(t *testing.T, started string) map[string]string {
 	server := "#!/bin/sh\ntouch '" + started + "'\n" + pluginEnv + "=good exec '" + ok(os.Executable())(t) + "'\n"

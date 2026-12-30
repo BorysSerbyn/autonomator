@@ -21,6 +21,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -282,8 +283,8 @@ func guideTable(id string) (GuideTable, error) {
 		return hookFieldsTable(), nil
 	case "inputs":
 		return inputsTable()
-	case "backends":
-		return backendsTable()
+	case "providers":
+		return providersTable()
 	case "builtins":
 		return builtinsTable()
 	case "pluginFields":
@@ -392,21 +393,17 @@ func inputsTable() (GuideTable, error) {
 	return t, nil
 }
 
-func backendsTable() (GuideTable, error) {
-	def, ok := settings.Lookup("llm.backend")
-	if !ok {
-		return GuideTable{}, fmt.Errorf("no llm.backend setting")
-	}
-	t := GuideTable{ID: "backends", Columns: []string{"Backend", "Models", "Default model", "Built-in tools", "What it is"}}
-	for _, name := range def.Enum {
-		b, ok := registry.Get(name, llm.Env{})
-		if !ok {
-			return t, fmt.Errorf("no backend %q", name)
+func providersTable() (GuideTable, error) {
+	t := GuideTable{ID: "providers", Columns: []string{"Provider", "Models", "Efforts", "Default model", "Built-in tools", "What it is"}}
+	for _, b := range append(registry.All(llm.Env{}), registry.Of(api.Anthropic, api.Connection{URL: api.AnthropicURL}, llm.Env{}), registry.Of("<name>", api.Connection{}, llm.Env{})) {
+		models, what := "its own names", b.Info().Description
+		if known := b.Info().Models; len(known) > 0 {
+			models += ": " + strings.Join(known, ", ") + "..."
 		}
-		models := make([]string, len(b.Info().ModelProviders))
-		for i, p := range b.Info().ModelProviders {
-			models[i] = p + "/<model>"
+		if b.Info().Experimental {
+			what += " (experimental, untested)"
 		}
+		efforts := cmp.Or(strings.Join(b.Able().Efforts(), ", "), "none")
 		builtins := "none"
 		if b.Info().Builtins != nil {
 			builtins = "the ones listed below"
@@ -414,20 +411,15 @@ func backendsTable() (GuideTable, error) {
 				builtins = "any of its tool names; common ones below"
 			}
 		}
-		t.Rows = append(t.Rows, []string{name, strings.Join(models, ", "), views.Describe(b.Info().DefaultModel), builtins, def.EnumHelp[name]})
+		t.Rows = append(t.Rows, []string{b.Name(), models, efforts, views.Describe(b.Info().DefaultModel), builtins, what})
 	}
 	return t, nil
 }
 
 func builtinsTable() (GuideTable, error) {
-	def, ok := settings.Lookup("llm.backend")
-	if !ok {
-		return GuideTable{}, fmt.Errorf("no llm.backend setting")
-	}
-	t := GuideTable{ID: "builtins", Columns: []string{"Tool", "Backend", "Dry runs", "Allows"}}
-	for _, name := range def.Enum {
-		b, ok := registry.Get(name, llm.Env{})
-		if !ok || b.Info().Builtins == nil {
+	t := GuideTable{ID: "builtins", Columns: []string{"Tool", "Provider", "Dry runs", "Allows"}}
+	for _, b := range registry.All(llm.Env{}) {
+		if b.Info().Builtins == nil {
 			continue
 		}
 		for _, tool := range b.Info().Builtins.Tools {
@@ -435,7 +427,7 @@ func builtinsTable() (GuideTable, error) {
 			if tool.ReadOnly {
 				dry = "kept"
 			}
-			t.Rows = append(t.Rows, []string{tool.Name, name, dry, tool.Allows})
+			t.Rows = append(t.Rows, []string{tool.Name, b.Name(), dry, tool.Allows})
 		}
 	}
 	return t, nil

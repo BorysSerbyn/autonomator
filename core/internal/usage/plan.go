@@ -137,9 +137,10 @@ func (w Windows) notReset(now time.Time) Windows {
 	return w
 }
 
-func AssessPlan(p Plan, statusLine, limitsHit Windows, limitPercent float64, now time.Time) Report {
+func AssessPlan(p Plan, statusLine, limitsHit Windows, l Limits, now time.Time) Report {
 	is := p.OrLater(statusLine).OrLater(limitsHit.notReset(now))
-	r := Report{Kind: KindPlan, Fix: "wait for the plan's usage to reset, or raise llm.usage-limit", LimitPercent: limitPercent, FetchedAt: p.FetchedAt, ReadError: p.tryError, CantRead: p.CantRead()}
+	limitPercent := l.Percent
+	r := Report{Kind: KindPlan, Raise: l.Of + LimitField, LimitPercent: limitPercent, FetchedAt: p.FetchedAt, ReadError: p.tryError, CantRead: p.CantRead()}
 	if at := statusLine.Latest(); !at.IsZero() {
 		r.RecordedAt = &at
 	}
@@ -157,7 +158,7 @@ func AssessPlan(p Plan, statusLine, limitsHit Windows, limitPercent float64, now
 			win.Over = used >= 100 || used > limitPercent
 			if win.Over && !r.Over {
 				r.Over = true
-				r.Reason = fmt.Sprintf("the Claude plan's %s usage is at %.0f%%, past llm.usage-limit (%g%%); it resets %s",
+				r.Reason = fmt.Sprintf("the Claude plan's %s usage is at %.0f%%, past its limit (%g%%); it resets %s",
 					w.words, used, limitPercent, resets.Local().Format("Mon 15:04"))
 				if used >= 100 {
 					r.Reason = fmt.Sprintf("the Claude plan's %s limit is reached; it resets %s", w.words, resets.Local().Format("Mon 15:04"))

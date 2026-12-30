@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,7 +14,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 func TestTheDaemonUsesTheLoginShellsPATHAndKeepsItForCommands(t *testing.T) {
@@ -48,22 +48,28 @@ func TestACLIInstalledWhileTheAppRunsIsFoundThroughTheLoginShell(t *testing.T) {
 	installed := filepath.SplitList(os.Getenv("PATH"))[0]
 	t.Setenv("PATH", t.TempDir())
 	a := testApp(t)
-	if err := errors.Join((settings.Store{Path: a.Layout.Config()}).Set("llm.backend", "claude-code"), a.graph.settle(t.Context())); err != nil {
-		t.Fatal(err)
+	addProvider(t, a, "claude-code", nil)
+	missing := func() bool { return evaluating.Now(a.graph.aProvidersCLIIsMissing()) }
+	n := a.graph.provider("claude-code")
+	if err := a.graph.run(t.Context(), n.checker); err != nil || !missing() || n.reading.Load().state.Problem.IsZero() {
+		t.Fatalf("missing %v, %+v, %v", missing(), n.reading.Load(), err)
 	}
-	b := a.graph.backend()
-	if err := sensedNow(a, b, readBackend); err != nil {
-		t.Fatal(err)
+	offered := func() ProviderOffer {
+		all := a.graph.providerOffers(t.Context())
+		return all[slices.IndexFunc(all, func(o ProviderOffer) bool { return o.Name == "codex" })]
 	}
-	if missing := evaluating.Now(a.graph.backendsCLIIsMissing()); !missing || b.reading.Load().state.Problem.IsZero() {
-		t.Fatalf("missing %v, %+v", missing, b.reading.Load().state)
+	if !offered().NotInstalled {
+		t.Fatal("Codex is offered as installed")
 	}
 	readLoginShellPath = func() (string, error) { return installed, nil }
 	t.Cleanup(func() { readLoginShellPath = func() (string, error) { return "", nil } })
-	d := &daemon{live: a.graph}
-	is, err := (&backendAct{}).act(t.Context(), d, nil)
-	if missing := evaluating.Now(a.graph.backendsCLIIsMissing()); err != nil || missing || !is.(BackendState).Problem.IsZero() {
-		t.Fatalf("asked for once it's installed: missing %v, %+v, %v", missing, is, err)
+	if offered().NotInstalled {
+		t.Error("Codex isn't found once it's installed")
+	}
+	t.Setenv("PATH", t.TempDir())
+	is, err := a.graph.checksProviders(t.Context(), "claude-code")
+	if err != nil || missing() || len(is[0].Problems) != 0 {
+		t.Fatalf("asked for once it's installed: missing %v, %+v, %v", missing(), is, err)
 	}
 }
 

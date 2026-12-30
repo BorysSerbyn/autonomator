@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
@@ -56,32 +55,16 @@ func (g *graph) runStreams(ctx context.Context, r *streams.Runner) error {
 
 func (s *Stream) toRun() (streams.Run, bool) {
 	def := s.definition.Load()
-	if def == nil || !s.reviewOf(def).Trusted || !slices.ContainsFunc(s.listeners(), ready) || s.appHeldClosed() != "" || s.g.needsTakenIn(s) != nil || len(statustree.WhatStops(statusNow(s))) > 0 {
+	if def == nil || !s.reviewOf(def).Trusted || !slices.ContainsFunc(s.listeners(), listens) || s.appHeldClosed() != "" || s.g.needsTakenIn(s) != nil || s.unusable() != nil || statustree.DeepestRed(statusesBelow(s)...) != nil {
 		return streams.Run{}, false
 	}
 	b, _ := json.Marshal(def.Approval)
 	return streams.Run{Stream: def.Stream(s.g.app.openProgram(def)), Key: string(b) + def.Mode}, true
 }
 
-func ready(n statustree.Node) bool {
+func listens(n statustree.Node) bool {
 	x, is := n.(*automation)
-	return is && x.assess().standing() == occurrence.Ready
+	return is && x.listens()
 }
 
 func (s *Stream) whatItRunsOn() []statustree.Node { return append(s.listeners(), s) }
-
-func changeBelow(of thing, tops func() []statustree.Node) fromStateChange {
-	return whateverChanges(of, func(part string) bool {
-		return slices.ContainsFunc(tops(), func(n statustree.Node) bool { return reliesOn(n, part) })
-	})
-}
-
-func whateverChanges(shownOn thing, brings func(part string) bool) fromStateChange {
-	t := anyThing(brings)
-	t.of = shownOn.Key()
-	return t
-}
-
-func reliesOn(n statustree.Node, part string) bool {
-	return n.Key() == part || slices.ContainsFunc(nodesBelow(n), func(b statustree.Node) bool { return reliesOn(b, part) })
-}

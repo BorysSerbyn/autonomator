@@ -37,20 +37,20 @@ A routine, a program or a hook that's off or not trusted has **Turn On…**: on 
 
 **Grant…** has the app ask macOS, so its prompt names the app, and says what to do: answer the prompt, or switch the app on in System Settings. When macOS didn't ask (it was refused before, or can't be asked), it opens the page in System Settings where it's switched on; over a prompt it opens nothing, so the prompt and the review stay in front. Once it's allowed, the app's window comes back to the front (macOS gives the focus back to the app that was in front before, or leaves it in System Settings). The row turns allowed by itself once the app has checked again (within seconds); nothing needs closing and reopening. A permission macOS can't check (Full Disk Access, Automation), or one that isn't on this computer, isn't shown as needed.
 
-A routine's, a program's, a hook's or a stream's screen shows what it needs too: a banner while something it needs keeps it from running (a permission, a sign-in, an app, its stream), saying what, with **Grant…**, and every permission's state under **Permissions** in its Overview. A red-dot reason about a missing permission opens that screen.
+A routine's, a program's, a hook's or a stream's screen shows what it needs too: a banner while something it needs keeps it from running (a permission, a sign-in, an app, its stream, a plugin that can't be reached, the config file), saying what, with **Grant…**, and every permission's state under **Permissions** in its Overview. A red-dot reason about a missing permission opens that screen.
 
 ## A routine's screen
 - **Controls**: each says what it's doing once clicked ("Starting…", "Stopping…") until it shows, and the others wait meanwhile. **Run Now** (its arrow offers **Dry Run**, and **Run with Instructions…**: a box for extra instructions, for this run alone, with **Dry Run** and **Run**; a program's is **Run with Arguments…**), **Stop** while it runs or waits its turn, **Turn On…** while it's off or not trusted (see [[#Turning one on]]), else **Pause**, and **Delete…** under the `…` menu (its file, settings, trust and memories go; its run history stays)
 - **Overview**: last and next run, why it can't be scheduled, its schedule with a days-and-time picker or custom cron (applied on **Save**), and what it can reach (tinted tools write)
 - **Runs**: each run with its outcome, final text, writes and every tool call with what it returned (folded until opened); **Open Report** opens a readable report
 - **Memories**: what this routine is told to remember; add and remove them
-- **Settings**: its own settings (timeout, effort, folder, parameters, …)
+- **Settings**: its **Providers** first: the list it can run on, in order, saying which one it runs on. Reorder it, add or remove one, or open one to choose its model and effort; **Reset** brings back the file's own list. Then its other settings (timeout, folder, parameters, …)
 
 A program's screen (see [[Guides/Writing a program|Writing a program]]) is the same, but:
 - **Dry Run** says what it does with this program, under it in the arrow's menu: one that writes is passed `--dry-run`; one that doesn't runs as it is. Either way it needs trusting first: until it's trusted, neither **Run Now** nor **Dry Run** is offered
 - **What it runs**, in place of what it can reach: the app's copy of its executable and its SHA-256 (the copy button copies all of it), whether it writes, its arguments, and its secrets, each with the variable it's passed as and whether it's stored. **Sign In…**, while one isn't, opens your browser to enter them
 - **Runs**: each run's summary, exit code, whether it was a dry run, when it finished, and what it printed; past a limit, only its start and end are kept, and it says so
-- **Settings**: fewer settings of its own (no model, effort or folder); then its `automation.yaml`, read-only (`autono automations update` changes it), with its description and data folder, where it works
+- **Settings**: fewer settings of its own (no provider, model or folder); then its `automation.yaml`, read-only (`autono automations update` changes it), with its description and data folder, where it works
 - No **Memories**; **Delete…** removes its copy, settings, trust and secrets, and keeps its run history and data folder
 
 What each of these means is in [[Guides/Routines|Routines]].
@@ -64,17 +64,19 @@ A routine's screen (or a program's, for a program hook), but:
 - **Turn On…** while it's off, or it or its stream isn't trusted: its review covers its stream, and its confirm trusts both and turns it on ([[#Turning one on]]); else **Pause**. No schedule and no next run
 - **When it runs**: "When A meeting starts (from calendar)", with its stream's state when it's paused or failing; open it for its stream (click to open it), the event type, batches, staleness and rate
 - **Runs**: each run's origin (`event`, `catch-up` when caught up, or `manual` when fired) and the events it ran for: type, time, stream and data, shown as plain text
-- **Memories** for an LLM hook only; **Settings** has its own (on, staleness, timeout, rate; an LLM hook's effort, folder, …) and its file, read-only
+- **Memories** for an LLM hook only; **Settings** has its own (on, staleness, timeout, rate; an LLM hook's providers, folder, …) and its file, read-only
 - **Delete…** removes its copy, settings, trust and secrets, and keeps its run history
 
 ## A stream's screen
 How it runs (its interval and timeout, when polled), when it last polled or started and last printed an event, as of when you opened it, and why it's failing; **Events it prints**: each event its file declares, by its label, with the hooks acting on it (one that declares none says to list them, without turning anything red); the hooks listening (click one to open it); what it runs (its executable and SHA-256, arguments, secrets with **Sign In…**), with **Trust** while it isn't trusted (turning on a hook that listens to it trusts it too, so this is rarely needed; its review, like a hook's, shows each app it needs that isn't trusted, with its scripts and their checksums, and trusts them with it); and its description file, read-only. A stream that can't open an app it needs says so, rather than its interval. **Pause** stops it (the hooks listening show that as their problem); **Delete…** keeps the hooks listening, which then hear nothing.
 
 ## Setup
-What only you can set up, each with what's wrong, how to fix it and a button for each fix: the model backend (its choice and, on `api`, its URL and model, as Settings shows them; **Sign In** stores the key for that URL's API), **Install** for plan usage, **Allow…** for a permission, **Sign In** for a sign-in (it opens your browser), and **Review and Trust…**, which opens the review of the routine or hook that needs it, where **Trust and Turn On** trusts it and what it needs. **Check Again** re-reads where setup stands. See [[Guides/Getting started#Set it up|Set it up]].
+What only you can set up, each with what's wrong, how to fix it and a button for each fix: a provider to run prompts on (a button adds one this computer already has, and **Sign In…** signs in to it, or stores its key), **Install** for plan usage, **Allow…** for a permission, **Sign In** for a sign-in (it opens your browser), and **Review and Trust…**, which opens the review of the routine or hook that needs it, where **Trust and Turn On** trusts it and what it needs. **Check Again** re-reads where setup stands. See [[Guides/Getting started#Set it up|Set it up]].
 
 ## Settings
-**Start at login**, the **LLM usage** card, then every app-wide setting as a tree (`llm` › `budget` › …), each with a control for its type and **Reset** to go back to the default. Changes apply at once. See [[Guides/Settings|Settings]].
+**Start at login**, your **Providers**, your **Remotes** (folded to a line that says how many there are and what's wrong), then every app-wide setting, grouped (`history`, `notifications`, …), each with a control for its type and **Reset** to go back to the default. Changes apply at once. See [[Guides/Settings|Settings]].
+
+**Providers** has a row for each one: how it is, how many automations use it, its usage, and a switch that disables it without losing its settings or key. Open a row for its usage limit or budget, its settings, its sign-in or key, and **Remove…**. **Add…** lists what this computer can use and what each still needs, and **Check** asks them all again. See [[Guides/Plugins and sign-ins#Providers|Providers]].
 
 ## Notifications
 Every notification the app keeps, in one list: the ones waiting for you to acknowledge first, then the rest, newest first.

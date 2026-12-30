@@ -76,20 +76,24 @@ commands:
         usage: machine-readable output
     jsonOutput: cli/apps-update.schema.json
   - command: auth login
-    usage: autono auth login <server|api|claude-code|automation|stream> [flags]
-    summary: 'Sign in to a server (browser for remote servers; paste credentials for local ones; `api` stores the model API''s key: Anthropic''s, or an OpenAI-compatible server''s, optional; `claude-code` stores a `claude setup-token` token, optional; an automation''s (a program''s) or stream''s name stores its secrets; codex keeps its own sign-in: `codex login`)'
+    usage: autono auth login <server|provider|claude-code|automation|stream> [flags]
+    summary: Sign in to a server (browser for remote servers; paste credentials for local ones; a provider's name stores its API's key, optional unless it's Anthropic's; `claude-code` stores a `claude setup-token` token, optional, and with --browser signs in to Claude Code itself; `codex` signs in to Codex itself; an automation's (a program's) or stream's name stores its secrets)
     flags:
       - name: --browser
         type: bool
         usage: enter keys and tokens on a local page in the browser instead of the terminal
+      - name: --json
+        type: bool
+        usage: machine-readable output
       - name: --kind
         type: string
         usage: 'the kind of sign-in the name names (program or stream for their own secrets): checked against it'
       - name: --no-browser
         type: bool
         usage: print the sign-in address instead of opening it, and paste back where the browser ended up
+    jsonOutput: cli/auth-login.schema.json
   - command: auth logout
-    usage: autono auth logout <server|api|claude-code|automation|stream>
+    usage: autono auth logout <server|provider|claude-code|automation|stream>
     summary: Forget a server's stored credentials
   - command: auth status
     usage: autono auth status [flags]
@@ -258,6 +262,33 @@ commands:
         type: bool
         usage: machine-readable output
     jsonOutput: cli/automations-pause.schema.json
+  - command: automations provider
+    usage: autono automations provider <name> <provider> [flags]
+    summary: Add a provider to those a prompt can run on, or change what its list says of one
+    example: |-
+      autono automations provider standup codex --effort high
+      autono automations provider standup codex --move-up
+      autono automations provider standup codex --remove
+    flags:
+      - name: --effort
+        type: string
+        usage: 'how hard the model thinks (empty: its default)'
+      - name: --json
+        type: bool
+        usage: machine-readable output
+      - name: --model
+        type: string
+        usage: 'the model it runs on there (empty: the provider''s default)'
+      - name: --move-down
+        type: bool
+        usage: try it after the one below it
+      - name: --move-up
+        type: bool
+        usage: try it before the one above it
+      - name: --remove
+        type: bool
+        usage: take it off the list
+    jsonOutput: cli/automations-provider.schema.json
   - command: automations report
     usage: autono automations report <automation> [flags]
     summary: 'Report a bug in an automation: opens a new issue on the app''s GitHub repository, filled in, to file from your own account'
@@ -747,6 +778,110 @@ commands:
         type: bool
         usage: don't ask (after reviewing it)
     jsonOutput: cli/plugins-trust.schema.json
+  - command: providers add
+    usage: autono providers add <provider> [<url>] [flags]
+    summary: 'Add a provider: claude-code, codex, or any other name with the URL of its model API (Anthropic''s, or any OpenAI-compatible one)'
+    example: |-
+      autono providers add ollama http://localhost:11434/v1 --model qwen3:8b
+      autono providers add anthropic https://api.anthropic.com
+      autono providers add claude-code
+    flags:
+      - name: --app
+        type: string
+        usage: the app that serves it on this machine, kept open while the provider is enabled
+      - name: --budget-weekly-usd
+        type: string
+        usage: 'Anthropic''s API: what runs may spend in 7 days, in USD (default 20; 0: no limit)'
+      - name: --budget-window
+        type: string
+        usage: 'Anthropic''s API: how long its short budget window is (default 5h)'
+      - name: --budget-window-usd
+        type: string
+        usage: 'Anthropic''s API: what runs may spend in its short budget window, in USD (default 2; 0: no limit)'
+      - name: --context
+        type: int
+        default: "0"
+        usage: 'how many tokens the model holds, prompt and answer together (0: not known)'
+      - name: --json
+        type: bool
+        usage: machine-readable output
+      - name: --keep-alive
+        type: string
+        usage: how long its server keeps the model loaded after a request (default 1m)
+      - name: --model
+        type: string
+        usage: the model prompts run on with it when their list gives none
+      - name: --name
+        type: string
+        usage: what to call it
+      - name: --replace
+        type: bool
+        usage: replace the provider of that name
+      - name: --usage-limit
+        type: string
+        usage: 'Claude Code: past this share of the plan, scheduled runs don''t start (default 90)'
+    jsonOutput: cli/providers-add.schema.json
+  - command: providers check
+    usage: autono providers check [<name>] [flags]
+    summary: 'Check every enabled provider (or the one named) now: its sign-in or key, whether its server answers, its models and its usage'
+    flags:
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/providers-check.schema.json
+  - command: providers disable
+    usage: autono providers disable <name>
+    summary: 'Disable a provider: nothing can run on it, and its file and key stay'
+  - command: providers enable
+    usage: autono providers enable <name>
+    summary: Enable a disabled provider again
+  - command: providers install
+    usage: autono providers install <name> [flags]
+    summary: Install the app that serves a provider's models on this computer, open it, and add the provider
+    flags:
+      - name: --json
+        type: bool
+        usage: machine-readable output
+      - name: --watch
+        type: bool
+        usage: print it again, as one JSON line, each time it changes (until stopped)
+      - name: --yes
+        type: bool
+        usage: 'go ahead: install the app and trust its scripts'
+    jsonOutput: cli/providers-install.schema.json
+  - command: providers list
+    usage: autono providers list [flags]
+    summary: 'List the providers: how each does, what runs on it, how much of it is used, and its settings'
+    flags:
+      - name: --json
+        type: bool
+        usage: machine-readable output
+      - name: --watch
+        type: bool
+        usage: print it again, as one JSON line, each time it changes (until stopped)
+    jsonOutput: cli/providers-list.schema.json
+  - command: providers offers
+    usage: autono providers offers [flags]
+    summary: 'What can be added as a provider on this computer: what was found of each, and the command that adds it'
+    flags:
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/providers-offers.schema.json
+  - command: providers remove
+    usage: autono providers remove <name>
+    summary: Remove a provider and its key
+  - command: providers try
+    usage: autono providers try <url> [flags]
+    summary: 'Look at a model API before adding it: whether it answers, whether it wants a key, its models, and a name for it'
+    flags:
+      - name: --json
+        type: bool
+        usage: machine-readable output
+      - name: --name
+        type: string
+        usage: 'the name to add it under: says whether it can have it'
+    jsonOutput: cli/providers-try.schema.json
   - command: remotes add
     usage: autono remotes add <name> <destination> [flags]
     summary: 'Add a remote: another core ssh can reach at destination (user@host, or a host from your SSH config)'
@@ -892,7 +1027,7 @@ commands:
       - name: --scope
         type: string
         default: all
-        usage: all, app (the app's own) or automations (each automation's)
+        usage: all, app (the app's own), providers (each provider's) or automations (each automation's)
     jsonOutput: cli/settings-list.schema.json
   - command: settings reset
     usage: autono settings reset <key>
@@ -906,7 +1041,7 @@ commands:
     usage: autono settings set <key> <value>
     summary: Change a setting (validated against its type and limits)
     example: |-
-      autono settings set llm.backend claude-code
+      autono settings set automations.standup.llmProviders "claude-code model=opus effort=high, codex"
       autono settings set automations.standup.timeout 30m
     flags:
       - name: --json
@@ -915,14 +1050,14 @@ commands:
     jsonOutput: cli/settings-set.schema.json
   - command: setup
     usage: autono setup [flags]
-    summary: 'Guided setup: what only I can set up, such as the model backend, sign-ins, permissions and trusting automations'
+    summary: 'Guided setup: what only I can set up, such as a provider to run prompts on, sign-ins, permissions and trusting automations'
     flags:
-      - name: --backend
-        type: bool
-        usage: only choose the model backend, even when one is chosen and works (the installer runs it)
       - name: --json
         type: bool
         usage: list the setup problems and the commands that fix each, changing nothing
+      - name: --provider
+        type: bool
+        usage: only add a provider, even when there is one (the installer runs it)
       - name: --watch
         type: bool
         usage: print it again, as one JSON line, each time it changes (until stopped)
@@ -1210,15 +1345,12 @@ commands:
         usage: print it again, as one JSON line, each time it changes (until stopped)
     jsonOutput: cli/update-status.schema.json
   - command: usage
-    usage: autono usage [flags]
-    summary: 'LLM usage against its limit: the Claude plan''s usage (claude-code) or spend on Anthropic''s API (api); none on codex'
+    usage: autono usage [<provider>] [flags]
+    summary: 'Each enabled provider''s usage against its limit, or one provider''s: the Claude plan''s, or the spend on Anthropic''s API; none on Codex'
     flags:
       - name: --json
         type: bool
         usage: machine-readable output
-      - name: --watch
-        type: bool
-        usage: print it again, as one JSON line, each time it changes (until stopped)
     jsonOutput: cli/usage.schema.json
   - command: usage statusline
     usage: autono usage statusline

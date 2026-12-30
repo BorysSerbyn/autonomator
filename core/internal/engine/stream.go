@@ -184,17 +184,17 @@ func (s *Stream) described(is *statustree.Status, file fileSays[streamDefinition
 		v.Enabled, v.Problems = true, problem.Reasons(statustree.Reaching(is))
 		return DependencyFacts{Stream: &v}
 	}
-	found, stops := file.def.Definition, statustree.WhatStops(is.Below...)
+	found, untrusted := file.def.Definition, statustree.Untrusted(is.Below...)
 	v.FileFacts, v.Mode, v.Program = fileFacts(found.File), found.Mode, programView(needs, Streams, found.Name(), found.Program)
-	v.Undeclared, v.Unmet, v.Held = streamUndeclared(found), stops.Said(), heldClosed(needs)
+	v.Undeclared, v.Unmet, v.Held = streamUndeclared(found), whatsOf(problem.EachOnce(statustree.AllRed(is.Below...))), heldClosed(needs)
 	for _, e := range found.Events {
 		v.Events = append(v.Events, StreamEventFacts{Type: e.Type, Label: e.Label, Hooks: []string{}})
 	}
 	if found.Mode == streams.ModePoll {
 		v.Interval, v.Timeout = settings.DurationText(found.Interval), settings.DurationText(found.Timeout)
 	}
-	v.Changes, v.Trusted = file.changes, !file.untrusted && len(stops.Untrusted()) == 0
-	v.Problems = reasonsWithUntrusted(statustree.Reaching(is), stops.Untrusted())
+	v.Changes, v.Trusted = file.changes, !file.untrusted && len(untrusted) == 0
+	v.Problems = reasonsWithUntrusted(statustree.Reaching(is), untrusted)
 	v.StartedAt = read.startedAt
 	failing := read.failing != nil && v.Held == ""
 	if failing {
@@ -217,7 +217,7 @@ func (s *Stream) asRow(is *statustree.Status, file fileSays[streamDefinition], w
 		return row[StreamFacts]{broken: s.brokenAs(why)}
 	}
 	v := *says.is.Stream
-	v.Dependencies = dependencyRows(says.needs, statustree.WhatStops(is.Below...).Untrusted()...)
+	v.Dependencies = dependencyRows(says.needs, statustree.Untrusted(is.Below...)...)
 	if grey {
 		v.Node = statustree.NotCheckedYet(v.Node)
 	}
@@ -290,7 +290,9 @@ func (s *Stream) judged(file fileSays[streamDefinition], unmoved *json.RawMessag
 	file.unusable = s.unusableWith(file, unmoved, paused)
 	v := file.judgedOf(s)
 	v.Offers = &statustree.Offer{Of: s.offers(file.def)}
-	v.Paused = paused != nil
+	if paused != nil {
+		v.Paused = new(unusable(s, *file.unusable))
+	}
 	v.Combines = streamAndItsApps{s.name, paused != nil, failing, s.needsOf(file.def)}
 	return hooks.shownIn(v)
 }

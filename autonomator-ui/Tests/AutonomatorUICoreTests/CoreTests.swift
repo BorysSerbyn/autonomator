@@ -275,7 +275,7 @@ func scriptedCLI(_ replies: [String: String]) throws -> (CLI, URL) {
 }
 
 private let eventReview = """
-    {"name":"open-meet","called":"program","section":"hooks","sectionTitle":"Hook","noun":"hook","icon":"bolt","target":{"action":"show-run"},"listText":"","about":"","fileTitle":"Prompt file","readOnlyNote":"","accessTitle":"What it can reach","path":"/h","tools":[],"builtinTools":[],"effort":"","session":"",
+    {"name":"open-meet","called":"program","section":"hooks","sectionTitle":"Hook","noun":"hook","icon":"bolt","target":{"action":"show-run"},"listText":"","about":"","fileTitle":"Prompt file","readOnlyNote":"","accessTitle":"What it can reach","path":"/h","tools":[],"builtinTools":[],"session":"",
      "when":"When a meeting.started event (from cal)","enabled":false,"timeout":"5m","trusted":false,
      "actions":[{"name":"turn-on","label":"Trust and Turn On…","review":true,"command":["routines","trust","open-meet","--yes","--resume"]}],
      "program":{"executable":"/h/act","checksum":"be2b","args":[],"writes":false,"writesText":"It doesn't write","secrets":[]},
@@ -316,7 +316,7 @@ private func reviewable(_ name: String, _ actions: String) throws -> HookView {
 }
 
 private func digest(_ actions: String) -> String {
-    #"{"name":"digest","called":"prompt","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"clock","target":{"action":"show-run"},"listText":"","about":"","fileTitle":"Prompt file","readOnlyNote":"","accessTitle":"What it can reach","path":"/p","tools":[],"builtinTools":[],"dependencies":[],"when":"By hand","effort":"default","session":"discard","enabled":false,"timeout":"20m","trusted":true,\#(actions)}"#
+    #"{"name":"digest","called":"prompt","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"clock","target":{"action":"show-run"},"listText":"","about":"","fileTitle":"Prompt file","readOnlyNote":"","accessTitle":"What it can reach","path":"/p","tools":[],"builtinTools":[],"dependencies":[],"when":"By hand","session":"discard","enabled":false,"timeout":"20m","trusted":true,\#(actions)}"#
 }
 
 @MainActor
@@ -717,7 +717,7 @@ private func row(_ name: String, _ extra: String = "") throws -> HookView {
     try CoreJSON.decoder().decode(
         HookView.self,
         from: Data(
-            #"{"name":"\#(name)","called":"prompt","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"clock","target":{"action":"show-run","routine":"\#(name)","review":true},"listText":"","about":"","fileTitle":"","readOnlyNote":"","accessTitle":"","when":"","dependencies":[],"path":"/p","enabled":true,"timeout":"5m","tools":[],"builtinTools":[],"effort":"","session":"","trusted":true\#(extra)}"#
+            #"{"name":"\#(name)","called":"prompt","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"clock","target":{"action":"show-run","routine":"\#(name)","review":true},"listText":"","about":"","fileTitle":"","readOnlyNote":"","accessTitle":"","when":"","dependencies":[],"path":"/p","enabled":true,"timeout":"5m","tools":[],"builtinTools":[],"session":"","trusted":true\#(extra)}"#
                 .utf8))
 }
 
@@ -756,7 +756,7 @@ private func row(_ name: String, _ extra: String = "") throws -> HookView {
     let status = try RunStatus.decode(Data(json.utf8))
     #expect(
         status.reaching.map(\.target) == [
-            .show(.automation("standup"), run: "standup/r1"), .show(.settings),
+            .show(.automation("standup"), run: "standup/r1"), .show(.settings, remotes: true),
             .show(.automation("homelab:digest"), run: "homelab:digest/r2"), .show(.automation("nas:backup")),
         ])
     #expect(
@@ -767,7 +767,7 @@ private func row(_ name: String, _ extra: String = "") throws -> HookView {
 
 @Test func aRowOffersExactlyItsActions() throws {
     let hook = { (name: String, extra: String) in
-        #"{"name":"\#(name)","called":"prompt","section":"hooks","sectionTitle":"Hook","noun":"hook","icon":"bolt","target":{"action":"show-run"},"listText":"","about":"","fileTitle":"Prompt file","readOnlyNote":"","accessTitle":"What it can reach","when":"When any event (from cal)","dependencies":[],"path":"/p","on":{"stream":"cal"},"enabled":false,"staleness":"10m","timeout":"5m","rate":10,"tools":[],"builtinTools":[],"effort":"","session":"","trusted":false,"source":""\#(extra)}"#
+        #"{"name":"\#(name)","called":"prompt","section":"hooks","sectionTitle":"Hook","noun":"hook","icon":"bolt","target":{"action":"show-run"},"listText":"","about":"","fileTitle":"Prompt file","readOnlyNote":"","accessTitle":"What it can reach","when":"When any event (from cal)","dependencies":[],"path":"/p","on":{"stream":"cal"},"enabled":false,"staleness":"10m","timeout":"5m","rate":10,"tools":[],"builtinTools":[],"session":"","trusted":false,"source":""\#(extra)}"#
     }
     let decode = { (json: String) in
         try CoreJSON.decoder().decode(HookView.self, from: Data(json.utf8))

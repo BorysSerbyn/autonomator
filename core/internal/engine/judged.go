@@ -110,3 +110,12 @@ func statusNow(n statustree.Node) *statustree.Status {
 }
 
 func statusesBelow(n statustree.Node) []*statustree.Status { return statusNow(n).Below }
+
+func howMany[N statustree.Node](lines *pointers[line]) (many int) {
+	for _, l := range lines.each() {
+		if _, is := l.to.(N); is {
+			many++
+		}
+	}
+	return many
+}

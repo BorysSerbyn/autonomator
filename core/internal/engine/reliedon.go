@@ -25,11 +25,12 @@ func whatItReliesOn(d automations.Definition) (on Dependencies) {
 	return on
 }
 
-func inACircle(name string, circles [][]string) *problem.Problem {
-	if len(circles) == 0 {
+func inACircle(name string, circles *[][]string) *problem.Problem {
+	if circles == nil || len(*circles) == 0 {
 		return nil
 	}
-	through := circles[0][:len(circles[0])-1]
+	first := (*circles)[0]
+	through := first[:len(first)-1]
 	what := name + " relies on itself"
 	if len(through) > 0 {
 		what += ", through " + strings.ReplaceAll(strings.Join(through, ", then "), automationKey, "")
@@ -41,19 +42,21 @@ func (a *App) checkCircle(d automations.Definition) error {
 	of := automationKey + d.Name()
 	for _, on := range whatItReliesOn(d) {
 		if back := a.graph.theApp().desired.Load().Way(on.To, of); back != nil {
-			return inACircle(d.Name(), [][]string{back}).Err()
+			return inACircle(d.Name(), &[][]string{back}).Err()
 		}
 	}
 	return nil
 }
 
-type heldBack struct{ error }
+type notReady struct{ why *problem.Problem }
 
-func (n *automation) heldBack() error {
-	if by := n.assess().heldBack; len(by) > 0 {
-		return heldBack{said.Errorf("%s can't run until what it relies on is well: %s", n.name, said.TextOf(by[0].Err()))}
+func whatIsntReady(offered []any) (out []problem.Problem) {
+	for _, o := range offered {
+		if is, ok := o.(notReady); ok && is.why != nil {
+			out = append(out, *is.why)
+		}
 	}
-	return nil
+	return out
 }
 
 func (s *hookStore) inUse(g *graph, name string) error {

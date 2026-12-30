@@ -24,6 +24,10 @@
         "backend": {
           "type": "string"
         },
+        "model": {
+          "type": "string",
+          "description": "Model is the exact model it ran on, also when its list names a family (\"haiku\") or no model;\nabsent where the provider doesn't say (Codex on its default)."
+        },
         "toolCalls": {
           "type": "integer"
         },
@@ -354,7 +358,7 @@
     },
     "backend": {
       "type": "string",
-      "description": "Backend is the model backend running it, or that ran it (llm.backend's\nvalue), once it got as far as the model."
+      "description": "Backend is the provider running it, or that ran it, by its name, once it got as far as the model."
     },
     "folder": {
       "type": "string",
@@ -401,7 +405,7 @@
     },
     "stoppedBy": {
       "type": "string",
-      "description": "StoppedBy is the key of the node whose problem stopped the run (a\nsign-in, the backend), when it wasn't one of its own."
+      "description": "StoppedBy is the key of the node whose problem stopped the run partway\n(a sign-in), when it wasn't one of its own."
     },
     "health": {
       "type": "string",

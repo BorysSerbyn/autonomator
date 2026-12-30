@@ -13,7 +13,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
@@ -50,13 +49,12 @@ func promptOf(t templates.Template, name string, raw []byte) (Installation, erro
 type TemplateFacts struct {
 	templates.Template
 	RunsHere         bool            `json:"runsHere"`
-	SupportsBackend  bool            `json:"supportsBackend"`
 	Installed        bool            `json:"installed"`
 	InstalledVersion string          `json:"installedVersion,omitempty"`
 	With             []TemplateFacts `json:"with,omitempty"`
 }
 
-func (t TemplateFacts) Installable() bool { return t.RunsHere && t.SupportsBackend && !t.Installed }
+func (t TemplateFacts) Installable() bool { return t.RunsHere && !t.Installed }
 
 type templatesListed struct{ All bool }
 
@@ -77,13 +75,9 @@ func (a *App) templates(all bool) ([]TemplateFacts, error) {
 	if err != nil {
 		return nil, err
 	}
-	backend, err := a.Backend()
-	if err != nil {
-		return nil, err
-	}
-	records := a.installRecords(list)
+	records, noPrompts := a.installRecords(list), a.runsNoPrompts() != nil
 	info := func(t templates.Template) TemplateFacts {
-		row := TemplateFacts{Template: t, RunsHere: t.RunsHere(), SupportsBackend: t.Supports(backend.Name()), Installed: a.hasInstalled(t.Form, t.Name)}
+		row := TemplateFacts{Template: t, RunsHere: t.RunsHere(), Installed: a.hasInstalled(t.Form, t.Name)}
 		if rec, ok := records[formStore(t).key(t.Name)]; ok && row.Installed && rec.Template == t.ID {
 			row.InstalledVersion = rec.Version
 		}
@@ -100,7 +94,7 @@ func (a *App) templates(all bool) ([]TemplateFacts, error) {
 	}
 	rows := []TemplateFacts{}
 	for _, t := range list {
-		if broughtAlong[t.ID] || backend.Name() == llm.NoBackend && !t.Supports(backend.Name()) {
+		if broughtAlong[t.ID] || t.Model && noPrompts {
 			continue
 		}
 		row := info(t)
@@ -108,7 +102,6 @@ func (a *App) templates(all bool) ([]TemplateFacts, error) {
 			w := byID[id]
 			wi := info(w)
 			row.RunsHere = row.RunsHere && (wi.Installed || wi.RunsHere)
-			row.SupportsBackend = row.SupportsBackend && (wi.Installed || wi.SupportsBackend)
 			if !wi.Installed {
 				row.Params = templateParams(row.Params, w)
 			}
@@ -218,15 +211,8 @@ func (a *App) canInstall(t templates.Template) error {
 	if !t.RunsHere() {
 		return fmt.Errorf("%s runs on %s, not %s", t.ID, strings.Join(t.Platforms, ", "), prompts.Platform())
 	}
-	backend, err := a.Backend()
-	if err != nil {
-		return err
-	}
-	if p := a.NoModel(); p != nil && t.Model {
-		return fmt.Errorf("%s runs on a model, and %w", t.ID, p.Err())
-	}
-	if !t.Supports(backend.Name()) {
-		return said.Errorf("%s works only with the %s backend, and llm.backend is %s: switch with `%s` first", t.ID, strings.Join(t.Backends, " or "), backend.Name(), said.Cmd("settings", "set", "llm.backend", t.Backends[0]))
+	if err := a.runsNoPrompts(); err != nil && t.Model {
+		return fmt.Errorf("%s: %w", t.ID, err)
 	}
 	return nil
 }

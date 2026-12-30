@@ -95,7 +95,7 @@ func (d *daemon) addedShown() (int, error) {
 
 func (d *daemon) dropFiles() error {
 	for i := range filesDropped {
-		prompt := "---\nautonomator.schedule: \"0 9 1 1 *\"\n---\nGo.\n"
+		prompt := "---\n" + d.lists + "autonomator.schedule: \"0 9 1 1 *\"\n---\nGo.\n"
 		if err := os.WriteFile(filepath.Join(d.prompts(), fmt.Sprintf("%s%d.prompt", droppedName, i+1)), []byte(prompt), 0o644); err != nil {
 			return err
 		}

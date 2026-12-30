@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -88,13 +90,25 @@ func (claudeCode2_1_331) Result(stdout []byte) (ClaudeResult, error) {
 			CacheReadInputTokens     int `json:"cache_read_input_tokens"`
 			CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
 		} `json:"usage"`
+		Models map[string]struct {
+			InputTokens              int `json:"inputTokens"`
+			CacheReadInputTokens     int `json:"cacheReadInputTokens"`
+			CacheCreationInputTokens int `json:"cacheCreationInputTokens"`
+		} `json:"modelUsage"`
 	}
 	if err := json.Unmarshal(stdout, &res); err != nil {
 		return ClaudeResult{}, err
 	}
+	model, most := "", -1
+	for _, name := range slices.Sorted(maps.Keys(res.Models)) {
+		of := res.Models[name]
+		if read := of.InputTokens + of.CacheReadInputTokens + of.CacheCreationInputTokens; read > most {
+			model, most = name, read
+		}
+	}
 	u := res.Usage
 	return ClaudeResult{
-		Text: res.Result, Structured: res.Structured, IsError: res.IsError, Subtype: res.Subtype,
+		Text: res.Result, Model: model, Structured: res.Structured, IsError: res.IsError, Subtype: res.Subtype,
 		InputTokens:  u.InputTokens + u.CacheReadInputTokens + u.CacheCreationInputTokens,
 		OutputTokens: u.OutputTokens, CachedTokens: u.CacheReadInputTokens,
 	}, nil
@@ -175,6 +189,20 @@ func (claudeCode2_1_331) SignInHint(msg string) string {
 		return ""
 	}
 	return " (sign in by running `claude` once, or store a `claude setup-token` token with `" + product.Command + " auth login claude-code`)"
+}
+
+func (claudeCode2_1_331) SignInArgs() []string { return []string{"auth", "login"} }
+
+func (claudeCode2_1_331) SignedInArgs() []string { return []string{"auth", "status", "--json"} }
+
+func (claudeCode2_1_331) SignedIn(stdout []byte) (bool, error) {
+	var is struct {
+		LoggedIn *bool `json:"loggedIn"`
+	}
+	if err := json.Unmarshal(stdout, &is); err != nil || is.LoggedIn == nil {
+		return false, errors.New("claude auth status: no loggedIn in its answer")
+	}
+	return *is.LoggedIn, nil
 }
 
 func (claudeCode2_1_331) StatusLine() (statusline.Format, error) {

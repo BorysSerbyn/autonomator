@@ -94,7 +94,7 @@ type AuthLoginFlags struct {
 	NoBrowser bool
 }
 
-func (c CLI) AuthLogin(name string, f AuthLoginFlags) error {
+func (c CLI) AuthLogin(name string, f AuthLoginFlags) (contract.SignedInOutput, error) {
 	args := []string{"auth", "login"}
 	if f.Browser {
 		args = append(args, "--browser")
@@ -107,7 +107,8 @@ func (c CLI) AuthLogin(name string, f AuthLoginFlags) error {
 	}
 	var trailing []string
 	trailing = append(trailing, name)
-	return c.perform(args, trailing)
+	var out contract.SignedInOutput
+	return out, c.answer(&out, args, trailing)
 }
 
 func (c CLI) AuthLogout(name string) error {
@@ -313,6 +314,38 @@ func (c CLI) AutomationsPause(automation string) (contract.Change, error) {
 	var trailing []string
 	trailing = append(trailing, automation)
 	var out contract.Change
+	return out, c.answer(&out, args, trailing)
+}
+
+type AutomationsProviderFlags struct {
+	Effort   string
+	Model    string
+	MoveDown bool
+	MoveUp   bool
+	Remove   bool
+}
+
+func (c CLI) AutomationsProvider(name string, provider string, f AutomationsProviderFlags) (contract.LLMProvidersView, error) {
+	args := []string{"automations", "provider"}
+	if f.Effort != "" {
+		args = append(args, "--effort", f.Effort)
+	}
+	if f.Model != "" {
+		args = append(args, "--model", f.Model)
+	}
+	if f.MoveDown {
+		args = append(args, "--move-down")
+	}
+	if f.MoveUp {
+		args = append(args, "--move-up")
+	}
+	if f.Remove {
+		args = append(args, "--remove")
+	}
+	var trailing []string
+	trailing = append(trailing, name)
+	trailing = append(trailing, provider)
+	var out contract.LLMProvidersView
 	return out, c.answer(&out, args, trailing)
 }
 
@@ -894,6 +927,135 @@ func (c CLI) PluginsTrust(name string, f PluginsTrustFlags) (contract.PluginView
 	return out, c.answer(&out, args, trailing)
 }
 
+type ProvidersAddFlags struct {
+	App             string
+	BudgetWeeklyUsd string
+	BudgetWindow    string
+	BudgetWindowUsd string
+	Context         *int
+	KeepAlive       string
+	Model           string
+	Name            string
+	Replace         bool
+	UsageLimit      string
+}
+
+func (c CLI) ProvidersAdd(provider string, url string, f ProvidersAddFlags) (contract.ProviderView, error) {
+	args := []string{"providers", "add"}
+	if f.App != "" {
+		args = append(args, "--app", f.App)
+	}
+	if f.BudgetWeeklyUsd != "" {
+		args = append(args, "--budget-weekly-usd", f.BudgetWeeklyUsd)
+	}
+	if f.BudgetWindow != "" {
+		args = append(args, "--budget-window", f.BudgetWindow)
+	}
+	if f.BudgetWindowUsd != "" {
+		args = append(args, "--budget-window-usd", f.BudgetWindowUsd)
+	}
+	if f.Context != nil {
+		args = append(args, "--context", strconv.Itoa(*f.Context))
+	}
+	if f.KeepAlive != "" {
+		args = append(args, "--keep-alive", f.KeepAlive)
+	}
+	if f.Model != "" {
+		args = append(args, "--model", f.Model)
+	}
+	if f.Name != "" {
+		args = append(args, "--name", f.Name)
+	}
+	if f.Replace {
+		args = append(args, "--replace")
+	}
+	if f.UsageLimit != "" {
+		args = append(args, "--usage-limit", f.UsageLimit)
+	}
+	var trailing []string
+	trailing = append(trailing, provider)
+	if url != "" {
+		trailing = append(trailing, url)
+	}
+	var out contract.ProviderView
+	return out, c.answer(&out, args, trailing)
+}
+
+func (c CLI) ProvidersCheck(name string) ([]contract.ProviderView, error) {
+	args := []string{"providers", "check"}
+	var trailing []string
+	if name != "" {
+		trailing = append(trailing, name)
+	}
+	var out []contract.ProviderView
+	return out, c.answer(&out, args, trailing)
+}
+
+func (c CLI) ProvidersDisable(name string) error {
+	args := []string{"providers", "disable"}
+	var trailing []string
+	trailing = append(trailing, name)
+	return c.perform(args, trailing)
+}
+
+func (c CLI) ProvidersEnable(name string) error {
+	args := []string{"providers", "enable"}
+	var trailing []string
+	trailing = append(trailing, name)
+	return c.perform(args, trailing)
+}
+
+type ProvidersInstallFlags struct {
+	Yes bool
+}
+
+func (c CLI) ProvidersInstall(name string, f ProvidersInstallFlags) (contract.ProviderInstall, error) {
+	args := []string{"providers", "install"}
+	if f.Yes {
+		args = append(args, "--yes")
+	}
+	var trailing []string
+	trailing = append(trailing, name)
+	var out contract.ProviderInstall
+	return out, c.answer(&out, args, trailing)
+}
+
+func (c CLI) ProvidersList() ([]contract.ProviderView, error) {
+	args := []string{"providers", "list"}
+	var trailing []string
+	var out []contract.ProviderView
+	return out, c.answer(&out, args, trailing)
+}
+
+func (c CLI) ProvidersOffers() ([]contract.ProviderOfferView, error) {
+	args := []string{"providers", "offers"}
+	var trailing []string
+	var out []contract.ProviderOfferView
+	return out, c.answer(&out, args, trailing)
+}
+
+func (c CLI) ProvidersRemove(name string) error {
+	args := []string{"providers", "remove"}
+	var trailing []string
+	trailing = append(trailing, name)
+	return c.perform(args, trailing)
+}
+
+type ProvidersTryFlags struct {
+	Name string
+}
+
+func (c CLI) ProvidersTry(url string, f ProvidersTryFlags) (contract.ServerTriedView, error) {
+	args := []string{"providers", "try"}
+	if f.Name != "" {
+		args = append(args, "--name", f.Name)
+	}
+	var trailing []string
+	trailing = append(trailing, url)
+	var out contract.ServerTriedView
+	return out, c.answer(&out, args, trailing)
+}
+
 type RemotesAddFlags struct {
 	Command string
 	Replace bool
@@ -914,20 +1076,20 @@ func (c CLI) RemotesAdd(name string, destination string, f RemotesAddFlags) (con
 	return out, c.answer(&out, args, trailing)
 }
 
-func (c CLI) RemotesCheck(name string) (contract.RemotesCheck, error) {
+func (c CLI) RemotesCheck(name string) (contract.RemotesView, error) {
 	args := []string{"remotes", "check"}
 	var trailing []string
 	if name != "" {
 		trailing = append(trailing, name)
 	}
-	var out contract.RemotesCheck
+	var out contract.RemotesView
 	return out, c.answer(&out, args, trailing)
 }
 
-func (c CLI) RemotesList() ([]contract.RunStatusRemote, error) {
+func (c CLI) RemotesList() (contract.RemotesView, error) {
 	args := []string{"remotes", "list"}
 	var trailing []string
-	var out []contract.RunStatusRemote
+	var out contract.RemotesView
 	return out, c.answer(&out, args, trailing)
 }
 
@@ -1084,13 +1246,13 @@ func (c CLI) SettingsSet(key string, value string) (contract.SettingState, error
 }
 
 type SetupFlags struct {
-	Backend bool
+	Provider bool
 }
 
 func (c CLI) Setup(f SetupFlags) (contract.SetupOutput, error) {
 	args := []string{"setup"}
-	if f.Backend {
-		args = append(args, "--backend")
+	if f.Provider {
+		args = append(args, "--provider")
 	}
 	var trailing []string
 	var out contract.SetupOutput
@@ -1434,10 +1596,13 @@ func (c CLI) UpdateStatus() (contract.UpdateStatus, error) {
 	return out, c.answer(&out, args, trailing)
 }
 
-func (c CLI) Usage() (contract.UsageReport, error) {
+func (c CLI) Usage(provider string) ([]contract.UsageReport, error) {
 	args := []string{"usage"}
 	var trailing []string
-	var out contract.UsageReport
+	if provider != "" {
+		trailing = append(trailing, provider)
+	}
+	var out []contract.UsageReport
 	return out, c.answer(&out, args, trailing)
 }
 

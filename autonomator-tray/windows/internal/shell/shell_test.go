@@ -249,6 +249,19 @@ func TestTheSidebarSaysWhatWaits(t *testing.T) {
 	}
 }
 
+func TestARemotesProblemOpensTheRemotesUnfolded(t *testing.T) {
+	s, _, _ := newShell(t)
+	unfolded := func() bool { return slices.Contains(labels(s.body), "Check") }
+	s.Show(tray.Window{Kind: tray.SettingsWindow})
+	if unfolded() {
+		t.Fatal("open before they're asked for")
+	}
+	s.Show(tray.Window{Kind: tray.SettingsWindow, Remotes: true})
+	if !unfolded() {
+		t.Fatalf("still folded: %q", labels(s.body))
+	}
+}
+
 func TestTemplateUpdatesClosesBackToWhereTheWindowWas(t *testing.T) {
 	s, w, _ := newShell(t)
 	s.Show(tray.Window{Kind: tray.AutomationWindow, Name: "open-meet"})
@@ -526,20 +539,18 @@ func TestASlowPageIsASpinnerUntilItIsWholeAndNeverForAMoment(t *testing.T) {
 func TestWhatIsSlowerThanItsPageSaysItsBeingRead(t *testing.T) {
 	s, slowly, body := slowShell(t)
 	s.Select(nav.Destination{Kind: tray.SettingsWindow})
-	usage := slices.Delete(slices.Clone(slowly.answers), 0, 1)[0]
-	slowly.answers = slices.Delete(slowly.answers, 1, 2)
-	slowly.answer(2)
+	slowly.answer(3)
 	slowly.wait()
-	if got := body(); !strings.Contains(got, "Start at login") || !strings.Contains(got, "Reading usage…") {
-		t.Fatalf("the page waits for the usage: %q", got)
+	if got := body(); !strings.Contains(got, "Start at login") || !strings.Contains(got, "Looking at what's here…") {
+		t.Fatalf("the page waits for what can be added: %q", got)
 	}
-	usage()
-	if !strings.Contains(body(), "Reading usage…") {
-		t.Fatal("it said that it's reading the usage for a moment only")
+	slowly.answer(1)
+	if !strings.Contains(body(), "Looking at what's here…") {
+		t.Fatal("it said that it's looking for a moment only")
 	}
 	slowly.wait()
-	if got := body(); strings.Contains(got, "Reading usage…") {
-		t.Fatalf("the usage came, and it shows %q", got)
+	if got := body(); strings.Contains(got, "Looking at what's here…") {
+		t.Fatalf("what can be added came, and it shows %q", got)
 	}
 }
 

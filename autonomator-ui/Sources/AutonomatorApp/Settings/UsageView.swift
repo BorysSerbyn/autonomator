@@ -1,62 +1,36 @@
 import AutonomatorUICore
 import SwiftUI
 
-struct UsageView: View {
-    let report: Components.Schemas.UsageReport?
-    let error: String?
+struct UsageRows: View {
+    let report: Components.Schemas.UsageReport
 
     var body: some View {
-        CardTitle(title: "LLM usage", systemImage: "gauge.with.dots.needle.33percent") {
-            if let report, report.titleInBody != true, !report.title.isEmpty {
-                Text(report.title).font(.subheadline).foregroundStyle(.secondary)
+        ForEach(Array(report.windows.enumerated()), id: \.element.name) { index, window in
+            if index > 0 { Divider().padding(.leading, SettingsMetrics.rowInset) }
+            UsageRowLayout(label: window.label) {
+                UsageBar(share: share(window), tick: report.limitPercent.map { $0 / 100 }, over: window.over)
+            } amount: {
+                Text(window.text)
+                    .foregroundStyle(window.over ? Color.red : share(window) == nil ? Color.secondary : Color.primary)
+            } caption: {
+                if let caption = window.caption, !caption.isEmpty { Text(caption) }
             }
         }
-        Divider().padding(.leading, SettingsMetrics.rowInset)
-        if let report {
-            if report.titleInBody == true {
-                Text(report.title)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, SettingsMetrics.rowInset)
-                    .padding(.vertical, 12)
+        if let notes = report.notes, !notes.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(notes, id: \.self) { Text($0) }
             }
-            ForEach(report.windows, id: \.name) { window in
-                UsageRowLayout(label: window.label) {
-                    UsageBar(share: share(window), tick: report.limitPercent.map { $0 / 100 }, over: window.over)
-                } amount: {
-                    Text(window.text)
-                        .foregroundStyle(
-                            window.over ? Color.red : share(window) == nil ? Color.secondary : Color.primary)
-                } caption: {
-                    if let caption = window.caption, !caption.isEmpty { Text(caption) }
-                }
-            }
-            if let notes = report.notes, !notes.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(notes, id: \.self) { Text($0) }
-                }
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.leading, SettingsMetrics.rowInset + 122)
-                .padding(.trailing, SettingsMetrics.rowInset)
-                .padding(.bottom, 12)
-            }
-            if report.over, let reason = report.reason, !reason.isEmpty {
-                RowError(message: reason)
-                    .padding(.horizontal, SettingsMetrics.rowInset)
-                    .padding(.bottom, 10)
-            }
-        } else if let error {
-            RowError(message: error)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.leading, SettingsMetrics.rowInset + 122)
+            .padding(.trailing, SettingsMetrics.rowInset)
+            .padding(.bottom, 12)
+        }
+        if report.over, let reason = report.reason, !reason.isEmpty {
+            RowError(message: reason)
                 .padding(.horizontal, SettingsMetrics.rowInset)
-                .padding(.vertical, 10)
-        } else {
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Text("Reading usage…").foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, SettingsMetrics.rowInset)
-            .padding(.vertical, 12)
+                .padding(.bottom, 10)
         }
     }
 
@@ -64,6 +38,20 @@ struct UsageView: View {
         if let used = window.usedPercent { return used / 100 }
         guard let budget = window.budgetUsd, budget > 0 else { return nil }
         return (window.spentUsd ?? 0) / budget
+    }
+}
+
+struct UsageInBrief: View {
+    let usage: Components.Schemas.ProviderUsage
+
+    var body: some View {
+        if let percent = usage.percent {
+            VStack(alignment: .leading, spacing: 1) {
+                UsageBar(share: percent / 100, tick: usage.limitPercent.map { $0 / 100 }, over: usage.over)
+                Text(usage.text).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .frame(width: 128)
+        }
     }
 }
 

@@ -261,7 +261,6 @@ func (a *App) templateUpdates(all bool) ([]TemplateUpdate, error) {
 				u.Edited = EditedYes
 			}
 		}
-		u.Blocked = a.blockedByBackend(t)
 		byID[id] = u
 	}
 	out := []TemplateUpdate{}
@@ -306,7 +305,11 @@ func (a *App) updatesWith(u *TemplateUpdate, list []templates.Template, recs map
 			}
 		case !a.hasInstalled(w.Form, w.Name):
 			u.Adds, u.takes = append(u.Adds, id), append(u.takes, fromTemplate{Template: w, as: w.Name, values: fitting(w.Params, known)})
-			if why := cmp.Or(a.blockedByBackend(w), needsValues(w, known)); why != "" {
+			why := needsValues(w, known)
+			if err := a.runsNoPrompts(); err != nil && w.Model {
+				why = err.Error()
+			}
+			if why != "" {
 				u.Blocked = cmp.Or(u.Blocked, calledByKey(id)+", which it needs now: "+why)
 			}
 		}
@@ -323,17 +326,6 @@ func (a *App) takesUpdate(u *TemplateUpdate, is TemplateUpdate, known map[string
 	}
 	u.takes = append(u.takes, fromTemplate{Template: is.of, as: is.Name, values: values, replaces: &is.rec})
 	return cmp.Or(is.Blocked, needsValues(is.of, values))
-}
-
-func (a *App) blockedByBackend(t templates.Template) string {
-	backend, err := a.Backend()
-	switch {
-	case err != nil:
-		return err.Error()
-	case !t.Supports(backend.Name()):
-		return fmt.Sprintf("the new version works only with the %s backend", strings.Join(t.Backends, " or "))
-	}
-	return ""
 }
 
 func (a *App) valuesAt(id string, rec installs.Record) map[string]string {

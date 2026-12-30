@@ -20,6 +20,7 @@ type Protocol interface {
 	StderrError(stderr string) string
 	RunError(msg string) error
 	LoginCommand() string
+	LoginArgs() []string
 	LoginStatusArgs() []string
 	LoginProblem(output string, exitedZero bool) string
 	MCPTable(name string, r llm.MCPRegistration) string

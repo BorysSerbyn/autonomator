@@ -13,7 +13,6 @@
   "builtinTools": [],
   "enabled": false,
   "timeout": "",
-  "effort": "",
   "session": "",
   "called": "prompt",
   "when": "When a key.pressed event (from home-key)",

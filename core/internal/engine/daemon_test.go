@@ -10,7 +10,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
@@ -32,13 +31,14 @@ func TestWhatTheDaemonSees(t *testing.T) {
 		"badcron":  "autonomator.schedule: \"61 9 * * 1-5\"\n",
 		"typo":     "autonomator.schedul: \"20 9 * * *\"\n",
 		"nofolder": "autonomator.schedule: \"20 9 * * 1-5\"\nautonomator.folder: " + filepath.Join(dir, "gone") + "\n",
-		"manual":   "autonomator.effort: low\n",
+		"manual":   "autonomator.llmProviders: [{test: {effort: low}}]\n",
 	} {
-		writeFile(t, filepath.Join(rd, name+".prompt"), "---\n"+front+"---\nhi")
+		writeFile(t, filepath.Join(rd, name+".prompt"), listingProviders("---\n"+front+"---\nhi"))
 	}
 	a := NewApp(LayoutOf(cfg), secrets.NewMemory())
 	withGraph(a)
-	for key, value := range map[string]string{"automations.good.timeout": "90m", "automations.good.effort": "high"} {
+	hasAProvider(t, a)
+	for key, value := range map[string]string{"automations.good.timeout": "90m", "automations.good.llmProviders": "test effort=high"} {
 		if _, err := asked(a).SetSetting(key, value); err != nil {
 			t.Fatal(err)
 		}
@@ -48,12 +48,12 @@ func TestWhatTheDaemonSees(t *testing.T) {
 		_, _ = asked(a).SetEnabled(Hooks, n.name, true)
 	}
 	writeUntrusted(t, a, "fresh", "autonomator.schedule: \"20 9 * * 1-5\"\n")
-	standings, problems := map[string]occurrence.Standing{}, statusProblems(t, a)
+	listen, problems := map[string]bool{}, statusProblems(t, a)
 	for _, rd := range assessed(loaded(a)) {
-		standings[rd.node.name] = rd.standing()
+		listen[rd.node.name] = rd.node.listens()
 	}
-	if standings["fresh"] != occurrence.Off || standings["good"] != occurrence.Ready {
-		t.Fatalf("they stand %v", standings)
+	if listen["fresh"] || !listen["good"] {
+		t.Fatalf("they listen: %v", listen)
 	}
 	if problems["typo"] == "" || problems["badcron"] == "" || !strings.Contains(problems["nofolder"], "folder") ||
 		!strings.Contains(problems["fresh"], "autono automations trust fresh") || len(problems) != 4 {
@@ -78,10 +78,10 @@ func TestWhatTheDaemonSees(t *testing.T) {
 		}
 		return c, *c.LLM
 	}
-	if c, rc := config("good"); c.Staleness != time.Hour || c.Timeout != 90*time.Minute || rc.Effort != "high" {
+	if c, rc := config("good"); c.Staleness != time.Hour || c.Timeout != 90*time.Minute || rc.Providers.String() != "test effort=high" {
 		t.Fatalf("settings override the file, defaults fill the rest: %+v %+v", c, rc)
 	}
-	if c, rc := config("manual"); c.Schedule != "" || c.Timeout != 20*time.Minute || rc.Effort != "low" {
+	if c, rc := config("manual"); c.Schedule != "" || c.Timeout != 20*time.Minute || rc.Providers.String() != "test effort=low" {
 		t.Fatalf("manual-only routine: %+v %+v", c, rc)
 	}
 }

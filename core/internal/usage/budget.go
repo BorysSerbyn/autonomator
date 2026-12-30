@@ -15,8 +15,9 @@ type Run struct {
 	CostUSD   float64   `json:"costUSD"`
 }
 
-func AssessBudget(runs []Run, b Budgets, now time.Time) Report {
-	r := Report{Kind: KindBudget, Fix: "wait for spend to fall out of the window, or raise the llm.budget.* budgets"}
+func AssessBudget(runs []Run, l Limits, now time.Time) Report {
+	b := l.Budgets
+	r := Report{Kind: KindBudget, Raise: l.Of + WindowBudgetField}
 	for _, w := range []struct {
 		name   string
 		length time.Duration
@@ -32,8 +33,10 @@ func AssessBudget(runs []Run, b Budgets, now time.Time) Report {
 		win.Over = budget > 0 && spent > budget
 		if win.Over && !r.Over {
 			r.Over = true
-			r.Reason = fmt.Sprintf("LLM spend in the last %s is $%.2f, past its $%.2f budget (llm.budget.*)",
-				win.Length, spent, budget)
+			r.Reason = fmt.Sprintf("spend in the last %s is $%.2f, past its $%.2f budget", win.Length, spent, budget)
+			if w.name == "week" {
+				r.Raise = l.Of + WeeklyBudgetField
+			}
 		}
 		r.Windows = append(r.Windows, win)
 	}

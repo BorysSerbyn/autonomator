@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "providers-install.schema.json",
+  "$defs": {
+    "ProviderStep": {
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "waiting",
+            "running",
+            "done",
+            "failed"
+          ],
+          "description": "State is how far it got; Why says why it failed, and Fix what to do about it."
+        },
+        "why": {
+          "type": "string"
+        },
+        "fix": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string",
+          "description": "URL is the page to open for that, when there's one."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "title",
+        "state"
+      ],
+      "description": "ProviderStep is a step of installing a provider's app, and how far it got."
+    }
+  },
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "done": {
+      "type": "boolean",
+      "description": "Done is true once every step is; Failed once one couldn't be, with why in it."
+    },
+    "failed": {
+      "type": "boolean"
+    },
+    "text": {
+      "type": "string",
+      "description": "Text says how it went, in a line."
+    },
+    "steps": {
+      "items": {
+        "$ref": "#/$defs/ProviderStep"
+      },
+      "type": "array"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "name",
+    "done",
+    "failed",
+    "text",
+    "steps"
+  ],
+  "title": "autono providers install --json",
+  "description": "ProviderInstall is `providers install --json`: each step, and why one failed. With --watch it's printed as each step starts and ends."
+}

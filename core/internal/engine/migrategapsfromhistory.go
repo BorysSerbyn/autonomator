@@ -78,7 +78,7 @@ func gapsAndSpendFromHistory(a *App, _ secrets.Store) error {
 func (a *App) weekOfSpendFromHistory(g *graph, now time.Time) error {
 	hooks, err := history.Hooks(a.Layout.History())
 	errs := []error{err}
-	spends := g.backend().spends()
+	spends := g.spending().spends()
 	had := spends.Kept()
 	for _, hook := range hooks {
 		runs, err := a.runsOf(hook)

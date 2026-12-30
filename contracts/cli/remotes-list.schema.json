@@ -159,9 +159,36 @@
       "description": "Remote is another core: how it's reached, and its state as its session last gave it (one row of `remotes list --json`, and of run status's remotes)."
     }
   },
-  "items": {
-    "$ref": "#/$defs/RunStatusRemote"
+  "properties": {
+    "remotes": {
+      "items": {
+        "$ref": "#/$defs/RunStatusRemote"
+      },
+      "type": "array"
+    },
+    "count": {
+      "type": "string",
+      "description": "Count says how many there are (\"7 remotes\", \"None\")."
+    },
+    "health": {
+      "type": "string",
+      "enum": [
+        "error",
+        "attention"
+      ],
+      "description": "Health is the worst of their problems'; absent when none has one."
+    },
+    "summary": {
+      "type": "string",
+      "description": "Summary says what's wrong among them in a line: the worst problem of the\nonly remote that has any, else how many have (\"2 have problems\"); absent\nwhen none has."
+    }
   },
-  "type": "array",
-  "title": "autono remotes list --json"
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "remotes",
+    "count"
+  ],
+  "title": "autono remotes list --json",
+  "description": "RemotesView is the remotes: each as the daemon last saw it (`remotes list --json`) or as it answered now (`remotes check --json`), and all of them in a line."
 }

@@ -55,6 +55,7 @@ func caughtUpBy(t *testing.T, a *App, name string) (told string) {
 
 func TestARunOnAnEventTheDaemonDiedBeforeEndingCanBeCaughtUp(t *testing.T) {
 	a := testApp(t)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
 	addOnEvents(t, a, "notes", "routine.yaml", recordingHook+"each-run: stands-alone\n", "cat >> got.jsonl\n")
 	recordRun(a, occurrence.Of("notes", occurrence.OnEvent, event("m1", "meeting.started", time.Now())), runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning, Deadline: new(time.Now())})
 	a = a.reloaded(t)
@@ -75,6 +76,7 @@ func notificationsOf(t *testing.T, a *App) []notifications.Standing {
 
 func TestCatchUpOnEventsReplaysAndStaysGreen(t *testing.T) {
 	a := testApp(t)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
 	addOnEvents(t, a, "notes", "routine.yaml", recordingHook+"each-run: stands-alone\n",
 		"read ev; echo \"$ev\" >> got.jsonl; case \"$ev\" in *m2*) exit 1;; esac\n")
 	x, err := a.InstalledAutomation("notes")
@@ -89,7 +91,7 @@ func TestCatchUpOnEventsReplaysAndStaysGreen(t *testing.T) {
 		}
 		recordRun(a, occurrence.Of("notes", occurrence.OnEvent, ev), runstatus.Run{StartedAt: time.Now(), Outcome: outcome})
 	}
-	if e := entryOf(t, a, "notes"); e.Gaps != 2 || e.Health != runstatus.HealthError || problemSaying(e.Problems, "the stream cal isn't installed") == nil {
+	if e := entryOf(t, a, "notes"); e.Gaps != 2 || e.Health != runstatus.HealthAttention {
 		t.Fatalf("before: %+v", e)
 	}
 	told := len(notificationsOf(t, a))

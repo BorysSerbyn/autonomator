@@ -226,6 +226,10 @@ func (r *Result) Summary() string {
 	if r.CostUSD > 0 {
 		cost = fmt.Sprintf(" · $%.4f at API prices", r.CostUSD)
 	}
+	on := r.Backend
+	if r.Model != "" {
+		on += " · " + r.Model
+	}
 	return fmt.Sprintf("%s · %d tool calls · %d input tokens (%d cached) · %d output tokens%s · prompt: %s",
-		r.Backend, r.ToolCalls, r.InputTokens, r.CachedTokens, r.OutputTokens, cost, r.PromptSource)
+		on, r.ToolCalls, r.InputTokens, r.CachedTokens, r.OutputTokens, cost, r.PromptSource)
 }

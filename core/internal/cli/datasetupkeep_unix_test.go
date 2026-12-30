@@ -97,16 +97,26 @@ func TestANewVersionConvertsWhatsThereOnceAndNothingUsesItMeanwhile(t *testing.T
 	if is := waitFor(t, func() string { raw, _ := os.ReadFile(ran); return string(raw) }, "ran\n"); is != "ran\n" {
 		t.Fatalf("it ran: %q", is)
 	}
-	cliFails(t, d.cfg, "is converting what's in it from version 1 to 2", "run", "diary")
+	diary := make(chan error, 1)
+	go func() {
+		_, err := cli(t, d.cfg, "run", "diary")
+		diary <- err
+	}()
 	cliFails(t, d.cfg, "is converting what's in it from version 1 to 2", "datasets", "files", "read", "days", "days/mon.json")
-	if health, is := d.is(); health != runstatus.HealthAttention {
+	if health, is := d.is(); health != runstatus.HealthError {
 		t.Fatalf("while it's converted: %s, %s", health, is)
 	}
 	d.puts("v1/files/days/tue.json", `{"text": "b"}`, 0)
+	select {
+	case err := <-diary:
+		t.Fatalf("what uses it didn't wait until it's converted: %v", err)
+	default:
+	}
 	must(t, os.WriteFile(goOn, nil, 0o600))
 	must(t, <-trusted)
+	must(t, <-diary)
 	aside := filepath.Join(d.folder, "set-aside", "v1", "files", "days", "tue.json")
-	if health, is := d.is(); health != runstatus.HealthError || !strings.Contains(is, "set aside a file that doesn't fit: v1/files/days/tue.json was written beside what the dataset holds") {
+	if health, is := d.is(); health != runstatus.HealthAttention || !strings.Contains(is, "set aside a file that doesn't fit: v1/files/days/tue.json was written beside what the dataset holds") {
 		t.Fatalf("with a file written past it while it was converted: %s, %s", health, is)
 	}
 	must(t, os.Remove(aside))
@@ -189,8 +199,8 @@ func TestWhatGotAroundADatasetIsSetAsideAndWhatsOverIsDeleted(t *testing.T) {
 		d.puts("v1/files/days/stray.json", `{"text": 1}`, time.Hour)
 	})
 	aside := filepath.Join(d.folder, "set-aside", "v1", "files", "days", "stray.json")
-	waitFor(t, func() string { health, _ := d.is(); return string(health) }, string(runstatus.HealthError))
-	if health, is := d.is(); health != runstatus.HealthError || !strings.Contains(is, "set aside a file that doesn't fit: days/stray.json doesn't fit day") {
+	waitFor(t, func() string { health, _ := d.is(); return string(health) }, string(runstatus.HealthAttention))
+	if health, is := d.is(); health != runstatus.HealthAttention || !strings.Contains(is, "set aside a file that doesn't fit: days/stray.json doesn't fit day") {
 		t.Fatalf("with one set aside: %s, %s", health, is)
 	}
 	if is := waitFor(t, func() string { return strings.Join(d.holds(), " ") }, "days/mon.json"); is != "days/mon.json" {
