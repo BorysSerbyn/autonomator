@@ -54,9 +54,9 @@ autonomator:
 
 It runs on the first that's set up and enabled, and stays on it: it never moves to the next because that one has a problem or is past its limit. When none is, it's red and doesn't run.
 
-**The model** is best a family (`haiku`, `sonnet`, `luna`): it's the newest of that family the provider offers, so a new release needs no change. An exact name keeps to that one. History says which model a run used. On `codex`, only an exact name works; without a model, it's the one Codex recommends.
+**The model** is best a family (`haiku`, `sonnet`, `luna`): it's the newest of that family the provider offers, so a new release needs no change. An exact name, or a server's own alias for one, keeps to that one. History says which model a run used. On `codex`, only an exact name works; without a model, it's the one Codex recommends.
 
-`automations.<name>.llmProviders` replaces the whole list without editing the file, and `settings reset` brings the file's back:
+`automations.<name>.llmProviders` replaces the whole list without editing the file, and `settings reset` brings the file's back (`autono automations provider` changes one entry of it at a time):
 
 ```sh
 autono settings set automations.digest.llmProviders "claude-code model=opus effort=high, codex"
