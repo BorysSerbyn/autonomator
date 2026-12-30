@@ -56,7 +56,7 @@ func TestANotificationKnowsWhichChangeItTellsOf(t *testing.T) {
 	p := pipelineOf(t, a)
 	p.disp.Wait()
 	now := time.Now()
-	recordRun(a, occurrence.At("one", occurrence.OnEvent, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeFailed})
+	recordRun(a, occurrence.At("one", occurrence.Manual, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeFailed})
 	p.disp.Wait()
 	changes := a.graph.evaluatorsFacts().Changes
 	notified := slices.IndexFunc(changes, func(c ChangeFacts) bool { return slices.Contains(c.State, partOf(notifyToolKey, theNotices)) })
@@ -64,7 +64,10 @@ func TestANotificationKnowsWhichChangeItTellsOf(t *testing.T) {
 		t.Fatalf("one failed, and the changes are %+v", changes)
 	}
 	red := slices.IndexFunc(changes, func(c ChangeFacts) bool { return c.Began.Equal(*changes[notified].Because) })
-	if red < 0 || !slices.Contains(changes[red].State, automationKey+"one: unwritten") {
+	turnedRed := func(r RanFacts) bool {
+		return r.Evaluator == partOf(automationKey+"one", TheStatus) && r.New && r.Health == runstatus.HealthError
+	}
+	if red < 0 || !slices.ContainsFunc(changes[red].Ran, turnedRed) {
 		t.Errorf("the notification is put down to %s, and the changes are %+v", changes[notified].Because, changes)
 	}
 }
