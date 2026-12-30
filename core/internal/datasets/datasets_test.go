@@ -85,10 +85,10 @@ func TestNothingOutsideADatasetIsReachedThroughALink(t *testing.T) {
 	if err := os.WriteFile(secret, []byte("{}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(f.Of(1), 0o700); err != nil {
+	if err := os.MkdirAll(f.filesOf(1), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(outside, filepath.Join(f.Of(1), "reports")); err != nil {
+	if err := os.Symlink(outside, filepath.Join(f.filesOf(1), "reports")); err != nil {
 		t.Skip(err)
 	}
 	if _, err := f.Read(d, "reports/secret.json"); err == nil {
@@ -139,9 +139,6 @@ func TestAListIsWholeWhileFoldersEmptyUnderIt(t *testing.T) {
 		all, err := f.List(d, "notes/z/*.json")
 		if err != nil || len(all) != 1 {
 			t.Fatalf("listed %v, %v", all, err)
-		}
-		if v, err := f.Version(0); v != 1 || err != nil {
-			t.Fatalf("version %d, %v", v, err)
 		}
 		select {
 		case <-done:

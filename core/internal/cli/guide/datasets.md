@@ -87,11 +87,13 @@ done
 - When it ends, every file in the folder has to fit the new `dataset.yaml`, so it leaves nothing else there. It has %{convertsWithin}
 - A file keeps its age if it stays at its path. One it makes at another path needs the time of the file it's made from (`mv` keeps it; otherwise `touch -r <old> <new>`), or its time would start over: if it's of a kind that isn't kept forever, the conversion fails and says which
 - Meanwhile the dataset can't be used, and what uses it waits
-- Whatever writes straight to the earlier version's folder meanwhile isn't converted: it's set aside (below)
+- What's written straight to the earlier version's folder from then on isn't converted: it's set aside (below)
 - If it fails, the files are as they were and the dataset is red, saying why. It isn't tried again until its `dataset.yaml` or script changes, or the daemon restarts. Put the earlier version back to go on as before
-- The files as they were stay in `copies/`, in the dataset's folder, for %{datasetCopyKept}, with the `dataset.yaml` they were written by. Each is still deleted when its own time is over. To go back: `datasets update` with the copy's `dataset.yaml`; move the new version's folder (`v2`) out of the dataset's, and the copy's `files` to where they were (`v1`); then trust it
+- The files as they were stay for %{earlierKept}, each until its own time is over. To go back to them: `datasets update` with the earlier `dataset.yaml`, move the new version's folder (`v2`) out of the dataset's, then trust it
 
 Rules that change with no new version are taken if everything there fits them. If something doesn't, the dataset is red and moves nothing: put the rules back, or make it a new version. How long files are kept, or a description, can change at any time.
 
-## What got around it
-Something can still write to the dataset's folder without the commands. Every few minutes the dataset looks through what's new there, and moves a file that doesn't fit, or that's in another version's folder, to `set-aside/`. It's red until that folder is empty, saying what's there and why, but it goes on working, as what's left fits. A file there is still deleted when the time of its kind is over. One whose kind can't be told, as no kind has its path or the rules of its version aren't known any more, stays until you empty the folder. An automation that relies on one that uses it waits (`relies-on`). Names that begin with a dot are left alone.
+## What's in its folder
+Each version has a folder (`v2/`) with its files in `files/`, beside the `dataset.yaml` they fit. The highest version is what the dataset holds; the ones below it are as they were when they were converted (`converted.json` says what was).
+
+Something can still write there without the commands. Every few minutes the dataset looks through what's new, and moves what isn't its own to `set-aside/`: a file that doesn't fit, or one that's anywhere but in the `files/` of what it holds. It's red until `set-aside/` is empty, saying what's there and why, but it goes on working, as what's left fits. A file there is still deleted when the time of its kind is over. One whose kind can't be told, as no kind has its path or the rules of its version aren't known any more, stays until you empty the folder. An automation that relies on one that uses it waits (`relies-on`). Names that begin with a dot are left alone.

@@ -15,9 +15,8 @@ import (
 
 type Dataset struct {
 	installedWith[datasetDefinition, *datasetDefinition]
-	files   value[datasetFiles]
-	letInBy value[datasets.Definition]
-	moving  sync.Mutex
+	files  value[datasetFiles]
+	moving sync.Mutex
 }
 
 func newDataset(name string) *Dataset {
@@ -35,21 +34,20 @@ func (*Dataset) dropLogs() error         { return nil }
 
 func (n *Dataset) folder() datasets.Folder { return n.g.app.Layout.DatasetFiles(n.name) }
 
-func (n *Dataset) whatItHolds(file fileSays[datasetDefinition], files *datasetFiles, letInBy *datasets.Definition, hooks hooksGo) statustree.Verdict {
+func (n *Dataset) judgedToRead(file fileSays[datasetDefinition], files *datasetFiles, hooks hooksGo) statustree.Verdict {
 	v := file.judgedOf(n)
 	v.DueACheck = files == nil
 	if file.unusable == nil && files != nil {
-		is := files.standsWith(file.def.Definition, letInBy)
-		v.DueACheck = is.unlooked
-		if p := is.inTheWay; p != nil && (p.Severity == problem.Error || problem.Blocking(hooks.problems) == nil) {
-			v.Problems = append(v.Problems, blocks(n, *p))
+		var why *problem.Problem
+		if why, v.DueACheck = files.blocksUseBy(file.def.Definition); why != nil && (why.Severity == problem.Error || problem.Blocking(hooks.problems) == nil) {
+			v.Problems = append(v.Problems, blocks(n, *why))
 		}
 	}
 	return v
 }
 
-func (n *Dataset) judged(file fileSays[datasetDefinition], files *datasetFiles, letInBy *datasets.Definition, hooks hooksGo) statustree.Verdict {
-	v := n.whatItHolds(file, files, letInBy, hooks)
+func (n *Dataset) judged(file fileSays[datasetDefinition], files *datasetFiles, hooks hooksGo) statustree.Verdict {
+	v := n.judgedToRead(file, files, hooks)
 	if file.unusable == nil && files != nil {
 		if p := files.cantBeWritten(); p != nil {
 			v.Problems = append(v.Problems, blocks(n, *p))
@@ -77,7 +75,7 @@ func (n *Dataset) usable() (*datasetDefinition, error) {
 
 func (n *Dataset) readable() (*datasetDefinition, error) {
 	file := evaluating.Now(n.file)
-	if v := n.whatItHolds(file, n.files.Load(), n.letInBy.Load(), hooksGo{}); v.Checked() && problem.Blocking(v.Problems) == nil {
+	if v := n.judgedToRead(file, n.files.Load(), hooksGo{}); v.Checked() && problem.Blocking(v.Problems) == nil {
 		return file.def, nil
 	}
 	return n.usable()
@@ -103,29 +101,16 @@ func (n *Dataset) view(users dependents) DatasetFacts {
 	return v
 }
 
-type savedDataset struct {
-	savedInstallation
-	LetInBy string `json:"letInBy,omitempty"`
-}
-
 func (n *Dataset) saved() any {
-	v := savedDataset{savedInstallation: n.kept()}
-	if by := n.letInBy.Load(); by != nil {
-		v.LetInBy = by.Source()
+	if v := n.kept(); !v.empty() {
+		return v
 	}
-	if v.empty() && v.LetInBy == "" {
-		return nil
-	}
-	return v
+	return nil
 }
 
 func (n *Dataset) restore(states atomicfile.States, key string) error {
-	v, err := atomicfile.Load[savedDataset](states, key)
-	n.keep(v.savedInstallation)
-	n.letInBy.Store(nil)
-	if by, unread := datasets.Parse(n.name, datasets.File, v.LetInBy); unread == nil {
-		n.letInBy.Store(&by)
-	}
+	v, err := atomicfile.Load[savedInstallation](states, key)
+	n.keep(v)
 	return err
 }
 

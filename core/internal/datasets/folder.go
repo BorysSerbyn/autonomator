@@ -7,8 +7,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -22,41 +20,6 @@ type Entry struct {
 	Path       string    `json:"path" desc:"Path is its path in the dataset, which the other datasets files commands take."`
 	Size       int64     `json:"size" desc:"Size is in bytes."`
 	ModifiedAt time.Time `json:"modifiedAt" desc:"ModifiedAt is when it was last written."`
-}
-
-func versionFolder(version int) string { return "v" + strconv.Itoa(version) }
-
-func (f Folder) Of(version int) string { return filepath.Join(string(f), versionFolder(version)) }
-
-func (f Folder) Version(last int) (int, error) {
-	holding, err := f.versions()
-	switch {
-	case len(holding) == 0:
-		return 0, err
-	case len(holding) > 1 && slices.Contains(holding, last) && !f.wasConverted(last):
-		return last, err
-	}
-	return holding[0], err
-}
-
-func (f Folder) versions() (holding []int, err error) {
-	all, err := os.ReadDir(string(f))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	for _, e := range all {
-		v, _ := strconv.Atoi(strings.TrimPrefix(e.Name(), "v"))
-		if v < 1 || !e.IsDir() || e.Name() != versionFolder(v) {
-			continue
-		}
-		holds, unread := holdsAFile(f.Of(v))
-		if holds || unread != nil {
-			holding = append(holding, v)
-		}
-		err = errors.Join(err, unread)
-	}
-	slices.SortFunc(holding, func(a, b int) int { return b - a })
-	return holding, err
 }
 
 func holdsAFile(dir string) (holds bool, err error) {
@@ -83,7 +46,7 @@ func unlessGone(visit func(file string, e fs.DirEntry) error) fs.WalkDirFunc {
 }
 
 func (f Folder) Writable(version int) error {
-	for _, dir := range []string{string(f), f.Of(version)} {
+	for _, dir := range []string{string(f), f.filesOf(version)} {
 		if err := writable(dir); err != nil {
 			return err
 		}
@@ -107,7 +70,7 @@ func writable(dir string) error {
 }
 
 func (f Folder) within(d Definition, do func(root *os.Root) error) error {
-	return inside(f.Of(d.Version), do)
+	return inside(f.filesOf(d.Version), do)
 }
 
 func inside(dir string, do func(root *os.Root) error) error {
@@ -194,7 +157,9 @@ func (f Folder) Stage(content []byte) (staged string, err error) {
 func (f Folder) Unstage(staged string) { _ = os.Remove(filepath.Join(string(f), staged)) }
 
 func (f Folder) Place(d Definition, file, staged string) error {
-	return inside(string(f), func(root *os.Root) error { return moveTo(root, staged, path.Join(versionFolder(d.Version), file)) })
+	return inside(string(f), func(root *os.Root) error {
+		return moveTo(root, staged, path.Join(versionFolder(d.Version), itsFiles, file))
+	})
 }
 
 func moveTo(root *os.Root, from, to string) error {

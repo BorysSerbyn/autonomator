@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -26,110 +27,89 @@ const (
 type datasetFiles struct {
 	in         datasets.Folder
 	readFor    string
-	version    int
+	held       *datasets.Held
 	unwritable string
 	aside      datasets.Aside
 	look       *datasets.Look
 }
 
 func (is datasetFiles) Same(as datasetFiles) bool {
-	return is.look.Same(as.look) && is.in == as.in && is.readFor == as.readFor && is.version == as.version && is.unwritable == as.unwritable && is.aside == as.aside
+	return is.look.Same(as.look) && is.held.Same(as.held) && is.in == as.in && is.readFor == as.readFor && is.unwritable == as.unwritable && is.aside == as.aside
 }
 
-func (n *Dataset) goesBy(version int) *datasets.Definition {
-	file, letInBy := evaluating.Now(n.file), n.letInBy.Load()
+func rulesToLookBy(file fileSays[datasetDefinition], held *datasets.Held) *datasets.Definition {
 	switch {
-	case file.unusable != nil || file.unread:
+	case file.unusable != nil || file.unread || held == nil:
 		return nil
-	case version == 0 || version == file.def.Version:
+	case held.Version == file.def.Version:
 		return &file.def.Definition
-	case letInBy != nil && letInBy.Version == version:
-		return letInBy
 	}
-	return nil
-}
-
-func (n *Dataset) lastVersion() int {
-	if by := n.letInBy.Load(); by != nil {
-		return by.Version
-	}
-	return 0
+	return held.Rules
 }
 
 func (n *Dataset) checkFiles(ctx context.Context, _ *App, _ dispatch.Job) (ownChange[*Dataset], error) {
-	is := datasetFiles{in: n.folder()}
-	if file := evaluating.Now(n.file); file.unusable == nil && !file.unread {
-		is.readFor = file.def.Source()
+	is, file := datasetFiles{in: n.folder()}, evaluating.Now(n.file)
+	writesTo := 1
+	if file.unusable == nil && !file.unread {
+		is.readFor, writesTo = file.def.Source(), file.def.Version
 	}
 	if was := n.files.Load(); was != nil {
 		is.look = was.look
 	}
-	version, err := is.in.Version(n.lastVersion())
-	if err == nil {
-		err = is.in.Writable(version)
+	held, err := is.in.Held()
+	if is.held = held; held != nil {
+		writesTo = held.Version
 	}
-	is.version = version
-	if err != nil {
+	if err = cmp.Or(err, is.in.Writable(writesTo)); err != nil {
 		is.unwritable = err.Error()
 	}
-	by := n.goesBy(version)
+	by := rulesToLookBy(file, held)
 	aside, unlisted := is.in.WhatsSetAside(ctx, by)
 	is.aside = aside
 	var unread error
 	if by != nil && is.look.IsDue(*by, looksEvery) {
-		is.look, unread = is.in.LookThrough(ctx, *by, is.look)
+		is.look, unread = is.in.LookThrough(ctx, *held, *by, is.look)
 	}
-	return func(n *Dataset) error {
-		if by != nil && unread == nil && is.look.AllFits(*by) {
-			n.letInBy.Store(by)
-		}
-		return n.files.holds(is)
-	}, errors.Join(unlisted, unread)
+	return func(n *Dataset) error { return n.files.holds(is) }, errors.Join(unlisted, unread)
 }
 
-type datasetStands struct {
-	inTheWay *problem.Problem
-	unlooked bool
-}
-
-func (is *datasetFiles) standsWith(def datasets.Definition, letInBy *datasets.Definition) datasetStands {
-	switch {
-	case is.readFor != def.Source():
-		return datasetStands{unlooked: true}
-	case is.version != 0 && is.version < def.Version && def.Migrate != "":
-		return datasetStands{inTheWay: &problem.Problem{Severity: problem.Attention, Quiet: true,
-			What: said.T(fmt.Sprintf("is converting what's in it from version %d to %d, and can be used once that's done", is.version, def.Version))}}
-	case is.version != 0 && is.version != def.Version:
-		return datasetStands{inTheWay: is.ofAnotherVersion(def)}
-	case letInBy != nil && letInBy.SameRules(def):
-		return datasetStands{}
-	case is.look != nil && is.look.By.SameRules(def) && len(is.look.Unfit) > 0:
-		return datasetStands{inTheWay: is.dontFit(is.look.Unfit)}
+func (is *datasetFiles) blocksUseBy(def datasets.Definition) (why *problem.Problem, unlooked bool) {
+	switch held := is.held; {
+	case is.readFor != def.Source() || held == nil || held.Version != def.Version && held.Empty:
+		return nil, true
+	case held.Version < def.Version && def.Migrate != "":
+		return &problem.Problem{Severity: problem.Attention, Quiet: true,
+			What: said.T(fmt.Sprintf("is converting what's in it from version %d to %d, and can be used once that's done", held.Version, def.Version))}, false
+	case held.Version != def.Version:
+		return is.ofAnotherVersion(def), false
+	case held.Fits(def):
+		return nil, false
+	case is.look != nil && is.look.By.SameRules(def) && is.look.Unfit > 0:
+		return is.dontFit(), false
 	}
-	return datasetStands{unlooked: true}
+	return nil, true
 }
 
 func (is *datasetFiles) ofAnotherVersion(def datasets.Definition) *problem.Problem {
-	fix := fmt.Sprintf("put its version %d back", is.version)
-	if is.version < def.Version {
+	fix := fmt.Sprintf("put its version %d back", is.held.Version)
+	if is.held.Version < def.Version {
 		fix += fmt.Sprintf(", or give version %d a `migrate` script that converts them", def.Version)
+	} else {
+		fix += fmt.Sprintf("; or, to go back to version %d as it was, move v%d out of %s", def.Version, is.held.Version, is.in)
 	}
 	return &problem.Problem{Severity: problem.Error, Fix: said.T(fix),
-		What: said.T(fmt.Sprintf("is version %d, but what's in it is version %d, and nothing converts it", def.Version, is.version))}
+		What: said.T(fmt.Sprintf("is version %d, but what's in it is version %d, and nothing converts it", def.Version, is.held.Version))}
 }
 
-func (is *datasetFiles) dontFit(unfit []datasets.Unfit) *problem.Problem {
+func (is *datasetFiles) dontFit() *problem.Problem {
 	return &problem.Problem{Severity: problem.Error,
-		What: said.T("holds " + filesThatDontFit(len(unfit), unfit[0].Why)),
+		What: said.T("holds " + filesThatDontFit(is.look.Unfit, is.look.Why)),
 		Fix:  said.T("put back the rules they were written by; or give the new ones the next version, with a `migrate` script that converts them; or move what doesn't belong out of " + string(is.in))}
 }
 
 func filesThatDontFit(files int, why string) string {
-	switch {
-	case files == 1:
+	if files == 1 {
 		return "a file that doesn't fit: " + why
-	case files >= datasets.AtOnce:
-		return strconv.Itoa(files) + " files or more that don't fit, such as this one: " + why
 	}
 	return strconv.Itoa(files) + " files that don't fit, such as this one: " + why
 }
@@ -154,29 +134,22 @@ func (n *Dataset) convertFix() said.Text {
 }
 
 func (n *Dataset) converts(*App) task {
-	is := n.files.Load()
-	if is == nil || is.version == 0 {
+	is, file := n.files.Load(), evaluating.Now(n.file)
+	if !is.readBy(file) || is.held == nil || is.held.Empty || is.held.Version >= file.def.Version || file.def.Migrate == "" || is.held.Rules != nil && !is.look.AllFits(*is.held.Rules) {
 		return task{}
 	}
-	def, by := evaluating.Now(n.file), n.goesBy(is.version)
-	if def.unusable != nil || def.unread || is.readFor != def.def.Source() || is.version >= def.def.Version || def.def.Migrate == "" || by != nil && !is.look.AllFits(*by) {
-		return task{}
-	}
-	to := def.def
-	return task{request: programs.ChecksumText(fmt.Sprint(is.version, is.in.LastCopy(is.version), to.Checksum, to.Source())), do: func(ctx context.Context) error {
+	from, to := is.held.Version, file.def
+	return task{request: programs.ChecksumText(fmt.Sprint(from, is.held.ConvertedAt.UnixNano(), to.Checksum, to.Source())), do: func(ctx context.Context) error {
 		within, cancel := context.WithTimeoutCause(ctx, ConvertsWithin, fmt.Errorf("it didn't finish within %s", settings.DurationText(ConvertsWithin)))
 		defer cancel()
-		c, err := is.in.Convert(within, is.version, by, to.Definition)
+		c, err := is.in.Convert(within, from, to.Definition)
 		if err == nil {
 			defer c.Discard()
 			err = n.moves(func() error {
-				if now := evaluating.Now(n.file); now.unusable != nil || !evaluating.Same(now.def, to) {
+				if !n.stillSays(to) {
 					return errors.New("its " + datasets.File + " changed meanwhile")
 				}
-				if err := c.TakeEffect(ctx); err != nil {
-					return err
-				}
-				return is.in.PutAway(ctx, is.version)
+				return c.TakeEffect()
 			})
 		}
 		if ctx.Err() != nil {
@@ -187,57 +160,49 @@ func (n *Dataset) converts(*App) task {
 	}}
 }
 
+func (is *datasetFiles) readBy(file fileSays[datasetDefinition]) bool {
+	return is != nil && file.unusable == nil && !file.unread && is.readFor == file.def.Source()
+}
+
+func (n *Dataset) stillSays(def *datasetDefinition) bool {
+	now := evaluating.Now(n.file)
+	return now.unusable == nil && evaluating.Same(now.def, def)
+}
+
 func (n *Dataset) moves(files func() error) error {
 	n.moving.Lock()
 	defer n.moving.Unlock()
 	return files()
 }
 
-func (n *Dataset) deletesWhatsOverdue(*App) task {
-	return tidies(n, func(l *datasets.Look) []datasets.Found { return l.Overdue }, func(_ context.Context, in datasets.Folder, is datasets.Found) error { return in.DeleteOverdue(is) })
-}
-
-func (n *Dataset) setsAsideWhatDoesntFit(*App) task {
-	return tidies(n, func(l *datasets.Look) []datasets.Unfit {
-		if by := n.letInBy.Load(); by == nil || !by.SameRules(l.By) {
-			return nil
-		}
-		return l.Unfit
-	}, func(_ context.Context, in datasets.Folder, is datasets.Unfit) error { return in.SetAside(is) })
-}
-
-func (n *Dataset) putsAwayOtherVersions(*App) task {
-	return tidies(n, func(l *datasets.Look) []int {
-		if def := evaluating.Now(n.file).def; def == nil || def.Version < l.By.Version {
-			return nil
-		}
-		return l.Others
-	}, func(ctx context.Context, in datasets.Folder, other int) error {
-		if current, err := in.Version(n.lastVersion()); err != nil || current == other {
-			return err
-		}
-		return in.PutAway(ctx, other)
-	})
-}
-
-func tidies[F any](n *Dataset, which func(*datasets.Look) []F, tidy func(context.Context, datasets.Folder, F) error) task {
-	is := n.files.Load()
-	if is == nil || is.look == nil {
+func (n *Dataset) tidies(*App) task {
+	is, file := n.files.Load(), evaluating.Now(n.file)
+	if !is.readBy(file) || is.unwritable != "" {
 		return task{}
 	}
-	files := which(is.look)
-	if len(files) == 0 {
+	def, needsRules := file.def, is.held.NeedsRules(file.def.Definition, is.look)
+	var moves []datasets.Move
+	if by := rulesToLookBy(file, is.held); by != nil && is.look != nil && is.look.By.Source() == by.Source() {
+		moves = is.look.Moves
+	}
+	if !needsRules && len(moves) == 0 {
 		return task{}
 	}
 	return task{do: func(ctx context.Context) error {
 		var failed error
-		for _, file := range files {
-			if by := n.goesBy(is.version); ctx.Err() != nil || by == nil || by.Source() != is.look.By.Source() {
+		if needsRules {
+			failed = n.moves(func() error {
+				if !n.stillSays(def) {
+					return nil
+				}
+				return is.in.WriteRules(def.Definition)
+			})
+		}
+		for _, m := range moves {
+			if ctx.Err() != nil || !n.stillSays(def) {
 				break
 			}
-			if err := n.moves(func() error { return tidy(ctx, is.in, file) }); err != nil && failed == nil {
-				failed = err
-			}
+			failed = cmp.Or(failed, n.moves(func() error { return is.in.MakeMove(m, is.held.Version) }))
 		}
 		_ = n.g.run(ctx, n.checker)
 		return failed
