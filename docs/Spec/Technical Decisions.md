@@ -28,14 +28,18 @@ Anyone, a company included, may use, change and share the app for their own work
 - **PolyForm Noncommercial**: a company couldn't use it even for its own work
 
 ## Decision: a model backend is an API key, or an agent CLI on my plan
-Every backend sits behind one interface, a package each, chosen by one setting, and nothing else knows which one runs. `api` is any model API, its protocol following its URL. `claude-code` and `codex` run the agent's own CLI without a window, since a plan's credentials are reserved for its maker's apps and scripting the CLI is the sanctioned way to use a plan. `none` is a choice too, for an install that only runs programs.
+Every backend sits behind one interface, a package each, and nothing else knows which one runs. A **provider** is one I've set up, a file of its own: Claude Code, Codex, or a model API. `api` is the backend of every model API, its protocol following its URL, so two of them are two providers on one backend, each with its own key. `claude-code` and `codex` run the agent's own CLI without a window, since a plan's credentials are reserved for its maker's apps and scripting the CLI is the sanctioned way to use a plan. An install that only runs programs has none, and says so once.
+
+No provider is the default. A prompt lists the ones it can run on, and the graph gives it a line to exactly one: the first that's set up and enabled. So one provider alone can affect its status, and where it runs changes only when I change something, never because a provider is down or past its limit.
 
 An agent CLI changes under the app, so what the app asks of it has an implementation per version that broke something, and an app update never forces a CLI update.
 
 ### Rejected
 - **Only an API key**: whoever has a Claude plan would pay twice
 - **The plan's credentials used from the app**: against Anthropic's terms, and blocked
-- **A backend per model API**: which API it is is a setting, not another way to run a routine
+- **A backend per model API**: which API it is belongs to its provider, and isn't another way to run a routine
+- **Moving to the next provider when one has a problem or is past its limit**: where a prompt runs, and what its colour means, would depend on what else is wrong at the time
+- **One model API, in the config's settings**: choosing another overwrote the last, and servers shared a key
 - **A backend of our own for Apple Intelligence**: a Swift helper to build, sign and keep up with Apple's framework, for what apfel already serves over the `api` backend's protocol, with the same small model
 
 ## Decision: a native Swift app on macOS, a Go tray and window elsewhere
@@ -84,7 +88,7 @@ The app ships with no routines, templates or integrations, and the engine knows 
 - **A plugin protocol of my own**: heavier than MCP, and its plugins would work nowhere else
 
 ## Decision: what I write is a file
-A prompt is one Dotprompt file; a program, a stream, an app or a plugin is a folder with a description file; a remote is one file, since it has nothing else to hold. The folder is the list, so the config file holds only the app's settings, and a mistake in one file is that thing's alone. I can edit, compare and share them, and a routine changes without an app update. A routine has one schedule, in its file: the same work on two schedules is two routines, each with its own health and history.
+A prompt is one Dotprompt file; a program, a stream, an app or a plugin is a folder with a description file; a remote or a provider is one file, since it has nothing else to hold. The folder is the list, so the config file holds only the app's settings, and a mistake in one file is that thing's alone. I can edit, compare and share them, and a routine changes without an app update. A routine has one schedule, in its file: the same work on two schedules is two routines, each with its own health and history.
 
 ### Rejected
 - **Routines in Go code**: every change would be a release
@@ -108,7 +112,7 @@ When one automation works on what another supplies, only the supplier knows whet
 ## Decision: a dataset takes care of itself
 Several automations need the same data, so it belongs to none of them: it's a thing of its own, and they rely on it. What fits in it is for its author to say, and it holds everyone to that. The only way anything outside touches it is by listing, reading, writing or deleting a file; everything else it does by itself, as its file says. It knows nothing of who should have written to it: that's what [[#Decision: an automation can rely on automations|relying on an automation]] is for.
 
-A file set aside keeps its time limit: when I say what's on my screen is kept two weeks, that holds wherever it ended up. It makes the dataset red without stopping it, so one stray file doesn't stop everything that uses it. While it's being converted the dataset is a quiet yellow, though what isn't ready is otherwise no problem: it can take an hour, and what waits should say why.
+A file set aside keeps its time limit: when I say what's on my screen is kept two weeks, that holds wherever it ended up. It makes the dataset yellow, so one stray file doesn't stop everything that uses it. While it's being converted the dataset is red, since nothing can use it, but I'm not told of it: it's no failure, and it can take an hour, so what waits should say why.
 
 A prompt reaches it through a plugin that I write, so that there's a place for my own instructions on reading and writing.
 
@@ -305,7 +309,10 @@ The app remembers the last few changes that went through its evaluators, as stat
 ## Decision: what the colours mean
 Red means something can't do its job, so it's shown before a run fails and not after, and I can fix it first. Yellow means something wants me and nothing is broken, so red never hides behind something to read. What each covers is in [[Spec/Requirements/Functional/Functional Requirements#Status|Status]].
 
+So red alone says whether an automation runs: while anything below it is red, it doesn't. That's one rule for every kind of thing, and the colour I see is the reason I'm given.
+
 ### Rejected
+- **Marking which problems stop a run**: a second answer beside the colour, and runs that started over something red
 - **Red for what waits on me**: a real failure would look the same
 - **A paused stream as grey**: what hears it can't do its job, and each link would have to say whether grey matters across it
 

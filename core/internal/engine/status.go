@@ -12,7 +12,7 @@ import (
 const HeartbeatTTL = 2 * occurrence.TickEvery
 
 func (n *appNode) judgesTheWhole(g *graph) {
-	g.judges(n, evaluating.Of2(g.hooksGoing(n), g.whatExists(), n.judged), butRemotes)
+	g.judges(n, evaluating.Of3(g.hooksGoing(n), g.whatExists(), &n.lines, n.judged), butRemotes)
 	n.whole = g.evaluator(n, WithTheRemotes, evaluating.Of3(n.status, statusesAlong(&n.lines, onlyRemotes), n.grey(), n.withRemotes))
 	n.watched = g.evaluator(n, ShowsTheWatch, evaluating.Of3(n.whole, g.theTime(), g.devMode(), lastingFrom))
 	g.ends = append(g.ends, end{word: EndStatus, shows: n.watched, reached: n.whole})
@@ -29,12 +29,9 @@ func onlyRemotes(l line) bool {
 
 func butRemotes(l line) bool { return !onlyRemotes(l) }
 
-func (g *graph) whatExists() evaluating.Input[[]statustree.Node] {
-	return evaluating.State(partOf((&appNode{}).Key(), whatExists), func() []statustree.Node { return g.exists.All() })
-}
-
-func (n *appNode) judged(hooks hooksGo, exists []statustree.Node) statustree.Verdict {
+func (n *appNode) judged(hooks hooksGo, exists []statustree.Node, lines *pointers[line]) statustree.Verdict {
 	v := judgesNothing(hooks)
+	v.Combines = appAndItsProviders{howMany[*providerNode](lines)}
 	v.Elements = slices.Clone(v.Elements)
 	for i := range v.Elements {
 		if v.Elements[i].Name != n.decider.Name() {
@@ -55,7 +52,9 @@ func (n *appNode) withRemotes(own *statustree.Status, remotes []*statustree.Stat
 	if len(remotes) == 0 {
 		return whole(own, own, grey)
 	}
-	return whole(statustree.StatusOf(n, own.Verdict, slices.Concat(own.Below, remotes)), own, grey)
+	combined := own.Verdict
+	combined.Combines = nil
+	return whole(statustree.StatusOf(n, combined, slices.Concat(own.Below, remotes)), own, grey)
 }
 
 func lastingFrom(is *wholeStatus, ticked time.Time, devMode bool) watched {

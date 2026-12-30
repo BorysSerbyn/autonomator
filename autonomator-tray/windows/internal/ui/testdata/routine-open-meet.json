@@ -119,7 +119,6 @@
  "source": "description: Opens Meet\nexecutable: ./act\nwrites: true\non: {stream: cal, type: meeting.started}\n",
  "tools": [],
  "builtinTools": [],
- "effort": "",
  "session": "",
  "called": "program",
  "when": "When a meeting.started event (from cal)",

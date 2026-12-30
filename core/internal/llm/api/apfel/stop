@@ -1,2 +1,2 @@
 #!/bin/sh
-pkill -f '/apfel --serve$' || true
+pkill -f '/apfel --serve --port 11535$' || true

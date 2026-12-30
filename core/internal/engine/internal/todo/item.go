@@ -203,7 +203,7 @@ func (i Item) after(e *history.Entry, counts bool) (is Item, stays bool) {
 	}
 	i.Gap, i.Events = &gap, slices.Clone(i.Events)
 	for at, ev := range i.Events {
-		if indexOf(ev, e.Events) >= 0 {
+		if e.ID != "" && indexOf(ev, e.Events) >= 0 {
 			i.Events[at] = theName(ev)
 		}
 	}
@@ -235,7 +235,7 @@ func (i Item) Failed(run runstatus.Run) Item {
 var errNotKept = errors.New("its event wasn't kept")
 
 func (i Item) Recall(hook string, record func(run string) (*history.Entry, error)) (occurrence.Actual, error) {
-	if len(i.Events) == 0 {
+	if len(i.Events) == 0 || i.Gap.Run == "" {
 		return i.For(hook), nil
 	}
 	e, err := record(i.Gap.Run)

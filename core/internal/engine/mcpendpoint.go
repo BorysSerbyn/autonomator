@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -70,10 +72,10 @@ func readMCPEndpoint(ctx context.Context, a *App, by mainloop.Fired) (ownChange[
 		return nil, err
 	}
 	why, err := check(ctx)
-	if err != nil {
+	if err != nil && why == "" {
 		return nil, err
 	}
-	return func(n *mcpEndpoint) error { return n.missing.holds(stamped[string]{why, readFor, now}) }, nil
+	return func(n *mcpEndpoint) error { return n.missing.holds(stamped[string]{why, readFor, now}) }, err
 }
 
 func (n *mcpEndpoint) connect(a *App) toOutside {
@@ -85,7 +87,7 @@ func (n *mcpEndpoint) connect(a *App) toOutside {
 		if err != nil || !served {
 			return err
 		}
-		_, err = registry.ConnectMCP(ctx, a.graph.backend().env(), want)
+		_, err = registry.ConnectMCP(ctx, a.connectsItself(), want)
 		return err
 	})
 }
@@ -107,19 +109,41 @@ func (n *mcpEndpoint) itsCheck(a *App) (check func(context.Context) (string, err
 	if !a.Layout.AtUsualPath() {
 		return nothing, "", nil
 	}
-	b, err := a.graph.backend().chosen()
-	if err != nil {
-		return nothing, "", err
-	}
-	c, ok := b.MCP()
-	if !ok {
+	to := a.connectsItself()
+	if len(to) == 0 {
 		return nothing, "", nil
 	}
 	want, served, err := n.registration(a)
 	if err != nil || !served {
 		return nothing, "", err
 	}
-	return func(ctx context.Context) (string, error) { return c.Problem(ctx, want) }, fmt.Sprintf("%s %+v", b.Name(), want), nil
+	var names []string
+	for _, b := range to {
+		names = append(names, b.Name())
+	}
+	return func(ctx context.Context) (string, error) {
+		var each []string
+		var errs []error
+		for _, b := range to {
+			if c, connects := b.MCP(); connects {
+				why, err := c.Problem(ctx, want)
+				errs = append(errs, err)
+				if why != "" {
+					each = append(each, why)
+				}
+			}
+		}
+		return strings.Join(each, "; "), errors.Join(errs...)
+	}, fmt.Sprintf("%v %+v", names, want), nil
+}
+
+func (a *App) connectsItself() (to []llm.Backend) {
+	for _, name := range registry.Names() {
+		if n := a.graph.provider(name); n != nil && n.present() && n.enabled() {
+			to = append(to, registry.Of(name, api.Connection{}, n.env()))
+		}
+	}
+	return to
 }
 
 func (o *CommandsOwn) ConnectMCP(ctx context.Context) (llm.MCPRegistration, []registry.Connected, error) {
@@ -131,7 +155,7 @@ func (o *CommandsOwn) ConnectMCP(ctx context.Context) (llm.MCPRegistration, []re
 	if path, err := readLoginShellPath(); err == nil {
 		_ = sysenv.UseLoginShellPath(path)
 	}
-	connected, err := registry.ConnectMCP(ctx, llm.Env{}, want)
+	connected, err := registry.ConnectMCP(ctx, registry.All(llm.Env{}), want)
 	return want, connected, err
 }
 

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -36,7 +37,7 @@ func (*Codex) Name() string { return "codex" }
 
 func (*Codex) PicksSessionID() bool { return true }
 
-var ErrNoCodex = errors.New("codex backend: the `codex` CLI isn't on PATH (https://developers.openai.com/codex/cli)")
+var ErrNoCodex error = &llm.NotInstalledError{Text: "codex backend: the `codex` CLI isn't on PATH (https://developers.openai.com/codex/cli)"}
 
 func FindCodex() (string, error) {
 	p, err := exec.LookPath("codex")
@@ -55,7 +56,7 @@ func Model(name string) (string, error) {
 	if id, ok := llm.ModelID(name, llm.OpenAIProvider); ok {
 		return id, nil
 	}
-	return "", fmt.Errorf("the codex backend runs only OpenAI models (%s/<model>), not %q", llm.OpenAIProvider, name)
+	return "", fmt.Errorf("only OpenAI models run on Codex, not %q", name)
 }
 
 func codexEffort(p Protocol, e string) (string, error) {
@@ -112,7 +113,8 @@ func writeCodexSchema(dir string, schema map[string]any) (string, error) {
 func (b *Codex) Result(r llm.CLIRun, stdout, stderr []byte, runErr error) (*llm.Output, error) {
 	p := b.protocol()
 	ev := p.Events(stdout)
-	out := &llm.Output{Text: ev.Final, SessionID: ev.SessionID,
+	model, _ := Model(r.Model)
+	out := &llm.Output{Text: ev.Final, Model: model, SessionID: ev.SessionID,
 		InputTokens: ev.InputTokens, CachedTokens: ev.CachedTokens, OutputTokens: ev.OutputTokens}
 	if !r.SaveSession {
 		out.SessionID = ""
@@ -187,34 +189,57 @@ func (b *backend) New() (llm.Runner, error) {
 }
 
 func (*backend) Info() llm.Info {
-	return llm.Info{Experimental: true, ModelProviders: []string{llm.OpenAIProvider}, DefaultModel: "Codex's default", Builtins: Protocols.Newest().Builtins()}
+	return llm.Info{Title: "Codex", RunsOn: "Codex's own sign-in", About: "OpenAI's Codex CLI, on its own sign-in.", Description: "OpenAI's Codex CLI",
+		NoLimit:      "The app can't read Codex's usage, so it sets no limit. A run that hits Codex's own fails, and says so.",
+		Experimental: true, DefaultModel: "Codex's default", Builtins: Protocols.Newest().Builtins()}
 }
 func (*backend) Able() llm.Able { return able{} }
 
 type able struct{ llm.AbleToRunAll }
 
-func (able) AgentModel(model string) (string, error) { return Model(model) }
+func (able) RunsOn(model string) (string, error) {
+	if model != "" && !strings.ContainsAny(model, "-./0123456789") {
+		return "", fmt.Errorf("the family %q can't run on Codex, only a model's exact name: it has no way to ask which is the newest", model)
+	}
+	return Model(model)
+}
+
+func (able) Efforts() []string { return Protocols.Newest().Efforts() }
 
 func (able) CheckBuiltins(names []string, fixed llm.Fixed) error {
 	return cmp.Or(CheckCodexBuiltins(names), Protocols.Newest().Builtins().CheckFixed(names, fixed))
 }
 
 func (b *backend) Ready() (said.Text, string) {
-	is, protocol, err := b.find()
-	if err != nil {
+	if _, _, err := b.find(); err != nil {
 		return llm.CLIProblem("Codex", err, ErrNoCodex, "codex", "https://developers.openai.com/codex/cli", Protocols.Newest().LoginCommand()), ""
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if problem, err := CodexLoginStatus(ctx, is.Path, protocol); err == nil && problem != "" {
-		return said.T("Codex isn't signed in (" + problem + "): run `" + protocol.LoginCommand() + "` in a terminal"), ""
 	}
 	return said.Text{}, ""
 }
 
+func (b *backend) SignedOut(ctx context.Context) said.Text {
+	is, protocol, err := b.find()
+	if err != nil {
+		return said.Text{}
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if problem, err := CodexLoginStatus(ctx, is.Path, protocol); err == nil && problem != "" {
+		return said.T("Codex isn't signed in (" + problem + ")")
+	}
+	return said.Text{}
+}
+
+func (b *backend) SignsIn(ctx context.Context, says io.Writer) error {
+	is, protocol, err := b.find()
+	if err != nil {
+		return err
+	}
+	return llm.SignsInWith(ctx, says, is.Path, os.Environ(), protocol.LoginArgs()...)
+}
+
 func (*backend) Keys() []llm.Key {
-	return []llm.Key{{Name: Name, Unlisted: true,
-		Elsewhere: "the codex backend uses Codex's own sign-in: run `" + Protocols.Newest().LoginCommand() + "` in a terminal"}}
+	return []llm.Key{{Name: Name, Elsewhere: "nothing of Codex's own sign-in is stored here: `codex logout` ends it"}}
 }
 
 func (b *backend) MCP() (llm.MCPConfig, bool) {

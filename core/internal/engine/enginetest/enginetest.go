@@ -30,6 +30,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -111,9 +112,25 @@ func UseBackend(t *testing.T, r llm.Runner) {
 }
 
 func UseAPI(t *testing.T, r llm.Runner) {
-	t.Cleanup(registry.ReplaceForTests(api.APIBackend, func(e llm.Env) llm.Backend {
-		return &testBackend{Backend: api.New(e), runner: r}
+	t.Cleanup(registry.ReplaceAPIsForTests(func(name string, to api.Connection, e llm.Env) llm.Backend {
+		return &testBackend{Backend: api.New(name, to, e), runner: r}
 	}))
+}
+
+func AddProvider(t *testing.T, cfg, name string, fields map[string]string) {
+	t.Helper()
+	a := Load(t, cfg)
+	if err := providers.Write(a.Layout.Providers(), name, fields); err != nil {
+		t.Fatal(err)
+	}
+	FilesChanged(t, a)
+}
+
+func onClaudeCode(source string) string {
+	if head, rest, is := strings.Cut(source, "---\n"); is && head == "" && !strings.Contains(rest, settings.LLMProvidersField) {
+		return "---\nautonomator.llmProviders: [" + claudecode.Name + "]\n" + rest
+	}
+	return source
 }
 
 func UsePlanUsage(t *testing.T, limits ...usage.Limit) {
@@ -141,7 +158,7 @@ func Fixture(t *testing.T, hooksByConcurrency map[string]string, gates map[strin
 
 func FixtureAt(t *testing.T, cfg string, hooksByConcurrency map[string]string, gates map[string]chan struct{}) *engine.CommandsOwn {
 	t.Helper()
-	Set(t, cfg, "llm.backend", "claude-code")
+	AddProvider(t, cfg, claudecode.Name, nil)
 	dir := engine.LayoutOf(cfg).Automations()
 	for name, conc := range hooksByConcurrency {
 		WritePrompt(t, dir, name, "---\nautonomator.outcome: {done: It went., nothingToDo: []}\nautonomator.concurrency: "+conc+"\n---\nGo. {{> memories}}\n")
@@ -283,7 +300,7 @@ func WritePrompt(t *testing.T, storeDir, name, src string) string {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, name+".prompt")
-	if err := os.WriteFile(path, []byte(src), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(onClaudeCode(src)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return path
@@ -340,7 +357,7 @@ func AddHook(t *testing.T, a *engine.CommandsOwn, name, file, source, body strin
 		}
 	}
 	path := filepath.Join(src, file)
-	if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(onClaudeCode(source)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return addFrom(t, a, name, path, trusted)
@@ -405,7 +422,7 @@ func UpdateHook(t *testing.T, a *engine.CommandsOwn, name, file, source, body st
 		}
 	}
 	path := filepath.Join(src, file)
-	if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(onClaudeCode(source)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	written(t, a.Layout.Automations(), name, path, automations.Parse, automations.Stage, automations.Write)

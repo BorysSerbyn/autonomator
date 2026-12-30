@@ -213,19 +213,19 @@ retired=$(sed -n 's/^RETIRED_DAEMON_LABEL=//p' "$env_file")
 "$installer" --from "$sandbox/$(basename "$artifact")" --yes --files-only >/dev/null
 [ ! -e "$retired_dir/$retired$retired_ext" ] || fail "updating left the daemon's login item under its old name, which would start a second one"
 
-echo "--- the model backend"
-backend_in() {
+echo "--- a provider"
+asked_in() {
   local run=(env HOME="$1" XDG_CONFIG_HOME="$1/.config" "$1/.local/bin/$command") started
   "${run[@]}" daemon >/dev/null 2>&1 </dev/null &
   started=$!
   for _ in $(seq 50); do "${run[@]}" setup --json >/dev/null 2>&1 && break; sleep 0.2; done
-  "${run[@]}" settings get llm.backend --json
+  "${run[@]}" "${@:2}" --json
   kill "$started" && wait "$started" 2>/dev/null || true
 }
-out=$(backend_in "$HOME")
-grep -q '"isDefault": *true' <<<"$out" || fail "--yes chose a model backend: $out"
+out=$(asked_in "$HOME" providers list)
+! grep -q '"name":' <<<"$out" || fail "--yes added a provider: $out"
 if [ -z "$python" ]; then
-  echo "--- choosing the backend: skipped (no python3)"
+  echo "--- choosing a provider: skipped (no python3)"
 else
   fresh() {
     local home="$sandbox/fresh-$1" answers=$2
@@ -236,15 +236,17 @@ else
   picker='\n' offered="Install which?"
   [ "$(shipped_templates "${TEMPLATES:-$repo/templates}")" -gt 0 ] || picker='' offered="No templates to offer"
   out=$(PATH=$system fresh none "9\nnone\n${picker}n\n") || fail "choosing none failed: $out"
-  grep -q "Which backend should run your automations" <<<"$out" || fail "a new install with a terminal didn't ask for the backend: $out"
+  grep -q "Which provider should your automations" <<<"$out" || fail "a new install with a terminal didn't ask for a provider: $out"
   grep -q "9 isn't one of them" <<<"$out" || fail "a wrong answer wasn't asked again: $out"
   grep -q "$offered" <<<"$out" || fail "a new install with a terminal didn't offer the templates: $out"
-  grep -q "Set it up now (sign-ins, trusting what's installed)" <<<"$out" || fail "setup offered the backend again: $out"
-  backend_in "$sandbox/fresh-none" | grep -q '"value": *"none"' || fail "choosing none didn't set it: $(backend_in "$sandbox/fresh-none")"
+  grep -q "Set it up now (sign-ins, trusting what's installed)" <<<"$out" || fail "setup asked for a provider again: $out"
+  out=$(asked_in "$sandbox/fresh-none" settings get llm.needs-provider)
+  grep -q '"value": *false' <<<"$out" || fail "choosing none didn't set it: $out"
   out=$(PATH=$system fresh none 'n\n') || fail "reinstalling on none failed: $out"
-  ! grep -q "Which backend" <<<"$out" || fail "a reinstall asked for the backend again: $out"
+  ! grep -q "Which provider" <<<"$out" || fail "a reinstall asked for a provider again: $out"
   out=$(PATH=$system fresh later "\n${picker}n\n") || fail "choosing later failed: $out"
-  backend_in "$sandbox/fresh-later" | grep -q '"isDefault": *true' || fail "Enter chose a backend: $(backend_in "$sandbox/fresh-later")"
+  out=$(asked_in "$sandbox/fresh-later" providers list)
+  ! grep -q '"name":' <<<"$out" || fail "Enter added a provider: $out"
   mkdir -p "$sandbox/claude-old"
   printf '#!/bin/sh\necho "0.9.0 (Claude Code)"\n' > "$sandbox/claude-old/claude" && chmod +x "$sandbox/claude-old/claude"
   out=$(PATH="$sandbox/claude-old:$system" fresh claude "1\n${picker}n\n") || fail "choosing claude-code failed: $out"
@@ -274,7 +276,7 @@ else
   listed=$("$cli" templates list --all --json | grep -o '"id": *"[^"]*"' | sort -u | wc -l | tr -d ' ')
   [ "$listed" -eq "$shipped" ] || fail "templates list lists $listed of the $shipped templates shipped"
 fi
-expect "setup --json doesn't offer to choose the backend" '"setting": "llm.backend"' "$cli" setup --json
+expect "setup --json doesn't offer to add a provider" '"name": "add"' "$cli" setup --json
 kill "$daemon" && wait "$daemon" 2>/dev/null || true
 daemon=""
 expect "login-items doesn't see the installed login items" '"installed": true' "$cli" login-items status --json

@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"cmp"
+
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
@@ -19,48 +21,50 @@ func Background(work func() func()) {
 	}()
 }
 
-func settingRow(win fyne.Window, s contract.SettingState, label, problem string, busy bool, set func(string), reset func()) fyne.CanvasObject {
-	name := widget.NewLabel(label)
-	tags := container.NewHBox(name)
+func asListed(s contract.SettingState, label string) contract.ProviderSetting {
+	return contract.ProviderSetting{SettingState: s, Label: label, Help: s.Description, Placeholder: cmp.Or(s.DefaultText, "unset")}
+}
+
+func settingRow(win fyne.Window, s contract.ProviderSetting, problem string, busy bool, set func(string), reset func()) fyne.CanvasObject {
+	tags := container.NewHBox(widget.NewLabel(s.Label))
 	if s.NotImplemented {
 		tags.Add(tag("Not implemented", theme.ColorNameWarning))
 	}
-	if s.Inactive != "" {
-		name.Importance = widget.LowImportance
-		tags.Add(tag(s.Inactive, ""))
-	}
 	words := lines(tags)
-	if s.Description != "" {
-		words.Add(secondary(s.Description))
-	}
-	if help := s.EnumHelp[s.ValueText]; help != "" {
-		words.Add(secondary(help))
+	for _, about := range []string{s.Help, s.EnumHelp[s.ValueText]} {
+		if about != "" {
+			words.Add(secondary(about))
+		}
 	}
 	if problem != "" {
 		words.Add(errorRow(problem))
 	}
 
-	controls := container.NewHBox()
-	if !s.IsDefault {
+	var controls []fyne.CanvasObject
+	if !s.IsDefault && !s.Needed && reset != nil {
 		r := widget.NewButton("Reset", reset)
 		r.Importance = widget.LowImportance
 		if busy {
 			r.Disable()
 		}
-		controls.Add(container.NewCenter(r))
+		controls = append(controls, r)
 	}
-	for _, c := range control(win, s, label, busy || s.NotImplemented || s.Inactive != "", set) {
-		controls.Add(container.NewCenter(c))
-	}
+	controls = append(controls, control(win, s, busy || s.NotImplemented, set)...)
 	if s.Unit != "" {
-		u := widget.NewLabel(s.Unit)
-		u.Importance = widget.LowImportance
-		controls.Add(container.NewCenter(u))
+		controls = append(controls, quiet(s.Unit))
 	}
-	return padded(4, 4, rowInset-8, rowInset-8, container.NewBorder(nil, nil, nil, container.NewCenter(controls), words))
+	return controlRow(words, controls...)
 }
 
-func control(win fyne.Window, s contract.SettingState, label string, disabled bool, set func(string)) []fyne.CanvasObject {
+func controlRow(words fyne.CanvasObject, controls ...fyne.CanvasObject) fyne.CanvasObject {
+	right := container.NewHBox()
+	for _, c := range controls {
+		right.Add(container.NewCenter(c))
+	}
+	return padded(4, 4, rowInset-8, rowInset-8, container.NewBorder(nil, nil, nil, container.NewCenter(right), words))
+}
+
+func control(win fyne.Window, s contract.ProviderSetting, disabled bool, set func(string)) []fyne.CanvasObject {
 	off := func(d fyne.Disableable) {
 		if disabled {
 			d.Disable()
@@ -81,15 +85,12 @@ func control(win fyne.Window, s contract.SettingState, label string, disabled bo
 		return []fyne.CanvasObject{c}
 	case "enum":
 		sel, sized := picker(s.Enum, s.ValueText, set)
-		sel.PlaceHolder = label
+		sel.PlaceHolder = s.Label
 		off(sel)
 		return []fyne.CanvasObject{sized}
 	}
-	field := newCommitEntry(s.ValueText, set)
-	field.PlaceHolder = s.DefaultText
-	if field.PlaceHolder == "" {
-		field.PlaceHolder = "unset"
-	}
+	field := newCommitEntry(win, s.ValueText, s.Choices, set)
+	field.PlaceHolder = s.Placeholder
 	width := float32(200)
 	switch s.Type {
 	case "int", "number", "percent", "duration":

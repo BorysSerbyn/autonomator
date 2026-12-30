@@ -66,8 +66,6 @@ func memoriesText(name string) string {
 	return "What " + name + "'s runs are given to remember."
 }
 
-const backendDefault = "The backend's default"
-
 func readOnlyNote(name string) string {
 	return "Read-only: the app's copy. Update it from a terminal (`" + product.Command + " " + edge.Tree + " update " + name + " --from <file>`)."
 }
@@ -157,6 +155,10 @@ func Sections() []Section {
 				{Filter: "run", Source: notifications.SourceRun, Title: edge.Titles, EmptyTitle: "No notifications from " + edge.Nouns,
 					Empty: "What an " + edge.Noun + " tells you in its run shows here."},
 			}}),
+		stale(Section{Name: "providers", Noun: "provider", Title: "Providers",
+			EmptyTitle: "Add what your prompts run on", Empty: "Prompts need a provider. Programs run without one.",
+			ErrorTitle: "Couldn't read the providers",
+			Footer:     "Each " + edge.Noun + " runs on the first provider in its own list that's enabled here. A problem doesn't move it to the next one; disabling the provider does."}),
 	}
 }
 
@@ -164,7 +166,7 @@ var actionLabels = map[string]string{
 	"run": "Run Now", "dry-run": "Dry Run", "stop": "Stop", "review": "Review", "turn-on": "Turn On", "turn-on-all": "Turn On All", "pause": "Pause",
 	"resume": "Resume", "logs": "Logs", "report": "Report a Problem", "fire": "Fire…", "fire-dry-run": "Dry Run…",
 	"sign-in": "Sign In", "catch-up": "Catch Up", "dismiss": "Dismiss", "edit": "Edit…", "delete": "Delete…", "memories": "Memories",
-	"allow": "Allow…", "open": "Open", "show": "Open…", "trust": "Review and Trust…", "install": "Install", "connect": "Connect",
+	"allow": "Allow…", "open": "Open", "show": "Open…", "trust": "Review and Trust…", "install": "Install", "connect": "Connect", "enable": "Enable", "check": "Check Again", "disable": "Disable", "remove": "Remove…",
 }
 
 const reviewedTurnOnLabel = "Turn On…"

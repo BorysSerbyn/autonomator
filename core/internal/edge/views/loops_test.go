@@ -74,9 +74,9 @@ func TestALoopClosesOnlyThroughAnActuatorAVerdictOrAController(t *testing.T) {
 
 func TestTheAppsBoxIsTriggeredByTheAnswersOfTheThingsItAsks(t *testing.T) {
 	nodes := []runstatus.Node{
-		{Key: "core", Below: []string{"config", "backend"}, TendedBy: []runstatus.Element{tends(runstatus.Controller, "make what should exist", runstatus.Waker{Answers: []string{"config", "stream:mine"}})}},
+		{Key: "core", Below: []string{"config", "provider:claude-code"}, TendedBy: []runstatus.Element{tends(runstatus.Controller, "make what should exist", runstatus.Waker{Answers: []string{"config", "stream:mine"}})}},
 		{Key: "config", JudgesItself: true, TendedBy: []runstatus.Element{tends(runstatus.Controller, "take in the config file", everyMinute)}},
-		{Key: "backend", JudgesItself: true, TendedBy: []runstatus.Element{tends(runstatus.Sensor, "check", everyMinute)}},
+		{Key: "provider:claude-code", JudgesItself: true, TendedBy: []runstatus.Element{tends(runstatus.Sensor, "check", everyMinute)}},
 		{Key: "stream:mine", UserDefined: true, JudgesItself: true, TendedBy: []runstatus.Element{tends(runstatus.Controller, "prune", everyMinute)}},
 	}
 	drawn := func(h views.HowDrawn) *runstatus.Status {
@@ -86,7 +86,7 @@ func TestTheAppsBoxIsTriggeredByTheAnswersOfTheThingsItAsks(t *testing.T) {
 	if l := loopOf(s, "core"); l == nil || l.Group != "internal" || l.Open {
 		t.Fatalf("the app's box: %+v", l)
 	}
-	for key, asked := range map[string]bool{"config": true, "stream:mine": true, "backend": false} {
+	for key, asked := range map[string]bool{"config": true, "stream:mine": true, "provider:claude-code": false} {
 		if to := arrowsFrom(s, key); (len(to) == 1 && to[0].To == "core") != asked {
 			t.Errorf("the arrows of %s go to %+v", key, to)
 		}
@@ -98,12 +98,12 @@ func TestTheAppsBoxIsTriggeredByTheAnswersOfTheThingsItAsks(t *testing.T) {
 
 func TestWhatTriggersAnElementIsAnArrowWhileItsDrawnAndSaidOtherwise(t *testing.T) {
 	config := runstatus.Node{Key: "stream:mine", Name: "mine", UserDefined: true, JudgesItself: true, TendedBy: []runstatus.Element{tends(runstatus.Controller, "prune", everyMinute)}}
-	backend := runstatus.Node{Key: "backend", JudgesItself: true, TendedBy: []runstatus.Element{
+	backend := runstatus.Node{Key: "provider:claude-code", JudgesItself: true, TendedBy: []runstatus.Element{
 		tends(runstatus.Sensor, "count", everyMinute), tends(runstatus.Sensor, "check", runstatus.Waker{Schedule: "@every 1m0s", Thing: "stream:mine"}),
-		tends(runstatus.Controller, "decide", runstatus.Waker{Thing: "backend"}), tends(runstatus.Sensor, "hear", runstatus.Waker{Stream: "follow it", Schedule: "@every 1m0s"})}}
+		tends(runstatus.Controller, "decide", runstatus.Waker{Thing: "provider:claude-code"}), tends(runstatus.Sensor, "hear", runstatus.Waker{Stream: "follow it", Schedule: "@every 1m0s"})}}
 	said := func(s *runstatus.Status) map[string]string {
 		triggers := map[string]string{}
-		for _, m := range loopOf(s, "backend").Elements {
+		for _, m := range loopOf(s, "provider:claude-code").Elements {
 			triggers[strings.Join(m.Name.Lines, " ")] = "nothing"
 			if m.Wake != nil {
 				triggers[strings.Join(m.Name.Lines, " ")] = m.Wake.Icon.Name + " " + strings.Join(m.Wake.Lines, " ")
@@ -116,10 +116,10 @@ func TestWhatTriggersAnElementIsAnArrowWhileItsDrawnAndSaidOtherwise(t *testing.
 		t.Errorf("with both drawn, it says %s", got)
 	}
 	arrows := arrowsFrom(s, "stream:mine")
-	if len(arrows) != 1 || arrows[0].To != "backend" {
+	if len(arrows) != 1 || arrows[0].To != "provider:claude-code" {
 		t.Fatalf("the arrows are %+v", arrows)
 	}
-	checked := loopOf(s, "backend").Elements[0]
+	checked := loopOf(s, "provider:claude-code").Elements[0]
 	if end := arrows[0].Points[len(arrows[0].Points)-1]; checked.Label != "Sensor · check" || checked.Summary != "Triggered every 1 min, and when the stream mine changes" ||
 		math.Abs(math.Hypot(end.X-checked.X, end.Y-checked.Y)-s.Graph.Loops.ElementSize/2) > 4 {
 		t.Errorf("the arrow ends at %+v, and what it triggers is %+v", end, checked)
@@ -151,7 +151,7 @@ func TestThingsTendedAlikeShareAFrameAndEachThingDrawnHasAKeyOfItsOwn(t *testing
 		add("remote:"+name, false, tends(runstatus.Sensor, "reach it", runstatus.Waker{Stream: "follow " + name}))
 	}
 	add("remote:the-computer-with-the-longest-name", false, tends(runstatus.Sensor, "reach it", runstatus.Waker{Stream: "follow it"}))
-	add("backend", false, tends(runstatus.Sensor, "check the backend", everyMinute), tends(runstatus.Controller, "prune the week's spend", everyMinute))
+	add("provider:claude-code", false, tends(runstatus.Sensor, "check the backend", everyMinute), tends(runstatus.Controller, "prune the week's spend", everyMinute))
 	s := loopsDrawn(t, everything, nodes...)
 	var together []string
 	for _, l := range s.Graph.Loops.Each {
@@ -160,7 +160,7 @@ func TestThingsTendedAlikeShareAFrameAndEachThingDrawnHasAKeyOfItsOwn(t *testing
 		}
 		together = append(together, fmt.Sprintf("%s %d", l.Things[0], len(l.Things)))
 	}
-	if got := strings.Join(together, ", "); got != "sign-in:calendar 2, plugin:calendar 2, backend 1, automation:routine-0 40, automation:pinged 1, remote:calendar 3" {
+	if got := strings.Join(together, ", "); got != "sign-in:calendar 2, plugin:calendar 2, provider:claude-code 1, automation:routine-0 40, automation:pinged 1, remote:calendar 3" {
 		t.Errorf("tended alike: %s", got)
 	}
 	if by := loopOf(s, "remote:gmail").Elements[0]; fmt.Sprint(by.Wake.Lines) != "[its own stream]" {
@@ -194,7 +194,7 @@ func TestThingsTendedAlikeShareAFrameAndEachThingDrawnHasAKeyOfItsOwn(t *testing
 
 func TestTheLoopsOpenOnTheAppsOwnAndTheirLegendHasOnlyWhatIsInALoop(t *testing.T) {
 	nodes := []runstatus.Node{
-		{Key: "backend", JudgesItself: true, TendedBy: []runstatus.Element{tends(runstatus.Sensor, "check the backend", everyMinute)}},
+		{Key: "provider:claude-code", JudgesItself: true, TendedBy: []runstatus.Element{tends(runstatus.Sensor, "check the backend", everyMinute)}},
 		{Key: "automation:a", UserDefined: true, TendedBy: []runstatus.Element{tends(runstatus.Controller, "prune its history", everyMinute)}},
 		{Key: "stream:cal", UserDefined: true, JudgesItself: true},
 	}

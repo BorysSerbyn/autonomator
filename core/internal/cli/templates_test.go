@@ -46,7 +46,7 @@ func outdated(t *testing.T, cfg string, args ...string) map[string]engine.Templa
 }
 
 func digest(version, body string) string {
-	return "---\nautonomator.version: \"" + version + "\"\nautonomator.changes: Now " + version + "\n" +
+	return "---\nautonomator.llmProviders: [claude-code]\nautonomator.version: \"" + version + "\"\nautonomator.changes: Now " + version + "\n" +
 		"autonomator.outcome: {done: Posted., nothingToDo: []}\nautonomator.schedule: \"0 8 * * 1-5\"\n" +
 		"autonomator.parameters:\n  - {name: channel, type: string}\n  - {name: lookback, type: duration, default: 72h}\n---\n" + body + " {{channel}}.\n"
 }
@@ -77,10 +77,9 @@ func TestTemplatesInstall(t *testing.T) {
 			t.Fatalf("%s: %+v", name, got)
 		}
 	}
-	mustCLI(t, cfg, "settings", "set", "llm.backend", "api")
-	if _, err := cli(t, cfg, "templates", "install", "personal/sweep"); err == nil ||
-		!strings.Contains(err.Error(), "works only with the claude-code backend, and llm.backend is api") {
-		t.Fatalf("install on api: %v", err)
+	mustCLI(t, cfg, "templates", "install", "personal/sweep")
+	if l := cliJSON[views.HookView](t, cfg, "automations", "show", "sweep").LLMProviders; len(l.List) != 1 || l.List[0].Name != "claude-code" {
+		t.Fatalf("written before llmProviders, it runs on %+v", l)
 	}
 }
 
@@ -156,7 +155,7 @@ func TestATemplateIsToldByTheParametersItsRoutineDeclaresNow(t *testing.T) {
 
 func TestTemplateUpdates(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	plain := "---\nautonomator.outcome: {done: Posted., nothingToDo: []}\n---\nStand.\n"
+	plain := "---\nautonomator.llmProviders: [claude-code]\nautonomator.outcome: {done: Posted., nothingToDo: []}\n---\nStand.\n"
 	dir := useTemplates(t, map[string]string{"personal/digest.prompt": digest("1.0", "Post"),
 		"projects/acme/standup.prompt": "---\nautonomator.version: \"1.0\"\n" + plain[4:]})
 	routine := filepath.Join(filepath.Dir(cfg), "automations", "prompts", "digest.prompt")
@@ -204,9 +203,9 @@ func TestTemplateUpdates(t *testing.T) {
 	cliFails(t, cfg, "", "templates", "override", "digest")
 }
 
-func TestNoModelBackendCommands(t *testing.T) {
+func TestAMachineSetToNeedNoProviderTakesNoPromptUntilItHasOne(t *testing.T) {
 	useTemplates(t, map[string]string{
-		"personal/digest.prompt":         "---\nautonomator.outcome: {done: It went., nothingToDo: []}\n---\nDigest.\n",
+		"personal/digest.prompt":         "---\nautonomator.llmProviders: [claude-code]\nautonomator.outcome: {done: It went., nothingToDo: []}\n---\nDigest.\n",
 		"personal/cleaner/template.yaml": "description: Cleans up\n",
 		"personal/cleaner/routine.yaml":  "executable: ./clean\nwrites: true\n",
 		"personal/cleaner/clean":         "#!/bin/sh\ntrue\n",
@@ -214,30 +213,49 @@ func TestNoModelBackendCommands(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	cfg := a.Layout.Config()
 	enginetest.Daemon(t, cfg)
-	mustCLI(t, cfg, "settings", "set", "llm.backend", "none")
-	const why = "no model backend (llm.backend is none)"
-	prompt := routineFiles(t, "brief.prompt", "---\nautonomator.on: {stream: cal, type: meeting.started}\nautonomator.outcome: {done: Briefed, nothingToDo: []}\n---\nBrief me.\n", "", "")
-	for _, args := range [][]string{
-		{"routines", "create", "digest", "--source", "---\nautonomator.outcome: {done: It went., nothingToDo: []}\n---\nGo.\n"},
-		{"hooks", "add", "brief", "--from", prompt},
-		{"templates", "install", "personal/digest"},
-		{"run", "standup", "--dry-run"},
-		{"start", "standup"},
-	} {
-		if out, err := cli(t, cfg, args...); err == nil || !strings.Contains(err.Error()+out, why) {
+	source := "---\nautonomator.llmProviders: [claude-code]\nautonomator.outcome: {done: It went., nothingToDo: []}\n---\nGo. {{> memories}}\n"
+	refuses := func(fix string) {
+		t.Helper()
+		for _, args := range [][]string{{"automations", "create", "brief", "--source", source}, {"templates", "install", "personal/digest"}} {
+			if out, err := cli(t, cfg, args...); err == nil || !strings.Contains(err.Error()+out, "no provider is enabled") || !strings.Contains(err.Error()+out, fix) {
+				t.Errorf("%v: %v %s", args, err, out)
+			}
+		}
+		if rows := cliJSON[[]views.TemplateInfo](t, cfg, "templates", "list"); len(rows) != 1 || rows[0].ID != "personal/cleaner" {
+			t.Errorf("it offers %+v", rows)
+		}
+	}
+	takes := func(name string) {
+		t.Helper()
+		mustCLI(t, cfg, "automations", "create", name, "--source", source)
+		mustCLI(t, cfg, "templates", "install", "personal/digest", "--as", name+"-digest")
+		if rows := cliJSON[[]views.TemplateInfo](t, cfg, "templates", "list"); len(rows) != 2 {
+			t.Errorf("it offers %+v", rows)
+		}
+	}
+	mustCLI(t, cfg, "providers", "disable", "claude-code")
+	takes("while-disabled")
+	mustCLI(t, cfg, "settings", "set", "llm.needs-provider", "false")
+	refuses("providers enable claude-code")
+	mustCLI(t, cfg, "automations", "update", "standup", "--source", source)
+	mustCLI(t, cfg, "providers", "enable", "claude-code")
+	takes("with-one")
+	mustCLI(t, cfg, "providers", "remove", "claude-code")
+	refuses("providers add claude-code")
+	mustCLI(t, cfg, "templates", "install", "personal/cleaner")
+	enginetest.WritePrompt(t, a.Layout.Automations(), "dropped", source)
+	enginetest.FilesChanged(t, a)
+	for _, args := range [][]string{{"run", "standup", "--dry-run"}, {"start", "standup"}, {"automations", "check", "dropped"}} {
+		if out, err := cli(t, cfg, args...); err == nil || !strings.Contains(err.Error()+out, "none of its providers is set up and enabled") {
 			t.Errorf("%v: %v %s", args, err, out)
 		}
 	}
 	if out, _ := cli(t, cfg, "doctor"); strings.Contains(out, "sign in") || strings.Contains(out, "API key") {
-		t.Errorf("doctor asks for a backend: %s", out)
+		t.Errorf("doctor asks for a provider: %s", out)
 	}
-	if p := backendSetup(t, cfg); p != nil {
-		t.Errorf("setup asks for a backend: %+v", p)
+	if p := setupAbout(t, cfg, "No provider is set up"); p != nil {
+		t.Errorf("setup asks for a provider: %+v", p)
 	}
-	if rows := cliJSON[[]views.TemplateInfo](t, cfg, "templates", "list"); len(rows) != 1 || rows[0].ID != "personal/cleaner" {
-		t.Fatalf("templates list: %+v", rows)
-	}
-	mustCLI(t, cfg, "templates", "install", "personal/cleaner")
-	mustCLI(t, cfg, "settings", "set", "llm.backend", "claude-code")
-	mustCLI(t, cfg, "run", "standup", "--dry-run")
+	mustCLI(t, cfg, "settings", "reset", "llm.needs-provider")
+	takes("before-the-first")
 }

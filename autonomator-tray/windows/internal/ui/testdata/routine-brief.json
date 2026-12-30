@@ -128,7 +128,6 @@
  ],
  "source": "---\nautonomator.on: {stream: cal, type: meeting.started}\n---\nBrief me on {{event.data.title}}.\n",
  "tools": [],
- "effort": "",
  "session": "",
  "called": "prompt",
  "when": "When A meeting starts (from cal)",

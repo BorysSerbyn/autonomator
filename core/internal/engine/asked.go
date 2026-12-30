@@ -12,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
@@ -108,6 +109,17 @@ func (x *settingChanged) act(ctx context.Context, d *daemon, _ io.Writer) (any, 
 	return d.live.app.changeSettingHere(ctx, x)
 }
 
+func (x *llmProviderListed) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	return d.live.app.listLLMProviderHere(ctx, x)
+}
+
+func (x *providerSet) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	if err := d.live.app.setProviderHere(ctx, x); err != nil {
+		return nil, err
+	}
+	return d.live.providerRow(x.Name)
+}
+
 func (x *templateInstallAct) act(ctx context.Context, d *daemon, log io.Writer) (any, error) {
 	return d.live.app.installTemplateNamed(ctx, *x, log)
 }
@@ -189,20 +201,43 @@ func (x *appOpenAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, erro
 	return nil, d.live.openApps(ctx, x.Name)
 }
 
-type usageAct struct{}
+type usageAct struct{ Provider string }
 
-func (*usageAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	if err := d.live.run(ctx, d.live.backend().counter); err != nil {
+func (x *usageAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	if of := d.live.provider(x.Provider); x.Provider != "" {
+		switch {
+		case of == nil:
+			return nil, d.live.missing(Providers, x.Provider)
+		case !of.enabled():
+			return nil, said.Errorf("%s is disabled, so its usage isn't read: `%s`", x.Provider, said.Cmd("providers", "enable", x.Provider))
+		}
+	}
+	var counts []Hook
+	for n := range d.live.providersSetUp() {
+		if x.Provider == n.name || x.Provider == "" && n.enabled() {
+			counts = append(counts, n.counter)
+		}
+	}
+	if err := d.live.run(ctx, counts...); err != nil {
 		return nil, err
 	}
-	if r := d.live.backend().usage.Load(); r != nil {
-		return r.Value.Report, nil
+	all, err := d.live.providersNow()
+	if err != nil {
+		return nil, err
 	}
-	return nil, errors.New("the usage isn't read yet")
+	each := []usage.Report{}
+	for _, p := range all {
+		if p.Usage != nil && (x.Provider == p.Name || x.Provider == "" && p.Enabled) {
+			is := *p.Usage
+			is.Provider = p.Name
+			each = append(each, is)
+		}
+	}
+	return each, nil
 }
 
-func (c *Client) Usage(ctx context.Context) (usage.Report, error) {
-	return requested[usage.Report](ctx, c, &usageAct{}, io.Discard)
+func (c *Client) Usage(ctx context.Context, provider string) ([]usage.Report, error) {
+	return requested[[]usage.Report](ctx, c, &usageAct{provider}, io.Discard)
 }
 
 type setupAct struct{}
@@ -214,10 +249,6 @@ func (*setupAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 
 func (c *Client) WatchSetup(ctx context.Context, each func([]SetupProblem, error)) {
 	followAll(ctx, c, askSetup, each)
-}
-
-func (c *Client) WatchUsage(ctx context.Context, each func(AsOf[usage.Report], error)) {
-	followAll(ctx, c, askUsage, each)
 }
 
 func (c *Client) Setup() ([]SetupProblem, error) { return answered[[]SetupProblem](c, &setupAct{}) }
@@ -257,15 +288,15 @@ func (x *hooksCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, e
 	if servers = slices.Compact(servers); len(servers) > 0 {
 		d.live.readPlugins(ctx, servers)
 	}
-	a := d.live.app
+	d.live.asksTheirProviders(ctx, x.Names)
 	out := []HookFacts{}
 	for _, name := range x.Names {
 		rd, err := d.live.readAndAssessed(name)
 		if err != nil {
 			return nil, err
 		}
-		rd.Check(ctx, a)
-		v := rd.view(evaluating.Now(needsOfIts(rd.node)))
+		rd.Check()
+		v := rd.view(evaluating.Now(needsOfIts(rd.node)), evaluating.Now(d.live.theApp().listable))
 		d.live.asOfNow(v.Dependencies)
 		v.CheckedTools = rd.Tools
 		out = append(out, *v)
@@ -277,36 +308,14 @@ func (c *Client) CheckedHookViews(ctx context.Context, names ...string) ([]HookF
 	return requested[[]HookFacts](ctx, c, &hooksCheckAct{Names: names}, io.Discard)
 }
 
-type backendAct struct{}
+type servedAct struct{ Provider string }
 
-func (*backendAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	if err := errors.Join(d.live.run(ctx, d.live.backend().checker), d.looksAgainForTheCLI(ctx)); err != nil {
-		return nil, err
-	}
-	r := d.live.backend().reading.Load()
-	return BackendState{State: r.state, Chosen: r.chosen}, r.err
+func (x *servedAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	return d.live.app.servedBy(ctx, x.Provider)
 }
 
-func (c *Client) BackendState(ctx context.Context) (BackendState, error) {
-	return requested[BackendState](ctx, c, &backendAct{}, io.Discard)
-}
-
-type servedAct struct{}
-
-func (*servedAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	b, err := d.live.app.Backend()
-	if err != nil {
-		return nil, err
-	}
-	s, ok := b.(llm.ServesModels)
-	if !ok {
-		return nil, errors.New("the " + b.Name() + " backend doesn't say which models it has")
-	}
-	return s.Served(ctx), nil
-}
-
-func (c *Client) ModelsServed(ctx context.Context) (llm.Served, error) {
-	return requested[llm.Served](ctx, c, &servedAct{}, io.Discard)
+func (c *Client) ModelsServed(ctx context.Context, provider string) (llm.Served, error) {
+	return requested[llm.Served](ctx, c, &servedAct{provider}, io.Discard)
 }
 
 type reachAct struct{ Name string }
@@ -333,4 +342,34 @@ func (c *Client) InspectTrust(ctx context.Context, name string, v *HookFacts) er
 	r, err := requested[reached](ctx, c, &reachAct{name}, io.Discard)
 	v.CheckedTools, v.ToolsError, v.Warnings = r.CheckedTools, r.ToolsError, append(v.Warnings, r.Warnings...)
 	return err
+}
+
+type providersCheckAct struct{ Name string }
+
+func (x *providersCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	return d.live.checksProviders(ctx, x.Name)
+}
+
+func (c *Client) CheckProviders(ctx context.Context, name string) ([]Provider, error) {
+	return requested[[]Provider](ctx, c, &providersCheckAct{name}, io.Discard)
+}
+
+type providerOffersAct struct{}
+
+func (*providerOffersAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	return d.live.providerOffers(ctx), nil
+}
+
+func (c *Client) ProviderOffers(ctx context.Context) ([]ProviderOffer, error) {
+	return requested[[]ProviderOffer](ctx, c, &providerOffersAct{}, io.Discard)
+}
+
+type serverTryAct struct{ URL, Name string }
+
+func (x *serverTryAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	return d.live.triesServer(ctx, x.URL, x.Name)
+}
+
+func (c *Client) TryServer(ctx context.Context, url, name string) (ServerTried, error) {
+	return requested[ServerTried](ctx, c, &serverTryAct{url, name}, io.Discard)
 }

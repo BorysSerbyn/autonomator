@@ -147,7 +147,7 @@ func TestOneThatReliesOnAnotherWaitsUntilItsWell(t *testing.T) {
 		t.Fatalf("one yes trusts all of it, and turns on only the one chosen: %+v", below)
 	}
 	c.wants("report", runstatus.HealthError, "analysis is paused")
-	cliFails(t, c.cfg, "analysis is paused", "run", "report")
+	cliFails(t, c.cfg, "collector is paused", "run", "report")
 
 	mustCLI(t, c.cfg, "automations", "resume", "analysis")
 	c.wants("report", runstatus.HealthError, "collector is paused")

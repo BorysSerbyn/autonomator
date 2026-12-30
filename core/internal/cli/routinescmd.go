@@ -35,7 +35,7 @@ func newAutomationsCmd(use string, g group) *cobra.Command {
 	}
 	cmd.AddCommand(newRunnablesListCmd(g), newClockShowCmd(g), newClockCreateCmd(), newClockUpdateCmd(g),
 		newClockDeleteCmd(g), newClockCheckCmd(), newTrustCmd(g), newPauseCmd(g, false), newPauseCmd(g, true), newFireCmd(), newLogsCmd(),
-		newReportCmd(), newCatchUpCmd(g), newBackfillCmd(), newDismissCmd(g))
+		newReportCmd(), newCatchUpCmd(g), newBackfillCmd(), newDismissCmd(g), newRunsOnCmd())
 	return cmd
 }
 

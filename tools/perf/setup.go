@@ -62,6 +62,7 @@ func (d *daemon) setUp() error {
 	if err := d.startWith(remotes, plugins); err != nil {
 		return err
 	}
+	d.lists = d.listsItsProvider()
 	for _, app := range apps {
 		if err := d.addApp(app); err != nil {
 			return err
@@ -101,8 +102,15 @@ func (d *daemon) startWith(remoteNames, pluginNames []string) error {
 	return d.start(0)
 }
 
-const settings = "settings:\n  update.auto: false\n  mcp.connect: false\n" +
-	"  llm.backend: api\n  llm.api.url: http://127.0.0.1:9/v1\n  llm.api.model: unused\n"
+const (
+	provider = "127-0-0-1"
+	model    = "unused"
+	modelsAt = "127.0.0.1:9"
+)
+
+const settings = "settings:\n  update.auto: false\n  mcp.connect: false\n"
+
+const itsBackend = "  llm.backend: api\n  llm.api.url: http://" + modelsAt + "/v1\n  llm.api.model: " + model + "\n"
 
 func (d *daemon) configure(remoteNames, pluginNames []string) error {
 	if err := d.writeRemotes(remoteNames); err != nil {
@@ -112,7 +120,11 @@ func (d *daemon) configure(remoteNames, pluginNames []string) error {
 		return err
 	}
 	var c strings.Builder
-	c.WriteString(settings + "remotes:\n")
+	c.WriteString(settings)
+	if d.lists == "" {
+		c.WriteString(itsBackend)
+	}
+	c.WriteString("remotes:\n")
 	for _, remote := range remoteNames {
 		fmt.Fprintf(&c, "  %s: {destination: %s, command: autono}\n", remote, remote)
 	}
@@ -242,9 +254,16 @@ func (d *daemon) addStream(s executable) error {
 
 func (d *daemon) addPrompt(i int) error {
 	name, needs := routine(i), slices.Compact([]string{plugins[i%len(plugins)], plugins[i/len(plugins)%len(plugins)]})
-	prompt := fmt.Sprintf("---\nautonomator.schedule: \"%d %d * * *\"\nautonomator.servers: [%s]\nautonomator.outcome: {done: It is done., nothingToDo: []}\n---\nLook at my %s and tell me what changed.\n",
-		i%60, farFromNow, strings.Join(needs, ", "), strings.Join(needs, " and "))
+	prompt := fmt.Sprintf("---\n%sautonomator.schedule: \"%d %d * * *\"\nautonomator.servers: [%s]\nautonomator.outcome: {done: It is done., nothingToDo: []}\n---\nLook at my %s and tell me what changed.\n",
+		d.lists, i%60, farFromNow, strings.Join(needs, ", "), strings.Join(needs, " and "))
 	return d.addFrom("automations", "create", name, d.path("src", name+".prompt"), prompt, "--resume")
+}
+
+func (d *daemon) listsItsProvider() string {
+	if d.run("providers", "list") != nil {
+		return ""
+	}
+	return "autonomator.llmProviders: [" + provider + "]\n"
 }
 
 func routine(i int) string { return fmt.Sprintf("%s%d", routineName, i+1) }

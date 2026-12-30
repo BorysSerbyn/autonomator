@@ -118,7 +118,7 @@ func TestEachNodeKeepsItsKindsTitleAndIconWhateverItsGroup(t *testing.T) {
 		{"app:mail", "automation", "App", "window", true},
 		{"remote:r", "remote", "Remote", "server", false},
 		{"config", "internal", "Internal", "circle", false},
-		{"backend", "shared", "LLM", "circle", false},
+		{"provider:claude-code", "shared", "Provider", "server", false},
 	}
 	status := func() *runstatus.Status {
 		s := &runstatus.Status{Nodes: []runstatus.Node{{Key: "core"}}}
@@ -178,10 +178,10 @@ func TestWhatIInstalledAndWhatOnlyItReliesOnIsAutomation(t *testing.T) {
 func TestWhatEveryPromptReliesOnIsAGroupOfItsOwnHiddenAtFirst(t *testing.T) {
 	status := func() *runstatus.Status {
 		return &runstatus.Status{Nodes: []runstatus.Node{
-			{Key: "core", Below: []string{"automation:a", "automation:b", "backend"}},
-			{Key: "automation:a", UserDefined: true, Below: []string{"backend"}},
-			{Key: "automation:b", UserDefined: true, Below: []string{"backend"}},
-			{Key: "backend"},
+			{Key: "core", Below: []string{"automation:a", "automation:b", "provider:claude-code"}},
+			{Key: "automation:a", UserDefined: true, Below: []string{"provider:claude-code"}},
+			{Key: "automation:b", UserDefined: true, Below: []string{"provider:claude-code"}},
+			{Key: "provider:claude-code"},
 		}}
 	}
 	for show, lines := range map[string]int{"internal": 2, "shared": 5} {
@@ -225,8 +225,8 @@ func TestEachRemoteIsDrawnWithItsAutomationsAroundItBeyondTheFirstRing(t *testin
 			withBelow(automation("", "a", "routines"), "stream:p"),
 			automation("", "b", "hooks"),
 			{Key: "stream:p", Name: "p", UserDefined: true},
-			{Key: "remote:up", Name: "up", Below: []string{"up:backend", "automation:up:x", "automation:up:y", "automation:up:z", "tool:up:s"}},
-			theirs("up:backend"),
+			{Key: "remote:up", Name: "up", Below: []string{"up:provider:claude-code", "automation:up:x", "automation:up:y", "automation:up:z", "tool:up:s"}},
+			theirs("up:provider:claude-code"),
 			theirs("tool:up:s"),
 			theirs("sign-in:up:g"),
 			withBelow(automation("up", "up:x", "hooks"), "sign-in:up:g"),

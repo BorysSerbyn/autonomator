@@ -36,7 +36,7 @@ type Problem struct {
 	Severity    Severity
 	Setup       bool
 	PassesPause bool
-	Blocks      bool
+	HidesBelow  bool
 	Quiet       bool
 	Opens       runstatus.Target
 	StoppedBy   string
@@ -62,15 +62,6 @@ func Reasons(ps []Problem) []runstatus.Reason {
 	return out
 }
 
-func Blocking(ps []Problem) *Problem {
-	for _, p := range ps {
-		if p.Blocks {
-			return &p
-		}
-	}
-	return nil
-}
-
 func (p Problem) Err() error {
 	switch {
 	case p.Fix.IsZero():
@@ -88,6 +79,12 @@ func EachOnce(ps []Problem) (once []Problem) {
 		}
 	}
 	return once
+}
+
+func Without(ps, those []Problem) []Problem {
+	return slices.DeleteFunc(slices.Clone(ps), func(p Problem) bool {
+		return slices.ContainsFunc(those, func(o Problem) bool { return o.What.String() == p.What.String() })
+	})
 }
 
 func Errors(ps []Problem) []Problem {

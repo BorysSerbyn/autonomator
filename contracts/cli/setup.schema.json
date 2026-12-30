@@ -30,8 +30,16 @@
             "trust",
             "install",
             "connect",
+            "enable",
+            "disable",
+            "check",
+            "remove",
+            "sign-out",
             "show",
-            "set"
+            "set",
+            "add",
+            "move-up",
+            "move-down"
           ]
         },
         "label": {
@@ -282,5 +290,5 @@
     "open"
   ],
   "title": "autono setup --json",
-  "description": "SetupOutput is `setup --json`: the setup problems, what only I can set up (the model backend, sign-ins, permissions, trusting automations and apps)."
+  "description": "SetupOutput is `setup --json`: the setup problems, what only I can set up (providers, sign-ins, permissions, trusting automations and apps)."
 }

@@ -34,6 +34,8 @@ type appNode struct {
 	notifications *evaluating.Output[*gathered]
 	toSetUp       *evaluating.Output[*[]SetupProblem]
 	remotes       *evaluating.Output[*AsOf[[]runstatus.Remote]]
+	providers     *evaluating.Output[*AsOf[[]Provider]]
+	listable      *evaluating.Output[[]listable]
 }
 
 const thatItBegan = "that it began"
@@ -102,6 +104,12 @@ func (n *appNode) Implies() (says desired.Says) {
 
 func setupProblem(what, fix said.Text, severity problem.Severity) problem.Problem {
 	return problem.Problem{What: what, Fix: fix, Severity: severity, Setup: true, Opens: runstatus.Target{Action: "show-setup"}}
+}
+
+func blockingSetup(what, fix said.Text) problem.Problem {
+	p := setupProblem(what, fix, problem.Error)
+	p.HidesBelow = true
+	return p
 }
 
 type follower struct {

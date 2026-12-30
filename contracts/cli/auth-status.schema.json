@@ -30,8 +30,16 @@
             "trust",
             "install",
             "connect",
+            "enable",
+            "disable",
+            "check",
+            "remove",
+            "sign-out",
             "show",
-            "set"
+            "set",
+            "add",
+            "move-up",
+            "move-down"
           ]
         },
         "label": {

@@ -63,13 +63,13 @@ func TestWhatARunCostIsCountedOnceThoughItsHistoryCantBeSaved(t *testing.T) {
 	for i := range 2 {
 		at := now.Add(time.Duration(i) * time.Second)
 		must(t, a.graph.writer.applyAndAwait(t.Context(), &ranEnded{history.Entry{Run: runstatus.Run{Hook: "p", StartedAt: at, FinishedAt: &at, Outcome: runstatus.OutcomeSuccess}, Result: &llm.Result{Backend: "api", CostUSD: 2}}}))
-		if spent := a.graph.backend().spending(); !its.cantBeSaved() || len(spent) != i+1 {
+		if spent := a.graph.spending().kept(); !its.cantBeSaved() || len(spent) != i+1 {
 			t.Fatalf("after run %d: %+v", i+1, spent)
 		}
 	}
 	must(t, os.Remove(folder))
 	must(t, a.graph.writer.applyAndAwait(t.Context(), &changeOf[*runHistory]{its, ok(its.writesDown(t.Context(), a, func(time.Duration) {}))(t)}))
-	if spent := a.graph.backend().spending(); its.cantBeSaved() || len(spent) != 2 {
+	if spent := a.graph.spending().kept(); its.cantBeSaved() || len(spent) != 2 {
 		t.Fatalf("once written down: %+v", spent)
 	}
 }

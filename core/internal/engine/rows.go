@@ -40,6 +40,7 @@ type row[T any] struct {
 	is     *T
 	broken *installation.Broken
 	hears  *automations.On
+	uses   string
 }
 
 type listsOfTheApp struct {

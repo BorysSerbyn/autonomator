@@ -1,0 +1,570 @@
+[
+  {
+    "name": "anthropic",
+    "title": "anthropic",
+    "subtitle": "Anthropic's API, paid per token · No automation uses it",
+    "path": "/home/me/.config/autonomator/providers/anthropic.yaml",
+    "runsOn": "Anthropic's API, paid per token",
+    "enabled": true,
+    "health": "ok",
+    "healthText": "Working",
+    "usedBy": [],
+    "usedByText": "No automation uses it",
+    "usage": {
+      "text": "$0.00 of $2.00 in the last 5h",
+      "percent": 0,
+      "over": false,
+      "report": {
+        "kind": "budget",
+        "windows": [
+          {
+            "name": "window",
+            "length": "5h",
+            "spentUsd": 0,
+            "budgetUsd": 2,
+            "over": false,
+            "label": "Window (5h)",
+            "text": "$0.00 of $2.00"
+          },
+          {
+            "name": "week",
+            "length": "7d",
+            "spentUsd": 0,
+            "budgetUsd": 20,
+            "over": false,
+            "label": "Week (7d)",
+            "text": "$0.00 of $20.00"
+          }
+        ],
+        "over": false,
+        "title": ""
+      }
+    },
+    "signIn": {
+      "title": "Key",
+      "state": "Stored",
+      "note": "Kept in your keyring, for api.anthropic.com only.",
+      "keyStored": true,
+      "actions": [
+        {
+          "name": "sign-in",
+          "label": "Replace Key…",
+          "command": [
+            "auth",
+            "login",
+            "anthropic"
+          ]
+        },
+        {
+          "name": "sign-out",
+          "label": "Remove Key",
+          "command": [
+            "auth",
+            "logout",
+            "anthropic"
+          ]
+        }
+      ]
+    },
+    "settings": [
+      {
+        "key": "providers.anthropic.budget-window-usd",
+        "type": "number",
+        "default": 2,
+        "description": "What runs may spend on it in the rolling short window (0: no limit); past it, scheduled runs on it don't start.",
+        "unit": "USD",
+        "min": 0,
+        "value": 2,
+        "isDefault": true,
+        "valueText": "2",
+        "defaultText": "2",
+        "label": "Budget in any 5h",
+        "help": "Past either budget, scheduled runs don't start. 0: no limit.",
+        "ofUsage": true,
+        "askedAs": "--budget-window-usd"
+      },
+      {
+        "key": "providers.anthropic.budget-weekly-usd",
+        "type": "number",
+        "default": 20,
+        "description": "What runs may spend on it in the rolling 7 days (0: no limit); past it, scheduled runs on it don't start.",
+        "unit": "USD",
+        "min": 0,
+        "value": 20,
+        "isDefault": true,
+        "valueText": "20",
+        "defaultText": "20",
+        "label": "Budget in any 7 days",
+        "help": "0: no limit.",
+        "ofUsage": true,
+        "askedAs": "--budget-weekly-usd"
+      },
+      {
+        "key": "providers.anthropic.budget-window",
+        "type": "duration",
+        "default": "5h",
+        "description": "Length of its rolling short budget window, at most 7 days.",
+        "value": "5h",
+        "isDefault": true,
+        "valueText": "5h",
+        "defaultText": "5h",
+        "label": "Short budget's length",
+        "help": "At most 7 days.",
+        "ofUsage": true
+      },
+      {
+        "key": "providers.anthropic.model",
+        "type": "string",
+        "default": "",
+        "description": "The model a prompt runs on with it when its llmProviders give none: its name on that API (e.g. claude-sonnet-5-5, gpt-5.5, qwen3:8b). Empty: each prompt has to give one.",
+        "value": "",
+        "isDefault": false,
+        "valueText": "",
+        "defaultText": "",
+        "label": "Default model",
+        "help": "For automations whose list gives no model for it.",
+        "placeholder": "None",
+        "choices": [
+          "claude-opus-5-6",
+          "claude-sonnet-5-6",
+          "claude-haiku-5-5"
+        ]
+      }
+    ],
+    "actions": [
+      {
+        "name": "check",
+        "label": "Check Again",
+        "command": [
+          "providers",
+          "check",
+          "anthropic"
+        ]
+      },
+      {
+        "name": "disable",
+        "label": "Disable",
+        "command": [
+          "providers",
+          "disable",
+          "anthropic"
+        ]
+      },
+      {
+        "name": "remove",
+        "label": "Remove…",
+        "command": [
+          "providers",
+          "remove",
+          "anthropic"
+        ],
+        "confirm": {
+          "title": "Remove anthropic?",
+          "text": "Its settings and its key are deleted."
+        }
+      }
+    ],
+    "url": "https://api.anthropic.com",
+    "models": [
+      "claude-opus-5-6",
+      "claude-sonnet-5-6",
+      "claude-haiku-5-5"
+    ],
+    "efforts": [],
+    "keepAlive": "1m"
+  },
+  {
+    "name": "claude-code",
+    "title": "Claude Code",
+    "subtitle": "Your Claude plan · 3 automations use it",
+    "path": "/home/me/.config/autonomator/providers/claude-code.yaml",
+    "description": "Claude Code on your Claude subscription",
+    "runsOn": "Your Claude plan",
+    "enabled": true,
+    "health": "error",
+    "healthText": "Needs fixing",
+    "problems": [
+      {
+        "action": "show-setup",
+        "text": "Claude Code isn't signed in",
+        "fix": "autono auth login claude-code --browser",
+        "health": "error",
+        "setup": true,
+        "actions": [
+          {
+            "name": "sign-in",
+            "label": "Sign In",
+            "command": [
+              "auth",
+              "login",
+              "claude-code",
+              "--browser"
+            ]
+          }
+        ]
+      }
+    ],
+    "usedBy": [
+      "morning-brief",
+      "standup",
+      "weekly-review"
+    ],
+    "usedByText": "3 automations use it",
+    "usage": {
+      "text": "61% of the week",
+      "percent": 61,
+      "limitPercent": 90,
+      "over": false,
+      "report": {
+        "kind": "plan",
+        "limitPercent": 90,
+        "windows": [
+          {
+            "name": "session",
+            "length": "5h",
+            "usedPercent": 42,
+            "resetsAt": "2026-12-30T04:00:00Z",
+            "over": false,
+            "label": "Session (5h)",
+            "text": "42% used",
+            "caption": "Resets Today at 04:00."
+          },
+          {
+            "name": "weekly",
+            "length": "7d",
+            "usedPercent": 61,
+            "resetsAt": "2027-01-03T07:00:00Z",
+            "over": false,
+            "label": "Weekly (7d)",
+            "text": "61% used",
+            "caption": "Resets 3 Jan 2027 at 07:00."
+          }
+        ],
+        "fetchedAt": "2026-12-30T01:26:27.080127105Z",
+        "over": false,
+        "title": "Limit: 90% of the plan",
+        "notes": [
+          "As of Today at 01:26."
+        ]
+      }
+    },
+    "signIn": {
+      "title": "Sign-in",
+      "state": "Not signed in",
+      "note": "Claude Code's own. Nothing of it is stored here.",
+      "keyStored": false,
+      "actions": [
+        {
+          "name": "sign-in",
+          "label": "Sign In…",
+          "command": [
+            "auth",
+            "login",
+            "claude-code",
+            "--browser"
+          ]
+        }
+      ]
+    },
+    "settings": [
+      {
+        "key": "providers.claude-code.usage-limit",
+        "type": "percent",
+        "default": 90,
+        "description": "Scheduled runs on it don't start while the Claude plan's 5-hour or weekly usage is above this share (they're recorded as skipped); runs started by hand still run. A run that hits the plan's limit stops scheduled runs until it resets.",
+        "unit": "%",
+        "min": 0,
+        "max": 100,
+        "value": 90,
+        "isDefault": true,
+        "valueText": "90",
+        "defaultText": "90",
+        "label": "Usage limit",
+        "help": "Past this share of the 5-hour or weekly limit, scheduled runs don't start. Runs you start still do.",
+        "ofUsage": true,
+        "askedAs": "--usage-limit"
+      }
+    ],
+    "actions": [
+      {
+        "name": "check",
+        "label": "Check Again",
+        "command": [
+          "providers",
+          "check",
+          "claude-code"
+        ]
+      },
+      {
+        "name": "disable",
+        "label": "Disable",
+        "command": [
+          "providers",
+          "disable",
+          "claude-code"
+        ],
+        "confirm": {
+          "title": "Disable Claude Code?",
+          "text": "3 automations use it: each moves to the next on its list that's set up and enabled, or won't run without one. Nothing can run on it until it's enabled again. Its settings and key stay."
+        }
+      },
+      {
+        "name": "remove",
+        "label": "Remove…",
+        "command": [
+          "providers",
+          "remove",
+          "claude-code"
+        ],
+        "confirm": {
+          "title": "Remove Claude Code?",
+          "text": "3 automations use it: each moves to the next on its list that's set up and enabled, or won't run without one. Its settings here are deleted. Claude Code itself stays installed and signed in."
+        }
+      }
+    ],
+    "models": [
+      "opus",
+      "sonnet",
+      "haiku"
+    ],
+    "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ]
+  },
+  {
+    "name": "codex",
+    "title": "Codex",
+    "subtitle": "Codex's own sign-in · No automation uses it",
+    "path": "/home/me/.config/autonomator/providers/codex.yaml",
+    "description": "OpenAI's Codex CLI",
+    "runsOn": "Codex's own sign-in",
+    "experimental": true,
+    "enabled": false,
+    "health": "none",
+    "healthText": "Disabled",
+    "usedBy": [],
+    "usedByText": "No automation uses it",
+    "usage": {
+      "text": "The app can't read Codex's usage, so it sets no limit. A run that hits Codex's own fails, and says so.",
+      "over": false,
+      "report": {
+        "kind": "none",
+        "windows": [],
+        "over": false,
+        "title": "No usage limit with this provider: its usage can't be read, and its runs have no cost.",
+        "titleInBody": true
+      }
+    },
+    "signIn": {
+      "title": "Sign-in",
+      "state": "Not checked yet",
+      "note": "Codex's own.",
+      "keyStored": false,
+      "actions": []
+    },
+    "settings": [],
+    "actions": [
+      {
+        "name": "enable",
+        "label": "Enable",
+        "command": [
+          "providers",
+          "enable",
+          "codex"
+        ]
+      },
+      {
+        "name": "remove",
+        "label": "Remove…",
+        "command": [
+          "providers",
+          "remove",
+          "codex"
+        ],
+        "confirm": {
+          "title": "Remove Codex?",
+          "text": "Its settings here are deleted. Codex itself stays installed and signed in."
+        }
+      }
+    ],
+    "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ]
+  },
+  {
+    "name": "ollama",
+    "title": "ollama",
+    "subtitle": "qwen3:8b at localhost:11434 · 1 automation uses it",
+    "path": "/home/me/.config/autonomator/providers/ollama.yaml",
+    "runsOn": "qwen3:8b at localhost:11434",
+    "enabled": true,
+    "health": "ok",
+    "healthText": "Working",
+    "usedBy": [
+      "inbox-triage"
+    ],
+    "usedByText": "1 automation uses it",
+    "usage": {
+      "text": "Its runs have no list price, so there's no budget to set.",
+      "over": false,
+      "report": {
+        "kind": "none",
+        "windows": [],
+        "over": false,
+        "title": "No usage limit with this provider: its usage can't be read, and its runs have no cost.",
+        "titleInBody": true
+      }
+    },
+    "signIn": {
+      "title": "Key",
+      "state": "None stored",
+      "note": "Kept in your keyring, for localhost:11434 only.",
+      "keyStored": false,
+      "actions": [
+        {
+          "name": "sign-in",
+          "label": "Add Key…",
+          "command": [
+            "auth",
+            "login",
+            "ollama"
+          ]
+        }
+      ]
+    },
+    "settings": [
+      {
+        "key": "providers.ollama.url",
+        "type": "string",
+        "default": "",
+        "description": "The URL of its API. Anthropic's (https://api.anthropic.com) speaks its own protocol and its runs count toward its budgets at list prices; any other URL speaks the OpenAI-compatible one: OpenAI's (https://api.openai.com/v1), DeepSeek, Kimi, or your own server such as Ollama (http://localhost:11434/v1), llama.cpp's llama-server, vLLM or LM Studio (experimental, untested); those runs have no list price. Its key: `auth login \u003cname\u003e` (Ollama needs none), which goes to this server only.",
+        "value": "http://localhost:11434/v1",
+        "isDefault": false,
+        "valueText": "http://localhost:11434/v1",
+        "defaultText": "",
+        "label": "URL",
+        "help": "The server's address. Its key is for this server only: another URL needs its key again.",
+        "needed": true
+      },
+      {
+        "key": "providers.ollama.model",
+        "type": "string",
+        "default": "",
+        "description": "The model a prompt runs on with it when its llmProviders give none: its name on that API (e.g. claude-sonnet-5-5, gpt-5.5, qwen3:8b). Empty: each prompt has to give one.",
+        "value": "qwen3:8b",
+        "isDefault": false,
+        "valueText": "qwen3:8b",
+        "defaultText": "",
+        "label": "Default model",
+        "help": "For automations whose list gives no model for it.",
+        "placeholder": "None",
+        "choices": [
+          "qwen3:8b",
+          "gemma3:12b",
+          "llama3.2:3b"
+        ],
+        "askedAs": "--model"
+      },
+      {
+        "key": "providers.ollama.context",
+        "type": "int",
+        "default": 0,
+        "description": "How much the model holds at once, prompt and answer together. Below 16000, a run isn't asked for its outcome, which leaves the room to the prompt: it's done if what the app checks itself held. 0: what autonomator knows of the model, as it does of Apple's; if nothing, it's asked.",
+        "unit": "tokens",
+        "min": 0,
+        "value": 40960,
+        "isDefault": false,
+        "valueText": "40960",
+        "defaultText": "0",
+        "label": "Context size",
+        "help": "How much the model holds at once, prompt and answer together. 0: not known."
+      },
+      {
+        "key": "providers.ollama.keep-alive",
+        "type": "string",
+        "default": "1m",
+        "description": "How long an OpenAI-compatible server keeps the model loaded after the last request from anyone, sent with each request (Ollama's keep_alive; other servers ignore it). 0 unloads after each request; empty leaves the server's own.",
+        "value": "1m",
+        "isDefault": true,
+        "valueText": "1m",
+        "defaultText": "1m",
+        "label": "Keep loaded",
+        "help": "How long the server keeps the model in memory after a run. Ollama heeds it.",
+        "placeholder": "The server's own"
+      },
+      {
+        "key": "providers.ollama.app",
+        "type": "string",
+        "default": "",
+        "description": "The app that serves its URL on this machine (`apps list` names them): it's kept open while this provider is enabled. Empty: none, the server is looked after elsewhere.",
+        "value": "",
+        "isDefault": true,
+        "valueText": "",
+        "defaultText": "",
+        "label": "App that serves it",
+        "help": "Kept open while this provider is enabled.",
+        "placeholder": "None"
+      }
+    ],
+    "actions": [
+      {
+        "name": "check",
+        "label": "Check Again",
+        "command": [
+          "providers",
+          "check",
+          "ollama"
+        ]
+      },
+      {
+        "name": "disable",
+        "label": "Disable",
+        "command": [
+          "providers",
+          "disable",
+          "ollama"
+        ],
+        "confirm": {
+          "title": "Disable ollama?",
+          "text": "1 automation uses it: each moves to the next on its list that's set up and enabled, or won't run without one. Nothing can run on it until it's enabled again. Its settings and key stay."
+        }
+      },
+      {
+        "name": "remove",
+        "label": "Remove…",
+        "command": [
+          "providers",
+          "remove",
+          "ollama"
+        ],
+        "confirm": {
+          "title": "Remove ollama?",
+          "text": "1 automation uses it: each moves to the next on its list that's set up and enabled, or won't run without one. Its settings are deleted."
+        }
+      }
+    ],
+    "url": "http://localhost:11434/v1",
+    "model": "qwen3:8b",
+    "models": [
+      "qwen3:8b",
+      "gemma3:12b",
+      "llama3.2:3b"
+    ],
+    "efforts": [
+      "none",
+      "low",
+      "medium",
+      "high"
+    ],
+    "context": 40960,
+    "keepAlive": "1m"
+  }
+]

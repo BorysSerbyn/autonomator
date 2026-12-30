@@ -12,7 +12,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
@@ -145,12 +144,13 @@ func (e *ExternalApp) bring(ctx context.Context, running bool) error {
 
 func (e *ExternalApp) wanted() (running, wants bool) {
 	closed := e.closed.Load()
+	_, unusable := e.trustedDefinition()
 	switch {
 	case len(e.holders()) > 0:
 		return false, true
 	case e.used():
 		return true, true
-	case blocking(e) != nil:
+	case unusable != nil:
 		return false, false
 	}
 	return true, closed != nil && closed.WasRunning || len(e.keptOpenFor()) > 0
@@ -257,8 +257,6 @@ func newExternalApp(name string) *ExternalApp {
 	return e
 }
 
-func (*ExternalApp) dropLogs() error { return nil }
-
 func (e *ExternalApp) Implies() desired.Says { return itself(e, e.claimed()) }
 
 const answerStands = 2 * time.Minute
@@ -288,8 +286,6 @@ func (e *ExternalApp) dueChecks() []Hook {
 
 func (*ExternalApp) called() string { return "app" }
 
-const appKey = "app:"
-
 func (e *ExternalApp) Key() string { return appKey + e.Name() }
 
 type savedExternalApp struct {
@@ -317,19 +313,8 @@ func (e *ExternalApp) judged(file fileSays[appDefinition], running *runningRead,
 	if file.neverInstalled && with.app(e.name) != nil {
 		v.Problems = nil
 	}
-	v.Outcome, v.Offers = runstatus.OutcomeFailed, &statustree.Offer{Of: appOffer{e.Key(), e.name, running.says(false), len(holdersIn(claims)) > 0}}
+	v.Offers = &statustree.Offer{Of: appOffer{e.Key(), e.name, running.says(false), len(holdersIn(claims)) > 0}}
 	return hooks.shownIn(v)
-}
-
-type appOffer struct {
-	key, name    string
-	closed, held bool
-}
-
-func (o appOffer) missing() bool { return o.closed && !o.held }
-
-func (o appOffer) neededBy(what string) problem.Problem {
-	return problem.Problem{What: said.T(what + " needs the app " + o.name + " running, and it isn't"), Fix: said.T(said.Cmd("apps", "open", o.name)), Severity: problem.Error}
 }
 
 func (e *ExternalApp) mayBeKeptOpenFor() (by []statustree.Node) {
@@ -342,9 +327,6 @@ func (e *ExternalApp) mayBeKeptOpenFor() (by []statustree.Node) {
 }
 
 func (e *ExternalApp) keptOpenFor() (by []statustree.Node) {
-	if !e.g.app.Settings().Bool("apps.keep-open") {
-		return nil
-	}
 	for n := range installed[keepsOpen](e.g) {
 		if n.keepsOpen(e) {
 			by = append(by, n)

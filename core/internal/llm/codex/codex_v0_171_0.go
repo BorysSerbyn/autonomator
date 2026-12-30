@@ -181,6 +181,8 @@ func (codex0_171_0) Events(stdout []byte) Events {
 func (codex0_171_0) RunError(msg string) error { return codexError(msg) }
 func (codex0_171_0) LoginCommand() string      { return "codex login" }
 
+func (codex0_171_0) LoginArgs() []string { return []string{"login"} }
+
 func (codex0_171_0) LoginStatusArgs() []string {
 	return []string{"--config", `cli_auth_credentials_store="file"`, "login", "status"}
 }

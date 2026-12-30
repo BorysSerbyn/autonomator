@@ -12,18 +12,18 @@ final class SettingsModel: ObservableObject, Page {
     @Published var loadError: String?
     @Published var loginItems: LoginItems?
     @Published var loginError: String?
-    @Published var usage: Components.Schemas.UsageReport?
-    @Published var usageError: String?
     @Published var expanded: Set<String> = []
     let cli: CLI
     let reveal = Reveal()
+    let providers: ProvidersModel
     let remotes: RemotesModel
-    private var following: Following?
     private var generation = 0
     private var openedDefaults = false
+    static let remotesID = "the remotes"
 
     init(cli: CLI, openGroups: Set<String>? = nil) {
         self.cli = cli
+        providers = ProvidersModel(cli: cli)
         remotes = RemotesModel(cli: cli)
         if let openGroups {
             expanded = openGroups
@@ -32,27 +32,15 @@ final class SettingsModel: ObservableObject, Page {
     }
 
     func load() {
+        providers.follow(from: reveal)
         remotes.follow(from: reveal)
-        if following == nil {
-            let heard = reveal.expect()
-            following = Following.started(cli: cli, arguments: ["usage"]) {
-                [weak self] (reading: Result<Components.Schemas.UsageReport, CLI.Failure>) in
-                self?.reveal.hold {
-                    self?.used(reading)
-                    heard()
-                }
-            }
-        }
         reload()
     }
 
     func left() {
+        providers.left()
         remotes.left()
-        following?.stop()
-        following = nil
     }
-
-    deinit { following?.stop() }
 
     private func reload() {
         generation += 1
@@ -74,18 +62,13 @@ final class SettingsModel: ObservableObject, Page {
         }
     }
 
-    private func used(_ reading: Result<Components.Schemas.UsageReport, CLI.Failure>) {
-        switch reading {
-        case .success(let report): (usage, usageError) = (report, nil)
-        case .failure(let failure): usageError = failure.message
-        }
-    }
-
     private func openDefaults() {
         guard !openedDefaults, !settings.isEmpty else { return }
         openedDefaults = true
-        if expanded.isEmpty { expanded = Set(KeyTree.build(settings) { $0.key }.map(\.id)) }
+        expanded.formUnion(KeyTree.build(settings) { $0.key }.map(\.id))
     }
+
+    func showRemotes() { expanded.insert(Self.remotesID) }
 
     func isOpen(_ id: String) -> Bool { expanded.contains(id) }
 
@@ -143,8 +126,10 @@ struct SettingsView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         SettingsCard { startAtLogin }
-                        SettingsCard { UsageView(report: model.usage, error: model.usageError) }
-                        RemotesCard(model: model.remotes)
+                        ProvidersCard(model: model.providers)
+                        RemotesCard(model: model.remotes, open: model.isOpen(SettingsModel.remotesID)) {
+                            model.toggle(SettingsModel.remotesID)
+                        }
                         ForEach(KeyTree.build(model.settings) { $0.key }) { group in
                             SettingsGroupView(group: group, model: model)
                         }

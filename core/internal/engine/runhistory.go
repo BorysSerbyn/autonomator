@@ -197,6 +197,15 @@ func (n *runHistory) newest(is func(history.Entry) bool) *runstatus.Run {
 
 func isALastRun(e history.Entry) bool { return !occurrence.CatchesUp(e.Origin) }
 
+func (g *graph) eachRun(do func(*history.Entry)) {
+	for h := range all[*runHistory](g) {
+		h.runs.EachKept(do)
+		for _, e := range h.itsRuns() {
+			do(e)
+		}
+	}
+}
+
 func settlesHowItGoes(e history.Entry) bool {
 	return isALastRun(e) && e.Ended() && e.Outcome != runstatus.OutcomeStopped
 }

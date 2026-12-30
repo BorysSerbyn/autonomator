@@ -61,7 +61,8 @@
           "enum": [
             "automations",
             "streams",
-            "notifications"
+            "notifications",
+            "providers"
           ],
           "description": "Name is the section's, as views' section says it."
         },

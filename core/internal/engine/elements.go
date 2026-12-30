@@ -52,7 +52,7 @@ func (f *flow[In, Out]) goes(of thing) evaluating.Input[hookGoes] {
 
 func (f *flow[In, Out]) stuck() *problem.Problem {
 	return &problem.Problem{What: said.T("it's stuck: it began to " + f.Name() + " more than " + settings.DurationText(f.does.atMost) + " ago and hasn't finished"),
-		Fix: said.T("if the computer is asking you for something, such as to unlock the Keychain or keyring, answer it; if not, ", restartTheDaemon()), Severity: problem.Error, PassesPause: true, Blocks: f.does.blocks}
+		Fix: said.T("if the computer is asking you for something, such as to unlock the Keychain or keyring, answer it; if not, ", restartTheDaemon()), Severity: problem.Error, PassesPause: true}
 }
 
 var turnOf = map[runstatus.ElementKind]mainloop.Turn{runstatus.Sensor: mainloop.Anytime, runstatus.Controller: mainloop.Settling}
@@ -90,7 +90,9 @@ func (g *graph) controller[T thing](of T, d deed, decide deciding[T], first isWi
 	for _, t := range more {
 		on = append(on, t.within())
 	}
-	return own(g, of, runstatus.Controller, d, on, decide.once().of(of))
+	c := own(g, of, runstatus.Controller, d, on, decide.once().of(of))
+	of.tendedBy().controllers = append(of.tendedBy().controllers, c)
+	return c
 }
 
 func (g *graph) builder[T thing](of T, d deed, decide deciding[T], first isWithin, more ...isWithin) *Controller {
@@ -104,6 +106,7 @@ type acting func(a *App) toOutside
 func (g *graph) actuator(of thing, d deed, fix said.Text, p pace, act acting, first fromStateChange, more ...fromStateChange) *Actuator {
 	h := own(g, of, runstatus.Actuator, d, append([]fromStateChange{first}, more...), func(_ context.Context, a *App, _ mainloop.Fired) (toOutside, error) { return act(a), nil })
 	h.pace, h.fix = p, fix
+	of.tendedBy().actuators = append(of.tendedBy().actuators, h)
 	return h
 }
 
@@ -194,5 +197,4 @@ func (g *graph) taker[T takesWhatsItsOwn](of T, d deed, from thing, take decidin
 		}
 		return take(ctx, a, again)
 	}, hears, rewritten...)
-	of.tendedBy().taker = taker
 }

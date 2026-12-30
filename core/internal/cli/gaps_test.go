@@ -35,6 +35,7 @@ func TestGapsCommands(t *testing.T) {
 		src := "---\nautonomator.schedule: \"0 * * * *\"\nautonomator.each-run: " + each + "\nautonomator.catch-up-window: 7d\n---\nhi"
 		enginetest.WritePrompt(t, a.Layout.Automations(), name, src)
 	}
+	enginetest.AddProvider(t, cfg, "claude-code", nil)
 	occ := lastHoursGap(t, a, "timesheet")
 	enginetest.Daemon(t, cfg)
 

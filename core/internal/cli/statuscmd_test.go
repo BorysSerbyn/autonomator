@@ -148,7 +148,7 @@ func TestStatusDrawsTheAppsOwnControlLoops(t *testing.T) {
 			t.Errorf("%v: nothing closes its loop", l.Things)
 		}
 	}
-	for _, key := range []string{"stream:the clock", "permissions", "config", "backend", "core", "data folder", "login shell", "MCP endpoint", "installed app"} {
+	for _, key := range []string{"stream:the clock", "permissions", "config", "provider:claude-code", "spending", "core", "data folder", "login shell", "MCP endpoint", "installed app"} {
 		if len(loops[key].Things) != 1 {
 			t.Errorf("%s has no loop of its own: %+v", key, loops[key])
 		}
@@ -159,7 +159,7 @@ func TestStatusDrawsTheAppsOwnControlLoops(t *testing.T) {
 	if _, drawn := loops["stream:cal"]; drawn {
 		t.Error("what I installed is drawn before it's asked for")
 	}
-	for from, want := range map[string][]string{"permissions": {"core", "permission:notifications"}, "stream:the clock": {"backend", "history:meet", "ping addresses", "to-do:meet", "tool:notify_me"}, "core": {"data folder", "tool:notify_me"}, "data folder": {"config", "core"}} {
+	for from, want := range map[string][]string{"permissions": {"core", "permission:notifications"}, "stream:the clock": {"history:meet", "ping addresses", "spending", "to-do:meet", "tool:notify_me"}, "core": {"data folder", "tool:notify_me"}, "data folder": {"config", "core", "provider:claude-code"}} {
 		var to []string
 		for _, line := range loops[from].Lines {
 			if line.To != "" {

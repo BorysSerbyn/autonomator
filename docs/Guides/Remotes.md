@@ -18,7 +18,7 @@ If you have no key yet, `ssh-keygen -t ed25519` makes one and `ssh-copy-id me@ho
 autono remotes add homelab me@homelab.local
 ```
 
-Or **Settings › Remotes › Add**. The name is yours (lowercase letters, digits, dashes); the destination is anything your `ssh` takes (`user@host`, or a host from your SSH config). It connects before saving: it must find the app there, on a compatible version. When `autono` isn't on the `PATH` an SSH command gets on the remote (`~/.local/bin` often isn't), give its path:
+Or **Add…** on the **Remotes** line in **Settings**, whose form then shows the line for the remote's `authorized_keys`. The name is yours (lowercase letters, digits, dashes); the destination is anything your `ssh` takes (`user@host`, or a host from your SSH config). It connects before saving: it must find the app there, on a compatible version. When `autono` isn't on the `PATH` an SSH command gets on the remote (`~/.local/bin` often isn't), give its path:
 
 ```sh
 autono remotes add homelab me@homelab.local --command ~/.local/bin/autono

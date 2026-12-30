@@ -30,9 +30,8 @@ type Verdict struct {
 	NotTakenIn bool
 	DueACheck  bool
 	Untrusted  bool
-	Paused     bool
+	Paused     *problem.Problem
 	Runs       *Activity
-	Outcome    runstatus.Outcome
 	Offers     *Offer
 	Combines   Combiner
 	Shows      Shower
@@ -44,7 +43,6 @@ type Verdict struct {
 
 type Activity struct {
 	Off, Busy bool
-	HoldsBack *problem.Problem
 }
 
 type Offer struct{ Of any }
@@ -99,7 +97,7 @@ func StatusOf(of Node, v Verdict, below []*Status) *Status {
 		s.Target = problem.TargetOf(of)
 	}
 	if v.Combines != nil {
-		s.Combined = s.ItsOwn(append(v.Combines.Combined(Offered(below)), s.heldBackBy(below)...))
+		s.Combined = s.ItsOwn(v.Combines.Combined(Offered(below)))
 		v.Problems = slices.Concat(v.Problems, s.Combined)
 		s.unchecked = s.unchecked || slices.ContainsFunc(below, func(b *Status) bool { return b.Offers != nil && !b.Checked() })
 	}
@@ -112,15 +110,6 @@ func StatusOf(of Node, v Verdict, below []*Status) *Status {
 		s.Row, s.Says = v.Shows.Shown(s)
 	}
 	return s
-}
-
-func (s *Status) heldBackBy(below []*Status) (ps []problem.Problem) {
-	for _, b := range below {
-		if s.Runs != nil && b.Runs != nil && b.Runs.HoldsBack != nil {
-			ps = append(ps, *b.Runs.HoldsBack)
-		}
-	}
-	return ps
 }
 
 func (s *Status) ItsOwn(ps []problem.Problem) []problem.Problem {
@@ -153,7 +142,7 @@ func (s *Status) workOut() {
 	case s.Runs != nil:
 		s.runs = someOn
 	}
-	passesBelow = passesBelow && problem.Blocking(own) == nil
+	passesBelow = passesBelow && !hidesBelow(own)
 	seen := map[string]bool{s.Of.Key(): true}
 	for _, b := range s.Below {
 		s.is.Idling = s.is.Idling && b.is.Idling

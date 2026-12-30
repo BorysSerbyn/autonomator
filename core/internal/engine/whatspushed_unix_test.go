@@ -192,7 +192,7 @@ func TestWhatsPushedIsWhatsWorkedOutFromTheState(t *testing.T) {
 		{"a hook comes into force", func() {
 			apply(&changeOf[*dataFolder]{g.dataFolder(), func(n *dataFolder) error { return n.newer.holds(errors.New("a newer version converted it")) }})
 		}},
-		{"a setting is changed", func() { _, err := asked(a).SetSetting("llm.backend", "codex"); worked(t, err) }},
+		{"a setting is changed", func() { _, err := asked(a).SetSetting("automations.standup.timeout", "7m"); worked(t, err) }},
 		{"a sensor hangs", func() {
 			apply(&changeOf[*dataFolder]{g.dataFolder(), func(n *dataFolder) error { return n.stuck.holds([]string{n.looker.Name()}) }})
 		}},
@@ -291,7 +291,7 @@ func TestAStatusThatCantBeWorkedOutIsShownNoMoreUntilItCan(t *testing.T) {
 	}
 	setEnabled(t, a, "standup", false)
 	a.graph.loop.Going.Wait()
-	const paused = "status: automation:standup error → none"
+	const paused = "status: automation:standup attention → none"
 	if strings.Contains(logged(), paused) {
 		t.Fatalf("logged from a status there wasn't: %s", logged())
 	}

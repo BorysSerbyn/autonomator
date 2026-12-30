@@ -1,0 +1,374 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "providers-offers.schema.json",
+  "$defs": {
+    "Action": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "enum": [
+            "run",
+            "dry-run",
+            "stop",
+            "review",
+            "turn-on",
+            "turn-on-all",
+            "pause",
+            "resume",
+            "logs",
+            "report",
+            "fire",
+            "fire-dry-run",
+            "sign-in",
+            "catch-up",
+            "dismiss",
+            "edit",
+            "delete",
+            "memories",
+            "allow",
+            "open",
+            "trust",
+            "install",
+            "connect",
+            "enable",
+            "disable",
+            "check",
+            "remove",
+            "sign-out",
+            "show",
+            "set",
+            "add",
+            "move-up",
+            "move-down"
+          ]
+        },
+        "label": {
+          "type": "string",
+          "description": "Label is what a button or menu item for it says."
+        },
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Command takes it: the CLI's arguments after its executable, to run as\nthey are (with --json, but sign-in, which asks in a browser: --browser),\nplus what the action asks for: fire's --event-json, dismiss's occurrence\nor --all, edit's --from, report's --title and --description."
+        },
+        "confirm": {
+          "$ref": "#/$defs/Confirm",
+          "description": "Confirm, when set, is what to ask before taking it."
+        },
+        "review": {
+          "type": "boolean",
+          "description": "Review is true when taking it trusts something not yet reviewed, or\nleaves something it needs paused: show its review (the review action's output) first, and take it from there."
+        },
+        "help": {
+          "type": "string",
+          "description": "Help is its button's tooltip, when it has one."
+        },
+        "setting": {
+          "type": "string",
+          "description": "Setting, for set, is the setting it sets: show that setting's row, which\nsets it with `settings set`, rather than a button."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "label",
+        "command"
+      ],
+      "description": "Action is something that can be done to an automation or stream now, with the command that does it."
+    },
+    "Confirm": {
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "title",
+        "text"
+      ],
+      "description": "Confirm is what to ask before taking an action."
+    },
+    "ProviderOfferView": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Name is what adding it would call it; absent for a server of one's own, which is named after its URL (\"providers try\")."
+        },
+        "title": {
+          "type": "string"
+        },
+        "about": {
+          "type": "string",
+          "description": "About says what it is in a line, and State what was found of it here (\"Installed, signed in\", \"Running, 3 models\")."
+        },
+        "state": {
+          "type": "string"
+        },
+        "ready": {
+          "type": "boolean",
+          "description": "Ready is true when prompts could run on it as soon as it's added."
+        },
+        "experimental": {
+          "type": "boolean"
+        },
+        "url": {
+          "type": "string"
+        },
+        "models": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "added": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Added are the providers it was already added as."
+        },
+        "canAdd": {
+          "type": "boolean",
+          "description": "CanAdd is false while adding it (again) makes no sense: State says why. Anthropic's API can be added more than once, each with a name, key and budgets of its own."
+        },
+        "asksURL": {
+          "type": "boolean",
+          "description": "AsksURL is true when adding it takes a URL first."
+        },
+        "needsKey": {
+          "type": "boolean"
+        },
+        "signIn": {
+          "$ref": "#/$defs/Action",
+          "description": "SignIn signs in to it, while it's installed and isn't: before adding it, or after."
+        },
+        "settings": {
+          "items": {
+            "$ref": "#/$defs/ProviderSetting"
+          },
+          "type": "array",
+          "description": "Settings are what it would have once added under Name, to ask before adding it: \"providers try\" has them for another name or URL. NoLimit is why there's no usage limit among them."
+        },
+        "noLimit": {
+          "type": "string"
+        },
+        "nameHelp": {
+          "type": "string",
+          "description": "NameHelp and KeyHelp say what its name is for and how its key is asked for, where it takes one."
+        },
+        "keyHelp": {
+          "type": "string"
+        },
+        "add": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Add is the command that adds it, with what's suggested for its Settings: add each that's answered as its askedAs and the answer, and a name typed for it as --name. With Steps, it runs programs on this computer, so show the steps and scripts and ask first."
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/ProviderStep"
+          },
+          "type": "array"
+        },
+        "scripts": {
+          "items": {
+            "$ref": "#/$defs/ProviderScript"
+          },
+          "type": "array",
+          "description": "Scripts are what adding it trusts to run here."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "title",
+        "about",
+        "added",
+        "canAdd",
+        "settings"
+      ],
+      "description": "ProviderOfferView is something that can be added as a provider on this computer (one row of `providers offers --json`)."
+    },
+    "ProviderScript": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "text"
+      ],
+      "description": "ProviderScript is a script that adding a provider trusts, as it comes with the app."
+    },
+    "ProviderSetting": {
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "bool",
+            "int",
+            "number",
+            "percent",
+            "duration",
+            "cron",
+            "enum",
+            "string",
+            "path",
+            "list",
+            "llm-providers"
+          ]
+        },
+        "default": true,
+        "description": {
+          "type": "string"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "enum": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "enumHelp": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object",
+          "description": "EnumHelp says in a line what each enum value means, for choosing one:\nsetup lists them, the Settings window shows the selected one's."
+        },
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "notImplemented": {
+          "type": "boolean",
+          "description": "NotImplemented marks a setting declared ahead of the feature that uses it:\nit can be set, but has no effect yet."
+        },
+        "unlisted": {
+          "type": "boolean",
+          "description": "Unlisted is a setting that settings list leaves out: it's set by its name."
+        },
+        "value": true,
+        "isDefault": {
+          "type": "boolean"
+        },
+        "valueText": {
+          "type": "string",
+          "description": "ValueText and DefaultText are the values written the way `settings set`\ntakes them (\"\" when unset), for frontends to show and send back as is."
+        },
+        "defaultText": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string",
+          "description": "Label names it, and Help says what it does, in words to show; Placeholder is what to show while it's empty."
+        },
+        "help": {
+          "type": "string"
+        },
+        "placeholder": {
+          "type": "string"
+        },
+        "choices": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Choices are values to offer: the models its server has, or the apps here. Another can be typed."
+        },
+        "needed": {
+          "type": "boolean",
+          "description": "Needed is true for what it can't be without (its URL): there's nothing to reset it to."
+        },
+        "ofUsage": {
+          "type": "boolean",
+          "description": "OfUsage is true for a limit or a budget, to show beside its usage."
+        },
+        "askedAs": {
+          "type": "string",
+          "description": "AskedAs is the flag of \"providers add\" that sets it, for those worth asking before it's added."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "key",
+        "type",
+        "default",
+        "description",
+        "value",
+        "isDefault",
+        "valueText",
+        "defaultText",
+        "label",
+        "help"
+      ],
+      "description": "ProviderSetting is one of a provider's settings, with its words."
+    },
+    "ProviderStep": {
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "waiting",
+            "running",
+            "done",
+            "failed"
+          ],
+          "description": "State is how far it got; Why says why it failed, and Fix what to do about it."
+        },
+        "why": {
+          "type": "string"
+        },
+        "fix": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string",
+          "description": "URL is the page to open for that, when there's one."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "title",
+        "state"
+      ],
+      "description": "ProviderStep is a step of installing a provider's app, and how far it got."
+    }
+  },
+  "items": {
+    "$ref": "#/$defs/ProviderOfferView"
+  },
+  "type": "array",
+  "title": "autono providers offers --json"
+}

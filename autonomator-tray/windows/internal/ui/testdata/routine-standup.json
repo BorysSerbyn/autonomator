@@ -97,14 +97,12 @@
  "schedule": "20 9 * * 1-5",
  "scheduleText": "At 09:20, Monday through Friday",
  "timeout": "10m",
- "effort": "medium",
  "session": "none",
  "builtinTools": [
   "Read"
  ],
  "folder": "/home/me/work",
  "trusted": true,
- "agentModel": "claude-sonnet-4-5",
  "lastRun": {
   "id": "standup/2026-11-21T092001",
   "origin": "schedule",

@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 func TestLoadFixtureFolder(t *testing.T) {
@@ -71,8 +73,7 @@ func TestRoutineFields(t *testing.T) {
 	write := func(name, front string) {
 		_ = os.WriteFile(filepath.Join(dir, name+".prompt"), []byte("---\nmodel: anthropic/claude-haiku-5-5\n"+front+"---\nhi"), 0o600)
 	}
-	write("full", "autonomator.schedule: \"20 9 * * 1-5\"\nautonomator.timeout: 90m\nautonomator.effort: high\n")
-	write("badeffort", "autonomator.effort: extreme\n")
+	write("full", "autonomator.schedule: \"20 9 * * 1-5\"\nautonomator.timeout: 90m\n")
 	write("permissions", "autonomator.permissions: [notifications]\n")
 	set, err := Load(dir)
 	if err != nil {
@@ -82,7 +83,7 @@ func TestRoutineFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Model != "anthropic/claude-haiku-5-5" || r.Values["timeout"] != "90m" || r.Values["effort"] != "high" {
+	if r.Values["timeout"] != "90m" {
 		t.Fatalf("parsed: %+v", r)
 	}
 	for _, bad := range []string{"permissions"} {
@@ -100,8 +101,6 @@ func TestParameters(t *testing.T) {
 	write("ok", "autonomator.parameters:\n  - {name: lookback, type: duration, default: 72h}\n  - {name: tone, type: enum, enum: [brief, full]}\n")
 	write("badtype", "autonomator.parameters:\n  - {name: x, type: color}\n")
 	write("reserved", "autonomator.parameters:\n  - {name: today, type: string}\n")
-	write("badbackend", "autonomator.backends: [gpt]\n")
-	write("clionly", "autonomator.backends: [claude-code]\n")
 	set, err := Load(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -113,15 +112,42 @@ func TestParameters(t *testing.T) {
 	if len(r.Params) != 2 || r.Params[0].Setting("routines.ok.").Default != "72h" {
 		t.Fatalf("parameters: %+v", r.Params)
 	}
-	if r, err := find(set, "clionly"); err != nil || !r.Supports("claude-code") || r.Supports("api") {
-		t.Errorf("backends: %+v %v", r.Backends, err)
-	}
-	if !r.Supports("api") {
-		t.Error("a routine without backends doesn't support api")
-	}
-	for _, bad := range []string{"badtype", "reserved", "badbackend"} {
+	for _, bad := range []string{"badtype", "reserved"} {
 		if _, err := find(set, bad); err == nil {
 			t.Errorf("%s accepted", bad)
+		}
+	}
+}
+
+func TestAPromptListsTheProvidersItCanRunOn(t *testing.T) {
+	for front, want := range map[string]string{
+		"": "",
+		"autonomator.llmProviders: [codex, desk]": "codex, desk",
+		"autonomator.llmProviders:\n  - claude-code: {model: opus, effort: high}\n  - codex: {effort: low}\n  - desk": "claude-code model=opus effort=high, codex effort=low, desk",
+		"autonomator.backends: [claude-code, api]":                                                          "claude-code, anthropic, apple, ollama",
+		"autonomator.backends: [claude-code]\nmodel: anthropic/claude-sonnet-5-5\nautonomator.effort: high": "claude-code model=claude-sonnet-5-5 effort=high",
+		"model: anthropic/claude-sonnet-5-5\nautonomator.effort: high":                                      "",
+	} {
+		p, err := Parse("", "p", "---\n"+front+"\n---\nGo.\n")
+		if err != nil {
+			t.Errorf("%s: %v", front, err)
+			continue
+		}
+		if list, _ := p.Values[settings.LLMProvidersField].(settings.LLMProviders); list.String() != want {
+			t.Errorf("%s: lists %q", front, list)
+		}
+	}
+	for front, why := range map[string]string{
+		"autonomator.llmProviders: []":                                           "at least one",
+		"autonomator.llmProviders: codex":                                        "a list",
+		"autonomator.llmProviders: [codex, codex]":                               "listed twice",
+		"autonomator.llmProviders: [{codex: {speed: high}}]":                     "speed",
+		"autonomator.llmProviders: [codex]\nmodel: opus":                         "its own model and effort",
+		"autonomator.llmProviders: [codex]\nautonomator.effort: high":            "its own model and effort",
+		"autonomator.llmProviders: [codex]\nautonomator.backends: [claude-code]": "backends",
+	} {
+		if _, err := Parse("", "p", "---\n"+front+"\n---\nGo.\n"); err == nil || !strings.Contains(err.Error(), why) {
+			t.Errorf("%s: %v", front, err)
 		}
 	}
 }

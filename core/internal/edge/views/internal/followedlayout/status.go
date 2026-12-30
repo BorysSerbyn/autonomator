@@ -162,7 +162,7 @@ func (l *statusLayout) draw() {
 	for _, g := range groups {
 		press, key := l.opened.turned(theGroup+string(g.group)), aFold+string(g.group)
 		if !unfolded(g) {
-			more := counted(len(in[g.group]), "thing")
+			more := words.Counted(len(in[g.group]), "thing")
 			if l.tall {
 				more = ""
 			}
@@ -303,7 +303,7 @@ func (l *statusLayout) thing(t *Thing) {
 	l.row(row{key: t.Key, name: t.Name, icon: t.Icon, x: 8, y: l.y, width: l.rowWide, height: l.high, nameTo: l.name + 4, press: &press})
 	if !l.few {
 		pieces := l.stateOf(t, append(slices.Clone(parts), beside...)...)
-		l.port(mark{FollowedMark: runstatus.FollowedMark{Key: stateOf + t.Key, Row: t.Key, Press: &press, Hint: runstatus.Hint{Label: t.Name, Says: []string{counted(len(pieces), "piece") + " of state"}, Does: "Click to see each"}}}, l.state, middle, l.high*.5, pieces)
+		l.port(mark{FollowedMark: runstatus.FollowedMark{Key: stateOf + t.Key, Row: t.Key, Press: &press, Hint: runstatus.Hint{Label: t.Name, Says: []string{words.Counted(len(pieces), "piece") + " of state"}, Does: "Click to see each"}}}, l.state, middle, l.high*.5, pieces)
 		for _, e := range parts {
 			x, down := l.placeOf(t, e, len(beside) > 0)
 			l.mini(mark{FollowedMark: runstatus.FollowedMark{Row: t.Key, Press: &press}, evaluators: []*Evaluator{e}}, x, middle+down*l.scale, l.scale)
@@ -313,7 +313,7 @@ func (l *statusLayout) thing(t *Thing) {
 			for _, is := range l.beside(t) {
 				called = append(called, strings.ToLower(is.Called))
 			}
-			l.mini(mark{FollowedMark: runstatus.FollowedMark{Key: besides + t.Key, Row: t.Key, Press: &press, Hint: runstatus.Hint{Label: "Its " + strings.Join(called, " and "), Says: []string{counted(len(beside), "evaluator")}, Does: "Click to see each"}}, evaluators: beside}, l.next, middle+8.5*l.scale, l.scale)
+			l.mini(mark{FollowedMark: runstatus.FollowedMark{Key: besides + t.Key, Row: t.Key, Press: &press, Hint: runstatus.Hint{Label: "Its " + strings.Join(called, " and "), Says: []string{words.Counted(len(beside), "evaluator")}, Does: "Click to see each"}}, evaluators: beside}, l.next, middle+8.5*l.scale, l.scale)
 		}
 	}
 	l.mids[t.Key] = middle
@@ -473,7 +473,7 @@ func (l *statusLayout) framed(is, in *Thing, lay func(...*Evaluator)) {
 
 func (l *statusLayout) folded(which, title, more string, bold bool, list []*Thing, press runstatus.FollowedAsked) {
 	key, middle := aFold+which, l.y+l.high/2
-	is := row{key: key, name: title, more: more, x: 8, y: l.y, width: l.needing - 8, height: l.high, bold: bold, press: &press, says: []string{counted(len(list), "thing") + ", " + theRestSays(list)}}
+	is := row{key: key, name: title, more: more, x: 8, y: l.y, width: l.needing - 8, height: l.high, bold: bold, press: &press, says: []string{words.Counted(len(list), "thing") + ", " + theRestSays(list)}}
 	var statuses []*Evaluator
 	for _, t := range list {
 		statuses = append(statuses, t.its(engine.TheStatus))
@@ -527,7 +527,7 @@ func (l *statusLayout) evaluatorsFolded(list []*Thing, statuses []*Evaluator, in
 	if room <= 40 || len(evaluators) == 0 {
 		return
 	}
-	says := counted(len(evaluators), "evaluator")
+	says := words.Counted(len(evaluators), "evaluator")
 	if l.tall {
 		says = strconv.Itoa(len(evaluators))
 	}

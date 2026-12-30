@@ -15,7 +15,6 @@
         "eachRun": "stands-alone",
         "catchUpWindow": "14d",
         "gaps": 1,
-        "effort": "default",
         "session": "discard",
         "builtinTools": [],
         "trusted": false,
@@ -290,7 +289,6 @@
         ],
         "tools": [],
         "builtinTools": [],
-        "effort": "",
         "session": "",
         "dependencies": [
           {

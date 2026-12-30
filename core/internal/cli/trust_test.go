@@ -16,7 +16,7 @@ func TestTrust(t *testing.T) {
 	withNotesServer(t, cfg)
 	enginetest.Daemon(t, cfg)
 	src := func(tools string) string {
-		return "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [notes]\nautonomator.schedule: \"0 9 * * *\"\ntools: [" + tools + "]\n---\nGo. {{> memories}}\n"
+		return "---\nautonomator.llmProviders: [claude-code]\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [notes]\nautonomator.schedule: \"0 9 * * *\"\ntools: [" + tools + "]\n---\nGo. {{> memories}}\n"
 	}
 	mustCLI(t, cfg, "routines", "create", "fresh", "--source", src("list_notes"))
 	run := func(name string, dry bool) error {
@@ -57,7 +57,7 @@ func TestDoctor(t *testing.T) {
 	cfg := a.Layout.Config()
 	withNotesServer(t, cfg)
 	enginetest.Daemon(t, cfg)
-	_, _ = cli(t, cfg, "routines", "create", "new", "--source", "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [notes]\ntools: [list_notes]\n---\nGo.")
+	_, _ = cli(t, cfg, "routines", "create", "new", "--source", "---\nautonomator.llmProviders: [claude-code]\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [notes]\ntools: [list_notes]\n---\nGo.")
 	_, _ = cli(t, cfg, "routines", "resume", "new")
 	enginetest.WritePrompt(t, a.Layout.Automations(), "old", "---\nautonomator.schedule: \"0 9 * * *\"\n---\nGo. {{> memories}}\n")
 	out, err := cli(t, cfg, "doctor", "--json")

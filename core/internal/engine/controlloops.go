@@ -77,6 +77,7 @@ func (n *appNode) tend(g *graph) {
 	n.gathersNotifications(g)
 	n.lists(g)
 	n.listsRemotes(g)
+	n.listsProviders(g)
 	n.saysWhatsLeftToSetUp(g)
 	g.reporter(n, does(LogsTheStatus), g.toLog, outputOf(n.whole).onlyWhile(evaluating.Of1(&n.running, isKept)))
 	g.reporter(n, does("show the watch"), toWhoFollows[watched](g, askWatch), outputOf(n.watched))
@@ -111,19 +112,14 @@ func (n *appUpdate) tend(g *graph) {
 	n.saysWhereItStands(g)
 }
 
-func (n *backendNode) tend(g *graph) {
-	g.check(n, does("check the backend"), readBackend, every(time.Minute))
-	n.counter = g.sensor(n, does("check plan usage"), readUsage, every(occurrence.TickEvery))
+func (n *spending) tend(g *graph) {
 	g.prunes(n, does("prune the week's spend"), pruneSpend)
 	g.controller(n, does("count what runs cost"), n.countsWhatRunsCost, anyThing(isAHistory))
-	g.controller(n, does("heed new settings"), n.heedsSettings, changeTo(&configFile{}))
-	g.judges(n, evaluating.Of5(&n.reading, &n.outdated, &n.usage, &n.unspent.why, g.hooksGoing(n), backendJudged))
-	g.describes(n, evaluating.Of1(&n.reading, n.described))
-	n.saysWhatsUsed(g)
+	g.judges(n, evaluating.Of2(&n.unspent.why, g.hooksGoing(n), spendingJudged))
 }
 
 func (n *loginShell) tend(g *graph) {
-	g.check(n, does("read the login shell's PATH"), readLoginPath, every(time.Hour), every(time.Minute).onlyWhile(g.backendsCLIIsMissing()))
+	g.check(n, does("read the login shell's PATH"), readLoginPath, every(time.Hour), every(time.Minute).onlyWhile(g.aProvidersCLIIsMissing()))
 	n.keeper = g.actuator(n, does("use the login shell's PATH"), said.Text{}, pace{retryAfter: loginPathAgain}, n.use, changeTo(n))
 	g.judges(n, evaluating.Of2(&n.read, g.hooksGoing(n), loginShellJudged))
 }
@@ -189,7 +185,7 @@ func (n *ExternalApp) tend(g *graph) {
 func (n *Dataset) tend(g *graph) {
 	g.tendInstalled(n)
 	g.check(n, does("check the dataset "+n.name).shortly("check it").forAtMost(looksWithin), n.checkFiles, every(time.Minute))
-	g.actuator(n, does("convert what's in the dataset "+n.name).shortly("convert what's in it").forAtMost(ConvertsWithin+time.Minute).blockingWhenItFails(), n.convertFix(), pace{}, n.converts, changeTo(n))
+	g.actuator(n, does("convert what's in the dataset "+n.name).shortly("convert what's in it").forAtMost(ConvertsWithin+time.Minute), n.convertFix(), pace{}, n.converts, changeTo(n))
 	g.actuator(n, does("tidy the dataset "+n.name).shortly("tidy it").forAtMost(looksWithin), said.T("let the app write there, and it's tried again by itself"), pace{retryAfter: tidiesAgain}, n.tidies, changeTo(n))
 	g.judges(n, evaluating.Of3(n.readsItsFile(g, n), &n.files, g.hooksGoing(n), n.judged))
 	g.describes(n, evaluating.Of3(n.status, n.file, &n.files, n.described))
@@ -200,6 +196,16 @@ func (n *remoteNode) tend(g *graph) {
 	g.sensor(n, does("reach "+n.name).shortly("reach it"), n.hear, onStream(n.following()))
 	g.takesInItsFile(n)
 	g.judges(n, evaluating.Of6(&n.definition, &n.unloaded, &n.taken, &n.state, g.theTime(), g.hooksGoing(n), n.judged))
+}
+
+func (n *providerNode) tend(g *graph) {
+	g.takesInItsFile(n)
+	g.keepsStateFile(n, "provider "+n.name)
+	n.tendsItself(g)
+	n.set = g.evaluator(n, HowItsSet, evaluating.Of4(&n.definition, &n.unloaded, &n.taken, &n.paused, howAProviderIsSet))
+	g.judges(n, evaluating.Of5(n.set, &n.reading, &n.served, &n.usage, g.hooksGoing(n), n.judged))
+	n.row = g.evaluator(n, ItsRow, n.asRow())
+	g.describes(n, evaluating.Fixed(DependencyFacts{}))
 }
 
 func (n *dataFolder) tend(g *graph) {

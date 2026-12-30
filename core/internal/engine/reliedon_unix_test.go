@@ -15,7 +15,7 @@ import (
 
 func TestATimeThatPassesWhileWhatItReliesOnIsRedIsAGapOnlyIfEachRunCounts(t *testing.T) {
 	a := testApp(t)
-	const hourly = "schedule: \"0 * * * *\"\nstaleness: 10m\nrelies-on: [analysis]\n"
+	const hourly = "schedule: \"0 * * * *\"\nstaleness: 100h\nrelies-on: [analysis]\n"
 	trustedProgram(t, a, "analysis", "", "true\n")
 	trustedProgram(t, a, "sheet", hourly+"each-run: stands-alone\n", "true\n")
 	trustedProgram(t, a, "report", hourly, "true\n")
@@ -107,8 +107,8 @@ func TestAfterAFailureWhatReliesOnItWaitsUntilOneOfItsRunsSucceeds(t *testing.T)
 			run.FinishedAt = &at
 		}
 		recordRan(t, a, "analysis", run)
-		held := a.graph.automation("report").heldBack()
-		if e := entryOf(t, a, "report"); (held != nil) != c.waits || (e.Health == runstatus.HealthError) != c.waits {
+		held := a.graph.automation("report").assess().keepsItFromRunning()
+		if e := entryOf(t, a, "report"); (len(held) > 0) != c.waits || (e.Health == runstatus.HealthError) != c.waits {
 			t.Fatalf("%d, once analysis is %s: held back by %v, and %s", i, c.ran, held, e.Health)
 		}
 		if c.ran != runstatus.OutcomeFailed && entryOf(t, a, "analysis").Health == runstatus.HealthError {
@@ -117,21 +117,21 @@ func TestAfterAFailureWhatReliesOnItWaitsUntilOneOfItsRunsSucceeds(t *testing.T)
 	}
 }
 
-func TestARunWaitingAsWhatItReliesOnTurnsRedEndsWithNoFailure(t *testing.T) {
+func TestARunWaitingAsWhatItReliesOnTurnsRedLeavesNothing(t *testing.T) {
 	a := testApp(t)
 	trustedProgram(t, a, "analysis", "", "true\n")
 	trustedProgram(t, a, "sheet", "on: {stream: app-events}\nrelies-on: [analysis]\n", "true\n")
 	setEnabled(t, a, "analysis", true)
 	setEnabled(t, a, "sheet", true)
-	j := waitsInLine(a, dispatch.Job{Why: occurrence.Of("sheet", occurrence.OnEvent, occurrence.Observed{ID: "1", Stream: "app-events"})})
+	j := waitsInLine(a, dispatch.Job{Why: occurrence.Of("sheet", occurrence.OnEvent, occurrence.Observed{ID: "1", At: time.Now(), Stream: "app-events"})})
 	recordRan(t, a, "analysis", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeFailed})
 	n := a.graph.automation("sheet")
-	if _, runs := (admission{n}).Admits(t.Context(), j); runs {
-		t.Fatal("it was let through while what it relies on is red")
+	j.Why, _ = admission{n}.Admits(t.Context(), j)
+	if err := n.carriesOut(t.Context(), j); err == nil {
+		t.Fatal("it ran while what it relies on is red")
 	}
-	hearsWhatRan(a, "sheet")
-	if last := n.lastRun(); last == nil || last.Outcome.Health() != runstatus.HealthOK || !n.toDo().items.Empty() {
-		t.Fatalf("it ended as %+v, and still has %+v to run", last, n.toDo().items.Waiting())
+	if last := n.lastRun(); last != nil || !n.toDo().items.Empty() {
+		t.Fatalf("it's recorded as %+v, and still has %+v to run", last, n.toDo().items.Waiting())
 	}
 }
 

@@ -9,7 +9,6 @@
   "trusted": false,
   "enabled": false,
   "timeout": "",
-  "effort": "",
   "session": "",
   "on": {
     "stream": "cal",

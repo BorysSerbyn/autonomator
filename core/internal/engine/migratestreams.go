@@ -8,8 +8,9 @@ import (
 	"path/filepath"
 	"regexp"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"go.yaml.in/yaml/v3"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
 const (
@@ -175,7 +176,7 @@ func moveSecrets(a *App, s secrets.Store) error {
 	if s == nil {
 		return nil
 	}
-	moves := map[string]string{formerLocalKey: localKey}
+	moves := map[string]string{formerLocalKey: formerOpenAIKey}
 	for _, dir := range folders(a.Layout.Streams()) {
 		var declared struct {
 			Secrets []struct {

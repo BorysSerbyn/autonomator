@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "auth-login.schema.json",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Name is what was signed in to, or whose key was stored (else the command fails)."
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "name"
+  ],
+  "title": "autono auth login --json",
+  "description": "SignedInOutput is `auth login --json`."
+}

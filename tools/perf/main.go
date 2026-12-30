@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 )
@@ -17,6 +19,9 @@ func main() {
 		os.Exit(2)
 	}
 	test, compared, work, timeline := os.Args[1], os.Args[2], os.Args[3], os.Args[4]
+	if err := serveModels(); err != nil {
+		fail(err)
+	}
 	daemons, err := setUp(work, map[string]string{"base": os.Args[5], "candidate": os.Args[6]})
 	if err != nil {
 		fail(err)
@@ -33,6 +38,21 @@ func main() {
 	if regressed {
 		os.Exit(1)
 	}
+}
+
+func serveModels() error {
+	listening, err := net.Listen("tcp", modelsAt)
+	if err != nil {
+		return err
+	}
+	list := fmt.Sprintf(`{"object":"list","data":[{"id":%q,"object":"model"}]}`, model)
+	go func() {
+		_ = http.Serve(listening, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, list)
+		}))
+	}()
+	return nil
 }
 
 func setUp(work string, binaries map[string]string) ([]*daemon, error) {

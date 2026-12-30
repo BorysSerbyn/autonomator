@@ -251,9 +251,9 @@ func (c *collected) read(g *graph) {
 		return
 	}
 	c.Kind, c.sourceName, c.source = kindText(d.Definition), filepath.Base(d.Path()), d.Source()
-	if d.Prompt != nil {
-		if b, err := g.app.Backend(); err == nil {
-			c.Backend = b.Name()
+	if n := g.automation(c.Name); d.Prompt != nil && n != nil {
+		if on := n.provider(); on != nil {
+			c.Backend = on.name
 		}
 	}
 }

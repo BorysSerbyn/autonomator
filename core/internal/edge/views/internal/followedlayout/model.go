@@ -103,24 +103,12 @@ type Update struct {
 	New                        bool
 }
 
-type Usage struct {
-	Short  string
-	Says   string
-	Limits []Limit
-}
-
-type Limit struct {
-	Used, Of, Says string
-	Share          float64
-}
-
 type Seen struct {
-	Automations, Streams []Row
-	Notices              []Notice
-	Remotes              []Remote
-	Setup                []ToSetUp
-	Update               Update
-	Usage                Usage
+	Automations, Streams, Providers []Row
+	Notices                         []Notice
+	Remotes                         []Remote
+	Setup                           []ToSetUp
+	Update                          Update
 }
 
 type Model struct {
@@ -211,7 +199,7 @@ func rowOf(piece string) string {
 	return thing
 }
 
-var kinds = []string{"automation", "plugin", "tool", "sign-in", "app", "dataset", "stream", "permission"}
+var kinds = []string{"automation", "provider", "plugin", "tool", "sign-in", "app", "dataset", "stream", "permission"}
 
 func byKind(a, b *Thing) int {
 	return cmp.Or(cmp.Compare(placeAmong(kinds, a.Kind), placeAmong(kinds, b.Kind)), cmp.Compare(a.Name, b.Name))
@@ -222,13 +210,6 @@ func placeAmong(known []string, is string) int {
 		return at
 	}
 	return len(known)
-}
-
-func counted(n int, what string) string {
-	if n != 1 {
-		what += "s"
-	}
-	return fmt.Sprintf("%d %s", n, what)
 }
 
 func needMe(n int) string {
@@ -264,7 +245,7 @@ var graphs = []graph{
 	{engine.EndNotifications, "Notifications", edge.IconBell},
 	{engine.EndRemotes, "Remotes", edge.IconServer},
 	{engine.EndUpdates, "Updates", edge.IconGet},
-	{engine.EndUsage, "Usage", edge.IconGauge},
+	{engine.EndProviders, "Providers", edge.IconServer},
 }
 
 func graphOf(word string) graph {

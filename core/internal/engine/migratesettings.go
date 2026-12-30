@@ -10,7 +10,6 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
@@ -20,7 +19,6 @@ const (
 	formerBackend  = "claude-api"
 	formerLocal    = "local"
 	formerLocalKey = "openai-compat-api-key"
-	localKey       = api.LocalKey
 )
 
 var retiredSettings = map[string]string{
@@ -34,10 +32,10 @@ var retiredSettings = map[string]string{
 }
 
 var localSettings = map[string]string{
-	"llm.local.url":              api.URLSetting,
-	"llm.openai-compat.base-url": api.URLSetting,
-	"llm.local.model":            api.ModelSetting,
-	"llm.local.keep-alive":       api.KeepAliveSetting,
+	"llm.local.url":              formerAPIURL,
+	"llm.openai-compat.base-url": formerAPIURL,
+	"llm.local.model":            formerAPIModel,
+	"llm.local.keep-alive":       formerAPIKeepAlive,
 }
 
 const formerStreamSettings = formerStream + "s."
@@ -62,12 +60,12 @@ func migrateSettings(a *App, _ secrets.Store) error {
 			for from, to := range localSettings {
 				moveSetting(s, from, to)
 			}
-			if yamlfile.Get(s, api.URLSetting) == nil {
-				yamlfile.Set(s, api.URLSetting, &yaml.Node{Kind: yaml.ScalarNode, Value: settings.OllamaURL})
+			if yamlfile.Get(s, formerAPIURL) == nil {
+				yamlfile.Set(s, formerAPIURL, &yaml.Node{Kind: yaml.ScalarNode, Value: formerOllamaURL})
 			}
 		}
 		if backend != nil && (backend.Value == formerLocal || backend.Value == formerBackend) {
-			yamlfile.Set(s, "llm.backend", &yaml.Node{Kind: yaml.ScalarNode, Value: api.APIBackend})
+			yamlfile.Set(s, "llm.backend", &yaml.Node{Kind: yaml.ScalarNode, Value: formerAPI})
 		}
 		for from, to := range retiredSettings {
 			moveSetting(s, from, to)

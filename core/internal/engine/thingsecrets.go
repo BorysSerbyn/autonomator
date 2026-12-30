@@ -45,12 +45,12 @@ func takeOutSecrets(store secrets.Store, keys []string) (putBack func() error, e
 type keepsSecrets interface{ ownSecrets() []string }
 
 func secretKeysOf(of definedByFile) (keys []string) {
+	if own, ok := of.(keepsSecrets); ok {
+		keys = own.ownSecrets()
+	}
 	o, trusted := of.(needsTrust)
 	if !trusted {
-		return nil
-	}
-	if own, ok := o.(keepsSecrets); ok {
-		keys = own.ownSecrets()
+		return keys
 	}
 	var declared []string
 	if x := o.defined(); x != nil {

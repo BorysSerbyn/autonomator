@@ -30,7 +30,7 @@ func newMCPConnectCmd() *cobra.Command {
 			"so their sessions list the app's tools in every folder. Each gets the daemon's token by running `" + product.Command +
 			" mcp token`, by a path that survives updates, and may take an hour over a call. Nothing changes where it's " +
 			"registered already; any other registration of it, such as an earlier `mcp serve`, is replaced. The daemon does it " +
-			"on the claude-code and codex backends, unless mcp.connect is off.",
+			"for each that's an enabled provider, unless mcp.connect is off.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			l, err := layoutOf(cmd)

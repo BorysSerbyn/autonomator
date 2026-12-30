@@ -211,8 +211,8 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 			t.Errorf("%s: %+v", c.name, p)
 		}
 	}
-	if ps := statustree.WhatStops(statusNow(appWanted(a, "nowhere"))); len(ps) != 1 || ps[0].What.String() != "the app nowhere isn't installed" {
-		t.Errorf("a program's missing app: %+v", ps)
+	if p := statusNow(appWanted(a, "nowhere")).Red(); p == nil || p.What.String() != "the app nowhere isn't installed" {
+		t.Errorf("a program's missing app: %+v", p)
 	}
 }
 
@@ -227,7 +227,7 @@ func TestAShippedAppIsInstalledWhenFirstNeeded(t *testing.T) {
 	product.TemplatesDir = root
 	t.Cleanup(func() { product.TemplatesDir = was })
 	a := testApp(t)
-	if p := blocking(appWanted(a, "imcp")); p != nil {
+	if p := statusNow(appWanted(a, "imcp")).Red(); p != nil {
 		t.Fatalf("an app its template installs is unmet: %+v", p)
 	}
 	if err := a.installShipped(context.Background(), "imcp"); err != nil {
@@ -334,8 +334,8 @@ func TestAProblemIsSaidOnceWhateverPathsLeadToIt(t *testing.T) {
 		}
 		a.LoadInstallations()
 		var out []string
-		for _, p := range statustree.WhatStops(statusesBelow(ok(a.graph.automationNamed(hook.Name()))(t))...) {
-			out = append(out, p.What.String())
+		for _, what := range whatsOf(statustree.AllRed(statusesBelow(ok(a.graph.automationNamed(hook.Name()))(t))...)) {
+			out = append(out, what.String())
 		}
 		return out
 	}
@@ -370,7 +370,7 @@ func TestAnUntrustedAppBehindAPausedStreamAsksForTurningOn(t *testing.T) {
 	if v := ok(asked(a).StreamView("cal"))(t); v.Trusted || problemSaying(v.Problems, "the app cal-app isn't trusted") == nil {
 		t.Fatalf("the paused stream doesn't say what isn't trusted behind it: %+v", v.Problems)
 	}
-	if ok(a.graph.automationNamed(hook.Name()))(t).isOn() {
+	if ok(a.graph.automationNamed(hook.Name()))(t).assess().isOn() {
 		t.Fatal("the keeper sees it trusted and on")
 	}
 }

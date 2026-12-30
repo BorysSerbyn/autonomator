@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -23,7 +24,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
+	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -31,9 +33,27 @@ import (
 
 func testApp(t testing.TB) *App {
 	t.Helper()
+	a := emptyApp(t)
+	hasAProvider(t, a)
+	return a
+}
+
+func emptyApp(t testing.TB) *App {
+	t.Helper()
 	a := withGraph(NewApp(LayoutOf(filepath.Join(t.TempDir(), "config.yaml")), secrets.NewMemory()))
 	endsBeforeItsFolder(t, a.graph)
 	return a
+}
+
+const testProvider = "test"
+
+func hasAProvider(t testing.TB, a *App) {
+	t.Helper()
+	if err := errors.Join(providers.Write(a.Layout.Providers(), testProvider, map[string]string{"url": "http://localhost:1/v1", "model": "small"}),
+		a.graph.settle(context.Background())); err != nil {
+		t.Fatal(err)
+	}
+	providersRead(a.graph)
 }
 
 func endsBeforeItsFolder(t testing.TB, g *graph) {
@@ -57,7 +77,7 @@ func withGraph(a *App) *App {
 	g := a.hold(newGraph())
 	_ = g.settle(context.Background())
 	g.startsFrom(converted)
-	backendWorks(g)
+	providersRead(g)
 	g.afterEachChange(g.holdingAfter)
 	for n := range all[statustree.Node](g) {
 		g.holdingAfter([]string{n.Key()}, true)
@@ -65,9 +85,32 @@ func withGraph(a *App) *App {
 	return a
 }
 
-func backendWorks(g *graph) {
-	r := backendReading{chosen: true, able: llm.AbleToRunAll{}, readFor: chosenIn(g.app.Settings(), nil)}
-	_ = g.writer.apply(&changeOf[*backendNode]{g.backend(), func(n *backendNode) error { return n.reading.holds(r) }})
+func providerChecked(t testing.TB, a *App) {
+	t.Helper()
+	told(t, a)
+	if n := usedProvider(a.graph); n != nil {
+		if err := a.graph.run(t.Context(), n.checker); err != nil {
+			t.Fatal(err)
+		}
+	}
+	told(t, a)
+}
+
+func usedProvider(g *graph) *providerNode {
+	return cmp.Or(g.provider(claudecode.Name), g.provider(testProvider))
+}
+
+func listingProviders(source string) string {
+	if head, rest, is := strings.Cut(source, "---\n"); is && head == "" && !strings.Contains(rest, "llmProviders") && !strings.Contains(rest, ".backends") {
+		return "---\nautonomator.llmProviders: [" + claudecode.Name + ", " + testProvider + "]\n" + rest
+	}
+	return source
+}
+
+func providersRead(g *graph) {
+	for n := range g.providersSetUp() {
+		_ = g.run(context.Background(), n.checker)
+	}
 }
 
 type inProcess struct{ daemon *daemon }
@@ -473,10 +516,7 @@ func writePrompt(t testing.TB, a *App, name, front string) *automationDefinition
 
 func writeUntrusted(t testing.TB, a *App, name, front string) *automationDefinition {
 	t.Helper()
-	src := "---\n" + front + "---\nGo."
-	if front == "" {
-		src = "Go.\n"
-	}
+	src := listingProviders("---\n" + front + "---\nGo.")
 	if err := addedOn(a, name, func() error {
 		writeFile(t, promptPath(a.Layout, name, src), src)
 		return nil
@@ -623,4 +663,19 @@ func addPlugin(t *testing.T, a *App, name, source string) *Plugin {
 }
 func (p *pipeline) prints(stream string, evs []occurrence.Observed) {
 	p.heard(stream, p.runner.Change(stream, streams.Read{At: time.Now(), Events: evs}))
+}
+
+func addProvider(t *testing.T, a *App, name string, fields map[string]string) {
+	t.Helper()
+	if _, err := asked(a).AddProvider(name, fields, false); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func trusts(t *testing.T, a *App, s Store, name string) {
+	t.Helper()
+	r := ok(asked(a).ReviewTrust(s, name))(t)
+	if _, err := asked(a).ApplyTrust(s, name, r, OnlyTrust); err != nil {
+		t.Fatal(err)
+	}
 }

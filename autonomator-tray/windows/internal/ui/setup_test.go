@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"fyne.io/fyne/v2/test"
-	"fyne.io/fyne/v2/widget"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
@@ -21,10 +20,10 @@ func newSetupFor(t *testing.T, replies map[string]string) (*Setup, *fakeCLI, *[]
 
 const setupProblems = `{"problems":[
  {"action":"show-setup","text":"Runs with api, but no API key is stored for Anthropic's API",
-  "fix":"sign in: autono auth login api; or choose the backend: autono settings set llm.backend <backend>, autono settings set llm.api.url <value>",
-  "actions":[{"name":"sign-in","label":"Sign In","command":["auth","login","api"]},
-   {"name":"set","label":"","command":["settings","set","llm.backend"],"setting":"llm.backend"},
-   {"name":"set","label":"","command":["settings","set","llm.api.url"],"setting":"llm.api.url"}]},
+  "fix":"sign in: autono auth login ollama; or choose another model: autono settings set providers.ollama.model <model>, or URL: autono settings set providers.ollama.url <value>",
+  "actions":[{"name":"sign-in","label":"Sign In","command":["auth","login","ollama"]},
+   {"name":"set","label":"","command":["settings","set","providers.ollama.model"],"setting":"providers.ollama.model"},
+   {"name":"set","label":"","command":["settings","set","providers.ollama.url"],"setting":"providers.ollama.url"}]},
  {"action":"show-run","routine":"standup","section":"routines","review":true,"text":"standup isn't trusted (not trusted yet)",
   "fix":"autono automations trust standup",
   "actions":[{"name":"trust","label":"Review and Trust…","command":["automations","trust","standup","--yes"],"review":true}]},
@@ -34,17 +33,18 @@ const setupProblems = `{"problems":[
 
 func TestSetupShowsTheSetupProblemsAndTakesTheirFixes(t *testing.T) {
 	s, f, opened := newSetupFor(t, map[string]string{
-		"setup --json":                     setupProblems,
-		"settings list --scope app --json": "@settings.json",
-		"usage statusline install --json":  "!Claude Code's settings can't be read",
+		"setup --json":                           setupProblems,
+		"settings list --scope providers --json": `[{"key":"providers.ollama.url","type":"string","valueText":"http://localhost:11434/v1"},{"key":"providers.ollama.model","type":"string"}]`,
+		"usage statusline install --json":        "!Claude Code's settings can't be read",
 	})
 	c := s.Content()
 	mustShow(t, c, "Setup", "3 things to set up.", "Runs with api, but no API key is stored for Anthropic's API",
-		"standup isn't trusted (not trusted yet)", "llm.backend", "llm.api.url")
+		"standup isn't trusted (not trusted yet)", "providers.ollama.model", "providers.ollama.url")
 	test.Tap(button(t, c, "Sign In"))
-	f.mustHaveRun(t, "auth login api --browser")
-	all[*widget.Select](s.Content())[0].SetSelected("codex")
-	f.mustHaveRun(t, "settings set --json -- llm.backend codex")
+	f.mustHaveRun(t, "auth login ollama --browser")
+	model := entryWith(t, s.Content(), "")
+	typed(&model.Entry, "qwen3:8b")
+	f.mustHaveRun(t, "settings set --json -- providers.ollama.model qwen3:8b")
 	test.Tap(button(t, s.Content(), "Review and Trust…"))
 	if f.count("automations trust standup --yes --json") != 0 || len(*opened) != 1 || (*opened)[0].Hook != "standup" || !(*opened)[0].Review {
 		t.Fatalf("trusting didn't open its review: %+v", *opened)
@@ -56,7 +56,7 @@ func TestSetupShowsTheSetupProblemsAndTakesTheirFixes(t *testing.T) {
 func TestSetupDoneAndUnreadable(t *testing.T) {
 	done, f, _ := newSetupFor(t, map[string]string{"setup --json": `{"problems":[]}`})
 	mustShow(t, done.Content(), "Everything is set up.")
-	if slices.Contains(f.ran(), "settings list --scope app --json") {
+	if slices.Contains(f.ran(), "settings list --scope providers --json") {
 		t.Error("settings read with nothing to set")
 	}
 	broken, _, _ := newSetupFor(t, map[string]string{"setup --json": "!config.yaml: line 3: not a setting"})

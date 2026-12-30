@@ -35,7 +35,7 @@ func TestRoutinesOnEvents(t *testing.T) {
 	stream := routineFiles(t, streams.File, "description: My calendar\nexecutable: ./watch\nmode: poll\ninterval: 30s\n", "watch", "true\n")
 	program := routineFiles(t, "routine.yaml", "description: Opens Meet\nexecutable: ./act\nwrites: true\n"+
 		"on: {stream: cal, type: meeting.started}\nstaleness: 2m\n", "act", "echo \"args: $*\"\ncat\n")
-	prompt := routineFiles(t, "brief.prompt", "---\ndescription: Briefs me\nautonomator.on: {stream: cal, type: meeting.started}\nautonomator.outcome: {done: I have my brief, nothingToDo: []}\n"+
+	prompt := routineFiles(t, "brief.prompt", "---\ndescription: Briefs me\nautonomator.llmProviders: [claude-code]\nautonomator.on: {stream: cal, type: meeting.started}\nautonomator.outcome: {done: I have my brief, nothingToDo: []}\n"+
 		"autonomator.builtinTools: [Bash]\n---\nBrief me on {{event.data.title}}.\n", "", "")
 
 	if w := cliJSON[map[string]any](t, cfg, "streams", "add", "cal", "--from", stream); w["enabled"] != true || w["name"] != "cal" {
@@ -92,8 +92,8 @@ func TestWithTheDaemonDownAChangeSaysSoAndChangesNothing(t *testing.T) {
 	for _, args := range [][]string{
 		{"streams", "add", "keys", "--from", stream},
 		{"hooks", "add", "on-key", "--from", program},
-		{"routines", "create", "brief", "--source", "---\nautonomator.outcome: {done: d, nothingToDo: []}\n---\nGo.\n"},
-		{"settings", "set", "llm.backend", "api"},
+		{"routines", "create", "brief", "--source", "---\nautonomator.llmProviders: [claude-code]\nautonomator.outcome: {done: d, nothingToDo: []}\n---\nGo.\n"},
+		{"settings", "set", "history.max-runs", "200"},
 		{"plugins", "add", "notes", "--command", "/bin/true"},
 		{"streams", "delete", "keys"},
 	} {
@@ -133,5 +133,6 @@ func TestWhatHasSecretsCantTakeASignInsName(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	stream := routineFiles(t, streams.File, "executable: ./watch\nmode: poll\ninterval: 30s\nsecrets:\n  - name: token\n", "watch", "true\n")
 	enginetest.Daemon(t, a.Layout.Config())
-	cliFails(t, a.Layout.Config(), "already a sign-in's name", "streams", "add", "api", "--from", stream)
+	mustCLI(t, a.Layout.Config(), "providers", "add", "desk", "http://localhost:1/v1")
+	cliFails(t, a.Layout.Config(), "already a sign-in's name", "streams", "add", "desk", "--from", stream)
 }
