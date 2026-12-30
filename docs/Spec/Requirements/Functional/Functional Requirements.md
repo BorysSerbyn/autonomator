@@ -91,8 +91,8 @@ Each left out keeps the default.
 - **Each prompt says which it can run on**, in order of preference, and runs on the first that's set up and enabled. There's no default, and it doesn't move to another because that one has a problem or is past its limit. When none can be used, that's a problem of the prompt's, and it doesn't run
 - **I can replace a prompt's list** with my own, models and efforts included, and go back to its author's
 - **One I disable** can't be used, and keeps its file and key
-- **One with a problem** is yellow, and red once an automation that's on uses it
-- **An app can serve it**: a model server on my machine can be an app the provider needs, kept open while an automation that's on uses that provider. The provider is red as soon as it closes, and well again once it's back
+- **One with a problem** is red if the problem would keep an automation from using it, and yellow if it wouldn't, whether or not anything uses it. Disabling it silences it
+- **An app can serve it**: a model server on my machine can be an app the provider needs, kept open while that provider is enabled. The provider is red as soon as it closes, and well again once it's back
 - **Apple Intelligence** runs my prompts through apfel, a third-party server, as such an app. On a Mac that can have it, setup offers it, and installs and adds apfel if I agree
 - **Every prompt relies on it**, as on anything else it needs: its provider's problems are each prompt's too, and a run doesn't start while the provider can't work
 - **With no provider enabled**, that's a problem until one is, and a prompt doesn't run
@@ -173,8 +173,8 @@ Each left out keeps the default.
 - **From remotes**: shown on every desktop connected, saying which remote. Acknowledging one anywhere acknowledges it everywhere. What was sent while a remote was out of reach is listed, not popped up; what it says as it restarts on a new version still pops up
 
 ## Status
-- **Red**: something is broken or can't work without me: a run failed, was missed, skipped or needs a sign-in; something it needs is missing, untrusted or failing; a file of mine can't be read; setup isn't finished; a remote can't be reached, runs an incompatible version or has no daemon running; a part of the app is stuck; the daemon isn't responding
-- **Yellow**: nothing is broken, but something wants me: a notification to acknowledge, gaps, a usage limit reached, no provider, a problem on a provider nothing uses, an update that failed, or something the app couldn't check
+- **Red**: something is broken or can't work without me: a run failed, was missed, skipped or needs a sign-in; something it needs is missing, untrusted or failing; a provider I've enabled can't be used; a file of mine can't be read; setup isn't finished; a remote can't be reached, runs an incompatible version or has no daemon running; a part of the app is stuck; the daemon isn't responding
+- **Yellow**: nothing is broken, but something wants me: a notification to acknowledge, gaps, a usage limit reached, no provider, an update that failed, or something the app couldn't check
 - **Grey**: nothing is on, and nothing else needs me. A paused automation is grey, with its problems still listed on it. The app is grey too for a moment after it starts, until it has heard how everything is
 - **Green**: everything that's on is fine. Red wins over yellow, and yellow over grey and green
 - **An automation is red as soon as something it needs is**, before any run fails
