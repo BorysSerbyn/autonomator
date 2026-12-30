@@ -17,8 +17,10 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 | `automations/programs/<name>/` | A program: `automation.yaml` and the app's copy of its executable | yes |
 | `streams/<name>/`, `apps/<name>/` | A stream's `stream.yaml` or an app's `app.yaml`, and the app's copies of what they run | yes |
 | `plugins/<name>/` | A plugin: its `plugin.yaml`, and its code when that's in the folder | yes |
+| `datasets/<name>/` | A dataset's `dataset.yaml` | yes |
 | `remotes/<name>.yaml` | A remote | yes |
 | `program-data/<name>/`, `stream-data/<name>/` | Where a program or a stream works | |
+| `dataset-data/<name>/` | What's in a dataset, changed only through its commands: a folder per version (`v2/`), with its files beside the `dataset.yaml` they fit. The highest is what it holds. What didn't fit is in `set-aside/` | |
 | `history/<name>/`, `to-do/<name>/`, `notifications/` | Runs, what an automation still has to run and its gaps, and notifications, a JSON file each | |
 | `session-folders/<name>/`, `reports/` | Where a prompt that saves its session works, and runs written out to read | |
 | `state/`, `seen/`, `spent/` | What the daemon must know after a restart: what it keeps of each thing I installed (its trust, pause, settings and memories, and the template it came from), a file each, each stream's log (the events it gave, where it's read to and what it's failing of), and the week's spend | |
@@ -50,8 +52,10 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 - **A prompt** is a Dotprompt file, with the app's own fields as `autonomator.<field>`. An unknown field, invalid YAML or an empty file is refused
 - **A program** is a folder with `automation.yaml`, read strictly
 - **What sets it off** is `schedule` (cron, local time) or `on` (a stream, and one of its event types); with neither it runs only by hand
+- **What it relies on** is `relies-on`, a list of automations' names
 - **Names** are lowercase letters, digits and dashes
 - **Tools**: each tool a prompt lists must be offered by exactly one of its servers, or be named `server/tool`. The model sees the second kind as `server__tool`, the same on every backend
+- **What a prompt fixes** is `autonomator.fixed`: for each of its servers, arguments and their values. Every tool it lists from that server must take them, and the server gets them as ordinary arguments
 - **Inputs of every prompt**: `today`, `now`, `since` (the start of the previous workday) and `trigger`, worked out from the time the run is for, and its parameters; on events, `event` and `events` too
 - **The outcome contract**: a prompt says what done means and the only cases of nothing to do, and can name writes that must have succeeded. One without it can't be added; one already there runs, with a warning
 
@@ -98,8 +102,15 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 - **A command given relative to the folder** stays inside it, and `plugins add --dir` refuses a folder with a link that points outside it
 - **Trust covers** its `plugin.yaml`, its command when that's in the folder, and each script its `args` name there (a file with a script's extension, or none); for an account, its plugin's too. A change to one, or a link that leads elsewhere, takes the trust away. The modules a script loads and the data it writes aren't covered
 
+## Datasets
+- **`dataset.yaml`** is read strictly: a `version`, and under `files` each kind of file, with its `path`, its `schema` (JSON Schema) and how long to `keep` it: `forever`, or a time of at least an hour. A schema keyword that nothing would check is refused
+- **`migrate`** is the script that converts an earlier version's files. It's given that version's number, runs in a folder with a copy of them, and has an hour. What it leaves has to fit
+- **What uses one** names it under `datasets`, in `automation.yaml` or `plugin.yaml`; an account uses its plugin's
+- **Its files are JSON**, at most 512 KB each, aged by their modified time and reached by `autono datasets files`
+- **A local plugin is given `PA_APP` and `PA_CONFIG`**, as a program is, so it can run the CLI
+
 ## Templates
-- **A template is a prompt file, or a folder with `template.yaml`** and one description file, which decides what it installs. The folders above it are its tags, and `projects/<project>/` makes it that project's
+- **A template is a prompt file, or a folder with `template.yaml`** and one description file, which decides what it installs. What that file names is what comes with it. The folders above it are its tags, and `projects/<project>/` makes it that project's
 - **One can have a build**, run as it's installed
 - **Whether one changed** is judged by its content, not its version
 - **An app's own templates are checked** by `autonomator.CheckTemplates`: each loads, renders, and has what it needs

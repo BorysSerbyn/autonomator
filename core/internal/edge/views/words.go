@@ -80,7 +80,12 @@ func sampleEvent(on *automations.On) string {
 	return "{\n  \"id\": \"sample-1\",\n  \"type\": \"" + kind + "\",\n  \"data\": {}\n}"
 }
 
-const trustAndTurnOn = "Trust and Turn On"
+func turnsOn(action string, trusted bool) string {
+	if trusted {
+		return actionLabels[action]
+	}
+	return "Trust and " + actionLabels[action]
+}
 
 func actionHelp(onEvents bool, action string, trusted bool) string {
 	switch {
@@ -92,6 +97,8 @@ func actionHelp(onEvents bool, action string, trusted bool) string {
 		return "Run it on its schedule again"
 	case action == "turn-on":
 		return "Review what it can reach, then turn it on"
+	case action == "turn-on-all":
+		return "Turn it on, and everything it needs that's paused"
 	case action == "pause" && onEvents:
 		return "Turn it off: it no longer runs on its events"
 	case action == "pause":
@@ -128,18 +135,6 @@ func eventListeners(names []string) string {
 	return "Heard by " + strings.Join(names, ", ")
 }
 
-func trustedTooText(called, name, of string) string {
-	switch called {
-	case "stream":
-		return "Its stream, " + name + ", is trusted with it: it's what tells " + of + " something happened."
-	case "app":
-		return "Its app, " + name + ", is trusted with it: its scripts check whether it's running, start it and stop it."
-	case "plugin":
-		return "Its plugin, " + name + ", is trusted with it: it's what gives " + of + " its tools."
-	}
-	return "Its " + called + ", " + name + ", is trusted with it."
-}
-
 func Sections() []Section {
 	stale := func(s Section) Section {
 		s.StaleTitle, s.StaleText = "Not responding", "The daemon isn't updating its status, so what's shown may be out of date."
@@ -166,7 +161,7 @@ func Sections() []Section {
 }
 
 var actionLabels = map[string]string{
-	"run": "Run Now", "dry-run": "Dry Run", "stop": "Stop", "review": "Review", "turn-on": "Turn On", "pause": "Pause",
+	"run": "Run Now", "dry-run": "Dry Run", "stop": "Stop", "review": "Review", "turn-on": "Turn On", "turn-on-all": "Turn On All", "pause": "Pause",
 	"resume": "Resume", "logs": "Logs", "report": "Report a Problem", "fire": "Fire…", "fire-dry-run": "Dry Run…",
 	"sign-in": "Sign In", "catch-up": "Catch Up", "dismiss": "Dismiss", "edit": "Edit…", "delete": "Delete…", "memories": "Memories",
 	"allow": "Allow…", "open": "Open", "show": "Open…", "trust": "Review and Trust…", "install": "Install", "connect": "Connect",

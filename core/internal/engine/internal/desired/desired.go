@@ -48,7 +48,16 @@ func (s Says) Same(as Says) bool {
 
 type Thing struct {
 	Says
-	By string
+	By      string
+	Circles [][]string
+}
+
+func (is Thing) LinesInNoCircle() []Line {
+	return slices.DeleteFunc(slices.Clone(is.Lines), func(l Line) bool { return IsInACircle(l, is.Circles) })
+}
+
+func IsInACircle(l Line, circles [][]string) bool {
+	return slices.ContainsFunc(circles, func(through []string) bool { return through[0] == l.To })
 }
 
 type Graph struct {
@@ -100,16 +109,16 @@ func (g Graph) OnceTheySay(said map[string]Says) Graph {
 	follow = func(name, by string) {
 		if was, there := is.things[name]; there {
 			if was.By == g.app && by != name && name != g.app {
-				is.things[name] = Thing{was.Says, by}
+				is.things[name] = Thing{Says: was.Says, By: by}
 			}
 			return
 		}
-		is.things[name] = Thing{says(name), by}
+		is.things[name] = Thing{Says: says(name), By: by}
 		for _, implied := range is.things[name].Implies {
 			follow(implied, name)
 		}
 	}
-	is.things[g.app] = Thing{says(g.app), g.app}
+	is.things[g.app] = Thing{Says: says(g.app), By: g.app}
 	for _, implied := range is.things[g.app].Implies {
 		follow(implied, g.app)
 	}
@@ -118,7 +127,51 @@ func (g Graph) OnceTheySay(said map[string]Says) Graph {
 			follow(name, name)
 		}
 	}
+	is.findsItsCircles()
 	return is
+}
+
+func (g Graph) findsItsCircles() {
+	for name := range g.leadingIntoACircle() {
+		is := g.things[name]
+		for _, l := range is.Lines {
+			if back := g.Way(l.To, name); back != nil && !IsInACircle(l, is.Circles) {
+				is.Circles = append(is.Circles, back)
+			}
+		}
+		g.things[name] = is
+	}
+}
+
+func (g Graph) leadingIntoACircle() map[string]Thing {
+	left := maps.Clone(g.things)
+	for leadsNowhere := true; leadsNowhere; {
+		leadsNowhere = false
+		for name, is := range left {
+			if !slices.ContainsFunc(is.Lines, func(l Line) bool { _, on := left[l.To]; return on }) {
+				delete(left, name)
+				leadsNowhere = true
+			}
+		}
+	}
+	return left
+}
+
+func (g Graph) Way(from, to string) []string {
+	ways, seen := [][]string{{from}}, map[string]bool{from: true}
+	for at := 0; at < len(ways); at++ {
+		here := ways[at][len(ways[at])-1]
+		if here == to {
+			return ways[at]
+		}
+		for _, l := range g.things[here].Lines {
+			if !seen[l.To] {
+				seen[l.To] = true
+				ways = append(ways, append(slices.Clone(ways[at]), l.To))
+			}
+		}
+	}
+	return nil
 }
 
 const mostSaid = 5

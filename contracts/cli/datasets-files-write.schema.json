@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "datasets-files-write.schema.json",
+  "properties": {
+    "dataset": {
+      "type": "string"
+    },
+    "file": {
+      "type": "string",
+      "description": "File is the path in the dataset of the file written or deleted."
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "dataset",
+    "file"
+  ],
+  "title": "autono datasets files write --json",
+  "description": "DatasetFileChange is the output of `datasets files write/delete --json`."
+}

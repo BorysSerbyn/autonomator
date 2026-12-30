@@ -58,3 +58,29 @@ func TestManyThingsAtOnceAreSaidInOneShortLine(t *testing.T) {
 		t.Fatalf("it says %q", says)
 	}
 }
+
+func TestNoLineLeadsRoundInACircle(t *testing.T) {
+	needs := func(names ...string) (says desired.Says) {
+		for _, name := range names {
+			says = says.Needing(desired.Line{To: name})
+		}
+		return says
+	}
+	g := desired.Only("app").OnceTheySay(said{"app": implies("top", "alone"), "top": needs("a", "leaf"), "a": needs("b", "leaf"), "b": needs("c"), "c": needs("a"), "alone": needs("alone", "leaf")})
+	for name, want := range map[string][]string{"top": {"a", "leaf"}, "a": {"leaf"}, "b": nil, "c": nil, "alone": {"leaf"}} {
+		var to []string
+		is, _ := g.Of(name)
+		for _, l := range is.LinesInNoCircle() {
+			to = append(to, l.To)
+		}
+		if !slices.Equal(to, want) || len(is.Lines)-len(to) != len(is.Circles) {
+			t.Errorf("%s has lines to %q, and circles %q", name, to, is.Circles)
+		}
+	}
+	if a, _ := g.Of("a"); !slices.Equal(a.Circles[0], []string{"b", "c", "a"}) {
+		t.Errorf("the way round from a: %q", a.Circles)
+	}
+	if a, _ := g.OnceTheySay(said{"c": needs("leaf")}).Of("a"); len(a.LinesInNoCircle()) != 2 {
+		t.Errorf("with the circle open again, a has lines to %+v", a.LinesInNoCircle())
+	}
+}

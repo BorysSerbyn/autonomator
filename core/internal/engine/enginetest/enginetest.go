@@ -365,7 +365,11 @@ func trust(t *testing.T, a *engine.CommandsOwn, s engine.Store, name string) {
 	r, err := a.ReviewTrust(s, name)
 	if err == nil {
 		maps.DeleteFunc(r.Approvals, func(key string, _ approvals.Approval) bool { return !strings.HasSuffix(key, ":"+name) })
-		_, err = a.ApplyTrust(s, name, r, s == engine.Hooks)
+		on := engine.OnlyTrust
+		if s == engine.Hooks {
+			on = engine.OnlyIt
+		}
+		_, err = a.ApplyTrust(s, name, r, on)
 	}
 	if err != nil {
 		t.Fatal(err)

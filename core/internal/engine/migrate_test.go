@@ -69,7 +69,7 @@ func TestPromptsFromEarlierVersionsSpeakTheCurrentKeys(t *testing.T) {
 			t.Errorf("%s:\n%s", p, got)
 		}
 	}
-	if h, err := a.installedHash("standup"); err != nil || a.graph.installedOwner("standup").installed().template.Load().Installed != h {
+	if h, err := a.installedHash("automation:standup"); err != nil || a.graph.installedOwner("standup").installed().template.Load().Installed != h {
 		t.Error("the migrated install counts as edited", err)
 	}
 }
@@ -222,7 +222,7 @@ func TestA660DataFolderMovesIntoTheAutomationsFolderAndKeepsWhatItHad(t *testing
 			t.Errorf("%s lost its secret: %+v", name, v.Program)
 		}
 	}
-	if h, _ := a.installedHash("backup"); a.graph.installedOwner("backup").installed().template.Load().Installed != h {
+	if h, _ := a.installedHash("automation:backup"); a.graph.installedOwner("backup").installed().template.Load().Installed != h {
 		t.Error("the moved install counts as edited")
 	}
 }

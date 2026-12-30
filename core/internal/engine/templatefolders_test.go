@@ -127,6 +127,10 @@ func TestTemplateFoldersAreChecked(t *testing.T) {
 		"two description files": {func(dir string) {
 			writeTemplateFile(t, filepath.Join(dir, "personal", "cleaner", "stream.yaml"), "executable: ./clean\nmode: poll\n")
 		}, "it has both"},
+		"two that need each other": {func(dir string) {
+			writeTemplateFile(t, filepath.Join(dir, "personal", "one.prompt"), "---\nautonomator.outcome: {done: x, nothingToDo: []}\nautonomator.relies-on: [two]\n---\n{{today}} {{> memories}}\n")
+			writeTemplateFile(t, filepath.Join(dir, "personal", "two.prompt"), "---\nautonomator.outcome: {done: x, nothingToDo: []}\nautonomator.relies-on: [one]\n---\n{{today}} {{> memories}}\n")
+		}, "need each other"},
 	} {
 		dir := templateFolders(t)
 		tc.edit(dir)

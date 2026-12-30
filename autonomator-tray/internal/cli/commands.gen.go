@@ -368,9 +368,10 @@ func (c CLI) AutomationsShow(automation string) (contract.HookView, error) {
 }
 
 type AutomationsTrustFlags struct {
-	Check  bool
-	Resume bool
-	Yes    bool
+	Check     bool
+	Resume    bool
+	ResumeAll bool
+	Yes       bool
 }
 
 func (c CLI) AutomationsTrust(automation string, f AutomationsTrustFlags) (contract.HookView, error) {
@@ -380,6 +381,9 @@ func (c CLI) AutomationsTrust(automation string, f AutomationsTrustFlags) (contr
 	}
 	if f.Resume {
 		args = append(args, "--resume")
+	}
+	if f.ResumeAll {
+		args = append(args, "--resume-all")
 	}
 	if f.Yes {
 		args = append(args, "--yes")
@@ -413,6 +417,122 @@ func (c CLI) Daemon() error {
 	args := []string{"daemon"}
 	var trailing []string
 	return c.perform(args, trailing)
+}
+
+type DatasetsAddFlags struct {
+	From string
+}
+
+func (c CLI) DatasetsAdd(dataset string, f DatasetsAddFlags) (contract.Change, error) {
+	args := []string{"datasets", "add"}
+	if f.From != "" {
+		args = append(args, "--from", f.From)
+	}
+	var trailing []string
+	trailing = append(trailing, dataset)
+	var out contract.Change
+	return out, c.answer(&out, args, trailing)
+}
+
+func (c CLI) DatasetsFilesDelete(dataset string, file string) (contract.DatasetFileChange, error) {
+	args := []string{"datasets", "files", "delete"}
+	var trailing []string
+	trailing = append(trailing, dataset)
+	trailing = append(trailing, file)
+	var out contract.DatasetFileChange
+	return out, c.answer(&out, args, trailing)
+}
+
+func (c CLI) DatasetsFilesList(dataset string, pattern string) ([]contract.DatasetFile, error) {
+	args := []string{"datasets", "files", "list"}
+	var trailing []string
+	trailing = append(trailing, dataset)
+	if pattern != "" {
+		trailing = append(trailing, pattern)
+	}
+	var out []contract.DatasetFile
+	return out, c.answer(&out, args, trailing)
+}
+
+func (c CLI) DatasetsFilesRead(dataset string, file string) error {
+	args := []string{"datasets", "files", "read"}
+	var trailing []string
+	trailing = append(trailing, dataset)
+	trailing = append(trailing, file)
+	return c.perform(args, trailing)
+}
+
+type DatasetsFilesWriteFlags struct {
+	From string
+}
+
+func (c CLI) DatasetsFilesWrite(dataset string, file string, f DatasetsFilesWriteFlags) (contract.DatasetFileChange, error) {
+	args := []string{"datasets", "files", "write"}
+	if f.From != "" {
+		args = append(args, "--from", f.From)
+	}
+	var trailing []string
+	trailing = append(trailing, dataset)
+	trailing = append(trailing, file)
+	var out contract.DatasetFileChange
+	return out, c.answer(&out, args, trailing)
+}
+
+func (c CLI) DatasetsList() ([]contract.DatasetView, error) {
+	args := []string{"datasets", "list"}
+	var trailing []string
+	var out []contract.DatasetView
+	return out, c.answer(&out, args, trailing)
+}
+
+func (c CLI) DatasetsRemove(dataset string) (contract.Change, error) {
+	args := []string{"datasets", "remove"}
+	var trailing []string
+	trailing = append(trailing, dataset)
+	var out contract.Change
+	return out, c.answer(&out, args, trailing)
+}
+
+func (c CLI) DatasetsShow(dataset string) (contract.DatasetView, error) {
+	args := []string{"datasets", "show"}
+	var trailing []string
+	trailing = append(trailing, dataset)
+	var out contract.DatasetView
+	return out, c.answer(&out, args, trailing)
+}
+
+type DatasetsTrustFlags struct {
+	Check bool
+	Yes   bool
+}
+
+func (c CLI) DatasetsTrust(dataset string, f DatasetsTrustFlags) (contract.DatasetView, error) {
+	args := []string{"datasets", "trust"}
+	if f.Check {
+		args = append(args, "--check")
+	}
+	if f.Yes {
+		args = append(args, "--yes")
+	}
+	var trailing []string
+	trailing = append(trailing, dataset)
+	var out contract.DatasetView
+	return out, c.answer(&out, args, trailing)
+}
+
+type DatasetsUpdateFlags struct {
+	From string
+}
+
+func (c CLI) DatasetsUpdate(dataset string, f DatasetsUpdateFlags) (contract.Change, error) {
+	args := []string{"datasets", "update"}
+	if f.From != "" {
+		args = append(args, "--from", f.From)
+	}
+	var trailing []string
+	trailing = append(trailing, dataset)
+	var out contract.Change
+	return out, c.answer(&out, args, trailing)
 }
 
 func (c CLI) Guide(topic string) (contract.GuideOutput, error) {

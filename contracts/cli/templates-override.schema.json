@@ -4,6 +4,10 @@
   "$defs": {
     "Overridden": {
       "properties": {
+        "id": {
+          "type": "string",
+          "description": "ID is what it is and its name, as in TemplateUpdate."
+        },
         "name": {
           "type": "string"
         },
@@ -11,9 +15,12 @@
           "type": "string",
           "enum": [
             "routine",
+            "program",
             "hook",
             "stream",
-            "app"
+            "app",
+            "plugin",
+            "dataset"
           ]
         },
         "version": {
@@ -22,11 +29,16 @@
         "trusted": {
           "type": "boolean",
           "description": "Trusted is whether it's trusted now: kept when it was before."
+        },
+        "added": {
+          "type": "boolean",
+          "description": "Added is true when it wasn't there: the new version of another needs it."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
+        "id",
         "name",
         "kind",
         "trusted"

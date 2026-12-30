@@ -10,6 +10,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 const (
@@ -38,3 +40,5 @@ func loginShellPath() (string, error) {
 	}
 	return s[start+len(startMarker) : end], nil
 }
+
+func Writable(folder string) error { return unix.Access(folder, unix.W_OK|unix.X_OK) }

@@ -156,6 +156,28 @@ func TestToolsNamedWithTheirServer(t *testing.T) {
 	}
 }
 
+func TestFixedValuesAreWrittenOutForItsOwnPlugins(t *testing.T) {
+	parse := func(fixed string) (Definition, error) {
+		return Parse("x.prompt", "x", "---\nautonomator.servers: [cogsworth]\ntools: [plan]\nautonomator.fixed"+fixed+"\n---\nhi")
+	}
+	for _, same := range []string{": {cogsworth: {project: acme}}", ".cogsworth: {project: acme}"} {
+		if d, err := parse(same); err != nil || d.Fixed["cogsworth"]["project"] != "acme" {
+			t.Errorf("%s: %+v, %v", same, d, err)
+		}
+	}
+	for bad, want := range map[string]string{
+		": {elsewhere: {project: acme}}":            "elsewhere isn't one of its servers",
+		": {cogsworth: {project: '{{project}}'}}":   "without trusting it again",
+		": {cogsworth: {project: }}":                "has no value",
+		": {cogsworth: {id: 12345678901234567890}}": "quote it",
+		":": "want each plugin's arguments",
+	} {
+		if _, err := parse(bad); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: want it refused with %q, got %v", bad, want, err)
+		}
+	}
+}
+
 func TestOutcomeContract(t *testing.T) {
 	const head = "---\nautonomator.servers: [slack]\ntools: [slack_read_channel, slack_send_message]\n"
 	r, err := Parse("scrum.prompt", "scrum", head+`autonomator.outcome:

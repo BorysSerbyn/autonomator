@@ -35,6 +35,9 @@ func TestTurningARoutineOnEventsOnTrustsItsStream(t *testing.T) {
 		len(signIns) != 1 || signIns[0].SignIn.SignedIn || signIns[0].SignIn.Fix != "autono auth login turnon-cal" {
 		t.Fatalf("the review lacks what its stream runs: %+v", review)
 	}
+	if left := review.Review.Unmet; len(left) != 1 || left[0].Fix != "autono auth login turnon-cal" {
+		t.Fatalf("the sign-in its untrusted stream lacks isn't all that's left: %+v", left)
+	}
 	if i := slices.IndexFunc(review.Actions, func(a views.Action) bool { return a.Name == "turn-on" }); i < 0 || !review.Actions[i].Review {
 		t.Fatalf("turning it on, which trusts its stream too, asks for no review: %+v", review.Actions)
 	}

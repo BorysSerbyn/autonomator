@@ -38,6 +38,7 @@ var nodeKinds = map[string]runstatus.GraphKind{
 	"tool":           {Title: "Tool", Icon: edge.IconWrench},
 	"sign-in":        {Title: "Sign-in", Icon: edge.IconKey},
 	"plugin":         {Title: "Plugin", Icon: edge.IconPlug},
+	"dataset":        {Title: "Dataset", Icon: edge.IconDatabase},
 	"permission":     {Title: "Permission", Icon: edge.IconLock},
 	"app":            {Title: "App", Icon: edge.IconWindow},
 	remotePrefix:     {Title: "Remote", Icon: edge.IconServer},

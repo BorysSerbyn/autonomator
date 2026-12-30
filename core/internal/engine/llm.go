@@ -42,10 +42,10 @@ func (a *App) checkTools(ctx context.Context, d automations.Definition) (warning
 			return warning, said.Errorf("%s uses %s, which no installed plugin or server provides (`%s`)", name, s, said.Cmd("plugins", "list"))
 		}
 	}
-	if len(r.Tools) == 0 {
+	if !r.UsesTools() {
 		return warning, nil
 	}
-	c := a.graph.toolsRead(ctx, r.Servers, r.Tools)
+	c := a.graph.toolsRead(ctx, r)
 	switch {
 	case c.Wrong != "":
 		return warning, fmt.Errorf("%s: %s", name, c.Wrong)
@@ -124,7 +124,7 @@ func (a *App) WriteBuiltins(names []string) []string {
 
 func describePrompt(d *automationDefinition, v *HookFacts, offered []any) {
 	r := *d.Prompt
-	v.Tools, v.Model, v.Session = append(v.Tools, r.Tools...), r.Model, "discard"
+	v.Tools, v.Fixed, v.Model, v.Session = append(v.Tools, r.Tools...), r.Fixed, r.Model, "discard"
 	if lc := d.Config.LLM; d.BadSetting == nil {
 		v.Effort, v.Folder, v.BuiltinTools = lc.Effort, lc.Folder, append(v.BuiltinTools, lc.BuiltinTools...)
 		if lc.SaveSession {
@@ -152,7 +152,7 @@ type reached struct {
 
 func reachOf(ctx context.Context, a *App, d *automationDefinition) (r reached) {
 	var toolsErr error
-	c := a.graph.toolsRead(ctx, d.Prompt.Servers, d.Prompt.Tools)
+	c := a.graph.toolsRead(ctx, *d.Prompt)
 	switch {
 	case c.Wrong != "":
 		toolsErr = errors.New(c.Wrong)
@@ -257,7 +257,7 @@ func cantRunOn(d automations.Definition, c RunConfig, offered []any) []problem.P
 		if !ok {
 			continue
 		}
-		if err := b.able.CheckBuiltins(c.LLM.BuiltinTools); len(c.LLM.BuiltinTools) > 0 && err != nil {
+		if err := b.able.CheckBuiltins(c.LLM.BuiltinTools, d.Prompt.Fixed); len(c.LLM.BuiltinTools) > 0 && err != nil {
 			out = append(out, problem.Problem{
 				Severity: problem.Error,
 				What:     said.T(d.Name() + ": on the " + b.name + " backend, " + err.Error()),
@@ -289,7 +289,7 @@ func checkPrompt(ctx context.Context, a *App, r prompts.Prompt, rd *readiness) {
 }
 
 func promptApproval(r prompts.Prompt, c *LLMConfig) trust.Approval {
-	s := &trust.Surface{Servers: r.Servers, Tools: r.Tools}
+	s := &trust.Surface{Servers: r.Servers, Tools: r.Tools, Fixed: r.Fixed}
 	if c != nil {
 		s.BuiltinTools, s.Folder = c.BuiltinTools, c.Folder
 	}
@@ -298,9 +298,9 @@ func promptApproval(r prompts.Prompt, c *LLMConfig) trust.Approval {
 
 type offeredTools = map[string][]*sdk.Tool
 
-func (g *graph) toolsRead(ctx context.Context, servers, tools []string) ToolsChecked {
-	g.readPlugins(ctx, servers)
-	return matchTools(servers, tools, g.offeredBy(servers))
+func (g *graph) toolsRead(ctx context.Context, r prompts.Prompt) ToolsChecked {
+	g.readPlugins(ctx, r.Servers)
+	return matchTools(r, g.offeredBy(r.Servers))
 }
 
 func (g *graph) offeredBy(servers []string) offeredTools {
@@ -335,10 +335,10 @@ func (n *automation) allowlist(offered offeredTools) (ToolsChecked, []problem.Pr
 }
 
 func allowed(name string, r *prompts.Prompt, offered offeredTools) (ToolsChecked, []problem.Problem) {
-	if r == nil || len(r.Tools) == 0 {
+	if r == nil || !r.UsesTools() {
 		return ToolsChecked{}, nil
 	}
-	c := matchTools(r.Servers, r.Tools, offered)
+	c := matchTools(*r, offered)
 	if c.Wrong != "" {
 		return c, []problem.Problem{{What: said.T(name + ": " + c.Wrong), Severity: problem.Error}}
 	}
@@ -351,9 +351,9 @@ func allowed(name string, r *prompts.Prompt, offered offeredTools) (ToolsChecked
 	return c, out
 }
 
-func matchTools(servers, tools []string, offered offeredTools) ToolsChecked {
+func matchTools(r prompts.Prompt, offered offeredTools) ToolsChecked {
 	var c ToolsChecked
-	for _, s := range servers {
+	for _, s := range r.Servers {
 		if _, ok := offered[s]; !ok {
 			c.Unread = append(c.Unread, s)
 		}
@@ -362,7 +362,7 @@ func matchTools(servers, tools []string, offered offeredTools) ToolsChecked {
 		return c
 	}
 	var err error
-	if c.Tools, err = llm.MatchTools(servers, offered, tools, theAppsOwnTools.offered()); err != nil {
+	if c.Tools, err = llm.MatchTools(r.Servers, offered, r.Tools, r.Fixed, theAppsOwnTools.offered()); err != nil {
 		c.Wrong = err.Error()
 	}
 	return c
@@ -395,6 +395,9 @@ func runPrompt(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 	if err != nil {
 		return res, err
 	}
+	if err := b.Able().CheckBuiltins(cfg.BuiltinTools, r.Fixed); err != nil {
+		return res, err
+	}
 	backend, err := b.New()
 	if err != nil {
 		return res, err
@@ -416,7 +419,7 @@ func runPrompt(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 	attempt := func() (*llm.Result, error) {
 		return ag.Run(ctx, llm.Request{
 			Name: d.Name(), Section: d.Section(), Source: source, Origin: d.Path(),
-			Input: withParams(input, cfg.Params), Tools: r.Tools, Servers: r.Servers,
+			Input: withParams(input, cfg.Params), Tools: r.Tools, Servers: r.Servers, Fixed: r.Fixed,
 			Partials: prompts.WithMemories(d.Partials, d.Memories.Render()),
 			Effort:   cfg.Effort,
 			Folder:   cfg.WorkFolder, SaveSession: saveSession, SessionID: sessionID, BuiltinTools: cfg.BuiltinTools,

@@ -211,7 +211,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 			t.Errorf("%s: %+v", c.name, p)
 		}
 	}
-	if ps := statustree.Unmet(statusNow(appWanted(a, "nowhere"))); len(ps) != 1 || ps[0].Blocking().What.String() != "the app nowhere isn't installed" {
+	if ps := statustree.WhatStops(statusNow(appWanted(a, "nowhere"))); len(ps) != 1 || ps[0].What.String() != "the app nowhere isn't installed" {
 		t.Errorf("a program's missing app: %+v", ps)
 	}
 }
@@ -257,7 +257,7 @@ func TestTrustingAProgramTrustsTheAppItNeeds(t *testing.T) {
 	if err != nil || !slices.Equal(r.Also, []string{"app cal-app"}) || len(v.Dependencies) != 1 || !v.Dependencies[0].TrustedToo || v.Dependencies[0].App.Start.Checksum == "" {
 		t.Fatalf("%v %+v", err, r)
 	}
-	if _, err := asked(a).ApplyTrust(x.Store(), x.Name(), r, false); err != nil {
+	if _, err := asked(a).ApplyTrust(x.Store(), x.Name(), r, OnlyTrust); err != nil {
 		t.Fatal(err)
 	}
 	if v := ok(asked(a).AppView("cal-app"))(t); !v.Trusted {
@@ -334,8 +334,8 @@ func TestAProblemIsSaidOnceWhateverPathsLeadToIt(t *testing.T) {
 		}
 		a.LoadInstallations()
 		var out []string
-		for _, p := range statustree.Unmet(statusesBelow(ok(a.graph.automationNamed(hook.Name()))(t))...) {
-			out = append(out, p.Blocking().What.String())
+		for _, p := range statustree.WhatStops(statusesBelow(ok(a.graph.automationNamed(hook.Name()))(t))...) {
+			out = append(out, p.What.String())
 		}
 		return out
 	}
@@ -513,7 +513,7 @@ func TestAnAppIsCheckedAsItsTrusted(t *testing.T) {
 		t.Fatal("an app that isn't trusted shows as running, so its script ran")
 	}
 	r := ok(c.ReviewTrust(Apps, "cal-app"))(t)
-	if _, err := c.ApplyTrust(Apps, "cal-app", r, false); err != nil {
+	if _, err := c.ApplyTrust(Apps, "cal-app", r, OnlyTrust); err != nil {
 		t.Fatal(err)
 	}
 	if v := ok(c.AppView("cal-app"))(t); !v.Running {

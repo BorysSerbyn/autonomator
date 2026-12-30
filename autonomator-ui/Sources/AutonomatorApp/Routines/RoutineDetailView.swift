@@ -294,6 +294,16 @@ struct TrustReviewView: View {
             if !routine.builtinTools.isEmpty {
                 InfoRow(label: "Built-in tools") { names(routine.builtinTools) }
             }
+            if let fixed = routine.fixed, !fixed.isEmpty {
+                InfoRow(label: "Fixed") {
+                    ForEach(fixed, id: \.label) { value in
+                        Text(verbatim: "\(value.label): \(value.text)").textSelection(.enabled)
+                    }
+                    Text("The model can't change these.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
             if let folder = routine.folder, !folder.isEmpty {
                 InfoRow(label: "Folder") {
                     Text(folder).font(.callout.monospaced()).textSelection(.enabled)

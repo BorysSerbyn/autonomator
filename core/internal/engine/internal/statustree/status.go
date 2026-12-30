@@ -56,29 +56,90 @@ func Reaching(heads ...*Status) []problem.Problem {
 
 func (s *Status) PassedUp() []problem.Problem { return problemsOf(s.up, nil) }
 
-func Unmet(heads ...*Status) []*Status {
-	var out []*Status
-	walk(heads, func(s *Status) bool {
-		if s.Blocking() == nil {
-			return true
-		}
-		out = append(out, s)
-		return false
-	})
-	return out
+type Stop struct {
+	problem.Problem
+	Of     *Status
+	Trust  bool
+	Relied bool
+	Paused bool
 }
 
-func (s *Status) Blocking() *problem.Problem { return problem.Blocking(s.Problems) }
+type Stops []Stop
 
-func Untrusted(heads ...*Status) []problem.Problem {
-	var out []problem.Problem
+func WhatStops(heads ...*Status) Stops {
+	type reached struct {
+		key               string
+		relied, spokenFor bool
+	}
+	var stops Stops
+	seen := map[reached]bool{}
+	var visit func(ss []*Status, relied, spokenFor bool)
+	visit = func(ss []*Status, relied, spokenFor bool) {
+		for _, s := range ss {
+			relied := relied || s.Runs != nil
+			at := reached{s.Of.Key(), relied, spokenFor}
+			if seen[at] {
+				continue
+			}
+			seen[at] = true
+			if s.Runs != nil && s.Runs.HoldsBack != nil && !spokenFor {
+				stops = append(stops, Stop{*s.Runs.HoldsBack, s, false, true, s.Paused})
+			}
+			speaks := spokenFor
+			for _, p := range s.Problems {
+				if s.Untrusted && p.Setup {
+					stops = append(stops, Stop{p, s, true, relied, false})
+				} else if !spokenFor && (p.Blocks || relied && p.Severity == problem.Error) {
+					stops = append(stops, Stop{p, s, false, relied, s.Paused && s.Runs == nil && p.Blocks})
+					speaks = speaks || p.Blocks
+				}
+			}
+			visit(s.Below, relied, speaks)
+		}
+	}
+	visit(heads, false, false)
+	return stops
+}
+
+func (ss Stops) Untrusted() []problem.Problem {
+	return ss.That(func(s Stop) bool { return s.Trust })
+}
+
+func (ss Stops) OnceTrusted() []problem.Problem {
+	return ss.That(func(s Stop) bool { return !s.Trust })
+}
+
+func (ss Stops) OnceAllOn() []problem.Problem {
+	paused := ss.That(func(s Stop) bool { return s.Paused })
+	return slices.DeleteFunc(ss.OnceTrusted(), func(p problem.Problem) bool {
+		return slices.ContainsFunc(paused, func(o problem.Problem) bool { return o.What.String() == p.What.String() })
+	})
+}
+
+func (ss Stops) Said() (whats []said.Text) {
+	for _, p := range ss.That(func(Stop) bool { return true }) {
+		whats = append(whats, p.What)
+	}
+	return whats
+}
+
+func (ss Stops) That(which func(Stop) bool) (ps []problem.Problem) {
+	for _, s := range ss {
+		if which(s) {
+			ps = append(ps, s.Problem)
+		}
+	}
+	return problem.EachOnce(ps)
+}
+
+func Paused(heads ...*Status) (names, keys []string) {
 	walk(heads, func(s *Status) bool {
-		if p := s.Blocking(); s.Untrusted && p != nil {
-			out = append(out, *p)
+		if s.Paused {
+			names, keys = append(names, s.Of.Name()), append(keys, s.Of.Key())
 		}
 		return true
 	})
-	return out
+	return names, keys
 }
 
 func TakenIn(heads ...*Status) bool {

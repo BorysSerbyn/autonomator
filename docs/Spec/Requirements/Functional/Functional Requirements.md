@@ -13,11 +13,12 @@ What the app does for me. Its words are in the [[Glossary]]. Commands, their fla
 - **A file I take out of the folder** takes its automation off the list, and what the app holds for it (my trust, a pause, its settings and memories) is kept for 90 days: put back in that time, it's as it was. Added again by a command, it starts paused; one I deleted by command starts again paused and untrusted
 - **A folder that can't be read** is a problem on the app, and what was in it stays as it was until it can be read again
 - **Names are unique** across automations, streams and apps, so a command finds a thing by its name alone
+- **Relying on others**: an automation can name the automations it relies on. While one of them is red, paused or not installed, or has failed and not succeeded since, it's red too and doesn't run, by hand and as a dry run included; yellow doesn't stop it, nor does its own red. A time that passes or an event that comes meanwhile is a gap if each of its runs counts, and is forgotten otherwise. Automations that rely on each other in a circle are red until I break it
 - **Run now**: any routine can be run by hand, in the terminal or the background, as a dry run or for real. A hook is given a sample event instead
 - **Something extra for one run** (`--extra`): a run by hand can be given instructions (a prompt) or arguments (a program) for that run alone. A prompt's come after it, under a line saying I added them and that they win where the two conflict. The run's record keeps them
-- **Pause and resume**: one that's paused runs only by hand
+- **Pause and resume**: one that's paused runs only by hand, and holds back what relies on it
 - **Stop**: a run in progress, or waiting its turn, can be stopped; it's recorded as stopped, not failed
-- **Deleting** one removes its settings, trust, secrets, memories and the notifications waiting on it, and keeps its run history and, for a program, its data folder. One with a run going or waiting, or catching up, isn't deleted until it's stopped; nor is one whose secrets the keychain won't let go, which stays as it was
+- **Deleting** one removes its settings, trust, secrets, memories and the notifications waiting on it, and keeps its run history and, for a program, its data folder. One with a run going or waiting, or catching up, isn't deleted until it's stopped; nor is one that others rely on, or whose secrets the keychain won't let go, which stays as it was
 - **Its schedule** can be changed in settings, without editing the file
 - **Missed while asleep or off**: a routine runs when the computer is next fully awake, unless that's past its staleness; then it's recorded as missed. A run that was waiting for its turn when the daemon stopped goes the same way, and one that can't run any more says why. A Mac waking for maintenance doesn't count as awake
 - **Sleep during a run**: a prompt's run cut off by sleep runs again from the start, once, if it changed nothing. A program that doesn't write does the same; one that writes never does
@@ -56,28 +57,39 @@ Each left out keeps the default.
 - **Pausing one** stops it, and it and the hooks on it are red until it's resumed. Its last error stays until it prints an event or I dismiss it
 
 ## Trust
-- **Nothing runs for real that I haven't trusted**: a prompt with its servers, its tools, the built-in ones included, and its folder; a program or a stream with its exact files, checked each time it starts; a plugin with its file and the code that names; a hook with what it acts on too. A change to any of these takes the trust away until I review it again. A change to a prompt's words, schedule, model or other settings doesn't
+- **Nothing runs for real that I haven't trusted**: a prompt with its servers, its tools, the built-in ones included, the values it fixes for them, and its folder; a program or a stream with its exact files, checked each time it starts; a plugin with its file and the code that names; a dataset with its file and its conversion script; a hook with what it acts on too. A change to any of these takes the trust away until I review it again. A change to a prompt's words, schedule, model or other settings doesn't
 - **Dry runs**: a prompt's needs no trust; a program's does, since it runs the program
-- **One review, one yes**: it says what the thing can do, with its write tools apart from its read tools, and covers the streams and apps it depends on, and its plugins not yet trusted, each shown with what it runs. It warns when a hook that can write acts on outside data
+- **One review, one yes**: it says what the thing can do, with its write tools apart from its read tools, and covers the streams, apps, datasets and automations it depends on, and its plugins not yet trusted, each shown with what it runs. It turns on the one I chose, and names what's paused below it, which one more button turns on too. It warns when a hook that can write acts on outside data
 - **A plugin I add by command is trusted as it's added**, since adding it runs it. One I put there by hand waits for my yes, and until then nothing of it runs, its check included. A change to a plugin takes the trust from its accounts too
 - **Permissions are shown in the review but aren't part of trust**: the OS grants those
 
 ## Templates
-- **Shareable automations, streams and apps**, in the repository's `templates/`, some for a project's members. The app works with none. One that can't be read is skipped, saying why
-- **Installing one** gives me a copy that's mine to edit, asks for its parameters, and brings the stream or apps it needs. Only those for this OS are offered unless I ask for all. One can state a version, shown beside what I installed from it
-- **Updates to what I installed**: after an app update, one window lists each template that changed since I installed from it, with what changed, none ticked. Taking one replaces my copy, and says so when I edited it; one I leave isn't offered again until it changes again
+- **Shareable automations, streams, apps, plugins and datasets**, in the repository's `templates/`, some for a project's members. The app works with none. One that can't be read is skipped, saying why
+- **Installing one** gives me a copy that's mine to edit, asks for its parameters, and brings everything it needs, other automations included, none of it trusted yet. What's already there under a name it needs is kept, and one that fails is undone whole. Only those for this OS are offered unless I ask for all. One can state a version, shown beside what I installed from it
+- **Updates to what I installed**: after an app update, one window lists each template that changed since I installed from it, with what changed, none ticked. Taking one replaces my copy, and says so when I edited it, along with what it needs that changed or is new; one I leave isn't offered again until it changes again
 - **Taking one keeps what's mine**: its name, settings, parameters, memories, and its trust, since ticking it trusts the new version. Claude can list the changes but not take them
 
 ## Plugins
-- **A plugin is an MCP server I add**: remote, a local command, or a folder of mine. It's tried first, and nothing is added if it doesn't work. Removing it forgets its credentials
+- **A plugin is an MCP server I add**: remote, a local command, or a folder of mine. It's tried first, and nothing is added if it doesn't work. One that comes with a template is added untried, and untrusted. Removing it forgets its credentials
 - **Each is a folder of its own**: one I put there is picked up, an edit is taken in, and one I take out is removed. A mistake in one is that plugin's alone
 - **Accounts**: a second account of a plugin has its own name and credentials
+- **A prompt can fix a value for its plugin**, such as the one project it's about: the model isn't asked for it and can't change it, on any backend. Such a prompt can't have built-in tools that reach files or commands
 - **Sign-ins** are done once and refreshed unattended. One that can't be refreshed, or that the server turns down, shows as signed out, names its server, and is fixed from the CLI or the UI
 
 ## Apps
 - **Installed and trusted once each**: its scripts run only once I trust them. One that something needs, or holds closed, can't be deleted. An app that a build ships a template for is installed from it, already trusted, when something first needs it
 - **Kept open**: the daemon opens an app that isn't running as soon as something that's on needs it, and tries again every five minutes if it doesn't open, which is a problem until it does (`apps.keep-open` turns this off). A command that turns on what needs the app returns once that's been tried, and succeeds either way. A run opens what it needs first, waiting up to 20 seconds for each, and fails, saying why, when one doesn't open. An app that's merely closed isn't a problem, unless the model backend needs it
 - **Held closed**: a program can have an app quit while it runs, for work the app mustn't be open for. The app opens again after the last such run, if it was running before the first, and even if a run died. If it doesn't quit, the run fails and nothing is forced. If it can't be opened again, that's a problem until it can. A run that needs it waits, and a stream that needs it stops without turning red
+
+## Datasets
+- **A dataset is files that automations share**. I say which kinds of file it keeps, the format of each, and how long it's kept. It's optional: an automation can keep its data some other way
+- **Four operations, for whoever uses it**: list, read, write and delete one file. A write that doesn't fit is refused, saying why, whoever makes it
+- **A program uses one directly, a prompt only through a plugin of mine**, which has its own tools and instructions. The app gives a prompt no tools for it
+- **It deletes a file once its time is over**, counted from when it was last written, wherever in the dataset it lies
+- **A new version can bring a script that converts what's there**, once I trust it. What uses the dataset waits until that's done. The files as they were are kept for 30 days, and a script that fails changes nothing
+- **What got in some other way and doesn't fit is set aside**: the dataset is red but works. It's deleted when its time is over, or stays until I remove it if its kind can't be told. Rules I change without a new version move nothing: the dataset is red until they fit what's there
+- **One that's missing, broken, untrusted, not converted or can't be written to** is red, and what uses it doesn't run. One that only can't be written to can still be read
+- **Updating or removing one never deletes what's in it**, and one still in use isn't removed. Once it's removed, nothing deletes its files when their time is over
 
 ## Permissions
 - **Known before the first run**: what runs code (a plugin, a program, a stream) declares the OS permissions it needs. A prompt needs its plugins', and notifications if it uses `notify_me`. The app needs notifications itself, while its own are on

@@ -98,6 +98,26 @@ The trigger is a stream and an event; the action is a prompt or a program, neith
 - **Routines and hooks as two things**: every command, list and screen existed twice for one machinery
 - **Programs as an add-on to prompts**: whether a model does the work is a detail of a routine, not a lesser category
 
+## Decision: an automation can rely on automations
+When one automation works on what another supplies, only the supplier knows whether the supply is broken: where the data is kept can't tell that from nothing having happened. So an automation names the ones it relies on, and they're below it on the graph like anything else it needs. Red or paused below means red above, and it doesn't run until that's put right. A paused supply is no supply, as with a stream, and one that failed is none until a run of it succeeds: that it's trying again supplies nothing yet. Lines can't go round in a circle, since nothing in one could ever recover.
+
+### Rejected
+- **Leaving it to what they share**: a report would quietly be built on missing data
+- **A line that shows data flowing**: the graph has one kind of line, what a thing needs
+
+## Decision: a dataset takes care of itself
+Several automations need the same data, so it belongs to none of them: it's a thing of its own, and they rely on it. What fits in it is for its author to say, and it holds everyone to that. The only way anything outside touches it is by listing, reading, writing or deleting a file; everything else it does by itself, as its file says. It knows nothing of who should have written to it: that's what [[#Decision: an automation can rely on automations|relying on an automation]] is for.
+
+A file set aside keeps its time limit: when I say what's on my screen is kept two weeks, that holds wherever it ended up. It makes the dataset red without stopping it, so one stray file doesn't stop everything that uses it. While it's being converted the dataset is a quiet yellow, though what isn't ready is otherwise no problem: it can take an hour, and what waits should say why.
+
+A prompt reaches it through a plugin that I write, so that there's a place for my own instructions on reading and writing.
+
+### Rejected
+- **A plain folder they agree on**: nothing stops a bad write, and each reader finds out later
+- **The format checked by each plugin**: programs and pages would each check it again, or not at all
+- **Tools for prompts made from its file**: nowhere to say how to use them well
+- **Cleaning up and converting as commands or automations of mine**: its data would depend on something outside it
+
 ## Decision: a stream is what produces events
 A stream produces events and does nothing else: it isn't the file that describes it. One I install is a program with a description file, polled or live; the ones built into the app are its own code: the clock, the app's own events, and pings from my jobs. The clock is dumb: it ticks, and that's all. Whatever hears a tick works out for itself what came due. A hook hears either sort the same way, so a new source of events is always a stream.
 

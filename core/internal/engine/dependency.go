@@ -90,9 +90,25 @@ func needsAlong(heads []edge, needs func(edge) []edge) []need {
 
 func needsBelow(n statustree.Node) []need { return needsOf(edgesOf(n)) }
 
+func itsOwnNeeds(n statustree.Node) []need {
+	return needsAlong(edgesOf(n), func(e edge) []edge {
+		if standsOnItsOwn(e.to) {
+			return nil
+		}
+		return edgesOf(e.to)
+	})
+}
+
+func standsOnItsOwn(n statustree.Node) bool {
+	of, tended := n.(thing)
+	return tended && of.seesToItsNeeds()
+}
+
 func hasBelow(n statustree.Node, needed line) bool {
 	of, tended := n.(thing)
-	return tended && slices.ContainsFunc(of.tendedBy().goesTo(), func(l line) bool { return l == needed || hasBelow(l.to, needed) })
+	return tended && slices.ContainsFunc(of.tendedBy().goesTo(), func(l line) bool {
+		return l == needed || !standsOnItsOwn(l.to) && hasBelow(l.to, needed)
+	})
 }
 
 func blocks(d Dependency, p problem.Problem) problem.Problem {
@@ -123,11 +139,3 @@ type unmetError struct {
 }
 
 func (e unmetError) Error() string { return e.Err().Error() }
-
-func unmetWhats(unmet []*statustree.Status) []said.Text {
-	var out []said.Text
-	for _, s := range unmet {
-		out = append(out, s.Blocking().What)
-	}
-	return out
-}

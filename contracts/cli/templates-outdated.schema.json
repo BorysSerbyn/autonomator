@@ -4,6 +4,10 @@
   "$defs": {
     "TemplateUpdate": {
       "properties": {
+        "id": {
+          "type": "string",
+          "description": "ID names it for override and skip, as what it is and its name\n(\"plugin:cogsworth\"): a plugin and a dataset can have the same name."
+        },
         "name": {
           "type": "string",
           "description": "Name is what it's installed as, Kind what it is."
@@ -12,9 +16,12 @@
           "type": "string",
           "enum": [
             "routine",
+            "program",
             "hook",
             "stream",
-            "app"
+            "app",
+            "plugin",
+            "dataset"
           ]
         },
         "template": {
@@ -37,7 +44,7 @@
             "yes",
             "unknown"
           ],
-          "description": "Edited is whether my copy changed since it was installed: no, yes, or\nunknown (installed before installs were recorded, and not the\ntemplate's content then); overriding it replaces my edits."
+          "description": "Edited is whether my copy changed since it was installed: no, yes, or\nunknown (installed before installs were recorded, and not the\ntemplate's content then); overriding it replaces my edits. For a plugin\nit's told by its plugin.yaml and the files that names."
         },
         "skipped": {
           "type": "boolean",
@@ -52,12 +59,30 @@
             "type": "string"
           },
           "type": "array",
-          "description": "With are installs overridden with it: the stream it listens to,\nwhose template changed too."
+          "description": "With are the IDs of the installs overridden with it: everything its\ntemplate brings that came from its template too, and whose template\nchanged. WithEdited are those of them I edited."
+        },
+        "withEdited": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "adds": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Adds are what its new version needs that isn't there, as With names\nthem: installed with it from their templates, not trusted."
+        },
+        "withText": {
+          "type": "string",
+          "description": "WithText says what overriding it changes beside it: what's overridden\nwith it, whether that replaces edits of mine, and what's installed\nbecause it needs it now."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
+        "id",
         "name",
         "kind",
         "template",

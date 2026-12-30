@@ -41,7 +41,7 @@ what's told of the evaluators: evaluatorfacts.go
 remembering the last changes: lastchanges.go
 rows: rows.go
 the lists: lists.go
-automations: automation.go unwrittenruns.go pingid.go hookstore.go runconfig.go trigger.go llm.go program.go readiness.go lastrun.go automationjudged.go
+automations: automation.go unwrittenruns.go pingid.go hookstore.go runconfig.go trigger.go llm.go program.go readiness.go lastrun.go automationjudged.go reliedon.go
 the app's node: appnode.go desiredgraph.go realgraph.go
 the main loop: mainloop.go
 the status: status.go
@@ -52,6 +52,8 @@ running streams: runningstreams.go
 a stream's state and log: heldstream.go
 plugins: plugin.go pluginstore.go
 a remote: remotenode.go remotetree.go
+datasets: dataset.go datasetstore.go datasetupkeep.go
+what's in a dataset: datasetfiles.go
 external apps: externalapp.go holds.go claiming.go
 program dependencies: programdependencies.go
 daemon: daemon.go daemonsocket.go pipeline.go asked.go permissionrequests.go daemonstop_*.go
@@ -69,7 +71,7 @@ a thing's secrets: thingsecrets.go
 apps: apps.go
 setup: setup.go
 what comes with the app: comeswith.go
-templates: templates.go templateupdates.go
+templates: templates.go templateupdates.go templatestaken.go
 notifications: runnotifications.go keepnotifications.go followednotifications.go waitingnotices.go
 the app's own tools: owntools.go
 pausing: pausing.go

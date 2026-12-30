@@ -49,7 +49,7 @@ func (d Definition) withItsPlugin(dir string) Definition {
 		d.Stopped = said.T("it's an account of "+d.AccountOf+", which ", said.TextOf(err))
 		return d
 	}
-	d.PluginSource, d.Spec, d.Permissions, d.Folder, d.Files = of.Source(), AccountSpec(d.Name(), of.Spec), of.Permissions, of.Folder, of.Files
+	d.PluginSource, d.Spec, d.Permissions, d.Datasets, d.Folder, d.Files = of.Source(), AccountSpec(d.Name(), of.Spec), of.Permissions, of.Datasets, of.Folder, of.Files
 	return d
 }
 

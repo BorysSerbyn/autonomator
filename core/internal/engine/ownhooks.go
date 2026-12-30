@@ -16,6 +16,7 @@ type thing interface {
 	joined(g *graph)
 	tend(g *graph)
 	tendedBy() *tending
+	seesToItsNeeds() bool
 	check() Hook
 	along() any
 	itsHooks(yield func(Hook) bool)
@@ -43,6 +44,7 @@ type tending struct {
 	stuck     namedValue[[]string]
 	failed    whichFailed
 	lines     value[pointers[line]]
+	circles   value[[][]string]
 	evaluators
 	judged
 }
@@ -56,6 +58,8 @@ func (t *tending) joined(g *graph) { t.g = g }
 
 func (t *tending) tendedBy() *tending { return t }
 
+func (*tending) seesToItsNeeds() bool { return false }
+
 func (t *tending) goTo(is []line) (moved bool) {
 	if moved = !slices.Equal(t.goesTo(), is); moved {
 		t.lines.Store(new(pointers[line](is)))
@@ -64,6 +68,19 @@ func (t *tending) goTo(is []line) (moved bool) {
 }
 
 func (t *tending) goesTo() []line { return t.lines.Load().each() }
+
+func (t *tending) goesInCircles(is [][]string) {
+	if !evaluating.Same(t.itsCircles(), is) {
+		t.circles.Store(&is)
+	}
+}
+
+func (t *tending) itsCircles() [][]string {
+	if is := t.circles.Load(); is != nil {
+		return *is
+	}
+	return nil
+}
 
 func (t *tending) hasLine(l line) bool { return slices.Contains(t.goesTo(), l) }
 

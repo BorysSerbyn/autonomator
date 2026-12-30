@@ -39,10 +39,11 @@ type HookView struct {
 	EachRunText   string                `json:"eachRunText,omitempty" desc:"EachRunText says EachRun in words."`
 	RateText      string                `json:"rateText,omitempty" desc:"RateText says Rate in words."`
 	StalenessText string                `json:"stalenessText,omitempty" desc:"StalenessText says Staleness in words."`
-	WontRun       string                `json:"wontRun,omitempty" desc:"WontRun says, while something it needs keeps it from running (a\npermission, a sign-in, an app, a stream), that it won't run, and why."`
+	WontRun       string                `json:"wontRun,omitempty" desc:"WontRun says, while something it needs keeps it from running (a\npermission, a sign-in, an app, a stream, an automation it relies on),\nthat it won't run, and why."`
 	Batch         bool                  `json:"batch,omitempty" desc:"Batch (a prompt's on events) gives one run every event that waited for it."`
 	Tools         []string              `json:"tools"`
 	BuiltinTools  []string              `json:"builtinTools" desc:"BuiltinTools are the agent CLI built-in tools its runs may use."`
+	Fixed         []Fact                `json:"fixed,omitempty" desc:"Fixed are the values it gives its plugins that the model can't change, a\nline each (\"cogsworth's project\", \"acme\" as JSON writes it), which\ntrusting it approves."`
 	Model         string                `json:"model,omitempty" desc:"Model is its model as written in its file (empty: the backend's default)."`
 	Schedule      string                `json:"schedule,omitempty" desc:"Schedule is its cron schedule; absent for one on events or run only by hand."`
 	ScheduleText  string                `json:"scheduleText,omitempty" desc:"ScheduleText is the schedule in plain words (\"At 09:20, Monday through Friday\")."`
@@ -57,14 +58,15 @@ type HookView struct {
 	Session       string                `json:"session" desc:"Session is \"save\" when runs keep their agent CLI session, else\n\"discard\"; empty for a program."`
 	AgentModel    string                `json:"agentModel,omitempty" desc:"AgentModel and AgentEffort are the model and effort as the configured\nbackend's agent CLI takes them (claude --model/--effort; codex --model and\nmodel_reasoning_effort), worked out by the core so frontends never\ntranslate; empty means the CLI's default."`
 	AgentEffort   string                `json:"agentEffort,omitempty"`
-	Trusted       bool                  `json:"trusted" desc:"Trusted is whether it may run for real: what it can reach is what I\ntrusted, and so is each app or stream it depends on; its problems say\nwhy not."`
+	Trusted       bool                  `json:"trusted" desc:"Trusted is whether it may run for real: what it can reach is what I\ntrusted, and so is everything it depends on; its problems say\nwhy not."`
 	Changes       []string              `json:"changes,omitempty" desc:"Changes since it was last trusted, in a trust review."`
 	Resumed       bool                  `json:"resumed,omitempty" desc:"Resumed is true when trusting with --resume turned it on."`
 	Actions       Actions               "json:\"actions,omitempty\" desc:\"Actions are what can be done to it now, each with its command: turn-on\\nwhile turning it on has something to do (it, or what it depends on,\\nisn't trusted, or it's off: paused with a schedule), its\\nreview first; pause or resume; run and dry-run (`run --detach`) on a\\nschedule, fire and fire-dry-run (`run`, given --event-json) on events;\\nsign-in for a program's secrets;\\ncatch-up and dismiss for gaps. A remote's are those its core takes\\nfrom here.\""
 	Program       *ProgramView          `json:"program,omitempty" desc:"Program is a program's own: what runs and with what (by checksum)."`
 	CheckedTools  []mcp.Tool            `json:"checkedTools,omitempty" desc:"CheckedTools are its allowlisted tools with the server offering each and\nwhether it's read-only, in a trust review (absent when its servers\ncouldn't be reached)."`
 	ToolsError    string                `json:"toolsError,omitempty" desc:"ToolsError says why its tools couldn't be checked (e.g. a server needs\na sign-in)."`
-	Dependencies  []DependencyRow       `json:"dependencies" desc:"Dependencies are everything it depends on, its own and those of what it\ndepends on (its plugins, its stream), each once, as its graph is walked:\nthe stream it listens to, its plugins, apps, permissions and sign-ins."`
+	Dependencies  []DependencyRow       `json:"dependencies" desc:"Dependencies are everything it depends on, its own and those of what it\ndepends on (its plugins, its stream), each once, as its graph is walked:\nthe stream it listens to, its plugins, apps, permissions and sign-ins, and\nthe automations it relies on, each with its own."`
+	Review        *ReviewView           `json:"review,omitempty" desc:"Review is what to weigh before saying yes, in a trust review (trust\n--check) only."`
 	Warnings      []string              `json:"warnings,omitempty" desc:"Warnings are what to weigh before trusting it (a prompt on events\nwith write tools acts on outside event data), and what couldn't be worked out."`
 }
 
@@ -81,17 +83,26 @@ type Fact struct {
 
 type DependencyRow struct {
 	Name           string          `json:"name"`
-	Called         string          `json:"called" desc:"Called is what it is, in a word (app, permission, sign-in, stream,\nplugin), for saying it: its view is the one field of the row set."`
+	Called         string          `json:"called" desc:"Called is what it is, in a word (app, permission, sign-in, stream,\nplugin, automation, dataset), for saying it: its view is the one field of the row set."`
 	Off            bool            `json:"off,omitempty" desc:"Off is true for an app held closed while it runs, rather than needed\nrunning."`
 	By             []string        `json:"by" desc:"By is what declares it, each named as a sentence would name it (\"its\nplugin imcp\", \"its stream mail-watch\", or \"it\" for its own)."`
 	TrustedToo     bool            `json:"trustedToo,omitempty" desc:"TrustedToo is true while it isn't trusted and trusting what depends on it\ntrusts it too (a trust review then shows an app's scripts by checksum)."`
-	Title          string          `json:"title" desc:"Title names it as what it is to what depends on it (\"Its stream, cal\"),\nto head its details."`
-	TrustedTooText string          `json:"trustedTooText,omitempty" desc:"TrustedTooText says, while TrustedToo, what trusting it with what\ndepends on it means (\"Its stream, cal, is trusted with it: …\")."`
+	Title          string          `json:"title" desc:"Title names it as what it is to what depends on it (\"Its stream, cal\"), or\nby itself in a review (\"The stream cal\"), to head its details."`
+	TrustedTooText string          `json:"trustedTooText,omitempty" desc:"TrustedTooText says, in a review's trusts, what uses it and what trusting it means."`
 	App            *AppView        `json:"app,omitempty"`
 	Permission     *PermissionView `json:"permission,omitempty"`
 	SignIn         *SignInView     `json:"signIn,omitempty"`
 	Stream         *StreamView     `json:"stream,omitempty" desc:"Stream, and Plugin, leave out their own dependencies: they're rows of\nthe same list, by them."`
 	Plugin         *PluginView     `json:"plugin,omitempty"`
+	Automation     *HookView       `json:"automation,omitempty" desc:"Automation is one it relies on, whole: what that one depends on is in its\nown dependencies, and not in this list."`
+	Dataset        *DatasetView    `json:"dataset,omitempty"`
+}
+
+type ReviewView struct {
+	TrustsTitle string             `json:"trustsTitle,omitempty" desc:"TrustsTitle heads Trusts."`
+	Trusts      []DependencyRow    `json:"trusts,omitempty" desc:"Trusts are what the same yes trusts beside it, itself or through\nanother, each once however many use it. An automation's own dependencies\nare still in it, but those that are trusted too are rows of this list."`
+	UnmetTitle  string             `json:"unmetTitle,omitempty" desc:"UnmetTitle heads Unmet."`
+	Unmet       []runstatus.Reason `json:"unmet,omitempty" desc:"Unmet is what will still keep it from running once it's trusted and\nturned on, each with its fix: never what the yes itself settles."`
 }
 
 type AppView struct {
@@ -109,6 +120,21 @@ type AppView struct {
 	Problems      []runstatus.Reason `json:"problems,omitempty" desc:"Problems are what's wrong with it and with what it needs, as status\nlists them for it, each with its fix."`
 	Dependents    []DependentRow     `json:"dependents,omitempty" desc:"Dependents are what runs that needs it running, or holds\nit closed (off); it can't be deleted while one does."`
 	HeldBy        []string           `json:"heldBy,omitempty" desc:"HeldBy are the runs holding it closed now, by name: it isn't opened until they're done."`
+}
+
+type DatasetView struct {
+	Name        string             `json:"name"`
+	Path        string             `json:"path,omitempty" desc:"Path is its dataset.yaml in the app's folders (absent while it isn't installed)."`
+	Description string             `json:"description,omitempty"`
+	Source      string             `json:"source,omitempty" desc:"Source is its dataset.yaml as written (datasets show)."`
+	Version     int                `json:"version,omitempty" desc:"Version is the version of the dataset its dataset.yaml describes."`
+	Keeps       []Fact             `json:"keeps,omitempty" desc:"Keeps is each kind of file it keeps, by name: where files of that kind go, and how long they're kept."`
+	Migrate     *ExternalAppScript `json:"migrate,omitempty" desc:"Migrate is its copy of the script that converts the files of an earlier version; it runs only once it's trusted."`
+	Folder      string             `json:"folder,omitempty" desc:"Folder is where its files are, apart from its dataset.yaml: updating or removing the dataset leaves them there."`
+	Trusted     bool               `json:"trusted" desc:"Trusted is whether its dataset.yaml is what I trusted; until it is, nothing in it can be read or written."`
+	Changes     []string           `json:"changes,omitempty" desc:"Changes since it was last trusted."`
+	Problems    []runstatus.Reason `json:"problems,omitempty" desc:"Problems are what's wrong with it, as status lists them for it, each with its fix."`
+	Dependents  []DependentRow     `json:"dependents,omitempty" desc:"Dependents are what runs that relies on it, itself or through a plugin."`
 }
 
 type PermissionView struct {
@@ -171,6 +197,7 @@ type StreamView struct {
 	ModeText     string                `json:"modeText,omitempty" desc:"ModeText says how it runs, in words (\"Polls every 5m\", \"Runs live\")."`
 	Summary      string                `json:"summary,omitempty" desc:"Summary is where it stands in a few words (\"Stopped: …\" while an app\nit needs is held closed, its worst problem, or ModeText),\nand Health its status: the worst of its problems (a pause is one), none\nwhile it's stopped."`
 	Health       runstatus.Health      `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none"`
+	Review       *ReviewView           `json:"review,omitempty" desc:"Review is what to weigh before saying yes, in a trust review (trust\n--check) only."`
 	WontRun      string                `json:"wontRun,omitempty" desc:"WontRun says, while something it needs keeps it from running (a\npermission, a sign-in, an app, a stream), that it won't run, and why."`
 }
 
@@ -206,11 +233,11 @@ type PluginCheck struct {
 }
 
 type Action struct {
-	Name    string   `json:"name" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=review,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=catch-up,enum=dismiss,enum=edit,enum=delete,enum=memories,enum=allow,enum=open,enum=trust,enum=install,enum=connect,enum=show,enum=set"`
+	Name    string   `json:"name" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=review,enum=turn-on,enum=turn-on-all,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=catch-up,enum=dismiss,enum=edit,enum=delete,enum=memories,enum=allow,enum=open,enum=trust,enum=install,enum=connect,enum=show,enum=set"`
 	Label   string   `json:"label" desc:"Label is what a button or menu item for it says."`
 	Command []string "json:\"command\" desc:\"Command takes it: the CLI's arguments after its executable, to run as\\nthey are (with --json, but sign-in, which asks in a browser: --browser),\\nplus what the action asks for: fire's --event-json, dismiss's occurrence\\nor --all, edit's --from, report's --title and --description.\""
 	Confirm *Confirm `json:"confirm,omitempty" desc:"Confirm, when set, is what to ask before taking it."`
-	Review  bool     `json:"review,omitempty" desc:"Review is true when taking it trusts something not yet reviewed: show\nits review (the review action's output) first, and take it from there."`
+	Review  bool     `json:"review,omitempty" desc:"Review is true when taking it trusts something not yet reviewed, or\nleaves something it needs paused: show its review (the review action's output) first, and take it from there."`
 	Help    string   `json:"help,omitempty" desc:"Help is its button's tooltip, when it has one."`
 	Setting string   "json:\"setting,omitempty\" desc:\"Setting, for set, is the setting it sets: show that setting's row, which\\nsets it with `settings set`, rather than a button.\""
 }

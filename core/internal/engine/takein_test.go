@@ -204,7 +204,7 @@ func TestAskingForAThingJustEditedTakesTheEdit(t *testing.T) {
 	if err != nil || r.Trusted {
 		t.Fatalf("reviewed %+v: %v", r, err)
 	}
-	if _, err := asked(a).ApplyTrust(Hooks, "backup", r, false); err != nil {
+	if _, err := asked(a).ApplyTrust(Hooks, "backup", r, OnlyTrust); err != nil {
 		t.Fatal(err)
 	}
 	finished(t, byDaemon(a, "backup", false))
@@ -230,7 +230,7 @@ func TestAnInstallRecordedByAnEarlierVersionStillCountsAsUnedited(t *testing.T) 
 	addStream(t, a, "cal", "executable: ./watch\nmode: live\nevents: {tick: It ticks}\n", "true\n")
 	writePrompt(t, a, "brief", "")
 	for _, name := range []string{"backup", "cal", "brief"} {
-		if is, was := ok(a.installedHash(name))(t), ok(a.Layout.hashOnDisk(name))(t); is != was {
+		if is, was := ok(a.installedHash(ok(a.graph.owner(name))(t).Key()))(t), ok(a.Layout.hashOnDisk(name))(t); is != was {
 			t.Errorf("%s: %s, recorded as %s", name, is, was)
 		}
 	}

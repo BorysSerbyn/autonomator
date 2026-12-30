@@ -41,6 +41,7 @@ components:
             - stop
             - review
             - turn-on
+            - turn-on-all
             - pause
             - resume
             - logs
@@ -63,8 +64,8 @@ components:
           type: string
         review:
           description: |-
-            Review is true when taking it trusts something not yet reviewed: show
-            its review (the review action's output) first, and take it from there.
+            Review is true when taking it trusts something not yet reviewed, or
+            leaves something it needs paused: show its review (the review action's output) first, and take it from there.
           type: boolean
         setting:
           description: |-
@@ -88,12 +89,20 @@ components:
           description: Kind is what installing it adds.
           enum:
             - routine
+            - program
             - hook
             - stream
             - app
+            - plugin
+            - dataset
           type: string
         name:
           type: string
+        "off":
+          description: |-
+            Off is true when trusting what needs it leaves it off (an automation):
+            it's turned on by itself.
+          type: boolean
         path:
           description: Path is its file in the app's folders.
           type: string
@@ -260,7 +269,7 @@ components:
       type: object
     Change:
       additionalProperties: false
-      description: Change is the output of what adds, changes or deletes an automation, stream or app (`automations create/update/delete/pause/resume`, `streams add/update/delete/pause/resume`, `apps add/update/delete`, with --json).
+      description: Change is the output of what adds, changes or deletes an automation, stream, app or dataset (`automations create/update/delete/pause/resume`, `streams add/update/delete/pause/resume`, `apps add/update/delete`, `datasets add/update/remove`, with --json).
       properties:
         enabled:
           description: |-
@@ -397,6 +406,92 @@ components:
         - title
         - text
       type: object
+    DatasetFile:
+      additionalProperties: false
+      description: DatasetFile is one row of `datasets files list --json`.
+      properties:
+        kind:
+          description: Kind is which of the dataset's kinds of file it is.
+          type: string
+        modifiedAt:
+          description: ModifiedAt is when it was last written.
+          format: date-time
+          type: string
+        path:
+          description: Path is its path in the dataset, which the other datasets files commands take.
+          type: string
+        size:
+          description: Size is in bytes.
+          type: integer
+      required:
+        - kind
+        - path
+        - size
+        - modifiedAt
+      type: object
+    DatasetFileChange:
+      additionalProperties: false
+      description: DatasetFileChange is the output of `datasets files write/delete --json`.
+      properties:
+        dataset:
+          type: string
+        file:
+          description: File is the path in the dataset of the file written or deleted.
+          type: string
+      required:
+        - dataset
+        - file
+      type: object
+    DatasetView:
+      additionalProperties: false
+      description: 'DatasetView is a dataset: what it keeps and where, whether it''s trusted, and what relies on it.'
+      properties:
+        changes:
+          description: Changes since it was last trusted.
+          items:
+            type: string
+          type: array
+        dependents:
+          description: Dependents are what runs that relies on it, itself or through a plugin.
+          items:
+            $ref: '#/components/schemas/DependentRow'
+          type: array
+        description:
+          type: string
+        folder:
+          description: 'Folder is where its files are, apart from its dataset.yaml: updating or removing the dataset leaves them there.'
+          type: string
+        keeps:
+          description: 'Keeps is each kind of file it keeps, by name: where files of that kind go, and how long they''re kept.'
+          items:
+            $ref: '#/components/schemas/Fact'
+          type: array
+        migrate:
+          $ref: '#/components/schemas/ExternalAppScript'
+          description: Migrate is its copy of the script that converts the files of an earlier version; it runs only once it's trusted.
+        name:
+          type: string
+        path:
+          description: Path is its dataset.yaml in the app's folders (absent while it isn't installed).
+          type: string
+        problems:
+          description: Problems are what's wrong with it, as status lists them for it, each with its fix.
+          items:
+            $ref: '#/components/schemas/RunStatusReason'
+          type: array
+        source:
+          description: Source is its dataset.yaml as written (datasets show).
+          type: string
+        trusted:
+          description: Trusted is whether its dataset.yaml is what I trusted; until it is, nothing in it can be read or written.
+          type: boolean
+        version:
+          description: Version is the version of the dataset its dataset.yaml describes.
+          type: integer
+      required:
+        - name
+        - trusted
+      type: object
     DeliveredOutput:
       additionalProperties: false
       properties:
@@ -414,6 +509,11 @@ components:
       properties:
         app:
           $ref: '#/components/schemas/AppView'
+        automation:
+          $ref: '#/components/schemas/HookView'
+          description: |-
+            Automation is one it relies on, whole: what that one depends on is in its
+            own dependencies, and not in this list.
         by:
           description: |-
             By is what declares it, each named as a sentence would name it ("its
@@ -424,8 +524,10 @@ components:
         called:
           description: |-
             Called is what it is, in a word (app, permission, sign-in, stream,
-            plugin), for saying it: its view is the one field of the row set.
+            plugin, automation, dataset), for saying it: its view is the one field of the row set.
           type: string
+        dataset:
+          $ref: '#/components/schemas/DatasetView'
         name:
           type: string
         "off":
@@ -446,8 +548,8 @@ components:
             the same list, by them.
         title:
           description: |-
-            Title names it as what it is to what depends on it ("Its stream, cal"),
-            to head its details.
+            Title names it as what it is to what depends on it ("Its stream, cal"), or
+            by itself in a review ("The stream cal"), to head its details.
           type: string
         trustedToo:
           description: |-
@@ -455,9 +557,7 @@ components:
             trusts it too (a trust review then shows an app's scripts by checksum).
           type: boolean
         trustedTooText:
-          description: |-
-            TrustedTooText says, while TrustedToo, what trusting it with what
-            depends on it means ("Its stream, cal, is trusted with it: …").
+          description: TrustedTooText says, in a review's trusts, what uses it and what trusting it means.
           type: string
       required:
         - name
@@ -574,7 +674,7 @@ components:
       type: object
     ExternalAppScript:
       additionalProperties: false
-      description: ExternalAppScript is an app's start or stop script, by its checksum.
+      description: ExternalAppScript is a script of an app or a dataset, by its checksum.
       properties:
         checksum:
           description: Checksum is its SHA-256 (trust is keyed to it).
@@ -763,7 +863,8 @@ components:
           description: |-
             Dependencies are everything it depends on, its own and those of what it
             depends on (its plugins, its stream), each once, as its graph is walked:
-            the stream it listens to, its plugins, apps, permissions and sign-ins.
+            the stream it listens to, its plugins, apps, permissions and sign-ins, and
+            the automations it relies on, each with its own.
           items:
             $ref: '#/components/schemas/DependencyRow'
           type: array
@@ -815,6 +916,14 @@ components:
         fireNote:
           description: FireNote says, on events, what a dry run with a sample event needs.
           type: string
+        fixed:
+          description: |-
+            Fixed are the values it gives its plugins that the model can't change, a
+            line each ("cogsworth's project", "acme" as JSON writes it), which
+            trusting it approves.
+          items:
+            $ref: '#/components/schemas/Fact'
+          type: array
         folder:
           description: |-
             Folder is where its runs work (absent: a temporary folder; a
@@ -947,6 +1056,11 @@ components:
         resumed:
           description: Resumed is true when trusting with --resume turned it on.
           type: boolean
+        review:
+          $ref: '#/components/schemas/ReviewView'
+          description: |-
+            Review is what to weigh before saying yes, in a trust review (trust
+            --check) only.
         running:
           description: |-
             Running is true while a run of it is going (not stuck): frontends
@@ -1024,7 +1138,7 @@ components:
         trusted:
           description: |-
             Trusted is whether it may run for real: what it can reach is what I
-            trusted, and so is each app or stream it depends on; its problems say
+            trusted, and so is everything it depends on; its problems say
             why not.
           type: boolean
         warnings:
@@ -1043,7 +1157,8 @@ components:
         wontRun:
           description: |-
             WontRun says, while something it needs keeps it from running (a
-            permission, a sign-in, an app, a stream), that it won't run, and why.
+            permission, a sign-in, an app, a stream, an automation it relies on),
+            that it won't run, and why.
           type: string
       required:
         - name
@@ -1075,18 +1190,26 @@ components:
       properties:
         also:
           description: |-
-            Also is what was installed with it, from their templates, when they
-            weren't there: the apps it needs, and the stream it listens to.
+            Also is what was installed with it, from their templates, since it
+            needs them and they weren't there.
           items:
             $ref: '#/components/schemas/AddedWithTemplate'
+          type: array
+        kept:
+          description: Kept is what it needs that was there already, and is left as it was.
+          items:
+            $ref: '#/components/schemas/KeptInstalled'
           type: array
         kind:
           description: Kind is what it installed.
           enum:
             - routine
+            - program
             - hook
             - stream
             - app
+            - plugin
+            - dataset
           type: string
         path:
           type: string
@@ -1100,6 +1223,29 @@ components:
         - kind
         - routine
         - path
+      type: object
+    KeptInstalled:
+      additionalProperties: false
+      description: KeptInstalled is one thing a template needs that was installed already.
+      properties:
+        another:
+          description: |-
+            Another is true when it isn't the one this template brings, but one of my
+            own or another template's, which may not be what the others need.
+          type: boolean
+        kind:
+          enum:
+            - automation
+            - stream
+            - app
+            - plugin
+            - dataset
+          type: string
+        name:
+          type: string
+      required:
+        - kind
+        - name
       type: object
     LimitHit:
       additionalProperties: false
@@ -1547,12 +1693,21 @@ components:
       additionalProperties: false
       description: Overridden is one install a template update replaced.
       properties:
+        added:
+          description: 'Added is true when it wasn''t there: the new version of another needs it.'
+          type: boolean
+        id:
+          description: ID is what it is and its name, as in TemplateUpdate.
+          type: string
         kind:
           enum:
             - routine
+            - program
             - hook
             - stream
             - app
+            - plugin
+            - dataset
           type: string
         name:
           type: string
@@ -1562,6 +1717,7 @@ components:
         version:
           type: string
       required:
+        - id
         - name
         - kind
         - trusted
@@ -2370,6 +2526,31 @@ components:
         - title
         - body
         - opened
+      type: object
+    ReviewView:
+      additionalProperties: false
+      properties:
+        trusts:
+          description: |-
+            Trusts are what the same yes trusts beside it, itself or through
+            another, each once however many use it. An automation's own dependencies
+            are still in it, but those that are trusted too are rows of this list.
+          items:
+            $ref: '#/components/schemas/DependencyRow'
+          type: array
+        trustsTitle:
+          description: TrustsTitle heads Trusts.
+          type: string
+        unmet:
+          description: |-
+            Unmet is what will still keep it from running once it's trusted and
+            turned on, each with its fix: never what the yes itself settles.
+          items:
+            $ref: '#/components/schemas/RunStatusReason'
+          type: array
+        unmetTitle:
+          description: UnmetTitle heads Unmet.
+          type: string
       type: object
     RunOutput:
       additionalProperties: false
@@ -5563,6 +5744,11 @@ components:
             - unreachable
             - incompatible
           type: string
+        review:
+          $ref: '#/components/schemas/ReviewView'
+          description: |-
+            Review is what to weigh before saying yes, in a trust review (trust
+            --check) only.
         source:
           description: Source is its file as written (streams show).
           type: string
@@ -5658,13 +5844,16 @@ components:
         kind:
           description: |-
             Kind is what installing it adds, as its enum value names it: a
-            prompt on a schedule, a program, a prompt on events, a stream or an app.
+            prompt on a schedule, a program, a prompt on events, a stream, an app, a
+            plugin or a dataset.
           enum:
             - routine
             - program
             - hook
             - stream
             - app
+            - plugin
+            - dataset
           type: string
         name:
           type: string
@@ -5701,13 +5890,13 @@ components:
           type: string
         with:
           description: |-
-            With are the templates it brings (its stream, the apps it needs), each
-            as its own row: installing it installs those not installed too
-            (untrusted, as add would). A required one (a stream) is one choice with
-            it: it isn't listed on its own, its parameters are among this one's
-            (params) while it isn't installed, and it's for the OSes they both run
-            on. An optional one (an app) is listed on its own too, and brought only
-            where it runs.
+            With are the templates it brings, each as its own row: everything it
+            needs, itself or through another (the automations it relies on, its
+            plugins, datasets, stream and apps). Installing it installs those not
+            installed too, off and untrusted, and their parameters are among this
+            one's (params). A stream or a dataset isn't listed on its own. It's for
+            the OSes that it and the streams, datasets and automations it brings
+            all run on; an app or a plugin is brought only where it runs.
           items:
             $ref: '#/components/schemas/TemplateInfo'
           type: array
@@ -5725,6 +5914,13 @@ components:
       additionalProperties: false
       description: 'TemplateUpdate is one install whose template changed: one row of `templates outdated --json`.'
       properties:
+        adds:
+          description: |-
+            Adds are what its new version needs that isn't there, as With names
+            them: installed with it from their templates, not trusted.
+          items:
+            type: string
+          type: array
         blocked:
           description: |-
             Blocked says why it can't be overridden ("" when it can): installing
@@ -5736,20 +5932,29 @@ components:
           description: |-
             Edited is whether my copy changed since it was installed: no, yes, or
             unknown (installed before installs were recorded, and not the
-            template's content then); overriding it replaces my edits.
+            template's content then); overriding it replaces my edits. For a plugin
+            it's told by its plugin.yaml and the files that names.
           enum:
             - "no"
             - "yes"
             - unknown
+          type: string
+        id:
+          description: |-
+            ID names it for override and skip, as what it is and its name
+            ("plugin:cogsworth"): a plugin and a dataset can have the same name.
           type: string
         installedVersion:
           type: string
         kind:
           enum:
             - routine
+            - program
             - hook
             - stream
             - app
+            - plugin
+            - dataset
           type: string
         name:
           description: Name is what it's installed as, Kind what it is.
@@ -5767,12 +5972,24 @@ components:
           type: string
         with:
           description: |-
-            With are installs overridden with it: the stream it listens to,
-            whose template changed too.
+            With are the IDs of the installs overridden with it: everything its
+            template brings that came from its template too, and whose template
+            changed. WithEdited are those of them I edited.
           items:
             type: string
           type: array
+        withEdited:
+          items:
+            type: string
+          type: array
+        withText:
+          description: |-
+            WithText says what overriding it changes beside it: what's overridden
+            with it, whether that replaces edits of mine, and what's installed
+            because it needs it now.
+          type: string
       required:
+        - id
         - name
         - kind
         - template
