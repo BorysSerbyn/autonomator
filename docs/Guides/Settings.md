@@ -34,7 +34,7 @@ A provider's settings are `providers.<name>.<field>`, kept in its file, `provide
 |---|---|---|
 | `url` | | Where it is. Anthropic's speaks its own protocol; any other URL, OpenAI's |
 | `model` | | The model routines run on when their own list names none for this provider: its name on the API (e.g. `qwen3:8b`), or a family |
-| `app` | | The app that serves it on this machine (e.g. `apfel`). It's kept open while the provider is enabled, and the provider is red while it's closed |
+| `app` | | On an OpenAI-compatible server: the app that serves it on this machine (e.g. `apfel`). It's kept open while the provider is enabled, and the provider is red while it's closed |
 | `context` | `0` | On an OpenAI-compatible server: how many tokens the model holds, prompt and answer together. Below 16000, a run isn't asked for its outcome: it succeeds if the app's own checks pass. `0`: what autonomator knows of the model, as it does of Apple's; if nothing, it's asked |
 | `keep-alive` | `1m` | On an OpenAI-compatible server: how long it keeps the model loaded after the last request from anyone (Ollama; other servers ignore it). `0` unloads after each request; empty leaves the server's own (Ollama: 5 minutes) |
 | `usage-limit` | `90%` | On `claude-code`: see [[#Usage limit]] |

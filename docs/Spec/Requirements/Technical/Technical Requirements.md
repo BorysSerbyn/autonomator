@@ -108,7 +108,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 ## Model backends
 - **`claude-code` and `codex` run the CLI I have installed**, without its own setup: none of my MCP servers, hooks, memory or project settings, and no API key from the environment
 - **CLI versions**: one too old to work with is a problem that says how to update it; what the app knows of a CLI is kept per version, so a newer one goes on working as the last it knows
-- **In `providers/<name>.yaml`**: for a model API, its `url`, and optionally the `model` for prompts that name none, the `context` it holds, the `app` that serves it, how long it keeps the model loaded (`keep-alive`) and a `description`. One on Anthropic's API holds its budgets too, `claude-code` its usage limit, and `codex` only a description
+- **In `providers/<name>.yaml`**: for a model API, its `url`, and optionally the `model` for prompts that name none and a `description`. One on Anthropic's API holds its budgets too; any other, the `context` it holds, the `app` that serves it and how long it keeps the model loaded (`keep-alive`). `claude-code` holds its usage limit, and `codex` only a description
 - **A model API's key** is stored for its provider and its server's address, so it's only ever sent there. An OpenAI-compatible server needs none unless it asks
 - **Effort, folder instructions and structured results** work on each backend as far as it supports them; what one doesn't support is a problem before the run, or said in its settings
 - **A tool call may take an hour**; the run's timeout is what ends it. Ending a run ends its CLI, what the CLI started, and its calls
