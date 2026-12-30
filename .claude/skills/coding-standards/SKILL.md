@@ -58,7 +58,7 @@ An axiom says what something is: take one away, and it's a different app. Each b
 
 What must hold for the axioms to stay true.
 
-**1. Every hook is a flow.** Its trigger fires its action, with nothing in between, and **the action returns a mutation, a job or events, and nothing else**: the writer applies the mutation, the dispatcher queues and runs the job, and the events go out on the hook's own stream. Each type has its own kind of thing that sets it off (an evaluator has two) and one it returns, a line of one table in the code (`hook.go`):
+**1. Every hook is a flow.** Its trigger fires its action, with nothing in between, and **the action returns a mutation, a job or events, and nothing else**: the writer applies the mutation, the dispatcher queues and runs the job, and the events go out on the stream of the hook's pipe. Each type has its own kind of thing that sets it off (an evaluator has two) and one it returns, a line of one table in the code (`hook.go`):
 
 | Hook | Triggered by | Its action returns | What it does |
 |---|---|---|---|
@@ -66,11 +66,11 @@ What must hold for the axioms to stay true.
 | **Sensor** | the outside | a mutation | reads how things are |
 | **Actuator** | a state change | a job | makes the outside match |
 | **Automator** | the outside | a job | runs an automation |
-| **Evaluator** | a state change, or another's events | events, on its own stream | turns its inputs into one output, for whoever listens |
-| **Reporter** | an evaluator's events | a job | tells whoever follows what changed |
+| **Evaluator** | a state change, or a pipe | events, for its pipe's stream | turns its pipe's inputs into one output |
+| **Reporter** | a pipe | a job | tells whoever follows what changed |
 
 - **This is about what an action returns,** not what it does on the way: a sensor reads the outside in its action, however long that takes, and returns a mutation. One hook's action never holds up another's.
-- **A pipe is a hook and a stream in one:** its trigger hears events, and its action returns events, which go out on its own stream. An evaluator is a pipe.
+- **A pipe is an evaluator and the stream it feeds.** The evaluator is the hook: its trigger hears state changes or other pipes, and the events its action returns go out on the pipe's stream. Whoever listens, listens to the pipe.
 - **An automation's trigger is what I wrote in its file:** the clock passes a time of its schedule, or the stream I named has the event I named.
 
 - **The state change stream** (`state changes`) says which part of the state changed, and nothing else. There's one, and it's the only stream a controller or an actuator can hear. They aren't handed the event: they act on how things are now, so they look for themselves.
@@ -87,7 +87,7 @@ What must hold for the axioms to stay true.
 - **What changes something waits, what reads never does.** A command that makes a change returns once it's in effect, or says why it couldn't be made. In effect means the graph matches and the app has tried what follows, such as opening an app; if that fails, the command still succeeds and the status shows it. It waits a minute at most for a hook that hangs. So whatever reads next, `autono status` included, returns at once and has the change in it.
 - **What can be worked out from state isn't state,** an evaluator's output included. Two exceptions: an automation's settings and memories are applied over its definition (`settle`), so it's everything a run starts with, and the graph is written down, so a line that moves is a state change.
 
-**3. Nothing runs beside the graph.** Everything the daemon does is a hook or a stream, and each belongs to one node, so whatever can fail shows in the status, except an evaluator, which the status is made of. A hook holds no state of its own but when it last ran and for what, and an evaluator its last output. That a hook failed is state on its thing. No goroutine, ticker or watcher beside them. What runs the main loop isn't beside the graph either, it's part of the app's own node: the writer, the dispatcher and the stream runner. Only the socket and the archive sit outside.
+**3. Nothing runs beside the graph.** Everything the daemon does is a hook or a stream, and each belongs to one node, so whatever can fail shows in the status, except an evaluator, which the status is made of. A hook holds no state of its own but when it last ran and for what, and a pipe its last output. That a hook failed is state on its thing. No goroutine, ticker or watcher beside them. What runs the main loop isn't beside the graph either, it's part of the app's own node: the writer, the dispatcher and the stream runner. Only the socket and the archive sit outside.
 
 - **The graph is kept by an internal control loop.** The app holds the **desired graph**: which things should exist, and the lines between them, by name. One controller keeps it to what each thing says (`Implies`): what should exist because of it, and where its lines go. Another makes the real graph match: the nodes, and on each its lines to the nodes it needs (`Below`), which is all that anything else reads. Only what's desired names a node: current state points at it, and what has a line to a node follows the line. A name stays where something is said from outside, saved, shown, or passed along the main loop.
 - **At first there's only the app.** Starting up is copying its **boot graph**, the parts it can't do without, onto the desired graph. The controllers build those, the data folder among them, and what's in the data folder is added to the desired graph in turn.
@@ -144,15 +144,15 @@ A reading that neither an actuator nor a verdict uses is an open loop, and it go
 - **A hook has a minute, unless it declares another time.** Past it, it's stuck: it isn't stopped, but its thing is red and told until it finishes.
 - **Telling of something done isn't a reporter's:** the mutation that records it files the notice.
 
-**10. Whatever is followed is a tree of evaluators,** the status first of all, from the state at the bottom to what the watch shows at the top. An **evaluator** is a pipe: inputs go in, a pure function turns them into one output, and the output goes out on its own stream, to whoever listens. If nothing needs the output pushed to it, there's no evaluator, only the function.
+**10. Whatever is followed is a tree of pipes,** the status first of all, from the state at the bottom to what the watch shows at the top. Inputs go into a pipe, its **evaluator** turns them into one output with a pure function, and the output goes out on the pipe's stream, to whoever listens. If nothing needs the output pushed to it, there's no pipe, only the function.
 
-- **Its triggers are the source of truth.** They're listed once, and they're its inputs: pieces of state, and the outputs of other evaluators. Its function takes exactly those, or it doesn't compile, so the same inputs always give the same output. Between things, the triggers follow the lines of the graph.
-- **Nothing pulls on it.** It runs when an input changes, keeps its last output, and pushes a new one straight to its own subscribers if it's different. When one of them runs, it's given the last output of each evaluator it listens to, and keeps no copy.
+- **The evaluator's triggers are the source of truth.** They're listed once, and they're its inputs: pieces of state, and the outputs of other pipes. Its function takes exactly those, or it doesn't compile, so the same inputs always give the same output. Between things, the triggers follow the lines of the graph.
+- **Nothing pulls on it.** The evaluator runs when an input changes, and a new output goes out only if it's different. The pipe keeps the last one. Whoever listens is given the last output of each pipe it hears, and keeps no copy.
 - **What isn't listening calls the function.** It lives on its thing. Given its inputs, it uses them, as in the evaluator. Given nothing, it calls the function behind each of its inputs, all the way down to the state, as for `autono status`.
 - **It never waits.** If an input has had no output yet, its action returns nothing, and the next event starts it from scratch.
 - **One controller subscribes them all,** from their triggers. An evaluator never subscribes itself.
 - **A thing's verdict is one, and its status another,** worked out from its verdict and the statuses of what's below it, which carry what those nodes offer.
-- **The watch only shows what it's pushed.** The newest output is the evaluator's; all that's kept for each follower is what it follows, and that there's something newer. It may be a split second behind. The status, asked for or watched, is grey until the app has started (the data folder has been read, and the graph is as desired) and everything at the bottom of the tree has been heard once.
+- **The watch only shows what it's pushed.** The newest output is the pipe's; all that's kept for each follower is what it follows, and that there's something newer. It may be a split second behind. The status, asked for or watched, is grey until the app has started (the data folder has been read, and the graph is as desired) and everything at the bottom of the tree has been heard once.
 - **If an evaluator fails, there's no status.** It's the machinery the status is made of, so its failure isn't a problem of its thing. It has no output any more, so nothing above it has one either, and the status the watch last showed runs out.
 
 **What checks these rules:**
