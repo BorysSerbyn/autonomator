@@ -207,16 +207,23 @@ func (able) Efforts() []string { return []string{"low", "medium", "high", "xhigh
 func (able) CheckBuiltins(names []string) error { return CheckClaudeBuiltins(names) }
 
 func (b *backend) Ready() (said.Text, string) {
-	cc, err := b.claudeCode()
-	if err != nil {
+	if _, err := b.claudeCode(); err != nil {
 		return llm.CLIProblem("Claude Code", err, ErrNoClaude, "claude", "https://claude.com/claude-code"), ""
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if in, err := SignedIn(ctx, cc); err == nil && !in {
-		return said.T("Claude Code isn't signed in"), Name
-	}
 	return said.Text{}, ""
+}
+
+func (b *backend) SignedOut(ctx context.Context) said.Text {
+	cc, err := b.claudeCode()
+	if err != nil {
+		return said.Text{}
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if in, err := SignedIn(ctx, cc); err != nil || in {
+		return said.Text{}
+	}
+	return said.T("Claude Code isn't signed in")
 }
 
 var SignedIn = func(ctx context.Context, cc *ClaudeCode) (bool, error) {

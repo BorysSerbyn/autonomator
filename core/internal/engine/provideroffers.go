@@ -12,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/providers"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
@@ -32,7 +33,7 @@ func (g *graph) providerOffers(ctx context.Context) []ProviderOffer {
 		looks = append(looks, func(o *ProviderOffer) {
 			_, err := b.New()
 			_, o.NotInstalled = errors.AsType[*llm.NotInstalledError](err)
-			o.State = llm.StateOf(b)
+			o.State = llm.StateOf(b, func(own llm.SignsItselfIn) said.Text { return own.SignedOut(ctx) })
 		})
 	}
 	for _, known := range api.KnownAPIs {

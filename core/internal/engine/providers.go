@@ -124,7 +124,7 @@ func (a *App) servedBy(ctx context.Context, name string) (llm.Served, error) {
 	if a.graph.provider(name) == nil {
 		return llm.Served{}, a.graph.missing(Providers, name)
 	}
-	b, err := a.backendOf(settings.LLMProvider{Name: name})
+	_, b, err := a.offerOf(settings.LLMProvider{Name: name})
 	if err != nil {
 		return llm.Served{}, err
 	}

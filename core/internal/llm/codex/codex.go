@@ -209,16 +209,23 @@ func (able) Efforts() []string { return Protocols.Newest().Efforts() }
 func (able) CheckBuiltins(names []string) error { return CheckCodexBuiltins(names) }
 
 func (b *backend) Ready() (said.Text, string) {
-	is, protocol, err := b.find()
-	if err != nil {
+	if _, _, err := b.find(); err != nil {
 		return llm.CLIProblem("Codex", err, ErrNoCodex, "codex", "https://developers.openai.com/codex/cli", Protocols.Newest().LoginCommand()), ""
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	return said.Text{}, ""
+}
+
+func (b *backend) SignedOut(ctx context.Context) said.Text {
+	is, protocol, err := b.find()
+	if err != nil {
+		return said.Text{}
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	if problem, err := CodexLoginStatus(ctx, is.Path, protocol); err == nil && problem != "" {
-		return said.T("Codex isn't signed in (" + problem + ")"), Name
+		return said.T("Codex isn't signed in (" + problem + ")")
 	}
-	return said.Text{}, ""
+	return said.Text{}
 }
 
 func (b *backend) SignsIn(ctx context.Context, says io.Writer) error {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -241,24 +242,12 @@ func (b *backend) server() (g Genkit, p *llm.Problem, signIn string) {
 	return g, nil, ""
 }
 
-func (b *backend) Served(ctx context.Context) llm.Served {
+func (b *backend) Served(ctx context.Context, named ...string) llm.Served {
 	g, err := b.load()
 	if err != nil {
 		return llm.Served{Problem: err.Error()}
 	}
-	return g.Server().Served(ctx)
-}
-
-func (c OpenAICompat) Served(ctx context.Context) (s llm.Served) {
-	var err error
-	if s.Models, s.Listed, err = c.Models(ctx); err != nil {
-		s.Problem = err.Error()
-	}
-	if needs := (*NeedsKeyError)(nil); errors.As(err, &needs) {
-		s.NeedsKey, s.KeyRefused = true, needs.Refused
-	}
-	_, s.Unreachable = errors.AsType[*NoAnswerError](err)
-	return s
+	return g.Server().Served(ctx, named...)
 }
 
 func (b *backend) Name() string { return b.name }
@@ -338,6 +327,8 @@ type price struct{ in, out, cacheRead float64 }
 
 const cacheWriteFactor = 1.25
 
+var dated = regexp.MustCompile(`-20\d{6}$`)
+
 var prices = map[string]price{
 	"claude-fable-5-2":  {in: 8, out: 40, cacheRead: 0.20},
 	"claude-fable-5-1":  {in: 10, out: 50, cacheRead: 0.25},
@@ -349,7 +340,7 @@ var prices = map[string]price{
 }
 
 func apiCost(model string, input, output, cacheRead, cacheWrite int) (cost float64, ok bool) {
-	p, ok := prices[strings.TrimPrefix(model, "anthropic/")]
+	p, ok := prices[dated.ReplaceAllString(strings.TrimPrefix(model, "anthropic/"), "")]
 	if !ok {
 		return 0, false
 	}

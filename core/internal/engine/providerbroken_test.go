@@ -18,7 +18,7 @@ import (
 
 type servingBackend struct{ modelBackend }
 
-func (*servingBackend) Served(context.Context) llm.Served { return llm.Served{} }
+func (*servingBackend) Served(context.Context, ...string) llm.Served { return llm.Served{} }
 
 func TestARunOnAProviderThatIsBrokenDoesntStart(t *testing.T) {
 	a := testApp(t)
@@ -30,7 +30,7 @@ func TestARunOnAProviderThatIsBrokenDoesntStart(t *testing.T) {
 	var is atomic.Pointer[llm.Served]
 	is.Store(&llm.Served{})
 	was := whatItServes
-	whatItServes = func(context.Context, llm.ServesModels) llm.Served { return *is.Load() }
+	whatItServes = func(context.Context, llm.ServesModels, ...string) llm.Served { return *is.Load() }
 	t.Cleanup(func() { whatItServes = was })
 	addStream(t, a, "inbox", "executable: ./watch\nmode: live\n", "true\n")
 	addOnEvents(t, a, "triage", "triage.prompt", "---\nautonomator.on: {stream: inbox}\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo. {{> memories}}\n", "")
@@ -59,7 +59,8 @@ func TestARunOnAProviderThatIsBrokenDoesntStart(t *testing.T) {
 	if run := comes("back"); len(m.jobs) != 1 || run.Outcome != runstatus.OutcomeSuccess || m.jobs[0].Model != "acme-small-3" {
 		t.Fatalf("it answers again since it was last asked: %d runs started, and it's recorded as %+v", len(m.jobs), run)
 	}
-	read(llm.Served{Listed: true, Models: []llm.ServedModel{has("acme-large-4", 4)}})
+	lacks := map[string]llm.AskedByName{"small": {Lacks: true}}
+	read(llm.Served{Listed: true, Models: []llm.ServedModel{has("acme-large-4", 4)}, Named: lacks})
 	if run := comes("without"); len(m.jobs) != 1 || run.Outcome != runstatus.OutcomeFailed || !strings.Contains(run.Reason, "test doesn't have the model small") {
 		t.Fatalf("it has no such model: %d runs started, and it's recorded as %+v", len(m.jobs), run)
 	}
@@ -70,5 +71,14 @@ func TestARunOnAProviderThatIsBrokenDoesntStart(t *testing.T) {
 	is.Store(&llm.Served{Listed: true, Models: []llm.ServedModel{has("acme-small-4", 5)}})
 	if run := comes("pulled"); len(m.jobs) != 2 || run.Outcome != runstatus.OutcomeSuccess || m.jobs[1].Model != "acme-small-4" {
 		t.Fatalf("it has one again since it was last asked: %d runs started, and it's recorded as %+v", len(m.jobs), run)
+	}
+	read(llm.Served{Listed: true, Models: []llm.ServedModel{has("acme-large-4", 4)}, Named: map[string]llm.AskedByName{"small": {ID: "acme-small-2026"}}})
+	if run := comes("alias"); len(m.jobs) != 3 || run.Outcome != runstatus.OutcomeSuccess || m.jobs[2].Model != "acme-small-2026" {
+		t.Fatalf("it has one its list doesn't: %d runs started, and it's recorded as %+v", len(m.jobs), run)
+	}
+	read(llm.Served{Listed: true, Models: []llm.ServedModel{has("acme-small-5", 6)}})
+	read(llm.Served{Unlisted: "it answers, but not in time"})
+	if run := comes("slow"); len(m.jobs) != 4 || run.Outcome != runstatus.OutcomeSuccess || m.jobs[3].Model != "acme-small-5" {
+		t.Fatalf("it doesn't say which models it has any more: %d runs started, and it's recorded as %+v", len(m.jobs), run)
 	}
 }

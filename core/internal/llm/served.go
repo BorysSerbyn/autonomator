@@ -11,12 +11,14 @@ import (
 )
 
 type ServesModels interface {
-	Served(ctx context.Context) Served
+	Served(ctx context.Context, named ...string) Served
 }
 
 type Served struct {
 	Models               []ServedModel
 	Listed               bool
+	Unlisted             string
+	Named                map[string]AskedByName
 	Unreachable          bool
 	NeedsKey, KeyRefused bool
 	Problem              string
@@ -26,6 +28,11 @@ type ServedModel struct {
 	ID       string
 	Family   string
 	Released time.Time
+}
+
+type AskedByName struct {
+	ID    string
+	Lacks bool
 }
 
 func (s Served) IDs() []string {
@@ -49,7 +56,34 @@ func (s Served) Families() []string {
 func (s Served) Names() []string { return append(s.Families(), s.IDs()...) }
 
 func (s Served) Exactly(name string) (id string, err error) {
-	if ids := s.IDs(); !s.Listed || slices.Contains(ids, name) || !strings.Contains(name, ":") && slices.Contains(ids, name+":latest") {
+	if !s.Listed {
+		return name, nil
+	}
+	if id, err = s.byItsList(name); err == nil {
+		return id, nil
+	}
+	if is := s.Named[name]; !is.Lacks {
+		return cmp.Or(is.ID, name), nil
+	}
+	return "", err
+}
+
+func (s Served) Has(name string) bool {
+	_, err := s.byItsList(name)
+	return s.Listed && err == nil || s.Named[name].ID != ""
+}
+
+func (s Served) Unasked(names []string) (unasked []string) {
+	for _, name := range names {
+		if _, asked := s.Named[name]; s.Listed && !asked && !s.Has(name) {
+			unasked = append(unasked, name)
+		}
+	}
+	return unasked
+}
+
+func (s Served) byItsList(name string) (id string, err error) {
+	if ids := s.IDs(); slices.Contains(ids, name) || !strings.Contains(name, ":") && slices.Contains(ids, name+":latest") {
 		return name, nil
 	}
 	saysFamilies, called := len(s.Families()) > 0, map[string][]ServedModel{}

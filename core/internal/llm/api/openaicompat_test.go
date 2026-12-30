@@ -208,12 +208,9 @@ func TestAServerSaysWhichModelsItHas(t *testing.T) {
 	}
 	noKey := answering("")
 	noKey.APIKey = ""
-	notV1 := httptest.NewServer(http.NotFoundHandler())
-	defer notV1.Close()
 	for want, on := range map[string]OpenAICompat{
 		"needs an API key (HTTP 401): `autono auth login mine`": noKey,
-		"usually ends in /v1": {BaseURL: notV1.URL},
-		"nothing answers at":  {BaseURL: closedURL(t) + "/v1"},
+		"nothing answers at": {BaseURL: closedURL(t) + "/v1"},
 	} {
 		if is := on.Served(t.Context()); is.Listed || !strings.Contains(is.Problem, want) {
 			t.Errorf("%+v, want %q", is, want)
@@ -221,6 +218,61 @@ func TestAServerSaysWhichModelsItHas(t *testing.T) {
 	}
 	if err := (OpenAICompat{BaseURL: "localhost:11434"}).CheckURL(); err == nil {
 		t.Error("a URL without a scheme was taken")
+	}
+}
+
+func TestAModelAServersListLacksIsAskedForByName(t *testing.T) {
+	serves := func(list string, has map[string]string) OpenAICompat {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			name, byName := strings.CutPrefix(r.URL.Path, "/v1/models/")
+			switch id := has[name]; {
+			case !byName:
+				_, _ = io.WriteString(w, list)
+			case id == "":
+				w.WriteHeader(http.StatusNotFound)
+			default:
+				_, _ = io.WriteString(w, `{"id":"`+id+`"}`)
+			}
+		}))
+		t.Cleanup(srv.Close)
+		return OpenAICompat{BaseURL: srv.URL + "/v1"}
+	}
+	list := `{"data":[{"id":"acme-large-4"},{"id":"acme-small-3","created":3}]}`
+	itself := map[string]string{"acme-large-4": "acme-large-4", "acme-tiny-1": "acme-tiny-1-20261001"}
+	for _, tc := range []struct {
+		on                  OpenAICompat
+		named, exact, wrong string
+	}{
+		{on: serves(list, itself), named: "acme-tiny-1", exact: "acme-tiny-1-20261001"},
+		{on: serves(list, itself), named: "small", exact: "acme-small-3"},
+		{on: serves(list, itself), named: "acme-tiny-9", wrong: "doesn't have the model acme-tiny-9"},
+		{on: serves(list, itself), named: "org/acme", exact: "org/acme"},
+		{on: serves(list, nil), named: "acme-tiny-1", exact: "acme-tiny-1"},
+		{on: serves(`{"data":[]}`, nil), named: "acme-tiny-1", wrong: "doesn't have the model acme-tiny-1"},
+	} {
+		id, err := tc.on.Served(t.Context(), tc.named).Exactly(tc.named)
+		if id != tc.exact || (err == nil) != (tc.wrong == "") || err != nil && !strings.Contains(err.Error(), tc.wrong) {
+			t.Errorf("%s: %q %v, want %q %q", tc.named, id, err, tc.exact, tc.wrong)
+		}
+	}
+}
+
+func TestAServerWithNoListOfItsModelsIsntBroken(t *testing.T) {
+	for _, status := range []int{http.StatusForbidden, http.StatusNotFound, http.StatusInternalServerError, 0} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if status == 0 {
+				<-r.Context().Done()
+				return
+			}
+			w.WriteHeader(status)
+		}))
+		t.Cleanup(srv.Close)
+		ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+		is := OpenAICompat{BaseURL: srv.URL, APIKey: "k"}.Served(ctx, "small")
+		cancel()
+		if id, err := is.Exactly("small"); is.Problem != "" || is.NeedsKey || is.Unlisted == "" || id != "small" || err != nil {
+			t.Errorf("HTTP %d: %+v", status, is)
+		}
 	}
 }
 

@@ -11,6 +11,21 @@ type usesProviders interface {
 	thing
 	hasLine(l line) bool
 	isOn() bool
+	modelsOn(provider string) []string
+}
+
+func (n *providerNode) modelsAskedOfIt(def *providerDefinition) (names []string) {
+	if def.API.Model != "" {
+		names = append(names, def.API.Model)
+	}
+	for x := range installed[usesProviders](n.g) {
+		for _, model := range x.modelsOn(n.name) {
+			if model != "" && !slices.Contains(names, model) {
+				names = append(names, model)
+			}
+		}
+	}
+	return names
 }
 
 func (n *providerNode) mayBeUsedBy() (by []statustree.Node) {

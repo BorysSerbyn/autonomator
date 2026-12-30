@@ -81,6 +81,7 @@ type Env struct {
 
 type SignsItselfIn interface {
 	SignsIn(ctx context.Context, says io.Writer) error
+	SignedOut(ctx context.Context) said.Text
 }
 
 type Problem struct{ Text, Fix said.Text }
@@ -112,9 +113,14 @@ type State struct {
 	Experimental bool
 }
 
-func StateOf(b Backend) State {
+func StateOf(b Backend, signedOut func(SignsItselfIn) said.Text) State {
 	s := State{Name: b.Name(), Experimental: b.Info().Experimental}
 	s.Problem, s.SignIn = b.Ready()
+	if own, itself := b.(SignsItselfIn); itself && s.Problem.IsZero() {
+		if s.Problem = signedOut(own); !s.Problem.IsZero() {
+			s.SignIn = b.Name()
+		}
+	}
 	return s
 }
 

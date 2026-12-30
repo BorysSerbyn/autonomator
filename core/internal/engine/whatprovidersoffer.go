@@ -37,6 +37,11 @@ func (o providerOffer) exactly(model string) (string, error) {
 	return id, nil
 }
 
+func (o providerOffer) has(model string) bool {
+	name, err := o.running(model).RunsOn(model)
+	return err == nil && o.served.Has(name)
+}
+
 func notSetUp(name string) providerOffer {
 	to := api.Connection{URL: knownAs(name).URL, Model: knownAs(name).Model}
 	return providerOffer{name: name, title: titleOf(name, to), to: to, notAdded: true}

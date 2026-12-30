@@ -18,6 +18,11 @@ func TestAFamilyIsTheNewestModelOfItAProviderHas(t *testing.T) {
 	noDates := Served{Listed: true, Models: []ServedModel{
 		{ID: "qwen3:latest"}, {ID: "deepseek-coder:6.7b"}, {ID: "anthropic/claude-haiku-5.5"}, {ID: "openai/gpt-6-sol"}, {ID: "openai/gpt-6.2-sol"},
 	}}
+	lacks := map[string]AskedByName{}
+	for _, name := range []string{"experiment", "gpt-7-sol", "mini", "deepseek-coder", "sol"} {
+		lacks[name] = AskedByName{Lacks: true}
+	}
+	saysFamilies.Named, namesOnly.Named, noDates.Named = lacks, lacks, lacks
 	for _, tc := range []struct {
 		on           Served
 		named, exact string
@@ -32,6 +37,7 @@ func TestAFamilyIsTheNewestModelOfItAProviderHas(t *testing.T) {
 		{on: namesOnly, named: "gpt-7-sol", wrong: "doesn't have the model gpt-7-sol"},
 		{on: namesOnly, named: "mini", wrong: "more than one kind of model called mini: gpt-mini, gpt-realtime-mini"},
 		{on: noDates, named: "qwen3", exact: "qwen3"},
+		{on: noDates, named: "sol-9", exact: "sol-9"},
 		{on: noDates, named: "deepseek-coder", wrong: "doesn't have"},
 		{on: noDates, named: "haiku", exact: "anthropic/claude-haiku-5.5"},
 		{on: noDates, named: "sol", wrong: "doesn't say which of its sol models is the newest"},

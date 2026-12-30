@@ -9,9 +9,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
-func (a *App) backendOf(p settings.LLMProvider) (llm.Backend, error) {
+func (a *App) offerOf(p settings.LLMProvider) (is providerOffer, on llm.Backend, err error) {
 	if _, err := a.settingsRead(); err != nil {
-		return nil, err
+		return is, nil, err
 	}
 	n := a.graph.provider(p.Name)
 	why := &problem.Problem{What: said.T("isn't set up"), Fix: said.T(addsProvider(p.Name))}
@@ -23,11 +23,11 @@ func (a *App) backendOf(p settings.LLMProvider) (llm.Backend, error) {
 		case !n.enabled():
 			why = &problem.Problem{What: said.T("is disabled"), Fix: said.T(said.Cmd("providers", "enable", p.Name))}
 		default:
-			return backendOver(p.Name, withModel(def.API, p.Model), n.env()), nil
+			return n.offering(def, n.served.Load()), backendOver(p.Name, withModel(def.API, p.Model), n.env()), nil
 		}
 	}
 	why.What = said.T("the provider "+p.Name+" ", why.What)
-	return nil, why.Err()
+	return is, nil, why.Err()
 }
 
 var noneSetUp = problem.Problem{

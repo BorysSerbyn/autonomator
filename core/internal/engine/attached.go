@@ -18,6 +18,15 @@ func (x *automationDefinition) providers() settings.LLMProviders {
 	return nil
 }
 
+func (n *automation) modelsOn(provider string) (names []string) {
+	for _, p := range n.shown().providers() {
+		if p.Name == provider {
+			names = append(names, p.Model)
+		}
+	}
+	return names
+}
+
 func (n *automation) attachesAProvider(context.Context, *App, tryAgain) (ownChange[*automation], error) {
 	def := n.shown()
 	if def == nil || def.Prompt == nil {
@@ -49,7 +58,7 @@ func (n *automation) providerWorks(ctx context.Context, def *automationDefinitio
 	if p := on.broken(); p != nil {
 		return unmetError{*p, on}
 	}
-	_, err := on.offer().exactly(n.attached.Load().Model)
+	_, _, err := n.runsOn()
 	return err
 }
 
@@ -71,11 +80,11 @@ func (n *automation) runsOn() (llm.Backend, settings.LLMProvider, error) {
 	if is.why != nil {
 		return nil, is.LLMProvider, is.why.Err()
 	}
-	b, err := n.g.app.backendOf(is.LLMProvider)
+	offer, b, err := n.g.app.offerOf(is.LLMProvider)
 	if err != nil {
 		return nil, is.LLMProvider, err
 	}
-	is.Model, err = n.g.provider(is.Name).offer().exactly(is.Model)
+	is.Model, err = offer.exactly(is.Model)
 	return b, is.LLMProvider, err
 }
 

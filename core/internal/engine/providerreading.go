@@ -29,7 +29,7 @@ type providerReading struct {
 	unreadSignIn      bool
 }
 
-func (n *providerNode) read(_ context.Context, _ *App, j dispatch.Job) (ownChange[*providerNode], error) {
+func (n *providerNode) read(ctx context.Context, _ *App, j dispatch.Job) (ownChange[*providerNode], error) {
 	def := n.definition.Load()
 	if def == nil || !n.enabled() && !byHand(j) {
 		return nil, nil
@@ -40,11 +40,19 @@ func (n *providerNode) read(_ context.Context, _ *App, j dispatch.Job) (ownChang
 	}
 	env.KnownCLI = backendOver(n.name, def.API, env).CLI()
 	b := backendOver(n.name, def.API, env)
-	r := providerReading{of: def.API, state: llm.StateOf(b), app: b.App()}
+	r := providerReading{of: def.API, app: b.App()}
 	for _, key := range n.keysNow() {
 		_, stored, err := secrets.Lookup(env.Secrets, key)
 		r.keyStored, r.unreadSignIn = r.keyStored || stored, r.unreadSignIn || err != nil
 	}
+	signedOut := n.signedOut.Load()
+	r.state = llm.StateOf(b, func(own llm.SignsItselfIn) said.Text {
+		now, readFor := time.Now(), fmt.Sprint(env.KnownCLI.Path, env.KnownCLI.Version, r.keyStored)
+		if byHand(j) || signedOut.due(now, n.asksAgainWhetherItsSignedIn(), readFor) {
+			signedOut = &stamped[said.Text]{own.SignedOut(ctx), readFor, now}
+		}
+		return signedOut.Value
+	})
 	if _, r.signsItselfIn = b.(llm.SignsItselfIn); r.signsItselfIn {
 		r.unreadSignIn = r.state.SignIn == "" && !r.state.Problem.IsZero()
 	}
@@ -54,8 +62,20 @@ func (n *providerNode) read(_ context.Context, _ *App, j dispatch.Job) (ownChang
 	}
 	return func(n *providerNode) error {
 		n.cli.Store(env.KnownCLI)
+		n.signedOut.Store(signedOut)
 		return n.reading.holds(r)
 	}, err
+}
+
+func (n *providerNode) asksAgainWhetherItsSignedIn() time.Duration {
+	used, was := len(n.usedBy.Load().each()) > 0, n.signedOut.Load()
+	switch out := was != nil && !was.Value.IsZero(); {
+	case used && out:
+		return 0
+	case used || out:
+		return 10 * time.Minute
+	}
+	return time.Hour
 }
 
 const (
@@ -63,7 +83,9 @@ const (
 	servedAgain = 50 * time.Second
 )
 
-var whatItServes = func(ctx context.Context, on llm.ServesModels) llm.Served { return on.Served(ctx) }
+var whatItServes = func(ctx context.Context, on llm.ServesModels, named ...string) llm.Served {
+	return on.Served(ctx, named...)
+}
 
 func (n *providerNode) asksWhatItServes(ctx context.Context, _ *App, j dispatch.Job) (ownChange[*providerNode], error) {
 	def, r := n.definition.Load(), n.reading.Load()
@@ -71,14 +93,19 @@ func (n *providerNode) asksWhatItServes(ctx context.Context, _ *App, j dispatch.
 		return nil, nil
 	}
 	on, serves := backendOver(n.name, def.API, n.env()).(llm.ServesModels)
-	was, readFor, every := n.served.Load(), fmt.Sprint(def.API.URL), servedKept
-	if was != nil && was.Value.Problem != "" {
+	was, readFor, every, named := n.served.Load(), def.API.URL, servedKept, n.modelsAskedOfIt(def)
+	last := was.readOf(readFor)
+	if last.Problem != "" {
 		every = servedAgain
 	}
-	if !serves || !byHand(j) && !was.due(time.Now(), every, readFor) {
+	if !serves || !byHand(j) && !was.due(time.Now(), every, readFor) && len(last.Unasked(named)) == 0 {
 		return nil, nil
 	}
-	is := servedRead{whatItServes(ctx, on), readFor, time.Now()}
+	says := whatItServes(ctx, on, named...)
+	if says.Unlisted != "" && last.Listed {
+		says = last
+	}
+	is := servedRead{says, readFor, time.Now()}
 	return func(n *providerNode) error { return n.served.holds(is) }, nil
 }
 
@@ -94,7 +121,7 @@ func (n *providerNode) dueChecks() (due []Hook) {
 	if !n.reading.Load().isOf(def) {
 		due = append(due, n.checker)
 	}
-	if was := n.served.Load(); was != nil && (was.For != def.API.URL || was.Value.NeedsKey) {
+	if was := n.served.Load(); was != nil && (was.For != def.API.URL || was.Value.NeedsKey || len(was.Value.Unasked(n.modelsAskedOfIt(def))) > 0) {
 		due = append(due, n.asker)
 	}
 	if was := n.usage.Load(); was != nil && was.Value.by != n.usageAsked(def) {
@@ -199,8 +226,6 @@ func (n *providerNode) offering(def *providerDefinition, served *servedRead) pro
 	return providerOffer{name: n.name, title: titleOf(n.name, def.API), to: def.API, served: served.readOf(def.API.URL)}
 }
 
-func (n *providerNode) offer() providerOffer { return n.offering(n.definition.Load(), n.served.Load()) }
-
 func (n *providerNode) knowsItHas(model string) bool {
 	def := n.definition.Load()
 	if def == nil {
@@ -209,8 +234,7 @@ func (n *providerNode) knowsItHas(model string) bool {
 	if _, says := backendOver(n.name, def.API, llm.Env{}).(llm.ServesModels); !says {
 		return true
 	}
-	_, err := n.offer().exactly(model)
-	return err == nil && n.served.Load() != nil
+	return n.offering(def, n.served.Load()).has(model)
 }
 
 func (n *providerNode) broken() *problem.Problem {

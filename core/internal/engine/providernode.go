@@ -54,6 +54,7 @@ type providerNode struct {
 
 	reading       value[providerReading]
 	cli           value[llm.InstalledCLI]
+	signedOut     value[stamped[said.Text]]
 	served        value[servedRead]
 	usage         value[stamped[measured]]
 	seen          namedValue[usage.Windows]

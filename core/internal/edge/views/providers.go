@@ -399,6 +399,8 @@ func offerState(o engine.ProviderOffer) string {
 		return o.App + " is installed"
 	case o.App != "":
 		return o.App + " gets installed first"
+	case o.Kind == settings.ModelAPI && o.Served.Unlisted != "":
+		return "Running"
 	case o.Kind == settings.ModelAPI && o.Served.Problem == "":
 		return "Running, " + words.Counted(len(o.Served.Models), "model")
 	case o.Kind == settings.ModelAPI:
@@ -462,7 +464,7 @@ func ServerTried(t engine.ServerTried) ServerTriedView {
 	case is.Problem != "":
 		v.Text = words.Capitalize(is.Problem) + "."
 	case !is.Listed:
-		v.Text = "It answers, and doesn't say which models it has."
+		v.Text = words.Capitalize(is.Unlisted) + "."
 	default:
 		v.Text = "It answers, with " + words.Counted(len(is.Models), "model") + "."
 	}
