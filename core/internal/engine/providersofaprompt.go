@@ -9,7 +9,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
-func (d *automationDefinition) itsProviders(on *attachment, all []listable) *PromptProviders {
+func (d *automationDefinition) itsProviders(on attachment, all []listable) *PromptProviders {
 	written, _ := d.Values[settings.LLMProvidersField].(settings.LLMProviders)
 	is := &PromptProviders{Own: d.Config.LLM.OwnProviders, InFile: len(written) > 0, Each: []PromptProvider{}, Others: []OtherProvider{}}
 	listed := map[string]bool{}
@@ -27,7 +27,7 @@ func (d *automationDefinition) itsProviders(on *attachment, all []listable) *Pro
 		}
 		cant := x.cantDo(d.Name(), p, d.Config.LLM)
 		row.CantDo = setupProblems(cant)
-		if row.RunsOn = on != nil && on.Name == p.Name; row.RunsOn {
+		if row.RunsOn = on.Name == p.Name; row.RunsOn {
 			row.Health, row.Problems = x.health, x.problems
 			if len(cant) > 0 {
 				row.Health = runstatus.HealthError
@@ -42,7 +42,7 @@ func (d *automationDefinition) itsProviders(on *attachment, all []listable) *Pro
 			is.Others = append(is.Others, OtherProvider{x.name, x.title, !x.enabled})
 		}
 	}
-	if on != nil && on.why != nil {
+	if on.why != nil {
 		is.Wrong = setupProblems([]problem.Problem{*on.why})
 	}
 	return is

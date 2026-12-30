@@ -149,7 +149,7 @@ func (g *graph) mayCatchUp(def *automationDefinition) error {
 	if err := n.mayRun(def, false); err != nil {
 		return err
 	}
-	if err := needsAre(n, n.actionNeeds(def.Definition), takenIn); err != nil {
+	if err := needsAre(n, n.actionNeeds(def), takenIn); err != nil {
 		return err
 	}
 	var stream []problem.Problem

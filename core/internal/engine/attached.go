@@ -4,7 +4,6 @@ import (
 	"context"
 	"slices"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -27,20 +26,12 @@ func (n *automation) modelsOn(provider string) (names []string) {
 	return names
 }
 
-func (n *automation) attachesAProvider(context.Context, *App, tryAgain) (ownChange[*automation], error) {
-	def := n.shown()
-	if def == nil || def.Prompt == nil {
-		return nil, nil
-	}
-	is := n.g.firstUsable(n.name, def.providers())
-	if was := n.attached.Load(); was != nil && evaluating.Same(*was, is) {
-		return nil, nil
-	}
-	return func(n *automation) error { return n.attached.holds(is) }, nil
+func (n *automation) attached() attachment {
+	return attachedTo(n.name, n.shown().providers(), n.g.providerAsSetUp)
 }
 
 func (n *automation) provider() *providerNode {
-	if is := n.attached.Load(); is != nil && is.Name != "" {
+	if is, there := firstUsable(n.shown().providers(), n.g.providerAsSetUp); there {
 		return n.g.provider(is.Name)
 	}
 	return nil
@@ -48,7 +39,7 @@ func (n *automation) provider() *providerNode {
 
 func (n *automation) providerWorks(ctx context.Context, def *automationDefinition) error {
 	on := n.provider()
-	if def.Prompt == nil || on == nil || on.broken() == nil && on.knowsItHas(n.attached.Load().Model) {
+	if def.Prompt == nil || on == nil || on.broken() == nil && on.knowsItHas(n.attached().Model) {
 		return nil
 	}
 	_ = n.g.run(ctx, on.asker)
@@ -73,10 +64,7 @@ func (g *graph) asksTheirProviders(ctx context.Context, automations []string) {
 }
 
 func (n *automation) runsOn() (llm.Backend, settings.LLMProvider, error) {
-	is := n.g.firstUsable(n.name, n.shown().providers())
-	if held := n.attached.Load(); held != nil {
-		is = *held
-	}
+	is := n.attached()
 	if is.why != nil {
 		return nil, is.LLMProvider, is.why.Err()
 	}
@@ -88,8 +76,8 @@ func (n *automation) runsOn() (llm.Backend, settings.LLMProvider, error) {
 	return b, is.LLMProvider, err
 }
 
-func (is *attachment) problem(of string) []problem.Problem {
-	if is == nil || is.why == nil {
+func (is attachment) problem(of string) []problem.Problem {
+	if is.why == nil {
 		return nil
 	}
 	why := *is.why

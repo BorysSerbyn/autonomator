@@ -50,7 +50,6 @@ var stateWords = map[string]string{
 	"usage":           "its usage",
 	"served":          "what its server has",
 	"usedBy":          "what uses it",
-	"attached":        "which provider it runs on",
 	"noProvider":      "whether prompts have a provider",
 	"unspent":         "spend it couldn't save",
 	"content":         "what's in it",

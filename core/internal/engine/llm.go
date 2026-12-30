@@ -126,7 +126,7 @@ func (a *App) writeBuiltins(of string, names []string) []string {
 	return out
 }
 
-func describePrompt(d *automationDefinition, v *HookFacts, on *attachment, all []listable) {
+func describePrompt(d *automationDefinition, v *HookFacts, on attachment, all []listable) {
 	v.Tools, v.Session = append(v.Tools, d.Prompt.Tools...), "discard"
 	if lc := d.Config.LLM; d.BadSetting == nil {
 		v.Folder, v.BuiltinTools = lc.Folder, append(v.BuiltinTools, lc.BuiltinTools...)

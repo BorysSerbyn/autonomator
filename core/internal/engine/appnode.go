@@ -35,6 +35,7 @@ type appNode struct {
 	toSetUp       *evaluating.Output[*[]SetupProblem]
 	remotes       *evaluating.Output[*AsOf[[]runstatus.Remote]]
 	providers     *evaluating.Output[*AsOf[[]Provider]]
+	setUp         *evaluating.Output[[]providerSetUp]
 	listable      *evaluating.Output[[]listable]
 }
 

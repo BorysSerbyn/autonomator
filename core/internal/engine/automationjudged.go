@@ -27,7 +27,7 @@ const (
 func (g *graph) judgesAutomation(n *automation) {
 	n.set = g.evaluator(n, HowItsSet, evaluating.Of5(&n.definition, &n.unloaded, &n.unwritten, &n.trusted, &n.paused, n.howItsSet))
 	n.runsGo = g.evaluator(n, HowItsRunsGo, evaluating.Of4(n.set, n.runsRead(), n.toDoRead(), g.theTime(), n.howItsRunsGo))
-	facts := g.evaluator(n, WhatElseItKnows, evaluating.Of6(n.set, &n.folderIs, &n.ping, &n.waiting.held, &n.stuck, &n.attached, n.whatElseItKnows))
+	facts := g.evaluator(n, WhatElseItKnows, evaluating.Of6(n.set, &n.folderIs, &n.ping, &n.waiting.held, &n.stuck, g.theApp().setUp, n.whatElseItKnows))
 	g.judges(n, evaluating.Of5(n.set, n.runsGo, facts, &n.taken, g.hooksGoing(n), n.judged))
 	n.row = g.evaluator(n, ItsRow, evaluating.Of5(n.status, &n.unloaded, needsOfIts(n), g.theApp().listable, g.theApp().grey(), n.asRow))
 }
@@ -167,17 +167,16 @@ type automationFacts struct {
 	inItsFile []problem.Problem
 	others    []problem.Problem
 	unread    bool
-	on        *attachment
+	on        attachment
 }
 
-func (n *automation) whatElseItKnows(is automationSet, folder *folderRead, ping *pingKept, waits, stuck *[]string, on *attachment) automationFacts {
-	out := automationFacts{on: on}
+func (n *automation) whatElseItKnows(is automationSet, folder *folderRead, ping *pingKept, waits, stuck *[]string, setUp []providerSetUp) (out automationFacts) {
 	if !is.gone && is.wrong == nil {
 		out.unread = folder.unchecked(is.def) || ping.awaited(is.def)
 		out.inItsFile = n.fileProblems(is.def, folder, isAmong(n.checker.Name(), stuck))
 		if is.def.Prompt != nil {
-			out.unread = out.unread || on == nil
-			out.inItsFile = append(out.inItsFile, on.problem(n.name)...)
+			out.on = attachedTo(n.name, is.def.providers(), among(setUp))
+			out.inItsFile = append(out.inItsFile, out.on.problem(n.name)...)
 		}
 		if ping != nil && ping.unkept != nil && onPings(is.def.On) {
 			out.inItsFile = append(out.inItsFile, *ping.unkept)
@@ -248,7 +247,7 @@ type automationShown struct {
 	name, section string
 	set           automationSet
 	runs          runsGo
-	on            *attachment
+	on            attachment
 	own, facts    []problem.Problem
 }
 

@@ -157,7 +157,7 @@ func (r *automationRun) turn(ctx context.Context, called time.Time) (release fun
 			return nil, refusal{err}
 		}
 		r.entry.Folder, r.entry.Extra = r.def.Config.WorkFolder, r.extra
-		needed := r.n.actionNeeds(r.def.Definition)
+		needed := r.n.actionNeeds(r.def)
 		r.checksWhatStops(ctx, needed)
 		if err := needsAre(r.n, needed, isChecked); err != nil {
 			return nil, refusal{err}

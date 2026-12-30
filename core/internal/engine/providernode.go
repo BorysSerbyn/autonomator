@@ -60,6 +60,7 @@ type providerNode struct {
 	seen          namedValue[usage.Windows]
 	hitUnrecorded namedValue[usage.Windows]
 	usedBy        value[pointers[string]]
+	set           *evaluating.Output[setProvider]
 	row           *evaluating.Output[*Provider]
 	asker         *Sensor
 	counter       *Sensor
@@ -91,6 +92,15 @@ func (n *providerNode) Key() string { return providerKey + n.name }
 func (n *providerNode) belowTheApp() placeBelowTheApp { return amongItsParts.onlyIf(n.present()) }
 
 func isAProvider(part string) bool { return strings.HasPrefix(part, providerKey) }
+
+func (n *providerNode) decidesWhatOthersSay() {}
+
+func (n *providerNode) asSetUp(is setProvider) *providerSetUp {
+	if is.def == nil && is.why == nil {
+		return nil
+	}
+	return &providerSetUp{n.name, !is.off}
+}
 
 func (n *providerNode) pausing() *value[pause] { return &n.paused }
 

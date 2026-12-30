@@ -14,21 +14,35 @@ type attachment struct {
 	why *problem.Problem
 }
 
-func (g *graph) firstUsable(of string, list settings.LLMProviders) attachment {
-	for _, p := range list {
-		if n := g.provider(p.Name); n != nil && n.present() && n.enabled() {
-			return attachment{LLMProvider: p}
-		}
+func (g *graph) providerAsSetUp(name string) (is providerSetUp, there bool) {
+	if n := g.provider(name); n != nil && n.present() {
+		return providerSetUp{name, n.enabled()}, true
 	}
-	return attachment{why: g.noneUsable(of, list)}
+	return is, false
 }
 
-func (g *graph) noneUsable(of string, list settings.LLMProviders) *problem.Problem {
+func firstUsable(list settings.LLMProviders, setUp setUpAs) (first settings.LLMProvider, there bool) {
+	for _, p := range list {
+		if is, there := setUp(p.Name); there && is.enabled {
+			return p, true
+		}
+	}
+	return first, false
+}
+
+func attachedTo(of string, list settings.LLMProviders, setUp setUpAs) attachment {
+	if first, there := firstUsable(list, setUp); there {
+		return attachment{LLMProvider: first}
+	}
+	return attachment{why: noneUsable(of, list, setUp)}
+}
+
+func noneUsable(of string, list settings.LLMProviders, setUp setUpAs) *problem.Problem {
 	if len(list) == 0 {
 		return &problem.Problem{What: said.T("it lists no provider"), Fix: said.T("say which it can run on: `", listsProviders(of), "`"), Severity: problem.Error}
 	}
 	fix := addsProvider(list[0].Name)
-	if i := slices.IndexFunc(list, func(p settings.LLMProvider) bool { return g.provider(p.Name) != nil }); i >= 0 {
+	if i := slices.IndexFunc(list, func(p settings.LLMProvider) bool { _, there := setUp(p.Name); return there }); i >= 0 {
 		fix = said.Cmd("providers", "enable", list[i].Name)
 	}
 	return &problem.Problem{What: said.T("none of its providers is set up and enabled"), Fix: said.T("`", fix, "`, or list another: `", listsProviders(of), "`"), Severity: problem.Error}

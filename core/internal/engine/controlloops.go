@@ -40,7 +40,6 @@ func (n *automation) tend(g *graph) {
 	n.pinger = g.sensor(n, does("read the ping address of automation "+n.name).shortly("read its ping address"), n.readPing, every(time.Minute).onlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hearsPings)))
 	g.check(n, does("check the folder automation "+n.name+" runs in").shortly("check its folder").forAtMost(folderAnswersWithin).stuckInItsThingsWords(), n.checkFolder, every(time.Minute).onlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hasAFolder)))
 	g.actuator(n, does("make the ping address of automation "+n.name).shortly("make its ping address"), said.Text{}, pace{retryAfter: pingIDRetry}, makePing(n), changeTo(n).onlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hearsPings)))
-	g.builder(n, does("attach a provider to automation "+n.name).shortly("attach a provider"), n.attachesAProvider, changeTo(n), whateverChanges(n, isAProvider))
 	g.judgesAutomation(n)
 }
 
@@ -193,9 +192,9 @@ func (n *providerNode) tend(g *graph) {
 	g.takesInItsFile(n)
 	g.keepsStateFile(n, "provider "+n.name)
 	n.tendsItself(g)
-	set := g.evaluator(n, HowItsSet, evaluating.Of4(&n.definition, &n.unloaded, &n.taken, &n.paused, howAProviderIsSet))
-	g.judges(n, evaluating.Of6(set, &n.reading, &n.served, &n.usage, &n.usedBy, g.hooksGoing(n), n.judged))
-	n.row = g.evaluator(n, ItsRow, n.asRow(set))
+	n.set = g.evaluator(n, HowItsSet, evaluating.Of4(&n.definition, &n.unloaded, &n.taken, &n.paused, howAProviderIsSet))
+	g.judges(n, evaluating.Of6(n.set, &n.reading, &n.served, &n.usage, &n.usedBy, g.hooksGoing(n), n.judged))
+	n.row = g.evaluator(n, ItsRow, n.asRow())
 	g.describes(n, evaluating.Fixed(DependencyFacts{}))
 }
 

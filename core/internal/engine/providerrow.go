@@ -10,7 +10,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
-func (n *providerNode) asRow(set evaluating.Input[setProvider]) evaluating.Function[*Provider] {
+func (n *providerNode) asRow() evaluating.Function[*Provider] {
 	read := evaluating.Of4(&n.reading, &n.served, &n.usage, &n.usedBy, func(r *providerReading, served *servedRead, used *stamped[measured], by *pointers[string]) Provider {
 		p := Provider{UsedBy: slices.Clone(by.each())}
 		if r != nil {
@@ -25,7 +25,7 @@ func (n *providerNode) asRow(set evaluating.Input[setProvider]) evaluating.Funct
 		return p
 	})
 	path := evaluating.Fixed(n.store.file(n.g.app.Layout, n.name))
-	return evaluating.Of4(set, path, read, n.status, n.listed)
+	return evaluating.Of4(n.set, path, read, n.status, n.listed)
 }
 
 func (n *providerNode) listed(is setProvider, path string, p Provider, status *statustree.Status) *Provider {

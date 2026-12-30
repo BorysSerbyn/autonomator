@@ -6,6 +6,7 @@ providers: providers.go provideroffers.go
 the list of providers: providerslisted.go
 what a provider offers: whatprovidersoffer.go
 the provider a prompt runs on: backend.go whichprovider.go
+which providers are set up: providersetup.go
 what a backend is given: backendenv.go
 the clock: clockstream.go
 the data folder: datafolder.go
