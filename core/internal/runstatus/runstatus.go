@@ -347,6 +347,7 @@ type Reason struct {
 	Quiet     bool   `json:"quiet,omitempty" desc:"Quiet is true for a problem that's only shown: no notification tells of it."`
 	Node      string `json:"node,omitempty" desc:"Node is the key of the node in the status tree it's a problem of."`
 	StoppedBy string `json:"stoppedBy,omitempty" desc:"StoppedBy is the key of the node whose problem stopped what this one is\nof, when that's why: it's told there, once for everything it stopped."`
+	Failed    *Run   `json:"-"`
 }
 
 type Shown struct {

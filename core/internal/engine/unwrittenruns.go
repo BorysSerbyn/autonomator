@@ -98,13 +98,13 @@ func (n *automation) forgetsRuns(these func(t *unwrittenRun) bool) {
 }
 
 type runsRead struct {
-	last   *runstatus.Run
-	priced history.Entry
+	last, ended *runstatus.Run
+	priced      history.Entry
 }
 
 func (n *runHistory) read() runsRead {
 	priced, _ := n.runs.Newest(func(e history.Entry) bool { return e.Result != nil })
-	return runsRead{n.lastRun(), priced}
+	return runsRead{n.newest(isALastRun), n.newest(func(e history.Entry) bool { return isALastRun(e) && e.Ended() }), priced}
 }
 
 func (n *runHistory) runsRead() evaluating.Input[runsRead] {
@@ -120,14 +120,24 @@ func latestOf(unwritten *pointers[*unwrittenRun], recorded []runsRead) (is runsR
 		is = r
 	}
 	for _, r := range unwritten.each() {
-		if isALastRun(r.Entry) && (is.last == nil || r.ID == is.last.ID || !r.StartedAt.Before(is.last.StartedAt)) {
-			is.last = &r.Run
+		if isALastRun(r.Entry) {
+			is.last = later(is.last, &r.Run)
+			if r.Ended() {
+				is.ended = later(is.ended, &r.Run)
+			}
 		}
 		if r.Result != nil && !r.StartedAt.Before(is.priced.StartedAt) {
 			is.priced = r.Entry
 		}
 	}
 	return is
+}
+
+func later(than, run *runstatus.Run) *runstatus.Run {
+	if than == nil || run.ID == than.ID || !run.StartedAt.Before(than.StartedAt) {
+		return run
+	}
+	return than
 }
 
 func (n *automation) lastRun() *runstatus.Run {

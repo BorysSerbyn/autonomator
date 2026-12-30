@@ -65,7 +65,7 @@ func Told(heard *runstatus.Snapshot, told Memory) []Notice {
 			}
 			at, why := n.Key, &p
 			if p.StoppedBy != "" {
-				if run := heard.Row(n.Target.Hook).LastRun; run == nil || heard.Held[p.StoppedBy] || told.stopWasTold(run) {
+				if p.Failed == nil || heard.Held[p.StoppedBy] || told.stopWasTold(p.Failed) {
 					continue
 				}
 				if stops := red[p.StoppedBy]; stops != nil {
@@ -116,8 +116,8 @@ func texts(n runstatus.Node) []string {
 
 func turnedRed(n runstatus.Node, why *runstatus.Reason, heard *runstatus.Snapshot) Notice {
 	body := why.Fix
-	if e := heard.Row(why.Hook); why.Run != "" && !why.Gaps && e.LastRun != nil && e.LastRun.Reason != "" {
-		body = e.LastRun.Reason
+	if why.Failed != nil && why.Failed.Reason != "" {
+		body = why.Failed.Reason
 	}
 	return Notice{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: why.Text, Body: notifications.SystemBody(body), Target: why.Target}, About: n.Key, Red: true, Heard: heard.UpdatedAt}
 }

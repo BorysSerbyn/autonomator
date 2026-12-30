@@ -11,6 +11,7 @@ const (
 	loadPerSecond = 10
 	loadPrinting  = loadEvents / loadPerSecond * time.Second
 	loadDraining  = 30 * time.Second
+	loadBurst     = 5
 	loadJobEvery  = 5
 	loadHooks     = 4
 	loadPolls     = 3
@@ -33,19 +34,20 @@ var loadRunsMissed = figure{"load runs missed", fmt.Sprintf("of %d", loadRuns), 
 	return float64(loadRuns - d.loadRunsDone())
 }}
 
-const countRun = `cat > /dev/null; echo >> "$HOME/ran"`
+const countRun = `cat > /dev/null; sleep 0.1; echo >> "$HOME/ran"`
 
 var loadStream = executable{"load", fmt.Sprintf(`while [ ! -e "$HOME/loaded" ]; do sleep 0.2; done
 i=0
 while [ $i -lt %d ]; do
-  i=$((i+1)); type=tick; [ $((i %% %d)) -eq 0 ] && type=job
-  echo "{\"id\":\"e$i\",\"type\":\"$type\"}"; sleep %g
+  type=tick; [ $((i %% %d)) -lt %d ] && type=job
+  i=$((i+1)); echo "{\"id\":\"e$i\",\"type\":\"$type\"}"
+  [ $((i %% %d)) -eq 0 ] && sleep %g
 done
-exec sleep 1000000`, loadEvents, loadJobEvery, 1.0/loadPerSecond), "mode: live\nevents:\n  tick: A tick nobody hears\n  job: A job to do\n"}
+exec sleep 1000000`, loadEvents, loadBurst*loadJobEvery, loadBurst, loadBurst, float64(loadBurst)/loadPerSecond), "mode: live\nevents:\n  tick: A tick nobody hears\n  job: A job to do\n"}
 
 func (m *measurement) load() error {
-	fmt.Printf("Now %d things added, then the load: %d events in %s, %d of them heard by %d hooks, %d routines due every minute and %d streams polled every %s (%d runs), with the app open and followed by another core for the second half\n",
-		2*loadPolls+loadScheduled, loadEvents, loadPrinting, loadEvents/loadJobEvery, loadHooks, loadScheduled, loadPolls, loadPollEvery, loadRuns)
+	fmt.Printf("Now %d things added, then the load: %d events in %s, %d at once, %d of them heard by %d hooks, %d routines due every minute and %d streams polled every %s (%d runs), with the app open and followed by another core for the second half\n",
+		2*loadPolls+loadScheduled, loadEvents, loadPrinting, loadBurst, loadEvents/loadJobEvery, loadHooks, loadScheduled, loadPolls, loadPollEvery, loadRuns)
 	if err := m.part(addingThings, loadAdding, (*daemon).addLoad); err != nil {
 		return err
 	}

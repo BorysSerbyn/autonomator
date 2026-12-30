@@ -108,7 +108,7 @@ func TestAHistoryEndsTheRunACrashCutOffAndLeavesTheOneGoingAlone(t *testing.T) {
 		if err := decidedNow(a, of(name), of(name).writesDown); err != nil {
 			t.Fatal(err)
 		}
-		if run := of(name).lastRun(); (run.Outcome == runstatus.OutcomeFailed) != (why != "") || !strings.HasSuffix(run.Reason, why) {
+		if run := of(name).newest(isALastRun); (run.Outcome == runstatus.OutcomeFailed) != (why != "") || !strings.HasSuffix(run.Reason, why) {
 			t.Fatalf("%s: %+v", name, run)
 		}
 	}
