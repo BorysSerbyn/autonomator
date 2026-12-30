@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
@@ -65,8 +66,7 @@ func (g *graph) review(s Store, name string) (any, error) {
 	if !rv.Trusted {
 		r.Approvals[o.Key()] = rv.Approval
 	}
-	for _, s := range statustree.Unmet(statusesBelow(o)...) {
-		p := s.Blocking()
+	for _, p := range problem.Errors(statustree.Reaching(statusesBelow(o)...)) {
 		if p.Fix.IsZero() {
 			r.Unmet = append(r.Unmet, p.What)
 		} else {

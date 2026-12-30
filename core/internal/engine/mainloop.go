@@ -111,8 +111,3 @@ func (l *mainLoop) newOn(to *subscribedTo) (added []*trigger) {
 	}
 	return added
 }
-
-func (g *graph) stillBuilds(n statustree.Node) bool {
-	var missing errNotMadeYet
-	return g.disp.StillBuilds() || errors.As(g.needsTakenIn(n), &missing)
-}

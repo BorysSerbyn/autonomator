@@ -28,18 +28,17 @@ const (
 )
 
 type Problem struct {
-	On              Thing `json:"-"`
-	What            said.Text
-	Fix             said.Text
-	Severity        Severity
-	Setup           bool
-	PassesPause     bool
-	Blocks          bool
-	JudgedAtTheTurn bool
-	Quiet           bool
-	Opens           runstatus.Target
-	StoppedBy       string
-	Failed          *runstatus.Run
+	On          Thing `json:"-"`
+	What        said.Text
+	Fix         said.Text
+	Severity    Severity
+	Setup       bool
+	PassesPause bool
+	HidesBelow  bool
+	Quiet       bool
+	Opens       runstatus.Target
+	StoppedBy   string
+	Failed      *runstatus.Run
 }
 
 func (p Problem) Target() runstatus.Target {
@@ -59,23 +58,6 @@ func Reasons(ps []Problem) []runstatus.Reason {
 		out = append(out, p.Reason())
 	}
 	return out
-}
-
-func (p Problem) StopsARun() bool { return p.Blocks || p.JudgedAtTheTurn }
-
-func Blocking(ps []Problem) *Problem {
-	return first(ps, func(p Problem) bool { return p.Blocks })
-}
-
-func StoppingARun(ps []Problem) *Problem { return first(ps, Problem.StopsARun) }
-
-func first(ps []Problem, is func(Problem) bool) *Problem {
-	for _, p := range ps {
-		if is(p) {
-			return &p
-		}
-	}
-	return nil
 }
 
 func (p Problem) Err() error {

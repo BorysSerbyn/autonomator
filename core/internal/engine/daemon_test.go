@@ -10,7 +10,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
@@ -49,12 +48,12 @@ func TestWhatTheDaemonSees(t *testing.T) {
 		_, _ = asked(a).SetEnabled(Hooks, n.name, true)
 	}
 	writeUntrusted(t, a, "fresh", "autonomator.schedule: \"20 9 * * 1-5\"\n")
-	standings, problems := map[string]occurrence.Standing{}, statusProblems(t, a)
+	listen, problems := map[string]bool{}, statusProblems(t, a)
 	for _, rd := range assessed(loaded(a)) {
-		standings[rd.node.name] = rd.standing()
+		listen[rd.node.name] = rd.node.listens()
 	}
-	if standings["fresh"] != occurrence.Off || standings["good"] != occurrence.Ready {
-		t.Fatalf("they stand %v", standings)
+	if listen["fresh"] || !listen["good"] {
+		t.Fatalf("they listen: %v", listen)
 	}
 	if problems["typo"] == "" || problems["badcron"] == "" || !strings.Contains(problems["nofolder"], "folder") ||
 		!strings.Contains(problems["fresh"], "autono automations trust fresh") || len(problems) != 4 {

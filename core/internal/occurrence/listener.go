@@ -57,28 +57,19 @@ func (p Place) Heeds(hook string, e Expectation, at time.Time) Place {
 	return p
 }
 
-type Standing int
-
-const (
-	Off Standing = iota
-	Held
-	Ready
-)
-
 type Listener struct {
 	Name     string
 	Trigger  Trigger
 	Stream   string
-	Standing func() Standing
+	Listens  func() bool
 	Resumes  func(since time.Time) time.Time
 	Recorded func(missed Observed, opened time.Time) bool
 	Keeps    int
 }
 
 type Heard struct {
-	Place  Place
-	Due    Actual
-	Passed []time.Time
+	Place Place
+	Due   Actual
 }
 
 func (l Listener) Hears(t Tick, p Place) Heard {
@@ -96,7 +87,7 @@ func (l Listener) scheduled(t Tick, p Place) Heard {
 	case s == "" || s.Check() != nil:
 		return Heard{Place: p.nowhere()}
 	case p.Listening == nil || p.Listening.Schedule != s:
-		if l.Standing() == Off {
+		if !l.Listens() {
 			return Heard{Place: p.nowhere()}
 		}
 		if p = p.at(s, t.Since); t.Since.IsZero() {
@@ -107,17 +98,11 @@ func (l Listener) scheduled(t Tick, p Place) Heard {
 		p.UpTo = t.At
 	}
 	latest, comes := s.Latest(l.Name, p.UpTo, t.At)
-	if !comes {
+	switch {
+	case !comes:
 		return Heard{Place: p}
-	}
-	switch l.Standing() {
-	case Off:
+	case !l.Listens():
 		return Heard{Place: p.nowhere()}
-	case Held:
-		passed := l.passed(p.UpTo, t.At)
-		p = p.at(s, t.At)
-		p.UpTo = t.At
-		return Heard{Place: p, Passed: passed}
 	}
 	return Heard{Place: p, Due: latest.Act(OnEvent)}
 }
@@ -164,7 +149,7 @@ func (l Listener) expecting(t Tick, p Place) (Place, Actual) {
 		p.Back = t.At
 	}
 	switch {
-	case l.Standing() != Ready:
+	case !l.Listens():
 		p.Expected = nil
 		return p, Actual{}
 	case p.Expected == nil:

@@ -18,7 +18,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
@@ -212,8 +211,8 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 			t.Errorf("%s: %+v", c.name, p)
 		}
 	}
-	if ps := statustree.Unmet(statusNow(appWanted(a, "nowhere"))); len(ps) != 1 || ps[0].Blocking().What.String() != "the app nowhere isn't installed" {
-		t.Errorf("a program's missing app: %+v", ps)
+	if p := statusNow(appWanted(a, "nowhere")).Red(); p == nil || p.What.String() != "the app nowhere isn't installed" {
+		t.Errorf("a program's missing app: %+v", p)
 	}
 }
 
@@ -228,7 +227,7 @@ func TestAShippedAppIsInstalledWhenFirstNeeded(t *testing.T) {
 	product.TemplatesDir = root
 	t.Cleanup(func() { product.TemplatesDir = was })
 	a := testApp(t)
-	if p := blocking(appWanted(a, "imcp")); p != nil {
+	if p := statusNow(appWanted(a, "imcp")).Red(); p != nil {
 		t.Fatalf("an app its template installs is unmet: %+v", p)
 	}
 	if err := a.installShipped(context.Background(), "imcp"); err != nil {
@@ -336,8 +335,8 @@ func TestAProblemIsSaidOnceWhateverPathsLeadToIt(t *testing.T) {
 		}
 		a.LoadInstallations()
 		var out []string
-		for _, p := range statustree.Unmet(statusesBelow(ok(a.graph.automationNamed(hook.Name()))(t))...) {
-			out = append(out, p.Blocking().What.String())
+		for _, what := range unmet(statusesBelow(ok(a.graph.automationNamed(hook.Name()))(t))) {
+			out = append(out, what.String())
 		}
 		return out
 	}

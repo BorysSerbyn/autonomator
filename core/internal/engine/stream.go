@@ -186,7 +186,7 @@ func (s *Stream) described(is *statustree.Status, file fileSays[streamDefinition
 	}
 	found, untrusted := file.def.Definition, statustree.Untrusted(is.Below...)
 	v.FileFacts, v.Mode, v.Program = fileFacts(found.File), found.Mode, programView(needs, Streams, found.Name(), found.Program)
-	v.Undeclared, v.Unmet, v.Held = streamUndeclared(found), unmetWhats(statustree.Unmet(is.Below...)), heldClosed(needs)
+	v.Undeclared, v.Unmet, v.Held = streamUndeclared(found), unmet(is.Below), heldClosed(needs)
 	for _, e := range found.Events {
 		v.Events = append(v.Events, StreamEventFacts{Type: e.Type, Label: e.Label, Hooks: []string{}})
 	}

@@ -82,7 +82,7 @@ func (s *SignIn) read(_ context.Context, a *App, _ dispatch.Job) (ownChange[*Sig
 func (s *SignIn) judged(r *signInReading, hooks hooksGo) statustree.Verdict {
 	v := statustree.Verdict{Outcome: runstatus.OutcomeNeedsReauth}
 	if r != nil && r.found && !r.state.SignedIn {
-		v.Problems = []problem.Problem{{What: said.T(s.name + " isn't signed in"), Fix: SignInFix(s.name), Severity: problem.Error, Setup: true, Blocks: true}}
+		v.Problems = []problem.Problem{{What: said.T(s.name + " isn't signed in"), Fix: SignInFix(s.name), Severity: problem.Error, Setup: true}}
 	}
 	return hooks.shownIn(v)
 }

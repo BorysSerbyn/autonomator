@@ -54,7 +54,7 @@ func whats(ps []problem.Problem) []string {
 
 func TestWhatPassesUp(t *testing.T) {
 	beyond := is("beyond", has(wrong("beyond is broken", problem.Error)))
-	unmet := is("unmet", has(problem.Problem{What: said.T("unmet isn't there"), Severity: problem.Error, Blocks: true}), beyond)
+	unmet := is("unmet", has(problem.Problem{What: said.T("unmet isn't there"), Severity: problem.Error, HidesBelow: true}), beyond)
 	shared := is("shared", has(wrong("shared is slow", problem.Attention)))
 	runs := is("on", has(wrong("on failed", problem.Error)), shared, unmet)
 	paused := is("off", turned(off, wrong("off failed", problem.Error)), shared)
@@ -72,13 +72,13 @@ func TestWhatPassesUp(t *testing.T) {
 	if got := runs.PassedUp(); len(got) != 3 || got[1].On != shared.Of {
 		t.Fatalf("passed up: %+v", got)
 	}
-	if got := statustree.Unmet(runs); len(got) != 1 || got[0] != unmet {
+	if got := statustree.DeepestRed(runs); got != beyond {
 		t.Fatalf("unmet: %+v", got)
 	}
 }
 
 func TestTheStatusOfATree(t *testing.T) {
-	signIn := is("google", has(problem.Problem{What: said.T("sign in to google"), Severity: problem.Error, Setup: true, Blocks: true}))
+	signIn := is("google", has(problem.Problem{What: said.T("sign in to google"), Severity: problem.Error, Setup: true, HidesBelow: true}))
 	brief := is("brief", verdict{Problems: has(wrong("brief is slow", problem.Attention)).Problems, Shows: row{runstatus.Entry{Name: "brief", Enabled: true}}}, signIn)
 	digest := is("digest", verdict{Runs: off, Shows: row{runstatus.Entry{Name: "digest"}}})
 	failed := wrong("homelab: standup failed", problem.Error)
@@ -120,7 +120,7 @@ func TestTheStatusOfATree(t *testing.T) {
 }
 
 func TestTheTreeIsEveryNodeOnceWithWhatReachesIt(t *testing.T) {
-	signIn := is("google", has(problem.Problem{What: said.T("sign in to google"), Severity: problem.Error, Setup: true, Blocks: true}))
+	signIn := is("google", has(problem.Problem{What: said.T("sign in to google"), Severity: problem.Error, Setup: true, HidesBelow: true}))
 	brief := is("brief", turned(running, wrong("brief is slow", problem.Attention)), signIn)
 	s := is("top", verdict{}, brief, is("digest", turned(off), signIn)).Snapshot(false)
 	var keys []string

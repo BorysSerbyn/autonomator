@@ -111,7 +111,7 @@ func TestWhatCantBeReadAsTheDaemonStartsIsntGone(t *testing.T) {
 	if err := b.graph.settle(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if rd := b.Assess(backup); !rd.runs() || slices.Contains(toldRed(b.graph), "automation:standup") {
+	if rd := b.Assess(backup); !rd.isOn() || slices.Contains(toldRed(b.graph), "automation:standup") {
 		t.Fatalf("once it can be read: %+v, told of %q", rd.untrusted, toldRed(b.graph))
 	}
 }
@@ -200,7 +200,7 @@ func TestWhatComesWhileTheGraphIsBehindWaitsForItAndRuns(t *testing.T) {
 	writeFile(t, path, desc)
 	told(t, a)
 	x := ok(a.InstalledAutomation("open-meet"))(t)
-	if err := a.change(&trusted{Approvals: map[string]trust.Approval{n.Key(): x.Approval}, At: time.Now()}); err != nil || !n.assess().runs() {
+	if err := a.change(&trusted{Approvals: map[string]trust.Approval{n.Key(): x.Approval}, At: time.Now()}); err != nil || !n.assess().isOn() {
 		t.Fatalf("it doesn't run without the app: %v", err)
 	}
 	p := slowed(t, a, 300*time.Millisecond, "keep "+whatShouldExist, "make "+whatShouldExist)

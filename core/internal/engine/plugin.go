@@ -66,7 +66,7 @@ func (p *Plugin) unusable() *problem.Problem {
 
 func (p *Plugin) stopped() said.Text {
 	if wrong := p.unusable(); wrong != nil {
-		return said.TextOf(blocks(p, *wrong).Err())
+		return said.TextOf(unusable(p, *wrong).Err())
 	}
 	return said.Text{}
 }
@@ -185,8 +185,8 @@ func (g *graph) refusedBy(ctx context.Context, plugin string) (stoppedBy string)
 		return ""
 	}
 	_ = g.run(ctx, s.checker)
-	if stops, _ := whatStops(needsOf([]edge{{to: p}})); stops != nil {
-		return stops.Key()
+	if stops := statustree.DeepestRed(statusNow(p)); stops != nil {
+		return stops.Of.Key()
 	}
 	return ""
 }

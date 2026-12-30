@@ -59,8 +59,10 @@ type configRead struct {
 	problem   *problem.Problem
 }
 
-func (*configFile) Name() string  { return "config" }
-func (n *configFile) Key() string { return n.Name() }
+const configKey = "config"
+
+func (*configFile) Name() string { return configKey }
+func (*configFile) Key() string  { return configKey }
 
 func (g *graph) config() *configFile { return known(g, &configFile{}) }
 

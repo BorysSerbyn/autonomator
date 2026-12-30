@@ -145,12 +145,13 @@ func (e *ExternalApp) bring(ctx context.Context, running bool) error {
 
 func (e *ExternalApp) wanted() (running, wants bool) {
 	closed := e.closed.Load()
+	_, unusable := e.trustedDefinition()
 	switch {
 	case len(e.holders()) > 0:
 		return false, true
 	case e.used():
 		return true, true
-	case blocking(e) != nil:
+	case unusable != nil:
 		return false, false
 	}
 	return true, closed != nil && closed.WasRunning || len(e.keptOpenFor()) > 0

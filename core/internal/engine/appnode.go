@@ -108,7 +108,7 @@ func setupProblem(what, fix said.Text, severity problem.Severity) problem.Proble
 
 func blockingSetup(what, fix said.Text) problem.Problem {
 	p := setupProblem(what, fix, problem.Error)
-	p.Blocks = true
+	p.HidesBelow = true
 	return p
 }
 

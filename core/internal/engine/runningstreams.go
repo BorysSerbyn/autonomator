@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
@@ -56,16 +55,16 @@ func (g *graph) runStreams(ctx context.Context, r *streams.Runner) error {
 
 func (s *Stream) toRun() (streams.Run, bool) {
 	def := s.definition.Load()
-	if def == nil || !s.reviewOf(def).Trusted || !slices.ContainsFunc(s.listeners(), ready) || s.appHeldClosed() != "" || s.g.needsTakenIn(s) != nil || len(statustree.Unmet(statusNow(s))) > 0 {
+	if def == nil || !s.reviewOf(def).Trusted || !slices.ContainsFunc(s.listeners(), listens) || s.appHeldClosed() != "" || s.g.needsTakenIn(s) != nil || s.unusable() != nil || statustree.DeepestRed(statusesBelow(s)...) != nil {
 		return streams.Run{}, false
 	}
 	b, _ := json.Marshal(def.Approval)
 	return streams.Run{Stream: def.Stream(s.g.app.openProgram(def)), Key: string(b) + def.Mode}, true
 }
 
-func ready(n statustree.Node) bool {
+func listens(n statustree.Node) bool {
 	x, is := n.(*automation)
-	return is && x.assess().standing() == occurrence.Ready
+	return is && x.listens()
 }
 
 func (s *Stream) whatItRunsOn() []statustree.Node { return append(s.listeners(), s) }

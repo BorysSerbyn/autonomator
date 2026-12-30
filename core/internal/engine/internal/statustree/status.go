@@ -45,7 +45,7 @@ func Reaching(heads ...*Status) []problem.Problem {
 	seen := map[string]bool{}
 	for _, h := range heads {
 		nodes = addTo(nodes, seen, h)
-		if problem.Blocking(h.Problems) == nil {
+		if !hidesBelow(h.Problems) {
 			for _, b := range h.Below {
 				nodes = addTo(nodes, seen, b.up...)
 			}
@@ -54,26 +54,33 @@ func Reaching(heads ...*Status) []problem.Problem {
 	return problemsOf(nodes, heads)
 }
 
-func (s *Status) PassedUp() []problem.Problem { return problemsOf(s.up, nil) }
-
-func Unmet(heads ...*Status) []*Status {
-	var out []*Status
-	walk(heads, func(s *Status) bool {
-		if s.Blocking() == nil {
-			return true
-		}
-		out = append(out, s)
-		return false
-	})
-	return out
+func hidesBelow(ps []problem.Problem) bool {
+	return slices.ContainsFunc(ps, func(p problem.Problem) bool { return p.HidesBelow })
 }
 
-func (s *Status) Blocking() *problem.Problem { return problem.Blocking(s.Problems) }
+func (s *Status) PassedUp() []problem.Problem { return problemsOf(s.up, nil) }
+
+func DeepestRed(heads ...*Status) (red *Status) {
+	walk(heads, func(s *Status) bool {
+		if s.Red() != nil {
+			red = s
+		}
+		return true
+	})
+	return red
+}
+
+func (s *Status) Red() *problem.Problem {
+	for _, p := range problem.Errors(s.Problems) {
+		return &p
+	}
+	return nil
+}
 
 func Untrusted(heads ...*Status) []problem.Problem {
 	var out []problem.Problem
 	walk(heads, func(s *Status) bool {
-		if p := s.Blocking(); s.Untrusted && p != nil {
+		if p := s.Red(); s.Untrusted && p != nil {
 			out = append(out, *p)
 		}
 		return true

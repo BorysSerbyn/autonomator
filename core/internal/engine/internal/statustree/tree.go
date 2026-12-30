@@ -141,7 +141,7 @@ func (s *Status) workOut() {
 	case s.Runs != nil:
 		s.runs = someOn
 	}
-	passesBelow = passesBelow && problem.Blocking(own) == nil
+	passesBelow = passesBelow && !hidesBelow(own)
 	seen := map[string]bool{s.Of.Key(): true}
 	for _, b := range s.Below {
 		s.is.Idling = s.is.Idling && b.is.Idling

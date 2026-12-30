@@ -93,7 +93,7 @@ func TestWhatIsInLineAtACrashRunsAfterItForWhatItHeld(t *testing.T) {
 	a := testApp(t)
 	m := &fakeModel{gate: make(chan struct{}), started: make(chan struct{})}
 	useModel(t, a, m)
-	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
 	addOnEvents(t, a, "triage", "triage.prompt", "---\nautonomator.on: {stream: cal}\nautonomator.batch: true\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
 	addOnEvents(t, a, "greet", "greet.prompt", "---\nautonomator.on: {stream: cal, type: guest.came}\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
 	writePrompt(t, a, "first", "")
@@ -113,7 +113,6 @@ func TestWhatIsInLineAtACrashRunsAfterItForWhatItHeld(t *testing.T) {
 	waitOutcome(t, a, "triage", runstatus.OutcomeQueued)
 	waitOutcome(t, a, "greet", runstatus.OutcomeQueued)
 	b := whatACrashLeaves(t, a)
-	must(t, os.RemoveAll(filepath.Join(b.Layout.Streams(), "cal")))
 	startedAgain(t, b, "triage")
 	close(m.gate)
 	for hook, want := range map[string][]string{"triage": held, "greet": {"guest"}} {

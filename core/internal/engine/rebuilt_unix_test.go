@@ -93,26 +93,6 @@ func TestWhatITurnedOnAgainDoesntMissWhatCameWhileItWasPaused(t *testing.T) {
 	}
 }
 
-func TestWhatCameWhileItWasBlockedIsntMissedOnceItsUnblockedAcrossARestart(t *testing.T) {
-	a := testApp(t)
-	writePrompt(t, a, "sheet", "autonomator.schedule: \"20 * * * *\"\nautonomator.staleness: 1m\nautonomator.servers: [cal]\n")
-	at := func(h, m int) time.Time { return time.Date(2026, 11, 18, h, m, 0, 0, time.Local) }
-	tick := ticksOf(t, a)
-	tick(at(9, 0))
-	tick(at(9, 21))
-	addPlugin(t, a, "cal", "command: /bin/true\n")
-	a = a.reloaded(t)
-	if err := a.TrustNow("sheet"); err != nil {
-		t.Fatal(err)
-	}
-	tick = ticksOf(t, a)
-	tick(at(9, 40))
-	tick(at(10, 40))
-	if got, want := timesOf(t, a, "sheet"), []string{"10:20 missed"}; !slices.Equal(got, want) {
-		t.Fatalf("runs %q, want %q", got, want)
-	}
-}
-
 func TestWhatIWasToldIsRedIsKeptByItsNotification(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "sheet", "autonomator.schedule: \"0 9 * * *\"\n")

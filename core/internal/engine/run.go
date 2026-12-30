@@ -160,23 +160,10 @@ func (r *automationRun) turn(ctx context.Context, called time.Time) (release fun
 		}
 		r.entry.Folder, r.entry.Extra = r.def.Config.WorkFolder, r.extra
 		needed := r.n.actionNeeds(r.def)
-		r.checksWhatStops(ctx, needed)
-		if err := needsAre(r.n, needed, isChecked); err != nil {
-			return nil, refusal{err}
-		}
-		switch p := r.n.folderProblem(); {
-		case p != nil:
-			return nil, refusal{p.Err()}
-		case ctx.Err() != nil:
-			return nil, ctx.Err()
-		case r.n.folderUnchecked():
-			return nil, refusal{fmt.Errorf("its folder %s %s", r.n.folder(), noAnswer)}
-		}
-		c, err := claimFor(needsOf(edgesTo(r.n, needed)), r.n, !r.dryRun)
-		if err != nil {
+		if err := r.n.canStart(ctx, r.def, needed); err != nil {
 			return nil, err
 		}
-		release, err = r.g.takeTurn(ctx, c, func(reason string) {
+		release, err = r.g.takeTurn(ctx, claimFor(needsOf(edgesTo(r.n, needed)), r.n, !r.dryRun), func(reason string) {
 			if r.queuedAt == nil {
 				r.queuedAt = &called
 			}
@@ -190,39 +177,16 @@ func (r *automationRun) turn(ctx context.Context, called time.Time) (release fun
 			release()
 			return nil, err
 		case evaluating.Same(r.n.runnable(), r.def) && slices.Equal(r.n.actionNeeds(r.def), needed):
-			if r.def.Prompt == nil {
-				return release, nil
+			if err = r.n.canStart(ctx, r.def, needed); err == nil && r.def.Prompt != nil {
+				r.on, err = r.n.runsOn()
 			}
-			if r.on, err = r.n.runsOnOnceAsked(ctx); err != nil {
+			if err != nil {
 				release()
 				return nil, err
 			}
 			return release, nil
 		}
 		release()
-	}
-}
-
-func (r *automationRun) checksWhatStops(ctx context.Context, needed Dependencies) {
-	var checks, takers []Hook
-	if r.n.folderUnchecked() || r.n.folderProblem() != nil {
-		checks = append(checks, r.n.checker)
-	}
-	for _, n := range needsOf(edgesTo(r.n, needed)) {
-		of, tended := n.to.(thing)
-		stops := blocking(n.to) != nil
-		if !tended || !stops && isChecked(n.to) {
-			continue
-		}
-		if h := of.check(); h != nil {
-			checks = append(checks, h)
-		}
-		if h := of.tendedBy().taker; stops && h != nil {
-			takers = append(takers, h)
-		}
-	}
-	if len(checks) > 0 {
-		_ = errors.Join(r.g.run(ctx, checks...), r.g.run(ctx, takers...))
 	}
 }
 

@@ -243,8 +243,12 @@ func (a automationAndItsNeeds) Combined(offered []any) []problem.Problem {
 	if a.def == nil {
 		return nil
 	}
+	return append(a.cantAct(offered), triggerProblems(a.def.Definition, offered)...)
+}
+
+func (a automationAndItsNeeds) cantAct(offered []any) []problem.Problem {
 	_, notAllowed := allowed(a.name, a.def.Prompt, offeredIn(offered))
-	return slices.Concat(cantRunOn(a.def.Definition, a.def.Config, offered), triggerProblems(a.def.Definition, offered), notAllowed)
+	return append(cantRunOn(a.def.Definition, a.def.Config, offered), notAllowed...)
 }
 
 type automationShown struct {
@@ -268,20 +272,11 @@ func (a automationShown) readiness(is *statustree.Status) readiness {
 	own := slices.Concat(is.ItsOwn(a.own), is.Combined)
 	rd.found = append(slices.Clone(own), statustree.Reaching(is.Below...)...)
 	for _, p := range problem.Errors(own) {
-		switch {
-		case p.Setup:
+		if p.Setup {
 			rd.untrusted = append(rd.untrusted, p)
-		case !p.JudgedAtTheTurn:
-			rd.blocked = append(rd.blocked, p)
 		}
 	}
 	rd.untrusted = append(rd.untrusted, statustree.Untrusted(is.Below...)...)
-	for _, s := range statustree.Unmet(is.Below...) {
-		named := func(p problem.Problem) bool { return p.On == problem.Thing(s.Of) }
-		if s.Outcome == "" && !slices.ContainsFunc(rd.untrusted, named) && !slices.ContainsFunc(rd.blocked, named) {
-			rd.blocked = append(rd.blocked, *s.Blocking())
-		}
-	}
 	return rd
 }
 
@@ -292,7 +287,7 @@ func (rd readiness) entry() runstatus.Entry {
 	if d := rd.def; d != nil && d.On != nil {
 		e.Stream = d.On.Stream
 	}
-	if rd.enabled && !rd.broken() && rd.standing() != occurrence.Held {
+	if rd.enabled && !rd.broken() {
 		e.NextRunAt = a.runs.next
 	}
 	e.Target, e.Health = runstatus.Target{Hook: e.Name, Section: e.Section}.Aimed(""), rd.is.Is().Health

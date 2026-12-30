@@ -171,7 +171,7 @@ func (n *providerNode) judged(is setProvider, r *providerReading, served *served
 	switch wrong := n.notLoadingAs(is.why, true); {
 	case !is.loaded || is.off:
 	case wrong != nil:
-		wrong.What, wrong.Blocks = said.T("the provider "+n.name+" ", wrong.What), true
+		wrong.What, wrong.HidesBelow = said.T("the provider "+n.name+" ", wrong.What), true
 		v.Problems = []problem.Problem{*wrong}
 	case is.def == nil:
 	case !r.isOf(is.def):
@@ -220,7 +220,7 @@ func (n *providerNode) connectionProblem(def *providerDefinition, r *providerRea
 		if !is.Unreachable {
 			fix = said.T("see what the server there says")
 		}
-		return []problem.Problem{{What: said.T(is.Problem), Fix: said.T(fix, " and check again: `", look, "`, or correct its URL: `", url, "`"), Severity: problem.Error, JudgedAtTheTurn: true}}
+		return []problem.Problem{{What: said.T(is.Problem), Fix: said.T(fix, " and check again: `", look, "`, or correct its URL: `", url, "`"), Severity: problem.Error}}
 	}
 	return nil
 }

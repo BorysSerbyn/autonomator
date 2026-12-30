@@ -24,6 +24,11 @@ func (n *automation) modelOn(provider string) string {
 
 func (n *automation) provider() *providerNode { return lineTo[*providerNode](n) }
 
+func (n *automation) knowsItsModel() bool {
+	on := n.provider()
+	return on == nil || on.knowsItHas(n.modelOn(on.name))
+}
+
 func (n *automation) runsOn() (attachment, error) {
 	def, on := n.shown(), n.provider()
 	switch {
@@ -34,21 +39,6 @@ func (n *automation) runsOn() (attachment, error) {
 	}
 	listed, _ := def.providers().Named(on.name)
 	return on.runs(listed)
-}
-
-func (n *automation) runsOnOnceAsked(ctx context.Context) (attachment, error) {
-	on := n.provider()
-	if on == nil || stopping(on) == nil && on.knowsItHas(n.modelOn(on.name)) {
-		return n.runsOn()
-	}
-	_ = n.g.run(ctx, on.asker)
-	if err := ctx.Err(); err != nil {
-		return attachment{}, err
-	}
-	if p := stopping(on); p != nil {
-		return attachment{}, unmetError{*p, on}
-	}
-	return n.runsOn()
 }
 
 func (g *graph) asksTheirProviders(ctx context.Context, automations []string) {

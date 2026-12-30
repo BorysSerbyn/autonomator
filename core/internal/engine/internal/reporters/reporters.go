@@ -50,9 +50,15 @@ func (m Memory) stopWasTold(run *runstatus.Run) bool {
 
 func Told(heard *runstatus.Snapshot, told Memory) []Notice {
 	red, toTell := map[string]*runstatus.Reason{}, map[string]*runstatus.Reason{}
+	stopsARun := map[string]bool{}
 	for _, n := range heard.Nodes {
 		for _, p := range n.Problems {
-			if p.Health == runstatus.HealthError && !p.Quiet && red[n.Key] == nil {
+			stopsARun[p.StoppedBy] = true
+		}
+	}
+	for _, n := range heard.Nodes {
+		for _, p := range n.Problems {
+			if p.Health == runstatus.HealthError && (!p.Quiet || stopsARun[n.Key]) && red[n.Key] == nil {
 				red[n.Key] = &p
 			}
 		}

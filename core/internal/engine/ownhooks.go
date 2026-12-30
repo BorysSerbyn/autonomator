@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"iter"
 	"reflect"
 	"slices"
 
@@ -32,17 +33,18 @@ type hookGoes struct {
 }
 
 type tending struct {
-	g         *graph
-	hooks     []appHook
-	sensors   []Hook
-	checker   Hook
-	taker     Hook
-	streams   []*heldStream
-	starters  []Hook
-	reporters []Hook
-	stuck     namedValue[[]string]
-	failed    whichFailed
-	lines     value[pointers[line]]
+	g           *graph
+	hooks       []appHook
+	sensors     []Hook
+	checker     Hook
+	controllers []Hook
+	actuators   []Hook
+	streams     []*heldStream
+	starters    []Hook
+	reporters   []Hook
+	stuck       namedValue[[]string]
+	failed      whichFailed
+	lines       value[pointers[line]]
 	evaluators
 	judged
 }
@@ -81,6 +83,26 @@ func nodesBelow(n statustree.Node) (below []statustree.Node) {
 		below = append(below, l.to)
 	}
 	return below
+}
+
+func withAllBelow(n thing) iter.Seq[thing] {
+	seen := map[thing]bool{}
+	var visit func(n thing, yield func(thing) bool) bool
+	visit = func(n thing, yield func(thing) bool) bool {
+		if seen[n] {
+			return true
+		}
+		if seen[n] = true; !yield(n) {
+			return false
+		}
+		for _, l := range n.tendedBy().goesTo() {
+			if below, tended := l.to.(thing); tended && !visit(below, yield) {
+				return false
+			}
+		}
+		return true
+	}
+	return func(yield func(thing) bool) { visit(n, yield) }
 }
 
 func isAmong(hook string, these *[]string) bool { return these != nil && slices.Contains(*these, hook) }

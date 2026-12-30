@@ -7,8 +7,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -152,14 +150,8 @@ func (g *graph) mayCatchUp(def *automationDefinition) error {
 	if err := needsAre(n, n.actionNeeds(def), takenIn); err != nil {
 		return err
 	}
-	var stream []problem.Problem
-	if s := lineTo[*Stream](n); s != nil {
-		stream = statustree.Reaching(statusNow(s))
-	}
-	for _, p := range n.assess().Problems() {
-		if !slices.ContainsFunc(stream, func(s problem.Problem) bool { return s.On == p.On }) {
-			return fmt.Errorf("%s can't run: %w", name, p.Err())
-		}
+	if err := n.assess().Err(); err != nil {
+		return fmt.Errorf("%s can't run: %w", name, err)
 	}
 	return nil
 }

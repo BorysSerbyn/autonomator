@@ -371,7 +371,7 @@ func daemonUntil(t *testing.T, a *App, what string, so func() bool) {
 	waitUntil(t, what, so)
 }
 
-func TestATimeThatPassesWhileItsBlockedIsAGapAndOneWhileItsPausedIsNot(t *testing.T) {
+func TestATimeThatPassesWhileWhatItNeedsIsRedIsAFailedRunAndOneWhileItsPausedIsNone(t *testing.T) {
 	first, second := hoursAgo(3), hoursAgo(2)
 	both := first.Local().Format("15") + " " + second.Local().Format("15")
 	for what, c := range map[string]struct {
@@ -379,9 +379,9 @@ func TestATimeThatPassesWhileItsBlockedIsAGapAndOneWhileItsPausedIsNot(t *testin
 		paused  bool
 		gaps    string
 	}{
-		"blocked":                {"stands-alone", false, both},
-		"paused":                 {"stands-alone", true, ""},
-		"blocked and supersedes": {"supersedes-previous", false, ""},
+		"red below":                {"stands-alone", false, both},
+		"paused":                   {"stands-alone", true, ""},
+		"red below and supersedes": {"supersedes-previous", false, ""},
 	} {
 		t.Run(what, func(t *testing.T) {
 			a := testApp(t)
@@ -399,8 +399,9 @@ func TestATimeThatPassesWhileItsBlockedIsAGapAndOneWhileItsPausedIsNot(t *testin
 			if got := strings.Join(gaps, " "); got != c.gaps {
 				t.Fatalf("its gaps are %q, want %q", got, c.gaps)
 			}
-			if run := lastRunOf(a, "sheet"); run != nil {
-				t.Fatalf("it ran: %+v", run)
+			run := lastRunOf(a, "sheet")
+			if c.paused && run != nil || !c.paused && (run == nil || run.Outcome != runstatus.OutcomeFailed || run.StoppedBy != "plugin:nowhere") {
+				t.Fatalf("it's recorded as %+v", run)
 			}
 		})
 	}

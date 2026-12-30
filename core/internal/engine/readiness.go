@@ -16,7 +16,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 type readiness struct {
@@ -31,7 +30,6 @@ type readiness struct {
 	shown     automationShown
 	found     []problem.Problem
 	untrusted []problem.Problem
-	blocked   []problem.Problem
 	lacks     error
 }
 
@@ -48,22 +46,6 @@ func (rd readiness) broken() bool { return rd.wrong != nil }
 
 func (rd readiness) isOn() bool {
 	return rd.enabled && !rd.broken() && rd.lacks == nil && len(rd.untrusted) == 0
-}
-
-func (rd readiness) runs() bool {
-	return len(rd.untrusted) == 0 && len(rd.blocked) == 0 && rd.lacks == nil
-}
-
-func (rd readiness) standing() occurrence.Standing {
-	switch {
-	case !rd.enabled || rd.broken():
-		return occurrence.Off
-	case rd.runs():
-		return occurrence.Ready
-	case rd.Config.Schedule != "" && (len(rd.blocked) > 0 || rd.lacks != nil):
-		return occurrence.Held
-	}
-	return occurrence.Off
 }
 
 func (rd readiness) off() (why string) {
@@ -89,12 +71,7 @@ func (n *automation) itsHooks(yield func(Hook) bool) {
 	}
 }
 
-func (n *automation) standing() occurrence.Standing {
-	if !n.enabled() || n.streamPaused() {
-		return occurrence.Off
-	}
-	return n.assess().standing()
-}
+func (n *automation) listens() bool { return n.assess().off() == "" }
 
 func (g *graph) assess(name string) (readiness, error) {
 	n, err := g.automationNamed(name)
@@ -202,7 +179,7 @@ func (n *automation) wrongAs(def *automationDefinition, why *unloaded, present b
 }
 
 func (n *automation) Implies() desired.Says {
-	says := itself(n, len(n.itsUnwritten()) > 0).Needing(n.needs()...).Hearing(streamKey + whatsAskedFor)
+	says := itself(n, len(n.itsUnwritten()) > 0).Needing(n.needs()...).Hearing(streamKey + whatsAskedFor).Needing(desired.Line{To: configKey})
 	for _, part := range whatComesTo(automationKey) {
 		says = says.Needing(desired.Line{To: part + n.name})
 	}

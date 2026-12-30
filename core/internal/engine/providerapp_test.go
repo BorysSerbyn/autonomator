@@ -48,8 +48,8 @@ func TestAProvidersClosedAppIsItsProblemWhileItsEnabled(t *testing.T) {
 	}
 	setEnabled(t, a, "brief", true)
 	brief, _ := a.InstalledAutomation("brief")
-	if ps := a.Assess(brief).Problems(); len(ps) != 1 || ps[0].What.String() != closed || ps[0].Blocks || !ps[0].Quiet {
-		t.Fatalf("a prompt has its provider's problem, which doesn't stop the run that opens the app: %+v", ps)
+	if ps := a.Assess(brief).Problems(); len(ps) != 1 || ps[0].What.String() != closed || !ps[0].Quiet {
+		t.Fatalf("a prompt has its provider's problem, quietly: %+v", ps)
 	}
 	if _, err := asked(a).Delete(Apps, "server"); err == nil || !strings.Contains(err.Error(), "needed by the provider mine") {
 		t.Fatalf("deleted the app a provider needs: %v", err)

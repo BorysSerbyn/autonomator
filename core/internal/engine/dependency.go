@@ -95,43 +95,21 @@ func hasBelow(n statustree.Node, needed line) bool {
 	return tended && slices.ContainsFunc(of.tendedBy().goesTo(), func(l line) bool { return l == needed || hasBelow(l.to, needed) })
 }
 
-func blocks(d Dependency, p problem.Problem) problem.Problem {
-	p.On, p.What, p.Blocks = d, said.T("the "+d.called()+" "+d.Name()+" ", p.What), true
+func unusable(d Dependency, p problem.Problem) problem.Problem {
+	p.On, p.What, p.HidesBelow = d, said.T("the "+d.called()+" "+d.Name()+" ", p.What), true
 	return p
-}
-
-func blocking(n statustree.Node) *problem.Problem { return firstOf(n, problem.Blocking) }
-
-func stopping(n statustree.Node) *problem.Problem { return firstOf(n, problem.StoppingARun) }
-
-func firstOf(n statustree.Node, which func([]problem.Problem) *problem.Problem) *problem.Problem {
-	p := which(verdictNow(n).Problems)
-	if p != nil {
-		p.On = n
-	}
-	return p
-}
-
-func whatStops(ns []need) (Dependency, *problem.Problem) {
-	for _, n := range slices.Backward(ns) {
-		if p := blocking(n.to); p != nil {
-			return n.to, p
-		}
-	}
-	return nil, nil
 }
 
 type unmetError struct {
 	problem.Problem
-	stoppedBy Dependency
+	stoppedBy statustree.Node
 }
 
 func (e unmetError) Error() string { return e.Err().Error() }
 
-func unmetWhats(unmet []*statustree.Status) []said.Text {
-	var out []said.Text
-	for _, s := range unmet {
-		out = append(out, s.Blocking().What)
+func unmet(below []*statustree.Status) (out []said.Text) {
+	for _, p := range problem.Errors(statustree.Reaching(below...)) {
+		out = append(out, p.What)
 	}
 	return out
 }

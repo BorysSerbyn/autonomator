@@ -72,7 +72,7 @@ func (is *PromptProviders) KeepItFromRunning() []SetupProblem {
 	var out []SetupProblem
 	for _, p := range is.Each {
 		if p.RunsOn {
-			out = append(out, slices.DeleteFunc(slices.Clone(p.Problems), func(p SetupProblem) bool { return !p.Blocks })...)
+			out = append(out, slices.DeleteFunc(slices.Clone(p.Problems), func(p SetupProblem) bool { return p.Health != runstatus.HealthError })...)
 		}
 	}
 	return append(out, is.Wrong...)
