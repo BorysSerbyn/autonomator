@@ -110,7 +110,7 @@ Each left out keeps the default.
 ## Runs
 - **Outcomes**: success, failed, needs a sign-in, missed, skipped (over the usage limit, or its hook paused for running too often) and stopped
 - **What decides a prompt's outcome**, strongest first: the backend failed or the run timed out; a sign-in failed; a write's last try failed, whatever the model says; then the model's own report. No report is a failure, unless the model's context is too small to ask it: then the app's own checks decide, and history says it wasn't asked
-- **A run that lost something it depends on partway** is red until the next run or until I dismiss it; nothing clears it by itself
+- **A run that lost something it depends on partway** is red until a later run succeeds or until I dismiss it; nothing clears it by itself
 - **Inspecting one**: how it ended and why, its inputs, every tool call with what came back, what it wrote and its final text
 - **Structured results**: a routine can declare the shape of its result, and history shows it as such
 - **Kept** for 90 days, and 10,000 runs an automation, unless I change either. One whose runs stand alone keeps every run in its catch-up window besides
@@ -184,7 +184,7 @@ Each left out keeps the default.
 - **Grey**: nothing is on, and nothing else needs me. A paused automation is grey, with its problems still listed on it. The app is grey too for a moment after it starts, until it has heard how everything is
 - **Green**: everything that's on is fine. Red wins over yellow, and yellow over grey and green
 - **An automation is red as soon as something it needs is**, before any run fails
-- **Pulsing**: something is running, mine or a remote's, whatever the colour
+- **Pulsing**: something is running, mine or a remote's, whatever the colour. A run changes its automation's colour only once it ends: one that succeeds makes it green, or yellow where each run stands on its own and one is still a gap
 - **Remotes count**: a remote's red or yellow is mine too
 - **Within seconds**: a change shows almost at once, and a remote out of reach within a minute
 - **Of anything**: `status` gives the app's status, or one thing's, as a tree of what's below it, with each thing's problems and their fixes when I ask. `status --check` checks everything again first, and fails while anything is red

@@ -40,6 +40,7 @@ type Problem struct {
 	Quiet       bool
 	Opens       runstatus.Target
 	StoppedBy   string
+	Failed      *runstatus.Run
 }
 
 func (p Problem) Target() runstatus.Target {
@@ -50,7 +51,7 @@ func (p Problem) Target() runstatus.Target {
 }
 
 func (p Problem) Reason() runstatus.Reason {
-	return runstatus.Reason{Target: p.Target(), Text: p.What.String(), Fix: p.Fix.String(), Health: runstatus.Health(p.Severity), Setup: p.Setup, Quiet: p.Quiet, StoppedBy: p.StoppedBy}
+	return runstatus.Reason{Target: p.Target(), Text: p.What.String(), Fix: p.Fix.String(), Health: runstatus.Health(p.Severity), Setup: p.Setup, Quiet: p.Quiet, StoppedBy: p.StoppedBy, Failed: p.Failed}
 }
 
 func Reasons(ps []Problem) []runstatus.Reason {

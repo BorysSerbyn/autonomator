@@ -188,8 +188,8 @@ func (n *runHistory) endedByTheCrash(e history.Entry) history.Entry {
 	return e
 }
 
-func (n *runHistory) lastRun() *runstatus.Run {
-	if e, ran := n.runs.Newest(isALastRun); ran {
+func (n *runHistory) newest(is func(history.Entry) bool) *runstatus.Run {
+	if e, ran := n.runs.Newest(is); ran {
 		return &e.Run
 	}
 	return nil

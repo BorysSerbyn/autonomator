@@ -1,7 +1,6 @@
 package statustree_test
 
 import (
-	"maps"
 	"slices"
 	"testing"
 
@@ -241,11 +240,11 @@ func TestWhatTwoNodesJudgeIsCombined(t *testing.T) {
 	}
 }
 
-func TestIdlingIsTrueOnlyWhileANodeAndAllBelowItAreAndOnlyANodesOwnRunHoldsIt(t *testing.T) {
+func TestIdlingIsTrueOnlyWhileANodeAndAllBelowItAreAndARunHoldsNothingBack(t *testing.T) {
 	signIn := is("google", verdict{})
 	digest := is("digest", turned(off), signIn)
 	top := is("", verdict{}, is("brief", turned(running), signIn), digest)
-	if s := top.Snapshot(false); s.Head().Status.Idling || s.Head().Status.Health != runstatus.HealthOK || !maps.Equal(s.Held, map[string]bool{"thing:brief": true}) {
+	if s := top.Snapshot(false); s.Head().Status.Idling || s.Head().Status.Health != runstatus.HealthOK || len(s.Held) > 0 {
 		t.Fatalf("one run going: %+v", s)
 	}
 	if s := digest.Snapshot(false); !s.Head().Status.Idling {
