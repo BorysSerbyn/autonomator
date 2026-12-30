@@ -431,13 +431,17 @@ extension CLI {
         return call(Components.Schemas.PluginView.self, arguments, trailing: trailing)
     }
 
-    public func providersAdd(_ name: String, url: String? = nil, app: String? = nil, context: Int? = nil, keepAlive: String? = nil, model: String? = nil, replace: Bool = false) -> Result<Components.Schemas.ProviderView, Failure> {
+    public func providersAdd(_ name: String, url: String? = nil, app: String? = nil, budgetWeeklyUsd: String? = nil, budgetWindow: String? = nil, budgetWindowUsd: String? = nil, context: Int? = nil, keepAlive: String? = nil, model: String? = nil, replace: Bool = false, usageLimit: String? = nil) -> Result<Components.Schemas.ProviderView, Failure> {
         var arguments: [String] = ["providers", "add"]
         if let value = app { arguments += ["--app", value] }
+        if let value = budgetWeeklyUsd { arguments += ["--budget-weekly-usd", value] }
+        if let value = budgetWindow { arguments += ["--budget-window", value] }
+        if let value = budgetWindowUsd { arguments += ["--budget-window-usd", value] }
         if let value = context { arguments += ["--context", String(value)] }
         if let value = keepAlive { arguments += ["--keep-alive", value] }
         if let value = model { arguments += ["--model", value] }
         if replace { arguments.append("--replace") }
+        if let value = usageLimit { arguments += ["--usage-limit", value] }
         var trailing: [String] = []
         trailing.append(name)
         if let value = url { trailing.append(value) }

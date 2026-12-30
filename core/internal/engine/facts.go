@@ -268,7 +268,7 @@ type Provider struct {
 	Problems                      []SetupProblem
 	UsedBy                        []string
 	SignIn                        ProviderSignIn
-	Models, Efforts               []string
+	Models, Efforts, Apps         []string
 	Usage                         *usage.Report
 	served                        llm.Served
 }
@@ -287,6 +287,7 @@ func (p Provider) To() api.Connection {
 type ProviderOffer struct {
 	Name, Kind, URL, App string
 	Title, About         string
+	NoLimit              string
 	Experimental         bool
 	State                llm.State
 	Served               llm.Served

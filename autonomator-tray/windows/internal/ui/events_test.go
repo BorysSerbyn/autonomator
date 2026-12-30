@@ -22,7 +22,7 @@ func newRoutineOnEvents(t *testing.T, name string, replies map[string]string) (*
 	f := newFakeCLI(t, replies)
 	var events []string
 	h := NewHook(f.CLI, window(t), now, name, func() { events = append(events, "deleted") },
-		func(w string) { events = append(events, "stream "+w) })
+		func(w string) { events = append(events, "stream "+w) }, func() {})
 	h.now = noon
 	h.confirm = func(_, message, _ string, yes func()) {
 		events = append(events, "asked: "+message)

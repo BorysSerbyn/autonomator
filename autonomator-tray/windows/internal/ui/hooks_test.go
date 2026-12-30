@@ -172,7 +172,7 @@ func newRoutineFor(t *testing.T, name string, replies map[string]string) (*Hook,
 	t.Helper()
 	f := newFakeCLI(t, replies)
 	deleted := false
-	r := NewHook(f.CLI, window(t), now, name, func() { deleted = true }, func(string) {})
+	r := NewHook(f.CLI, window(t), now, name, func() { deleted = true }, func(string) {}, func() {})
 	r.now = noon
 	r.confirm = func(_, _, _ string, yes func()) { yes() }
 	r.Update(statusFrom(t, "status-routines.json"))
@@ -242,7 +242,7 @@ func TestTurningOnWaitsUntilItReadsAsOn(t *testing.T) {
 		"automations list --json":                      "[" + pausedStandup(t) + "]",
 	}))
 	a := &held{}
-	r := NewHook(f.CLI, window(t), a.async, "standup", func() {}, func(string) {})
+	r := NewHook(f.CLI, window(t), a.async, "standup", func() {}, func(string) {}, func() {})
 	r.Load()
 	a.drain()
 	test.Tap(button(t, r.Content(), "Turn On"))
@@ -369,7 +369,7 @@ func runningStandup(t *testing.T) string {
 func TestRunNowStaysStartingUntilItsScreenIsReadAgain(t *testing.T) {
 	f := newFakeCLI(t, standupReplies)
 	a := &held{}
-	r := NewHook(f.CLI, window(t), a.async, "standup", func() {}, func(string) {})
+	r := NewHook(f.CLI, window(t), a.async, "standup", func() {}, func(string) {}, func() {})
 	r.now = noon
 	r.Update(statusFrom(t, "status-routines.json"))
 	r.UpdateRows(rowsFrom(t, "automations.json"))

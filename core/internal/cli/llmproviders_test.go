@@ -57,6 +57,11 @@ func TestAnAutomationsProvidersAreShownSetAndReset(t *testing.T) {
 	}
 	mustCLI(t, cfg, "providers", "disable", "desk")
 	shown("desk effort=low (Disabled)", "claude-code (Runs on this)")
+	mustCLI(t, cfg, "settings", "set", setting, "desk")
+	if l := shown("desk (Disabled)"); len(l.Problems) != 1 || l.Problems[0].Actions[0].Label != "Enable desk" {
+		t.Errorf("what enables the one it lists: %+v", l.Problems)
+	}
+	mustCLI(t, cfg, "settings", "set", setting, "desk effort=low, claude-code")
 	mustCLI(t, cfg, "providers", "enable", "desk")
 
 	for list, wrong := range map[string][2]string{

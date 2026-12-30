@@ -14,19 +14,18 @@ import (
 
 type Settings struct {
 	followsWhileShown
-	cli                 cli.CLI
-	win                 fyne.Window
-	async               Async
-	follow, followAside Follow
-	appName             string
+	cli     cli.CLI
+	win     fyne.Window
+	async   Async
+	follow  Follow
+	appName string
 
 	settings       []contract.SettingState
 	errors         map[string]string
 	loadError      string
 	loginItems     *contract.LoginItemsOutput
 	loginError     string
-	usage          *contract.UsageReport
-	usageError     string
+	providers      *providers
 	remotes        *remotes
 	expanded       map[string]bool
 	openedDefaults bool
@@ -35,11 +34,13 @@ type Settings struct {
 	scroll *container.Scroll
 }
 
-func NewSettings(c cli.CLI, win fyne.Window, follow, followAside Follow, async Async, appName string) *Settings {
-	s := &Settings{cli: c, win: win, follow: follow, followAside: followAside, async: async, appName: appName,
+func NewSettings(c cli.CLI, win fyne.Window, follow Follow, async, aside Async, appName string) *Settings {
+	s := &Settings{cli: c, win: win, follow: follow, async: async, appName: appName,
 		errors: map[string]string{}, expanded: map[string]bool{}}
 	s.scroll = container.NewVScroll(container.NewVBox())
-	s.remotes = newRemotes(c, win, async, func() { s.scroll.Refresh() })
+	resized := func() { s.scroll.Refresh() }
+	s.providers, s.remotes = newProviders(c, win, async, aside, resized), newRemotes(c, win, async, resized)
+	s.providers.draw()
 	s.remotes.draw()
 	return s
 }
@@ -48,8 +49,8 @@ func (s *Settings) Content() fyne.CanvasObject { return s.scroll }
 
 func (s *Settings) Load() {
 	s.whileShown(func(ctx context.Context) {
+		s.follow(ctx, s.providers.followed, "providers", "list", "--watch")
 		s.follow(ctx, s.remotes.followed, "remotes", "list", "--watch")
-		s.followAside(ctx, s.used, "usage", "--watch")
 	})
 	s.read()
 }
@@ -91,15 +92,6 @@ func (s *Settings) read() {
 			s.refresh()
 		}
 	})
-}
-
-func (s *Settings) used(line []byte) {
-	r, err := cli.Parse[contract.UsageReport](line)
-	s.usageError = errText(err)
-	if err == nil {
-		s.usage = &r
-	}
-	s.refresh()
 }
 
 func (s *Settings) openDefaults() {
@@ -173,8 +165,7 @@ func (s *Settings) render() fyne.CanvasObject {
 	if s.loadError != "" {
 		return container.NewVBox(banner("No settings", s.loadError))
 	}
-	box := container.NewVBox(card(false, s.startAtLogin()), card(false, usageView(s.usage, s.usageError)...),
-		s.remotes.view)
+	box := container.NewVBox(card(false, s.startAtLogin()), s.providers.view, s.remotes.view)
 	for _, g := range keyTree(s.settings) {
 		box.Add(s.groupView(g))
 	}
@@ -230,7 +221,7 @@ func (s *Settings) rows(entries []entry) []fyne.CanvasObject {
 	var objects []fyne.CanvasObject
 	for _, e := range entries {
 		key := e.setting.Key
-		objects = append(objects, divider(), settingRow(s.win, e.setting, e.label, s.errors[key], false,
+		objects = append(objects, divider(), settingRow(s.win, asListed(e.setting, e.label), s.errors[key], false,
 			func(v string) { s.set(key, v) }, func() { s.reset(key) }))
 	}
 	return objects

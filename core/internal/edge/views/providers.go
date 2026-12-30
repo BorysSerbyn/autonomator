@@ -66,24 +66,27 @@ type ProviderSetting struct {
 	Label       string   `json:"label" desc:"Label names it, and Help says what it does, in words to show; Placeholder is what to show while it's empty."`
 	Help        string   `json:"help"`
 	Placeholder string   `json:"placeholder,omitempty"`
-	Choices     []string `json:"choices,omitempty" desc:"Choices are values to offer: the models its server has. Another can be typed."`
+	Choices     []string `json:"choices,omitempty" desc:"Choices are values to offer: the models its server has, or the apps here. Another can be typed."`
+	Needed      bool     `json:"needed,omitempty" desc:"Needed is true for what it can't be without (its URL): there's nothing to reset it to."`
+	OfUsage     bool     `json:"ofUsage,omitempty" desc:"OfUsage is true for a limit or a budget, to show beside its usage."`
+	AskedAs     string   `json:"askedAs,omitempty" desc:"AskedAs is the flag of \"providers add\" that sets it, for those worth asking before it's added."`
 }
 
 type settingWords struct {
 	field, label, help, placeholder string
-	onlyServers                     bool
+	onlyServers, ofUsage, asked     bool
 }
 
 var providerSettingWords = []settingWords{
-	{usage.LimitField, "Usage limit", "Past this share of the 5-hour or weekly limit, scheduled runs don't start. Runs you start still do.", "", false},
-	{usage.WindowBudgetField, "Budget in any ", "Past either budget, scheduled runs don't start. 0: no limit.", "", false},
-	{usage.WeeklyBudgetField, "Budget in any 7 days", "0: no limit.", "", false},
-	{usage.WindowField, "Short budget's length", "At most 7 days.", "", false},
-	{api.URLField, "URL", "The server's address. Its key is for this server only: another URL needs its key again.", "", true},
-	{api.ModelField, "Default model", "For " + edge.Nouns + " whose list gives no model for it.", "None", false},
-	{api.ContextField, "Context size", "How much the model holds at once, prompt and answer together. 0: not known.", "", true},
-	{api.KeepAliveField, "Keep loaded", "How long the server keeps the model in memory after a run. Ollama heeds it.", "The server's own", true},
-	{api.AppField, "App that serves it", "Kept open while an " + edge.Noun + " that's on uses this provider.", "None", true},
+	{usage.LimitField, "Usage limit", "Past this share of the 5-hour or weekly limit, scheduled runs don't start. Runs you start still do.", "", false, true, true},
+	{usage.WindowBudgetField, "Budget in any ", "Past either budget, scheduled runs don't start. 0: no limit.", "", false, true, true},
+	{usage.WeeklyBudgetField, "Budget in any 7 days", "0: no limit.", "", false, true, true},
+	{usage.WindowField, "Short budget's length", "At most 7 days.", "", false, true, false},
+	{api.URLField, "URL", "The server's address. Its key is for this server only: another URL needs its key again.", "", true, false, false},
+	{api.ModelField, "Default model", "For " + edge.Nouns + " whose list gives no model for it.", "None", false, false, true},
+	{api.ContextField, "Context size", "How much the model holds at once, prompt and answer together. 0: not known.", "", true, false, false},
+	{api.KeepAliveField, "Keep loaded", "How long the server keeps the model in memory after a run. Ollama heeds it.", "The server's own", true, false, false},
+	{api.AppField, "App that serves it", "Kept open while an " + edge.Noun + " that's on uses this provider.", "None", true, false, false},
 }
 
 func Providers(rows []engine.Provider, now time.Time) []ProviderView {
@@ -231,10 +234,15 @@ func providerSettings(p engine.Provider) []ProviderSetting {
 		if i < 0 {
 			continue
 		}
-		is := ProviderSetting{State: p.Settings[i], Label: w.label, Help: w.help, Placeholder: w.placeholder}
+		is := ProviderSetting{State: p.Settings[i], Label: w.label, Help: w.help, Placeholder: w.placeholder, Needed: w.field == api.URLField, OfUsage: w.ofUsage}
+		if w.asked && (w.ofUsage || !anthropics) {
+			is.AskedAs = "--" + w.field
+		}
 		switch w.field {
 		case api.ModelField:
 			is.Choices = p.Models
+		case api.AppField:
+			is.Choices = p.Apps
 		case api.ContextField:
 			if p.TooSmallToAsk {
 				is.Help += " It's too small to ask a run how it went: the app's own checks decide."
@@ -297,6 +305,7 @@ type ProviderOfferView struct {
 	Title        string            `json:"title"`
 	About        string            `json:"about" desc:"About says what it is in a line, and State what was found of it here (\"Installed, signed in\", \"Running, 3 models\")."`
 	State        string            `json:"state,omitempty"`
+	Ready        bool              `json:"ready,omitempty" desc:"Ready is true when prompts could run on it as soon as it's added."`
 	Experimental bool              `json:"experimental,omitempty"`
 	URL          string            `json:"url,omitempty"`
 	Models       []string          `json:"models,omitempty"`
@@ -305,7 +314,8 @@ type ProviderOfferView struct {
 	AsksURL      bool              `json:"asksURL,omitempty" desc:"AsksURL is true when adding it takes a URL first."`
 	NeedsKey     bool              `json:"needsKey,omitempty"`
 	SignIn       *Action           `json:"signIn,omitempty" desc:"SignIn signs in to it, while it's installed and isn't: before adding it, or after."`
-	Settings     []ProviderSetting `json:"settings" desc:"Settings are what it would have once added under Name, at their defaults, to ask before adding it: \"providers try\" has them for another name or URL. Add it, then set those that were changed."`
+	Settings     []ProviderSetting `json:"settings" desc:"Settings are what it would have once added under Name, to ask before adding it: \"providers try\" has them for another name or URL. NoLimit is why there's no usage limit among them."`
+	NoLimit      string            `json:"noLimit,omitempty"`
 	Add          []string          `json:"add,omitempty" desc:"Add is the command that adds it; with Steps, it runs programs on this computer, so show the steps and scripts and ask first."`
 	Steps        []ProviderStep    `json:"steps,omitempty"`
 	Scripts      []ProviderScript  `json:"scripts,omitempty" desc:"Scripts are what adding it trusts to run here."`
@@ -336,7 +346,8 @@ func ProviderOffers(found []engine.ProviderOffer) []ProviderOfferView {
 
 func providerOffer(o engine.ProviderOffer) ProviderOfferView {
 	v := ProviderOfferView{Name: o.Name, Kind: o.Kind, Title: o.Title, About: o.About, Experimental: o.Experimental, URL: o.URL, Models: o.Served.Names(),
-		Added: append([]string{}, o.Added...), CanAdd: len(o.Added) == 0, State: offerState(o), Settings: settingsOfNew(o.Name, o.URL, o.Served.Names(), o.Settings), Add: []string{"providers", "add", o.Name}}
+		Added: append([]string{}, o.Added...), CanAdd: len(o.Added) == 0, State: offerState(o), Settings: settingsOfNew(o.Name, o.URL, o.Served.Names(), o.Settings), Add: []string{"providers", "add", o.Name},
+		Ready: ready(o), NoLimit: o.NoLimit}
 	if o.URL != "" {
 		v.Add = append(v.Add, o.URL)
 	}
@@ -360,21 +371,34 @@ func providerOffer(o engine.ProviderOffer) ProviderOfferView {
 }
 
 func settingsOfNew(name, url string, models []string, states []settings.State) []ProviderSetting {
-	return providerSettings(engine.Provider{Name: name, URL: url, Models: models, Settings: states})
+	all := providerSettings(engine.Provider{Name: name, URL: url, Models: models, Settings: states})
+	for i, s := range all {
+		if s.Key == api.Setting(name, api.ModelField) && len(models) > 0 {
+			all[i].Value, all[i].ValueText, all[i].IsDefault = models[0], models[0], false
+		}
+	}
+	return all
+}
+
+func ready(o engine.ProviderOffer) bool {
+	if o.Kind == settings.ModelAPI {
+		return o.App == "" && api.Protocol(o.URL) != api.AnthropicProtocol && o.Served.Problem == ""
+	}
+	return !o.NotInstalled && o.State.SignIn == "" && o.State.Problem.IsZero()
 }
 
 func offerState(o engine.ProviderOffer) string {
 	switch {
 	case len(o.Added) > 0 && o.URL == "":
 		return "Added"
-	case o.App != "" && len(o.Added) > 0:
+	case o.Kind == settings.ModelAPI && api.Protocol(o.URL) == api.AnthropicProtocol:
+		return "Needs a key"
+	case len(o.Added) > 0:
 		return "Added as " + strings.Join(o.Added, ", ")
 	case o.App != "" && o.AppInstalled:
 		return o.App + " is installed"
 	case o.App != "":
 		return o.App + " gets installed first"
-	case o.Kind == settings.ModelAPI && api.Protocol(o.URL) == api.AnthropicProtocol:
-		return "Needs a key"
 	case o.Kind == settings.ModelAPI && o.Served.Problem == "":
 		return "Running, " + words.Counted(len(o.Served.Models), "model")
 	case o.Kind == settings.ModelAPI:
@@ -423,7 +447,7 @@ type ServerTriedView struct {
 	Added       []string `json:"added" desc:"Added are the providers that have this URL already."`
 	Text        string   `json:"text"`
 
-	Settings []ProviderSetting `json:"settings" desc:"Settings are what it would have once added under Name, at their defaults, to ask before adding it."`
+	Settings []ProviderSetting `json:"settings" desc:"Settings are what it would have once added under Name, to ask before adding it: its first model, and the rest at their defaults."`
 }
 
 func ServerTried(t engine.ServerTried) ServerTriedView {
@@ -441,6 +465,9 @@ func ServerTried(t engine.ServerTried) ServerTriedView {
 		v.Text = "It answers, and doesn't say which models it has."
 	default:
 		v.Text = "It answers, with " + words.Counted(len(is.Models), "model") + "."
+	}
+	if len(t.Added) > 0 {
+		v.Text += " It's added already, as " + strings.Join(t.Added, ", ") + "."
 	}
 	return v
 }

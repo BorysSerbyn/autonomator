@@ -72,7 +72,7 @@ func (s *Setup) loadSettings() {
 	s.generation++
 	mine := s.generation
 	s.async(func() func() {
-		settings, err := s.cli.SettingsList(cli.SettingsListFlags{Scope: "app"})
+		settings, err := s.cli.SettingsList(cli.SettingsListFlags{Scope: "providers"})
 		return func() {
 			if mine != s.generation {
 				return
@@ -165,7 +165,7 @@ func (s *Setup) problemView(p contract.SetupProblem) fyne.CanvasObject {
 			for _, st := range s.settings {
 				if st.Key == a.Setting {
 					key := st.Key
-					fixes.Add(card(true, settingRow(s.win, st, key, "", busy,
+					fixes.Add(card(true, settingRow(s.win, asListed(st, key), "", busy,
 						func(v string) { s.setting(id, key, v, false) }, func() { s.setting(id, key, "", true) })))
 				}
 			}

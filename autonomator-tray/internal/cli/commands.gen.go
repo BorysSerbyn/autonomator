@@ -776,17 +776,30 @@ func (c CLI) PluginsTrust(name string, f PluginsTrustFlags) (contract.PluginView
 }
 
 type ProvidersAddFlags struct {
-	App       string
-	Context   *int
-	KeepAlive string
-	Model     string
-	Replace   bool
+	App             string
+	BudgetWeeklyUsd string
+	BudgetWindow    string
+	BudgetWindowUsd string
+	Context         *int
+	KeepAlive       string
+	Model           string
+	Replace         bool
+	UsageLimit      string
 }
 
 func (c CLI) ProvidersAdd(name string, url string, f ProvidersAddFlags) (contract.ProviderView, error) {
 	args := []string{"providers", "add"}
 	if f.App != "" {
 		args = append(args, "--app", f.App)
+	}
+	if f.BudgetWeeklyUsd != "" {
+		args = append(args, "--budget-weekly-usd", f.BudgetWeeklyUsd)
+	}
+	if f.BudgetWindow != "" {
+		args = append(args, "--budget-window", f.BudgetWindow)
+	}
+	if f.BudgetWindowUsd != "" {
+		args = append(args, "--budget-window-usd", f.BudgetWindowUsd)
 	}
 	if f.Context != nil {
 		args = append(args, "--context", strconv.Itoa(*f.Context))
@@ -799,6 +812,9 @@ func (c CLI) ProvidersAdd(name string, url string, f ProvidersAddFlags) (contrac
 	}
 	if f.Replace {
 		args = append(args, "--replace")
+	}
+	if f.UsageLimit != "" {
+		args = append(args, "--usage-limit", f.UsageLimit)
 	}
 	var trailing []string
 	trailing = append(trailing, name)

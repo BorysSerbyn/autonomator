@@ -202,7 +202,19 @@
             "type": "string"
           },
           "type": "array",
-          "description": "Choices are values to offer: the models its server has. Another can be typed."
+          "description": "Choices are values to offer: the models its server has, or the apps here. Another can be typed."
+        },
+        "needed": {
+          "type": "boolean",
+          "description": "Needed is true for what it can't be without (its URL): there's nothing to reset it to."
+        },
+        "ofUsage": {
+          "type": "boolean",
+          "description": "OfUsage is true for a limit or a budget, to show beside its usage."
+        },
+        "askedAs": {
+          "type": "string",
+          "description": "AskedAs is the flag of \"providers add\" that sets it, for those worth asking before it's added."
         }
       },
       "additionalProperties": false,

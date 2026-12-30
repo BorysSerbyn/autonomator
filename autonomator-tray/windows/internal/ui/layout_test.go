@@ -63,13 +63,15 @@ func TestWhatTheCoreSaysFitsThePage(t *testing.T) {
 		"streams show --json -- homelab:inbox": stream,
 		"remotes list --json":                  `{"count":"1 remote","health":"attention","summary":"` + long + `","remotes":[{"name":"homelab","destination":"me@homelab","state":"connected","problems":[{"text":"` + long + `","fix":"` + long + `","health":"attention","action":"show-remotes"}]}]}`,
 		"settings list --scope app --json":     "[]",
+		"providers list --json": `[{"name":"desk","title":"desk","subtitle":"` + long + `","health":"error","enabled":true,"usage":{"text":"61% of the week","percent":61},
+			"problems":[{"text":"` + long + `","fix":"` + long + `","health":"error","actions":[{"name":"check","label":"Check Again","command":["providers","check","desk"]}]}]}]`,
 	})
 	win := window(t)
 	automations := NewHooks(f.CLI, win, now, shows("["+stream+"]"), st, func(string) {}, func(string) {}, func(string) {})
 	automations.UpdateRows(rows)
 	inbox := NewStream(f.CLI, win, now, "homelab:inbox", func() {}, func(string) {})
 	inbox.UpdateRows(rows)
-	settings := NewSettings(f.CLI, win, f.follow, f.follow, now, "Acme Autonomator")
+	settings := NewSettings(f.CLI, win, f.follow, now, now, "Acme Autonomator")
 	settings.ShowRemotes()
 	for name, page := range map[string]interface {
 		Load()

@@ -43,6 +43,7 @@ type SettingsFound struct {
 const (
 	EverySetting       = "all"
 	AppSettings        = "app"
+	ProviderSettings   = "providers"
 	AutomationSettings = automationsDir
 )
 
@@ -75,16 +76,19 @@ func (q *settingsAsked) answer(_ context.Context, g *graph) (any, error) {
 		add(n.values())
 		return out, errors.Join(errs...)
 	}
-	if q.Scope != AutomationSettings {
+	asks := func(scope string) bool { return q.Scope == EverySetting || q.Scope == scope }
+	if asks(AppSettings) {
 		states, err := g.appSettings()
 		out.States, errs = append(out.States, states...), append(errs, err)
+	}
+	if asks(ProviderSettings) {
 		for n := range g.providersSetUp() {
 			if broken(n); n.says() != nil {
 				out.States = append(out.States, n.definition.Load().Set()...)
 			}
 		}
 	}
-	if q.Scope != AppSettings {
+	if asks(AutomationSettings) {
 		for n := range installed[configurable](g) {
 			broken(n)
 			add(n.values())

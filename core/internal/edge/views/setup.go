@@ -59,6 +59,8 @@ func fixActions(fix said.Text) []Action {
 			a.Setting, a.Label = args[2], ""
 		case "add":
 			a.Label = "Add " + engine.ProviderTitle(args[2])
+		case "enable":
+			a.Label += " " + engine.ProviderTitle(args[2])
 		}
 		out = append(out, a)
 	}

@@ -663,6 +663,15 @@ commands:
       - name: --app
         type: string
         usage: the app that serves it on this machine, kept open while it's in use
+      - name: --budget-weekly-usd
+        type: string
+        usage: 'Anthropic''s API: what runs may spend in 7 days, in USD (default 20; 0: no limit)'
+      - name: --budget-window
+        type: string
+        usage: 'Anthropic''s API: how long its short budget window is (default 5h)'
+      - name: --budget-window-usd
+        type: string
+        usage: 'Anthropic''s API: what runs may spend in its short budget window, in USD (default 2; 0: no limit)'
       - name: --context
         type: int
         default: "0"
@@ -679,6 +688,9 @@ commands:
       - name: --replace
         type: bool
         usage: replace the provider of that name
+      - name: --usage-limit
+        type: string
+        usage: 'Claude Code: past this share of the plan, scheduled runs don''t start (default 90)'
     jsonOutput: cli/providers-add.schema.json
   - command: providers check
     usage: autono providers check [<name>] [flags]
@@ -886,7 +898,7 @@ commands:
       - name: --scope
         type: string
         default: all
-        usage: all, app (the app's own) or automations (each automation's)
+        usage: all, app (the app's own), providers (each provider's) or automations (each automation's)
     jsonOutput: cli/settings-list.schema.json
   - command: settings reset
     usage: autono settings reset <key>

@@ -107,8 +107,9 @@ func TestProvidersTry(t *testing.T) {
 	}
 	cliFails(t, cfg, "isn't an http(s) URL", "providers", "try", "desk:11434")
 	type setting struct {
-		Key, Label, Help string
-		Choices          []string
+		Key, Label, Help, AskedAs, ValueText string
+		Choices                              []string
+		Needed, OfUsage                      bool
 	}
 	type hasSettings struct {
 		Name     string
@@ -122,7 +123,7 @@ func TestProvidersTry(t *testing.T) {
 		}
 		return all[i]
 	}
-	if s := asked(cliJSON[hasSettings](t, cfg, "providers", "try", open, "--name", "desk").Settings, "providers.desk.model"); s.Label != "Default model" || len(s.Choices) != 2 {
+	if s := asked(cliJSON[hasSettings](t, cfg, "providers", "try", open, "--name", "desk").Settings, "providers.desk.model"); s.Label != "Default model" || len(s.Choices) != 2 || s.AskedAs != "--model" || s.ValueText != s.Choices[0] || s.OfUsage {
 		t.Errorf("its model: %+v", s)
 	}
 	for _, o := range cliJSON[[]hasSettings](t, cfg, "providers", "offers") {
@@ -130,14 +131,28 @@ func TestProvidersTry(t *testing.T) {
 		case "claude-code":
 			asked(o.Settings, "providers.claude-code.usage-limit")
 		case "anthropic":
-			asked(o.Settings, "providers.anthropic.budget-weekly-usd")
+			if s := asked(o.Settings, "providers.anthropic.budget-weekly-usd"); s.AskedAs != "--budget-weekly-usd" || !s.OfUsage || s.Needed {
+				t.Errorf("a budget: %+v", s)
+			}
 		}
 	}
+	from := t.TempDir()
+	for name, text := range map[string]string{"app.yaml": "running: ./running\nstart: ./start\nstop: ./stop\n", "running": "#!/bin/sh\ntrue\n", "start": "#!/bin/sh\n:\n", "stop": "#!/bin/sh\n:\n"} {
+		must(t, os.WriteFile(filepath.Join(from, name), []byte(text), 0o700))
+	}
+	mustCLI(t, cfg, "apps", "add", "modelserver", "--from", filepath.Join(from, "app.yaml"))
 	mustCLI(t, cfg, "providers", "add", "desk", open, "--context", "4096")
-	if s := asked(cliJSON[[]hasSettings](t, cfg, "providers", "list")[0].Settings, "providers.desk.context"); !strings.Contains(s.Help, "too small") {
+	desk := cliJSON[[]hasSettings](t, cfg, "providers", "list")[0].Settings
+	if s := asked(desk, "providers.desk.context"); !strings.Contains(s.Help, "too small") {
 		t.Errorf("a small context: %+v", s)
 	}
-	if v := cliJSON[views.ServerTriedView](t, cfg, "providers", "try", open, "--name", "desk"); !slices.Equal(v.Added, []string{"desk"}) || v.NameProblem == "" {
+	if s := asked(desk, "providers.desk.url"); !s.Needed || s.AskedAs != "" {
+		t.Errorf("its URL: %+v", s)
+	}
+	if s := asked(desk, "providers.desk.app"); !slices.Equal(s.Choices, []string{"modelserver"}) {
+		t.Errorf("the apps that could serve it: %+v", s)
+	}
+	if v := cliJSON[views.ServerTriedView](t, cfg, "providers", "try", open, "--name", "desk"); !slices.Equal(v.Added, []string{"desk"}) || v.NameProblem == "" || !strings.HasSuffix(v.Text, "It's added already, as desk.") {
 		t.Errorf("one that's added, by a name that's taken: %+v", v)
 	}
 }
@@ -184,7 +199,7 @@ func TestProvidersInstall(t *testing.T) {
 	if is, err := install(); err != nil || !is.Done || is.Name != "here" || slices.ContainsFunc(is.Steps, func(s views.ProviderStep) bool { return s.State != views.StepDone }) {
 		t.Fatalf("installed: %+v, %v", is, err)
 	}
-	if o := offer(); o.CanAdd || !slices.Equal(o.Added, []string{"here"}) {
+	if o := offer(); o.CanAdd || !slices.Equal(o.Added, []string{"here"}) || o.State != "Added as here" {
 		t.Errorf("added: %+v", o)
 	}
 	if is, err := install(); err != nil || !is.Done {
@@ -234,11 +249,11 @@ func TestSigningInToACodingAgentsOwnCLI(t *testing.T) {
 		return all[slices.IndexFunc(all, func(o views.ProviderOfferView) bool { return o.Name == "codex" })]
 	}
 	o := offer()
-	if o.State != "Installed, not signed in" || o.SignIn == nil {
+	if o.State != "Installed, not signed in" || o.Ready || o.NoLimit == "" || o.SignIn == nil {
 		t.Fatalf("offered before it's signed in: %+v", o)
 	}
 	mustCLI(t, cfg, o.SignIn.Command...)
-	if o := offer(); o.State != "Installed, signed in" || o.SignIn != nil {
+	if o := offer(); o.State != "Installed, signed in" || !o.Ready || o.SignIn != nil {
 		t.Errorf("signed in before it's added: %+v", o)
 	}
 	must(t, os.Remove(in))
@@ -253,5 +268,22 @@ func TestSigningInToACodingAgentsOwnCLI(t *testing.T) {
 	}
 	if is := cliJSON[[]views.ProviderView](t, cfg, "providers", "check", "codex")[0]; is.SignIn.State != "Signed in" || is.Health != runstatus.HealthOK {
 		t.Errorf("signed in: %+v", is)
+	}
+}
+
+func TestAProviderIsAddedWithWhatWasAsked(t *testing.T) {
+	cfg := filepath.Join(t.TempDir(), "config.yaml")
+	enginetest.Daemon(t, cfg)
+	mustCLI(t, cfg, "providers", "add", "claude-code", "--usage-limit", "75")
+	if out := mustCLI(t, cfg, "settings", "get", "providers.claude-code.usage-limit"); !strings.Contains(out, "75") {
+		t.Errorf("its limit is %s", out)
+	}
+	cliFails(t, cfg, "budget-weekly-usd", "providers", "add", "codex", "--budget-weekly-usd", "5")
+	keys := func(scope string) string { return mustCLI(t, cfg, "settings", "list", "--scope", scope) }
+	if out := keys("providers"); !strings.Contains(out, "providers.claude-code.usage-limit") || strings.Contains(out, "history.max-runs") {
+		t.Errorf("the providers' settings:\n%s", out)
+	}
+	if out := keys("app"); strings.Contains(out, "providers.") || !strings.Contains(out, "history.max-runs") {
+		t.Errorf("the app's own settings:\n%s", out)
 	}
 }

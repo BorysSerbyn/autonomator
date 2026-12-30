@@ -10,7 +10,7 @@ import (
 func newSettingsFor(t *testing.T, replies map[string]string) (*Settings, *fakeCLI) {
 	t.Helper()
 	f := newFakeCLI(t, replies)
-	s := NewSettings(f.CLI, window(t), f.follow, f.follow, now, "Acme Autonomator")
+	s := NewSettings(f.CLI, window(t), f.follow, now, now, "Acme Autonomator")
 	s.Load()
 	return s, f
 }
@@ -18,13 +18,9 @@ func newSettingsFor(t *testing.T, replies map[string]string) (*Settings, *fakeCL
 func TestSettingsControlsPerType(t *testing.T) {
 	s, _ := newSettingsFor(t, map[string]string{"settings list --scope app --json": "@settings.json"})
 	c := s.Content()
-	mustShow(t, c, "llm", "history", "runs", "update", "memories", "providers", "claude-code", "anthropic", "3 settings",
-		"backend", "What runs your automations.",
-		"Ollama on this machine",
-		"retention-days", "failure-notifications")
-	mustNotShow(t, c, "budget-window-usd")
-	test.Tap(rowOf(t, c, "anthropic"))
-	mustShow(t, s.Content(), "budget-window-usd", "budget-weekly-usd")
+	mustShow(t, c, "history", "runs", "update", "memories", "2 settings", "retention-days", "failure-notifications")
+	test.Tap(rowOf(t, c, "history"))
+	mustNotShow(t, s.Content(), "max-runs")
 }
 
 func TestSettingsSetAndReset(t *testing.T) {
@@ -33,8 +29,6 @@ func TestSettingsSetAndReset(t *testing.T) {
 		"settings set --json -- memories.max-chars lots":          "!memories.max-chars: \"lots\" isn't a whole number",
 		"settings set --json -- runs.failure-notifications false": `{"key":"runs.failure-notifications"}`,
 	})
-	all[*widget.Select](s.Content())[0].SetSelected("codex")
-	f.mustHaveRun(t, "settings set --json -- llm.backend codex")
 	for _, ch := range all[*widget.Check](s.Content()) {
 		if ch.Checked {
 			test.Tap(ch)
@@ -42,7 +36,7 @@ func TestSettingsSetAndReset(t *testing.T) {
 	}
 	f.mustHaveRun(t, "settings set --json -- runs.failure-notifications false")
 	for _, e := range all[*commitEntry](s.Content()) {
-		if e.Text == "4000" {
+		if e.Text == "5000" {
 			e.SetText("lots")
 			e.FocusLost()
 		}
@@ -50,7 +44,7 @@ func TestSettingsSetAndReset(t *testing.T) {
 	f.mustHaveRun(t, "settings set --json -- memories.max-chars lots")
 	mustShow(t, s.Content(), `memories.max-chars: "lots" isn't a whole number`)
 	test.Tap(button(t, s.Content(), "Reset"))
-	f.mustHaveRun(t, "settings reset --json -- llm.backend")
+	f.mustHaveRun(t, "settings reset --json -- memories.max-chars")
 }
 
 func TestStartAtLogin(t *testing.T) {

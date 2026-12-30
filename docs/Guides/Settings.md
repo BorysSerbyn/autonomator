@@ -2,7 +2,7 @@ Back to [[Home]]. See also [[Guides/The menu bar app#Settings|Settings in the ap
 
 ```sh
 autono settings list                      # every setting: value, default, description
-autono settings list --scope app          # only the app-wide ones (--scope automations: theirs)
+autono settings list --scope app          # only the app-wide ones (--scope providers, automations: theirs)
 autono settings list --routine digest     # one routine's
 autono settings get update.auto
 autono settings set update.auto false
@@ -10,7 +10,7 @@ autono settings reset update.auto         # back to the default
 autono settings set providers.ollama.model qwen3:8b   # one provider's
 ```
 
-`settings set` checks the value before saving it, and changes apply at once (the daemon re-reads them). In the menu bar app, **Settings** holds the app-wide ones and each routine's screen its own.
+`settings set` checks the value before saving it, and changes apply at once (the daemon re-reads them). In the menu bar app, **Settings** holds the app-wide ones and the providers', and each routine's screen its own.
 
 ## App-wide
 | Setting | Default | |
@@ -56,7 +56,7 @@ Keeps scheduled runs from using too much. Each provider has its own limit, which
 - **Anthropic's API**: a dollar budget. Scheduled runs don't start once API spend in the rolling window (`budget-window`, e.g. `5h`) passes `budget-window-usd`, or spend over 7 days passes `budget-weekly-usd`. `0` means no limit
 - **Any other API**, and **`codex`**: none. The app can't read Codex's usage or price other APIs' runs, so neither setting applies; a run that hits Codex's own limit fails and says so
 
-A run that doesn't start is recorded as skipped, with the reason, and the dot turns red. Runs you start by hand still run, with a warning. `autono usage` shows where you stand; so does the **LLM usage** card in the Settings window.
+A run that doesn't start is recorded as skipped, with the reason, and the dot turns red. Runs you start by hand still run, with a warning. `autono usage` shows where you stand; so does each provider's row in the Settings window.
 
 ## Start at login
 The daemon and the menu bar app (on Linux, the tray, in desktop sessions) start at login. `autono login-items status|enable|disable` (or **Start at login** in Settings) changes that; it doesn't start or stop what's running now.

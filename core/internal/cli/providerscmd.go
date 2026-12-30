@@ -15,6 +15,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
@@ -37,7 +38,7 @@ func newProvidersCmd() *cobra.Command {
 
 func newProvidersAddCmd() *cobra.Command {
 	var replace bool
-	var model, app, keepAlive string
+	var model, app, keepAlive, limit, windowBudget, weeklyBudget, window string
 	var context int
 	add := &cobra.Command{
 		Use:   "add <name> [<url>]",
@@ -53,7 +54,9 @@ func newProvidersAddCmd() *cobra.Command {
 			if len(args) > 1 {
 				fields[api.URLField] = args[1]
 			}
-			for field, value := range map[string]string{api.ModelField: model, api.AppField: app, api.KeepAliveField: keepAlive, api.ContextField: strconv.Itoa(context)} {
+			given := map[string]string{api.ModelField: model, api.AppField: app, api.KeepAliveField: keepAlive, api.ContextField: strconv.Itoa(context),
+				usage.LimitField: limit, usage.WindowBudgetField: windowBudget, usage.WeeklyBudgetField: weeklyBudget, usage.WindowField: window}
+			for field, value := range given {
 				if cmd.Flags().Changed(field) {
 					fields[field] = value
 				}
@@ -82,6 +85,10 @@ func newProvidersAddCmd() *cobra.Command {
 	add.Flags().StringVar(&app, api.AppField, "", "the app that serves it on this machine, kept open while it's in use")
 	add.Flags().StringVar(&keepAlive, api.KeepAliveField, "", "how long its server keeps the model loaded after a request (default 1m)")
 	add.Flags().IntVar(&context, api.ContextField, 0, "how many tokens the model holds, prompt and answer together (0: not known)")
+	add.Flags().StringVar(&limit, usage.LimitField, "", "Claude Code: past this share of the plan, scheduled runs don't start (default 90)")
+	add.Flags().StringVar(&windowBudget, usage.WindowBudgetField, "", "Anthropic's API: what runs may spend in its short budget window, in USD (default 2; 0: no limit)")
+	add.Flags().StringVar(&weeklyBudget, usage.WeeklyBudgetField, "", "Anthropic's API: what runs may spend in 7 days, in USD (default 20; 0: no limit)")
+	add.Flags().StringVar(&window, usage.WindowField, "", "Anthropic's API: how long its short budget window is (default 5h)")
 	add.Flags().BoolVar(&replace, "replace", false, "replace the provider of that name")
 	jsonFlag(add.Flags(), views.ProviderView{})
 	return add
