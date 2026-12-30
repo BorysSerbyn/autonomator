@@ -59,7 +59,7 @@ func (c *notStarted) apply(g *graph) error {
 	}
 	err := c.of.toDo().letsPass(c.run, c.of)
 	red := statustree.DeepestRed(statusesBelow(c.of)...)
-	if red == nil || g.notifyTool().told().Red(red.Of.Key()) {
+	if red == nil || !red.Red().Setup || g.notifyTool().told().Red(red.Of.Key()) {
 		return err
 	}
 	return errors.Join(err, Notification{reporters.RedNotice(red.Of.Key(), red.Red().Reason(), time.Now())}.apply(g))
@@ -88,7 +88,8 @@ func (n *toDoList) letsPass(run history.Entry, of *automation) error {
 }
 
 func (n *automation) goesThroughItsLoops(ctx context.Context, hurries bool) {
-	var checks, sensors, controllers, actuators []Hook
+	var checks, sensors, controllers []Hook
+	var actuators [][]Hook
 	add := func(to *[]Hook, hooks ...Hook) {
 		for _, h := range hooks {
 			if h != nil && h.inForce() && !slices.Contains(checks, h) {
@@ -100,13 +101,16 @@ func (n *automation) goesThroughItsLoops(ctx context.Context, hurries bool) {
 		add(&checks, of.check())
 		add(&sensors, of.tendedBy().sensors...)
 		add(&controllers, of.tendedBy().controllers...)
-		for _, h := range of.tendedBy().actuators {
+		for i, h := range of.tendedBy().actuators {
+			if i == len(actuators) {
+				actuators = append(actuators, nil)
+			}
 			if hurries || !n.g.disp.GoesLater(h.Name()) {
-				add(&actuators, h)
+				add(&actuators[i], h)
 			}
 		}
 	}
-	for _, hooks := range [][]Hook{checks, sensors, controllers, actuators} {
+	for _, hooks := range append([][]Hook{checks, sensors, controllers}, actuators...) {
 		_ = n.g.run(ctx, hooks...)
 	}
 }

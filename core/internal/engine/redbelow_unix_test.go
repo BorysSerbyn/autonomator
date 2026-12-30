@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/datasets"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -117,6 +118,37 @@ func TestItsRateAndAnActuatorsPaceHoldWhileSomethingIsRed(t *testing.T) {
 	}
 }
 
+func TestARunWaitsForAConversionThatSetsFilesAsideFirst(t *testing.T) {
+	a := testApp(t)
+	const days = "version: 1\nfiles:\n  day: {path: days/*.json, keep: forever, schema: {type: object, required: [text]}}\n"
+	src := filepath.Join(t.TempDir(), datasets.File)
+	writeFile(t, src, days)
+	if _, err := ownOf(a).Add(t.Context(), Datasets, "days", src, false); err != nil {
+		t.Fatal(err)
+	}
+	worked(t, ownOf(a).trustOne(Datasets, "days"))
+	trustedProgram(t, a, "diary", "datasets: [days]\n", "true\n")
+	setEnabled(t, a, "diary", true)
+	puts := func(file, content string) {
+		file = filepath.Join(string(a.Layout.DatasetFiles("days")), "v1", "files", "days", file)
+		writeFile(t, file, content)
+		worked(t, os.Chtimes(file, time.Now(), time.Now().Add(-time.Hour)))
+	}
+	puts("mon.json", `{"text": "a"}`)
+	(listening{t, a}).ran("diary")
+	puts("stray.json", `{}`)
+	a.graph.savedAtStop()
+	a = a.reloaded(t)
+	in := filepath.Join(a.Layout.Datasets(), "days")
+	writeExe(t, in, "migrate", "sed -i s/text/said/ days/*.json\n")
+	writeFile(t, filepath.Join(in, datasets.File), strings.NewReplacer("version: 1", "version: 2\nmigrate: ./migrate", "text", "said").Replace(days))
+	told(t, a)
+	worked(t, ownOf(a).trustOne(Datasets, "days"))
+	if err := (listening{t, a}).comesDue("diary", time.Now()); err != nil || len(notificationsOf(t, a)) != 0 {
+		t.Fatalf("it didn't wait: %v, and I'm told %+v", err, notificationsOf(t, a))
+	}
+}
+
 func TestWhateverIsRedBelowAnAutomationStopsItsRunsAndIsToldOnce(t *testing.T) {
 	w, _ := promptsOnABackend(t, "brief")
 	addStream(t, w.a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
@@ -130,8 +162,8 @@ func TestWhateverIsRedBelowAnAutomationStopsItsRunsAndIsToldOnce(t *testing.T) {
 
 	writeFile(t, w.a.Layout.Config(), "runs: [\n")
 	worked(t, w.a.graph.settle(t.Context()))
-	w.says(map[string]runstatus.Health{"brief": red, "backup": red})
-	w.stopped("brief", statusNow(w.a.graph.config()).Red().What.String())
+	w.says(map[string]runstatus.Health{"brief": red, "backup": red}, statusNow(w.a.graph.config()).Red().What.String())
+	w.stopped("brief")
 	w.stopped("backup")
 	w.says(nil)
 	writeFile(t, w.a.Layout.Config(), "settings:\n  automations.backup.timeout: 5m\nmcpServers: {}\n")
