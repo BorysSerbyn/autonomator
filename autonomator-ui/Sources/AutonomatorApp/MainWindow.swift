@@ -348,7 +348,11 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         case let page as DrawnPage:
             page.view
         case let model as RoutineModel:
-            RoutineDetailView(model: model, openStream: { [weak self] in self?.push(.stream($0)) })
+            RoutineDetailView(
+                model: model,
+                openStream: { [weak self] in self?.push(.stream($0)) },
+                openSettings: { [weak self] in self?.push(.settings) }
+            )
         case let model as StreamModel:
             StreamDetailView(model: model, openHook: { [weak self] in self?.push(.automation($0)) })
         default:
