@@ -265,9 +265,10 @@ func (a automationShown) readiness(is *statustree.Status) readiness {
 	own := slices.Concat(is.ItsOwn(a.own), is.Combined)
 	rd.found = append(slices.Clone(own), statustree.Reaching(is.Below...)...)
 	for _, p := range problem.Errors(own) {
-		if p.Setup {
+		switch {
+		case p.Setup:
 			rd.untrusted = append(rd.untrusted, p)
-		} else {
+		case !p.JudgedAtTheTurn:
 			rd.blocked = append(rd.blocked, p)
 		}
 	}

@@ -60,11 +60,15 @@ func TestARunOnAProviderThatIsBrokenDoesntStart(t *testing.T) {
 		t.Fatalf("it answers again since it was last asked: %d runs started, and it's recorded as %+v", len(m.jobs), run)
 	}
 	read(llm.Served{Listed: true, Models: []llm.ServedModel{has("acme-large-4", 4)}})
-	if run := comes("without"); len(m.jobs) != 1 || run.Outcome != runstatus.OutcomeSuccess {
-		t.Fatalf("it ran without a model: %+v", run)
+	if run := comes("without"); len(m.jobs) != 1 || run.Outcome != runstatus.OutcomeFailed || !strings.Contains(run.Reason, "test doesn't have the model small") {
+		t.Fatalf("it has no such model: %d runs started, and it's recorded as %+v", len(m.jobs), run)
 	}
 	shown := a.graph.shownAt(t, time.Now())
 	if p := problemSaying(shown.Reaching(), "test doesn't have the model small"); p == nil || p.Node != a.graph.automation("triage").Key() {
 		t.Fatalf("its automation doesn't say so: %+v", shown.Reaching())
+	}
+	is.Store(&llm.Served{Listed: true, Models: []llm.ServedModel{has("acme-small-4", 5)}})
+	if run := comes("pulled"); len(m.jobs) != 2 || run.Outcome != runstatus.OutcomeSuccess || m.jobs[1].Model != "acme-small-4" {
+		t.Fatalf("it has one again since it was last asked: %d runs started, and it's recorded as %+v", len(m.jobs), run)
 	}
 }

@@ -49,7 +49,8 @@ func (n *automation) providerWorks(ctx context.Context, def *automationDefinitio
 	if p := on.broken(); p != nil {
 		return unmetError{*p, on}
 	}
-	return nil
+	_, err := on.offer().exactly(n.attached.Load().Model)
+	return err
 }
 
 func (g *graph) asksTheirProviders(ctx context.Context, automations []string) {

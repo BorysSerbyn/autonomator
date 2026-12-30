@@ -43,6 +43,7 @@ func (o providerOffer) cantDo(of string, p settings.LLMProvider, wants *LLMConfi
 			get = " (`" + gets + " " + cmp.Or(p.Model, o.to.Model) + "`)"
 		}
 		cant(said.TextOf(unserved), said.T("choose one it has: `", choose, "`, or once it has it"+get+", `", said.Cmd("providers", "check", o.name), "`"))
+		out[len(out)-1].JudgedAtTheTurn = true
 	}
 	return out
 }
