@@ -2470,6 +2470,13 @@ components:
           items:
             $ref: '#/components/schemas/Event'
           type: array
+        eventsNamed:
+          description: |-
+            EventsNamed names the events that weren't kept, each as stream:id. A
+            run recorded by an older version has only their number.
+          items:
+            type: string
+          type: array
         eventsNotKept:
           description: EventsNotKept is how many of a batch's oldest events weren't kept, past EventsCap.
           type: integer

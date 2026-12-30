@@ -318,7 +318,7 @@ func waitsInLine(a *App, j dispatch.Job) dispatch.Job {
 	its := a.graph.toDo(j.Of())
 	_ = a.graph.writer.apply(&changeOf[*toDoList]{its, func(n *toDoList) error {
 		if !j.Why.IsATime() {
-			return n.items.Add(todo.Item{Since: time.Now(), Events: j.Why.Observed()})
+			return n.items.Add(todo.Item{Since: time.Now(), WhatFor: history.WhatFor{Events: j.Why.Observed()}})
 		}
 		is, passed := n.listener().FiledTime(j.Why.At(), n.isAt())
 		err := errors.Join(n.misses(passed), n.items.Add(todo.ForTime(j.Why.At(), time.Now())))

@@ -260,7 +260,7 @@ func (r *automationRun) live(run runstatus.Run) history.Entry {
 	run.SessionID, run.Folder, run.QueuedAt, run.Backend, run.Extra = r.entry.SessionID, r.entry.Folder, r.queuedAt, r.entry.Backend, r.entry.Extra
 	run.ID = cmp.Or(run.ID, r.entry.ID)
 	e := r.entry
-	e.Run, e.Events, e.EventsNotKept = forOccurrence(run, r.occ), r.occ.Observed(), 0
+	e.Run, e.Events, e.EventsNotKept, e.EventsNamed = forOccurrence(run, r.occ), r.occ.Observed(), 0, nil
 	return e
 }
 

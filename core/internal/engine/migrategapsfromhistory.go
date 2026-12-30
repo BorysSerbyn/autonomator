@@ -127,8 +127,8 @@ func (a *App) gapsFromHistory(g *graph, n *automation, on formerListening, ticke
 	ran, err := n.history().runs.From(from)
 	errs = append(errs, err)
 	for _, e := range ran {
-		if i, some := todo.WhatRanIn(&e); some && e.Ended() && e.Origin != occurrence.Manual && !occurrence.CatchesUp(e.Origin) {
-			errs = append(errs, scratch.Add(i))
+		if of, some := e.WhatFor(); some && e.Ended() && e.Origin != occurrence.Manual && !occurrence.CatchesUp(e.Origin) {
+			errs = append(errs, scratch.Add(todo.Item{Since: e.StartedAt, WhatFor: of}))
 		}
 		for _, i := range scratch.Unsettled() {
 			if ran, _ := i.RanIn(&e); e.Ended() && !ran.IsOver() {
@@ -142,7 +142,7 @@ func (a *App) gapsFromHistory(g *graph, n *automation, on formerListening, ticke
 		return errors.Join(append(errs, err)...)
 	}
 	for _, i := range scratch.Unsettled() {
-		if !slices.ContainsFunc(had, i.HasAnyOf) {
+		if !slices.ContainsFunc(had, func(is todo.Item) bool { return is.HasAnyOf(i.WhatFor) }) {
 			errs = append(errs, n.toDo().items.Adopt(i))
 		}
 	}

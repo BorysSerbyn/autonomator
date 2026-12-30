@@ -435,6 +435,13 @@
       "type": "integer",
       "description": "EventsNotKept is how many of a batch's oldest events weren't kept, past EventsCap."
     },
+    "eventsNamed": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "description": "EventsNamed names the events that weren't kept, each as stream:id. A\nrun recorded by an older version has only their number."
+    },
     "planLimit": {
       "$ref": "#/$defs/LimitHit",
       "description": "PlanLimit is the limit of the Claude plan a prompt's run was stopped by."

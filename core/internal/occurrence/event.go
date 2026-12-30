@@ -8,7 +8,7 @@ import (
 type Event interface {
 	at() time.Time
 	id() string
-	key() string
+	Key() string
 	stored(origin string) string
 	forText(id string) string
 	missedText(id string, late time.Duration) (log, reason string)
@@ -24,11 +24,13 @@ type Observed struct {
 	Heard  time.Time      `json:"-"`
 }
 
+func (e Observed) Is(o Observed) bool { return e.ID == o.ID && e.Stream == o.Stream }
+
 func (e Observed) Reaches(hook string) bool { return e.To == "" || e.To == hook }
 
 func (e Observed) at() time.Time { return e.At }
 func (e Observed) id() string    { return e.Stream + ":" + e.ID }
-func (e Observed) key() string   { return e.id() }
+func (e Observed) Key() string   { return e.id() }
 
 func (e Observed) stored(origin string) string { return origin }
 
@@ -54,7 +56,7 @@ type Synthetic struct{ At time.Time }
 
 func (e Synthetic) at() time.Time { return e.At }
 func (e Synthetic) id() string    { return e.At.Format("2006-01-02T15:04:05") }
-func (e Synthetic) key() string   { return Key(e.At) }
+func (e Synthetic) Key() string   { return Key(e.At) }
 
 func (e Synthetic) stored(origin string) string {
 	if origin == OnEvent {
