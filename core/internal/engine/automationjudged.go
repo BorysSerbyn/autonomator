@@ -177,22 +177,23 @@ func (n *automation) howItsRunsGo(is automationSet, runs runsRead, kept toDoRead
 }
 
 type automationFacts struct {
-	inItsFile []problem.Problem
-	others    []problem.Problem
-	unread    bool
-	on        itsProvider
+	buildProblems []problem.Problem
+	inItsFile     []problem.Problem
+	others        []problem.Problem
+	unread        bool
+	on            itsProvider
 }
 
 func (n *automation) whatElseItKnows(is automationSet, folder *folderRead, ping *pingKept, waits, stuck *[]string, lines *pointers[line]) (out automationFacts) {
 	if !is.gone && is.wrong == nil {
 		out.unread = folder.unchecked(is.def) || ping.awaited(is.def)
-		out.inItsFile = n.fileProblems(is.def, folder, isAmong(n.checker.Name(), stuck))
+		out.buildProblems, out.inItsFile = n.howItsFolderIs(is.def, folder, isAmong(n.checker.Name(), stuck)), n.fileProblems(is.def)
 		if is.def.Prompt != nil {
 			if out.on = itsProviderAmong(lines); out.on.provider == "" {
 				out.on.none = withoutAProvider(is.def)
 				none := *out.on.none
 				none.What = said.T(n.name+": ", none.What)
-				out.inItsFile = append(out.inItsFile, none)
+				out.buildProblems = append(out.buildProblems, none)
 			}
 		}
 		if ping != nil && ping.unkept != nil && onPings(is.def.On) {
@@ -236,12 +237,14 @@ func (n *automation) judged(is automationSet, runs runsGo, facts automationFacts
 			v.Offers.Of = notReady{v.Paused}
 		}
 	}
-	shown := automationShown{name: n.name, section: v.Target.Section, set: is, runs: runs, on: facts.on, own: facts.inItsFile}
-	for _, p := range []*problem.Problem{is.untrusted, is.wrong} {
-		if p != nil {
-			shown.own = slices.Insert(slices.Clone(shown.own), 0, *p)
-		}
+	shown := automationShown{name: n.name, section: v.Target.Section, set: is, runs: runs, on: facts.on, buildProblems: facts.buildProblems}
+	if is.wrong != nil {
+		shown.buildProblems = []problem.Problem{*is.wrong}
 	}
+	if is.untrusted != nil {
+		shown.own = []problem.Problem{*is.untrusted}
+	}
+	shown.own = slices.Concat(shown.own, shown.buildProblems, facts.inItsFile)
 	shown.facts = slices.Concat(facts.others, hooks.problems)
 	if taken != nil {
 		v.Problems = slices.Concat(shown.own, runs.problems, facts.others)
@@ -264,16 +267,12 @@ func (a automationAndItsNeeds) Combined(offered []any) []problem.Problem {
 	if a.def == nil {
 		return nil
 	}
-	return append(a.cantAct(offered), triggerProblems(a.def.Definition, offered)...)
-}
-
-func (a automationAndItsNeeds) cantAct(offered []any) []problem.Problem {
 	out := whatIsntReady(offered)
 	if a.circle != nil {
 		out = append(out, *a.circle)
 	}
 	_, notAllowed := allowed(a.name, a.def.Prompt, offeredIn(offered))
-	return slices.Concat(out, cantRunOn(a.def.Definition, a.def.Config, offered), notAllowed)
+	return slices.Concat(out, cantRunOn(a.def.Definition, a.def.Config, offered), notAllowed, triggerProblems(a.def.Definition, offered))
 }
 
 type automationShown struct {
@@ -282,6 +281,7 @@ type automationShown struct {
 	runs          runsGo
 	on            itsProvider
 	own, facts    []problem.Problem
+	buildProblems []problem.Problem
 }
 
 var errBelowNotRead = errors.New("something it needs isn't read yet")
@@ -312,7 +312,7 @@ func (rd readiness) entry() runstatus.Entry {
 	if d := rd.def; d != nil && d.On != nil {
 		e.Stream = d.On.Stream
 	}
-	if rd.enabled && !rd.broken() && len(rd.keepsItFromRunning()) == 0 {
+	if rd.enabled && len(rd.untrusted) == 0 && len(rd.keepsItFromRunning()) == 0 {
 		e.NextRunAt = a.runs.next
 	}
 	e.Target, e.Health = runstatus.Target{Hook: e.Name, Section: e.Section}.Aimed(""), rd.is.Is().Health

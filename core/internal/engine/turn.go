@@ -15,48 +15,51 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
-func (n *automation) canStart(ctx context.Context, def *automationDefinition, needed Dependencies) error {
-	if n.assess().Err() != nil || n.folderUnchecked() || needsAre(n, needed, isChecked) != nil || !n.knowsItsModel() {
+func (n *automation) canStart(ctx context.Context) error {
+	why := n.whatKeepsItFromRunning()
+	if len(why) > 0 || !n.knowsItsModel() {
 		n.goesThroughItsLoops(ctx)
+		why = n.whatKeepsItFromRunning()
 	}
-	is := statusNow(n)
-	red := statustree.DeepestRed(is.Below...)
-	switch folder, unread := n.folderProblem(), needsAre(n, needed, isChecked); {
+	switch red := statustree.DeepestRed(statusesBelow(n)...); {
 	case ctx.Err() != nil:
 		return ctx.Err()
-	case folder != nil:
-		return cantStart{folder.Err(), nil}
-	case n.folderUnchecked():
-		return refusal{fmt.Errorf("its folder %s %s", n.folder(), noAnswer)}
 	case red != nil:
-		return cantStart{red.Red().Err(), red}
-	case unread != nil:
-		return refusal{unread}
-	}
-	for _, cant := range problem.Errors(automationAndItsNeeds{n.name, def, inACircle(n.name, n.circles.Load())}.cantAct(statustree.Offered(is.Below))) {
-		return cantStart{cant.Err(), nil}
+		return red.Red().Err()
+	case len(why) > 0:
+		return why[0].Err()
 	}
 	return nil
 }
 
-type cantStart struct {
-	error
-	red *statustree.Status
+func (n *automation) whatKeepsItFromRunning() []problem.Problem {
+	why := n.assess().keepsItFromRunning()
+	if unread := n.unread(); len(why) == 0 && unread != nil {
+		return []problem.Problem{{What: said.TextOf(unread), Severity: problem.Error}}
+	}
+	return why
+}
+
+func (n *automation) unread() error {
+	if n.folderUnchecked() {
+		return fmt.Errorf("its folder %s %s", n.folder(), noAnswer)
+	}
+	return needsAre(n, n.runNeeds(), isChecked)
 }
 
 type notStarted struct {
 	of  *automation
 	run history.Entry
-	red *statustree.Status
 }
 
 func (c *notStarted) apply(g *graph) error {
 	c.of.forgetsRuns(func(u *unwrittenRun) bool { return u.ID == c.run.ID })
 	err := c.of.toDo().letsPass(c.run, c.of)
-	if c.red == nil || g.notifyTool().told().Red(c.red.Of.Key()) {
+	red := statustree.DeepestRed(statusesBelow(c.of)...)
+	if red == nil || g.notifyTool().told().Red(red.Of.Key()) {
 		return err
 	}
-	return errors.Join(err, Notification{reporters.RedNotice(c.red.Of.Key(), c.red.Red().Reason(), time.Now())}.apply(g))
+	return errors.Join(err, Notification{reporters.RedNotice(red.Of.Key(), red.Red().Reason(), time.Now())}.apply(g))
 }
 
 func (n *toDoList) letsPass(run history.Entry, of *automation) error {

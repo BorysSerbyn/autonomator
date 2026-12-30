@@ -42,6 +42,7 @@ func (p *pipeline) runAsked(ctx context.Context, q RunAsked, log io.Writer) (*Ru
 	a.graph.asks(ctx, ask)
 	select {
 	case <-ask.begun:
+		return nil, ask.neverBegan
 	case <-time.After(StartShows):
 	case <-ctx.Done():
 	}

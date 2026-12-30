@@ -21,7 +21,7 @@ type runAsk struct {
 	beginning, answering sync.Once
 	recorded             func(ctx context.Context) error
 	res                  *RunResult
-	err                  error
+	err, neverBegan      error
 }
 
 func newRunAsk(ctx context.Context, occ occurrence.Actual, dryRun bool, extra string, log io.Writer) *runAsk {
@@ -44,7 +44,10 @@ func (q *runAsk) answer(res *RunResult, err error) {
 	}
 	q.answering.Do(func() {
 		q.res, q.err = res, err
-		q.begin()
+		q.beginning.Do(func() {
+			q.neverBegan = err
+			close(q.begun)
+		})
 		close(q.done)
 	})
 }

@@ -48,10 +48,8 @@ func (rd readiness) isOn() bool {
 	return rd.enabled && !rd.broken() && rd.lacks == nil && len(rd.untrusted) == 0
 }
 
-func (rd readiness) unfit() []problem.Problem { return problem.Errors(rd.is.Combined) }
-
 func (rd readiness) keepsItFromRunning() []problem.Problem {
-	return problem.EachOnce(append(rd.unfit(), statustree.AllRed(rd.is.Below...)...))
+	return problem.EachOnce(slices.Concat(problem.Errors(rd.is.ItsOwn(rd.shown.buildProblems)), problem.Errors(rd.is.Combined), statustree.AllRed(rd.is.Below...)))
 }
 
 func (rd readiness) off() (why string) {
@@ -207,6 +205,14 @@ func (n *automation) saysItNeeds() Dependencies {
 		needs.Add(on.Key(), false)
 	}
 	return needs
+}
+
+func (n *automation) runNeeds() Dependencies {
+	def := n.runnable()
+	if def == nil {
+		return nil
+	}
+	return append(n.actionNeeds(def), whatItReliesOn(def.Definition)...)
 }
 
 func (n *automation) actionNeeds(def *automationDefinition) (needs Dependencies) {
@@ -370,9 +376,6 @@ func (n *automation) standsAlone() (RunConfig, bool) {
 }
 
 func (n *automation) mayRun(def *automationDefinition, dryRun bool) error {
-	if def.Prompt != nil && n.provider() == nil {
-		return withoutAProvider(def).Err()
-	}
 	if def.BadSetting != nil || (dryRun && !def.Config.DryRunsNeedTrust) {
 		return nil
 	}

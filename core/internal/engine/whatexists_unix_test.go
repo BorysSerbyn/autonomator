@@ -54,7 +54,7 @@ func TestANeedNotReadYetLetsNothingRunOrBeTrusted(t *testing.T) {
 			t.Errorf("%s before the app it needs is read: %v", asked, err)
 		}
 	}
-	if err := g.mayCatchUp(n.runnable()); err == nil || !strings.Contains(err.Error(), "catching up already") {
+	if err := g.mayCatchUp(t.Context(), n.runnable()); err == nil || !strings.Contains(err.Error(), "catching up already") {
 		t.Errorf("asked to catch up while it does: %v", err)
 	}
 	gap := n.toDo().items.Due()[0]
@@ -90,7 +90,7 @@ func TestAStreamNotReadYetHoldsNeitherARunByHandNorACatchUp(t *testing.T) {
 			t.Fatalf("%s: everything is read, so this tests nothing", name)
 		}
 		run := (&automationRun{g: g, n: n, def: n.runnable(), dryRun: true, log: os.Stderr}).run(ctx)
-		for asked, err := range map[string]error{"a run by hand": run, "a catch-up": g.mayCatchUp(n.runnable())} {
+		for asked, err := range map[string]error{"a run by hand": run, "a catch-up": g.mayCatchUp(t.Context(), n.runnable())} {
 			if unread == "" && err != nil && strings.Contains(err.Error(), "read yet") || unread != "" && (err == nil || err.Error() != unread) {
 				t.Errorf("%s: %s: %v, not %q", name, asked, err, unread)
 			}

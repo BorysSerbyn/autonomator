@@ -339,12 +339,12 @@ func TestAFolderThatDoesntAnswerHoldsUpNothingAPersonWaitsFor(t *testing.T) {
 		}
 		answers <- true
 		synctest.Wait()
-		if err := runs(); err != nil || n.folderUnchecked() || n.folderProblem() != nil {
-			t.Fatalf("once it answers: %v, %+v", err, n.folderProblem())
+		if err := runs(); err != nil || n.folderUnchecked() || len(n.assess().keepsItFromRunning()) > 0 {
+			t.Fatalf("once it answers: %v, %+v", err, n.assess().keepsItFromRunning())
 		}
 		waits(folderAnswersWithin)
-		if err := runs(); err != nil || n.folderProblem() != nil {
-			t.Fatalf("a folder that was there is said gone once it's slow: %v, %+v", err, n.folderProblem())
+		if err := runs(); err != nil || len(n.assess().keepsItFromRunning()) > 0 {
+			t.Fatalf("a folder that was there is said gone once it's slow: %v, %+v", err, n.assess().keepsItFromRunning())
 		}
 		says("there before", problem.Attention)
 		if _, err := a.changeSettingHere(t.Context(), &settingChanged{Key: "automations.sorter.folder", Value: moved}); err != nil {

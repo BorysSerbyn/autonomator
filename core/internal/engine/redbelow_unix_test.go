@@ -3,14 +3,91 @@
 package engine
 
 import (
-	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
+
+func (w listening) comesDue(name string, at time.Time) error {
+	n := w.a.graph.automation(name)
+	why := occurrence.At(name, occurrence.OnEvent, at)
+	if def := n.runnable(); def.On != nil {
+		why = occurrence.Of(name, occurrence.OnEvent, event(at.Format(time.RFC3339Nano), def.On.Type, at))
+	}
+	j := waitsInLine(w.a, dispatch.Job{Why: why})
+	var admitted bool
+	if j.Why, admitted = (admission{n}).Admits(w.t.Context(), j); !admitted {
+		return ErrStopped
+	}
+	return n.carriesOut(w.t.Context(), j)
+}
+
+func promptInAFolder(t *testing.T, a *App, name string) (folder string) {
+	t.Helper()
+	answers := make(chan struct{})
+	close(answers)
+	useModel(t, a, &fakeModel{gate: answers})
+	addOnEvents(t, a, name, name+".prompt", "---\nautonomator.llmProviders: [claude-code]\nautonomator.schedule: \"0 0 1 1 *\"\nautonomator.each-run: stands-alone\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
+	folder = t.TempDir()
+	changeSetting(t, a, "automations."+name+".folder", folder)
+	worked(t, a.TrustNow(name))
+	return folder
+}
+
+func TestWhatCantRunSaysWhyAndIsWellAsSoonAsItCan(t *testing.T) {
+	w := listening{t, testApp(t)}
+	work, n := promptInAFolder(t, w.a, "brief"), w.a.graph.automation("brief")
+	setEnabled(t, w.a, "brief", true)
+	provider := func(on bool) error {
+		_, err := asked(w.a).SetEnabled(Providers, claudecode.Name, on)
+		return err
+	}
+	at := time.Now()
+	for says, c := range map[string]struct{ goes, comesBack func() error }{
+		"its folder " + work + " doesn't exist": {func() error { return os.Remove(work) }, func() error { return os.Mkdir(work, 0o700) }},
+		"none of its providers":                 {func() error { return provider(false) }, func() error { return provider(true) }},
+	} {
+		worked(t, c.goes())
+		w.checks(n)
+		if err := w.comesDue("brief", at); err == nil || !strings.Contains(err.Error(), says) || n.lastRun() != nil {
+			t.Fatalf("%s: %v, recorded as %+v", says, err, n.lastRun())
+		}
+		if v := ok(asked(w.a).HookView("brief"))(t); entryOf(t, w.a, "brief").Health != red || v.NextRunAt != nil || len(v.Unmet) != 1 || !strings.Contains(v.Unmet[0].String(), says) {
+			t.Errorf("%s: it's %s, runs next at %v, and won't run for %v", says, entryOf(t, w.a, "brief").Health, v.NextRunAt, v.Unmet)
+		}
+		at = at.Add(time.Minute)
+		worked(t, c.comesBack())
+		if err := w.a.graph.mayCatchUp(t.Context(), n.runnable()); err != nil {
+			t.Errorf("it can run again, but not catch up: %v", err)
+		}
+		if e := entryOf(t, w.a, "brief"); e.Health == red || e.NextRunAt == nil {
+			t.Errorf("it can run again, and it's %s, next at %v: %+v", e.Health, e.NextRunAt, e.Problems)
+		}
+	}
+}
+
+func TestWhatItReliesOnIsCheckedBeforeItRuns(t *testing.T) {
+	a := testApp(t)
+	promptInAFolder(t, a, "analysis")
+	setEnabled(t, a, "analysis", false)
+	trustedProgram(t, a, "report", "relies-on: [analysis]\n", "true\n")
+	setEnabled(t, a, "report", true)
+	a.graph.savedAtStop()
+	b := a.reloaded(t)
+	if isChecked(b.graph.automation("analysis")) {
+		t.Fatal("analysis is checked already, so this tests nothing")
+	}
+	if err := (listening{t, b}).runs("report"); err == nil || !strings.Contains(err.Error(), "analysis is paused") {
+		t.Fatalf("it relies on one that's paused: %v", err)
+	}
+}
 
 func TestWhateverIsRedBelowAnAutomationStopsItsRunsAndIsToldOnce(t *testing.T) {
 	w, _ := promptsOnABackend(t, "brief")
@@ -37,8 +114,7 @@ func TestWhateverIsRedBelowAnAutomationStopsItsRunsAndIsToldOnce(t *testing.T) {
 
 	worked(t, known(w.a.graph, newStream("cal")).log().Failed("it can't connect", time.Now()))
 	notes := w.a.graph.automation("notes")
-	var cant cantStart
-	if err := notes.canStart(t.Context(), notes.runnable(), notes.actionNeeds(notes.runnable())); !errors.As(err, &cant) || cant.red.Of.Key() != "stream:cal" {
+	if err := notes.canStart(t.Context()); err == nil || !strings.Contains(err.Error(), "it can't connect") {
 		t.Fatalf("its stream is failing: %v", err)
 	}
 	w.ran("brief")

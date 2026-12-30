@@ -145,9 +145,8 @@ func TestAServerThatAsksForASignInIsRedOnceUntilItHasOne(t *testing.T) {
 		t.Fatalf("signed out: %q, want %q", got, want)
 	}
 	agenda := a.graph.automation("agenda")
-	stops := agenda.canStart(t.Context(), agenda.runnable(), agenda.actionNeeds(agenda.runnable()))
-	var cant cantStart
-	if !errors.As(stops, &cant) || cant.red.Of.Key() != "sign-in:cal" {
+	stops := agenda.canStart(t.Context())
+	if stops == nil || !strings.Contains(stops.Error(), "cal isn't signed in") {
 		t.Fatalf("a run that needs it: %v", stops)
 	}
 	if err := a.Plugins.Secrets.Set("cal-key", "s3cret"); err != nil {
@@ -299,7 +298,7 @@ func TestAPausedStreamIsRedAndSoIsWhatHearsIt(t *testing.T) {
 		t.Fatalf("the app and the hook's row: %s, %+v", s.Head().Status.Health, s.Row("brief"))
 	}
 	brief := a.graph.automation("brief")
-	if err := brief.canStart(t.Context(), brief.runnable(), brief.actionNeeds(brief.runnable())); err == nil || !strings.Contains(err.Error(), "the stream cal is paused") {
+	if err := brief.canStart(t.Context()); err == nil || !strings.Contains(err.Error(), "the stream cal is paused") {
 		t.Fatalf("a hook on a paused stream ran: %v", err)
 	}
 	if v := ok(asked(a).StreamView("cal"))(t); v.Node.Status.Health != runstatus.HealthError {

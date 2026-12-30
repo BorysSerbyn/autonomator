@@ -80,7 +80,7 @@ func (q *catchUpPlanned) answer(ctx context.Context, g *graph) (any, error) {
 		return nil, err
 	}
 	if q.Check {
-		if err := g.mayCatchUp(def); err != nil {
+		if err := g.mayCatchUp(ctx, def); err != nil {
 			return nil, err
 		}
 	}
@@ -133,7 +133,7 @@ func (a *App) requestCatchUp(name string, backfill []time.Time) error {
 	return a.change(&catchUpRequested{Name: name, At: time.Now(), Backfill: opened})
 }
 
-func (g *graph) mayCatchUp(def *automationDefinition) error {
+func (g *graph) mayCatchUp(ctx context.Context, def *automationDefinition) error {
 	name := def.Name()
 	n := g.automation(name)
 	switch {
@@ -147,13 +147,7 @@ func (g *graph) mayCatchUp(def *automationDefinition) error {
 	if err := n.mayRun(def, false); err != nil {
 		return err
 	}
-	if err := needsAre(n, n.actionNeeds(def), takenIn); err != nil {
-		return err
-	}
-	if err := n.assess().Err(); err != nil {
-		return fmt.Errorf("%s can't run: %w", name, err)
-	}
-	return nil
+	return n.canStart(ctx)
 }
 
 const CatchUpMax = 20
