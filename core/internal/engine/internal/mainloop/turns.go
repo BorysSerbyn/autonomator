@@ -1,6 +1,7 @@
 package mainloop
 
 import (
+	"cmp"
 	"context"
 	"time"
 
@@ -23,14 +24,27 @@ var (
 	onceBuilt = inTurn[1:]
 )
 
-const WaitsAtMost = time.Second
+type inSteps []map[*hookNow]bool
 
-func (l *Loop) waitsAtMost() time.Duration {
-	if l.WaitsAtMost > 0 {
-		return l.WaitsAtMost
+func (s *inSteps) add(h *hookNow) {
+	for len(*s) <= h.step {
+		*s = append(*s, map[*hookNow]bool{})
 	}
-	return WaitsAtMost
+	(*s)[h.step][h] = true
 }
+
+func (s inSteps) lowest() *hookNow {
+	for _, at := range s {
+		for h := range at {
+			return h
+		}
+	}
+	return nil
+}
+
+func (s inSteps) any() bool { return s.lowest() != nil }
+
+const WaitsAtMost = time.Second
 
 type Change struct {
 	Parts      []Part
@@ -53,7 +67,6 @@ type changed struct {
 	parts     []Part
 	are       map[Part]bool
 	newcomers []Trigger
-	until     time.Time
 	awaited   awaited
 }
 
@@ -86,27 +99,23 @@ func (l *Loop) ChangedAndFollows(by context.Context, c Change) (heeded func(ctx 
 }
 
 func (l *Loop) hasChanged(by context.Context, c Change, w *waiter) {
-	until := time.Now().Add(l.waitsAtMost())
 	builders := l.whoHears(Building, &changed{parts: c.Parts, newcomers: of(Building, c.Newcomers)})
 	l.mu.Lock()
 	if l.closed {
 		l.mu.Unlock()
 		return
 	}
-	var who awaited
-	if r := runIn(by); r != nil {
-		who.byWhoFollows(r.awaited)
+	who := whoAwaits(by, w, false)
+	if len(c.Evaluators) > 0 {
+		l.pipes.goThrough = append(l.pipes.goThrough, c.Is)
 	}
-	if w != nil {
-		who.by(w, false)
-	}
-	set := &setOff{is: c.Is}
+	because := []*passing.Change{c.Is}
 	for _, e := range c.Evaluators {
-		l.pipes.hear(e, until, false, set)
+		l.arrives(&event{to: e, because: because})
 	}
-	l.arriveAll(builders, until, who)
+	l.arriveAll(builders, who)
 	for _, turn := range onceBuilt {
-		l.saysChanged(turn, c.Parts, of(turn, c.Newcomers), until, who)
+		l.saysChanged(turn, c.Parts, of(turn, c.Newcomers), who)
 	}
 	who.ended(nil)
 	l.mu.Unlock()
@@ -122,10 +131,10 @@ func of(turn Turn, all []Trigger) (its []Trigger) {
 	return its
 }
 
-func (l *Loop) saysChanged(turn Turn, parts []Part, newcomers []Trigger, until time.Time, who awaited) {
+func (l *Loop) saysChanged(turn Turn, parts []Part, newcomers []Trigger, who awaited) {
 	c := l.changed[turn]
 	if c == nil {
-		c = &changed{until: until}
+		c = &changed{}
 		l.changed[turn] = c
 	}
 	c.by(parts)
@@ -136,160 +145,148 @@ func (l *Loop) saysChanged(turn Turn, parts []Part, newcomers []Trigger, until t
 func (l *Loop) goesOn() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	for l.next() {
+	for l.firesTheNext() {
 	}
-	l.looksAgain()
-}
-
-func (l *Loop) next() bool {
-	now := time.Now()
-	l.pipes.age(now)
-	for _, turn := range inTurn {
-		if c := l.changed[turn]; c != nil && l.mayGo(turn, c.until, now) {
-			l.changed[turn] = nil
-			l.sends(turn, c)
-			return true
-		}
-		for h := range l.waiting[turn] {
-			if l.mayGo(turn, h.waits[0].until, now) {
-				l.fires(turn, h)
-				return true
-			}
-			if turn != Acting {
-				break
-			}
-		}
-	}
-	if !l.pipes.goes && l.nextPipe() != nil {
+	if !l.pipes.goes && l.next(Showing) != nil {
 		l.pipes.goes = true
 		l.Going.Go(l.worksOutThePipes)
+	}
+	l.holdsNoLongerThanTheLimit()
+}
+
+func (l *Loop) firesTheNext() bool {
+	for _, turn := range inTurn {
+		if l.changed[turn] != nil && l.isTheTurnOf(turn) {
+			l.sends(turn)
+			return true
+		}
+		if h := l.next(turn); h != nil {
+			l.fires(h)
+			return true
+		}
 	}
 	return false
 }
 
-func (l *Loop) builds() bool { return l.busy[Building] > 0 || len(l.waiting[Building]) > 0 }
+func (l *Loop) next(turn Turn) *hookNow {
+	switch {
+	case l.isTheTurnOf(turn):
+		return cmp.Or(l.overdue[turn].lowest(), l.waiting[turn].lowest())
+	case l.builds() || turn == Acting && (l.busy[Showing] > 0 || l.overdue[Showing].any()):
+		return nil
+	}
+	return l.overdue[turn].lowest()
+}
 
-func (l *Loop) settles() bool { return l.busy[Settling] > 0 || len(l.waiting[Settling]) > 0 }
-
-func (l *Loop) mayGo(turn Turn, until, now time.Time) bool {
+func (l *Loop) isTheTurnOf(turn Turn) bool {
 	switch {
 	case turn == Building || l.stops():
 		return true
 	case l.builds():
 		return false
-	case turn != Acting || !l.settles() && l.pipes.none():
-		return true
+	case turn == Showing:
+		return !l.settles()
+	case turn == Acting:
+		return !l.settles() && !l.shows()
 	}
-	return !now.Before(until) && !l.pipes.anyWaitedEnough()
+	return true
 }
 
-func (l *Loop) sends(turn Turn, c *changed) {
+func (l *Loop) builds() bool { return l.busy[Building] > 0 || l.waiting[Building].any() }
+
+func (l *Loop) settles() bool {
+	return l.busy[Settling] > 0 || l.waiting[Settling].any() || l.changed[Settling] != nil
+}
+
+func (l *Loop) shows() bool {
+	return l.busy[Showing] > 0 || l.waiting[Showing].any() || l.overdue[Showing].any()
+}
+
+func (l *Loop) sends(turn Turn) {
+	c := l.changed[turn]
+	l.changed[turn] = nil
 	l.busy[turn]++
 	l.mu.Unlock()
 	each := l.whoHears(turn, c)
 	l.mu.Lock()
-	l.arriveAll(each, c.until, c.awaited)
+	l.arriveAll(each, c.awaited)
 	c.awaited.ended(nil)
 	l.busy[turn]--
 }
 
-func (l *Loop) arriveAll(each []*event, until time.Time, who awaited) {
-	for _, e := range each {
-		e.until = until
+func (l *Loop) arriveAll(each []Hook, who awaited) {
+	for _, h := range each {
+		e := &event{to: h}
 		e.awaited.byAll(who)
 		l.arrives(e)
 	}
 }
 
-type hearers struct {
-	each []*event
-	of   map[Hook]*event
-}
-
-func (l *Loop) whoHears(turn Turn, c *changed) []*event {
-	var hs hearers
+func (l *Loop) whoHears(turn Turn, c *changed) (each []Hook) {
+	heard := map[Hook]bool{}
+	asks := func(t Trigger, part string) {
+		if h := t.Fires(); !heard[h] && t.Hears(part) {
+			heard[h] = true
+			each = append(each, h)
+		}
+	}
 	for _, t := range c.newcomers {
-		hs.asks(l, t, JustSubscribed)
+		asks(t, JustSubscribed)
 	}
 	for _, p := range c.parts {
-		l.Hearing(turn, p.Name, func(t Trigger) { hs.asks(l, t, p.Name) })
+		l.Hearing(turn, p.Name, func(t Trigger) { asks(t, p.Name) })
 	}
 	l.Hearing(turn, AnyPart, func(t Trigger) {
 		for _, p := range c.parts {
 			if p.ToAny {
-				hs.asks(l, t, p.Name)
+				asks(t, p.Name)
 			}
 		}
 	})
-	return hs.each
+	return each
 }
 
-func (hs *hearers) asks(l *Loop, t Trigger, part string) {
-	h := t.Fires()
-	e := hs.of[h]
-	switch {
-	case e != nil && e.wanted:
-		return
-	case e == nil && !l.Busy(h.Name()):
-		if !t.Hears(part) {
-			return
-		}
-		e = &event{to: h, wanted: true}
-	case e == nil:
-		e = &event{to: h}
-		fallthrough
-	default:
-		e.asks = append(e.asks, ask{t, part})
+func (l *Loop) holdsNoLongerThanTheLimit() {
+	switch held := l.waiting[Showing].any() || l.waiting[Acting].any() || l.changed[Acting] != nil; {
+	case !held || l.builds():
+		l.heldSince = time.Time{}
+	case l.heldSince.IsZero():
+		l.heldSince = time.Now()
 	}
-	if hs.of[h] == nil {
-		if hs.of == nil {
-			hs.of = map[Hook]*event{}
-		}
-		hs.of[h] = e
-		hs.each = append(hs.each, e)
+	if !l.heldSince.IsZero() && !l.limited {
+		l.limited = true
+		time.AfterFunc(time.Until(l.heldSince.Add(l.waitsAtMost())), l.lookAtTheLimit)
 	}
 }
 
-func (l *Loop) heldUntil() time.Time {
-	at := l.pipes.earliest
-	if c := l.changed[Acting]; c != nil {
-		at = earliest(at, c.until)
-	}
-	for h := range l.waiting[Acting] {
-		at = earliest(at, h.waits[0].until)
-	}
-	return at
-}
+func (l *Loop) waitsAtMost() time.Duration { return cmp.Or(l.WaitsAtMost, WaitsAtMost) }
 
-func (l *Loop) looksAgain() {
-	if l.looks || l.builds() {
-		return
-	}
-	if left := time.Until(l.heldUntil()); left > 0 {
-		l.looks = true
-		time.AfterFunc(left, l.waitedEnough)
-	}
-}
-
-func earliest(a, b time.Time) time.Time {
-	if a.IsZero() || b.Before(a) && !b.IsZero() {
-		return b
-	}
-	return a
-}
-
-func (l *Loop) waitedEnough() {
+func (l *Loop) lookAtTheLimit() {
 	l.mu.Lock()
-	l.looks = false
-	if until := l.heldUntil(); !until.IsZero() && !time.Now().Before(until) {
-		for _, h := range l.hooks {
-			if r := h.run; r != nil && r.turn == Settling {
-				l.isLate(r)
-			}
-		}
+	l.limited = false
+	if !l.heldSince.IsZero() && time.Since(l.heldSince) >= l.waitsAtMost() {
+		l.heldSince = time.Time{}
+		l.letsGoWhatItHolds()
 	}
 	l.mu.Unlock()
 	l.goesOn()
+}
+
+func (l *Loop) letsGoWhatItHolds() {
+	for _, h := range l.hooks {
+		if h.run != nil && h.run.turn == Settling {
+			l.isLate(h.run)
+		}
+	}
+	if l.changed[Acting] != nil {
+		l.sends(Acting)
+	}
+	for _, turn := range []Turn{Showing, Acting} {
+		for h := l.waiting[turn].lowest(); h != nil; h = l.waiting[turn].lowest() {
+			h.waits[0].overdue = true
+			l.waitsForItsTurn(h)
+		}
+	}
 }
 
 func (l *Loop) isLate(r *run) {

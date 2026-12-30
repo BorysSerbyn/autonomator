@@ -97,6 +97,16 @@ func (a *awaited) ended(err error) {
 	*a = nil
 }
 
+func whoAwaits(by context.Context, w *waiter, asked bool) (who awaited) {
+	if r := runIn(by); r != nil {
+		who.byWhoFollows(r.awaited)
+	}
+	if w != nil {
+		who.by(w, asked)
+	}
+	return who
+}
+
 type goKey struct{}
 
 func in(ctx context.Context, is *run) context.Context { return context.WithValue(ctx, goKey{}, is) }
