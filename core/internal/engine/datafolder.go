@@ -14,8 +14,8 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
@@ -66,11 +66,11 @@ func (n *dataFolder) joined(g *graph) {
 
 func (is filesOnDisk) whole() bool { return is.things != nil && len(is.unread) == 0 }
 
-func lookAtFiles(_ context.Context, a *App, j dispatch.Job) (ownChange[*dataFolder], error) {
+func lookAtFiles(_ context.Context, a *App, by mainloop.Fired) (ownChange[*dataFolder], error) {
 	was := a.graph.dataFolder().onDisk()
 	is, err := a.Layout.look(was)
 	if err != nil {
-		j.Again(readAgain)
+		by.Again(readAgain)
 	}
 	if evaluating.Same(was, is) {
 		return nil, err

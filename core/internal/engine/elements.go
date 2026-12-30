@@ -5,11 +5,10 @@ import (
 	"slices"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -56,24 +55,15 @@ func (f *flow[In, Out]) stuck() *problem.Problem {
 		Fix: said.T("if the computer is asking you for something, such as to unlock the Keychain or keyring, answer it; if not, ", restartTheDaemon()), Severity: problem.Error, PassesPause: true}
 }
 
-var turnOf = map[runstatus.ElementKind]dispatch.Turn{runstatus.Sensor: dispatch.Anytime, runstatus.Controller: dispatch.Settling}
+var turnOf = map[runstatus.ElementKind]mainloop.Turn{runstatus.Sensor: mainloop.Anytime, runstatus.Controller: mainloop.Settling}
 
 func own[In input, Out output](g *graph, of thing, kind runstatus.ElementKind, d deed, on []In, act action[Out]) *flow[In, Out] {
-	f := &flow[In, Out]{g: g, failures: &of.tendedBy().failed, kind: kind, does: d, triggers: evaluating.Fixed(on)}
-	f.due = func(ev occurrence.Observed) (dispatch.Job, bool) {
-		if ev.Stream == string(stateChanges) {
-			return dispatch.Job{Why: occurrence.Of(f.Name(), occurrence.OnEvent)}, true
-		}
-		return dispatch.Job{Why: occurrence.Of(f.Name(), occurrence.OnEvent, ev)}, true
-	}
+	f := &flow[In, Out]{g: g, node: of, failures: &of.tendedBy().failed, kind: kind, does: d, triggers: evaluating.Fixed(on), act: act}
 	var known bool
 	if f.turn, known = turnOf[kind]; !known {
-		f.turn = dispatch.Acting
+		f.turn = mainloop.Acting
 	}
 	of.tendedBy().hooks = append(of.tendedBy().hooks, f)
-	f.sealing(func(why occurrence.Actual) dispatch.Way {
-		return dispatch.Way{Turn: f.turn, Merges: true, Unawaited: f.unawaited, AtMost: f.does.atMost, OnlyIdle: !f.hearsEachTick() && slices.ContainsFunc(why.Observed(), func(ev occurrence.Observed) bool { return ev.Stream == theClock })}
-	}, act)
 	return f
 }
 
@@ -97,7 +87,7 @@ func (g *graph) controller[T thing](of T, d deed, decide deciding[T], first from
 
 func (g *graph) builder[T thing](of T, d deed, decide deciding[T], first fromStateChange, more ...fromStateChange) *Controller {
 	c := g.controller(of, d, decide, first, more...)
-	c.turn = dispatch.Building
+	c.turn = mainloop.Building
 	return c
 }
 
@@ -110,37 +100,37 @@ type task struct {
 }
 
 func (g *graph) actuator(of thing, d deed, fix said.Text, p pace, act acting, first fromStateChange, more ...fromStateChange) *Actuator {
-	h := own(g, of, runstatus.Actuator, d, append([]fromStateChange{first}, more...), func(_ context.Context, a *App, _ dispatch.Job) (toOutside, error) {
+	h := own(g, of, runstatus.Actuator, d, append([]fromStateChange{first}, more...), func(_ context.Context, a *App, _ mainloop.Fired) (toOutside, error) {
 		t := act(a)
 		if t.noting != nil {
-			return toOutside{t.request, func(_ context.Context, tell func(news) error) (bool, error) {
+			return toOutside{request: t.request, do: func(_ context.Context, tell func(news) error) (bool, error) {
 				return true, tell(news{noting: t.noting})
 			}}, nil
 		}
 		if t.do == nil {
 			return toOutside{request: t.request}, nil
 		}
-		return toOutside{t.request, func(ctx context.Context, _ func(news) error) (bool, error) { return true, t.do(ctx) }}, nil
+		return toOutside{request: t.request, do: func(ctx context.Context, _ func(news) error) (bool, error) { return true, t.do(ctx) }}, nil
 	})
 	h.pace, h.fix = p, fix
 	return h
 }
 
-type changing[T thing] func(ctx context.Context, a *App, j dispatch.Job) (ownChange[T], error)
+type changing[T thing] func(ctx context.Context, a *App, by mainloop.Fired) (ownChange[T], error)
 
 type tryAgain func(after time.Duration)
 
 type deciding[T thing] func(ctx context.Context, a *App, again tryAgain) (ownChange[T], error)
 
 func (decide deciding[T]) once() changing[T] {
-	return func(ctx context.Context, a *App, j dispatch.Job) (ownChange[T], error) {
-		return decide(ctx, a, j.Again)
+	return func(ctx context.Context, a *App, by mainloop.Fired) (ownChange[T], error) {
+		return decide(ctx, a, by.Again)
 	}
 }
 
-func (decide changing[T]) of(of T) func(ctx context.Context, a *App, j dispatch.Job) (toState, error) {
-	return func(ctx context.Context, a *App, j dispatch.Job) (toState, error) {
-		change, err := decide(ctx, a, j)
+func (decide changing[T]) of(of T) func(ctx context.Context, a *App, by mainloop.Fired) (toState, error) {
+	return func(ctx context.Context, a *App, by mainloop.Fired) (toState, error) {
+		change, err := decide(ctx, a, by)
 		if change == nil {
 			return toState{}, err
 		}

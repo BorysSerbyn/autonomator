@@ -210,9 +210,12 @@ func (a *App) converts() error {
 	if err := a.Layout.migrate(a.Plugins.Secrets, nil); err != nil || !exists(a.Layout.MigrationLeft()) {
 		return err
 	}
-	apart := NewApp(a.Layout, a.Plugins.Secrets)
-	g := apart.hold(newGraph())
-	defer g.disp.Close()
+	return a.convertsWith(newGraph())
+}
+
+func (a *App) convertsWith(g *graph) error {
+	NewApp(a.Layout, a.Plugins.Secrets).hold(g)
+	defer g.loop.Close()
 	if err := errors.Join(g.settle(context.Background()), g.readSaved()); err != nil {
 		logf("loading what an earlier version left: %v", err)
 	}

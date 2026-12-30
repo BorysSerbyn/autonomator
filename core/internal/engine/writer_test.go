@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -52,7 +52,7 @@ func TestAnOwnHooksRunIsRecordedOnlyWhenItChangedSomethingOrFailed(t *testing.T)
 	n := probed(g)
 	var found ownChange[*probe]
 	var failure error
-	h := g.sensor(n, does("try"), func(context.Context, *App, dispatch.Job) (ownChange[*probe], error) {
+	h := g.sensor(n, does("try"), func(context.Context, *App, mainloop.Fired) (ownChange[*probe], error) {
 		return found, failure
 	}, onStream("s"))
 	ran := func(want string) {
@@ -80,7 +80,7 @@ func TestAHookIsTriggeredByEachOfItsTriggersWhileItsInForce(t *testing.T) {
 	g := loaded(testApp(t))
 	n := probed(g)
 	var changing value[bool]
-	g.sensor(n, does("try"), func(context.Context, *App, dispatch.Job) (ownChange[*probe], error) { return nil, nil },
+	g.sensor(n, does("try"), func(context.Context, *App, mainloop.Fired) (ownChange[*probe], error) { return nil, nil },
 		onStream("mail"), onStream("calls"), onStream("news").onlyWhile(evaluating.Of1(&changing, isKept)))
 	triggers := func(stream, event string) bool {
 		return len(given(g.triggersOn(n, stream), occurrence.Observed{ID: "1", Type: event, Stream: stream, At: time.Now()})) > 0

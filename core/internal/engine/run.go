@@ -147,7 +147,7 @@ func (r *automationRun) run(ctx context.Context) error {
 
 func (r *automationRun) turn(ctx context.Context, called time.Time) (release func(), err error) {
 	for {
-		if err := r.g.disp.OnceBuilt(ctx); err != nil {
+		if err := r.g.loop.OnceBuilt(ctx); err != nil {
 			return nil, err
 		}
 		if r.def = r.n.runnable(); r.def == nil {
@@ -400,7 +400,7 @@ func forOccurrence(run runstatus.Run, o occurrence.Actual) runstatus.Run {
 func notRun(a *App, j dispatch.Job, why error) error {
 	ask := askedBy(j)
 	ask.answer(nil, why)
-	switch n := a.graph.automation(j.Hook()); {
+	switch n := a.graph.automation(j.Of()); {
 	case n == nil || ask == nil:
 	case j.QueuedAt != nil && ask.shows(j.Why):
 		ends(a, entryFor(j.Why, stoppedWaiting(j.QueuedAt, why.Error())))

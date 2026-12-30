@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
@@ -25,7 +25,7 @@ func deleteSecretsOnceGone(o needsTrust) func(a *App) task {
 }
 
 func forgetOnceGone(o needsTrust) changing[needsTrust] {
-	return func(_ context.Context, a *App, _ dispatch.Job) (ownChange[needsTrust], error) {
+	return func(_ context.Context, a *App, _ mainloop.Fired) (ownChange[needsTrust], error) {
 		if !a.longGone(o) || slices.ContainsFunc(secretKeysOf(o), func(key string) bool {
 			_, stored, err := secrets.Lookup(a.Plugins.Secrets, key)
 			return stored || err != nil

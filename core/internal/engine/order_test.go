@@ -51,7 +51,7 @@ func untidied(t *testing.T, tidies func(), atMost time.Duration) (*tidied, *show
 	g, shown := a.graph, &shownNow{}
 	n := needed(a, &tidied{tidies: tidies, atMost: atMost, shown: shown})
 	pipelineOf(t, a)
-	g.disp.Wait()
+	g.loop.Going.Wait()
 	shown.is = nil
 	if err := g.writer.apply(&changeOf[*tidied]{n, func(n *tidied) error { return n.seen.holds("untidy") }}); err != nil {
 		t.Fatal(err)
@@ -61,7 +61,7 @@ func untidied(t *testing.T, tidies func(), atMost time.Duration) (*tidied, *show
 
 func TestWhatAControllerIsPuttingInOrderIsntShown(t *testing.T) {
 	n, shown := untidied(t, func() { time.Sleep(300 * time.Millisecond) }, time.Minute)
-	n.g.disp.Wait()
+	n.g.loop.Going.Wait()
 	if is := shown.all(); len(is) == 0 || slices.Contains(is, "untidy") {
 		t.Fatalf("shown %q", is)
 	}
@@ -81,7 +81,7 @@ func TestAControllerThatHangsHoldsNothingBackForLongAndShowsOnItsThing(t *testin
 	}
 	close(ends)
 	until(t, "no longer hanging", func() bool { return !hangs() })
-	n.g.disp.Wait()
+	n.g.loop.Going.Wait()
 	if is := shown.all(); is[len(is)-1] != "tidy" {
 		t.Fatalf("shown %q", is)
 	}

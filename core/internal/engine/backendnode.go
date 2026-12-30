@@ -9,8 +9,8 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
@@ -85,7 +85,7 @@ func (n *backendNode) env() llm.Env {
 
 func (n *backendNode) chosen() (llm.Backend, error) { return registry.Select(n.env()) }
 
-func readBackend(_ context.Context, a *App, _ dispatch.Job) (ownChange[*backendNode], error) {
+func readBackend(_ context.Context, a *App, _ mainloop.Fired) (ownChange[*backendNode], error) {
 	r, asked := backendReading{}, a.Settings()
 	env := a.graph.backend().env()
 	if !env.KnownCLI.StillStands(time.Now()) {

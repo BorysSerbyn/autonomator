@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -66,8 +65,8 @@ func TestTheHealthCheckExampleFailsWhileAnEndpointIsDown(t *testing.T) {
 		status = asked.status
 		failures.Store(asked.failures)
 		occ := ok(a.RunNow(x, nil, time.Now()))(t)
-		p.disp.Take(dispatch.Job{Why: occ})
-		p.disp.Wait()
+		runsNow(p, occ)
+		p.loop.Going.Wait()
 		if run := lastRunOf(a, x.Name()); run == nil || run.Outcome != asked.want || !strings.HasSuffix(run.Reason, asked.reason) {
 			t.Fatalf("after %d of %d: %+v", asked.failures, asked.status, run)
 		}

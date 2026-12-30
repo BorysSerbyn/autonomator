@@ -18,7 +18,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
@@ -304,7 +304,7 @@ func TestAFolderThatDoesntAnswerHoldsUpNothingAPersonWaitsFor(t *testing.T) {
 		waits := func(long time.Duration) {
 			t.Helper()
 			began := time.Now()
-			if err := a.graph.run(t.Context(), n.checker); !errors.Is(err, dispatch.ErrStuck) || time.Since(began) != long {
+			if err := a.graph.run(t.Context(), n.checker); !errors.Is(err, mainloop.ErrStuck) || time.Since(began) != long {
 				t.Fatalf("waited %s: %v", time.Since(began), err)
 			}
 		}
@@ -350,7 +350,7 @@ func TestAFolderThatDoesntAnswerHoldsUpNothingAPersonWaitsFor(t *testing.T) {
 		}
 		time.Sleep(2 * time.Second)
 		synctest.Wait()
-		if n.folderUnchecked() || a.graph.disp.IsStuck(n.checker.Name()) {
+		if n.folderUnchecked() || a.graph.loop.IsStuck(n.checker.Name()) {
 			t.Fatalf("set to another folder: unchecked %t", n.folderUnchecked())
 		}
 	})
@@ -432,7 +432,7 @@ func TestWhatComesBeforeAnEditMadeByHandIsCheckedStillRuns(t *testing.T) {
 	p := pipelineOf(t, a)
 	tick, hour := ticksOn(t, p), time.Now().Truncate(time.Hour)
 	tick(hour.Add(-time.Minute))
-	p.disp.Wait()
+	p.loop.Going.Wait()
 
 	choosesByHand(t, a, "claude-code")
 	writeFile(t, promptPath(a.Layout, "brief", brief(is)), brief(is))
@@ -445,7 +445,7 @@ func TestWhatComesBeforeAnEditMadeByHandIsCheckedStillRuns(t *testing.T) {
 	}
 	hear(p, "cal", event("standup", "meeting.started", time.Now()))
 	tick(hour.Add(time.Second))
-	p.disp.Wait()
+	p.loop.Going.Wait()
 	for _, name := range []string{"brief", "sorter"} {
 		if run := lastRunOf(a, name); run == nil || run.Outcome != runstatus.OutcomeSuccess {
 			t.Errorf("%s: %+v", name, run)

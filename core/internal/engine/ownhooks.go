@@ -88,7 +88,7 @@ func isAmong(hook string, these *[]string) bool { return these != nil && slices.
 func (t *tending) seesWhatsStuck() {
 	var stuck []string
 	for _, h := range t.hooks {
-		if t.g.disp.IsStuck(h.Name()) {
+		if t.g.loop.IsStuck(h.Name()) {
 			stuck = append(stuck, h.Name())
 		}
 	}

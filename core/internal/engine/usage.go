@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
@@ -101,7 +101,7 @@ var measureUsage = func(ctx context.Context, a *App, asked usageAsked) (usage.Me
 
 const usageEvery = 5 * time.Minute
 
-func readUsage(ctx context.Context, a *App, j dispatch.Job) (ownChange[*backendNode], error) {
+func readUsage(ctx context.Context, a *App, by mainloop.Fired) (ownChange[*backendNode], error) {
 	asked, err := usageAskedIn(a.Settings())
 	if err != nil {
 		return nil, err
@@ -112,7 +112,7 @@ func readUsage(ctx context.Context, a *App, j dispatch.Job) (ownChange[*backendN
 		spent = ss[len(ss)-1].StartedAt
 	}
 	readFor := fmt.Sprint(asked, n.statusLine().Latest().UnixNano(), spent.UnixNano(), n.limitsHit().Latest())
-	if !byHand(j) && !n.usage.Load().due(now, usageEvery, readFor) {
+	if !by.ByHand && !n.usage.Load().due(now, usageEvery, readFor) {
 		return nil, nil
 	}
 	is, err := measureUsage(ctx, a, asked)

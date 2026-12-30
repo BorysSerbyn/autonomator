@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -23,6 +24,11 @@ type admission struct{ n *automation }
 
 func (is admission) Admits(ctx context.Context, j dispatch.Job) (why occurrence.Actual, admitted bool) {
 	n := is.n
+	_ = n.g.loop.OnceBuilt(ctx)
+	if n.g.automation(n.name) == nil {
+		n.g.notThere(j)
+		return j.Why, false
+	}
 	if j.Why.Origin() == occurrence.Manual {
 		return j.Why, true
 	}
@@ -287,9 +293,14 @@ func stoppedWaiting(queuedAt *time.Time, reason string) runstatus.Run {
 	return runstatus.Run{StartedAt: now, FinishedAt: &now, QueuedAt: queuedAt, Outcome: runstatus.OutcomeStopped, Reason: reason}
 }
 
+func (n *automation) jobFor(why occurrence.Actual, ask any) dispatch.Job {
+	return dispatch.Job{Why: why, Ask: ask, Way: n.way(why), Admits: admission{n}, Does: func(ctx context.Context, j dispatch.Job) {
+		_ = n.carriesOut(mainloop.OnItsOwn(ctx), j)
+	}}
+}
+
 func (n *automation) way(why occurrence.Actual) dispatch.Way {
-	isDue := why.Origin() != occurrence.Manual
-	w := dispatch.Way{Merges: isDue, OnlyLatest: isDue}
+	w := dispatch.Way{OnlyLatest: why.Origin() != occurrence.Manual}
 	if def := n.runnable(); def != nil {
 		w.OneAtATime = def.Config.Queued
 		if why.Origin() == occurrence.OnEvent {
@@ -300,9 +311,9 @@ func (n *automation) way(why occurrence.Actual) dispatch.Way {
 }
 
 func (g *graph) notThere(j dispatch.Job) {
-	if g.automation(j.Hook()) == nil && !j.Why.CatchesUp() && !j.Why.Empty() {
-		logf("%s: not run %s: it's no longer installed", j.Hook(), j.Why.ForText())
-		_ = notRun(g.app, j, errNotInstalled(j.Hook()))
+	if !j.Why.CatchesUp() && !j.Why.Empty() {
+		logf("%s: not run %s: it's no longer installed", j.Of(), j.Why.ForText())
+		_ = notRun(g.app, j, errNotInstalled(j.Of()))
 	}
 }
 

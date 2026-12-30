@@ -4,6 +4,8 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/going"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 )
 
 func newGraph() *graph {
@@ -13,7 +15,9 @@ func newGraph() *graph {
 	g.evaluating = &followed[*pushedStatus, StatusQuery, *encodedStatus]{by: g, what: askEvaluators, last: neverKept[*pushedStatus], now: g.evaluatedNow, part: (*pushedStatus).partFor, pace: evaluatorsShownEvery}
 	g.lastChange = &followed[time.Time, struct{}, time.Time]{by: g, what: askLastChange, last: neverKept[time.Time], now: g.lastChangesMoved, part: allOfIt[time.Time], pace: evaluatorsShownEvery}
 	g.followables = map[string]followable{askWatch: g.watching, askEvaluators: g.evaluating, askLastChange: g.lastChange}
-	g.disp = &dispatch.Dispatcher{Hook: g.named, Gone: g.notThere, StuckOrNot: g.saysStuckOrNot}
+	under := &going.Count{}
+	g.disp = &dispatch.Dispatcher{Going: under}
+	g.loop = &mainloop.Loop{Going: under, Hearing: g.hearsAChange, Stands: g.stands, StuckOrNot: g.saysStuckOrNot, Between: g.writer.betweenChanges, OverIsPart: partOf(theAppsKey, aChangeIsOver)}
 	return g
 }
 

@@ -115,29 +115,3 @@ func (k *Kept) Now(each []*Change) Kept {
 }
 
 func (k Kept) Same(as Kept) bool { return k.at.Equal(as.at) }
-
-type UnderWay struct{ each []underWay }
-
-type underWay struct {
-	is     *Change
-	isOver func() bool
-}
-
-func (u underWay) over() bool { return u.isOver() }
-
-func (w *UnderWay) Begins(c *Change, isOver func() bool) {
-	w.each = append(w.each, underWay{c, isOver})
-}
-
-func (w *UnderWay) AnyOver() bool { return slices.ContainsFunc(w.each, underWay.over) }
-
-func (w *UnderWay) TakesOutWhatsOver() (over []*Change) {
-	w.each = slices.DeleteFunc(w.each, func(u underWay) bool {
-		if u.over() {
-			over = append(over, u.is)
-			return true
-		}
-		return false
-	})
-	return over
-}

@@ -7,7 +7,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
@@ -52,8 +52,8 @@ func (n *mcpEndpoint) servesEarly(r *streams.Runner) {
 	}
 }
 
-func readWhereMCPIsServed(_ context.Context, _ *App, j dispatch.Job) (ownChange[*mcpEndpoint], error) {
-	evs := j.Why.Observed()
+func readWhereMCPIsServed(_ context.Context, _ *App, by mainloop.Fired) (ownChange[*mcpEndpoint], error) {
+	evs := by.Observed
 	if len(evs) == 0 {
 		return nil, nil
 	}
@@ -63,10 +63,10 @@ func readWhereMCPIsServed(_ context.Context, _ *App, j dispatch.Job) (ownChange[
 
 const mcpEndpointEvery = 5 * time.Minute
 
-func readMCPEndpoint(ctx context.Context, a *App, j dispatch.Job) (ownChange[*mcpEndpoint], error) {
+func readMCPEndpoint(ctx context.Context, a *App, by mainloop.Fired) (ownChange[*mcpEndpoint], error) {
 	n, now := a.graph.mcpEndpoint(), time.Now()
 	check, readFor, err := n.itsCheck(a)
-	if err != nil || !byHand(j) && !n.missing.Load().due(now, mcpEndpointEvery, readFor) {
+	if err != nil || !by.ByHand && !n.missing.Load().due(now, mcpEndpointEvery, readFor) {
 		return nil, err
 	}
 	why, err := check(ctx)

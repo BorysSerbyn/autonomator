@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
@@ -24,7 +25,7 @@ func evaluatorsDiffer(g *graph) (differ []string) {
 			if in.Output != nil {
 				continue
 			}
-			if pieces++; !slices.Contains(tells.whoHears(in.Piece), Hook(e.hook)) {
+			if pieces++; !slices.Contains(tells.whoHears(in.Piece), mainloop.Hook(e.hook)) {
 				differ = append(differ, fmt.Sprintf("%s doesn't hear %s", e.hook.Name(), in.Piece))
 			}
 		}
@@ -93,7 +94,7 @@ func TestAnEventThatComesAsATriggerChangesIsHeardAndEveryListFollows(t *testing.
 	var sent []string
 	for i, stream := range []string{"mail", "cal", "mail"} {
 		writeFile(t, path, hearing(stream))
-		p.disp.Take(byHandNow(a.graph.dataFolder().looker)...)
+		p.loop.Gives(t.Context(), byHandNow(a.graph.dataFolder().looker)...)
 		waitUntil(t, "its file to be taken in", func() bool { return n.runnable().On.Stream == stream && a.graph.needsTakenIn(n) == nil })
 		x, err := a.InstalledAutomation("hears")
 		if err != nil {
@@ -107,7 +108,7 @@ func TestAnEventThatComesAsATriggerChangesIsHeardAndEveryListFollows(t *testing.
 		p.prints(stream, []occurrence.Observed{{ID: id, Type: "came", At: time.Now(), Stream: stream}})
 		waitUntil(t, "the event as it changed to "+stream, func() bool { return len(gotEvents(a, "hears")) == len(sent) })
 	}
-	p.disp.Wait()
+	p.loop.Going.Wait()
 	if differ := listsDiffer(a.graph); len(differ) > 0 {
 		t.Fatalf("lists that don't match the triggers:\n%s", strings.Join(differ, "\n"))
 	}

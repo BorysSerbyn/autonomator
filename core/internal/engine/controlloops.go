@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/pings"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
@@ -69,7 +69,7 @@ func (n *appNode) tend(g *graph) {
 	g.builder(n, does("make "+whatShouldExist), makeWhatShouldExist, changeToIts(n, whatShouldExist))
 	g.controller(n, does("subscribe the evaluators"), n.subscribesEvaluators, changeToIts(n, whatExists), changeToIts(n, thatItStarted))
 	n.rememberer = g.controller(n, does("remember the last changes"), n.remembersWhatsOver, changeToIts(n, aChangeIsOver))
-	n.rememberer.turn = dispatch.Anytime
+	n.rememberer.turn = mainloop.Anytime
 	g.actuator(n, does("show the last changes"), said.Text{}, pace{}, showTheLastChanges, changeToIts(n, theLastChanges))
 	n.keepsItsLogShort(g)
 	n.judgesTheWhole(g)
@@ -217,17 +217,16 @@ func (g *graph) tendInstalled(o needsTrust) {
 	g.sensor(o, does("forget "+called+" once it's long gone").shortly("forget it once it's long gone"), forgetOnceGone(o), every(time.Hour).onlyWhile(evaluating.Of1(&o.installed().fileGone, isKept)))
 }
 
-func readDataFolder(_ context.Context, a *App, _ dispatch.Job) (ownChange[*dataFolder], error) {
+func readDataFolder(_ context.Context, a *App, _ mainloop.Fired) (ownChange[*dataFolder], error) {
 	read := folderReading{setAside: a.Layout.setAsideKept(), secrets: a.SecretsProblems()}
 	return func(n *dataFolder) error { return n.reading.holds(read) }, nil
 }
 
 func (n *automation) automates(g *graph) {
 	h := n.automator
-	h.g, h.triggers = g, evaluating.Fixed([]fromOutside{onStream(whatsAskedFor)})
-	h.due = func(ev occurrence.Observed) (dispatch.Job, bool) { return jobAsked(ev), true }
-	h.sealing(n.way, func(_ context.Context, _ *App, j dispatch.Job) (toOutside, error) {
-		return toOutside{do: func(ctx context.Context, _ func(news) error) (bool, error) { return true, n.carriesOut(ctx, j) }}, nil
-	})
-	h.sealed.AdmittedBy(admission{n})
+	h.g, h.eachAlone, h.triggers = g, true, evaluating.Fixed([]fromOutside{onStream(whatsAskedFor)})
+	h.act = func(_ context.Context, _ *App, by mainloop.Fired) (toOutside, error) {
+		j := n.jobFor(whatsAsked(by.Observed[0]))
+		return toOutside{job: &j}, nil
+	}
 }

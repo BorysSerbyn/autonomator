@@ -17,7 +17,7 @@ func ticked(t testing.TB, a *App, name string, at time.Time) {
 	n := loaded(a).automation(name)
 	takesIn(a, name, occurrence.Observed{Type: occurrence.Ticked, Stream: theClock, Data: occurrence.Tick{Since: at, At: at}.Data()})
 	for _, i := range n.toDo().items.Waiting() {
-		j := jobAsked(askingFor(name, i))
+		j := jobFor(a, name, i)
 		if _, stale := j.Why.Stale(at, n.runnable().Config.Staleness); stale {
 			recordMissed(a, j, droppedRun(nil, "not run"))
 		} else if err := n.toDo().items.Drop(i.ID()); err != nil {

@@ -8,27 +8,26 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/stories"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 func (g *graph) reporter[V any](of thing, d deed, tells func(evaluating.Moved[V], []passing.Change) news, on fromOutput) {
-	r := own(g, of, "", d, []fromOutput{on}, func(_ context.Context, _ *App, j dispatch.Job) (toOutside, error) {
+	r := own(g, of, "", d, []fromOutput{on}, func(_ context.Context, _ *App, by mainloop.Fired) (toOutside, error) {
 		return toOutside{do: func(_ context.Context, tell func(news) error) (told bool, err error) {
-			for _, ev := range j.Why.Observed() {
+			for _, ev := range by.Observed {
 				is, there := outputIn[V](ev)
 				if !there {
 					continue
 				}
 				n := tells(is, changesSoFar(ev))
 				if len(n.lines)+len(n.notices) > 0 {
-					told, n.because = true, changesOf(causesOf(ev))
+					told, n.because = true, changesOf(ev)
 				}
 				if err = tell(n); err != nil {
 					break
@@ -37,13 +36,6 @@ func (g *graph) reporter[V any](of thing, d deed, tells func(evaluating.Moved[V]
 			return told, err
 		}}, nil
 	})
-	due := r.due
-	r.due = func(ev occurrence.Observed) (j dispatch.Job, wanted bool) {
-		if !on.inForce() {
-			return j, false
-		}
-		return due(ev)
-	}
 	t := of.tendedBy()
 	t.reporters = append(t.reporters, r)
 }

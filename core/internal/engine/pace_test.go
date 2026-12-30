@@ -9,8 +9,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -55,13 +54,12 @@ func TestAnActuatorRunsAtItsPace(t *testing.T) {
 					return task{request: now.Load().request, do: func(context.Context) error { runs.Add(1); return now.Load().fails }}
 				}, changeTo(a.graph.mcpEndpoint()))
 				ctx, cancel := context.WithCancel(context.Background())
-				d := &dispatch.Dispatcher{Hook: func(string) *dispatch.Hook { return h.forTheDispatcher() }}
-				d.RunsUnder(ctx)
+				l := onALoopOfItsOwn(ctx)
 				for i, s := range c.steps {
 					time.Sleep(s.after)
 					synctest.Wait()
 					now.Store(&s)
-					d.Take(dispatch.Job{Why: occurrence.Of(h.Name(), occurrence.OnEvent)})
+					l.Gives(ctx, mainloop.Given{To: h})
 					synctest.Wait()
 					if runs := int(runs.Load()); runs != s.runs {
 						t.Errorf("step %d: %d runs, not %d", i, runs, s.runs)
@@ -71,7 +69,7 @@ func TestAnActuatorRunsAtItsPace(t *testing.T) {
 					}
 				}
 				cancel()
-				d.Wait()
+				l.Going.Wait()
 			})
 		})
 	}
@@ -87,12 +85,11 @@ func TestAStateFileIsWrittenAtOnceAfterATriggerThatChangedNothing(t *testing.T) 
 		h := hookNamed(a.graph, "keep the state file of automation standup").(*Actuator)
 		file := a.Layout.StateOf(automationKey + "standup")
 		ctx, cancel := context.WithCancel(context.Background())
-		d := &dispatch.Dispatcher{Hook: func(string) *dispatch.Hook { return h.forTheDispatcher() }}
-		d.RunsUnder(ctx)
-		defer d.Wait()
+		l := onALoopOfItsOwn(ctx)
+		defer l.Going.Wait()
 		defer cancel()
 		saved := func() bool {
-			d.Take(dispatch.Job{Why: occurrence.Of(h.Name(), occurrence.OnEvent)})
+			l.Gives(ctx, mainloop.Given{To: h})
 			synctest.Wait()
 			_, err := os.Stat(file)
 			return err == nil
@@ -115,6 +112,46 @@ func TestAStateFileIsWrittenAtOnceAfterATriggerThatChangedNothing(t *testing.T) 
 		synctest.Wait()
 		if _, err := os.Stat(file); err != nil {
 			t.Fatalf("a second later: %v", err)
+		}
+	})
+}
+
+func TestAnActuatorFiredWhileItsJobRunsDecidesAgainAfterwardsAndDoesNothingTwice(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := testApp(t)
+		var wanted, is, runs atomic.Int32
+		goesOn := make(chan struct{})
+		h := a.graph.actuator(a.graph.mcpEndpoint(), does("try"), said.Text{}, pace{}, func(*App) task {
+			to := wanted.Load()
+			if is.Load() == to {
+				return task{}
+			}
+			return task{do: func(context.Context) error { runs.Add(1); <-goesOn; is.Store(to); return nil }}
+		}, changeTo(a.graph.mcpEndpoint()))
+		l := onALoopOfItsOwn(t.Context())
+		fires := func(to int32) {
+			wanted.Store(to)
+			l.Gives(t.Context(), mainloop.Given{To: h})
+			synctest.Wait()
+		}
+		done := func(times int32) {
+			t.Helper()
+			goesOn <- struct{}{}
+			synctest.Wait()
+			if runs.Load() != times {
+				t.Fatalf("it did its job %d times, not %d", runs.Load(), times)
+			}
+		}
+		fires(1)
+		fires(1)
+		fires(1)
+		done(1)
+		fires(2)
+		fires(3)
+		done(3)
+		done(3)
+		if is.Load() != 3 {
+			t.Fatalf("it's left at %d", is.Load())
 		}
 	})
 }

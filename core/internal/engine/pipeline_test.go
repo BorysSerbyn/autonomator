@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
@@ -118,7 +119,7 @@ func listen(t *testing.T, a *App) *pipeline {
 
 func hear(p *pipeline, stream string, evs ...occurrence.Observed) {
 	p.prints(stream, evs)
-	p.disp.Wait()
+	p.loop.Going.Wait()
 }
 
 func event(id, typ string, at time.Time) occurrence.Observed {
@@ -189,7 +190,7 @@ func TestABurstPausesItOnce(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(b.Layout.ProgramData("open-meet"), "go"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	q.disp.Wait()
+	q.loop.Going.Wait()
 	runs, _ := history.List(b.Layout.History(), history.Filter{Hook: "open-meet"})
 	pauses := 0
 	for _, r := range runs {
@@ -221,7 +222,7 @@ func TestPausingAStreamLeavesARoutineQueuedBehindItsWork(t *testing.T) {
 	}
 	p.runner.End("inbox")
 	close(m.gate)
-	p.disp.Wait()
+	p.loop.Going.Wait()
 	runs, _ := history.List(a.Layout.History(), history.Filter{Hook: "standup"})
 	if len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeSuccess {
 		t.Fatalf("the routine queued behind the stream's work: %+v", runs)
@@ -261,16 +262,16 @@ func TestARunWaitingWhoseFileIsDeletedIsRecordedAsNotRun(t *testing.T) {
 	m := &fakeModel{gate: make(chan struct{}), started: make(chan struct{})}
 	useModel(t, a, m)
 	p := listen(t, a)
-	for _, name := range []string{"first", "second"} {
-		askedToRun(a, name)
-	}
+	askedToRun(a, "first")
+	<-m.started
+	askedToRun(a, "second")
 	waitOutcome(t, a, "second", runstatus.OutcomeQueued)
 	if err := os.Remove(promptPath(a.Layout, "second", "Go.\n")); err != nil {
 		t.Fatal(err)
 	}
 	loaded(a)
 	close(m.gate)
-	p.disp.Wait()
+	p.loop.Going.Wait()
 	runs, _ := history.List(a.Layout.History(), history.Filter{Hook: "second"})
 	if len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeStopped || !strings.Contains(runs[0].Reason, "no longer installed") {
 		t.Fatalf("runs %+v", runs)
@@ -285,9 +286,9 @@ func TestStoppingARunWaitingForItsTurn(t *testing.T) {
 	useModel(t, a, m)
 	p := listen(t, a)
 	defer close(m.gate)
-	for _, name := range []string{"first", "second"} {
-		askedToRun(a, name)
-	}
+	askedToRun(a, "first")
+	<-m.started
+	askedToRun(a, "second")
 	waitOutcome(t, a, "second", runstatus.OutcomeQueued)
 	if out, err := p.stopAsked(context.Background(), "second"); err != nil || out.Outcome != runstatus.OutcomeStopped || !strings.Contains(out.Reason, "while waiting for its turn") {
 		t.Fatalf("stopped: %+v %v", out, err)
@@ -302,7 +303,7 @@ func TestStoppingARunWaitingForItsTurn(t *testing.T) {
 
 func submit(p *pipeline, name string, evs ...occurrence.Observed) {
 	takesIn(p.a, name, evs...)
-	p.disp.Wait()
+	p.loop.Going.Wait()
 }
 
 type fakeModel struct {
@@ -391,7 +392,7 @@ func TestBatching(t *testing.T) {
 	p.prints("inbox", []occurrence.Observed{ev("2")})
 	p.prints("inbox", []occurrence.Observed{ev("3"), ev("4")})
 	close(m.gate)
-	p.disp.Wait()
+	p.loop.Going.Wait()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	ids := func(j llm.Job) []string {
@@ -420,7 +421,7 @@ func TestMissedScheduledRunRecordedOnce(t *testing.T) {
 	morning := time.Date(2026, 11, 18, 9, 0, 0, 0, time.Local)
 	tick(morning)
 	tick(morning.Add(3 * time.Hour))
-	p.disp.Wait()
+	p.loop.Going.Wait()
 	a = a.reloaded(t)
 	tick = ticksOn(t, pipelineOf(t, a))
 	tick(morning.Add(3*time.Hour + time.Minute))
@@ -535,8 +536,8 @@ func TestPausingOrStoppingDropsWaitingEvents(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			p.disp.Wait()
-			if got := gotEvents(a, "open-meet"); !slices.Equal(got, []string{"1"}) || p.disp.Busy("open-meet") {
+			p.loop.Going.Wait()
+			if got := gotEvents(a, "open-meet"); !slices.Equal(got, []string{"1"}) || a.graph.runsOrWillRun("open-meet") {
 				t.Fatalf("ran after the %s: %v", how, got)
 			}
 			waits := 0
@@ -559,23 +560,19 @@ func TestAnEventItsStreamPrintedIsHeardThoughTheStreamStopsWhileItWaits(t *testi
 			ctx, stop := context.WithCancel(context.Background())
 			p := newPipeline(ctx, a)
 			t.Cleanup(func() { stop(); p.stop() })
-			keeper, hangs, kept := a.graph.subscribedTo("cal").keeper.Name(), atomic.Bool{}, make(chan struct{})
+			keeper, hangs, kept := a.graph.subscribedTo("cal").keeper, atomic.Bool{}, make(chan struct{})
 			free := sync.OnceFunc(func() { close(kept) })
 			t.Cleanup(free)
-			p.disp.Hook = func(name string) *dispatch.Hook {
-				if name == keeper && hangs.Load() {
-					return dispatch.NewHook(name, func(occurrence.Actual) dispatch.Way { return dispatch.Way{Turn: dispatch.Building} }, func(context.Context, dispatch.Job) error {
-						hangs.Store(false)
-						<-kept
-						return nil
-					})
+			p.loop.Stands = func(h mainloop.Hook) bool {
+				if h == keeper && hangs.Swap(false) {
+					<-kept
 				}
-				return a.graph.named(name)
+				return a.graph.stands(h)
 			}
 			begun(t, p)
-			p.disp.Wait()
+			p.loop.Going.Wait()
 			hangs.Store(true)
-			p.disp.Take(dispatch.Job{Why: occurrence.Of(keeper, occurrence.Manual)})
+			p.loop.Gives(t.Context(), byHandNow(keeper)...)
 			waitUntil(t, "its subscribers being kept", func() bool { return !hangs.Load() })
 			p.runner.Start(streams.Run{Stream: streams.Stream{Name: "cal", Mode: streams.ModeLive, Open: streams.Reading(func(ctx context.Context, _ string, w io.Writer) error {
 				_, err := io.WriteString(w, `{"id":"1","type":"meeting.started"}`+"\n")
@@ -599,7 +596,7 @@ func TestAnEventItsStreamPrintedIsHeardThoughTheStreamStopsWhileItWaits(t *testi
 			}
 			waitUntil(t, "the event kept for the next start", func() bool { return len(a.graph.automation("open-meet").toDo().items.Waiting()) == 1 })
 			free()
-			p.disp.Wait()
+			p.loop.Going.Wait()
 			if run := lastRunOf(a, "open-meet"); run != nil {
 				t.Fatalf("recorded as %+v", run)
 			}
@@ -629,7 +626,7 @@ func TestARunThatNeverGetsItsTurnIsntLeftQueued(t *testing.T) {
 	time.Sleep(1100 * time.Millisecond)
 	came("3")
 	close(m.gate)
-	p.disp.Wait()
+	p.loop.Going.Wait()
 	for _, name := range []string{"single", "batch"} {
 		for _, r := range ok(history.List(a.Layout.History(), history.Filter{Hook: name}))(t) {
 			if r.Outcome == runstatus.OutcomeQueued {
@@ -649,7 +646,7 @@ func TestSayingARunWaitsAfterItRanLeavesItAsItRan(t *testing.T) {
 	p := listen(t, a)
 	j := waitsInLine(a, dispatch.Job{Why: occurrence.Of("triage", occurrence.OnEvent, occurrence.Observed{ID: "1", Type: "email.received", At: time.Now(), Stream: "inbox"})})
 	j.QueuedAt = new(time.Now())
-	p.disp.Wait()
+	p.loop.Going.Wait()
 	admission{a.graph.automation("triage")}.Queued(j)
 	if runs := ok(history.List(a.Layout.History(), history.Filter{Hook: "triage"}))(t); len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeSuccess {
 		t.Fatalf("it's left as %+v", runs)
@@ -672,7 +669,7 @@ func TestAnEventOfOneThatLostItsTrustIsDroppedWheneverItLostIt(t *testing.T) {
 	}
 	came("3")
 	writeFile(t, filepath.Join(a.Layout.ProgramData("open-meet"), "go"), "")
-	p.disp.Wait()
+	p.loop.Going.Wait()
 	if runs := ok(history.List(a.Layout.History(), history.Filter{Hook: "open-meet"}))(t); len(runs) != 2 || runs[0].Outcome != runstatus.OutcomeStopped || len(gotEvents(a, "open-meet")) != 1 {
 		t.Fatalf("runs %+v", runs)
 	}
@@ -769,8 +766,8 @@ func TestABusySensorStillHearsOfEachFileThatChanged(t *testing.T) {
 	a := testApp(t)
 	busy, free := make(chan struct{}), make(chan struct{})
 	var heard []string
-	a.graph.sensor(a.graph.dataFolder(), does("takes files in"), func(_ context.Context, _ *App, j dispatch.Job) (ownChange[*dataFolder], error) {
-		for _, ev := range j.Why.Observed() {
+	a.graph.sensor(a.graph.dataFolder(), does("takes files in"), func(_ context.Context, _ *App, by mainloop.Fired) (ownChange[*dataFolder], error) {
+		for _, ev := range by.Observed {
 			heard = append(heard, ev.ID)
 		}
 		if len(heard) == 1 {
@@ -791,7 +788,7 @@ func TestABusySensorStillHearsOfEachFileThatChanged(t *testing.T) {
 		changed(strconv.Itoa(i))
 	}
 	close(free)
-	p.disp.Wait()
+	p.loop.Going.Wait()
 	if !slices.Equal(heard, want) {
 		t.Fatalf("heard %d of %d: %q", len(heard), len(want), heard)
 	}

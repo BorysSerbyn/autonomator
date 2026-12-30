@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -68,8 +67,8 @@ func TestTheDeadManSwitchExampleRunsOnItsThreeEvents(t *testing.T) {
 	}{{"ping", runstatus.OutcomeSuccess}, {"failed", runstatus.OutcomeFailed}, {occurrence.Missed, runstatus.OutcomeFailed}} {
 		now := time.Now()
 		occ := ok(a.RunNow(x, &occurrence.Observed{ID: fired.typ, Type: fired.typ, At: now}, now))(t)
-		p.disp.Take(dispatch.Job{Why: occ})
-		p.disp.Wait()
+		runsNow(p, occ)
+		p.loop.Going.Wait()
 		if run := lastRunOf(a, x.Name()); run == nil || run.Outcome != fired.want {
 			t.Fatalf("on %s: %+v", fired.typ, run)
 		}
@@ -196,7 +195,7 @@ func TestAWindowWithAnEventHeardIsNotMissed(t *testing.T) {
 	tick := func(now time.Time) {
 		t.Helper()
 		ticks(now)
-		p.disp.Wait()
+		p.loop.Going.Wait()
 	}
 	tick(at(18, 8, 0, 0))
 	hear(p, "cal", event("started", "meeting.started", at(18, 9, 10, 0)))
