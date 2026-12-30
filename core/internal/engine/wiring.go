@@ -22,9 +22,9 @@ func init() {
 	promptStore = Hooks.(templates.Form)
 	templateForms = []templates.Form{promptStore, Streams.(templates.Form), Apps.(templates.Form)}
 	requests = []any{&notificationsAsked{}, &notificationAsked{}, &followedAsked{}, &remotesListed{}, &configuredAsked{}, &pluginsToConnect{}, &signInsToStore{}, &settingsAsked{}, &settingAsked{}, &memoriesAsked{}, &templatesListed{}, &templatePlanned{}, &templateUpdatesAsked{}, &runsPageAsked{}, &runEntryAsked{}, &hookAsked{}, &hooksListed{}, &streamAsked{}, &streamsListed{}, &appAsked{}, &appsListed{}, &pluginsAsked{}, &signInsAsked{}, &permissionsAsked{}, &reviewAsked{}, &untrustedAsked{}, &dependentsAsked{}, &catchUpPlanned{}, &gapsAsked{}, &updateAsked{},
-		&dismissedGaps{}, &trusted{}, &notified{}, &delivered{}, &releaseRead{}, &updateStarting{}, &acknowledged{}, &catchUpRequested{}, &dismissedStreamError{}, &settingChanged{}, &memoryAdded{}, &memoryRemoved{}, &memoryEdited{}, &memoriesCompacted{}, &turnedOn{}, &remoteSet{},
+		&dismissedGaps{}, &trusted{}, &notified{}, &delivered{}, &releaseRead{}, &statusLineSaw{}, &updateStarting{}, &acknowledged{}, &catchUpRequested{}, &dismissedStreamError{}, &settingChanged{}, &memoryAdded{}, &memoryRemoved{}, &memoryEdited{}, &memoriesCompacted{}, &turnedOn{}, &remoteSet{},
 		&deleteAct{}, &stopAct{}, &checkAct{}, &exportAct{}, &catchUpAct{}, &permissionAct{}, &runAct{}, &appOpenAct{}, &pluginsCheckAct{}, &hooksCheckAct{}, &servedAct{}, &acknowledgeAct{}, &usageAct{}, &setupAct{}, &backendAct{}, &reachAct{}, &compactAct{}, &defineAct{}, &reviewAct{}, &templateInstallAct{}, &templatesOverrideAct{}, &templatesSkipAct{}}
-	templateOf = shippedAs
+	templateOf = (*graph).shippedAs
 	kindsOfThings = append(kindsOfThings, kindOfThing{prefix: remoteKey, named: func(name string) thing { return Remotes.node(name) }}, kindOfThing{prefix: signInKey, named: func(name string) thing { return &SignIn{name: name} }}, kindOfThing{prefix: permissionKey, named: func(name string) thing { return &Permission{id: name} }},
 		kindOfThing{prefix: historyKey, named: func(name string) thing { return &runHistory{name: name, of: automationKey + name} }, comesTo: automationKey, folder: Layout.History},
 		kindOfThing{prefix: toDoKey, named: func(name string) thing { return &toDoList{name: name} }, comesTo: automationKey, folder: Layout.ToDos, state: "to-do"})

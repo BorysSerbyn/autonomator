@@ -25,7 +25,7 @@ type Protocol interface {
 	PlanLimit(msg string, now time.Time) *llm.PlanLimitError
 	SignInHint(msg string) string
 	StatusLine() (statusline.Format, error)
-	StatusLineUsage(input []byte) (session, weekly *usage.PlanWindow, err error)
+	StatusLineUsage(input []byte) (usage.Windows, error)
 }
 
 func ClaudeStatusLineFormats() []statusline.Format {

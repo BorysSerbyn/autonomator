@@ -206,8 +206,8 @@ func TestAServerThatRejectedASignInIsAskedAgainOnlyOnceItHasANewOne(t *testing.T
 
 func TestOverTheUsageLimitIsAttentionOnTheApp(t *testing.T) {
 	was := measureUsage
-	measureUsage = func(context.Context, *App, usageAsked) (usage.Report, error) {
-		return usage.Report{Over: true, Reason: "the plan's 5-hour usage is at 95%"}, nil
+	measureUsage = func(context.Context, *App, usageAsked) (usage.Measured, error) {
+		return usage.Measured{Report: usage.Report{Over: true, Reason: "the plan's 5-hour usage is at 95%"}}, nil
 	}
 	t.Cleanup(func() { measureUsage = was })
 	a := testApp(t)
@@ -392,7 +392,7 @@ func watchedAs(t *testing.T, a *App) (shows func(v StatusQuery) *runstatus.Statu
 	return func(v StatusQuery) *runstatus.Status {
 		t.Helper()
 		a.graph.disp.Wait()
-		is, _ := a.graph.watching.shown()
+		is, _ := a.graph.watching.last()
 		part := ok(is.partFor(v))(t)
 		return decoded(t, part)
 	}
@@ -462,7 +462,10 @@ func TestWhatsShownAndWhatsAskedForAreTheSameInEveryDetail(t *testing.T) {
 
 func TestEachSettingTheUsageIsMeasuredByHasItMeasuredAgain(t *testing.T) {
 	was, measured := measureUsage, 0
-	measureUsage = func(context.Context, *App, usageAsked) (usage.Report, error) { measured++; return usage.Report{}, nil }
+	measureUsage = func(context.Context, *App, usageAsked) (usage.Measured, error) {
+		measured++
+		return usage.Measured{}, nil
+	}
 	t.Cleanup(func() { measureUsage = was })
 	a := testApp(t)
 	read := func() int {

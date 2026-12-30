@@ -7,23 +7,23 @@ import (
 	"sync"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
 func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
-	defer keepShipped()()
 	ctx, done := daemonContext(ctx, a)
 	defer done()
+	ctx, stops := context.WithCancel(ctx)
+	defer stops()
 	unlock, err := lockAlone(ctx, a.Layout.DaemonLock())
 	if err != nil {
 		return errors.New("another " + product.Command + " daemon is already running")
 	}
 	defer unlock()
-	defer cappingDaemonLog()()
 	logf("daemon started (config %s)", a.Layout.Config())
 	asked := &daemonSocket{ready: make(chan struct{}), startedAt: time.Now()}
 	stopListening, err := asked.listen(ctx, a.Layout.DaemonSocket())
@@ -33,13 +33,12 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 	defer stopListening()
 	if err := a.Layout.migratedByNewer(); err != nil {
 		logf("daemon: %v", err)
-		d := refusing(ctx, a, err)
+		d := refusing(ctx, a)
 		asked.daemon = d
 		asked.started()
-		d.keepRefusing(ctx)
-		return nil
+		return d.keepRefusing(ctx)
 	}
-	a.convertsWhatWasLeft()
+	converted := a.convertsWhatWasLeft()
 	live := newGraph()
 	d := &daemon{live: live}
 	outdated := make(chan error, 1)
@@ -49,16 +48,13 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		default:
 		}
 	}
-	server := newMCPServer(ctx, serve)
-	defer server.close()
-	live.mcp = server
+	live.mcp = serve
 	if err := a.hold(live).settle(ctx); err != nil {
 		logf("loading what's installed: %v", err)
 	}
+	live.startsFrom(converted)
 	d.pl = newPipeline(ctx, a)
-	if err := live.run(ctx, live.mcpEndpoint().server); err != nil {
-		logf("can't serve MCP: %v", err)
-	}
+	live.mcpEndpoint().servesEarly(d.pl.runner)
 	asked.daemon = d
 	toRead, stopReading := context.WithCancel(ctx)
 	var reading sync.WaitGroup
@@ -81,41 +77,77 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		return nil
 	case err := <-outdated:
 		logf("daemon: stopping, so that it starts again as the version that converted it, or refuses: %v", err)
+		stops()
 		shutdown(d.pl)
 		return err
 	}
 }
 
 type daemon struct {
-	live    *graph
-	pl      *pipeline
-	refused error
+	live        *graph
+	pl          *pipeline
+	runsNothing bool
 }
 
-func refusing(ctx context.Context, a *App, why error) *daemon {
+var errNoLongerRefuses = errors.New("this version can use the data folder again: stopping, so that it starts with it")
+
+func (d *daemon) refuses() error {
+	if !d.runsNothing {
+		return nil
+	}
+	if newer := d.live.dataFolder().newer.Load(); newer != nil {
+		return *newer
+	}
+	return errNoLongerRefuses
+}
+
+func refusing(ctx context.Context, a *App) *daemon {
 	g := newGraph()
-	d := &daemon{live: g, refused: why}
+	d := &daemon{live: g, runsNothing: true}
 	a.holding(g, whatRefuses)
 	if err := g.disp.OnceBuilt(ctx); err == nil {
-		_ = g.run(ctx, g.dataFolder().versioner)
+		_ = d.readsWhichVersion(ctx)
 	}
 	_ = g.writer.apply(&changeOf[*appNode]{g.theApp(), func(n *appNode) error { return errors.Join(n.started.holds(true), n.heardAll.holds(true)) }})
 	return d
 }
 
-func (d *daemon) keepRefusing(ctx context.Context) {
-	_ = sysenv.Every(ctx, occurrence.TickEvery, func(at time.Time) error {
+func (d *daemon) readsWhichVersion(ctx context.Context) error {
+	return d.live.run(ctx, d.live.dataFolder().versioner)
+}
+
+func (d *daemon) keepRefusing(ctx context.Context) error {
+	return sysenv.Every(ctx, occurrence.TickEvery, func(at time.Time) error {
+		if err := d.readsWhichVersion(ctx); err != nil {
+			logf("reading which version converted the data folder: %v", err)
+		}
+		if why := d.refuses(); errors.Is(why, errNoLongerRefuses) {
+			return why
+		}
 		return d.live.writer.apply(&changeOf[*clockStream]{d.live.clock(), func(n *clockStream) error { return n.ticked.holds(at) }})
 	})
 }
 
 func (d *daemon) readNow(ctx context.Context) error {
-	return d.live.run(ctx, d.live.readingHooks()...)
+	return errors.Join(d.live.run(ctx, d.live.readingHooks()...), d.looksAgainForTheCLI(ctx))
+}
+
+func (d *daemon) usesTheLoginPath(ctx context.Context) {
+	shell := d.live.loginShell()
+	_ = d.live.run(ctx, shell.checker)
+	_ = d.live.run(ctx, shell.keeper)
+}
+
+func (d *daemon) looksAgainForTheCLI(ctx context.Context) error {
+	if !evaluating.Now(d.live.backendsCLIIsMissing()) {
+		return nil
+	}
+	d.usesTheLoginPath(ctx)
+	return d.live.run(ctx, d.live.backend().checker)
 }
 
 func (d *daemon) readsAndStreamsWithTheLoginPath(ctx context.Context) (read func(context.Context) error) {
-	_ = d.live.run(ctx, d.live.loginShell().checker)
-	_ = d.live.run(ctx, d.live.loginShell().keeper)
+	d.usesTheLoginPath(ctx)
 	read = d.live.asksFor(ctx, d.live.readingHooks()...)
 	if err := d.live.runStreams(ctx, d.pl.runner); err != nil {
 		logf("starting the streams: %v", err)
@@ -160,8 +192,7 @@ func shutdown(pl *pipeline) {
 	select {
 	case <-done:
 	case <-time.After(30 * time.Second):
-		programs.KillRunning()
-		logf("runs still going after 30s were killed; they'll be marked interrupted on the next start")
+		logf("runs still going after 30s end with the daemon; they'll be marked interrupted on the next start")
 	}
 	logf("daemon stopped")
 }

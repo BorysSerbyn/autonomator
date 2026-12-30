@@ -51,7 +51,7 @@ type event struct {
 func Serve(ctx context.Context, port int, route func(id string) (hook string, ok bool), w io.Writer, log func(format string, args ...any)) error {
 	l, err := (&net.ListenConfig{}).Listen(ctx, "tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
 	if err != nil {
-		return err
+		return streams.NeverStarted(err)
 	}
 	var mu sync.Mutex
 	out := json.NewEncoder(w)

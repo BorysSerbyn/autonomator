@@ -1101,6 +1101,22 @@ components:
         - routine
         - path
       type: object
+    LimitHit:
+      additionalProperties: false
+      properties:
+        resetsAt:
+          description: ResetsAt is when it resets, if Claude Code said.
+          format: date-time
+          type: string
+        window:
+          description: 'Window is which of the plan''s limits it is: the 5-hour one (session) or the weekly one.'
+          enum:
+            - session
+            - weekly
+          type: string
+      required:
+        - window
+      type: object
     ListedNotification:
       additionalProperties: false
       description: 'ListedNotification is a notification as `notifications list` gives it: with whether it waits, and the remote that made it, so frontends needn''t work them out.'
@@ -2525,6 +2541,9 @@ components:
             - queued
             - stopped
           type: string
+        planLimit:
+          $ref: '#/components/schemas/LimitHit'
+          description: PlanLimit is the limit of the Claude plan a prompt's run was stopped by.
         program:
           $ref: '#/components/schemas/ProgramExecution'
           description: |-

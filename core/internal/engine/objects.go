@@ -23,7 +23,7 @@ type edge struct {
 
 func (g *graph) join(n statustree.Node) {
 	if o, mine := n.(savedThing); mine {
-		g.restored(o)
+		_ = o.restore(g.untaken.all(), o.Key())
 	}
 	if t, tended := n.(thing); tended {
 		t.joined(g)
@@ -33,16 +33,6 @@ func (g *graph) join(n statustree.Node) {
 		for _, s := range t.tendedBy().streams {
 			g.eachValueSays(reflect.ValueOf(s).Elem(), t.Key(), s.Name)
 		}
-	}
-}
-
-func (g *graph) restored(o savedThing) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	key := o.Key()
-	if err := o.restore(g.untaken.all(), key); err != nil {
-		path := g.app.Layout.StateOf(key)
-		g.unreadable[path] = append(g.unreadable[path], g.app.Layout.called(path)+" couldn't be read: "+err.Error())
 	}
 }
 

@@ -89,9 +89,9 @@ func (g *graph) toNotify(is evaluating.Moved[*wholeStatus], _ []passing.Change) 
 	return news{notices: slices.DeleteFunc(told, func(n reporters.Notice) bool { return n.Red && !g.app.failureNotifications() })}
 }
 
-func (g *graph) letsFollow[V comparable, Q, Part any](what string, of thing, is *evaluating.Output[V], part func(V, Q) (Part, error)) *followed[V, Q, Part] {
-	who := followedAs(func() (V, error) { return outputNow(g, is) }, part)
-	g.reporter(of, does("show the "+what), toWhoFollows(who), outputOf(is))
+func (g *graph) letsFollow[V, Q, Part any](what string, of thing, is *evaluating.Output[V], part func(V, Q) (Part, error)) *followed[V, Q, Part] {
+	who := &followed[V, Q, Part]{by: g, what: what, last: func() (V, bool) { return is.Given(nil) }, now: func() (V, error) { return outputNow(g, is) }, part: part}
+	g.reporter(of, does("show the "+what), toWhoFollows[V](g, what), outputOf(is))
 	g.followables[what] = who
 	g.ends = append(g.ends, end{what, is, is, func() (shown any) {
 		if last, _, known := is.Last(); known {
@@ -103,28 +103,21 @@ func (g *graph) letsFollow[V comparable, Q, Part any](what string, of thing, is 
 	return who
 }
 
-func toWhoFollows[V comparable, Q, Part any](what *followed[V, Q, Part]) func(evaluating.Moved[V], []passing.Change) news {
-	return func(is evaluating.Moved[V], _ []passing.Change) news {
-		what.shows(is.Is)
+func toWhoFollows[V any](g *graph, what string) func(evaluating.Moved[V], []passing.Change) news {
+	return func(evaluating.Moved[V], []passing.Change) news {
+		g.showsNext(what)
 		return news{}
 	}
 }
 
-func (g *graph) toTheWatch(is evaluating.Moved[watched], _ []passing.Change) news {
-	shows := &pushedStatus{watched: is.Is, at: is.At}
-	if last, _ := g.watching.shown(); last != nil && last.whole == is.Is.whole {
-		shows.at = last.at
-	}
-	g.watching.shows(shows)
-	return news{}
-}
-
 func (g *graph) appEventLines(ctx context.Context, cursor string, out io.Writer) error {
 	return appevents.Print(out, cursor, time.Now(), func(heard func(appevents.Heard) error) error {
+		next, noMore := g.followedBy(askWatch, askNotifications)
+		defer noMore()
 		for {
-			is, next := g.watching.shown()
-			kept, nextKept := g.notifications.shown()
-			if is != nil && kept != nil {
+			is, shown := g.watching.last()
+			kept, gathered := g.notifications.last()
+			if shown && gathered {
 				own, _ := g.among(kept, notifications.Which{Whose: runstatus.Whose{Own: true}})
 				if err := heard(appevents.Heard{Status: is.whole.own.drawn().at(is.at), Notifications: own.Notifications}); err != nil {
 					return err
@@ -134,7 +127,6 @@ func (g *graph) appEventLines(ctx context.Context, cursor string, out io.Writer)
 			case <-ctx.Done():
 				return nil
 			case <-next:
-			case <-nextKept:
 			}
 		}
 	})

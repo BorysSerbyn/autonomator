@@ -280,7 +280,7 @@ func (c *Client) CheckedHookViews(ctx context.Context, names ...string) ([]HookF
 type backendAct struct{}
 
 func (*backendAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	if err := d.live.run(ctx, d.live.backend().checker); err != nil {
+	if err := errors.Join(d.live.run(ctx, d.live.backend().checker), d.looksAgainForTheCLI(ctx)); err != nil {
 		return nil, err
 	}
 	r := d.live.backend().reading.Load()

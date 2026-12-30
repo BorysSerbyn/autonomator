@@ -10,7 +10,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func runShell(command string, stdin io.Reader, stdout, stderr io.Writer) error {
+func runShell(command string, stdin io.Reader, stdout, stderr io.Writer, env ...string) error {
 	var cmd *exec.Cmd
 	if bash := gitBash(); bash != "" {
 		cmd = exec.Command(bash, "-c", command)
@@ -18,6 +18,7 @@ func runShell(command string, stdin io.Reader, stdout, stderr io.Writer) error {
 		cmd = exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command)
 	}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
+	cmd.Env = append(os.Environ(), env...)
 	return cmd.Run()
 }
 

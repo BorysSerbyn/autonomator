@@ -18,7 +18,7 @@ func (f *FromFile) toTakeIn() (string, bool) {
 	return there, looked && f.differsFrom(there)
 }
 
-var templateOf func(o needsTrust, x Installation) (*installs.Record, error)
+var templateOf func(g *graph, o needsTrust, x Installation) (*installs.Record, error)
 
 func takeOwnFile(o definedByFile) deciding[definedByFile] {
 	return func(_ context.Context, a *App, later tryAgain) (ownChange[definedByFile], error) {
@@ -49,7 +49,7 @@ func installedFrom(o definedByFile, x Definition, why *unloaded) (*installs.Reco
 	if !installed || x == nil || in.installed().template.Load() != nil {
 		return nil, nil
 	}
-	return templateOf(in, x.(Installation))
+	return templateOf(o.fromFile().g, in, x.(Installation))
 }
 
 func (g *graph) readOwnFile(s fileStore, name string) (x Definition, why *unloaded, again bool) {

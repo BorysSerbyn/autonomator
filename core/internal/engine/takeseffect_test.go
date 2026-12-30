@@ -4,16 +4,22 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
@@ -278,24 +284,76 @@ func TestANewSecretIsAskedForAndTakenAtOnce(t *testing.T) {
 	}
 }
 
-func TestAFolderThatDoesntAnswerIsSaidOnlyWhenNothingIsKnownOfIt(t *testing.T) {
-	a := testApp(t)
-	folder := t.TempDir()
-	addOnEvents(t, a, "sorter", "sorter.prompt", "---\nautonomator.folder: "+folder+"\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
-	n := a.graph.automation("sorter")
-	if err := a.graph.checkWhatsDue(t.Context()); err != nil || n.folderUnchecked() || n.folderProblem() != nil {
-		t.Fatalf("read once it's asked for: unread %t, %+v", n.folderUnchecked(), n.folderProblem())
-	}
-	within, is := folderAnswersWithin, isFolder
-	folderAnswersWithin, isFolder = time.Millisecond, func(ctx context.Context, _ string) (bool, error) { <-ctx.Done(); return false, ctx.Err() }
-	t.Cleanup(func() { folderAnswersWithin, isFolder = within, is })
-	if err := a.graph.run(t.Context(), n.checker); err == nil || n.folderProblem() != nil {
-		t.Fatalf("a folder that was there is said gone once it's slow: %v, %+v", err, n.folderProblem())
-	}
-	n.folderIs.Store(nil)
-	if err := a.graph.run(t.Context(), n.checker); err != nil || n.folderProblem() == nil || !strings.Contains(n.folderProblem().What.String(), "didn't answer") {
-		t.Fatalf("never read, and it doesn't say so: %v, %+v", err, n.folderProblem())
-	}
+func TestAFolderThatDoesntAnswerHoldsUpNothingAPersonWaitsFor(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := testApp(t)
+		var looks atomic.Int32
+		answers := make(chan bool)
+		look := isAFolder
+		moved, folder := t.TempDir(), t.TempDir()
+		isAFolder = func(path string) bool {
+			if path == moved {
+				return true
+			}
+			looks.Add(1)
+			return <-answers
+		}
+		t.Cleanup(func() { close(answers); isAFolder = look })
+		addOnEvents(t, a, "sorter", "sorter.prompt", "---\nautonomator.folder: "+folder+"\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
+		n := a.graph.automation("sorter")
+		waits := func(long time.Duration) {
+			t.Helper()
+			began := time.Now()
+			if err := a.graph.run(t.Context(), n.checker); !errors.Is(err, dispatch.ErrStuck) || time.Since(began) != long {
+				t.Fatalf("waited %s: %v", time.Since(began), err)
+			}
+		}
+		runs := func() error {
+			r := &automationRun{g: a.graph, n: n, def: n.runnable(), dryRun: true, log: io.Discard}
+			release, err := r.turn(t.Context(), time.Now())
+			if release != nil {
+				release()
+			}
+			return err
+		}
+		says := func(when string, severity problem.Severity) {
+			t.Helper()
+			synctest.Wait()
+			var of []problem.Problem
+			for _, p := range verdictNow(n).Problems {
+				if strings.Contains(p.What.String(), "folder") || strings.Contains(p.What.String(), "stuck") {
+					of = append(of, p)
+				}
+			}
+			if len(of) != 1 || of[0].Severity != severity || of[0].What.String() != "sorter: its folder "+folder+" doesn't answer" || !strings.Contains(of[0].Fix.String(), "automations.sorter.folder") || strings.Contains(of[0].Fix.String(), "restart") {
+				t.Fatalf("%s: %+v", when, of)
+			}
+		}
+		waits(folderAnswersWithin)
+		says("never read", problem.Error)
+		waits(0)
+		if err := runs(); looks.Load() != 1 || !n.folderUnchecked() || err == nil || !strings.Contains(err.Error(), "doesn't answer") {
+			t.Fatalf("still waiting: %d looks, a run said %v", looks.Load(), err)
+		}
+		answers <- true
+		synctest.Wait()
+		if err := runs(); err != nil || n.folderUnchecked() || n.folderProblem() != nil {
+			t.Fatalf("once it answers: %v, %+v", err, n.folderProblem())
+		}
+		waits(folderAnswersWithin)
+		if err := runs(); err != nil || n.folderProblem() != nil {
+			t.Fatalf("a folder that was there is said gone once it's slow: %v, %+v", err, n.folderProblem())
+		}
+		says("there before", problem.Attention)
+		if _, err := a.changeSettingHere(t.Context(), &settingChanged{Key: "automations.sorter.folder", Value: moved}); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(2 * time.Second)
+		synctest.Wait()
+		if n.folderUnchecked() || a.graph.disp.IsStuck(n.checker.Name()) {
+			t.Fatalf("set to another folder: unchecked %t", n.folderUnchecked())
+		}
+	})
 }
 
 func TestOnlyAPromptWithAFolderIsChecked(t *testing.T) {

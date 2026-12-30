@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 )
 
 func Templates() (string, error) {
@@ -28,10 +27,10 @@ func Templates() (string, error) {
 	return "", errors.New("this build doesn't know where its templates are")
 }
 
-var Server = sync.OnceValue(func() bool {
+var Server = func() bool {
 	templates, err := Templates()
 	return err == nil && installKind(filepath.Join(filepath.Dir(templates), "install.env")) == "server"
-})
+}
 
 func installKind(path string) string {
 	b, err := os.ReadFile(path)

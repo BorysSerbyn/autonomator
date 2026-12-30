@@ -10,7 +10,6 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"sync"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
@@ -114,42 +113,18 @@ func (a *App) installedHash(name string) (string, error) {
 	return "", o.fromFile().notLoading(false).Err()
 }
 
-var shippedOnce = struct {
-	sync.Mutex
-	keep bool
-	by   map[string][]templates.Template
-}{by: map[string][]templates.Template{}}
-
-func keepShipped() (forget func()) {
-	shippedOnce.Lock()
-	defer shippedOnce.Unlock()
-	shippedOnce.keep = true
-	return func() {
-		shippedOnce.Lock()
-		defer shippedOnce.Unlock()
-		shippedOnce.keep, shippedOnce.by = false, map[string][]templates.Template{}
-	}
-}
-
-func shipped() ([]templates.Template, error) {
+func readWhatComesWithTheApp() (is comesWithTheApp) {
 	dir, err := product.Templates()
 	if err != nil {
-		return nil, err
-	}
-	shippedOnce.Lock()
-	defer shippedOnce.Unlock()
-	if list, ok := shippedOnce.by[dir]; ok {
-		return slices.Clone(list), nil
+		return comesWithTheApp{unread: err}
 	}
 	list, err := listTemplates(dir)
-	if err != nil {
-		return nil, err
-	}
-	list = slices.DeleteFunc(list, func(t templates.Template) bool { return !t.RunsHere() })
-	if shippedOnce.keep {
-		shippedOnce.by[dir] = list
-	}
-	return slices.Clone(list), nil
+	return comesWithTheApp{slices.DeleteFunc(list, func(t templates.Template) bool { return !t.RunsHere() }), err}
+}
+
+func (g *graph) shipped() ([]templates.Template, error) {
+	is := g.theApp().comesWith.Load()
+	return is.templates, is.unread
 }
 
 func (a *App) installRecords(list []templates.Template) map[string]installs.Record {
@@ -259,7 +234,7 @@ func (q *templateUpdatesAsked) answer(_ context.Context, g *graph) (any, error) 
 }
 
 func (a *App) templateUpdates(all bool) ([]TemplateUpdate, error) {
-	list, err := shipped()
+	list, err := a.graph.shipped()
 	if err != nil {
 		return nil, err
 	}
@@ -342,7 +317,7 @@ func (a *App) skipTemplateUpdates(names []string) error {
 	if err != nil {
 		return err
 	}
-	list, err := shipped()
+	list, err := a.graph.shipped()
 	if err != nil {
 		return err
 	}
@@ -382,7 +357,7 @@ func (a *App) overrideFromTemplates(ctx context.Context, names []string, log io.
 	if err != nil {
 		return nil, err
 	}
-	list, err := shipped()
+	list, err := a.graph.shipped()
 	if err != nil {
 		return nil, err
 	}
@@ -485,11 +460,11 @@ func (a *App) trustNow(name string) error {
 	return a.trustWith(map[string]trust.Approval{o.Key(): reviewOf(o).Approval})
 }
 
-func shippedAs(o needsTrust, x Installation) (*installs.Record, error) {
+func (g *graph) shippedAs(o needsTrust, x Installation) (*installs.Record, error) {
 	if product.TemplatesDir == "" {
 		return nil, nil
 	}
-	list, err := shipped()
+	list, err := g.shipped()
 	if rec, ok := match(o, x, list); ok {
 		return &rec, nil
 	}

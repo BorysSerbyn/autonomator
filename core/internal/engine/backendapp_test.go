@@ -81,7 +81,7 @@ func TestAnAppThatClosesAgainAtOnceIsReopened(t *testing.T) {
 		t.Helper()
 		eventually(t, "closed, it wasn't reopened and seen to be", func() bool {
 			r := a.graph.externalApp("server").running.Load()
-			return starts(log) == opened && r != nil && *r
+			return starts(log) == opened && r.says(true)
 		})
 	}
 	openAfter(1)
@@ -105,7 +105,7 @@ func TestTheBackendsAppIsOpenedByTheTimeItsSet(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if r := a.graph.externalApp("server").running.Load(); !exists(open) || r == nil || !*r {
+	if r := a.graph.externalApp("server").running.Load(); !exists(open) || !r.says(true) {
 		t.Fatal("set as the backend's app, and not open by then")
 	}
 }

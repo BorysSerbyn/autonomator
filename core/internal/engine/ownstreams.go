@@ -10,7 +10,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
-func (g *graph) stream(of thing, name string, from source, on ...fromStateChange) {
+func (g *graph) stream(of thing, name string, from source, on ...fromStateChange) *heldStream {
 	b, logs := builtIn(name)
 	if !logs {
 		b = builtInStream{streams.Stream{Name: name, Mode: streams.ModeLive, LineCap: serve.MaxMessage}, name}
@@ -31,6 +31,7 @@ func (g *graph) stream(of thing, name string, from source, on ...fromStateChange
 	if logs {
 		g.prunes(of, does("prune the log of "+name).shortly("prune its log"), pruneLog(of, func(of thing) *stateAndLog { return heldBy(of, name) }))
 	}
+	return s
 }
 
 func (g *graph) starts(of thing, starter *Actuator) {

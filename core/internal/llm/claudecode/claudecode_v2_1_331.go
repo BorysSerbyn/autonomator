@@ -191,7 +191,7 @@ func (claudeCode2_1_331) StatusLine() (statusline.Format, error) {
 	return statusline.Format{SettingsPath: path, Key: "statusLine", Type: "command", TypeField: "type", CommandField: "command"}, nil
 }
 
-func (claudeCode2_1_331) StatusLineUsage(input []byte) (session, weekly *usage.PlanWindow, err error) {
+func (claudeCode2_1_331) StatusLineUsage(input []byte) (usage.Windows, error) {
 	var in struct {
 		RateLimits struct {
 			FiveHour *statusWindow `json:"five_hour"`
@@ -199,9 +199,9 @@ func (claudeCode2_1_331) StatusLineUsage(input []byte) (session, weekly *usage.P
 		} `json:"rate_limits"`
 	}
 	if err := json.Unmarshal(input, &in); err != nil {
-		return nil, nil, fmt.Errorf("status line input: %w", err)
+		return usage.Windows{}, fmt.Errorf("status line input: %w", err)
 	}
-	return in.RateLimits.FiveHour.window(), in.RateLimits.SevenDay.window(), nil
+	return usage.Windows{Session: in.RateLimits.FiveHour.window(), Weekly: in.RateLimits.SevenDay.window()}, nil
 }
 
 type statusWindow struct {

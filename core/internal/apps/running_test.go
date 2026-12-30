@@ -12,36 +12,18 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 )
 
-func TestARunningCheckThatDoesntAnswerKeepsTheLastAnswer(t *testing.T) {
-	answer := filepath.Join(t.TempDir(), "answer")
-	d := appRunningBy(t, "exit \"$(cat '"+answer+"')\"")
-	check := func(code string, running, failed bool) {
-		t.Helper()
-		if err := os.WriteFile(answer, []byte(code), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		var reloaded RunningChecks
-		got, err := reloaded.Check(context.Background(), d)
-		if got != running || (err != nil) != failed {
-			t.Fatalf("answered %s: running %v, error %v", code, got, err)
+func TestWhatARunningScriptAnswers(t *testing.T) {
+	for code, want := range map[string]struct{ running, failed bool }{"0": {true, false}, "1": {false, false}, "3": {false, true}} {
+		if running, err := appRunningBy(t, "exit "+code).IsRunning(context.Background()); running != want.running || (err != nil) != want.failed {
+			t.Errorf("answered %s: running %v, error %v", code, running, err)
 		}
 	}
-	check("3", false, true)
-	check("0", true, false)
-	check("3", true, false)
-	check("1", false, false)
-	check("3", false, false)
-	kept := runningKept
-	runningKept = 0
-	t.Cleanup(func() { runningKept = kept })
-	check("3", false, true)
 }
 
 func TestAskingWhetherAnAppIsRunningWritesNothing(t *testing.T) {
 	d := appRunningBy(t, "exit 0")
 	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "nowhere"))
-	var checks RunningChecks
-	if running, err := checks.Check(context.Background(), d); !running || err != nil {
+	if running, err := d.IsRunning(context.Background()); !running || err != nil {
 		t.Fatalf("running %v, error %v", running, err)
 	}
 }

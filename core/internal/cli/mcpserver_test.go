@@ -84,6 +84,9 @@ func TestMain(m *testing.M) {
 		os.Exit(0)
 	}
 	if os.Getenv(cliEnv) == "1" {
+		if begun := os.Getenv(begunEnv); begun != "" && beganTooOften(begun) {
+			os.Exit(1)
+		}
 		ctx, _ := signal.NotifyContext(context.Background(), syscall.SIGTERM)
 		root := NewRoot()
 		root.SetContext(ctx)
@@ -408,4 +411,20 @@ func printPermissionsProbe() {
 		}
 	}
 	_ = json.NewEncoder(os.Stdout).Encode(found)
+}
+
+const (
+	begunEnv = "AUTONO_TEST_CLI_BEGUN"
+	atMost   = 12
+)
+
+func beganTooOften(begun string) bool {
+	f, err := os.OpenFile(begun, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return true
+	}
+	defer func() { _ = f.Close() }()
+	_, _ = f.WriteString(".")
+	is, err := f.Stat()
+	return err != nil || is.Size() > atMost
 }

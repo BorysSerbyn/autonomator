@@ -7,11 +7,13 @@ import (
 	"os/exec"
 )
 
-func Start(cmd *exec.Cmd) error { return cmd.Start() }
+type Group struct{ cmd *exec.Cmd }
 
-func Signal(cmd *exec.Cmd, _ bool) {
-	if cmd.Process != nil {
-		_ = cmd.Process.Kill()
+func (g *Group) Start() error { return g.cmd.Start() }
+
+func (g *Group) Signal(bool) {
+	if g.cmd.Process != nil {
+		_ = g.cmd.Process.Kill()
 	}
 }
 

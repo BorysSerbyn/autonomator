@@ -56,7 +56,9 @@ func (*theHour) name() string { return "the hour" }
 
 var aNewHour = changeToIts(&clockStream{}, (&theHour{}).name())
 
-var theLastTick = partOf((&clockStream{}).Key(), "ticked")
+const theTick = "ticked"
+
+var theLastTick = partOf((&clockStream{}).Key(), theTick)
 
 func (g *graph) theTime() evaluating.Input[time.Time] {
 	return evaluating.State(theLastTick, func() time.Time {

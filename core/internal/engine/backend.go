@@ -12,14 +12,7 @@ import (
 )
 
 func (a *App) LLMEnv() llm.Env {
-	e := a.Layout.agentCLIs()
-	e.ReadSettings, e.Secrets = func() (settings.Values, error) { return a.Settings(), nil }, a.Plugins.Secrets
-	return e
-}
-
-func (l Layout) agentCLIs() llm.Env {
-	return llm.Env{CLIVersions: l.CLIVersions(), LoginPath: l.LoginPath(), StatusLine: l.StatusLine(),
-		SaveLoginPath: func(path string) error { return saveLoginPath(path) }}
+	return llm.Env{ReadSettings: func() (settings.Values, error) { return a.Settings(), nil }, Secrets: a.Plugins.Secrets}
 }
 
 func (a *App) Backend() (llm.Backend, error) { return registry.Select(a.LLMEnv()) }
@@ -47,18 +40,15 @@ func problemOf(p *llm.Problem) *problem.Problem {
 	return &problem.Problem{What: p.Text, Fix: p.Fix, Severity: problem.Error}
 }
 
-var saveLoginPath = sysenv.SaveLoginShellPath
-
 func AdoptLoginPath(configPath string, resolve bool) error {
 	return sysenv.UseSavedLoginShellPath(LayoutOf(configPath).LoginPath(), resolve)
 }
 
-func (a *App) statusLineMissing() (bool, error) {
-	b, err := a.Backend()
-	if err != nil || b.Usage().Kind() != usage.KindPlan {
-		return false, err
+func statusLineMissing(b llm.Backend, e llm.Env) (bool, error) {
+	if b.Usage().Kind() != usage.KindPlan {
+		return false, nil
 	}
-	format, err := claudecode.StatusLine(a.Layout.agentCLIs())
+	format, err := claudecode.StatusLine(e)
 	if err != nil {
 		return false, nil
 	}

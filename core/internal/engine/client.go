@@ -33,12 +33,10 @@ func NewCommandsOwn(l Layout, store secrets.Store) *CommandsOwn {
 }
 
 func (c *Client) request(ctx context.Context, x any, log io.Writer) (json.RawMessage, error) {
-	fields, err := json.Marshal(x)
-	if err != nil {
-		return nil, err
-	}
-	return c.askFor(ctx, askDaemon, map[string]any{"kind": kindOf(x), "fields": json.RawMessage(fields)}, log)
+	return c.askFor(ctx, askDaemon, saidAs(x), log)
 }
+
+func saidAs(x any) map[string]any { return map[string]any{"kind": kindOf(x), "fields": x} }
 
 func requested[T any](ctx context.Context, c *Client, x any, log io.Writer) (T, error) {
 	var v T
@@ -68,6 +66,15 @@ func asApplied[M Mutation](c *Client, m M) (M, error) {
 		return m, err
 	}
 	return out, nil
+}
+
+func (c *Client) tells(x any) (told func()) {
+	conn, err := c.daemon.Dial()
+	if err != nil {
+		return func() {}
+	}
+	_ = serve.NewConn(conn, conn, serve.MaxMessage).Send(serve.Request{ID: 1, Command: askDaemon, Args: saidAs(x)})
+	return func() { _ = conn.Close() }
 }
 
 type checkAct struct{ Things []string }

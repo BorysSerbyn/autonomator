@@ -38,7 +38,7 @@ func (n *automation) tend(g *graph) {
 	g.controller(n, does("turn away what waits too long or is one too many for automation "+n.name).shortly("turn away what can't wait"), n.turnsAwayWhatCantWait, changeToIts(&toDoList{name: n.name}, theItems))
 	g.controller(n, does("let go of the runs of automation "+n.name+" that are written down").shortly("let go of what's written down"), n.letsGoOfWhatsWritten, changeToIts(itsHistory, theRuns))
 	n.pinger = g.sensor(n, does("read the ping address of automation "+n.name).shortly("read its ping address"), n.readPing, every(time.Minute).onlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hearsPings)))
-	g.check(n, does("check the folder automation "+n.name+" runs in").shortly("check its folder"), n.checkFolder, every(time.Minute).onlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hasAFolder)))
+	g.check(n, does("check the folder automation "+n.name+" runs in").shortly("check its folder").forAtMost(folderAnswersWithin).stuckInItsThingsWords(), n.checkFolder, every(time.Minute).onlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hasAFolder)))
 	g.actuator(n, does("make the ping address of automation "+n.name).shortly("make its ping address"), said.Text{}, pace{retryAfter: pingIDRetry}, makePing(n), changeTo(n).onlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hearsPings)))
 	g.judgesAutomation(n)
 }
@@ -71,6 +71,7 @@ func (n *appNode) tend(g *graph) {
 	n.rememberer = g.controller(n, does("remember the last changes"), n.remembersWhatsOver, changeToIts(n, aChangeIsOver))
 	n.rememberer.turn = dispatch.Anytime
 	g.actuator(n, does("show the last changes"), said.Text{}, pace{}, showTheLastChanges, changeToIts(n, theLastChanges))
+	n.keepsItsLogShort(g)
 	n.judgesTheWhole(g)
 	n.saysWhatDayItIs(g)
 	n.gathersNotifications(g)
@@ -79,7 +80,7 @@ func (n *appNode) tend(g *graph) {
 	n.saysWhatsLeftToSetUp(g)
 	g.reporter(n, does(LogsTheStatus), g.toLog, outputOf(n.whole).onlyWhile(evaluating.Of1(&n.running, isKept)))
 	g.reporter(n, does(NotifiesOfTheStatus), g.toNotify, outputOf(n.whole).onlyWhile(evaluating.Of1(&n.running, isKept)))
-	g.reporter(n, does("show the watch"), g.toTheWatch, outputOf(n.watched))
+	g.reporter(n, does("show the watch"), toWhoFollows[watched](g, askWatch), outputOf(n.watched))
 	g.notifications = g.letsFollow(askNotifications, n, n.notifications, g.among)
 	g.letsFollow(askAutomations, n, n.hookRows, (*RowsWithRemotes[HookFacts]).part).pace = betweenLists
 	g.letsFollow(askStreams, n, n.streamRows, (*RowsWithRemotes[StreamFacts]).part).pace = betweenLists
@@ -120,13 +121,14 @@ func (n *backendNode) tend(g *graph) {
 }
 
 func (n *loginShell) tend(g *graph) {
-	g.check(n, does("read the login shell's PATH"), readLoginPath, every(time.Hour))
+	g.check(n, does("read the login shell's PATH"), readLoginPath, every(time.Hour), every(time.Minute).onlyWhile(g.backendsCLIIsMissing()))
 	n.keeper = g.actuator(n, does("use the login shell's PATH"), said.Text{}, pace{retryAfter: loginPathAgain}, n.use, changeTo(n))
 	g.judges(n, evaluating.Of2(&n.read, g.hooksGoing(n), loginShellJudged))
 }
 
 func (n *mcpEndpoint) tend(g *graph) {
-	n.server = g.actuator(n, does("serve MCP"), said.T("fix what it says: it's tried again every minute"), pace{retryAfter: serveMCPAgain}, n.serve, changeTo(n))
+	g.stream(n, servingMCP, g.servesMCP).fix = said.T("fix what it says: it's tried again every few minutes")
+	g.sensor(n, does("read where MCP is served"), readWhereMCPIsServed, onStream(servingMCP))
 	g.check(n, does("check the MCP connection"), readMCPEndpoint, every(occurrence.TickEvery))
 	g.actuator(n, does("connect the MCP server"), said.T(said.Cmd("mcp", "connect")), pace{retryAfter: mcpEndpointEvery}, n.connect, changeTo(n))
 	g.judges(n, evaluating.Of1(g.hooksGoing(n), judgesNothing))
@@ -178,7 +180,7 @@ func (n *ExternalApp) tend(g *graph) {
 	g.tendInstalled(n)
 	g.check(n, does("check the app "+n.name).shortly("check it"), n.read, every(appsEvery))
 	n.keeper = g.actuator(n, does("keep "+n.name+" open").shortly("keep it open").forAtMost(broughtWithin), said.T(said.Cmd("apps", "open", n.name)), pace{retryAfter: appRetry}, n.keepInLine, changeTo(&configFile{}), changeBelow(n, n.mayBeKeptOpenFor), changeTo(n))
-	g.judges(n, evaluating.Of4(n.readsItsFile(g, n), &n.running, &n.claims, g.hooksGoing(n), n.judged))
+	g.judges(n, evaluating.Of5(n.readsItsFile(g, n), &n.running, &n.claims, &g.theApp().comesWith, g.hooksGoing(n), n.judged))
 	g.describes(n, evaluating.Of4(n.status, n.file, &n.running, &n.claims, n.described))
 }
 
@@ -196,7 +198,7 @@ func (n *dataFolder) tend(g *graph) {
 	g.check(n, does("check the data folder"), readDataFolder, every(5*time.Minute))
 	n.looker = g.sensor(n, does("look at which files are there"), lookAtFiles, onStream(watchingMyFiles))
 	g.actuator(n, does("delete the state files of what's gone"), said.Text{}, pace{retryAfter: savingRetry}, deleteGoneStateFiles, changeTo(&appNode{}))
-	g.judges(n, evaluating.Of3(&n.newer, &n.reading, g.hooksGoing(n), dataFolderJudged))
+	g.judges(n, evaluating.Of4(&n.newer, &n.converted, &n.reading, g.hooksGoing(n), dataFolderJudged))
 }
 
 func (g *graph) takesInItsFile(o definedByFile) {
@@ -216,7 +218,7 @@ func (g *graph) tendInstalled(o needsTrust) {
 }
 
 func readDataFolder(_ context.Context, a *App, _ dispatch.Job) (ownChange[*dataFolder], error) {
-	read := folderReading{migration: a.MigrationProblem(), leftAsIs: a.Layout.LeftAsIs(), setAside: a.Layout.setAsideKept(), secrets: a.SecretsProblems()}
+	read := folderReading{setAside: a.Layout.setAsideKept(), secrets: a.SecretsProblems()}
 	return func(n *dataFolder) error { return n.reading.holds(read) }, nil
 }
 

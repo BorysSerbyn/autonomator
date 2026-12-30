@@ -87,12 +87,6 @@ func (l Layout) Plugins() string { return l.in("plugins") }
 
 func (l Layout) SessionFolder(hook string) string { return l.in("session-folders", hook) }
 
-func (l Layout) PlanUsage() string { return l.in("plan-usage.json") }
-
-func (l Layout) StatusLine() string { return l.in("statusline.json") }
-
-func (l Layout) CLIVersions() string { return l.in("cli-versions.json") }
-
 func (l Layout) LoginPath() string { return l.in("login-path") }
 
 func (l Layout) Reports() string { return l.in("reports") }
@@ -104,8 +98,6 @@ func (l Layout) UpdateLog() string { return l.in("update.log") }
 func (l Layout) UpdateProgress() string { return l.in("update-progress.json") }
 
 func (l Layout) Locks() string { return l.in("locks") }
-
-func (l Layout) ReleaseNotes() string { return l.in("release-notes") }
 
 func (l Layout) UpdateLock() string { return filepath.Join(l.Locks(), "update.lock") }
 
