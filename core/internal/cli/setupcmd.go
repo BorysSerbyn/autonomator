@@ -5,10 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -346,19 +344,6 @@ func setupProvider(cmd *cobra.Command, client *engine.CommandsOwn, p *prompt, is
 		}
 	}
 	return nil
-}
-
-func unpackScripts(from fs.FS, folder string) error {
-	return fs.WalkDir(from, ".", func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		b, err := fs.ReadFile(from, path)
-		if err != nil {
-			return err
-		}
-		return os.WriteFile(filepath.Join(folder, path), b, 0o700)
-	})
 }
 
 func runSelf(cmd *cobra.Command, args ...string) {

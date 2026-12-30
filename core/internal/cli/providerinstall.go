@@ -7,20 +7,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
@@ -88,9 +84,15 @@ func installsProvider(ctx context.Context, own *engine.CommandsOwn, known api.Kn
 	is := views.ProviderInstall{Name: known.Connection, Steps: views.InstallSteps(known)}
 	does := map[views.InstallStep]func() error{
 		views.InstallsTheApp:   func() error { return installsApp(known, at) },
-		views.TrustsItsScripts: func() error { return trustsShippedApp(ctx, own, known) },
+		views.TrustsItsScripts: func() error { return trustsAppOf(ctx, own, known) },
 		views.OpensIt:          func() error { return own.OpenExternalApp(ctx, known.Needs()) },
-		views.AddsTheProvider:  func() error { return addsKnown(ctx, own, known, &is.Name) },
+		views.AddsTheProvider: func() error {
+			name, err := own.AddKnownProvider(ctx, known)
+			if err == nil {
+				is.Name = name
+			}
+			return err
+		},
 	}
 	show := func() {
 		now := is
@@ -136,68 +138,10 @@ func installsApp(known api.KnownAPI, at terminal) error {
 	return nil
 }
 
-func addsShippedApp(ctx context.Context, own *engine.CommandsOwn, known api.KnownAPI) error {
-	folder, err := os.MkdirTemp("", "app-")
-	if err != nil {
-		return err
+func trustsAppOf(ctx context.Context, own *engine.CommandsOwn, known api.KnownAPI) error {
+	err := own.TrustAppOf(ctx, known)
+	if other, here := errors.AsType[*engine.OtherScriptsError](err); here {
+		return &stepFailed{other.Error(), "Review them, and trust them yourself: `" + product.Command + " apps trust " + other.App + "`.", ""}
 	}
-	defer func() { _ = os.RemoveAll(folder) }()
-	if err := unpackScripts(known.App, folder); err != nil {
-		return err
-	}
-	_, err = own.Add(ctx, engine.Apps, known.Needs(), filepath.Join(folder, apps.File), false)
-	return err
-}
-
-func trustsShippedApp(ctx context.Context, own *engine.CommandsOwn, known api.KnownAPI) error {
-	name := known.Needs()
-	v, err := own.AppView(name)
-	if err != nil {
-		if err := addsShippedApp(ctx, own, known); err != nil {
-			return err
-		}
-		if v, err = own.AppView(name); err != nil {
-			return err
-		}
-	}
-	if v.Trusted {
-		return nil
-	}
-	if !isAsShipped(v, known) {
-		return &stepFailed{"the app " + name + " is here already, with other scripts than the ones that come with " + product.Command,
-			"Review them, and trust them yourself: `" + product.Command + " apps trust " + name + "`.", ""}
-	}
-	r, err := own.ReviewTrust(engine.Apps, name)
-	if err != nil {
-		return err
-	}
-	_, err = own.ApplyTrust(engine.Apps, name, r, false)
-	return err
-}
-
-func isAsShipped(v engine.AppFacts, known api.KnownAPI) bool {
-	for name, is := range map[string]*engine.ScriptFacts{"running": v.RunningScript, "start": v.Start, "stop": v.Stop} {
-		if is == nil || is.Checksum != programs.ChecksumText(known.Script(name)) {
-			return false
-		}
-	}
-	return true
-}
-
-func addsKnown(ctx context.Context, own *engine.CommandsOwn, known api.KnownAPI, name *string) error {
-	offers, err := own.ProviderOffers(ctx)
-	if err != nil {
-		return err
-	}
-	i := slices.IndexFunc(offers, func(o engine.ProviderOffer) bool { return o.App == known.Needs() })
-	if i < 0 {
-		return fmt.Errorf("%s isn't offered any more", known.Title)
-	}
-	if there := offers[i].Added; len(there) > 0 {
-		*name = there[0]
-		return nil
-	}
-	*name = offers[i].Name
-	_, err = own.AddProvider(*name, known.Fields(), false)
 	return err
 }

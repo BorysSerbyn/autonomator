@@ -3,6 +3,7 @@ the status line: statusline.go
 the provider: providernode.go providerreading.go providerrow.go providerusage.go
 the spend: spending.go
 providers: providers.go provideroffers.go
+installing what serves a provider: providerinstall.go
 the list of providers: providerslisted.go
 what a provider offers: whatprovidersoffer.go
 the provider a prompt runs on: whichprovider.go
