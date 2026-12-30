@@ -201,8 +201,11 @@ func (n *automation) checkFolder(ctx context.Context, _ *App, _ dispatch.Job) (o
 	if read.path == "" {
 		return nil, nil
 	}
-	there, err := isAFolder(ctx, read.path)
-	if err != nil {
+	there, err := sysenv.WhileAsked(ctx, func() bool { return isAFolder(read.path) }, func() bool { return n.folder() == read.path })
+	switch {
+	case errors.Is(err, sysenv.ErrNotAsked):
+		return nil, nil
+	case err != nil:
 		return nil, err
 	}
 	if !there {
@@ -219,10 +222,20 @@ func (n *automation) folderProblemIn(def *automationDefinition, read *folderRead
 	if read == nil || read.wrong == "" || read.path != def.folder() {
 		return nil
 	}
-	p := &problem.Problem{Severity: problem.Error, What: said.T("its folder " + read.path + " " + read.wrong),
-		Fix: said.T("`", said.Cmd("settings", "set", automations.Key(n.name, "folder"), "<folder>"), "`")}
-	if read.wrong == noFolder {
-		p.Fix = said.T("create it, or ", p.Fix)
+	return &problem.Problem{Severity: problem.Error, What: said.T("its folder " + read.path + " " + read.wrong), Fix: said.T("create it, or ", n.anotherFolder())}
+}
+
+func (n *automation) anotherFolder() said.Text {
+	return said.T("`", said.Cmd("settings", "set", automations.Key(n.name, "folder"), "<folder>"), "`")
+}
+
+const noAnswer = "doesn't answer"
+
+func (n *automation) folderHangs(def *automationDefinition, read *folderRead) *problem.Problem {
+	p := &problem.Problem{Severity: problem.Attention, Quiet: true, PassesPause: true, What: said.T("its folder " + def.folder() + " " + noAnswer),
+		Fix: said.T("if it's on a drive or a server, connect that again, or ", n.anotherFolder())}
+	if read.unchecked(def) {
+		p.Severity, p.Quiet, p.PassesPause = problem.Error, false, false
 	}
 	return p
 }

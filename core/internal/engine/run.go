@@ -168,7 +168,7 @@ func (r *automationRun) turn(ctx context.Context, called time.Time) (release fun
 		case ctx.Err() != nil:
 			return nil, ctx.Err()
 		case r.n.folderUnchecked():
-			return nil, refusal{fmt.Errorf("its folder %s doesn't answer", r.n.folder())}
+			return nil, refusal{fmt.Errorf("its folder %s %s", r.n.folder(), noAnswer)}
 		}
 		c, err := claimFor(needsOf(edgesTo(r.n, needed)), r.n, !r.dryRun)
 		if err != nil {
