@@ -177,7 +177,7 @@ func TestAPromptNotifiesMeWithTheAppsOwnTool(t *testing.T) {
 		{"title": "Ana asked for the report", "body": "in #team", "acknowledge": true},
 	}})
 	enginetest.Daemon(t, cfg)
-	mustCLI(t, cfg, "routines", "create", "tell", "--source", "---\nautonomator.outcome: {done: Told., nothingToDo: [], writes: [notify_me]}\ntools: [notify_me]\n---\nTell me. {{> memories}}\n")
+	mustCLI(t, cfg, "routines", "create", "tell", "--source", "---\nautonomator.llmProviders: [claude-code]\nautonomator.outcome: {done: Told., nothingToDo: [], writes: [notify_me]}\ntools: [notify_me]\n---\nTell me. {{> memories}}\n")
 	review := ok(cli(t, cfg, "routines", "trust", "tell", "--check"))(t)
 	for _, want := range []string{"Notifications", "writes   notify_me\n"} {
 		if !strings.Contains(review, want) {

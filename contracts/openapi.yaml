@@ -65,6 +65,7 @@ components:
             - sign-out
             - show
             - set
+            - add
           type: string
         review:
           description: |-
@@ -140,6 +141,11 @@ components:
           type: string
         inputTokens:
           type: integer
+        model:
+          description: |-
+            Model is the exact model it ran on, also when its list names a family ("haiku") or no model;
+            absent where the provider doesn't say (Codex on its default).
+          type: string
         notAsked:
           description: |-
             NotAsked says its model's context was too small to ask it for a report:
@@ -710,15 +716,6 @@ components:
             sign-in for a program's secrets;
             catch-up and dismiss for gaps. A remote's are those its core takes
             from here.
-        agentEffort:
-          type: string
-        agentModel:
-          description: |-
-            AgentModel and AgentEffort are the model and effort as the configured
-            backend's agent CLI takes them (claude --model/--effort; codex --model and
-            model_reasoning_effort), worked out by the core so frontends never
-            translate; empty means the CLI's default.
-          type: string
         batch:
           description: Batch (a prompt's on events) gives one run every event that waited for it.
           type: boolean
@@ -780,11 +777,6 @@ components:
           type: string
         eachRunText:
           description: EachRunText says EachRun in words.
-          type: string
-        effort:
-          description: |-
-            Effort is its effort setting ("default" leaves it to the
-            backend); empty for a program.
           type: string
         enabled:
           type: boolean
@@ -862,18 +854,19 @@ components:
             ListText is what its row in a list says under its name: its schedule
             ("No schedule" without one), or its events.
           type: string
+        llmProviders:
+          $ref: '#/components/schemas/LLMProvidersView'
+          description: LLMProviders are the providers a prompt can run on, and the one it runs on; absent for a program.
         memoriesText:
           description: MemoriesText says what its memories are, for a prompt.
-          type: string
-        model:
-          description: 'Model is its model as written in its file (empty: the backend''s default).'
           type: string
         modelDefault:
           type: boolean
         modelText:
           description: |-
-            ModelText is its Model row, for a prompt on a schedule: its model, or
-            "The backend's default" (ModelDefault true) without one.
+            ModelText is its Model row, for a prompt on a schedule: the model and the
+            provider it runs on now ("opus · high, on Claude Code"). ModelDefault is true when that's
+            the provider's default model.
           type: string
         name:
           type: string
@@ -976,7 +969,7 @@ components:
           type: string
         session:
           description: |-
-            Session is "save" when runs keep their agent CLI session, else
+            Session is "save" when runs keep their session, else
             "discard"; empty for a program.
           type: string
         source:
@@ -1063,7 +1056,6 @@ components:
         - tools
         - builtinTools
         - timeout
-        - effort
         - session
         - trusted
         - dependencies
@@ -1099,6 +1091,109 @@ components:
         - kind
         - routine
         - path
+      type: object
+    LLMProviderRow:
+      additionalProperties: false
+      properties:
+        cantDo:
+          description: CantDo is what this one can't do that's asked of it (an effort or a model it doesn't have, a folder, a session, built-in tools). It keeps it from running only on the one it runs on.
+          items:
+            $ref: '#/components/schemas/SetupProblem'
+          type: array
+        defaultModel:
+          type: string
+        effort:
+          type: string
+        efforts:
+          description: Efforts are the ones it takes, to choose from; none, when it takes none. The models to offer are in "providers list".
+          items:
+            type: string
+          type: array
+        exactly:
+          description: 'Exactly is the model a family''s name ("haiku") stands for now, where the provider says it: the newest it has.'
+          type: string
+        health:
+          description: Health is the colour of the one it runs on; none for the others.
+          enum:
+            - ok
+            - error
+            - attention
+            - none
+          type: string
+        model:
+          description: Model and Effort are what the list says, absent for the provider's own defaults. DefaultModel is that default, where it's known. Uses says both in words ("opus · high", "default model").
+          type: string
+        name:
+          type: string
+        problems:
+          description: Problems are the provider's own, for the one it runs on.
+          items:
+            $ref: '#/components/schemas/SetupProblem'
+          type: array
+        runsOn:
+          description: 'RunsOn is true for the one it runs on now: the first that''s set up and enabled. RunsOnText says so.'
+          type: boolean
+        runsOnText:
+          type: string
+        skipped:
+          description: 'Skipped says why it''s passed over: "Not set up" or "Disabled".'
+          type: string
+        text:
+          description: Text is the row as the setting takes it ("claude-code model=opus effort=high").
+          type: string
+        title:
+          type: string
+        uses:
+          type: string
+      required:
+        - name
+        - title
+        - text
+        - uses
+        - efforts
+        - runsOn
+        - health
+      type: object
+    LLMProvidersView:
+      additionalProperties: false
+      properties:
+        about:
+          description: About says how the list works, and whose it is ("It runs on the first one that's set up and enabled. This is your own list, in place of the author's.").
+          type: string
+        canReset:
+          type: boolean
+        inFile:
+          description: 'InFile is whether its file has a list. CanReset is whether there''s one to go back to: the list is my own, and its file has one.'
+          type: boolean
+        list:
+          description: List are the providers it can run on, in order of preference.
+          items:
+            $ref: '#/components/schemas/LLMProviderRow'
+          type: array
+        others:
+          description: Others are those set up that aren't on the list, to add to it, by title.
+          items:
+            $ref: '#/components/schemas/OtherLLMProvider'
+          type: array
+        own:
+          description: Own is true while the list is mine, not its file's.
+          type: boolean
+        problems:
+          description: 'Problems are what keeps it from running on any of them: it lists none, none is set up and enabled, or the one it runs on can''t do something it asks for. Each has its fix. A problem of the provider itself is on its row.'
+          items:
+            $ref: '#/components/schemas/SetupProblem'
+          type: array
+        setting:
+          description: 'Setting is the key that changes it: "settings set" takes the whole list as each row''s Text, joined by commas, and "settings reset" brings back the file''s.'
+          type: string
+      required:
+        - about
+        - setting
+        - own
+        - inFile
+        - canReset
+        - list
+        - others
       type: object
     ListedNotification:
       additionalProperties: false
@@ -1513,6 +1608,20 @@ components:
           type: string
       required:
         - stream
+      type: object
+    OtherLLMProvider:
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+        state:
+          description: 'State is "Disabled" while it is: it can be listed, and is passed over.'
+          type: string
+        title:
+          type: string
+      required:
+        - name
+        - title
       type: object
     Overridden:
       additionalProperties: false
@@ -2344,6 +2453,7 @@ components:
             - string
             - path
             - list
+            - llm-providers
           type: string
         unit:
           type: string
@@ -2453,6 +2563,11 @@ components:
           type: integer
         description:
           type: string
+        efforts:
+          description: Efforts are the ones it takes; none, when it takes none.
+          items:
+            type: string
+          type: array
         enabled:
           description: 'Enabled is false while it''s disabled: nothing can run on it, and its file and key stay.'
           type: boolean
@@ -2468,9 +2583,6 @@ components:
           type: string
         healthText:
           type: string
-        inUse:
-          description: InUse is whether prompts run on it (it's llm.backend).
-          type: boolean
         keepAlive:
           type: string
         kind:
@@ -2479,7 +2591,7 @@ components:
         model:
           type: string
         models:
-          description: Models are the ones its server says it has, when last asked.
+          description: 'Models are the ones to offer for it: those its server says it has, when last asked, or Claude Code''s names for the newest. Another can be typed.'
           items:
             type: string
           type: array
@@ -2526,7 +2638,6 @@ components:
         - subtitle
         - path
         - kind
-        - inUse
         - enabled
         - health
         - healthText
@@ -2535,6 +2646,7 @@ components:
         - signIn
         - settings
         - actions
+        - efforts
       type: object
     RemoteAdded:
       additionalProperties: false
@@ -2685,6 +2797,11 @@ components:
           type: string
         inputTokens:
           type: integer
+        model:
+          description: |-
+            Model is the exact model it ran on, also when its list names a family ("haiku") or no model;
+            absent where the provider doesn't say (Codex on its default).
+          type: string
         notAsked:
           description: |-
             NotAsked says its model's context was too small to ask it for a report:
@@ -2721,9 +2838,7 @@ components:
       description: Entry is one run's record.
       properties:
         backend:
-          description: |-
-            Backend is the model backend running it, or that ran it (llm.backend's
-            value), once it got as far as the model.
+          description: Backend is the provider running it, or that ran it, by its name, once it got as far as the model.
           type: string
         counted:
           description: |-
@@ -2854,7 +2969,7 @@ components:
         stoppedBy:
           description: |-
             StoppedBy is the key of the node whose problem stopped the run (a
-            sign-in, the backend), when it wasn't one of its own.
+            sign-in, a provider), when it wasn't one of its own.
           type: string
         unpriced:
           description: Unpriced is the model a prompt's run used that has no price, so its cost isn't known.
@@ -4741,9 +4856,7 @@ components:
       description: 'Run is one run as its record has it: the head that history''s records and listings, and run status''s last run, share.'
       properties:
         backend:
-          description: |-
-            Backend is the model backend running it, or that ran it (llm.backend's
-            value), once it got as far as the model.
+          description: Backend is the provider running it, or that ran it, by its name, once it got as far as the model.
           type: string
         deadline:
           description: Deadline is when a running run is stopped (its timeout).
@@ -4844,7 +4957,7 @@ components:
         stoppedBy:
           description: |-
             StoppedBy is the key of the node whose problem stopped the run (a
-            sign-in, the backend), when it wasn't one of its own.
+            sign-in, a provider), when it wasn't one of its own.
           type: string
       required:
         - startedAt
@@ -4954,9 +5067,7 @@ components:
       description: Summary is an entry without the agent result, for listings.
       properties:
         backend:
-          description: |-
-            Backend is the model backend running it, or that ran it (llm.backend's
-            value), once it got as far as the model.
+          description: Backend is the provider running it, or that ran it, by its name, once it got as far as the model.
           type: string
         costUsd:
           description: |-
@@ -5005,6 +5116,9 @@ components:
           description: |-
             ID is the run's history ID, "<name>/<started>" (as `runs show` takes it),
             e.g. "standup/2026-11-19T172022Z" (its start in UTC).
+          type: string
+        model:
+          description: Model is the exact model it ran on, where the provider says it.
           type: string
         occurrence:
           description: |-
@@ -5062,7 +5176,7 @@ components:
         stoppedBy:
           description: |-
             StoppedBy is the key of the node whose problem stopped the run (a
-            sign-in, the backend), when it wasn't one of its own.
+            sign-in, a provider), when it wasn't one of its own.
           type: string
         toolCalls:
           type: integer
@@ -5339,6 +5453,7 @@ components:
             - string
             - path
             - list
+            - llm-providers
           type: string
         unit:
           type: string
@@ -5363,7 +5478,7 @@ components:
       type: object
     SetupOutput:
       additionalProperties: false
-      description: 'SetupOutput is `setup --json`: the setup problems, what only I can set up (the model backend, sign-ins, permissions, trusting automations and apps).'
+      description: 'SetupOutput is `setup --json`: the setup problems, what only I can set up (providers, sign-ins, permissions, trusting automations and apps).'
       properties:
         badge:
           description: |-
@@ -5915,11 +6030,6 @@ components:
       additionalProperties: false
       description: TemplateInfo is one row of `templates list --json`.
       properties:
-        backends:
-          description: 'Backends it works with (kinds of llm.backend; api: any provider); none: any.'
-          items:
-            type: string
-          type: array
         build:
           $ref: '#/components/schemas/TemplateBuild'
           description: |-
@@ -5958,6 +6068,11 @@ components:
             - stream
             - app
           type: string
+        llmProviders:
+          description: 'LLMProviders are the providers its author lists, in order of preference: once installed, it runs on the first that''s set up and enabled, and another list can be set. Absent for a program, a stream or an app, and for a prompt that lists none: it runs once it''s given a list.'
+          items:
+            type: string
+          type: array
         name:
           type: string
         params:
@@ -5975,11 +6090,6 @@ components:
           type: string
         runsHere:
           description: RunsHere is false for templates for another OS (listed with --all).
-          type: boolean
-        supportsBackend:
-          description: |-
-            SupportsBackend is false for a template that doesn't work with the
-            selected backend (llm.backend): installing it is refused.
           type: boolean
         tags:
           items:
@@ -6010,7 +6120,6 @@ components:
         - tags
         - hash
         - runsHere
-        - supportsBackend
         - installed
       type: object
     TemplateUpdate:
@@ -6333,6 +6442,9 @@ components:
         over:
           description: Over is true when either window is past its limit; Reason says which.
           type: boolean
+        provider:
+          description: 'Provider is the one it''s the usage of: the one asked for, or of those enabled, the one most automations that are on run on. "providers list" has the usage of each.'
+          type: string
         readError:
           type: string
         reason:

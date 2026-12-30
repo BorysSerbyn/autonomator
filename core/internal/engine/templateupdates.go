@@ -16,7 +16,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
@@ -269,10 +268,6 @@ func (a *App) templateUpdates(all bool) ([]TemplateUpdate, error) {
 	for _, t := range list {
 		byID[t.ID] = t
 	}
-	backend, err := a.Backend()
-	if err != nil {
-		return nil, err
-	}
 	out := []TemplateUpdate{}
 	for name, rec := range recs {
 		t, ok := byID[rec.Template]
@@ -291,7 +286,7 @@ func (a *App) templateUpdates(all bool) ([]TemplateUpdate, error) {
 				u.Edited = EditedYes
 			}
 		}
-		u.Blocked = a.blocked(name, t, rec, settings.BackendKind(backend.Name()))
+		u.Blocked = a.blocked(name, t, rec)
 		for _, id := range t.With {
 			w, ok := byID[id]
 			if !ok || !w.Form.Required() {
@@ -307,10 +302,7 @@ func (a *App) templateUpdates(all bool) ([]TemplateUpdate, error) {
 	return out, nil
 }
 
-func (a *App) blocked(name string, t templates.Template, rec installs.Record, backend string) string {
-	if !t.Supports(backend) {
-		return fmt.Sprintf("the new version works only with the %s backend", strings.Join(t.Backends, " or "))
-	}
+func (a *App) blocked(name string, t templates.Template, rec installs.Record) string {
 	var missing []string
 	for _, p := range t.Params {
 		if !p.Required {

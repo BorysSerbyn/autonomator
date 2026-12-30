@@ -156,6 +156,10 @@
     "backend": {
       "type": "string"
     },
+    "model": {
+      "type": "string",
+      "description": "Model is the exact model it ran on, also when its list names a family (\"haiku\") or no model;\nabsent where the provider doesn't say (Codex on its default)."
+    },
     "toolCalls": {
       "type": "integer"
     },

@@ -1074,13 +1074,13 @@ func (c CLI) SettingsSet(key string, value string) (contract.SettingState, error
 }
 
 type SetupFlags struct {
-	Backend bool
+	Provider bool
 }
 
 func (c CLI) Setup(f SetupFlags) (contract.SetupOutput, error) {
 	args := []string{"setup"}
-	if f.Backend {
-		args = append(args, "--backend")
+	if f.Provider {
+		args = append(args, "--provider")
 	}
 	var trailing []string
 	var out contract.SetupOutput
@@ -1424,9 +1424,12 @@ func (c CLI) UpdateStatus() (contract.UpdateStatus, error) {
 	return out, c.answer(&out, args, trailing)
 }
 
-func (c CLI) Usage() (contract.UsageReport, error) {
+func (c CLI) Usage(provider string) (contract.UsageReport, error) {
 	args := []string{"usage"}
 	var trailing []string
+	if provider != "" {
+		trailing = append(trailing, provider)
+	}
 	var out contract.UsageReport
 	return out, c.answer(&out, args, trailing)
 }

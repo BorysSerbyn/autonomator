@@ -675,7 +675,7 @@ commands:
         usage: how long its server keeps the model loaded after a request (default 1m)
       - name: --model
         type: string
-        usage: the model prompts run on with it (default each prompt's own)
+        usage: the model prompts run on with it when their list gives none
       - name: --replace
         type: bool
         usage: replace the provider of that name
@@ -900,7 +900,7 @@ commands:
     usage: autono settings set <key> <value>
     summary: Change a setting (validated against its type and limits)
     example: |-
-      autono settings set llm.backend claude-code
+      autono settings set automations.standup.llmProviders "claude-code model=opus effort=high, codex"
       autono settings set automations.standup.timeout 30m
     flags:
       - name: --json
@@ -909,14 +909,14 @@ commands:
     jsonOutput: cli/settings-set.schema.json
   - command: setup
     usage: autono setup [flags]
-    summary: 'Guided setup: what only I can set up, such as the model backend, sign-ins, permissions and trusting automations'
+    summary: 'Guided setup: what only I can set up, such as a provider to run prompts on, sign-ins, permissions and trusting automations'
     flags:
-      - name: --backend
-        type: bool
-        usage: only choose the model backend, even when one is chosen and works (the installer runs it)
       - name: --json
         type: bool
         usage: list the setup problems and the commands that fix each, changing nothing
+      - name: --provider
+        type: bool
+        usage: only add a provider, even when there is one (the installer runs it)
       - name: --watch
         type: bool
         usage: print it again, as one JSON line, each time it changes (until stopped)
@@ -1204,8 +1204,8 @@ commands:
         usage: print it again, as one JSON line, each time it changes (until stopped)
     jsonOutput: cli/update-status.schema.json
   - command: usage
-    usage: autono usage [flags]
-    summary: 'LLM usage against its limit: the Claude plan''s usage (claude-code) or spend on Anthropic''s API (api); none on codex'
+    usage: autono usage [<provider>] [flags]
+    summary: 'A provider''s usage against its limit: the Claude plan''s, or the spend on Anthropic''s API; none on Codex'
     flags:
       - name: --json
         type: bool

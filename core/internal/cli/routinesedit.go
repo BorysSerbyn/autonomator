@@ -73,8 +73,8 @@ func printHook(out io.Writer, d views.HookView) {
 		fmt.Fprintf(out, "  rate      %d an hour\n", d.Rate)
 	}
 	fmt.Fprintf(out, "  each run  %s\n", d.EachRunText)
-	if d.Effort != "" {
-		fmt.Fprintf(out, "  effort    %s\n", d.Effort)
+	if d.LLMProviders != nil {
+		printWhatItRunsOn(out, d.LLMProviders)
 	}
 	if p := d.Program; p != nil {
 		fmt.Fprintf(out, "  program   %s (writes: %v)\n", p.Executable, p.Writes)
@@ -346,4 +346,29 @@ func untrustedNow(d engine.Defined) string {
 		return ""
 	}
 	return " It isn't trusted: " + views.Say(d.Untrusted)
+}
+
+func printWhatItRunsOn(out io.Writer, l *views.LLMProvidersView) {
+	fmt.Fprintf(out, "  providers %s\n", l.About)
+	for i, p := range l.List {
+		fmt.Fprintf(out, "    %d. %s", i+1, p.Text)
+		if note := cmp.Or(p.RunsOnText, p.Skipped); note != "" {
+			fmt.Fprintf(out, " (%s)", note)
+		}
+		fmt.Fprintln(out)
+		if !p.RunsOn {
+			fmt.Fprint(out, problemsUnder(p.CantDo))
+		}
+		fmt.Fprint(out, problemsUnder(p.Problems))
+	}
+}
+
+func problemsUnder(ps []views.SetupProblem) (lines string) {
+	for _, p := range ps {
+		lines += "       " + p.Text + "\n"
+		if p.Fix != "" {
+			lines += "       " + p.Fix + "\n"
+		}
+	}
+	return lines
 }

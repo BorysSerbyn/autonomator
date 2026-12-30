@@ -10,7 +10,6 @@
     "project": "acme",
     "description": "Tells me what changed in the acme project since yesterday",
     "runsHere": true,
-    "supportsBackend": true,
     "installed": false,
     "hash": ""
   },
@@ -25,7 +24,6 @@
     "project": "zeta",
     "description": "Reminds me on Fridays to review zeta's open items",
     "runsHere": true,
-    "supportsBackend": true,
     "installed": false,
     "hash": ""
   },
@@ -56,7 +54,6 @@
       }
     ],
     "runsHere": true,
-    "supportsBackend": true,
     "installed": false,
     "hash": ""
   }

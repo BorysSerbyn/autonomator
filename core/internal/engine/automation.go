@@ -169,12 +169,12 @@ func (g *graph) readAndAssessed(name string) (readiness, error) {
 	return readiness{}, err
 }
 
-func (n *automation) asRow(is *statustree.Status, why *unloaded, needs []dependsOn, grey bool) row[HookFacts] {
+func (n *automation) asRow(is *statustree.Status, why *unloaded, needs []dependsOn, all []listable, grey bool) row[HookFacts] {
 	rd := is.Shows.(automationShown).readiness(is)
 	if rd.def == nil {
 		return row[HookFacts]{broken: n.brokenAs(why)}
 	}
-	r := row[HookFacts]{is: rd.view(needs)}
+	r := row[HookFacts]{is: rd.view(needs, all)}
 	if rd.broken() {
 		r.is.Warnings = append(r.is.Warnings, rd.wrong.What.String())
 	}
@@ -187,7 +187,7 @@ func (n *automation) asRow(is *statustree.Status, why *unloaded, needs []depends
 	return r
 }
 
-func (rd readiness) view(needs []dependsOn) *HookFacts {
+func (rd readiness) view(needs []dependsOn, all []listable) *HookFacts {
 	def, offered := rd.def, statustree.Offered(rd.is.Below)
 	d := def.Definition
 	v := HookFacts{Entry: rd.entry(), Node: rd.is.Describe(), FileFacts: fileFacts(d.File), Called: calledOf(d), Tools: []string{}, BuiltinTools: []string{}}
@@ -199,7 +199,7 @@ func (rd readiness) view(needs []dependsOn) *HookFacts {
 		v.EachRun, v.CatchUpWindow = settings.EachRunStandsAlone, settings.DurationText(c.CatchUpWindow)
 	}
 	if d.Prompt != nil {
-		describePrompt(def, &v, offered)
+		describePrompt(def, &v, rd.shown.on, all)
 	} else {
 		v.Program = programView(needs, Hooks, d.Name(), *d.Program)
 	}
@@ -345,10 +345,7 @@ func (c *Client) CreatePrompt(ctx context.Context, name, file, source string, re
 
 func (a *App) writeHook(ctx context.Context, parsed automations.Definition, staged string, replace bool) (warning said.Text, err error) {
 	name := parsed.Name()
-	if p := parsed.Prompt; p != nil {
-		if p := a.NoModel(); p != nil {
-			return warning, p.Err()
-		}
+	if parsed.Prompt != nil {
 		if warning, err = a.checkTools(ctx, parsed); err != nil {
 			return warning, err
 		}

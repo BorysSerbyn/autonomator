@@ -42,6 +42,7 @@ func (e Entry) FiledAs(id string) Entry {
 type Summary struct {
 	runstatus.Run
 	ToolCalls int     `json:"toolCalls,omitempty"`
+	Model     string  `json:"model,omitempty" desc:"Model is the exact model it ran on, where the provider says it."`
 	CostUSD   float64 `json:"costUsd,omitempty" desc:"CostUSD is the run's cost at API list prices: runs on Anthropic's API only (a Claude\nplan's runs have no cost)."`
 }
 
@@ -53,7 +54,7 @@ func (e Entry) Shown() Entry {
 func (e Entry) summary() Summary {
 	s := Summary{Run: e.Run}
 	if r := e.Result; r != nil {
-		s.ToolCalls, s.CostUSD, s.Backend = r.ToolCalls, r.CostUSD, cmp.Or(r.Backend, s.Backend)
+		s.ToolCalls, s.Model, s.CostUSD, s.Backend = r.ToolCalls, r.Model, r.CostUSD, cmp.Or(r.Backend, s.Backend)
 	}
 	return s
 }

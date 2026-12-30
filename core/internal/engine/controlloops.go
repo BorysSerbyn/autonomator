@@ -40,7 +40,7 @@ func (n *automation) tend(g *graph) {
 	n.pinger = g.sensor(n, does("read the ping address of automation "+n.name).shortly("read its ping address"), n.readPing, every(time.Minute).onlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hearsPings)))
 	g.check(n, does("check the folder automation "+n.name+" runs in").shortly("check its folder"), n.checkFolder, every(time.Minute).onlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hasAFolder)))
 	g.actuator(n, does("make the ping address of automation "+n.name).shortly("make its ping address"), said.Text{}, pace{retryAfter: pingIDRetry}, makePing(n), changeTo(n).onlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hearsPings)))
-	g.builder(n, does("attach a provider to automation "+n.name).shortly("attach a provider"), n.attachesAProvider, changeTo(n), changeTo(&configFile{}), whateverChanges(n, isAProvider))
+	g.builder(n, does("attach a provider to automation "+n.name).shortly("attach a provider"), n.attachesAProvider, changeTo(n), whateverChanges(n, isAProvider))
 	g.judgesAutomation(n)
 }
 

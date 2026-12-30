@@ -50,10 +50,10 @@ type Connected struct {
 	Already         bool
 }
 
-func ConnectMCP(ctx context.Context, e llm.Env, want llm.MCPRegistration) ([]Connected, error) {
+func ConnectMCP(ctx context.Context, to []llm.Backend, want llm.MCPRegistration) ([]Connected, error) {
 	out := []Connected{}
 	var errs []error
-	for _, b := range All(e) {
+	for _, b := range to {
 		c, ok := b.MCP()
 		if !ok {
 			continue

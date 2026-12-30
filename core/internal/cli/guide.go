@@ -276,8 +276,8 @@ func guideTable(id string) (GuideTable, error) {
 		return hookFieldsTable(), nil
 	case "inputs":
 		return inputsTable()
-	case "backends":
-		return backendsTable()
+	case "providers":
+		return providersTable()
 	case "builtins":
 		return builtinsTable()
 	case "pluginFields":
@@ -384,16 +384,22 @@ func inputsTable() (GuideTable, error) {
 	return t, nil
 }
 
-func backendsTable() (GuideTable, error) {
-	t := GuideTable{ID: "backends", Columns: []string{"Backend", "Models", "Default model", "Built-in tools", "What it is"}}
-	for _, name := range settings.BackendKinds() {
-		b, ok := backendOfKind(name)
+func providersTable() (GuideTable, error) {
+	t := GuideTable{ID: "providers", Columns: []string{"Provider", "Models", "Efforts", "Default model", "Built-in tools", "What it is"}}
+	for _, kind := range settings.BackendKinds() {
+		b, ok := backendOfKind(kind)
 		if !ok {
-			return t, fmt.Errorf("no backend %q", name)
+			return t, fmt.Errorf("no backend %q", kind)
 		}
-		models := make([]string, len(b.Info().ModelProviders))
-		for i, p := range b.Info().ModelProviders {
-			models[i] = p + "/<model>"
+		name, models := kind, "its own names"
+		if kind == settings.ModelAPI {
+			name = "a name of your own (anthropic, ollama...)"
+		} else if known := b.Info().Models; len(known) > 0 {
+			models += ": " + strings.Join(known, ", ") + "..."
+		}
+		efforts := strings.Join(b.Able().Efforts(), ", ")
+		if kind == settings.ModelAPI {
+			efforts += "; none of them on Anthropic's"
 		}
 		builtins := "none"
 		if b.Info().Builtins != nil {
@@ -402,7 +408,7 @@ func backendsTable() (GuideTable, error) {
 				builtins = "any of its tool names; common ones below"
 			}
 		}
-		t.Rows = append(t.Rows, []string{name, strings.Join(models, ", "), views.Describe(b.Info().DefaultModel), builtins, settings.BackendHelp[name]})
+		t.Rows = append(t.Rows, []string{name, models, efforts, views.Describe(b.Info().DefaultModel), builtins, settings.BackendHelp[kind]})
 	}
 	return t, nil
 }
@@ -415,7 +421,7 @@ func backendOfKind(kind string) (llm.Backend, bool) {
 }
 
 func builtinsTable() (GuideTable, error) {
-	t := GuideTable{ID: "builtins", Columns: []string{"Tool", "Backend", "Dry runs", "Allows"}}
+	t := GuideTable{ID: "builtins", Columns: []string{"Tool", "Provider", "Dry runs", "Allows"}}
 	for _, name := range settings.BackendKinds() {
 		b, ok := backendOfKind(name)
 		if !ok || b.Info().Builtins == nil {

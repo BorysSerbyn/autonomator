@@ -40,7 +40,7 @@ type HookFacts struct {
 	Batch         bool                  `json:"batch,omitempty"`
 	Tools         []string              `json:"tools"`
 	BuiltinTools  []string              `json:"builtinTools"`
-	Model         string                `json:"model,omitempty"`
+	LLMProviders  *PromptProviders      `json:"llmProviders,omitempty"`
 	Schedule      string                `json:"schedule,omitempty"`
 	Staleness     string                `json:"staleness,omitempty"`
 	Timeout       string                `json:"timeout"`
@@ -48,11 +48,8 @@ type HookFacts struct {
 	EachRun       string                `json:"eachRun,omitempty"`
 	CatchUpWindow string                `json:"catchUpWindow,omitempty"`
 	GapList       []runstatus.Gap       `json:"gapList,omitempty"`
-	Effort        string                `json:"effort"`
 	Folder        string                `json:"folder,omitempty"`
 	Session       string                `json:"session"`
-	AgentModel    string                `json:"agentModel,omitempty"`
-	AgentEffort   string                `json:"agentEffort,omitempty"`
 	Trusted       bool                  `json:"trusted"`
 	Changes       []string              `json:"changes,omitempty"`
 	Resumed       bool                  `json:"resumed,omitempty"`
@@ -63,6 +60,36 @@ type HookFacts struct {
 	Dependencies  []DependencyFacts     `json:"dependencies"`
 	Unmet         []said.Text           `json:"unmet,omitempty"`
 	Warnings      []string              `json:"warnings,omitempty"`
+}
+
+type PromptProviders struct {
+	Own    bool             `json:"own"`
+	InFile bool             `json:"inFile"`
+	Each   []PromptProvider `json:"each"`
+	Others []OtherProvider  `json:"others"`
+	Wrong  []SetupProblem   `json:"wrong,omitempty"`
+}
+
+type PromptProvider struct {
+	Name         string           `json:"name"`
+	Title        string           `json:"title"`
+	Model        string           `json:"model,omitempty"`
+	Exactly      string           `json:"exactly,omitempty"`
+	Effort       string           `json:"effort,omitempty"`
+	DefaultModel string           `json:"defaultModel,omitempty"`
+	Efforts      []string         `json:"efforts"`
+	NotSetUp     bool             `json:"notSetUp,omitempty"`
+	Disabled     bool             `json:"disabled,omitempty"`
+	RunsOn       bool             `json:"runsOn,omitempty"`
+	Health       runstatus.Health `json:"health"`
+	Problems     []SetupProblem   `json:"problems,omitempty"`
+	CantDo       []SetupProblem   `json:"cantDo,omitempty"`
+}
+
+type OtherProvider struct {
+	Name     string `json:"name"`
+	Title    string `json:"title"`
+	Disabled bool   `json:"disabled,omitempty"`
 }
 
 type DependencyFacts struct {
@@ -231,7 +258,7 @@ func asOf[T any](is T, day time.Time) *AsOf[T] { return &AsOf[T]{is, day} }
 type Provider struct {
 	Name, Path, Description, Kind string
 	Title, RunsOn, NoLimit        string
-	Enabled, InUse, Experimental  bool
+	Enabled, Experimental         bool
 	URL, Model, App, KeepAlive    string
 	Context                       int
 	Settings                      []settings.State
@@ -240,8 +267,9 @@ type Provider struct {
 	Problems                      []SetupProblem
 	UsedBy                        []string
 	SignIn                        ProviderSignIn
-	Models                        []string
+	Models, Efforts               []string
 	Usage                         *usage.Report
+	served                        llm.Served
 }
 
 type ProviderSignIn struct {

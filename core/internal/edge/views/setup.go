@@ -10,19 +10,23 @@ import (
 )
 
 func Setup(ps []engine.SetupProblem) SetupOutput {
-	out := SetupOutput{Problems: make([]SetupProblem, len(ps)), Open: runstatus.Target{Action: "show-app"}}
+	out := SetupOutput{Problems: append([]SetupProblem{}, problemsSaid(ps)...), Open: runstatus.Target{Action: "show-app"}}
 	if len(ps) > 0 {
 		out.Open.Action, out.Badge = "show-setup", fmt.Sprintf("%d to do", len(ps))
 	}
-	for i, p := range ps {
-		out.Problems[i] = SetupProblem{Reason: p.Reason, Actions: fixActions(p.FixSaid)}
+	return out
+}
+
+func problemsSaid(problems []engine.SetupProblem) (out []SetupProblem) {
+	for _, p := range problems {
+		out = append(out, SetupProblem{Reason: p.Reason, Actions: fixActions(p.FixSaid)})
 	}
 	return out
 }
 
 var fixVerbs = map[string]string{
 	"auth login": "sign-in", "permissions request": "allow", "settings set": "set", "mcp connect": "connect",
-	"usage statusline": "install", "templates install": "install", "apps open": "open", "providers enable": "enable", "providers check": "check",
+	"usage statusline": "install", "templates install": "install", "apps open": "open", "providers enable": "enable", "providers check": "check", "providers add": "add",
 }
 
 func fixActions(fix said.Text) []Action {
@@ -45,6 +49,8 @@ func fixActions(fix said.Text) []Action {
 			a.Review, a.Command = true, append(a.Command, "--yes")
 		case "set":
 			a.Setting, a.Label = args[2], ""
+		case "add":
+			a.Label = "Add " + engine.ProviderTitle(args[2])
 		}
 		out = append(out, a)
 	}

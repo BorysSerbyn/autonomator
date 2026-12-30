@@ -28,11 +28,11 @@ func TestHavingNoProviderIsSetupUnlessNoneIsNeeded(t *testing.T) {
 		return out
 	}
 	if got := said(); got != "" {
-		t.Fatalf("one is set up and chosen: %q", got)
+		t.Fatalf("one is set up: %q", got)
 	}
-	ok(c.ChangeSetting("llm.backend", "", true))(t)
-	if got := said(); got != "no model backend is chosen yet" {
-		t.Fatalf("one is set up, and none chosen: %q", got)
+	worked(t, c.EnableProvider(testProvider, false))
+	if got := said(); got != "" {
+		t.Fatalf("one is set up, and disabled: %q", got)
 	}
 	ok(c.Delete(Providers, testProvider))(t)
 	if got := said(); got != "No provider is set up" {
@@ -64,7 +64,7 @@ func TestAPromptWithNoProviderToRunOnIsRedItself(t *testing.T) {
 		t.Fatalf("it has one: %q", got)
 	}
 	worked(t, c.EnableProvider(testProvider, false))
-	if got := why("brief"); !strings.Contains(got, "brief: the provider test is disabled") || !strings.Contains(got, "providers enable test") {
+	if got := why("brief"); !strings.Contains(got, "brief: none of its providers is set up and enabled") || !strings.Contains(got, "providers enable test") {
 		t.Fatalf("its only one is disabled: %q", got)
 	}
 	if n := published(&judgedStatus(t, a, time.Now()).Status, a.graph.provider(testProvider).Key()); n.Status.Health != runstatus.HealthNone && len(n.Problems) != 0 {
@@ -78,20 +78,11 @@ func TestAPromptWithNoProviderToRunOnIsRedItself(t *testing.T) {
 	if got := why("brief"); !strings.Contains(got, "the provider test doesn't load") {
 		t.Fatalf("one that doesn't load is still its provider: %q", got)
 	}
-	ok(c.ChangeSetting("llm.backend", "", true))(t)
-	if got := why("brief"); !strings.Contains(got, "no model backend is chosen yet") {
-		t.Fatalf("none chosen: %q", got)
+	ok(c.Delete(Providers, testProvider))(t)
+	if got := why("brief"); !strings.Contains(got, "none of its providers is set up and enabled") || !strings.Contains(got, "`autono providers add claude-code`") {
+		t.Fatalf("its only one is removed: %q", got)
 	}
 	if got := why("backup"); got != "" {
 		t.Fatalf("a program needs none: %q", got)
-	}
-}
-
-func TestABackendThatNoProviderCanBeIsFixedByChoosingAnother(t *testing.T) {
-	a := testApp(t)
-	for _, name := range []string{"api", "none"} {
-		if _, why := a.connectionOf(name); why == nil || strings.Contains(why.Fix.String(), "providers add") || !strings.Contains(why.Fix.String(), "setup --backend") {
-			t.Errorf("%s: %+v", name, why)
-		}
 	}
 }

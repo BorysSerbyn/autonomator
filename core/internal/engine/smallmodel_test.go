@@ -23,7 +23,7 @@ func TestAPromptWhoseNothingToDoASmallModelCantReportIsWarnedAbout(t *testing.T)
 		context      string
 		plain, shape bool
 	}{{"0", false, false}, {"4096", true, false}, {"128000", false, false}} {
-		for key, value := range map[string]string{"llm.backend": "mine", "providers.mine.context": tc.context} {
+		for key, value := range map[string]string{"automations.plain.llmProviders": "mine", "automations.shaped.llmProviders": "mine", "providers.mine.context": tc.context} {
 			if _, err := asked(a).SetSetting(key, value); err != nil {
 				t.Fatal(err)
 			}

@@ -40,7 +40,7 @@ func TestProvidersSayWhatsWrongAndWhoNeedsIt(t *testing.T) {
 	open, locked := modelServer(t, ""), modelServer(t, "sk-right")
 	t.Cleanup(func() { _ = testSecrets.Delete(api.SecretKey("locked", locked)) })
 	enginetest.AddProvider(t, cfg, "open", map[string]string{"url": open, "model": "qwen3:8b"})
-	enginetest.RunOn(t, cfg, "locked", map[string]string{"url": locked, "model": "qwen3:8b"})
+	enginetest.AddProvider(t, cfg, "locked", map[string]string{"url": locked, "model": "qwen3:8b"})
 	enginetest.Daemon(t, cfg)
 	provider := func(name string, args ...string) views.ProviderView {
 		t.Helper()
@@ -70,7 +70,7 @@ func TestProvidersSayWhatsWrongAndWhoNeedsIt(t *testing.T) {
 		t.Errorf("a key is missing, and nothing uses it: %+v", unused)
 	}
 	a := enginetest.Load(t, cfg)
-	enginetest.WritePrompt(t, a.Layout.Automations(), "r", "---\nautonomator.schedule: \"0 0 1 1 *\"\n---\nGo. {{> memories}}\n")
+	enginetest.WritePrompt(t, a.Layout.Automations(), "r", "---\nautonomator.schedule: \"0 0 1 1 *\"\nautonomator.llmProviders: [locked]\n---\nGo. {{> memories}}\n")
 	enginetest.FilesChanged(t, a)
 	mustCLI(t, cfg, "automations", "trust", "r", "--resume", "--yes")
 	used := provider("locked", "list")
@@ -82,7 +82,7 @@ func TestProvidersSayWhatsWrongAndWhoNeedsIt(t *testing.T) {
 	}
 	if p := provider("locked", "check", "locked"); p.Health != runstatus.HealthOK || !p.SignIn.KeyStored || p.SignIn.State != "Stored" ||
 		!slices.ContainsFunc(p.Actions, func(a views.Action) bool {
-			return a.Name == "remove" && a.Confirm != nil && a.Confirm.Text == "1 automation uses it. Its settings and its key are deleted."
+			return a.Name == "remove" && a.Confirm != nil && strings.HasPrefix(a.Confirm.Text, "1 automation uses it: each moves to the next") && strings.HasSuffix(a.Confirm.Text, "Its settings and its key are deleted.")
 		}) {
 		t.Errorf("with its key: %+v", p)
 	}

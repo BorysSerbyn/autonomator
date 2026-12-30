@@ -2,19 +2,28 @@ package engine
 
 import (
 	"context"
+	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
-func (n *automation) attachesAProvider(_ context.Context, a *App, _ tryAgain) (ownChange[*automation], error) {
+func (x *automationDefinition) providers() settings.LLMProviders {
+	if x != nil && x.Config.LLM != nil {
+		return x.Config.LLM.Providers
+	}
+	return nil
+}
+
+func (n *automation) attachesAProvider(context.Context, *App, tryAgain) (ownChange[*automation], error) {
 	def := n.shown()
 	if def == nil || def.Prompt == nil {
 		return nil, nil
 	}
-	is := a.attachmentNow()
+	is := n.g.firstUsable(n.name, def.providers())
 	if was := n.attached.Load(); was != nil && evaluating.Same(*was, is) {
 		return nil, nil
 	}
@@ -22,15 +31,15 @@ func (n *automation) attachesAProvider(_ context.Context, a *App, _ tryAgain) (o
 }
 
 func (n *automation) provider() *providerNode {
-	if is := n.attached.Load(); is != nil && is.provider != "" {
-		return n.g.provider(is.provider)
+	if is := n.attached.Load(); is != nil && is.Name != "" {
+		return n.g.provider(is.Name)
 	}
 	return nil
 }
 
 func (n *automation) providerWorks(ctx context.Context, def *automationDefinition) error {
 	on := n.provider()
-	if def.Prompt == nil || on == nil || on.broken() == nil {
+	if def.Prompt == nil || on == nil || on.broken() == nil && on.knowsItHas(n.attached.Load().Model) {
 		return nil
 	}
 	_ = n.g.run(ctx, on.asker)
@@ -43,30 +52,39 @@ func (n *automation) providerWorks(ctx context.Context, def *automationDefinitio
 	return nil
 }
 
-func (a *App) backendFor(name string) (llm.Backend, error) {
-	if _, err := a.settingsRead(); err != nil {
-		return nil, err
+func (g *graph) asksTheirProviders(ctx context.Context, automations []string) {
+	var asks []Hook
+	for _, name := range automations {
+		if n := g.automation(name); n != nil && n.provider() != nil && !slices.Contains(asks, Hook(n.provider().asker)) {
+			asks = append(asks, n.provider().asker)
+		}
 	}
-	is := a.attachmentNow()
-	if n := a.graph.automation(name); n != nil && n.attached.Load() != nil {
-		is = *n.attached.Load()
+	_ = g.run(ctx, asks...)
+}
+
+func (n *automation) runsOn() (llm.Backend, settings.LLMProvider, error) {
+	is := n.g.firstUsable(n.name, n.shown().providers())
+	if held := n.attached.Load(); held != nil {
+		is = *held
 	}
-	switch {
-	case is.why == &llm.NoModel:
-		return llm.NewNone(), nil
-	case is.why != nil:
-		return llm.NotSetUp("", *is.why), nil
+	if is.why != nil {
+		return nil, is.LLMProvider, is.why.Err()
 	}
-	return a.backendNamed(is.provider), nil
+	b, err := n.g.app.backendOf(is.LLMProvider)
+	if err != nil {
+		return nil, is.LLMProvider, err
+	}
+	is.Model, err = n.g.provider(is.Name).offer().exactly(is.Model)
+	return b, is.LLMProvider, err
 }
 
 func (is *attachment) problem(of string) []problem.Problem {
 	if is == nil || is.why == nil {
 		return nil
 	}
-	p := problemOf(is.why)
-	p.What = said.T(of+": ", p.What)
-	return []problem.Problem{*p}
+	why := *is.why
+	why.What = said.T(of+": ", why.What)
+	return []problem.Problem{why}
 }
 
 func (n *automation) overLimit() string {

@@ -20,7 +20,7 @@ func TestTheLimitsSetInTheConfigGoToTheProvidersTheyWereFor(t *testing.T) {
 	}
 	writeFile(t, a.Layout.Config(), "settings:\n    llm.backend: ollama\n    llm.usage-limit: 40\n    llm.budget.window: 2h\n    llm.budget.weekly-usd: 3.5\n")
 	a = asIfBefore(t, a, limitsWithTheirProvider)
-	if got := mustRead(t, a.Layout.Config()); got != "settings:\n    llm.backend: ollama\n" {
+	if got := mustRead(t, a.Layout.Config()); got != "settings: {}\n" {
 		t.Errorf("the config: %s", got)
 	}
 	if got, want := providerFiles(t, a), map[string]string{

@@ -6,7 +6,7 @@
   "patternProperties": {
     "^automations\\.[a-z0-9][a-z0-9-]*\\.builtinTools$": {
       "default": [],
-      "description": "Agent CLI built-in tools the run may use, allowed explicitly, in the backend's own names: claude-code's tools (e.g. Read, Grep, Bash, Edit); on codex shell, write (the sandbox may write in the run's folder), network (with write), web_search, view_image. Dry runs get only those that can't change anything. Defaults to `autonomator.builtinTools` (or `builtinTools`) in the automation's file.",
+      "description": "Built-in tools the run may use (on Claude Code and Codex), allowed explicitly, in the provider's own names: Claude Code's tools (e.g. Read, Grep, Bash, Edit); on Codex shell, write (the sandbox may write in the run's folder), network (with write), web_search, view_image. Dry runs get only those that can't change anything. Defaults to `autonomator.builtinTools` (or `builtinTools`) in the automation's file.",
       "items": {
         "type": "string"
       },
@@ -45,28 +45,18 @@
       "type": "string",
       "x-type": "enum"
     },
-    "^automations\\.[a-z0-9][a-z0-9-]*\\.effort$": {
-      "default": "default",
-      "description": "How hard the model thinks; default leaves it to the model backend. none turns thinking off (on an OpenAI-compatible API only); there, the api backend takes none, low, medium or high, sent as reasoning_effort. Defaults to `autonomator.effort` (or `effort`) in the automation's file.",
-      "enum": [
-        "default",
-        "none",
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max"
-      ],
+    "^automations\\.[a-z0-9][a-z0-9-]*\\.folder$": {
+      "description": "Folder the run works in (on Claude Code and Codex), with its project instructions added to the automation's (CLAUDE.md on Claude Code, AGENTS.md on Codex). Without one, runs work in an empty temporary folder, or, with session save, in an empty folder of the automation's own that's kept. Defaults to `autonomator.folder` (or `folder`) in the automation's file.",
       "type": "string",
-      "x-type": "enum",
+      "x-type": "path",
       "x-when": [
         "prompt"
       ]
     },
-    "^automations\\.[a-z0-9][a-z0-9-]*\\.folder$": {
-      "description": "Folder the run works in (agent CLI backends), with its project instructions added to the automation's (CLAUDE.md on claude-code, AGENTS.md on codex). Without one, runs work in an empty temporary folder, or, with session save, in an empty folder of the automation's own that's kept. Defaults to `autonomator.folder` (or `folder`) in the automation's file.",
+    "^automations\\.[a-z0-9][a-z0-9-]*\\.llmProviders$": {
+      "description": "The providers it can run on, in order of preference: it runs on the first that's set up and enabled, and never moves on because one has a problem or is past its limit. Each may have a model and an effort (how hard the model thinks: Claude Code and Codex take low, medium, high, xhigh or max; an OpenAI-compatible API takes none, low, medium or high; Anthropic's API takes none of them); left out, the provider's own defaults. As a setting: claude-code model=opus effort=high, codex. Defaults to `autonomator.llmProviders` (or `llmProviders`) in the automation's file.",
       "type": "string",
-      "x-type": "path",
+      "x-type": "llm-providers",
       "x-when": [
         "prompt"
       ]
@@ -97,7 +87,7 @@
     },
     "^automations\\.[a-z0-9][a-z0-9-]*\\.session$": {
       "default": "discard",
-      "description": "save keeps the agent CLI session and records its ID, folder and backend with the run, so it can be resumed from that folder with that backend's CLI (the automation's folder, or one of its own when it has none); discard leaves nothing behind. Defaults to `autonomator.session` (or `session`) in the automation's file.",
+      "description": "save keeps the session (on Claude Code and Codex) and records its ID, folder and provider with the run, so it can be resumed from that folder with that CLI (the automation's folder, or one of its own when it has none); discard leaves nothing behind. Defaults to `autonomator.session` (or `session`) in the automation's file.",
       "enum": [
         "discard",
         "save"
@@ -168,7 +158,7 @@
     },
     "^providers\\.[a-z0-9][a-z0-9-]*\\.model$": {
       "default": "",
-      "description": "The model automations run on with it: its name on that API (e.g. claude-sonnet-5-5, gpt-5.5, qwen3:8b). It replaces the model an automation names, unless that's one named for the API's protocol (anthropic/<model> on Anthropic's API; openai/<model> on any other, so a model whose name has a slash is written openai/org/model, e.g. openai/hf.co/org/model). Empty: each automation's own. In the provider's own file, providers/<name>.yaml, as `model`.",
+      "description": "The model a prompt runs on with it when its llmProviders give none: its name on that API (e.g. claude-sonnet-5-5, gpt-5.5, qwen3:8b). Empty: each prompt has to give one. In the provider's own file, providers/<name>.yaml, as `model`.",
       "type": "string",
       "x-type": "string"
     },
@@ -217,21 +207,15 @@
       "x-type": "int",
       "x-unit": "days"
     },
-    "llm.backend": {
-      "default": "",
-      "description": "The provider your automations run on, by its name: claude-code, codex, or a model API of your own (`providers list` names those set up).",
-      "type": "string",
-      "x-type": "string"
-    },
     "llm.needs-provider": {
       "default": true,
-      "description": "Whether having no provider enabled is a problem. Off, for a machine that only runs programs and streams, it isn't one. It has no effect while one is enabled.",
+      "description": "Whether having no provider set up is a problem. Off, for a machine that only runs programs and streams, it isn't one.",
       "type": "boolean",
       "x-type": "bool"
     },
     "mcp.connect": {
       "default": true,
-      "description": "Connect Claude Code or Codex, when it's the backend, to the app's MCP server, so its sessions can use the app: the daemon adds the server to its config when it's missing. Off, its config is left as it is.",
+      "description": "Connect Claude Code and Codex, each while it's an enabled provider, to the app's MCP server, so their sessions can use the app: the daemon adds the server to their config when it's missing. Off, their config is left as it is.",
       "type": "boolean",
       "x-type": "bool"
     },
@@ -287,7 +271,6 @@
   "title": "autono settings",
   "type": "object",
   "x-order": [
-    "llm.backend",
     "llm.needs-provider",
     "history.retention-days",
     "history.max-runs",

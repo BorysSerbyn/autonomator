@@ -8,14 +8,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 type providerDefinition struct{ providers.Definition }
@@ -48,23 +44,7 @@ func (s *providerStore) node(name string) definedByFile {
 	return n
 }
 
-func (s *providerStore) installFix(name string) said.Text {
-	if providers.Nameable(name) != nil {
-		return said.T("choose another backend: `", said.Cmd("setup", "--backend"), "`, or `", said.Cmd("settings", "set", settings.BackendSetting, "<backend>"), "`")
-	}
-	add := []string{"add", name}
-	if settings.BackendKind(name) == settings.ModelAPI {
-		add = append(add, "<url>")
-	}
-	return said.T("add it: `", said.Cmd("providers", add...), "`, or choose another backend: `", said.Cmd("settings", "set", settings.BackendSetting, "<backend>"), "`")
-}
-
-func (s *providerStore) inUse(g *graph, name string) error {
-	if g.app.Settings().String(settings.BackendSetting) == name {
-		return said.Errorf("%s is what your prompts run on: choose another first (`%s`), or none (`%s`)", name, said.Cmd("setup", "--backend"), said.Cmd("settings", "reset", settings.BackendSetting))
-	}
-	return nil
-}
+func (s *providerStore) installFix(name string) said.Text { return said.T(addsProvider(name)) }
 
 type providerNode struct {
 	fromFileWith[providerDefinition, *providerDefinition]
@@ -150,33 +130,6 @@ func (g *graph) provider(name string) *providerNode {
 }
 
 func (g *graph) providersSetUp() iter.Seq[*providerNode] { return installed[*providerNode](g) }
-
-func (a *App) connectionOf(name string) (to api.Connection, why *llm.Problem) {
-	if name == "" {
-		return to, &llm.NotChosen
-	}
-	n := a.graph.provider(name)
-	p := &problem.Problem{What: said.T("isn't set up"), Fix: Providers.installFix(name)}
-	if n != nil {
-		def := n.definition.Load()
-		switch {
-		case def == nil:
-			p = n.notLoading(false)
-		case n.paused.Load() != nil:
-			p = &problem.Problem{What: said.T("is disabled"), Fix: said.T(said.Cmd("providers", "enable", name))}
-		default:
-			return def.API, nil
-		}
-	}
-	return to, &llm.Problem{Text: said.T("the provider "+name+" ", p.What), Fix: p.Fix}
-}
-
-func backendOver(name string, to api.Connection, env llm.Env) llm.Backend {
-	if b, onThisMachine := registry.Get(name, env); onThisMachine {
-		return b
-	}
-	return registry.OverAnAPI(name, to, env)
-}
 
 func (n *providerNode) signIns() (list []signin.SignIn) {
 	if def := n.definition.Load(); def != nil {

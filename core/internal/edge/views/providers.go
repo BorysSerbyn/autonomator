@@ -26,7 +26,6 @@ type ProviderView struct {
 	Kind         string             `json:"kind" desc:"Kind is what runs prompts on it: claude-code, codex, or api, a model API. RunsOn says it in words (\"qwen3:8b at desk:11434\")."`
 	RunsOn       string             `json:"runsOn,omitempty"`
 	Experimental bool               `json:"experimental,omitempty"`
-	InUse        bool               `json:"inUse" desc:"InUse is whether prompts run on it (it's llm.backend)."`
 	Enabled      bool               `json:"enabled" desc:"Enabled is false while it's disabled: nothing can run on it, and its file and key stay."`
 	Health       runstatus.Health   `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its colour: error for a problem that an automation that's on runs into, attention for one nothing runs into yet (or its usage limit), ok, or none while it's disabled or not checked yet. HealthText says it in words."`
 	HealthText   string             `json:"healthText"`
@@ -39,7 +38,8 @@ type ProviderView struct {
 	Actions      Actions            `json:"actions" desc:"Actions are what can be done to it now: check, enable or disable, and remove."`
 	URL          string             `json:"url,omitempty"`
 	Model        string             `json:"model,omitempty"`
-	Models       []string           `json:"models,omitempty" desc:"Models are the ones its server says it has, when last asked."`
+	Models       []string           `json:"models,omitempty" desc:"Models are the ones to offer for it: those its server says it has, when last asked, or Claude Code's names for the newest. Another can be typed."`
+	Efforts      []string           `json:"efforts" desc:"Efforts are the ones it takes; none, when it takes none."`
 	Context      int                `json:"context,omitempty"`
 	App          string             `json:"app,omitempty"`
 	KeepAlive    string             `json:"keepAlive,omitempty"`
@@ -80,7 +80,7 @@ var providerSettingWords = []settingWords{
 	{usage.WeeklyBudgetField, "Budget in any 7 days", "0: no limit.", "", false},
 	{usage.WindowField, "Short budget's length", "At most 7 days.", "", false},
 	{api.URLField, "URL", "The server's address. Its key is for this server only: another URL needs its key again.", "", true},
-	{api.ModelField, "Default model", "For " + edge.Nouns + " that name none of its models.", "Each " + edge.Noun + "'s own", false},
+	{api.ModelField, "Default model", "For " + edge.Nouns + " whose list gives no model for it.", "None", false},
 	{api.ContextField, "Context size", "How much the model holds at once, prompt and answer together. 0: not known.", "", true},
 	{api.KeepAliveField, "Keep loaded", "How long the server keeps the model in memory after a run. Ollama heeds it.", "The server's own", true},
 	{api.AppField, "App that serves it", "Kept open while an " + edge.Noun + " that's on uses this provider.", "None", true},
@@ -97,9 +97,9 @@ func Providers(rows []engine.Provider, now time.Time) []ProviderView {
 func Provider(p engine.Provider, now time.Time) ProviderView {
 	v := ProviderView{
 		Name: p.Name, Title: p.Title, Path: p.Path, Description: p.Description, Kind: p.Kind, RunsOn: p.RunsOn, Experimental: p.Experimental,
-		InUse: p.InUse, Enabled: p.Enabled, Health: p.Health, HealthText: providerHealth(p), UsedBy: append([]string{}, p.UsedBy...), UsedByText: usedByText(len(p.UsedBy)),
+		Enabled: p.Enabled, Health: p.Health, HealthText: providerHealth(p), UsedBy: append([]string{}, p.UsedBy...), UsedByText: usedByText(len(p.UsedBy)),
 		SignIn: providerSignIn(p), Settings: providerSettings(p), Actions: providerActions(p),
-		URL: p.URL, Model: p.Model, Models: p.Models, Context: p.Context, App: p.App, KeepAlive: p.KeepAlive,
+		URL: p.URL, Model: p.Model, Models: p.Models, Efforts: append([]string{}, p.Efforts...), Context: p.Context, App: p.App, KeepAlive: p.KeepAlive,
 	}
 	v.Subtitle = strings.TrimPrefix(v.RunsOn+" · "+v.UsedByText, " · ")
 	for _, sp := range p.Problems {
@@ -161,7 +161,7 @@ func providerActions(p engine.Provider) Actions {
 func withoutIt(p engine.Provider, by string) string {
 	var used string
 	if len(p.UsedBy) > 0 {
-		used = usedByText(len(p.UsedBy)) + ". "
+		used = usedByText(len(p.UsedBy)) + ": each moves to the next on its list that's set up and enabled, or won't run without one. "
 	}
 	switch {
 	case by == "disable":
@@ -325,7 +325,7 @@ func ProviderOffers(found []engine.ProviderOffer) []ProviderOfferView {
 }
 
 func providerOffer(o engine.ProviderOffer) ProviderOfferView {
-	v := ProviderOfferView{Name: o.Name, Kind: o.Kind, Title: o.Title, About: o.About, Experimental: o.Experimental, URL: o.URL, Models: o.Served.Models,
+	v := ProviderOfferView{Name: o.Name, Kind: o.Kind, Title: o.Title, About: o.About, Experimental: o.Experimental, URL: o.URL, Models: o.Served.Names(),
 		Added: append([]string{}, o.Added...), CanAdd: len(o.Added) == 0, State: offerState(o), Add: []string{"providers", "add", o.Name}}
 	if o.URL != "" {
 		v.Add = append(v.Add, o.URL)
@@ -409,7 +409,7 @@ type ServerTriedView struct {
 func ServerTried(t engine.ServerTried) ServerTriedView {
 	is := t.Served
 	v := ServerTriedView{URL: t.URL, Name: t.Name, NameProblem: t.NameProblem, Answers: is.Problem == "" || is.NeedsKey, NeedsKey: is.NeedsKey,
-		Models: append([]string{}, is.Models...), Added: append([]string{}, t.Added...)}
+		Models: is.Names(), Added: append([]string{}, t.Added...)}
 	switch {
 	case is.NeedsKey:
 		v.Text = "It answers, and asks for a key."

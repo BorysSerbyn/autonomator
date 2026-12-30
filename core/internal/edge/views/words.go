@@ -66,8 +66,6 @@ func memoriesText(name string) string {
 	return "What " + name + "'s runs are given to remember."
 }
 
-const backendDefault = "The backend's default"
-
 func readOnlyNote(name string) string {
 	return "Read-only: the app's copy. Update it from a terminal (`" + product.Command + " " + edge.Tree + " update " + name + " --from <file>`)."
 }

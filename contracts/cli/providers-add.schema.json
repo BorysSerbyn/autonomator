@@ -35,7 +35,8 @@
             "remove",
             "sign-out",
             "show",
-            "set"
+            "set",
+            "add"
           ]
         },
         "label": {
@@ -137,7 +138,8 @@
             "enum",
             "string",
             "path",
-            "list"
+            "list",
+            "llm-providers"
           ]
         },
         "default": true,
@@ -386,6 +388,10 @@
     },
     "UsageReport": {
       "properties": {
+        "provider": {
+          "type": "string",
+          "description": "Provider is the one it's the usage of: the one asked for, or of those enabled, the one most automations that are on run on. \"providers list\" has the usage of each."
+        },
         "kind": {
           "type": "string",
           "enum": [
@@ -538,10 +544,6 @@
     "experimental": {
       "type": "boolean"
     },
-    "inUse": {
-      "type": "boolean",
-      "description": "InUse is whether prompts run on it (it's llm.backend)."
-    },
     "enabled": {
       "type": "boolean",
       "description": "Enabled is false while it's disabled: nothing can run on it, and its file and key stay."
@@ -605,7 +607,14 @@
         "type": "string"
       },
       "type": "array",
-      "description": "Models are the ones its server says it has, when last asked."
+      "description": "Models are the ones to offer for it: those its server says it has, when last asked, or Claude Code's names for the newest. Another can be typed."
+    },
+    "efforts": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "description": "Efforts are the ones it takes; none, when it takes none."
     },
     "context": {
       "type": "integer"
@@ -625,7 +634,6 @@
     "subtitle",
     "path",
     "kind",
-    "inUse",
     "enabled",
     "health",
     "healthText",
@@ -633,7 +641,8 @@
     "usedByText",
     "signIn",
     "settings",
-    "actions"
+    "actions",
+    "efforts"
   ],
   "title": "autono providers add --json",
   "description": "ProviderView is a provider, what prompts can run on: how it does, what uses it, how much of it is used, its sign-in or key and its settings (one row of `providers list --json` and `providers check --json`, and what `providers add --json` gives)."

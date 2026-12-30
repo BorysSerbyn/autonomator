@@ -38,7 +38,7 @@ func TestSetupIsTheSetupProblems(t *testing.T) {
 	if got := cliJSON[views.SetupOutput](t, cfg, "setup"); len(got.Problems) != 0 {
 		t.Errorf("a trusted routine on: %+v", got)
 	}
-	src := "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.schedule: \"20 9 * * 1-5\"\n---\nGo.\n"
+	src := "---\nautonomator.llmProviders: [claude-code]\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.schedule: \"20 9 * * 1-5\"\n---\nGo.\n"
 	mustCLI(t, cfg, "routines", "create", "fresh", "--source", src)
 	status := func() *runstatus.Status {
 		return &ok(a.Status(context.Background(), engine.StatusQuery{Detail: runstatus.DetailAll}))(t).Status
@@ -110,7 +110,8 @@ func TestUsageLimitBudget(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
 	enginetest.UseAPI(t, &enginetest.Backend{As: "api", Costs: []float64{1, 0.5}})
-	enginetest.RunOn(t, cfg, "anthropic", map[string]string{"url": api.AnthropicURL, "budget-window-usd": "1"})
+	enginetest.AddProvider(t, cfg, "anthropic", map[string]string{"url": api.AnthropicURL, "model": "claude-haiku-5-5", "budget-window-usd": "1"})
+	enginetest.SaveSettings(t, a, "r", map[string]string{"llmProviders": "anthropic"})
 	enginetest.SaveRun(t, a, history.Entry{Run: runstatus.Run{Hook: "r", Origin: occurrence.Manual, StartedAt: time.Now().Add(-time.Minute), Outcome: runstatus.OutcomeSuccess},
 		Result: &llm.Result{Backend: "api", CostUSD: 0.25}})
 	enginetest.Daemon(t, cfg)
@@ -119,6 +120,10 @@ func TestUsageLimitBudget(t *testing.T) {
 	if out, err := cli(t, cfg, "usage"); !strings.Contains(out, "$1.75") || !strings.Contains(out, "past its $1.00 budget") {
 		t.Fatalf("usage: %v\n%s", err, out)
 	}
+	if of := cliJSON[views.UsageReport](t, cfg, "usage", "claude-code"); of.Provider != "claude-code" || of.Kind == usage.KindBudget {
+		t.Fatalf("another provider's: %+v", of)
+	}
+	cliFails(t, cfg, "nowhere", "usage", "nowhere")
 }
 
 func TestPlanUsageFallback(t *testing.T) {
@@ -126,7 +131,7 @@ func TestPlanUsageFallback(t *testing.T) {
 	cfg := a.Layout.Config()
 	connectClaude(t, cfg)
 	enginetest.Daemon(t, cfg)
-	if _, err := a.Usage(context.Background()); err != nil {
+	if _, err := a.Usage(context.Background(), ""); err != nil {
 		t.Fatal(err)
 	}
 	step := func() *views.SetupProblem { return setupAbout(t, cfg, "the plan's usage can't be read") }
@@ -147,7 +152,7 @@ func TestPlanUsageFallback(t *testing.T) {
 	if err := root.Execute(); err != nil || out.String() != "mine" {
 		t.Errorf("status line printed %q (%v)", out.String(), err)
 	}
-	if rep, _ := a.Usage(context.Background()); rep.Windows[0].UsedPercent == nil || *rep.Windows[0].UsedPercent != 33 {
+	if rep, _ := a.Usage(context.Background(), ""); rep.Windows[0].UsedPercent == nil || *rep.Windows[0].UsedPercent != 33 {
 		t.Errorf("not recorded: %+v", rep)
 	}
 	mustCLI(t, cfg, "usage", "statusline", "uninstall")
@@ -156,7 +161,7 @@ func TestPlanUsageFallback(t *testing.T) {
 	}
 }
 
-func setupWith(t *testing.T, cfg, input string, backendOnly bool) string {
+func setupWith(t *testing.T, cfg, input string, providerOnly bool) string {
 	t.Helper()
 	a := enginetest.Load(t, cfg)
 	cmd, _, err := NewRoot().Find([]string{"setup"})
@@ -169,31 +174,32 @@ func setupWith(t *testing.T, cfg, input string, backendOnly bool) string {
 	cmd.SetOut(&out)
 	cmd.SetErr(&out)
 	cmd.SetIn(strings.NewReader(input))
-	if err := setupInteractive(cmd, a.Client, backendOnly); err != nil {
+	if err := setupInteractive(cmd, a.Client, providerOnly); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
 	return out.String()
 }
 
-func TestSetupBackendStep(t *testing.T) {
+func TestSetupAsksForAProviderUntilThereIsOne(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	enginetest.Daemon(t, cfg)
-	backend := func() string {
-		of, _ := cli(t, cfg, "settings", "get", "llm.backend", "--json")
-		need, _ := cli(t, cfg, "settings", "get", "llm.needs-provider", "--json")
-		return of + need
+	const asks = "Which provider"
+	needsOne := func() any { return cliJSON[settingOut](t, cfg, "settings", "get", "llm.needs-provider").Value }
+	if got := setupWith(t, cfg, "", true); !strings.Contains(got, asks) || needsOne() != true {
+		t.Fatalf("no answer:\n%s", got)
 	}
-	if got := setupWith(t, cfg, "", true); !strings.Contains(got, "[Enter: choose later]") || !strings.Contains(backend(), `"isDefault": true`) {
-		t.Fatalf("no answer chose a backend:\n%s\n%s", got, backend())
+	if got := setupWith(t, cfg, "9\nnone\n", true); !strings.Contains(got, "9 isn't one of them") || needsOne() != false {
+		t.Fatalf("choosing none:\n%s", got)
 	}
-	if got := setupWith(t, cfg, "9\nnone\n", true); !strings.Contains(got, "9 isn't one of them") || !strings.Contains(backend(), `"value": false`) {
-		t.Fatalf("choosing none:\n%s\n%s", got, backend())
+	if got := setupWith(t, cfg, "", false); strings.Contains(got, asks) {
+		t.Fatalf("none is needed, and it asked again:\n%s", got)
 	}
-	if got := setupWith(t, cfg, "", false); strings.Contains(got, "Which backend") {
-		t.Fatalf("a backend chosen and ready was asked again:\n%s", got)
+	mustCLI(t, cfg, "providers", "add", "desk", "http://localhost:1/v1")
+	if got := setupWith(t, cfg, "", false); strings.Contains(got, asks) {
+		t.Fatalf("there's one, and it asked again:\n%s", got)
 	}
-	if got := setupWith(t, cfg, "", true); !strings.Contains(got, "[Enter keeps none]") || !strings.Contains(backend(), `"value": false`) {
-		t.Fatalf("asked for the backend alone, a chosen one can't be changed:\n%s\n%s", got, backend())
+	if got := setupWith(t, cfg, "", true); !strings.Contains(got, "Now: desk") || !strings.Contains(got, asks) || strings.Contains(got, "only programs") {
+		t.Fatalf("asked to add another:\n%s", got)
 	}
 }
 
@@ -217,8 +223,8 @@ func TestSetupInteractiveAPI(t *testing.T) {
 	if out := setupWith(t, cfg, "api\nhttp://127.0.0.2:11434/v1\n\n\n", true); !strings.Contains(out, "[Enter: ollama-3]") {
 		t.Errorf("a server whose name a plugin has:\n%s", out)
 	}
-	if got, _ := cli(t, cfg, "settings", "get", "llm.backend"); !strings.Contains(got, "ollama-3") {
-		t.Errorf("on %s", got)
+	if got, _ := cli(t, cfg, "providers", "list"); !strings.Contains(got, "ollama-3") {
+		t.Errorf("it added %s", got)
 	}
 }
 
@@ -255,7 +261,7 @@ func TestPlanLimitHit(t *testing.T) {
 	if _, err := a.RunByDaemon(context.Background(), engine.RunAsked{Name: "r"}, io.Discard); err == nil || !strings.Contains(err.Error(), "weekly limit") {
 		t.Fatalf("the run hit the limit, yet: %v", err)
 	}
-	rep, err := a.Usage(context.Background())
+	rep, err := a.Usage(context.Background(), "")
 	if err != nil || !rep.Over || !strings.Contains(rep.Reason, "weekly limit is reached") {
 		t.Errorf("after a limit hit: %+v %v", rep, err)
 	}

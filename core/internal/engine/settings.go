@@ -144,11 +144,6 @@ func (a *App) changeSettingHere(ctx context.Context, c *settingChanged) (setting
 		}
 		return a.graph.providerSetting(of, c.Key)
 	}
-	if c.Key == settings.BackendSetting && !c.Reset {
-		if err := a.chooseBackendHere(ctx, c.Value); err != nil {
-			return settings.State{}, err
-		}
-	}
 	err := a.writesTheConfig(ctx, func() error {
 		st := settings.Store{Path: a.Layout.Config()}
 		if c.Reset {

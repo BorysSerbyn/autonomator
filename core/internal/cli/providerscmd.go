@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
@@ -41,8 +42,8 @@ func newProvidersAddCmd() *cobra.Command {
 	add := &cobra.Command{
 		Use:   "add <name> [<url>]",
 		Short: "Add a provider: claude-code, codex, or any other name with the URL of its model API (Anthropic's, or any OpenAI-compatible one)",
-		Long: "Writes its file, providers/<name>.yaml (`" + product.Command + " providers --help` says what goes in one), and checks it. It doesn't change what prompts run on: `" +
-			product.Command + " settings set " + settings.BackendSetting + " <name>` does.",
+		Long: "Writes its file, providers/<name>.yaml (`" + product.Command + " providers --help` says what goes in one), and checks it. Each prompt that lists it can run on it, and does while none before it on the list is set up and enabled: `" +
+			product.Command + " settings set " + automations.Key("<name>", settings.LLMProvidersField) + " <providers>` changes a list.",
 		Example: "  " + product.Command + " providers add ollama " + api.OllamaURL + " --model qwen3:8b\n" +
 			"  " + product.Command + " providers add anthropic " + api.AnthropicURL + "\n" +
 			"  " + product.Command + " providers add claude-code",
@@ -71,16 +72,13 @@ func newProvidersAddCmd() *cobra.Command {
 			}
 			w := cmd.OutOrStdout()
 			fmt.Fprintf(w, "Added %s (%s).\n", added.Name, added.Path)
-			if !added.InUse {
-				fmt.Fprintf(w, "Run your prompts on it: %s settings set %s %s\n", product.Command, settings.BackendSetting, added.Name)
-			}
 			for _, p := range shown.Problems {
 				fmt.Fprintf(w, "%s\n  fix: %s\n", p.Text, p.Fix)
 			}
 			return nil
 		}),
 	}
-	add.Flags().StringVar(&model, api.ModelField, "", "the model prompts run on with it (default each prompt's own)")
+	add.Flags().StringVar(&model, api.ModelField, "", "the model prompts run on with it when their list gives none")
 	add.Flags().StringVar(&app, api.AppField, "", "the app that serves it on this machine, kept open while it's in use")
 	add.Flags().StringVar(&keepAlive, api.KeepAliveField, "", "how long its server keeps the model loaded after a request (default 1m)")
 	add.Flags().IntVar(&context, api.ContextField, 0, "how many tokens the model holds, prompt and answer together (0: not known)")
@@ -243,9 +241,6 @@ func printProviders(w io.Writer, rows []views.ProviderView) {
 		fmt.Fprintf(w, "%-16s %-16s %s\n", r.Name, r.HealthText, r.Subtitle)
 		if r.Description != "" {
 			fmt.Fprintf(w, "  %s\n", r.Description)
-		}
-		if r.InUse {
-			fmt.Fprintln(w, "  Your prompts run on it")
 		}
 		if r.Usage != nil && r.Usage.Percent != nil {
 			fmt.Fprintf(w, "  Used: %s\n", r.Usage.Text)

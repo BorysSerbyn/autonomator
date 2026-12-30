@@ -53,8 +53,8 @@ func (b *ClaudeCode) Command(ctx context.Context, r llm.CLIRun) (*exec.Cmd, erro
 	if err != nil {
 		return nil, err
 	}
-	if r.Effort == "none" {
-		return nil, errors.New(`effort "none" (no thinking) is only supported by the api backend on an OpenAI-compatible API; Claude Code takes low, medium, high, xhigh or max`)
+	if err := llm.CheckEffort("Claude Code", able{}, r.Effort); err != nil {
+		return nil, err
 	}
 	builtins, err := claudeBuiltins(b.protocol().Builtins(), r.BuiltinTools, r.DryRun)
 	if err != nil {
@@ -118,7 +118,7 @@ func (b *ClaudeCode) Result(_ llm.CLIRun, stdout, stderr []byte, runErr error) (
 		return nil, fmt.Errorf("claude: unreadable output: %s", msg)
 	}
 	out := &llm.Output{
-		Text: res.Text, InputTokens: res.InputTokens, OutputTokens: res.OutputTokens,
+		Text: res.Text, Model: res.Model, InputTokens: res.InputTokens, OutputTokens: res.OutputTokens,
 		CachedTokens: res.CachedTokens, Structured: res.Structured,
 	}
 	if res.IsError || runErr != nil {
@@ -141,7 +141,7 @@ func ClaudeModel(name string) (string, error) {
 	if id, ok := llm.ModelID(name, llm.AnthropicProvider); ok {
 		return id, nil
 	}
-	return "", fmt.Errorf("the claude-code backend runs only Claude models, not %q", name)
+	return "", fmt.Errorf("only Claude models run on Claude Code, not %q", name)
 }
 
 const Name = "claude-code"
@@ -188,14 +188,16 @@ func (b *backend) New() (llm.Runner, error) {
 
 func (*backend) Info() llm.Info {
 	return llm.Info{Title: "Claude Code", RunsOn: "Your Claude plan", About: "Runs on your Claude plan.",
-		ModelProviders: []string{llm.AnthropicProvider}, DefaultModel: "Claude Code's default", Builtins: Protocols.Newest().Builtins()}
+		Models: []string{"opus", "sonnet", "haiku"}, DefaultModel: "Claude Code's default", Builtins: Protocols.Newest().Builtins()}
 }
 func (*backend) Able() llm.Able     { return able{} }
 func (*backend) Usage() usage.Meter { return usage.PlanMeter{} }
 
 type able struct{ llm.AbleToRunAll }
 
-func (able) AgentModel(model string) (string, error) { return ClaudeModel(model) }
+func (able) RunsOn(model string) (string, error) { return ClaudeModel(model) }
+
+func (able) Efforts() []string { return []string{"low", "medium", "high", "xhigh", "max"} }
 
 func (able) CheckBuiltins(names []string) error { return CheckClaudeBuiltins(names) }
 

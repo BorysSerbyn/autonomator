@@ -32,10 +32,8 @@ var Fields = []settings.Field{
 	},
 	{
 		Name: ModelField, Type: settings.TypeString, Default: "",
-		Description: "The model prompts run on with it: its name on that API (e.g. claude-sonnet-5-5, gpt-5.5, qwen3:8b). " +
-			"It replaces the model a prompt names, unless that's one named for the API's protocol (anthropic/<model> on " +
-			"Anthropic's API; openai/<model> on any other, so a model whose name has a slash is written openai/org/model, " +
-			"e.g. openai/hf.co/org/model). Empty: each prompt's own.",
+		Description: "The model a prompt runs on with it when its llmProviders give none: its name on that API (e.g. claude-sonnet-5-5, " +
+			"gpt-5.5, qwen3:8b). Empty: each prompt has to give one.",
 	},
 	{
 		Name: ContextField, Type: settings.TypeInt, Default: 0, Min: new(0.0), Unit: "tokens",

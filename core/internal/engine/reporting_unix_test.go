@@ -167,7 +167,7 @@ func TestARemotesRedIsPutDownToWhatTheRemoteSaid(t *testing.T) {
 func TestAReporterThatFailsShowsOnTheAppAlone(t *testing.T) {
 	for _, telling := range []string{"true", "false"} {
 		a := testApp(t)
-		writeFile(t, a.Layout.Config(), "settings:\n  llm.backend: "+testProvider+"\n  "+failureNotificationsSetting+": "+telling+"\n")
+		writeFile(t, a.Layout.Config(), "settings:\n  "+failureNotificationsSetting+": "+telling+"\n")
 		a.LoadInstallations()
 		worked(t, a.graph.begins(t.Context())(t.Context()))
 		a.graph.disp.Close()
@@ -253,7 +253,7 @@ func promptsOnABackend(t *testing.T, names ...string) (listening, *fakeModel) {
 		addOnEvents(t, a, name, name+".prompt", "---\nautonomator.schedule: \"0 0 1 1 *\"\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
 		setEnabled(t, a, name, true)
 	}
-	on := a.graph.chosenProvider()
+	on := usedProvider(a.graph)
 	worked(t, decidedNow(a, on, on.heedsWhatUsesIt))
 	return listening{t, a}, m
 }
@@ -263,7 +263,7 @@ func TestABrokenBackendIsToldOnceHoweverManyPromptsItStops(t *testing.T) {
 	addOnEvents(t, w.a, "backup", "routine.yaml", "executable: ./act\nwrites: false\nschedule: \"0 0 1 1 *\"\n", "exit 1\n")
 	setEnabled(t, w.a, "backup", true)
 	m.wrong = "it isn't installed"
-	w.checks(w.a.graph.chosenProvider())
+	w.checks(usedProvider(w.a.graph))
 	w.says(map[string]runstatus.Health{"brief": red, "sorter": red, "backup": green})
 	w.stopped("brief", "provider:claude-code", runstatus.OutcomeFailed)
 	w.says(nil, notInstalled)
@@ -274,11 +274,11 @@ func TestABrokenBackendIsToldOnceHoweverManyPromptsItStops(t *testing.T) {
 	w.says(nil)
 
 	m.wrong = ""
-	w.checks(w.a.graph.chosenProvider())
+	w.checks(usedProvider(w.a.graph))
 	w.says(map[string]runstatus.Health{"brief": red, "sorter": red}, "claude-code recovered")
 	w.says(nil)
 	m.wrong = "it isn't installed"
-	w.checks(w.a.graph.chosenProvider())
+	w.checks(usedProvider(w.a.graph))
 	w.says(nil)
 	w.stopped("brief", "provider:claude-code", runstatus.OutcomeFailed)
 	w.says(nil, notInstalled)
@@ -296,10 +296,10 @@ func TestABrokenBackendIsToldOnceHoweverManyPromptsItStops(t *testing.T) {
 func TestARunStoppedByWhatIsWellAgainBeforeItsHeardIsToldItself(t *testing.T) {
 	w, m := promptsOnABackend(t, "brief")
 	m.wrong = "it isn't installed"
-	w.checks(w.a.graph.chosenProvider())
+	w.checks(usedProvider(w.a.graph))
 	w.stopped("brief", "provider:claude-code", runstatus.OutcomeFailed)
 	m.wrong = ""
-	w.checks(w.a.graph.chosenProvider())
+	w.checks(usedProvider(w.a.graph))
 	w.says(map[string]runstatus.Health{"brief": red}, "brief failed")
 	w.ran("brief")
 	w.says(map[string]runstatus.Health{"brief": green}, "brief recovered")
@@ -308,7 +308,7 @@ func TestARunStoppedByWhatIsWellAgainBeforeItsHeardIsToldItself(t *testing.T) {
 func TestARunIsNeverRefusedOnAnOldReading(t *testing.T) {
 	w, m := promptsOnABackend(t, "brief")
 	m.wrong = "it isn't installed"
-	w.checks(w.a.graph.chosenProvider())
+	w.checks(usedProvider(w.a.graph))
 	m.wrong = ""
 	w.ran("brief")
 

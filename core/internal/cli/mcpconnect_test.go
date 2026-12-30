@@ -126,6 +126,18 @@ func TestTheDaemonConnectsClaudeCode(t *testing.T) {
 	}
 	enginetest.Set(t, cfg, "mcp.connect", "true")
 	_, _ = cli(t, cfg, "doctor")
+	codex := func() string {
+		b, _ := os.ReadFile(filepath.Join(os.Getenv("CODEX_HOME"), "config.toml"))
+		return string(b)
+	}
+	if strings.Contains(codex(), "autono") {
+		t.Fatalf("connected Codex, which isn't set up: %s", codex())
+	}
+	mustCLI(t, cfg, "providers", "add", "codex")
+	_, _ = cli(t, cfg, "doctor")
+	if !strings.Contains(codex(), e.URL) {
+		t.Fatalf("Codex is set up, and isn't connected: %s", codex())
+	}
 	byURL := func(b string) bool { return strings.Contains(b, `"url":"`+e.URL+`"`) }
 	helper := ok(json.Marshal(ok(llm.AppMCPServer(e.URL, cfg))(t).Helper))(t)
 	if b := config(byURL); !byURL(b) || !strings.Contains(b, `"headersHelper":`+string(helper)) ||
@@ -139,7 +151,7 @@ func TestTheDaemonConnectsClaudeCode(t *testing.T) {
 	}
 	codexConfig := filepath.Join(os.Getenv("CODEX_HOME"), "config.toml")
 	_ = os.WriteFile(codexConfig, []byte("model = \"o4\"\n\n[mcp_servers.autono]\ncommand = \"/x/autono\"\nargs = [\"mcp\", \"serve\"]\n"), 0o600)
-	enginetest.RunOn(t, cfg, "codex", nil)
+	enginetest.AddProvider(t, cfg, "codex", nil)
 	if c := cliJSON[MCPConnectOutput](t, cfg, "mcp", "connect"); len(c.Clients) != 2 || c.URL != e.URL {
 		t.Fatalf("connect on codex: %+v", c)
 	}
@@ -159,7 +171,7 @@ func TestTheDaemonConnectsClaudeCode(t *testing.T) {
 func TestOnlyTheDefaultConfigsDaemonConnects(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	s := testServer(t)
-	enginetest.RunOn(t, s.configPath, "claude-code", nil)
+	enginetest.AddProvider(t, s.configPath, "claude-code", nil)
 	servedEndpoint(t, s)
 	_, _ = cli(t, s.configPath, "doctor")
 	time.Sleep(time.Second)

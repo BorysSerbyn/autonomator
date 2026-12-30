@@ -47,16 +47,24 @@ func TestARunOnAProviderThatIsBrokenDoesntStart(t *testing.T) {
 		p.disp.Wait()
 		return a.graph.automation("triage").lastRun()
 	}
-	down, without := llm.Served{Problem: "nothing answers at it", Unreachable: true}, llm.Served{Listed: true, Models: []string{"other"}}
-	for want, broken := range map[string]llm.Served{"nothing answers": down, "doesn't have the model small": without} {
-		read(broken)
-		if run := comes(want); len(m.jobs) != 0 || run == nil || run.Outcome != runstatus.OutcomeFailed || run.StoppedBy != on.Key() || !strings.Contains(run.Reason, want) {
-			t.Fatalf("%s: %d runs started, and it's recorded as %+v", want, len(m.jobs), run)
-		}
-	}
+	down := llm.Served{Problem: "nothing answers at it", Unreachable: true}
 	read(down)
-	is.Store(&llm.Served{Listed: true, Models: []string{"small"}})
-	if run := comes("back"); len(m.jobs) != 1 || run.Outcome != runstatus.OutcomeSuccess {
+	if run := comes("down"); len(m.jobs) != 0 || run == nil || run.Outcome != runstatus.OutcomeFailed || run.StoppedBy != on.Key() || !strings.Contains(run.Reason, "nothing answers") {
+		t.Fatalf("nothing answers: %d runs started, and it's recorded as %+v", len(m.jobs), run)
+	}
+	has := func(name string, on int) llm.ServedModel {
+		return llm.ServedModel{ID: name, Released: time.Unix(int64(on), 0)}
+	}
+	is.Store(&llm.Served{Listed: true, Models: []llm.ServedModel{has("acme-small-2", 2), has("acme-small-3", 3), has("acme-large-4", 4)}})
+	if run := comes("back"); len(m.jobs) != 1 || run.Outcome != runstatus.OutcomeSuccess || m.jobs[0].Model != "acme-small-3" {
 		t.Fatalf("it answers again since it was last asked: %d runs started, and it's recorded as %+v", len(m.jobs), run)
+	}
+	read(llm.Served{Listed: true, Models: []llm.ServedModel{has("acme-large-4", 4)}})
+	if run := comes("without"); len(m.jobs) != 1 || run.Outcome != runstatus.OutcomeSuccess {
+		t.Fatalf("it ran without a model: %+v", run)
+	}
+	shown := a.graph.shownAt(t, time.Now())
+	if p := problemSaying(shown.Reaching(), "test doesn't have the model small"); p == nil || p.Node != a.graph.automation("triage").Key() {
+		t.Fatalf("its automation doesn't say so: %+v", shown.Reaching())
 	}
 }

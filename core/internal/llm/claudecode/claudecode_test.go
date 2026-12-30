@@ -105,7 +105,7 @@ func TestEffortReachesClaudeCode(t *testing.T) {
 	if !strings.Contains(args("high"), "--effort high") || strings.Contains(args(""), "--effort") {
 		t.Fatal("--effort only when the routine sets one")
 	}
-	if _, err := (&ClaudeCode{Path: "/bin/claude"}).Command(context.Background(), llm.CLIRun{Effort: "none", MCP: llm.MCPEndpoint{Name: "autono"}}); err == nil || !strings.Contains(err.Error(), "api backend") {
+	if _, err := (&ClaudeCode{Path: "/bin/claude"}).Command(context.Background(), llm.CLIRun{Effort: "none", MCP: llm.MCPEndpoint{Name: "autono"}}); err == nil || !strings.Contains(err.Error(), "has no effort \"none\"") {
 		t.Fatalf(`Claude Code must reject effort "none": %v`, err)
 	}
 }
@@ -119,11 +119,11 @@ func TestClaudeCodeStructuredOutput(t *testing.T) {
 	if v, ok := clitest.ArgValue(cmd.Args, "--json-schema"); !ok || !strings.Contains(v, `"letters"`) {
 		t.Fatalf("--json-schema missing: %v", cmd.Args)
 	}
-	out, err := cc.Result(llm.CLIRun{}, []byte(`{"result":"{}","structured_output":{"fruit":"fig","letters":3},"usage":{}}`), nil, nil)
+	out, err := cc.Result(llm.CLIRun{}, []byte(`{"result":"{}","structured_output":{"fruit":"fig","letters":3},"usage":{},"modelUsage":{"claude-haiku-5-5":{"inputTokens":90},"claude-opus-5-6":{"inputTokens":4,"cacheReadInputTokens":9000}}}`), nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m, _ := out.Structured.(map[string]any); m["fruit"] != "fig" {
-		t.Fatalf("structured: %#v", out.Structured)
+	if m, _ := out.Structured.(map[string]any); m["fruit"] != "fig" || out.Model != "claude-opus-5-6" {
+		t.Fatalf("structured: %#v, on %q", out.Structured, out.Model)
 	}
 }

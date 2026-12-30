@@ -42,13 +42,13 @@ func newStatusCmd() *cobra.Command {
 			"what tends it, what closes its loop, and the lines between them. evaluators, how each thing that's followed (the status first of all) is " +
 			"worked out: the state, the evaluators that hear it, and what's shown in the end, with the last changes that went through it. It's drawn for a room of --width by --height: " +
 			"--graph names which one, all of them in one without it, --open what's opened in it, and --change which change it shows. --hide and --show " +
-			"pick the groups graph and loops draw. graph hides two at first: the internal ones (what's there without anything I installed) and the shared ones (what so many rely on that their lines swamp the drawing, such as the backend). loops shows only those two: on the graph, what a hidden node leads to hangs from what leads to it (a hidden remote takes its automations with it), and the legend still " +
+			"pick the groups graph and loops draw. graph hides two at first: the internal ones (what's there without anything I installed) and the shared ones (what so many rely on that their lines swamp the drawing, such as a provider). loops shows only those two: on the graph, what a hidden node leads to hangs from what leads to it (a hidden remote takes its automations with it), and the legend still " +
 			"lists its group, with the word --hide and --show take for it. --local leaves out its " +
 			"remotes, as serve does: only this core's own tree. An " + edge.Noun + "'s history says nothing while all is well: only loops " +
 			"lists it then, or asking for it by its key. Past validUntil the " +
 			"daemon isn't responding; with graph, loops or evaluators there's no validUntil. --watch prints it " +
 			"again, one JSON line each time it changes, until stopped (frontends follow it so). --check has the daemon check " +
-			"everything again first (every sign-in, permission, server, the backend, …), shows all unless --detail says otherwise, and fails if " +
+			"everything again first (every sign-in, permission, server, provider, …), shows all unless --detail says otherwise, and fails if " +
 			"what was asked about is error; attention (a notification waiting, gaps to catch up) doesn't make it fail. " + formerCheck + " is status --check.",
 		Annotations: readOnly(),
 		Args:        cobra.MaximumNArgs(1),

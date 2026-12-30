@@ -77,6 +77,10 @@
     }
   },
   "properties": {
+    "provider": {
+      "type": "string",
+      "description": "Provider is the one it's the usage of: the one asked for, or of those enabled, the one most automations that are on run on. \"providers list\" has the usage of each."
+    },
     "kind": {
       "type": "string",
       "enum": [

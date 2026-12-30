@@ -610,9 +610,9 @@ extension CLI {
         return call(Components.Schemas.SettingState.self, arguments, trailing: trailing)
     }
 
-    public func setup(backend: Bool = false) -> Result<Components.Schemas.SetupOutput, Failure> {
+    public func setup(provider: Bool = false) -> Result<Components.Schemas.SetupOutput, Failure> {
         var arguments: [String] = ["setup"]
-        if backend { arguments.append("--backend") }
+        if provider { arguments.append("--provider") }
         var trailing: [String] = []
         return call(Components.Schemas.SetupOutput.self, arguments, trailing: trailing)
     }
@@ -795,9 +795,10 @@ extension CLI {
         return call(Components.Schemas.UpdateStatus.self, arguments, trailing: trailing)
     }
 
-    public func usage() -> Result<Components.Schemas.UsageReport, Failure> {
+    public func usage(_ provider: String? = nil) -> Result<Components.Schemas.UsageReport, Failure> {
         var arguments: [String] = ["usage"]
         var trailing: [String] = []
+        if let value = provider { trailing.append(value) }
         return call(Components.Schemas.UsageReport.self, arguments, trailing: trailing)
     }
 

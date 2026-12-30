@@ -30,6 +30,7 @@ func TestTheModelAPISetInTheConfigBecomesAProvider(t *testing.T) {
 	const claudeFile = "description: Claude Code on your Claude subscription\n"
 	for name, tc := range map[string]struct {
 		config, becomes string
+		on              string
 		keys, moved     map[string]string
 		files           map[string]string
 		disabled        bool
@@ -37,7 +38,8 @@ func TestTheModelAPISetInTheConfigBecomesAProvider(t *testing.T) {
 		"nothing was set": {},
 		"set while on another backend": {
 			config:  "settings:\n    llm.backend: claude-code\n    llm.api.url: http://localhost:11434/v1\n    llm.api.model: qwen3:8b\n    llm.api.keep-alive: 5m\n",
-			becomes: "settings:\n    llm.backend: claude-code\n",
+			becomes: "settings: {}\n",
+			on:      "claude-code",
 			files:   map[string]string{"claude-code": claudeFile, "ollama": "url: http://localhost:11434/v1\nmodel: qwen3:8b\nkeep-alive: 5m\n"},
 		},
 		"on none": {
@@ -51,28 +53,32 @@ func TestTheModelAPISetInTheConfigBecomesAProvider(t *testing.T) {
 		},
 		"on codex, with a token for Claude Code": {
 			config:  "settings:\n    llm.backend: codex\n",
-			becomes: "settings:\n    llm.backend: codex\n",
+			becomes: "settings: {}\n",
+			on:      "codex",
 			keys:    map[string]string{claude: "sk-oat"},
 			moved:   map[string]string{claude: "sk-oat"},
 			files:   map[string]string{"claude-code": claudeFile, "codex": "description: OpenAI's Codex CLI\n"},
 		},
 		"on Anthropic's by default": {
 			config:  "settings:\n    history.retention-days: 7\n",
-			becomes: "settings:\n    history.retention-days: 7\n    llm.backend: anthropic\n",
+			becomes: "settings:\n    history.retention-days: 7\n",
+			on:      "anthropic",
 			keys:    map[string]string{anthropic: "sk-ant"},
 			moved:   map[string]string{api.SecretKey("anthropic", api.AnthropicURL): "sk-ant"},
 			files:   map[string]string{"anthropic": "url: https://api.anthropic.com\n"},
 		},
 		"on a hosted server, with a key for Anthropic's too": {
 			config:  "settings:\n    llm.backend: api\n    llm.api.url: https://api.deepseek.com/v1\n    llm.api.context: 4096\n",
-			becomes: "settings:\n    llm.backend: deepseek\n",
+			becomes: "settings: {}\n",
+			on:      "deepseek",
 			keys:    map[string]string{anthropic: "sk-ant", local: "sk-deep"},
 			moved:   map[string]string{api.SecretKey("anthropic", api.AnthropicURL): "sk-ant", api.SecretKey("deepseek", "https://api.deepseek.com/v1"): "sk-deep"},
 			files:   map[string]string{"anthropic": "url: https://api.anthropic.com\n", "deepseek": "url: https://api.deepseek.com/v1\ncontext: 4096\n"},
 		},
 		"on Anthropic's, with a key for a server that's no longer set": {
 			config:  "settings:\n    llm.backend: api\n    llm.api.model: claude-sonnet-5-5\n",
-			becomes: "settings:\n    llm.backend: anthropic\n",
+			becomes: "settings: {}\n",
+			on:      "anthropic",
 			keys:    map[string]string{local: "sk-whose"},
 			moved:   map[string]string{local: "sk-whose"},
 			files:   map[string]string{"anthropic": "url: https://api.anthropic.com\nmodel: claude-sonnet-5-5\n"},
@@ -86,6 +92,7 @@ func TestTheModelAPISetInTheConfigBecomesAProvider(t *testing.T) {
 			for k, v := range tc.keys {
 				worked(t, a.Plugins.Secrets.Set(k, v))
 			}
+			writesAPromptFromBefore(t, a)
 			a = asIfBefore(t, a, apiAsAProvider)
 			if tc.config != "" && mustRead(t, a.Layout.Config()) != tc.becomes {
 				t.Errorf("the config: %s", mustRead(t, a.Layout.Config()))
@@ -98,8 +105,8 @@ func TestTheModelAPISetInTheConfigBecomesAProvider(t *testing.T) {
 					t.Errorf("%s: enabled %t", p.Name, p.Enabled)
 				}
 			}
-			if (a.Settings().String("llm.backend") == "") != (tc.config == "" || tc.disabled) || a.needsNoProvider() != tc.disabled {
-				t.Errorf("on %q, needing none: %t", a.Settings().String("llm.backend"), a.needsNoProvider())
+			if formerlyOn(t, a) != tc.on || !a.Settings().Bool("llm.needs-provider") != tc.disabled {
+				t.Errorf("on %q, needing none: %t", formerlyOn(t, a), !a.Settings().Bool("llm.needs-provider"))
 			}
 			for k := range tc.keys {
 				if _, err := a.Plugins.Secrets.Get(k); err == nil && tc.moved[k] == "" {
@@ -137,16 +144,17 @@ func TestAKeyThatCantBeReadIsMovedToItsProviderLater(t *testing.T) {
 	worked(t, a.Plugins.Secrets.Set("local-api-key", "sk-deep"))
 	keyring := &lockable{Store: a.Plugins.Secrets, locked: true}
 	a.Plugins.Secrets = keyring
+	writesAPromptFromBefore(t, a)
 	a = asIfBefore(t, a, apiAsAProvider)
-	if left := strings.Join(a.Layout.LeftAsIs(), "; "); !strings.Contains(left, "the keychain is locked") || a.Settings().String("llm.backend") != "deepseek" {
-		t.Fatalf("left %q, on %s", left, a.Settings().String("llm.backend"))
+	if left := strings.Join(a.Layout.LeftAsIs(), "; "); !strings.Contains(left, "the keychain is locked") || formerlyOn(t, a) != "deepseek" {
+		t.Fatalf("left %q, on %s", left, formerlyOn(t, a))
 	}
 	keyring.locked = false
 	restarted(a)
 	if got, _ := keyring.Get(api.SecretKey("deepseek", server)); got != "sk-deep" {
 		t.Errorf("its key: %q", got)
 	}
-	if left, config := a.Layout.LeftAsIs(), mustRead(t, a.Layout.Config()); len(left) > 0 || strings.Contains(config, "llm.api.") || len(providerFiles(t, a)) != 1 {
+	if left, config := a.Layout.LeftAsIs(), mustRead(t, a.Layout.Config()); len(left) > 0 || strings.Contains(config, "llm.") || len(providerFiles(t, a)) != 1 {
 		t.Errorf("left %q, %q\n%s", left, providerFiles(t, a), config)
 	}
 }
@@ -215,4 +223,20 @@ func TestANewFolderLeavesTheKeysOfAnotherInstallAlone(t *testing.T) {
 	if got, _ := a.Plugins.Secrets.Get("anthropic-api-key"); got != "sk-ant" || len(providerFiles(t, a)) > 0 {
 		t.Errorf("the key: %q, the providers: %q", got, providerFiles(t, a))
 	}
+}
+
+func writesAPromptFromBefore(t *testing.T, a *App) {
+	t.Helper()
+	const src = "---\nautonomator.effort: low\n---\nGo."
+	writeFile(t, promptPath(a.Layout, "from-before", src), src)
+}
+
+func formerlyOn(t *testing.T, a *App) string {
+	t.Helper()
+	for _, p := range a.graph.automation("from-before").definition.Load().providers() {
+		if p.Effort == "low" {
+			return p.Name
+		}
+	}
+	return ""
 }

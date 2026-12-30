@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -88,13 +90,25 @@ func (claudeCode2_1_331) Result(stdout []byte) (ClaudeResult, error) {
 			CacheReadInputTokens     int `json:"cache_read_input_tokens"`
 			CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
 		} `json:"usage"`
+		Models map[string]struct {
+			InputTokens              int `json:"inputTokens"`
+			CacheReadInputTokens     int `json:"cacheReadInputTokens"`
+			CacheCreationInputTokens int `json:"cacheCreationInputTokens"`
+		} `json:"modelUsage"`
 	}
 	if err := json.Unmarshal(stdout, &res); err != nil {
 		return ClaudeResult{}, err
 	}
+	model, most := "", -1
+	for _, name := range slices.Sorted(maps.Keys(res.Models)) {
+		of := res.Models[name]
+		if read := of.InputTokens + of.CacheReadInputTokens + of.CacheCreationInputTokens; read > most {
+			model, most = name, read
+		}
+	}
 	u := res.Usage
 	return ClaudeResult{
-		Text: res.Result, Structured: res.Structured, IsError: res.IsError, Subtype: res.Subtype,
+		Text: res.Result, Model: model, Structured: res.Structured, IsError: res.IsError, Subtype: res.Subtype,
 		InputTokens:  u.InputTokens + u.CacheReadInputTokens + u.CacheCreationInputTokens,
 		OutputTokens: u.OutputTokens, CachedTokens: u.CacheReadInputTokens,
 	}, nil

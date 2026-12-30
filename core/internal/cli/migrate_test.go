@@ -91,7 +91,7 @@ func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
 	if click := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", told[0].ID); click.Action != "show-stream" || click.Stream != "cal" {
 		t.Fatalf("a notification from before: %+v", click)
 	}
-	for key, want := range map[string]any{"llm.backend": "ollama", "providers.ollama.url": api.OllamaURL, "providers.ollama.model": "qwen3:8b",
+	for key, want := range map[string]any{"providers.ollama.url": api.OllamaURL, "providers.ollama.model": "qwen3:8b",
 		"runs.failure-notifications": false} {
 		if got := cliJSON[settingOut](t, cfg, "settings", "get", key); got.Value != want {
 			t.Errorf("%s: %v, want %v", key, got.Value, want)
@@ -186,11 +186,6 @@ func TestEarlierAndCurrentCopiesBothThere(t *testing.T) {
 	if log, err := streams.OpenLog(filepath.Join(data, "seen", "cal")); err != nil || log.Cursor() != "c-2" {
 		t.Errorf("the state saved last wasn't kept: it reads from %q, %v", log.Cursor(), err)
 	}
-}
-
-type settingOut struct {
-	Key   string `json:"key"`
-	Value any    `json:"value"`
 }
 
 func TestDataANewerVersionConvertedIsRefusedAndLeftAsItIs(t *testing.T) {

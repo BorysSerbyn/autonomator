@@ -1,43 +1,39 @@
 package engine
 
 import (
-	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"slices"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 type attachment struct {
-	provider string
-	why      *llm.Problem
+	settings.LLMProvider
+	why *problem.Problem
 }
 
-func (a *App) mayRunPrompts() []string {
-	if name := a.Settings().String(settings.BackendSetting); name != "" {
-		return []string{name}
-	}
-	return nil
-}
-
-func (a *App) attachmentNow() attachment {
-	if a.needsNoProvider() {
-		return attachment{why: &llm.NoModel}
-	}
-	is := attachment{why: &llm.NotChosen}
-	for _, name := range a.mayRunPrompts() {
-		if is.why = a.notUsable(name); is.why == nil {
-			return attachment{provider: name}
+func (g *graph) firstUsable(of string, list settings.LLMProviders) attachment {
+	for _, p := range list {
+		if n := g.provider(p.Name); n != nil && n.present() && n.enabled() {
+			return attachment{LLMProvider: p}
 		}
 	}
-	return is
+	return attachment{why: g.noneUsable(of, list)}
 }
 
-func (a *App) notUsable(name string) *llm.Problem {
-	n := a.graph.provider(name)
-	switch {
-	case n == nil || !n.present():
-		return &llm.Problem{Text: said.T("the provider " + name + " isn't set up"), Fix: Providers.installFix(name)}
-	case !n.enabled():
-		return &llm.Problem{Text: said.T("the provider " + name + " is disabled"), Fix: said.T(said.Cmd("providers", "enable", name))}
+func (g *graph) noneUsable(of string, list settings.LLMProviders) *problem.Problem {
+	if len(list) == 0 {
+		return &problem.Problem{What: said.T("it lists no provider"), Fix: said.T("say which it can run on: `", listsProviders(of), "`"), Severity: problem.Error}
 	}
-	return nil
+	fix := addsProvider(list[0].Name)
+	if i := slices.IndexFunc(list, func(p settings.LLMProvider) bool { return g.provider(p.Name) != nil }); i >= 0 {
+		fix = said.Cmd("providers", "enable", list[i].Name)
+	}
+	return &problem.Problem{What: said.T("none of its providers is set up and enabled"), Fix: said.T("`", fix, "`, or list another: `", listsProviders(of), "`"), Severity: problem.Error}
+}
+
+func listsProviders(of string) said.Part {
+	return said.Cmd("settings", "set", automations.Key(of, settings.LLMProvidersField), "<providers>")
 }

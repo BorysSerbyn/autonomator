@@ -13,9 +13,9 @@ import (
 
 	"github.com/firebase/genkit/go/genkit"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 type Template struct {
@@ -26,7 +26,7 @@ type Template struct {
 	Project                     string          `json:"project,omitempty" desc:"Project is the project it's for (its folder under projects/, e.g.\n\"acme\"); empty for every project or none."`
 	Description                 string          `json:"description,omitempty"`
 	Platforms                   []string        `json:"platforms,omitempty"`
-	Backends                    []string        `json:"backends,omitempty" desc:"Backends it works with (kinds of llm.backend; api: any provider); none: any."`
+	LLMProviders                []string        `json:"llmProviders,omitempty" desc:"LLMProviders are the providers its author lists, in order of preference: once installed, it runs on the first that's set up and enabled, and another list can be set. Absent for a program, a stream or an app, and for a prompt that lists none: it runs once it's given a list."`
 	Params                      []prompts.Param `json:"params,omitempty"`
 	Build                       *Build          `json:"build,omitempty" desc:"Build is how its executable is built when it's installed (a program's\nor a stream's that ships as source)."`
 	With                        []string        `json:"with,omitempty" desc:"With are the templates it brings, by ID: what it depends on that a\ntemplate is (the stream it listens to, the apps a\nprogram or stream needs), installed with it while they aren't\ninstalled. Whether one is required (one choice with it) or installed\nonly where it runs is the brought template's own answer."`
@@ -78,8 +78,12 @@ func (t Template) RunsHere() bool {
 
 func (t Template) Folder() bool { return t.Dir != "" }
 
-func (t Template) Supports(backend string) bool {
-	return !t.Model || backend != llm.NoBackend && (len(t.Backends) == 0 || slices.Contains(t.Backends, backend))
+func providersOf(r prompts.Definition) (names []string) {
+	list, _ := r.Values[settings.LLMProvidersField].(settings.LLMProviders)
+	for _, p := range list {
+		names = append(names, p.Name)
+	}
+	return names
 }
 
 func List(dir string, hook Form, forms ...Form) (list []Template, skipped []error, err error) {
@@ -112,7 +116,7 @@ func List(dir string, hook Form, forms ...Form) (list []Template, skipped []erro
 		for _, r := range set.Prompts {
 			t := Template{
 				ID: strings.Join(append(slices.Clone(tags), r.Name()), "/"), Name: r.Name(), Kind: hook.Noun(), Form: hook, Model: true, Tags: tags, Project: projectOf(tags),
-				Description: r.Description(), Platforms: r.Platforms, Backends: r.Backends, Params: r.Params, Path: r.Path(), Source: r.Source(), Prompt: r.Prompt,
+				Description: r.Description(), Platforms: r.Platforms, LLMProviders: providersOf(r), Params: r.Params, Path: r.Path(), Source: r.Source(), Prompt: r.Prompt,
 				Version: r.Version, Changes: r.Changes, Hash: TextHash(r.Source()),
 			}
 			if err := hook.Read(&t, r.Path(), r.Source()); err != nil {

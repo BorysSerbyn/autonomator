@@ -32,14 +32,14 @@ func TestWhatTheDaemonSees(t *testing.T) {
 		"badcron":  "autonomator.schedule: \"61 9 * * 1-5\"\n",
 		"typo":     "autonomator.schedul: \"20 9 * * *\"\n",
 		"nofolder": "autonomator.schedule: \"20 9 * * 1-5\"\nautonomator.folder: " + filepath.Join(dir, "gone") + "\n",
-		"manual":   "autonomator.effort: low\n",
+		"manual":   "autonomator.llmProviders: [{test: {effort: low}}]\n",
 	} {
-		writeFile(t, filepath.Join(rd, name+".prompt"), "---\n"+front+"---\nhi")
+		writeFile(t, filepath.Join(rd, name+".prompt"), listingProviders("---\n"+front+"---\nhi"))
 	}
 	a := NewApp(LayoutOf(cfg), secrets.NewMemory())
 	withGraph(a)
 	hasAProvider(t, a)
-	for key, value := range map[string]string{"automations.good.timeout": "90m", "automations.good.effort": "high"} {
+	for key, value := range map[string]string{"automations.good.timeout": "90m", "automations.good.llmProviders": "test effort=high"} {
 		if _, err := asked(a).SetSetting(key, value); err != nil {
 			t.Fatal(err)
 		}
@@ -79,10 +79,10 @@ func TestWhatTheDaemonSees(t *testing.T) {
 		}
 		return c, *c.LLM
 	}
-	if c, rc := config("good"); c.Staleness != time.Hour || c.Timeout != 90*time.Minute || rc.Effort != "high" {
+	if c, rc := config("good"); c.Staleness != time.Hour || c.Timeout != 90*time.Minute || rc.Providers.String() != "test effort=high" {
 		t.Fatalf("settings override the file, defaults fill the rest: %+v %+v", c, rc)
 	}
-	if c, rc := config("manual"); c.Schedule != "" || c.Timeout != 20*time.Minute || rc.Effort != "low" {
+	if c, rc := config("manual"); c.Schedule != "" || c.Timeout != 20*time.Minute || rc.Providers.String() != "test effort=low" {
 		t.Fatalf("manual-only routine: %+v %+v", c, rc)
 	}
 }

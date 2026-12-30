@@ -824,7 +824,7 @@ func TestAPromptThatNamedTheNotifyServerStaysTrustedAndNeedsTheNotifyTool(t *tes
 		"digest":  "autonomator.servers:\n  - notes\ntools: [list_notes, notify_me]\n" + outcome + "  writes: [notify_me]\n",
 		"quiet":   "autonomator.servers: [notes]\ntools: [list_notes]\n" + outcome,
 	} {
-		if b, _ := os.ReadFile(promptPath(a.Layout, name, "")); string(b) != "---\n"+want+"---\nGo." {
+		if b, _ := os.ReadFile(promptPath(a.Layout, name, "")); string(b) != listingProviders("---\n"+want+"---\nGo.") {
 			t.Errorf("%s:\n%s", name, b)
 		}
 		n, err := a.graph.automationNamed(name)

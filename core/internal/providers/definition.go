@@ -91,7 +91,7 @@ func SettingOf(key string) (name, field string, ok bool) {
 }
 
 func Nameable(name string) error {
-	if name == settings.ModelAPI || name == settings.NoBackend {
+	if name == settings.ModelAPI {
 		return fmt.Errorf("a provider can't be named %s", name)
 	}
 	return installation.Nameable("a provider", name)

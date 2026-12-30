@@ -24,11 +24,13 @@ const (
 	TypeString   Type = "string"
 	TypePath     Type = "path"
 	TypeList     Type = "list"
+
+	TypeLLMProviders Type = "llm-providers"
 )
 
-var Types = []Type{TypeBool, TypeInt, TypeNumber, TypePercent, TypeDuration, TypeCron, TypeEnum, TypeString, TypePath, TypeList}
+var ParameterTypes = []Type{TypeBool, TypeInt, TypeNumber, TypePercent, TypeDuration, TypeCron, TypeEnum, TypeString, TypePath, TypeList}
 
-func (t Type) Valid() bool { return slices.Contains(Types, t) }
+var Types = append(slices.Clone(ParameterTypes), TypeLLMProviders)
 
 type Setting struct {
 	Key            string            `json:"key"`
@@ -47,10 +49,8 @@ type Setting struct {
 const PingsPort = "pings.port"
 
 const (
-	BackendSetting = "llm.backend"
-	NeedsProvider  = "llm.needs-provider"
-	ModelAPI       = "api"
-	NoBackend      = "none"
+	NeedsProvider = "llm.needs-provider"
+	ModelAPI      = "api"
 )
 
 var backendKinds = []string{"claude-code", ModelAPI, "codex"}
@@ -58,7 +58,7 @@ var backendKinds = []string{"claude-code", ModelAPI, "codex"}
 func BackendKinds() []string { return slices.Clone(backendKinds) }
 
 func BackendKind(backend string) string {
-	if backend == "" || backend == NoBackend || slices.Contains(backendKinds, backend) {
+	if slices.Contains(backendKinds, backend) {
 		return backend
 	}
 	return ModelAPI
@@ -74,13 +74,8 @@ func ptr(f float64) *float64 { return &f }
 
 var Registry = []Setting{
 	{
-		Key: BackendSetting, Type: TypeString, Default: "",
-		Description: "The provider your prompts run on, by its name: claude-code, codex, or a model API of your own (`providers list` names those set up).",
-	},
-	{
 		Key: NeedsProvider, Type: TypeBool, Default: true, Unlisted: true,
-		Description: "Whether having no provider enabled is a problem. Off, for a machine that only runs programs and streams, it isn't one. " +
-			"It has no effect while one is enabled.",
+		Description: "Whether having no provider set up is a problem. Off, for a machine that only runs programs and streams, it isn't one.",
 	},
 	{
 		Key: "history.retention-days", Type: TypeInt, Default: 90, Min: ptr(1), Unit: "days",
@@ -102,8 +97,8 @@ var Registry = []Setting{
 	},
 	{
 		Key: "mcp.connect", Type: TypeBool, Default: true,
-		Description: "Connect Claude Code or Codex, when it's the backend, to the app's MCP server, so its sessions can " +
-			"use the app: the daemon adds the server to its config when it's missing. Off, its config is left as it is.",
+		Description: "Connect Claude Code and Codex, each while it's an enabled provider, to the app's MCP server, so their sessions can " +
+			"use the app: the daemon adds the server to their config when it's missing. Off, their config is left as it is.",
 	},
 	{
 		Key: PingsPort, Type: TypeInt, Default: 0, Min: ptr(0), Max: ptr(65535),
@@ -208,22 +203,24 @@ var RunFields = []Field{
 
 var PromptFields = []Field{
 	{
-		Name: "effort", Type: TypeEnum, Default: "default",
-		Enum: []string{"default", "none", "low", "medium", "high", "xhigh", "max"},
-		Description: "How hard the model thinks; default leaves it to the model backend. none turns thinking off " +
-			"(on an OpenAI-compatible API only); there, the api backend takes none, low, medium or high, sent as reasoning_effort.",
+		Name: LLMProvidersField, Type: TypeLLMProviders,
+		Description: "The providers it can run on, in order of preference: it runs on the first that's set up and enabled, and never " +
+			"moves on because one has a problem or is past its limit. Each may have a model and an effort (how hard the model " +
+			"thinks: Claude Code and Codex take low, medium, high, xhigh or max; an OpenAI-compatible API takes none, low, medium or high; " +
+			"Anthropic's API takes none of them); left out, " +
+			"the provider's own defaults. As a setting: claude-code model=opus effort=high, codex.",
 	},
 	{
 		Name: "folder", Type: TypePath,
-		Description: "Folder the run works in (agent CLI backends), with its project instructions added to the prompt's " +
-			"(CLAUDE.md on claude-code, AGENTS.md on codex). " +
+		Description: "Folder the run works in (on Claude Code and Codex), with its project instructions added to the prompt's " +
+			"(CLAUDE.md on Claude Code, AGENTS.md on Codex). " +
 			"Without one, runs work in an empty temporary folder, or, with session save, in an empty folder of its " +
 			"own that's kept.",
 	},
 	{
 		Name: "session", Type: TypeEnum, Default: "discard", Enum: []string{"discard", "save"},
-		Description: "save keeps the agent CLI session and records its ID, folder and backend with the run, so it can " +
-			"be resumed from that folder with that backend's CLI (its folder, or one of its own when it has " +
+		Description: "save keeps the session (on Claude Code and Codex) and records its ID, folder and provider with the run, so it can " +
+			"be resumed from that folder with that CLI (its folder, or one of its own when it has " +
 			"none); discard leaves nothing behind.",
 	},
 	{
@@ -233,8 +230,8 @@ var PromptFields = []Field{
 	},
 	{
 		Name: "builtinTools", Type: TypeList, Default: []string{},
-		Description: "Agent CLI built-in tools the run may use, allowed explicitly, in the backend's own names: " +
-			"claude-code's tools (e.g. Read, Grep, Bash, Edit); on codex shell, write (the sandbox may write in the " +
+		Description: "Built-in tools the run may use (on Claude Code and Codex), allowed explicitly, in the provider's own names: " +
+			"Claude Code's tools (e.g. Read, Grep, Bash, Edit); on Codex shell, write (the sandbox may write in the " +
 			"run's folder), network (with write), web_search, view_image. Dry runs get only those that can't change anything.",
 	},
 }
@@ -339,8 +336,17 @@ func (s Setting) Parse(input string) (any, error) {
 			}
 		}
 		return s.checkItems(items)
+	case TypeLLMProviders:
+		return s.keyed(LLMProvidersIn(in))
 	}
 	return nil, fmt.Errorf("%s: unsupported type %s", s.Key, s.Type)
+}
+
+func (s Setting) keyed(list LLMProviders, err error) (any, error) {
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", s.Key, err)
+	}
+	return list, nil
 }
 
 func (s Setting) checkItems(items []string) ([]string, error) {
@@ -369,6 +375,14 @@ func (s Setting) Normalize(v any) (any, error) {
 				items = append(items, str)
 			}
 			return s.checkItems(items)
+		}
+	}
+	if s.Type == TypeLLMProviders {
+		switch list := v.(type) {
+		case LLMProviders:
+			return list, nil
+		case []any:
+			return s.keyed(LLMProvidersOf(list))
 		}
 	}
 	return s.Parse(fmt.Sprint(v))

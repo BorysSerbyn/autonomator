@@ -158,7 +158,7 @@ func TestRoutineCreateAndDelete(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	withNotesServer(t, cfg)
 	enginetest.Daemon(t, cfg)
-	src := "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [notes]\nautonomator.schedule: \"0 9 * * *\"\n---\nhi {{> memories}}\n"
+	src := "---\nautonomator.llmProviders: [claude-code]\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [notes]\nautonomator.schedule: \"0 9 * * *\"\n---\nhi {{> memories}}\n"
 	var wg sync.WaitGroup
 	wins := make(chan bool, 8)
 	for range 8 {

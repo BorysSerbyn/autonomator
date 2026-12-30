@@ -70,7 +70,7 @@ func addOnEvents(t *testing.T, a *App, name, file, source, body string) {
 		writeExe(t, src, "act", body)
 	}
 	path := filepath.Join(src, file)
-	if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(listingProviders(source)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := storeAdd(a, name, path); err != nil {
@@ -370,7 +370,7 @@ func useModel(t *testing.T, a *App, m llm.Runner) {
 
 func choosesByHand(t *testing.T, a *App, backend string) {
 	t.Helper()
-	if err := errors.Join(providers.Write(a.Layout.Providers(), backend, nil), (settings.Store{Path: a.Layout.Config()}).Set("llm.backend", backend), a.graph.settle(t.Context())); err != nil {
+	if err := errors.Join(providers.Write(a.Layout.Providers(), backend, nil), a.graph.settle(t.Context())); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -378,7 +378,7 @@ func choosesByHand(t *testing.T, a *App, backend string) {
 func takesTheProviderAway(t *testing.T, a *App) {
 	t.Helper()
 	config := settings.Store{Path: a.Layout.Config()}
-	if err := errors.Join(os.RemoveAll(a.Layout.Providers()), config.Reset("llm.backend"), config.Set("llm.needs-provider", "false"),
+	if err := errors.Join(os.RemoveAll(a.Layout.Providers()), config.Set("llm.needs-provider", "false"),
 		a.graph.settle(t.Context())); err != nil {
 		t.Fatal(err)
 	}

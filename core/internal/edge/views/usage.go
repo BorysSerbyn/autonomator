@@ -9,6 +9,7 @@ import (
 )
 
 type UsageReport struct {
+	Provider     string             `json:"provider,omitempty" desc:"Provider is the one it's the usage of: the one asked for, or of those enabled, the one most automations that are on run on. \"providers list\" has the usage of each."`
 	Kind         string             `json:"kind" jsonschema:"enum=plan,enum=budget,enum=none" desc:"Kind is \"plan\" (claude-code: the Claude plan's usage against\nits usage-limit), \"budget\" (Anthropic's API: spend against its budgets) or \"none\"\n(a provider with no usage limit in the app, e.g. codex: no windows, never over)."`
 	LimitPercent float64            `json:"limitPercent,omitempty" desc:"LimitPercent is the provider's usage-limit (plan)."`
 	Windows      []UsageWindow      `json:"windows"`
@@ -37,7 +38,7 @@ type UsageWindow struct {
 }
 
 func Usage(r usage.Report, now time.Time) UsageReport {
-	out := UsageReport{Kind: r.Kind, LimitPercent: r.LimitPercent, Windows: []UsageWindow{}, FetchedAt: r.FetchedAt, ReadError: r.ReadError,
+	out := UsageReport{Provider: r.Provider, Kind: r.Kind, LimitPercent: r.LimitPercent, Windows: []UsageWindow{}, FetchedAt: r.FetchedAt, ReadError: r.ReadError,
 		RecordedAt: r.RecordedAt, Models: r.Models, Over: r.Over, Reason: r.Reason}
 	for _, w := range r.Windows {
 		out.Windows = append(out.Windows, usageWindow(w, now))

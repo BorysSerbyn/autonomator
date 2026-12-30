@@ -196,24 +196,33 @@ func (x *appOpenAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, erro
 	return nil, d.live.openApps(ctx, x.Name)
 }
 
-type usageAct struct{}
+type usageAct struct{ Provider string }
 
-func (*usageAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	n := d.live.chosenProvider()
-	if n == nil {
-		return usage.Report{Kind: usage.KindNone, Windows: []usage.Window{}}, nil
+func (x *usageAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	if x.Provider != "" && d.live.provider(x.Provider) == nil {
+		return nil, d.live.missing(Providers, x.Provider)
 	}
-	if err := d.live.run(ctx, n.counter); err != nil {
+	var counts []Hook
+	for n := range d.live.providersSetUp() {
+		if x.Provider == n.name || x.Provider == "" && n.enabled() {
+			counts = append(counts, n.counter)
+		}
+	}
+	if err := d.live.run(ctx, counts...); err != nil {
 		return nil, err
 	}
-	if r := n.usage.Load(); r != nil {
-		return r.Value.Report, nil
+	all, err := d.live.providersNow()
+	if err != nil {
+		return nil, err
 	}
-	return nil, errors.New("the usage isn't read yet")
+	if x.Provider != "" {
+		all = slices.DeleteFunc(all, func(p Provider) bool { return p.Name != x.Provider })
+	}
+	return mostUsed(all), nil
 }
 
-func (c *Client) Usage(ctx context.Context) (usage.Report, error) {
-	return requested[usage.Report](ctx, c, &usageAct{}, io.Discard)
+func (c *Client) Usage(ctx context.Context, provider string) (usage.Report, error) {
+	return requested[usage.Report](ctx, c, &usageAct{provider}, io.Discard)
 }
 
 type setupAct struct{}
@@ -268,15 +277,15 @@ func (x *hooksCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, e
 	if servers = slices.Compact(servers); len(servers) > 0 {
 		d.live.readPlugins(ctx, servers)
 	}
-	a := d.live.app
+	d.live.asksTheirProviders(ctx, x.Names)
 	out := []HookFacts{}
 	for _, name := range x.Names {
 		rd, err := d.live.readAndAssessed(name)
 		if err != nil {
 			return nil, err
 		}
-		rd.Check(ctx, a)
-		v := rd.view(evaluating.Now(needsOfIts(rd.node)))
+		rd.Check()
+		v := rd.view(evaluating.Now(needsOfIts(rd.node)), evaluating.Now(d.live.theApp().listable))
 		d.live.asOfNow(v.Dependencies)
 		v.CheckedTools = rd.Tools
 		out = append(out, *v)
@@ -286,30 +295,6 @@ func (x *hooksCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, e
 
 func (c *Client) CheckedHookViews(ctx context.Context, names ...string) ([]HookFacts, error) {
 	return requested[[]HookFacts](ctx, c, &hooksCheckAct{Names: names}, io.Discard)
-}
-
-type BackendState struct {
-	llm.State
-	Chosen bool
-}
-
-type backendAct struct{}
-
-func (*backendAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	if n := d.live.chosenProvider(); n != nil {
-		if err := d.live.run(ctx, n.checker); err != nil {
-			return nil, err
-		}
-	}
-	b, err := d.live.app.Backend()
-	if err != nil {
-		return nil, err
-	}
-	return BackendState{State: llm.StateOf(b), Chosen: b.Name() != ""}, nil
-}
-
-func (c *Client) BackendState(ctx context.Context) (BackendState, error) {
-	return requested[BackendState](ctx, c, &backendAct{}, io.Discard)
 }
 
 type servedAct struct{ Provider string }

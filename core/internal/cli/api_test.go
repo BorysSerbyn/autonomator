@@ -26,16 +26,6 @@ func setupAbout(t *testing.T, cfg, text string) *views.SetupProblem {
 	return nil
 }
 
-func backendSetup(t *testing.T, cfg string) *views.SetupProblem {
-	t.Helper()
-	for _, p := range cliJSON[views.SetupOutput](t, cfg, "setup").Problems {
-		if slices.ContainsFunc(p.Actions, func(a views.Action) bool { return a.Setting == "llm.backend" }) {
-			return &p
-		}
-	}
-	return nil
-}
-
 func hasAction(p *views.SetupProblem, name string, command ...string) bool {
 	return p != nil && slices.ContainsFunc(p.Actions, func(a views.Action) bool {
 		return a.Name == name && (len(command) == 0 || slices.Equal(a.Command, command))
@@ -45,7 +35,7 @@ func hasAction(p *views.SetupProblem, name string, command ...string) bool {
 func TestAPISetupJSON(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	enginetest.Daemon(t, cfg)
-	enginetest.RunOn(t, cfg, "mine", map[string]string{"url": "localhost:11434"})
+	enginetest.AddProvider(t, cfg, "mine", map[string]string{"url": "localhost:11434"})
 	if p := setupAbout(t, cfg, "its URL \"localhost:11434\" isn't an http(s) URL"); p == nil ||
 		!slices.ContainsFunc(p.Actions, func(a views.Action) bool { return a.Setting == "providers.mine.url" }) {
 		t.Errorf("not a URL: %+v", cliJSON[views.SetupOutput](t, cfg, "setup"))
@@ -64,7 +54,6 @@ func TestEachProviderSignsInWithItsOwnKey(t *testing.T) {
 		mustCLI(t, cfg, "providers", "add", name, servers[name])
 		t.Cleanup(func() { _ = testSecrets.Delete(api.SecretKey(name, servers[name])) })
 	}
-	mustCLI(t, cfg, "settings", "set", "llm.backend", "anthropic")
 	if p := setupAbout(t, cfg, "API key"); !hasAction(p, "sign-in", "auth", "login", "anthropic") {
 		t.Errorf("no key: %+v", p)
 	}
@@ -99,7 +88,6 @@ func TestEachProviderSignsInWithItsOwnKey(t *testing.T) {
 	if stored("hosted", servers["hosted"]) != "" || stored("hosted", "https://elsewhere.example.com/v1") != "" {
 		t.Error("a provider that moved to another server kept its key, or took it along")
 	}
-	mustCLI(t, cfg, "settings", "set", "llm.backend", "ollama")
 	mustCLI(t, cfg, "providers", "remove", "anthropic")
 	if stored("anthropic", servers["anthropic"]) != "" {
 		t.Error("a provider that's removed left its key")
@@ -134,9 +122,9 @@ func TestEachProviderSignsInWithItsOwnKey(t *testing.T) {
 	_ = l.Close()
 	mustCLI(t, cfg, "settings", "set", "providers.ollama.url", down)
 	a := enginetest.Load(t, cfg)
-	enginetest.WritePrompt(t, a.Layout.Automations(), "local", "---\nmodel: openai/qwen3:8b\n---\nGo. {{> memories}}\n")
+	enginetest.WritePrompt(t, a.Layout.Automations(), "local", "---\nautonomator.llmProviders: [{ollama: {model: \"qwen3:8b\"}}]\n---\nGo. {{> memories}}\n")
 	enginetest.FilesChanged(t, a)
-	cliFails(t, cfg, "it runs on qwen3:8b, but nothing answers at "+down, "automations", "check", "local")
+	cliFails(t, cfg, "nothing answers at "+down, "automations", "check", "local")
 }
 
 func TestProviders(t *testing.T) {
@@ -147,20 +135,17 @@ func TestProviders(t *testing.T) {
 	cliFails(t, cfg, "isn't an http(s) URL", "providers", "add", "other", "localhost:2")
 	cliFails(t, cfg, "codex has no \"url\"", "providers", "add", "codex", "http://localhost:2/v1")
 	cliFails(t, cfg, "can't be named api", "providers", "add", "api", "http://localhost:2/v1")
-	mustCLI(t, cfg, "settings", "set", "llm.backend", "desk")
 	mustCLI(t, cfg, "settings", "set", "providers.desk.model", "llama3.2:3b")
 	rows := cliJSON[[]views.ProviderView](t, cfg, "providers", "list")
-	if len(rows) != 1 || rows[0].Name != "desk" || !rows[0].InUse || rows[0].URL != "http://localhost:1/v1" || rows[0].Model != "llama3.2:3b" || rows[0].Context != 4096 {
+	if len(rows) != 1 || rows[0].Name != "desk" || rows[0].URL != "http://localhost:1/v1" || rows[0].Model != "llama3.2:3b" || rows[0].Context != 4096 {
 		t.Fatalf("%+v", rows)
 	}
-	cliFails(t, cfg, "desk", "providers", "remove", "desk")
-	cliFails(t, cfg, "want one of claude-code, desk, ", "settings", "set", "llm.backend", "nothere")
 	mustCLI(t, cfg, "providers", "disable", "desk")
 	if rows := cliJSON[[]views.ProviderView](t, cfg, "providers", "list"); rows[0].Enabled {
 		t.Fatalf("disabled: %+v", rows)
 	}
 	a := enginetest.Load(t, cfg)
-	enginetest.WritePrompt(t, a.Layout.Automations(), "r", "---\nautonomator.schedule: \"0 0 1 1 *\"\n---\nGo. {{> memories}}\n")
+	enginetest.WritePrompt(t, a.Layout.Automations(), "r", "---\nautonomator.llmProviders: [desk]\nautonomator.schedule: \"0 0 1 1 *\"\n---\nGo. {{> memories}}\n")
 	enginetest.FilesChanged(t, a)
 	cliSays(t, cfg, "providers enable desk", "automations", "show", "r")
 	stop()
@@ -169,19 +154,16 @@ func TestProviders(t *testing.T) {
 		t.Fatalf("a restart enabled it: %+v", rows)
 	}
 	mustCLI(t, cfg, "providers", "enable", "desk")
-	if out := mustCLI(t, cfg, "automations", "show", "r"); strings.Contains(out, "disabled") {
+	if out := mustCLI(t, cfg, "automations", "show", "r"); strings.Contains(out, "Disabled") {
 		t.Errorf("enabled again: %s", out)
 	}
-	mustCLI(t, cfg, "settings", "set", "llm.backend", "claude-code")
 	mustCLI(t, cfg, "providers", "disable", "desk")
 	mustCLI(t, cfg, "providers", "remove", "desk")
 	mustCLI(t, cfg, "providers", "add", "desk", "http://localhost:1/v1")
-	if rows := cliJSON[[]views.ProviderView](t, cfg, "providers", "list"); !rows[1].Enabled {
+	if rows := cliJSON[[]views.ProviderView](t, cfg, "providers", "list"); !rows[0].Enabled {
 		t.Errorf("one added again is disabled, as the one removed was: %+v", rows)
 	}
 	mustCLI(t, cfg, "providers", "remove", "desk")
-	mustCLI(t, cfg, "settings", "reset", "llm.backend")
-	mustCLI(t, cfg, "providers", "remove", "claude-code")
 	if rows := cliJSON[[]views.ProviderView](t, cfg, "providers", "list"); len(rows) != 0 {
 		t.Fatalf("%+v", rows)
 	}
@@ -212,7 +194,7 @@ func (lockedSecrets) Get(string) (string, error) { return "", errors.New("the ke
 
 func TestCodexBackend(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	enginetest.RunOn(t, cfg, "codex", nil)
+	enginetest.AddProvider(t, cfg, "codex", nil)
 	a := enginetest.Load(t, cfg)
 	t.Setenv("PATH", t.TempDir())
 	_ = os.WriteFile(a.Layout.LoginPath(), []byte(t.TempDir()), 0o600)
