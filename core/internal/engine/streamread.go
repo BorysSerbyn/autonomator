@@ -48,13 +48,13 @@ func (c *streamReading) apply(g *graph) error {
 	if read.ended.Load() != nil {
 		read.ended.Store(nil)
 	}
-	is, wanted := read.state(), g.wantedOf(c.Name)
-	fresh, err := c.Read.To(&is, read.log(), wanted)
+	is, whoHears := read.state(), g.whoHears(c.Name)
+	fresh, err := c.Read.To(&is, read.log(), whoHears)
 	read.held.Store(&is)
 	if read.inMemory {
 		c.fresh = fresh
 	} else {
-		c.fresh = slices.DeleteFunc(fresh, func(ev occurrence.Observed) bool { return !wanted(ev) })
+		c.fresh = slices.DeleteFunc(fresh, func(ev occurrence.Observed) bool { _, some := whoHears(ev); return !some })
 	}
 	return err
 }

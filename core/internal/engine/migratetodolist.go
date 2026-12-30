@@ -93,7 +93,7 @@ func convertsEach[E archive.Entry[E]](folder string, convert func(E) error) erro
 
 func (l Layout) itsFormerWaits(name string, items todo.List) error {
 	return convertsEach(l.formerWaits(name), func(w formerWait) error {
-		return items.Add(todo.Item{Since: w.Since, Time: w.Time, Events: w.Events})
+		return items.Add(todo.Item{Since: w.Since, WhatFor: history.WhatFor{Time: w.Time, Events: w.Events}})
 	})
 }
 
@@ -103,11 +103,11 @@ func itsOpenRuns(runs *archive.Archive[history.Entry], items todo.List) error {
 		if e.Ended() || e.Origin == occurrence.Manual {
 			continue
 		}
-		i, some := todo.WhatRanIn(&e)
+		of, some := e.WhatFor()
 		if occurrence.CatchesUp(e.Origin) {
-			i, some = todo.Item{}, true
+			of, some = history.WhatFor{}, true
 		}
-		err := items.Add(i.Without(items.Waiting()))
+		err := items.Add(todo.Item{Since: e.StartedAt, WhatFor: of}.Without(items.Waiting()))
 		if id, _ := e.Filed(); err == nil && some && !e.Began() {
 			err = runs.Drop(id)
 		}
@@ -141,7 +141,7 @@ func whatItWasFor(g formerGap, runs *archive.Archive[history.Entry]) []occurrenc
 			return todo.Named(e.Events)
 		}
 	}
-	return todo.NamedAs(g.Occurrence, g.At)
+	return history.NamedAs(g.Occurrence, g.At)
 }
 
 func (l Layout) itsPlaceIsItsLists(key string) error {

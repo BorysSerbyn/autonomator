@@ -45,7 +45,7 @@ func (l List) NewestForEvents() (Item, bool) {
 }
 
 func (l List) Holds(o Item) bool {
-	_, holds := l.a.Newest(func(i Item) bool { return (i.Waits() || i.open()) && i.HasAnyOf(o) })
+	_, holds := l.a.Newest(func(i Item) bool { return (i.Waits() || i.open()) && i.HasAnyOf(o.WhatFor) })
 	return holds
 }
 

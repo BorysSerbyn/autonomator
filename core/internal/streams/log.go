@@ -16,11 +16,20 @@ const (
 
 type logEntry struct {
 	id      string
-	Event   string               `json:"event,omitempty"`
-	At      time.Time            `json:"at"`
-	Cursor  string               `json:"cursor,omitempty"`
-	Failing *Failure             `json:"failing,omitempty"`
-	HandsOn *occurrence.Observed `json:"handsOn,omitempty"`
+	Event   string    `json:"event,omitempty"`
+	At      time.Time `json:"at"`
+	Cursor  string    `json:"cursor,omitempty"`
+	Failing *Failure  `json:"failing,omitempty"`
+	HandsOn *ToHandOn `json:"handsOn,omitempty"`
+}
+
+type ToHandOn struct {
+	occurrence.Observed
+	HeardBy []string `json:"heardBy,omitempty"`
+}
+
+func (h ToHandOn) IsFor(name string) bool {
+	return len(h.HeardBy) == 0 || slices.Contains(h.HeardBy, name)
 }
 
 type Failure struct {
@@ -107,11 +116,11 @@ func (l Log) rewriteNewest(at time.Time, rewrite func(*logEntry)) error {
 	return l.a.Change(is)
 }
 
-type Wanted func(occurrence.Observed) bool
+type WhoHears func(occurrence.Observed) (names []string, some bool)
 
-func NotWanted(occurrence.Observed) bool { return false }
+func NoOne(occurrence.Observed) (names []string, some bool) { return nil, false }
 
-func (l Log) New(events []occurrence.Observed, cursor string, now time.Time, wanted Wanted) ([]occurrence.Observed, error) {
+func (l Log) New(events []occurrence.Observed, cursor string, now time.Time, whoHears WhoHears) ([]occurrence.Observed, error) {
 	if l.a == nil {
 		return events, nil
 	}
@@ -124,8 +133,10 @@ func (l Log) New(events []occurrence.Observed, cursor string, now time.Time, wan
 	var errs []error
 	for i, e := range fresh {
 		entry := logEntry{Event: e.ID, At: now, Cursor: l.Cursor()}
-		if !l.inMemory && wanted(e) {
-			entry.HandsOn = &e
+		if !l.inMemory {
+			if names, some := whoHears(e); some {
+				entry.HandsOn = &ToHandOn{e, names}
+			}
 		}
 		if i == len(fresh)-1 {
 			entry.Cursor = cursor
@@ -136,7 +147,7 @@ func (l Log) New(events []occurrence.Observed, cursor string, now time.Time, wan
 	return fresh, errors.Join(append(errs, l.MoveTo(cursor, now))...)
 }
 
-func (l Log) ToHandOn() (evs []occurrence.Observed) {
+func (l Log) ToHandOn() (evs []ToHandOn) {
 	if l.a == nil {
 		return nil
 	}
@@ -150,7 +161,7 @@ func (l Log) ToHandOn() (evs []occurrence.Observed) {
 	return evs
 }
 
-func (l Log) HandedOn(event string) error {
+func (l Log) HandedOn(event string, exceptTo ...string) error {
 	if l.a == nil {
 		return nil
 	}
@@ -158,7 +169,14 @@ func (l Log) HandedOn(event string) error {
 	if !still {
 		return nil
 	}
-	e.HandsOn = nil
+	switch len(exceptTo) {
+	case 0:
+		e.HandsOn = nil
+	case len(e.HandsOn.HeardBy):
+		return nil
+	default:
+		e.HandsOn = &ToHandOn{e.HandsOn.Observed, exceptTo}
+	}
 	return l.a.Change(e)
 }
 

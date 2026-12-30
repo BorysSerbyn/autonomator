@@ -80,7 +80,7 @@ func TestARunSettlesEveryItemItWasForAndOnlyWhatItWasFor(t *testing.T) {
 	}{
 		"a batch that works, one of it a gap already": {[]Item{ForEvent(one, t0), ForEvent(two, t0)}, []*history.Entry{ranFor(occurrence.Of("x", occurrence.OnEvent, one), hour(1), runstatus.OutcomeFailed), ranFor(both, hour(2), runstatus.OutcomeSuccess)}, ""},
 		"a batch that fails, each an item":            {[]Item{ForEvent(one, t0), ForEvent(two, t0)}, []*history.Entry{ranFor(both, hour(1), runstatus.OutcomeFailed)}, "1 is a gap (failed), 2 is a gap (failed)"},
-		"part of a batch":                             {[]Item{{Since: t0, Events: []occurrence.Observed{one, two, three}}}, []*history.Entry{ranFor(both, hour(1), runstatus.OutcomeFailed)}, "3, 1+2 is a gap (failed)"},
+		"part of a batch":                             {[]Item{{Since: t0, WhatFor: history.WhatFor{Events: []occurrence.Observed{one, two, three}}}}, []*history.Entry{ranFor(both, hour(1), runstatus.OutcomeFailed)}, "3, 1+2 is a gap (failed)"},
 		"a run before it was heard of":                {[]Item{ForEvent(one, t0)}, []*history.Entry{ranFor(both, hour(-1), runstatus.OutcomeSuccess)}, "1"},
 		"a run by hand of what waits":                 {[]Item{ForTime(hour(0), t0)}, []*history.Entry{ranFor(occurrence.At("x", occurrence.Manual, hour(0)), hour(1), runstatus.OutcomeSuccess)}, "09"},
 		"an older run of a gap":                       {[]Item{ForTime(hour(0), t0)}, []*history.Entry{ranFor(occurrence.At("x", occurrence.OnEvent, hour(0)), hour(2), runstatus.OutcomeFailed), ranFor(occurrence.At("x", occurrence.OnEvent, hour(0)), hour(1), runstatus.OutcomeSuccess)}, "09 is a gap (failed)"},
@@ -99,7 +99,7 @@ func TestABatchCutOffHalfwayIntoItsGapLosesNoneOfItsEventsWhenItFailsAgain(t *te
 	gap := ForEvent(one, t0)
 	gap.Gap = &Gap{Origin: occurrence.OnEvent, Outcome: runstatus.OutcomeFailed, Run: "x/" + archive.Stamp(hour(1))}
 	l := InMemory()
-	for _, i := range []Item{gap, {Since: t0, Events: []occurrence.Observed{one, two}}} {
+	for _, i := range []Item{gap, {Since: t0, WhatFor: history.WhatFor{Events: []occurrence.Observed{one, two}}}} {
 		if err := l.Adopt(i); err != nil {
 			t.Fatal(err)
 		}
@@ -112,7 +112,7 @@ func TestABatchCutOffHalfwayIntoItsGapLosesNoneOfItsEventsWhenItFailsAgain(t *te
 
 func TestACatchUpHasTheEventsItsGapNames(t *testing.T) {
 	l := InMemory()
-	add(t, l, Item{Since: t0, Events: []occurrence.Observed{meeting("1"), meeting("2")}})
+	add(t, l, Item{Since: t0, WhatFor: history.WhatFor{Events: []occurrence.Observed{meeting("1"), meeting("2")}}})
 	failed := ranFor(occurrence.Of("x", occurrence.OnEvent, meeting("1"), meeting("2")), hour(1), runstatus.OutcomeFailed)
 	settle(t, l, failed)
 	if err := l.CatchUp([]string{failed.Occurrence}, hour(2)); err != nil {

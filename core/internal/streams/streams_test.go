@@ -5,10 +5,12 @@ package streams_test
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -81,7 +83,9 @@ func TestParseLine(t *testing.T) {
 	}
 }
 
-func wanted(occurrence.Observed) bool { return true }
+func heardBy(names ...string) streams.WhoHears {
+	return func(occurrence.Observed) ([]string, bool) { return names, true }
+}
 
 func handOn(t *testing.T, log streams.Log) {
 	t.Helper()
@@ -98,13 +102,13 @@ func TestEachEventIsNewOnceForAWeekAcrossARestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fresh, err := log.New([]occurrence.Observed{{ID: "1"}, {ID: "2"}, {ID: "1"}}, "", now, wanted); err != nil || len(fresh) != 2 {
+	if fresh, err := log.New([]occurrence.Observed{{ID: "1"}, {ID: "2"}, {ID: "1"}}, "", now, heardBy("acts")); err != nil || len(fresh) != 2 {
 		t.Fatalf("fresh %+v %v", fresh, err)
 	}
 	if log, err = streams.OpenLog(dir); err != nil {
 		t.Fatal(err)
 	}
-	if fresh, _ := log.New([]occurrence.Observed{{ID: "2"}, {ID: "3"}}, "", now, wanted); len(fresh) != 1 || fresh[0].ID != "3" {
+	if fresh, _ := log.New([]occurrence.Observed{{ID: "2"}, {ID: "3"}}, "", now, heardBy("acts")); len(fresh) != 1 || fresh[0].ID != "3" {
 		t.Fatalf("after a restart: %+v", fresh)
 	}
 	later := now.Add(streams.SeenFor + time.Hour)
@@ -116,7 +120,7 @@ func TestEachEventIsNewOnceForAWeekAcrossARestart(t *testing.T) {
 	if err != nil || len(stale) != 2 {
 		t.Fatalf("a week on, all but the newest are stale: %v %v", stale, err)
 	}
-	if fresh, _ := log.New([]occurrence.Observed{{ID: "1"}}, "", later, wanted); len(fresh) != 1 {
+	if fresh, _ := log.New([]occurrence.Observed{{ID: "1"}}, "", later, heardBy("acts")); len(fresh) != 1 {
 		t.Fatalf("an ID seen over a week ago is new again: %+v", fresh)
 	}
 	if err := log.Drop(stale...); err != nil {
@@ -124,6 +128,46 @@ func TestEachEventIsNewOnceForAWeekAcrossARestart(t *testing.T) {
 	}
 	if files, _ := os.ReadDir(dir); len(files) != 2 {
 		t.Fatalf("what's dropped leaves the archive: %v", files)
+	}
+}
+
+func TestAnEventIsKeptUntilItsHandedOnToAllWhoHeardIt(t *testing.T) {
+	dir, now := t.TempDir(), time.Now()
+	reopened := func() streams.Log {
+		t.Helper()
+		log, err := streams.OpenLog(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return log
+	}
+	link := map[string]any{"link": "x"}
+	if _, err := reopened().New([]occurrence.Observed{{ID: "1", Type: "started", Data: link}}, "", now, heardBy("notes", "greets")); err != nil {
+		t.Fatal(err)
+	}
+	if err := reopened().HandedOn("1", "greets"); err != nil {
+		t.Fatal(err)
+	}
+	left := reopened().ToHandOn()
+	if len(left) != 1 || left[0].Data["link"] != "x" || !left[0].IsFor("greets") || left[0].IsFor("notes") {
+		t.Fatalf("while one still has to get it: %+v", left)
+	}
+	if err := reopened().HandedOn("1"); err != nil || len(reopened().ToHandOn()) != 0 {
+		t.Fatalf("once both have: %+v %v", reopened().ToHandOn(), err)
+	}
+	files, err := os.ReadDir(dir)
+	if err != nil || len(files) != 1 {
+		t.Fatalf("its log holds %v %v", files, err)
+	}
+	if raw, err := os.ReadFile(filepath.Join(dir, files[0].Name())); err != nil || strings.Contains(string(raw), "greets") || strings.Contains(string(raw), "link") {
+		t.Fatalf("what's settled is still in its log: %s %v", raw, err)
+	}
+	older := `{"event":"2","at":"` + now.Add(time.Minute).Format(time.RFC3339Nano) + `","handsOn":{"id":"2","type":"started","at":"2026-12-01T09:00:00Z","stream":"cal","data":{"link":"y"}}}`
+	if err := os.WriteFile(filepath.Join(dir, archive.Stamp(now.Add(time.Minute))+".json"), []byte(older), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if left := reopened().ToHandOn(); len(left) != 1 || left[0].ID != "2" || left[0].Data["link"] != "y" || !left[0].IsFor("anyone") {
+		t.Fatalf("logged by an older version, it's for whoever listens: %+v", left)
 	}
 }
 
@@ -156,7 +200,7 @@ func TestAStreamIsReadFromWhereItWasHoweverLongItsBeenQuiet(t *testing.T) {
 		for _, id := range ids {
 			r.Events = append(r.Events, occurrence.Observed{ID: id})
 		}
-		if _, err := r.To(&streams.StreamState{}, log, wanted); err != nil {
+		if _, err := r.To(&streams.StreamState{}, log, heardBy("acts")); err != nil {
 			t.Fatal(err)
 		}
 		handOn(t, log)
@@ -182,7 +226,7 @@ func TestWhatAStreamIsFailingOfIsInItsLogUntilItWorks(t *testing.T) {
 		if log, err = streams.OpenLog(dir); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := r.To(&streams.StreamState{}, log, wanted); err != nil {
+		if _, err := r.To(&streams.StreamState{}, log, heardBy("acts")); err != nil {
 			t.Fatal(err)
 		}
 		if log, err = streams.OpenLog(dir); err != nil {

@@ -89,7 +89,7 @@ func (o facts) MissedText(late time.Duration) (log, reason string) {
 	return o.last().missedText(o.ID(), late)
 }
 
-func (o facts) Key() string { return o.last().key() }
+func (o facts) Key() string { return o.last().Key() }
 
 func (o facts) Observed() []Observed {
 	var out []Observed
