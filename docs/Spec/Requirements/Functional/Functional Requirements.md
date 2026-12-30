@@ -70,7 +70,7 @@ Each left out keeps the default.
 - **Taking one keeps what's mine**: its name, settings, parameters, memories, and its trust, since ticking it trusts the new version. Claude can list the changes but not take them
 
 ## Plugins
-- **A plugin is an MCP server I add**: remote, a local command, or a folder of mine. It's tried first, and nothing is added if it doesn't work. Removing it forgets its credentials
+- **A plugin is an MCP server I add**: remote, a local command, or a folder of mine. It's tried first, and nothing is added if it doesn't work. One that comes with a template is added untried, and untrusted. Removing it forgets its credentials
 - **Each is a folder of its own**: one I put there is picked up, an edit is taken in, and one I take out is removed. A mistake in one is that plugin's alone
 - **Accounts**: a second account of a plugin has its own name and credentials
 - **A prompt can fix a value for its plugin**, such as the one project it's about: the model isn't asked for it and can't change it, on any backend. Such a prompt can't have built-in tools that reach files or commands
