@@ -29,6 +29,7 @@ const (
 	UpdatesWindow         WindowKind = "updates"
 	TemplateUpdatesWindow WindowKind = "template-updates"
 	GraphWindow           WindowKind = "graph"
+	PageWindow            WindowKind = "page"
 )
 
 type Window struct {

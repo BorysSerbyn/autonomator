@@ -15,4 +15,4 @@ RUN set -eux; \
   mkdir -m 1777 /caches
 ARG USER_ID
 RUN useradd --non-unique --create-home --uid ${USER_ID} checks
-ENV HOME=/home/checks GOMODCACHE=/caches/mod GOCACHE=/caches/build GOLANGCI_LINT_CACHE=/caches/lint GOTOOLCHAIN=auto LINUX_WINDOWS=native LANG=C.UTF-8
+ENV HOME=/home/checks GOPATH=/caches/go GOMODCACHE=/caches/mod GOCACHE=/caches/build GOLANGCI_LINT_CACHE=/caches/lint GOTOOLCHAIN=auto LINUX_WINDOWS=native LANG=C.UTF-8

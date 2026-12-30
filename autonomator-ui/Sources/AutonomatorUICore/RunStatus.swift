@@ -64,7 +64,8 @@ public enum Target: Equatable, Sendable {
     case show(Destination, run: String? = nil, gaps: Bool = false, review: Bool = false, remotes: Bool = false)
 
     public init(
-        action: String, url: String?, routine: String?, run: String?, gaps: Bool?, review: Bool?, stream: String?
+        action: String, url: String?, routine: String?, run: String?, gaps: Bool?, review: Bool?, stream: String?,
+        page: String?
     ) {
         switch action {
         case "open-url":
@@ -82,6 +83,7 @@ public enum Target: Equatable, Sendable {
         case "show-setup": self = .show(.setup)
         case "show-notifications": self = .show(.notifications)
         case "show-remotes": self = .show(.settings, remotes: true)
+        case "show-page": self = page.map { .show(.page($0)) } ?? .show(.automations)
         default: self = .show(.automations)
         }
     }
@@ -90,14 +92,16 @@ public enum Target: Equatable, Sendable {
 extension Components.Schemas.RunStatusTarget {
     public var opens: Target {
         Target(
-            action: action.rawValue, url: url, routine: routine, run: run, gaps: gaps, review: review, stream: stream)
+            action: action.rawValue, url: url, routine: routine, run: run, gaps: gaps, review: review, stream: stream,
+            page: page)
     }
 }
 
 extension RunStatusReason {
     public var target: Target {
         Target(
-            action: action.rawValue, url: url, routine: routine, run: run, gaps: gaps, review: review, stream: stream)
+            action: action.rawValue, url: url, routine: routine, run: run, gaps: gaps, review: review, stream: stream,
+            page: page)
     }
 
     public var dot: RunStatus.Light { RunStatus.Light(health: health.rawValue) }
@@ -106,6 +110,7 @@ extension RunStatusReason {
 extension ClickOutput {
     public var target: Target {
         Target(
-            action: action.rawValue, url: url, routine: routine, run: run, gaps: gaps, review: review, stream: stream)
+            action: action.rawValue, url: url, routine: routine, run: run, gaps: gaps, review: review, stream: stream,
+            page: page)
     }
 }

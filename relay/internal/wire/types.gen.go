@@ -779,6 +779,7 @@ type RunStatusTarget struct {
 	Stream  string `json:"stream,omitempty"`
 	Remote  string `json:"remote,omitempty"`
 	Review  bool   `json:"review,omitempty"`
+	Page    string `json:"page,omitempty"`
 }
 
 type RunStatusWaker struct {

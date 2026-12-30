@@ -8,6 +8,7 @@ MAIN          ?= ./cmd/autono
 TEMPLATES     ?= $(CURDIR)/templates
 LOGO          ?= $(CURDIR)/autonomator-ui/Resources/Logo
 TRAY_DIR      ?= $(CURDIR)/autonomator-tray
+WINDOW_DIR    ?= $(TRAY_DIR)/windows
 BUNDLE_PREFIX ?= dev
 BIN_DIR       ?= $(HOME)/.local/bin
 SOURCE_DIR    ?= $(CURDIR)
@@ -78,7 +79,7 @@ ifeq ($(origin GOTOOLCHAIN)$(shell go env GOTOOLCHAIN 2>/dev/null),undefinedloca
 export GOTOOLCHAIN := auto
 endif
 
-.PHONY: contracts coupling writes in-container perf perf-reads help package-linux package-relay package-windows test test-core test-tray test-windows test-relay lint fmt uninstall release release-in-vm publish-macos ci version clean
+.PHONY: contracts coupling writes in-container perf perf-reads help package-example package-linux package-relay package-windows test test-core test-tray test-windows test-relay lint fmt uninstall release release-in-vm publish-macos ci version clean
 
 help: ## Show targets
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -95,9 +96,9 @@ package-linux: ## Release artifact for Linux (build/dist), for LINUX_ARCH=amd64|
 	rm -rf "$(BUILD)/linux-$(LINUX_ARCH)/tray" "$(BUILD)/linux-$(LINUX_ARCH)/autonomator-windows"
 	cd "$(TRAY_DIR)" && go run ./cmd/trayicons "$(LOGO)" "$(BUILD)/linux-$(LINUX_ARCH)/tray"
 	@case "$(LINUX_WINDOWS)" in \
-	  docker) $(TIMED) "· windows app, linux $(LINUX_ARCH) (docker)" 'scripts/build-linux-windows.sh "$(TRAY_DIR)" $(LINUX_ARCH) "$(BUILD)/linux-$(LINUX_ARCH)/autonomator-windows"' ;; \
-	  native) cd "$(TRAY_DIR)/windows" && CGO_ENABLED=1 GOOS=linux GOARCH=$(LINUX_ARCH) go build -trimpath -ldflags '-s -w' \
-	    -o "$(BUILD)/linux-$(LINUX_ARCH)/autonomator-windows" . ;; \
+	  docker) $(TIMED) "· windows app, linux $(LINUX_ARCH) (docker)" 'scripts/build-linux-windows.sh "$(TRAY_DIR)" $(LINUX_ARCH) "$(BUILD)/linux-$(LINUX_ARCH)/autonomator-windows" "$(WINDOW_DIR)"' ;; \
+	  native) GOOS=linux GOARCH=$(LINUX_ARCH) scripts/build-window.sh "$(TRAY_DIR)" "$(WINDOW_DIR)" \
+	    "$(BUILD)/linux-$(LINUX_ARCH)/autonomator-windows" -ldflags '-s -w' ;; \
 	  *) echo "package-linux: LINUX_WINDOWS is docker or native, not $(LINUX_WINDOWS)"; exit 1 ;; \
 	esac
 	@printf '%s\n' "$$LINUX_INSTALL_ENV" > "$(BUILD)/linux-$(LINUX_ARCH)/install.env"
@@ -130,7 +131,7 @@ package-windows: ## Release artifact for Windows amd64 (build/dist; experimental
 	cd "$(TRAY_DIR)" && go run ./cmd/trayicons "$(LOGO)" "$(BUILD)/windows-amd64/tray"
 	rm -f "$(BUILD)/windows-amd64/autonomator-windows.exe"
 	@case "$(WINDOWS_APP)" in \
-	  docker) $(TIMED) "· windows app, windows amd64 (docker)" 'scripts/build-linux-windows.sh "$(TRAY_DIR)" windows-amd64 "$(BUILD)/windows-amd64/autonomator-windows.exe"' ;; \
+	  docker) $(TIMED) "· windows app, windows amd64 (docker)" 'scripts/build-linux-windows.sh "$(TRAY_DIR)" windows-amd64 "$(BUILD)/windows-amd64/autonomator-windows.exe" "$(WINDOW_DIR)"' ;; \
 	  *) [ -f "$(WINDOWS_APP)" ] || { echo "package-windows: WINDOWS_APP is docker or a built autonomator-windows.exe, not $(WINDOWS_APP)"; exit 1; }; \
 	     cp "$(WINDOWS_APP)" "$(BUILD)/windows-amd64/autonomator-windows.exe" ;; \
 	esac
@@ -139,6 +140,11 @@ package-windows: ## Release artifact for Windows amd64 (build/dist; experimental
 	  "$(BUILD)/windows-amd64/install.env" "$(BUILD)/windows-amd64/autonomator-start.exe" \
 	  "$(BUILD)/windows-amd64/autonomator-tray.exe" "$(BUILD)/windows-amd64/tray" \
 	  "$(BUILD)/windows-amd64/autonomator-windows.exe"
+
+package-example: ## This machine's artifact of examples/pages, an app with pages of its own (build/example/dist)
+	$(MAKE) --no-print-directory package BUILD="$(BUILD)/example" INSTALL_SH="$(CURDIR)/examples/pages/app.env" \
+	  GO_DIR="$(CURDIR)/examples/pages/app" MAIN=. TEMPLATES="$(CURDIR)/examples/pages/templates" \
+	  WINDOW_DIR="$(CURDIR)/examples/pages/window" UI_DIR="$(CURDIR)/examples/pages/ui" UI_PROGRAM=PagesUI
 
 contracts: ## Regenerate contracts/ (CLI reference, output schemas, settings schema) from code
 	cd core && go run ./cmd/gencontracts ../contracts
@@ -184,7 +190,7 @@ release: ## Tag a release: make release PART=major|minor|patch
 	scripts/release.sh $(PART)
 
 CI_STEPS := ci-test-core ci-test-tray ci-test-windows ci-test-relay ci-lint ci-coupling ci-cross-core ci-cross-tray ci-relay-package \
-  ci-shellcheck ci-test-install-app ci-test-build-linux-windows ci-package-linux
+  ci-shellcheck ci-test-install-app ci-test-build-linux-windows ci-package-linux ci-package-example
 .PHONY: $(CI_STEPS)
 
 ci: export TIMINGS = $(BUILD)/timings.tsv
@@ -219,6 +225,8 @@ ci-test-install-app:
 	@$(TIMED) "test: install-app.sh" 'scripts/test-install-app.sh'
 ci-test-build-linux-windows:
 	@$(TIMED) "test: build-linux-windows.sh" 'scripts/test-build-linux-windows.sh'
+ci-package-example:
+	@$(TIMED) "package: the example app with pages of its own" '$(MAKE) package-example SIGN_IDENTITY=- BUNDLE_PREFIX=ci.test'
 ci-package-linux:
 	@$(TIMED) "package: linux $(LINUX_ARCH)" '$(MAKE) package-linux BUNDLE_PREFIX=ci.test DIST="$(BUILD)/ci"'
 	@tar -tzf "$(BUILD)"/ci/*-linux-$(LINUX_ARCH).tar.gz | grep -Eq '^[^/]+/bin/autonomator-tray$$' && \

@@ -5,6 +5,8 @@
 autonomator-ui/.build/
 autonomator-ui/.build-release/
 autonomator-ui/.swiftpm/
+examples/pages/ui/.build-release/
+examples/pages/ui/.build/
 *.app
 *.test
 *.out

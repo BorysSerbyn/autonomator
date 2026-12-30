@@ -129,7 +129,7 @@ jobs:
         if: runner.os == 'Linux'
         with:
           path: ~/.cache/autonomator-build
-          key: linux-windows-${{ hashFiles('autonomator-tray/**', 'scripts/linux-windows.Dockerfile') }}
+          key: linux-windows-${{ hashFiles('autonomator-tray/**', 'examples/pages/window/**', 'scripts/linux-windows.Dockerfile', 'scripts/build-window.sh') }}
       - uses: actions/cache@v4
         if: runner.os == 'Linux' && steps.windows-app.outputs.cache-hit != 'true'
         with:
@@ -142,6 +142,10 @@ jobs:
         env:
           LINUX_WINDOWS_GO_CACHE: ${{ runner.temp }}/linux-windows-go
       - run: scripts/test-install.sh build/dist/autonomator-*
+      - name: An app with pages of its own still builds
+        run: make package-example SIGN_IDENTITY=- BUNDLE_PREFIX=ci.test
+        env:
+          LINUX_WINDOWS_GO_CACHE: ${{ runner.temp }}/linux-windows-go
       - name: The relay's package and install
         if: runner.os == 'Linux'
         run: make package-relay && scripts/test-install.sh --relay build/dist/autono-relay-*-linux-amd64.tar.gz

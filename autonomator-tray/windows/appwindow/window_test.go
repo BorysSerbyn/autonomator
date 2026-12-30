@@ -1,4 +1,4 @@
-package main
+package appwindow
 
 import (
 	"context"
@@ -28,6 +28,8 @@ func TestTheArgumentNamesAWindow(t *testing.T) {
 		{`{"kind":"automation","name":"standup","run":"r-42"}`, tray.Window{Kind: tray.AutomationWindow, Name: "standup", Run: "r-42"}, true},
 		{`{"kind":"automation","name":"open-meet","review":true}`, tray.Window{Kind: tray.AutomationWindow, Name: "open-meet", Review: true}, true},
 		{`{"kind":"template-updates"}`, tray.Window{Kind: tray.TemplateUpdatesWindow}, true},
+		{`{"kind":"page","name":"today"}`, tray.Window{Kind: tray.PageWindow, Name: "today"}, true},
+		{`{"kind":"page"}`, tray.Window{}, false},
 		{`{"kind":"automation"}`, tray.Window{}, false},
 		{`{"kind":"settings","name":"x"}`, tray.Window{}, false},
 		{`{"kind":"nope"}`, tray.Window{}, false},
@@ -50,7 +52,7 @@ func TestAReasonAboutAStreamOpensItsWindow(t *testing.T) {
 		`"status":{"health":"error","idling":true},"target":{"action":"show-app"},` +
 		`"problemsBelow":[{"action":"show-stream","stream":"home-key","health":"error","text":"home-key is failing: can't listen (home-joke and say-hi listen to it)","node":"stream:home-key"}]}]}`
 	s := cli.ParseStatus([]byte(line))
-	menu := tray.Menu("Acme", "1.0", s, nil, time.Date(2026, 11, 17, 8, 5, 30, 0, time.UTC), false, tray.MenuItem{})
+	menu := tray.Menu("Acme", "1.0", s, nil, nil, time.Date(2026, 11, 17, 8, 5, 30, 0, time.UTC), false, tray.MenuItem{})
 	reason := menu[1]
 	if reason.Text != "home-key is failing: can't listen (home-joke and say-hi listen to it)" || reason.Action.Kind != tray.ShowWindow {
 		t.Fatalf("the reason: %+v", reason)
@@ -74,9 +76,9 @@ func TestAReasonAboutAStreamOpensItsWindow(t *testing.T) {
 		t.Fatalf("%q: %+v %v", argv[1:], which, err)
 	}
 	w := test.NewTempApp(t).NewWindow("Acme")
-	sh := shell.New(cli.CLI{Path: "/nonexistent", Command: "acme-auto"}, w, func(work func() func()) { work()() }, func(time.Duration, func()) {}, func(context.Context, func([]byte), ...string) func([]byte) { return nil }, "Acme")
+	sh := shell.New(cli.CLI{Path: "/nonexistent", Command: "acme-auto"}, w, func(work func() func()) { work()() }, func(time.Duration, func()) {}, func(context.Context, func([]byte), ...string) func([]byte) { return nil }, "Acme", nil)
 	sh.Show(which)
-	if _, ok := sh.Shown().(*ui.Stream); !ok || w.Title() != "home-key — Acme" || sh.State().Section() != tray.AutomationsWindow {
+	if _, ok := sh.Shown().(*ui.Stream); !ok || w.Title() != "home-key — Acme" || sh.State().Section().Kind != tray.AutomationsWindow {
 		t.Fatalf("showing %T titled %q", sh.Shown(), w.Title())
 	}
 }

@@ -70,6 +70,13 @@ Another app is a repository of its own that requires the core at a version and g
 ### Rejected
 - **A fork per app**: every fix merged twice, and copies that drift
 
+## Decision: an app lists its pages in the core, and draws each one twice
+An app built on this one says once, in its `autonomator.App`, which pages it adds, which have a row in the menu and which one it opens on. Both windows and the tray read that from the CLI, as they do everything else. Drawing a page is the app's, once in Swift and once in Go, as mine are.
+
+### Rejected
+- **Each window listing the pages it draws**: the same list twice, and a tray that would have to ask the window
+- **One web page shown everywhere**: the window on Linux and Windows can't show one, and it wouldn't look like the rest
+
 # What it is
 
 ## Decision: a blank canvas

@@ -87,6 +87,10 @@ type Action struct {
 
 func show(kind WindowKind) Action { return Action{Kind: ShowWindow, Window: Window{Kind: kind}} }
 
+func showPage(id string) Action {
+	return Action{Kind: ShowWindow, Window: Window{Kind: PageWindow, Name: id}}
+}
+
 func Target(t contract.RunStatusTarget) Action {
 	switch t.Action {
 	case "open-url":
@@ -104,6 +108,8 @@ func Target(t contract.RunStatusTarget) Action {
 		return show(NotificationsWindow)
 	case "show-remotes":
 		return Action{Kind: ShowWindow, Window: Window{Kind: SettingsWindow, Remotes: true}}
+	case "show-page":
+		return showPage(t.Page)
 	}
 	return show(AutomationsWindow)
 }
@@ -131,11 +137,16 @@ func widened(text string) string {
 	return text
 }
 
-func Menu(name, version string, s *contract.RunStatus, rows []contract.HookView, now time.Time, pulse bool, update MenuItem) []MenuItem {
+func Menu(name, version string, s *contract.RunStatus, rows []contract.HookView, pages []contract.Page, now time.Time, pulse bool, update MenuItem) []MenuItem {
 	items := []MenuItem{{Text: widened(name + " " + version)}}
 	items = append(items, statusItems(s, now)...)
-	items = append(items, separator(), update, separator(), automationsItem(rows, pulse))
-	items = append(items, MenuItem{Text: "Notifications", Action: show(NotificationsWindow)})
+	items = append(items, separator(), update, separator())
+	for _, p := range pages {
+		if p.Menu {
+			items = append(items, MenuItem{Text: p.Title, Action: showPage(p.ID)})
+		}
+	}
+	items = append(items, automationsItem(rows, pulse), MenuItem{Text: "Notifications", Action: show(NotificationsWindow)})
 	return append(items,
 		MenuItem{Text: "Settings", Action: show(SettingsWindow)},
 		separator(),

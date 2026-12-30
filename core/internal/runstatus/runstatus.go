@@ -6,6 +6,9 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/invopop/jsonschema"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/icons"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -175,9 +178,11 @@ type LegendGroup struct {
 }
 
 type GraphKind struct {
-	Icon  string `json:"icon" jsonschema:"enum=home,enum=clock,enum=bolt,enum=wave,enum=gear,enum=key,enum=plug,enum=lock,enum=window,enum=server,enum=wrench,enum=circle,enum=eye,enum=sliders,enum=hand,enum=person,enum=arrow,enum=graph,enum=loop,enum=history,enum=bell,enum=checklist,enum=get,enum=gauge,enum=done" desc:"Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."`
+	Icon  string `json:"icon" desc:"Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."`
 	Title string `json:"title" desc:"Title names it: a node's kind (\"Routine\", \"Sign-in\"), a legend's\ngroup (\"Automation\", \"Shared\"), an element's (\"Sensor\"), or a view of\nthe graph."`
 }
+
+func (GraphKind) JSONSchemaExtend(s *jsonschema.Schema) { icons.OnlyNamed(s, "icon") }
 
 type Drawn struct {
 	Key string `json:"key" desc:"Key names it among all that's drawn: a node's is the node's own."`
@@ -290,7 +295,7 @@ type Remote struct {
 func (r Remote) Down() bool { return r.State == RemoteUnreachable || r.State == RemoteIncompatible }
 
 type Target struct {
-	Action  string `json:"action" jsonschema:"enum=open-url,enum=show-run,enum=show-stream,enum=show-updates,enum=show-setup,enum=show-notifications,enum=show-remotes,enum=show-app" desc:"Action is what choosing it shows, worked out by the core: open-url\n(open URL with the system's default handler), show-run (Hook's\nwindow, on Run if there's one, on its gaps with Gaps), show-stream\n(Stream's window), show-updates (the app's updates), show-setup\n(setup), show-notifications (the notifications waiting for me to\nacknowledge them), show-remotes (Remote, among the remotes, with\nits problems) or show-app (the app). show-updates, show-setup and show-app are\nthis app's own pages: a problem or a thing on a remote gives show-remotes\ninstead. Frontends map it one to one."`
+	Action  string `json:"action" jsonschema:"enum=open-url,enum=show-run,enum=show-stream,enum=show-updates,enum=show-setup,enum=show-notifications,enum=show-remotes,enum=show-page,enum=show-app" desc:"Action is what choosing it shows, worked out by the core: open-url\n(open URL with the system's default handler), show-run (Hook's\nwindow, on Run if there's one, on its gaps with Gaps), show-stream\n(Stream's window), show-updates (the app's updates), show-setup\n(setup), show-notifications (the notifications waiting for me to\nacknowledge them), show-remotes (Remote, among the remotes, with\nits problems), show-page (Page) or show-app (the\napp). show-updates, show-setup, show-page and show-app are this app's own pages: a problem or a thing on a remote gives show-remotes\ninstead. Frontends map it one to one."`
 	URL     string `json:"url,omitempty" desc:"URL, for open-url: an http or https link."`
 	Hook    string "json:\"routine,omitempty\" desc:\"Hook and Run (a history ID, as `runs show` takes it) are what it's about.\""
 	Section string `json:"section,omitempty" jsonschema:"enum=routines,enum=hooks" desc:"Section is the section Hook is shown in."`
@@ -299,9 +304,10 @@ type Target struct {
 	Stream  string `json:"stream,omitempty" desc:"Stream is the stream it's about."`
 	Remote  string `json:"remote,omitempty" desc:"Remote is the remote it's about, or the one it comes from."`
 	Review  bool   `json:"review,omitempty" desc:"Review is true, with show-run, when it's about neither a run nor gaps:\nshow its window on its review."`
+	Page    string `json:"page,omitempty" desc:"Page is, with show-page, the ID of the page to show, one of those that\npaths lists: a page this app adds."`
 }
 
-var Actions = []string{"open-url", "show-run", "show-stream", "show-updates", "show-setup", "show-notifications", "show-remotes", "show-app"}
+var Actions = []string{"open-url", "show-run", "show-stream", "show-updates", "show-setup", "show-notifications", "show-remotes", "show-page", "show-app"}
 
 func (t Target) Complete() bool {
 	switch t.Action {
@@ -311,6 +317,8 @@ func (t Target) Complete() bool {
 		return t.Hook != ""
 	case "show-stream":
 		return t.Stream != ""
+	case "show-page":
+		return t.Page != ""
 	}
 	return slices.Contains(Actions, t.Action)
 }
