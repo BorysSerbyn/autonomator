@@ -179,6 +179,19 @@ func TestAHookThatHearsEachEventAloneIsFiredOnceForEach(t *testing.T) {
 	}
 }
 
+func TestWhatsGivenToEachGoesAtOnceAndSaysHowEachWent(t *testing.T) {
+	r := newRecorder()
+	fails := r.hook("fails", Acting)
+	fails.runs = func(context.Context, Fired) error { return errors.Join(r.runs("fails"), errGone) }
+	first := r.gate("fails")
+	ended := r.GivesEach(t.Context(), given(fails, "1"), r.given("works", "1", Acting))
+	waitFor(t, r.has("1"))
+	close(first)
+	if errs := ended(t.Context()); len(errs) != 2 || !errors.Is(errs[0], errGone) || errs[1] != nil {
+		t.Fatalf("each went: %v", errs)
+	}
+}
+
 func TestAHookThatAsksToBeTriedAgainRunsAgainUnlessSomethingFiresItFirst(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	var mu sync.Mutex

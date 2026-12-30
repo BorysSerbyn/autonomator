@@ -111,14 +111,36 @@ func (l *Loop) GivesAndFollows(by context.Context, each ...Given) (ended func(ct
 
 func (l *Loop) gives(by context.Context, whatFollows bool, each []Given) (ended func(ctx context.Context) error) {
 	w := newWaiter(whatFollows && runIn(by) == nil)
+	l.arriveTogether(by, each, func(int) *waiter { return w })
+	w.ends(nil)
+	return w.wait
+}
+
+func (l *Loop) GivesEach(by context.Context, each ...Given) (ended func(ctx context.Context) []error) {
+	waiters := make([]*waiter, len(each))
+	for i := range each {
+		waiters[i] = newWaiter(false)
+	}
+	l.arriveTogether(by, each, func(i int) *waiter { return waiters[i] })
+	for _, w := range waiters {
+		w.ends(nil)
+	}
+	return func(ctx context.Context) []error {
+		errs := make([]error, len(each))
+		for i, w := range waiters {
+			errs[i] = w.wait(ctx)
+		}
+		return errs
+	}
+}
+
+func (l *Loop) arriveTogether(by context.Context, each []Given, whoWaitsFor func(i int) *waiter) {
 	l.mu.Lock()
-	for _, g := range each {
-		l.arrives(&event{to: g.To, onlyIdle: g.OnlyIdle, observed: g.Observed, byHand: g.ByHand, awaited: whoAwaits(by, w, true)})
+	for i, g := range each {
+		l.arrives(&event{to: g.To, onlyIdle: g.OnlyIdle, observed: g.Observed, byHand: g.ByHand, awaited: whoAwaits(by, whoWaitsFor(i), true)})
 	}
 	l.mu.Unlock()
 	l.goesOn()
-	w.ends(nil)
-	return w.wait
 }
 
 func (l *Loop) arrives(e *event) {

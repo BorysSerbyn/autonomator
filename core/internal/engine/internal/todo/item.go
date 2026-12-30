@@ -16,11 +16,10 @@ import (
 )
 
 type Item struct {
-	id     string
-	Since  time.Time             `json:"since"`
-	Time   *time.Time            `json:"time,omitempty"`
-	Events []occurrence.Observed `json:"events,omitempty"`
-	Gap    *Gap                  `json:"gap,omitempty"`
+	id    string
+	Since time.Time `json:"since"`
+	history.WhatFor
+	Gap *Gap `json:"gap,omitempty"`
 }
 
 type Gap struct {
@@ -40,24 +39,11 @@ type CatchUp struct {
 }
 
 func ForEvent(ev occurrence.Observed, since time.Time) Item {
-	return Item{Since: since, Events: []occurrence.Observed{ev}}
+	return Item{Since: since, WhatFor: history.WhatFor{Events: []occurrence.Observed{ev}}}
 }
 
-func ForTime(at, since time.Time) Item { return Item{Since: since, Time: &at} }
-
-func WhatRanIn(e *history.Entry) (i Item, some bool) {
-	if at, err := time.Parse(time.RFC3339, e.Occurrence); err == nil && e.Origin == occurrence.StoredClock {
-		return ForTime(at, e.StartedAt), true
-	}
-	if e.Origin == occurrence.OnEvent && len(e.Events) == 0 {
-		return Item{Since: e.StartedAt, Events: NamedAs(e.Occurrence, e.StartedAt)}, true
-	}
-	return Item{Since: e.StartedAt, Events: e.Events}, len(e.Events) > 0
-}
-
-func NamedAs(key string, at time.Time) []occurrence.Observed {
-	stream, id, _ := strings.Cut(key, ":")
-	return []occurrence.Observed{{Stream: stream, ID: id, At: at}}
+func ForTime(at, since time.Time) Item {
+	return Item{Since: since, WhatFor: history.WhatFor{Time: &at}}
 }
 
 func Missed(at, since time.Time, origin string) Item {
@@ -97,8 +83,6 @@ func (i Item) For(hook string) occurrence.Actual {
 	return occurrence.Of(hook, i.origin(), i.Events...)
 }
 
-func (i Item) Key() string { return i.For("").Key() }
-
 func (i Item) open() bool { return i.Gap != nil && i.Gap.Closed == nil }
 
 func (i Item) Waits() bool { return i.Gap == nil }
@@ -121,57 +105,26 @@ func (i Item) DueSince() time.Time {
 	return since
 }
 
-func (i Item) IsOver() bool { return i.Time == nil && len(i.Events) == 0 }
-
-func (i Item) HasAnyOf(o Item) bool {
-	return i.Time != nil && o.Time != nil && i.Time.Unix() == o.Time.Unix() || slices.ContainsFunc(o.Events, i.hasEvent)
-}
-
-func (i Item) hasEvent(ev occurrence.Observed) bool { return indexOf(ev, i.Events) >= 0 }
-
-func indexOf(ev occurrence.Observed, in []occurrence.Observed) int {
-	return slices.IndexFunc(in, func(is occurrence.Observed) bool { return is.ID == ev.ID && is.Stream == ev.Stream })
-}
-
 func (i Item) Without(others []Item) Item {
-	if i.Time != nil && slices.ContainsFunc(others, i.HasAnyOf) {
+	if i.Time != nil && slices.ContainsFunc(others, func(o Item) bool { return i.HasAnyOf(o.WhatFor) }) {
 		i.Time = nil
 	}
 	i.Events = slices.DeleteFunc(slices.Clone(i.Events), func(ev occurrence.Observed) bool {
-		return slices.ContainsFunc(others, func(o Item) bool { return o.hasEvent(ev) })
+		return slices.ContainsFunc(others, func(o Item) bool { return o.Has(ev) })
 	})
 	return i
 }
 
 func (i Item) RanIn(e *history.Entry) (ran, left Item) {
-	none := i
-	none.Time, none.Events = nil, nil
-	switch {
-	case i.Waits() && (e.Origin != occurrence.OnEvent && e.Origin != occurrence.StoredClock || e.StartedAt.Before(i.DueSince())), !i.Waits() && !i.open():
-		return none, i
-	case i.wasWholeIn(e):
-		ran, left = i, none
-	case slices.ContainsFunc(e.Events, i.hasEvent):
-		ran, left = none, none
-		for _, ev := range i.Events {
-			if indexOf(ev, e.Events) >= 0 {
-				ran.Events = append(ran.Events, ev)
-			} else {
-				left.Events = append(left.Events, ev)
-			}
-		}
-	default:
-		return none, i
-	}
-	if i.Waits() || i.isCaughtUpBy(e) || filedAt(i.Gap.Run).Before(filedAt(e.ID)) {
+	ran, left = i, i
+	ran.WhatFor = history.WhatFor{}
+	if i.Waits() && (e.Origin != occurrence.OnEvent && e.Origin != occurrence.StoredClock || e.StartedAt.Before(i.DueSince())) || !i.Waits() && !i.open() {
 		return ran, left
 	}
-	return none, i
-}
-
-func (i Item) wasWholeIn(e *history.Entry) bool {
-	mayBe := len(e.Events) == 0 || e.EventsNotKept > 0 || occurrence.CatchesUp(e.Origin)
-	return mayBe && (i.Time == nil || e.Origin != occurrence.Manual) && e.Occurrence == i.Key()
+	if i.Waits() || i.isCaughtUpBy(e) || filedAt(i.Gap.Run).Before(filedAt(e.ID)) {
+		ran.WhatFor, left.WhatFor = i.WhatFor.RanIn(e)
+	}
+	return ran, left
 }
 
 func (i Item) isCaughtUpBy(e *history.Entry) bool {
@@ -203,7 +156,7 @@ func (i Item) after(e *history.Entry, counts bool) (is Item, stays bool) {
 	}
 	i.Gap, i.Events = &gap, slices.Clone(i.Events)
 	for at, ev := range i.Events {
-		if e.ID != "" && indexOf(ev, e.Events) >= 0 {
+		if e.ID != "" && slices.ContainsFunc(e.Events, ev.Is) {
 			i.Events[at] = theName(ev)
 		}
 	}
@@ -245,7 +198,7 @@ func (i Item) Recall(hook string, record func(run string) (*history.Entry, error
 	of := i.For(hook)
 	i.Events = slices.Clone(i.Events)
 	for at, ev := range i.Events {
-		if kept := indexOf(ev, e.Events); kept >= 0 {
+		if kept := slices.IndexFunc(e.Events, ev.Is); kept >= 0 {
 			i.Events[at] = e.Events[kept]
 		}
 	}

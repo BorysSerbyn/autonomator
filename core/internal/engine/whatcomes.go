@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"slices"
 	"sync"
 	"time"
 
@@ -87,7 +86,7 @@ func (n *toDoList) recorded(of *automation) func(missed occurrence.Observed, ope
 	return func(missed occurrence.Observed, opened time.Time) bool {
 		has := n.items.Holds(todo.ForEvent(missed, opened))
 		err := of.ranSince(opened, func(e *history.Entry) {
-			has = has || slices.ContainsFunc(e.Events, func(ev occurrence.Observed) bool { return ev.Stream == missed.Stream && ev.ID == missed.ID })
+			has = has || e.Names(missed)
 		})
 		if err != nil {
 			logf("%s: its runs since %s can't all be read, for what it was told it missed: %v", n.name, opened.Format(time.RFC3339), err)
