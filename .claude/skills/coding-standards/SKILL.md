@@ -60,23 +60,23 @@ What must hold for the axioms to stay true.
 
 **1. Every hook is a flow.** Its trigger fires its action, with nothing in between, and **the action returns a mutation, a job or events, and nothing else**: the writer applies the mutation, the dispatcher queues and runs the job, and the events go out on the stream of the hook's pipe. Each type has its own kind of thing that sets it off (a controller and an evaluator have two) and one it returns, a line of one table in the code (`hook.go`):
 
-| Hook | Triggered by | Its action returns | What it does |
-|---|---|---|---|
-| **Controller** | a state change, or a pipe | a mutation | bridges what's desired and what is |
-| **Sensor** | the outside | a mutation | reads how things are |
-| **Actuator** | a state change | a job | makes the outside match |
-| **Automator** | the outside | a job | runs an automation |
-| **Evaluator** | a state change, or a pipe | events, for its pipe's stream | turns its pipe's inputs into one output |
-| **Reporter** | a pipe | a job | tells whoever follows what changed |
+| Hook | From | To | Triggered by | Its action returns | What it does |
+|---|---|---|---|---|---|
+| **Sensor** | outside | inside | the outside | a mutation | reads how things are |
+| **Controller** | inside | inside | a state change, or a pipe | a mutation | bridges what's desired and what is |
+| **Evaluator** | inside | inside | a state change, or a pipe | events, for its pipe's stream | turns its pipe's inputs into one output |
+| **Actuator** | inside | outside | a state change | a job | makes the outside match |
+| **Reporter** | inside | outside | a pipe | a job | tells whoever follows what changed |
+| **Automator** | outside | outside | the outside | a job | runs an automation |
 
 - **This is about what an action returns,** not what it does on the way: a sensor reads the outside in its action, however long that takes, and returns a mutation. One hook's action never holds up another's.
 - **A pipe is an evaluator and the stream it feeds.** The evaluator is the hook: its trigger hears state changes or other pipes, and the events its action returns go out on the pipe's stream. Whoever listens, listens to the pipe.
 - **A pipe is inside,** as state is: it's worked out from it. So what I'm told of is written down by a controller that hears the status, and sent to whoever follows by a reporter.
-- **An automation's trigger is what I wrote in its file:** the clock passes a time of its schedule, or the stream I named has the event I named.
+- **An automator's trigger is what I wrote in the automation's file:** the clock passes a time of its schedule, or the stream I named has the event I named. The one exception to the table is fine print: it also has an internal trigger, for what the automation missed.
 - **The state change stream** (`state changes`) says which part of the state changed, and nothing else. There's one, and it's all an actuator can hear, and all a controller can but for pipes. They aren't handed the event: they act on how things are now, so they look for themselves.
-- **The clock is outside**, so only sensors and automations hear it. What else depends on time is triggered by what a sensor writes down, such as the hour.
+- **The clock is outside**, so only sensors and automators hear it. What else depends on time is triggered by what a sensor writes down, such as the hour.
 - **Reading is looser.** Any of the app's own hooks but an evaluator may read the state as it likes, a sensor to know what to check. Of those, only a sensor and an actuator read the outside, the actuator to see what differs.
-- **An automation's job does as it pleases outside,** and is never given the graph, so it can't change the state.
+- **An automator's job does as it pleases outside,** and is never given the graph, so it can't change the state.
 
 **2. The daemon alone holds state, each piece in one place.** What the app remembers past the execution of a flow is state, and it's held on a node, what's running now and what was looked up once and kept included. What's queued and running is the dispatcher's, in memory only: an automation asks it, and keeps no copy. A log isn't state, as long as the app never reads it back. The only reason for a second copy is that one is desired and the other current.
 
@@ -114,7 +114,7 @@ What must hold for the axioms to stay true.
 - **One event fires a hook once, and its action returns one job at most.** What was missed or asked for many times comes as many events. An automation that takes batches has its waiting jobs run as one. A sensor or a reporter is given every event. Whoever pushes the events decides how many there are: a trigger never adds one. A tick that comes while a sensor is busy is skipped, unless its hook has to hear every one.
 - **Only the dispatcher runs a job.** The job holds everything it takes to run it. The dispatcher waits for its turn and for what it needs, and checks right before it starts that it still may (trust, pauses, the rate cap, staleness).
 - **After a change, hooks go in order,** so that what's shown and done comes from a finished state: controllers until none has anything left, then evaluators, then actuators and reporters. While the graph is being built, every other hook waits, up to a minute if one that builds it hangs. For the rest, the later ones wait about a second at most, and have to be correct even if they didn't wait. Nothing waits for pruning.
-- **An automation's hook has one action and three triggers:** what I wrote in its file, what it missed, and what I ask for (a run by hand, catching up, a backfill), which comes on the stream `what's asked for`. Pausing turns off the first two. That stream is the only one in the app that an actuator pushes to, or hooks would call each other through made-up events.
+- **An automator has one action and three triggers:** what I wrote in its file, what it missed, and what I ask for (a run by hand, catching up, a backfill), which comes on the stream `what's asked for`. Pausing turns off the first two. That stream is the only one in the app that an actuator pushes to, or hooks would call each other through made-up events.
 - **A run is in the history before it starts:** the dispatcher writes its line, and only then is it running. It writes how it ended in the same line, and only then lets go of the job. The history never knows what's queued.
 - **Missed is what should have run, less what's queued, running or in the history.** So a queue lost in a crash is found again. After a long time off, only the newest time runs. A time that went without a run is a **gap** if every run of the automation counts, and forgotten if only the latest does.
 - **It's bounded.** An automation runs at most its rate.
