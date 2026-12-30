@@ -34,10 +34,7 @@ var loadRunsMissed = figure{"load runs missed", fmt.Sprintf("of %d", loadRuns), 
 	return float64(loadRuns - d.loadRunsDone())
 }}
 
-const (
-	countRun = `cat > /dev/null; echo >> "$HOME/ran"`
-	jobRun   = "sleep 0.1; " + countRun
-)
+const countRun = `cat > /dev/null; sleep 0.1; echo >> "$HOME/ran"`
 
 var loadStream = executable{"load", fmt.Sprintf(`while [ ! -e "$HOME/loaded" ]; do sleep 0.2; done
 i=0

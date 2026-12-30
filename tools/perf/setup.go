@@ -79,7 +79,7 @@ func (d *daemon) setUp() error {
 	}
 	added := slices.Clone(programs)
 	for i := range loadHooks {
-		added = append(added, executable{fmt.Sprintf("on-job-%d", i+1), jobRun, "on: {stream: load, type: job}\nrate: 3600\n"})
+		added = append(added, executable{fmt.Sprintf("on-job-%d", i+1), countRun, "on: {stream: load, type: job}\nrate: 3600\n"})
 	}
 	for _, p := range added {
 		if err := d.addProgram(p); err != nil {
