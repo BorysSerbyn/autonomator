@@ -47,7 +47,7 @@ Each left out keeps the default.
 - **What it hears**: one stream, and one of the event types that stream declares, or all of them. It's said in words everywhere: "When End key pressed (from nav-keys)"
 - **What its action gets**: a prompt gets the event, or every event that waited when it takes them in batches; a program gets the event
 - **An event is acted on once**, even when its stream prints it again or the app restarts. One already older than the hook's staleness when it comes is dropped; one taken on and never run is recorded as missed. One still waiting for its turn when the daemon stops, however it stops, runs after the restart, or is recorded as missed if it's too old by then
-- **Floods and loops**: a hook starts at most its rate of runs an hour, and events past it are recorded as missed. One due more than three times its rate is paused, stays red, and says why, until I resume or pause it
+- **Floods and loops**: a hook starts at most its rate of runs an hour, and events past it are recorded as missed. One due more than three times its rate, runs that were stopped included, is paused, stays red, and says why, until I resume or pause it
 - **Expecting events**: a hook can say when its events should come and how long to wait. If none came, it gets a `missed` event, once, so silence can turn it red. After the computer slept or the daemon started, it gets its wait again
 
 ## Streams
@@ -189,7 +189,7 @@ Each left out keeps the default.
 - **Yellow**: nothing is broken, but something wants me: a notification to acknowledge, gaps, a usage limit reached, no provider, a setting left in the wrong place, an update that failed, or something the app couldn't check
 - **Grey**: nothing is on, and nothing else needs me. A paused automation is grey, with its problems still listed on it. The app is grey too for a moment after it starts, until it has heard how everything is
 - **Green**: everything that's on is fine. Red wins over yellow, and yellow over grey and green
-- **An automation is red as soon as something it needs is**, before any run fails, and doesn't run while that's so, whoever starts it. A run that comes due looks at everything it needs once more first. One that's stopped is a gap if each of its runs counts, and is forgotten otherwise; one I start by hand says what stops it. Its own last failure doesn't stop it, and nor does yellow
+- **An automation is red as soon as something it needs is**, before any run fails, and doesn't run while that's so, whoever starts it. A run that comes due looks at everything it needs once more first. One that's stopped is a gap if each of its runs counts, and is forgotten otherwise; one I start by hand says what stops it. The same goes for one that lacks what it takes to run (its folder, a provider it can use), or that needs something not read yet. Its own last failure doesn't stop it, and nor does yellow
 - **Pulsing**: something is running, mine or a remote's, whatever the colour. A run changes its automation's colour only once it ends: one that succeeds makes it green, or yellow where each run stands on its own and one is still a gap
 - **Remotes count**: a remote's red or yellow is mine too
 - **Within seconds**: a change shows almost at once, and a remote out of reach within a minute
