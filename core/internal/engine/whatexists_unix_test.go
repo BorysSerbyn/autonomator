@@ -37,6 +37,7 @@ func TestANeedNotReadYetLetsNothingRunOrBeTrusted(t *testing.T) {
 	a := testApp(t)
 	addApp(t, a, "bridge", "true\n", "true\n", true)
 	trustedProgram(t, a, "backup", "needs: [bridge]\nschedule: \"0 9 * * *\"\neach-run: stands-alone\n", "true\n")
+	trustedProgram(t, a, "report", "needs: [bridge]\n", "true\n")
 	missedAt(t, a, "backup", time.Now().Add(-time.Hour))
 	if err := a.change(&catchUpRequested{Name: "backup", At: time.Now()}); err != nil {
 		t.Fatal(err)
@@ -45,9 +46,9 @@ func TestANeedNotReadYetLetsNothingRunOrBeTrusted(t *testing.T) {
 
 	readable := unreadable(t, a, Apps)
 	g, ctx := a.reloaded(t).graph, t.Context()
-	n := g.automation("backup")
+	n, byHand := g.automation("backup"), g.automation("report")
 	_, trusts := g.review(Hooks, "backup")
-	runs := (&automationRun{g: g, n: n, def: n.runnable(), log: os.Stderr}).run(ctx)
+	runs := (&automationRun{g: g, n: byHand, def: byHand.runnable(), log: os.Stderr}).run(ctx)
 	for asked, err := range map[string]error{"trusted": trusts, "run": runs} {
 		if err == nil || !strings.Contains(err.Error(), "bridge isn't read yet") {
 			t.Errorf("%s before the app it needs is read: %v", asked, err)
