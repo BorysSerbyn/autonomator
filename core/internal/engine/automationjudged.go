@@ -25,10 +25,10 @@ const (
 )
 
 func (g *graph) judgesAutomation(n *automation) {
-	n.set = g.evaluator(n, HowItsSet, evaluating.Of5(&n.definition, &n.unloaded, &n.unwritten, &n.trusted, &n.paused, n.howItsSet))
-	n.runsGo = g.evaluator(n, HowItsRunsGo, evaluating.Of4(n.set, n.runsRead(), n.toDoRead(), g.theTime(), n.howItsRunsGo))
-	facts := g.evaluator(n, WhatElseItKnows, evaluating.Of6(n.set, &n.folderIs, &n.ping, &n.waiting.held, &n.stuck, g.theApp().setUp, n.whatElseItKnows))
-	g.judges(n, evaluating.Of5(n.set, n.runsGo, facts, &n.taken, g.hooksGoing(n), n.judged))
+	set := g.evaluator(n, HowItsSet, evaluating.Of5(&n.definition, &n.unloaded, &n.unwritten, &n.trusted, &n.paused, n.howItsSet))
+	n.runsGo = g.evaluator(n, HowItsRunsGo, evaluating.Of4(set, n.runsRead(), n.toDoRead(), g.theTime(), n.howItsRunsGo))
+	facts := g.evaluator(n, WhatElseItKnows, evaluating.Of6(set, &n.folderIs, &n.ping, &n.waiting.held, &n.stuck, g.theApp().setUp, n.whatElseItKnows))
+	g.judges(n, evaluating.Of5(set, n.runsGo, facts, &n.taken, g.hooksGoing(n), n.judged))
 	n.row = g.evaluator(n, ItsRow, evaluating.Of5(n.status, &n.unloaded, needsOfIts(n), g.theApp().listable, g.theApp().grey(), n.asRow))
 }
 

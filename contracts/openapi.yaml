@@ -2716,7 +2716,7 @@ components:
         experimental:
           type: boolean
         health:
-          description: 'Health is its colour: error for a problem that an automation that''s on runs into, attention for one nothing runs into yet (or its usage limit), ok, or none while it''s disabled or not checked yet. HealthText says it in words.'
+          description: 'Health is its colour: error for a problem that would keep an automation from using it, whether or not one does, attention for one that wouldn''t (its usage limit reached), ok, or none while it''s disabled or not checked yet. HealthText says it in words.'
           enum:
             - ok
             - error

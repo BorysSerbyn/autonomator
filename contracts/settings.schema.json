@@ -116,7 +116,7 @@
     },
     "^providers\\.[a-z0-9][a-z0-9-]*\\.app$": {
       "default": "",
-      "description": "The app that serves its URL on this machine (`apps list` names them): it's kept open while an automation that's on runs on this provider. Empty: none, the server is looked after elsewhere. In the provider's own file, providers/<name>.yaml, as `app`.",
+      "description": "The app that serves its URL on this machine (`apps list` names them): it's kept open while this provider is enabled. Empty: none, the server is looked after elsewhere. In the provider's own file, providers/<name>.yaml, as `app`.",
       "type": "string",
       "x-type": "string"
     },

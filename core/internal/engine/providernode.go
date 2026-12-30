@@ -3,7 +3,6 @@ package engine
 import (
 	"iter"
 	"slices"
-	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
@@ -59,7 +58,6 @@ type providerNode struct {
 	usage         value[stamped[measured]]
 	seen          namedValue[usage.Windows]
 	hitUnrecorded namedValue[usage.Windows]
-	usedBy        value[pointers[string]]
 	set           *evaluating.Output[setProvider]
 	row           *evaluating.Output[*Provider]
 	asker         *Sensor
@@ -90,8 +88,6 @@ const providerKey = "provider:"
 func (n *providerNode) Key() string { return providerKey + n.name }
 
 func (n *providerNode) belowTheApp() placeBelowTheApp { return amongItsParts.onlyIf(n.present()) }
-
-func isAProvider(part string) bool { return strings.HasPrefix(part, providerKey) }
 
 func (n *providerNode) decidesWhatOthersSay() {}
 
@@ -187,11 +183,16 @@ func (n *providerNode) keysNow() (keys []string) {
 	return keys
 }
 
-func (n *providerNode) needs() (out Dependencies) {
+func (n *providerNode) appThatServesIt() string {
 	if def := n.definition.Load(); def != nil {
-		if app := backendOver(n.name, def.API, n.g.app.LLMEnv()).App(); app != "" {
-			out.Add(appKey+app, false)
-		}
+		return backendOver(n.name, def.API, n.g.app.LLMEnv()).App()
+	}
+	return ""
+}
+
+func (n *providerNode) needs() (out Dependencies) {
+	if app := n.appThatServesIt(); app != "" && n.enabled() {
+		out.Add(appKey+app, false)
 	}
 	return out
 }

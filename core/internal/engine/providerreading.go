@@ -51,7 +51,7 @@ func (n *providerNode) read(ctx context.Context, _ *App, j dispatch.Job) (ownCha
 	signedOut := n.signedOut.Load()
 	r.state = llm.StateOf(b, func(own llm.SignsItselfIn) said.Text {
 		now, readFor := time.Now(), fmt.Sprint(env.KnownCLI.Path, env.KnownCLI.Version, r.keyStored)
-		if byHand(j) || signedOut.due(now, n.asksAgainWhetherItsSignedIn(), readFor) {
+		if byHand(j) || !signedOut.readOf(readFor).IsZero() || signedOut.due(now, signedInStands, readFor) {
 			signedOut = &stamped[said.Text]{own.SignedOut(ctx), readFor, now}
 		}
 		return signedOut.Value
@@ -70,16 +70,7 @@ func (n *providerNode) read(ctx context.Context, _ *App, j dispatch.Job) (ownCha
 	}, err
 }
 
-func (n *providerNode) asksAgainWhetherItsSignedIn() time.Duration {
-	used, was := len(n.usedBy.Load().each()) > 0, n.signedOut.Load()
-	switch out := was != nil && !was.Value.IsZero(); {
-	case used && out:
-		return 0
-	case used || out:
-		return 10 * time.Minute
-	}
-	return time.Hour
-}
+const signedInStands = 10 * time.Minute
 
 const (
 	servedKept  = 5 * time.Minute
@@ -110,6 +101,25 @@ func (n *providerNode) asksWhatItServes(ctx context.Context, _ *App, j dispatch.
 	}
 	is := servedRead{says, readFor, time.Now()}
 	return func(n *providerNode) error { return n.served.holds(is) }, nil
+}
+
+type namesModels interface {
+	thing
+	modelsOn(provider string) []string
+}
+
+func (n *providerNode) modelsAskedOfIt(def *providerDefinition) (names []string) {
+	if def.API.Model != "" {
+		names = append(names, def.API.Model)
+	}
+	for x := range installed[namesModels](n.g) {
+		for _, model := range x.modelsOn(n.name) {
+			if model != "" && !slices.Contains(names, model) {
+				names = append(names, model)
+			}
+		}
+	}
+	return names
 }
 
 func (r *providerReading) isOf(def *providerDefinition) bool {
@@ -144,14 +154,11 @@ func howAProviderIsSet(def *providerDefinition, why *unloaded, taken *fileTaken,
 	return setProvider{def, why, taken != nil, paused != nil}
 }
 
-type providerAndItsApp struct {
-	name string
-	used bool
-}
+type providerAndItsApp struct{ name string }
 
 func (p providerAndItsApp) Combined(offered []any) []problem.Problem {
 	for _, o := range offered {
-		if app, ok := o.(appOffer); ok && app.missing() && p.used {
+		if app, ok := o.(appOffer); ok && app.missing() {
 			is := app.neededBy("the provider " + p.name)
 			is.Quiet = true
 			return []problem.Problem{is}
@@ -160,31 +167,26 @@ func (p providerAndItsApp) Combined(offered []any) []problem.Problem {
 	return nil
 }
 
-func (n *providerNode) judged(is setProvider, r *providerReading, served *servedRead, read *stamped[measured], usedBy *pointers[string], hooks hooksGo) statustree.Verdict {
-	used := len(usedBy.each()) > 0
-	v := statustree.Verdict{NotTakenIn: !is.loaded, Offers: &statustree.Offer{}, Outcome: runstatus.OutcomeFailed}
+func (n *providerNode) judged(is setProvider, r *providerReading, served *servedRead, read *stamped[measured], hooks hooksGo) statustree.Verdict {
+	offers := offeredProvider{providerSetUp: providerSetUp{n.name, !is.off}}
+	v := statustree.Verdict{NotTakenIn: !is.loaded, Outcome: runstatus.OutcomeFailed}
 	switch wrong := n.notLoadingAs(is.why, true); {
-	case !is.loaded:
+	case !is.loaded || is.off:
 	case wrong != nil:
 		wrong.What, wrong.Blocks = said.T("the provider "+n.name+" ", wrong.What), true
 		v.Problems = []problem.Problem{*wrong}
-	case is.def == nil || is.off:
+	case is.def == nil:
 	case !r.isOf(is.def):
 		v.DueACheck = true
 	default:
 		if r.state.SignIn != "" {
 			v.Outcome = runstatus.OutcomeNeedsReauth
 		}
-		v.Offers.Of, v.Combines = n.offering(is.def, served), providerAndItsApp{n.name, used}
+		offers.runs, v.Combines = new(n.offering(is.def, served)), providerAndItsApp{n.name}
 		v.Problems = slices.Concat(n.connectionProblem(is.def, r, served), usageProblems(r, read))
 	}
-	v = hooks.shownIn(v)
-	for i, p := range v.Problems {
-		if p.Severity == problem.Error && !used {
-			v.Problems[i].Severity = problem.Attention
-		}
-	}
-	return v
+	v.Offers = &statustree.Offer{Of: offers}
+	return hooks.shownIn(v)
 }
 
 func (n *providerNode) setFix(field, value string) said.Text {
@@ -284,7 +286,6 @@ func (n *providerNode) tendsItself(g *graph) {
 	g.check(n, does("check the provider "+n.name).shortly("check it"), n.read, every(time.Minute).onlyWhile(on))
 	n.asker = g.sensor(n, does("ask what the provider "+n.name+" serves").shortly("ask what it serves"), n.asksWhatItServes, every(time.Minute).onlyWhile(on))
 	n.counter = g.sensor(n, does("read how much of the provider "+n.name+" is used").shortly("read how much of it is used"), n.readsItsUsage, every(usageTicks).onlyWhile(on))
-	g.controller(n, does("heed which automations use the provider "+n.name).shortly("heed which automations use it"), n.heedsWhatUsesIt, whateverChanges(n, n.mayBeUsedAnew))
 }
 
 func statusLineMissing(e llm.Env) (bool, error) {

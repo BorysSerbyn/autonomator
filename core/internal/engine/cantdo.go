@@ -63,10 +63,11 @@ func (c *LLMConfig) asksAnAgent() (what []string) {
 
 func cantRunOn(d automations.Definition, c RunConfig, offered []any) (out []problem.Problem) {
 	for _, offer := range offered {
-		o, ok := offer.(providerOffer)
-		if !ok {
+		is, ok := offer.(offeredProvider)
+		if !ok || is.runs == nil {
 			continue
 		}
+		o := *is.runs
 		for _, p := range c.LLM.Providers {
 			if p.Name != o.name {
 				continue

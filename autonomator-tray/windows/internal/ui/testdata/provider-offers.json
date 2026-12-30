@@ -218,13 +218,13 @@
         "key": "providers.ollama.app",
         "type": "string",
         "default": "",
-        "description": "The app that serves its URL on this machine (`apps list` names them): it's kept open while an automation that's on runs on this provider. Empty: none, the server is looked after elsewhere.",
+        "description": "The app that serves its URL on this machine (`apps list` names them): it's kept open while this provider is enabled. Empty: none, the server is looked after elsewhere.",
         "value": "",
         "isDefault": true,
         "valueText": "",
         "defaultText": "",
         "label": "App that serves it",
-        "help": "Kept open while an automation that's on uses this provider.",
+        "help": "Kept open while this provider is enabled.",
         "placeholder": "None"
       }
     ],

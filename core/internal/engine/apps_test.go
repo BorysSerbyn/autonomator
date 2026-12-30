@@ -17,7 +17,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -373,7 +372,7 @@ func TestAnUntrustedAppBehindAPausedStreamAsksForTurningOn(t *testing.T) {
 	if v := ok(asked(a).StreamView("cal"))(t); v.Trusted || problemSaying(v.Problems, "the app cal-app isn't trusted") == nil {
 		t.Fatalf("the paused stream doesn't say what isn't trusted behind it: %+v", v.Problems)
 	}
-	if ok(a.graph.automationNamed(hook.Name()))(t).isOn(&evaluating.Look{}) {
+	if ok(a.graph.automationNamed(hook.Name()))(t).assess().isOn() {
 		t.Fatal("the keeper sees it trusted and on")
 	}
 }

@@ -87,7 +87,7 @@ func newProvidersAddCmd() *cobra.Command {
 	}
 	add.Flags().StringVar(&called, "name", "", "what to call it")
 	add.Flags().StringVar(&model, api.ModelField, "", "the model prompts run on with it when their list gives none")
-	add.Flags().StringVar(&app, api.AppField, "", "the app that serves it on this machine, kept open while it's in use")
+	add.Flags().StringVar(&app, api.AppField, "", "the app that serves it on this machine, kept open while the provider is enabled")
 	add.Flags().StringVar(&keepAlive, api.KeepAliveField, "", "how long its server keeps the model loaded after a request (default 1m)")
 	add.Flags().IntVar(&context, api.ContextField, 0, "how many tokens the model holds, prompt and answer together (0: not known)")
 	add.Flags().StringVar(&limit, usage.LimitField, "", "Claude Code: past this share of the plan, scheduled runs don't start (default 90)")

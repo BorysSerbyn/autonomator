@@ -49,8 +49,6 @@ var stateWords = map[string]string{
 	"outdated":        "whether that's out of date",
 	"usage":           "its usage",
 	"served":          "what its server has",
-	"usedBy":          "what uses it",
-	"noProvider":      "whether prompts have a provider",
 	"unspent":         "spend it couldn't save",
 	"content":         "what's in it",
 	"newer":           "whether a newer version wrote it",

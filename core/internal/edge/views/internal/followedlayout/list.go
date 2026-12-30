@@ -44,6 +44,7 @@ type listLayout struct {
 	title       string
 	automations bool
 	streams     bool
+	hearsWhy    string
 	seen        []Row
 	high        float64
 	scale       float64
@@ -55,7 +56,8 @@ type listLayout struct {
 }
 
 func (l *layout) list(word, title, which string, seen []Row) {
-	(&listLayout{layout: l, word: word, title: title, automations: word == engine.EndAutomations, streams: word == engine.EndStreams, seen: seen, y: listStarts}).draw(which)
+	why := map[string]string{engine.EndStreams: "So a stream's row can say which " + edge.Nouns + " listen", engine.EndProviders: "So a provider's row can say which " + edge.Nouns + " use it"}
+	(&listLayout{layout: l, word: word, title: title, automations: word == engine.EndAutomations, streams: word == engine.EndStreams, hearsWhy: why[word], seen: seen, y: listStarts}).draw(which)
 }
 
 func (l *listLayout) draw(which string) {
@@ -85,7 +87,7 @@ func (l *listLayout) draw(which string) {
 	if len(l.starting) > 0 {
 		fixed++
 	}
-	if l.automations && len(helpers) > 0 || l.streams {
+	if l.automations && len(helpers) > 0 || l.hearsWhy != "" {
 		fixed++
 	}
 	for _, r := range remotes {
@@ -149,7 +151,7 @@ func (l *listLayout) draw(which string) {
 		}
 		l.y += l.high
 	}
-	if l.streams {
+	if l.hearsWhy != "" {
 		l.rowsOfAutomations()
 	}
 	for _, r := range remotes {
@@ -410,7 +412,7 @@ func (l *listLayout) rowsOfAutomations() {
 	press := l.to(engine.EndAutomations)
 	l.label(row{key: "their rows", name: edge.Nouns, icon: edge.IconClock})
 	l.pill(mark{FollowedMark: runstatus.FollowedMark{Key: "rows of all " + edge.Nouns, Row: "their rows", Press: &press,
-		Hint: runstatus.Hint{Label: words.Counted(len(rows), "row"), Says: []string{"So a stream's row can say which " + edge.Nouns + " listen. Worked out in Automations"}, Does: "Click to go there"}}, evaluators: rows, many: true},
+		Hint: runstatus.Hint{Label: words.Counted(len(rows), "row"), Says: []string{l.hearsWhy + ". Worked out in Automations"}, Does: "Click to go there"}}, evaluators: rows, many: true},
 		l.rowsPill, l.y+l.high/2, says, sized{height: 18, size: smallTextSize, inFull: engine.EndAutomations})
 	l.y += l.high
 }

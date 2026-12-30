@@ -11,8 +11,7 @@ import (
 )
 
 func (n *providerNode) asRow() evaluating.Function[*Provider] {
-	read := evaluating.Of4(&n.reading, &n.served, &n.usage, &n.usedBy, func(r *providerReading, served *servedRead, used *stamped[measured], by *pointers[string]) Provider {
-		p := Provider{UsedBy: slices.Clone(by.each())}
+	read := evaluating.Of3(&n.reading, &n.served, &n.usage, func(r *providerReading, served *servedRead, used *stamped[measured]) (p Provider) {
 		if r != nil {
 			p.SignIn = ProviderSignIn{Own: r.signsItselfIn, SignedOut: r.state.SignIn != "", Unknown: r.unreadSignIn, KeyStored: r.keyStored}
 		}

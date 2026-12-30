@@ -689,7 +689,7 @@ commands:
     flags:
       - name: --app
         type: string
-        usage: the app that serves it on this machine, kept open while it's in use
+        usage: the app that serves it on this machine, kept open while the provider is enabled
       - name: --budget-weekly-usd
         type: string
         usage: 'Anthropic''s API: what runs may spend in 7 days, in USD (default 20; 0: no limit)'

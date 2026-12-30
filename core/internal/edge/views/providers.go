@@ -28,7 +28,7 @@ type ProviderView struct {
 	RunsOn       string             `json:"runsOn,omitempty"`
 	Experimental bool               `json:"experimental,omitempty"`
 	Enabled      bool               `json:"enabled" desc:"Enabled is false while it's disabled: nothing can run on it, and its file and key stay."`
-	Health       runstatus.Health   `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its colour: error for a problem that an automation that's on runs into, attention for one nothing runs into yet (or its usage limit), ok, or none while it's disabled or not checked yet. HealthText says it in words."`
+	Health       runstatus.Health   `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its colour: error for a problem that would keep an automation from using it, whether or not one does, attention for one that wouldn't (its usage limit reached), ok, or none while it's disabled or not checked yet. HealthText says it in words."`
 	HealthText   string             `json:"healthText"`
 	Problems     []SetupProblem     `json:"problems,omitempty" desc:"Problems are what's wrong with it and with the app that serves it, each with its fix and the actions that take it."`
 	UsedBy       []string           `json:"usedBy" desc:"UsedBy are the automations that are on and run on it. UsedByText counts them."`
@@ -87,7 +87,7 @@ var providerSettingWords = []settingWords{
 	{api.ModelField, "Default model", "For " + edge.Nouns + " whose list gives no model for it.", "None", false, false, true},
 	{api.ContextField, "Context size", "How much the model holds at once, prompt and answer together. 0: not known.", "", true, false, false},
 	{api.KeepAliveField, "Keep loaded", "How long the server keeps the model in memory after a run. Ollama heeds it.", "The server's own", true, false, false},
-	{api.AppField, "App that serves it", "Kept open while an " + edge.Noun + " that's on uses this provider.", "None", true, false, false},
+	{api.AppField, "App that serves it", "Kept open while this provider is enabled.", "None", true, false, false},
 }
 
 func Providers(rows []engine.Provider, now time.Time) []ProviderView {
@@ -139,7 +139,7 @@ func providerHealth(p engine.Provider) string {
 	case !p.Checked:
 		return "Not checked yet"
 	case p.Health == runstatus.HealthError:
-		return "Has a problem an " + edge.Noun + " needs fixed"
+		return "Needs fixing"
 	case p.Health == runstatus.HealthAttention:
 		return "Has a problem"
 	}

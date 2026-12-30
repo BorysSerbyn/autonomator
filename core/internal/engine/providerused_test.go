@@ -5,6 +5,7 @@ package engine
 import (
 	"os"
 	"slices"
+	"sync/atomic"
 	"testing"
 )
 
@@ -17,12 +18,15 @@ func TestAProviderIsUsedByWhatIsOnAndRunsOnIt(t *testing.T) {
 	setEnabled(t, a, "brief", true)
 	startDaemon(t, a, "brief")
 	c := asked(a)
+	var watched atomic.Pointer[[]Provider]
+	go c.WatchProviders(t.Context(), func(all AsOf[[]Provider], _ error) { watched.Store(&all.Is) })
 	uses := func(when, provider string, is ...string) {
 		t.Helper()
-		eventually(t, when+", "+provider+" isn't used by just what runs on it", func() bool {
-			n := a.graph.provider(provider)
-			return n != nil && n.usedBy.Load() != nil && slices.Equal(n.usedBy.Load().each(), is)
-		})
+		usedBy := func(all []Provider) bool {
+			return slices.ContainsFunc(all, func(p Provider) bool { return p.Name == provider && slices.Equal(p.UsedBy, is) })
+		}
+		eventually(t, when+", "+provider+" isn't listed as used by just what runs on it", func() bool { return usedBy(ok(c.Providers())(t)) })
+		eventually(t, when+", "+provider+" isn't watched as used by just what runs on it", func() bool { return watched.Load() != nil && usedBy(*watched.Load()) })
 	}
 	uses("on", testProvider, "brief")
 	uses("on", "other")

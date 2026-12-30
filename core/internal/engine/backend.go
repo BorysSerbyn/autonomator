@@ -1,8 +1,6 @@
 package engine
 
 import (
-	"context"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -30,48 +28,19 @@ func (a *App) offerOf(p settings.LLMProvider) (is providerOffer, on llm.Backend,
 	return is, nil, why.Err()
 }
 
-func (g *graph) noneEnabled() *problem.Problem {
-	enables := []any{"enable one: "}
+func (g *graph) whatsSetUp() (all []providerSetUp) {
 	for n := range g.providersSetUp() {
-		switch {
-		case !n.present():
-			continue
-		case n.enabled():
-			return nil
-		case len(enables) > 1:
-			enables = append(enables, " or ")
+		if n.present() {
+			all = append(all, providerSetUp{n.name, n.enabled()})
 		}
-		enables = append(enables, "`", said.Cmd("providers", "enable", n.name), "`")
 	}
-	if len(enables) > 1 {
-		return &problem.Problem{What: said.T("No provider is enabled"), Fix: said.T(enables...)}
-	}
-	return &problem.Problem{What: said.T("No provider is set up"), Fix: said.T("add one that prompts can run on: `", addsProvider("claude-code"), "`, `",
-		addsProvider("codex"), "`, `", addsProvider("anthropic"), "` or `", addsProvider("ollama"), "`")}
+	return all
 }
 
 func (a *App) runsNoPrompts() error {
-	none := a.graph.noneEnabled()
+	none := noneEnabled(a.graph.whatsSetUp())
 	if is, _ := a.settingsRead(); none == nil || is.Bool(settings.NeedsProvider) {
 		return nil
 	}
 	return problem.Problem{What: said.T("this machine runs no prompts: no provider is enabled, and it's set to need none (" + settings.NeedsProvider + ")"), Fix: none.Fix}.Err()
-}
-
-func (n *configFile) heedsWhatsSetUp(_ context.Context, a *App, _ tryAgain) (ownChange[*configFile], error) {
-	why := a.nothingToRunOn()
-	if sameValue(n.noProvider.Load(), why) {
-		return nil, nil
-	}
-	return func(n *configFile) error {
-		n.noProvider.Store(why)
-		return nil
-	}, nil
-}
-
-func (a *App) nothingToRunOn() *problem.Problem {
-	if is, _ := a.settingsRead(); !is.Bool(settings.NeedsProvider) {
-		return nil
-	}
-	return a.graph.noneEnabled()
 }

@@ -11,20 +11,21 @@ import (
 	"time"
 )
 
-func TestAProvidersClosedAppIsAProblemOnlyWhileAnAutomationUsesIt(t *testing.T) {
+func TestAProvidersClosedAppIsItsProblemWhileItsEnabled(t *testing.T) {
 	a := testApp(t)
 	shortAppWait(t)
 	open := filepath.Join(t.TempDir(), "open")
 	addApp(t, a, "server", "[ -e '"+open+"' ]\n", "touch '"+open+"'\n", true)
 	writePrompt(t, a, "brief", "autonomator.outcome: {done: Done, nothingToDo: []}\n")
 	setEnabled(t, a, "brief", false)
-	addProvider(t, a, "mine", map[string]string{"url": "http://localhost:1/v1", "model": "small", "app": "server"})
 	set := func(key, value string) {
 		t.Helper()
 		if _, err := asked(a).SetSetting(key, value); err != nil {
 			t.Fatal(err)
 		}
 	}
+	set("apps.keep-open", "false")
+	addProvider(t, a, "mine", map[string]string{"url": "http://localhost:1/v1", "model": "small", "app": "server"})
 	set("automations.brief.llmProviders", "mine")
 	pipelineOf(t, a)
 	look := func() {
@@ -42,26 +43,28 @@ func TestAProvidersClosedAppIsAProblemOnlyWhileAnAutomationUsesIt(t *testing.T) 
 		return problemSaying(judgedStatus(t, a, time.Now()).Reaching(), closed) != nil
 	}
 	look()
-	if keepAppOpen(a, "server"); red() || exists(open) {
-		t.Fatalf("no automation that's on uses it: red %t, open %t", red(), exists(open))
-	}
-	set("apps.keep-open", "false")
-	setEnabled(t, a, "brief", true)
-	look()
 	if !red() {
-		t.Fatalf("closed, and not red: %+v", judgedStatus(t, a, time.Now()).Reaching())
+		t.Fatalf("closed, and not red though no automation that's on uses it: %+v", judgedStatus(t, a, time.Now()).Reaching())
 	}
+	setEnabled(t, a, "brief", true)
 	brief, _ := a.InstalledAutomation("brief")
 	if ps := a.Assess(brief).Problems(); len(ps) != 1 || ps[0].What.String() != closed || ps[0].Blocks || !ps[0].Quiet {
 		t.Fatalf("a prompt has its provider's problem, which doesn't stop the run that opens the app: %+v", ps)
 	}
-	set("apps.keep-open", "true")
-	look()
-	if red() || !exists(open) {
-		t.Fatal("open again, and still red")
-	}
 	if _, err := asked(a).Delete(Apps, "server"); err == nil || !strings.Contains(err.Error(), "needed by the provider mine") {
 		t.Fatalf("deleted the app a provider needs: %v", err)
+	}
+	setEnabled(t, a, "brief", false)
+	worked(t, asked(a).EnableProvider("mine", false))
+	set("apps.keep-open", "true")
+	look()
+	if keepAppOpen(a, "server"); red() || exists(open) {
+		t.Fatalf("its provider is disabled: red %t, open %t", red(), exists(open))
+	}
+	worked(t, asked(a).EnableProvider("mine", true))
+	look()
+	if red() || !exists(open) {
+		t.Fatalf("its provider is enabled, though no automation that's on uses it: red %t, open %t", red(), exists(open))
 	}
 	set("providers.mine.app", "")
 	_ = os.Remove(open)
@@ -77,9 +80,6 @@ func TestAnAppThatClosesAgainAtOnceIsReopened(t *testing.T) {
 	addApp(t, a, "server", "[ -e '"+open+"' ]\n", "touch '"+open+"'\necho >> '"+log+"'\n", true)
 	writePrompt(t, a, "brief", "autonomator.outcome: {done: Done, nothingToDo: []}\n")
 	addProvider(t, a, "mine", map[string]string{"url": "http://localhost:1/v1", "app": "server"})
-	if _, err := asked(a).SetSetting("automations.brief.llmProviders", "mine"); err != nil {
-		t.Fatal(err)
-	}
 	startDaemon(t, a, "brief")
 	openAfter := func(opened int) {
 		t.Helper()
@@ -96,17 +96,14 @@ func TestAnAppThatClosesAgainAtOnceIsReopened(t *testing.T) {
 	}
 }
 
-func TestTheAppOfAProviderInUseIsOpenedByTheTimeItsSet(t *testing.T) {
+func TestTheAppOfAProviderIsOpenedByTheTimeItsSet(t *testing.T) {
 	a := testApp(t)
 	open := filepath.Join(t.TempDir(), "open")
 	addApp(t, a, "server", "[ -e '"+open+"' ]\n", "touch '"+open+"'\n", true)
-	writePrompt(t, a, "brief", "autonomator.outcome: {done: Done, nothingToDo: []}\n")
 	slowed(t, a, 60*time.Millisecond, "keep server open")
 	addProvider(t, a, "mine", map[string]string{"url": "http://localhost:1/v1"})
-	for _, set := range [][2]string{{"automations.brief.llmProviders", "mine"}, {"providers.mine.app", "server"}} {
-		if _, err := asked(a).SetSetting(set[0], set[1]); err != nil {
-			t.Fatal(err)
-		}
+	if _, err := asked(a).SetSetting("providers.mine.app", "server"); err != nil {
+		t.Fatal(err)
 	}
 	if r := a.graph.externalApp("server").running.Load(); !exists(open) || !r.says(true) {
 		t.Fatal("set as the provider's app, and not open by then")

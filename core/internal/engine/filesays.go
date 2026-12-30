@@ -21,10 +21,6 @@ func (in *installedWith[D, P]) whatItsFileSays(def *D, why *unloaded, trusted *t
 	return is
 }
 
-func (in *installedWith[D, P]) isUntrusted(look *evaluating.Look) bool {
-	return evaluating.NowIn(look, in.file).untrusted
-}
-
 func (f fileSays[D]) judgedOf(d Dependency) statustree.Verdict {
 	v := statustree.Verdict{NotTakenIn: f.unread, Untrusted: f.untrusted}
 	if f.unusable != nil && !f.unread {

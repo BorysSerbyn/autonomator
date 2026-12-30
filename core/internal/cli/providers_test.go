@@ -44,7 +44,7 @@ func modelServer(t *testing.T, key string) string {
 	return srv.URL + "/v1"
 }
 
-func TestProvidersSayWhatsWrongAndWhoNeedsIt(t *testing.T) {
+func TestProvidersSayWhatsWrongAndWhatUsesThem(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	open, locked := modelServer(t, ""), modelServer(t, "sk-right")
 	t.Cleanup(func() { _ = testSecrets.Delete(api.SecretKey("locked", locked)) })
@@ -74,7 +74,7 @@ func TestProvidersSayWhatsWrongAndWhoNeedsIt(t *testing.T) {
 		t.Errorf("one that works: %+v", p)
 	}
 	unused := provider("locked", "check", "locked")
-	if unused.Health != runstatus.HealthAttention || unused.HealthText != "Has a problem" || len(unused.Problems) != 1 || len(unused.Problems[0].Actions) != 1 ||
+	if unused.Health != runstatus.HealthError || unused.HealthText != "Needs fixing" || len(unused.UsedBy) != 0 || len(unused.Problems) != 1 || len(unused.Problems[0].Actions) != 1 ||
 		unused.Problems[0].Actions[0].Label != "Add Key…" {
 		t.Errorf("a key is missing, and nothing uses it: %+v", unused)
 	}
@@ -83,7 +83,7 @@ func TestProvidersSayWhatsWrongAndWhoNeedsIt(t *testing.T) {
 	enginetest.FilesChanged(t, a)
 	mustCLI(t, cfg, "automations", "trust", "r", "--resume", "--yes")
 	used := provider("locked", "list")
-	if used.Health != runstatus.HealthError || used.HealthText != "Has a problem an automation needs fixed" || !slices.Equal(used.UsedBy, []string{"r"}) || used.UsedByText != "1 automation uses it" {
+	if used.Health != unused.Health || used.HealthText != unused.HealthText || !slices.Equal(used.UsedBy, []string{"r"}) || used.UsedByText != "1 automation uses it" {
 		t.Errorf("a key is missing, and an automation that's on needs it: %+v", used)
 	}
 	if out, err := cliIn(t, cfg, "sk-right\n", "auth", "login", "locked"); err != nil {

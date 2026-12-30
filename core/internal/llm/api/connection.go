@@ -43,8 +43,8 @@ var Fields = []settings.Field{
 	},
 	{
 		Name: AppField, Type: settings.TypeString, Default: "",
-		Description: "The app that serves its URL on this machine (`apps list` names them): it's kept open while an automation " +
-			"that's on runs on this provider. Empty: none, the server is looked after elsewhere.",
+		Description: "The app that serves its URL on this machine (`apps list` names them): it's kept open while this provider " +
+			"is enabled. Empty: none, the server is looked after elsewhere.",
 	},
 	{
 		Name: KeepAliveField, Type: settings.TypeString, Default: "1m",

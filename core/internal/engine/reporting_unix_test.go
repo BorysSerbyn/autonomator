@@ -23,6 +23,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -316,8 +317,6 @@ func promptsOnABackend(t *testing.T, names ...string) (listening, *fakeModel) {
 		addOnEvents(t, a, name, name+".prompt", "---\nautonomator.schedule: \"0 0 1 1 *\"\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
 		setEnabled(t, a, name, true)
 	}
-	on := usedProvider(a.graph)
-	worked(t, decidedNow(a, on, on.heedsWhatUsesIt))
 	return listening{t, a}, m
 }
 
@@ -354,6 +353,44 @@ func TestABrokenBackendIsToldOnceHoweverManyPromptsItStops(t *testing.T) {
 		t.Fatal("a program that fails didn't")
 	}
 	w.says(map[string]runstatus.Health{"backup": red, "brief": green}, "backup failed")
+}
+
+func TestABrokenProviderIsRedAndToldOnceWhateverUsesItUntilItsDisabled(t *testing.T) {
+	a, was := testApp(t), whatItServes
+	const down = "nothing answers at it"
+	whatItServes = func(context.Context, llm.ServesModels, ...string) llm.Served {
+		return llm.Served{Problem: down, Unreachable: true}
+	}
+	t.Cleanup(func() { whatItServes = was })
+	addProvider(t, a, "mine", map[string]string{"url": "http://localhost:1/v1", "model": "small"})
+	for _, name := range []string{"brief", "sorter"} {
+		writePrompt(t, a, name, "autonomator.outcome: {done: Done, nothingToDo: []}\n")
+		setEnabled(t, a, name, true)
+	}
+	providers := func(names ...string) {
+		t.Helper()
+		for _, name := range names {
+			worked(t, a.graph.run(t.Context(), a.graph.provider(name).checker))
+			worked(t, a.graph.run(t.Context(), a.graph.provider(name).asker))
+		}
+	}
+	providers("mine", testProvider)
+	w := listening{t, a}
+	health := func(want runstatus.Health) {
+		t.Helper()
+		if got := a.graph.shownAt(t, time.Now()).Nodes[0].Status.Health; got != want {
+			t.Errorf("the app is %s, want %s", got, want)
+		}
+	}
+	w.says(map[string]runstatus.Health{"brief": red, "sorter": red}, down, down)
+	w.says(nil)
+	worked(t, asked(a).EnableProvider(testProvider, false))
+	for _, name := range []string{"brief", "sorter"} {
+		setEnabled(t, a, name, false)
+	}
+	health(red)
+	worked(t, asked(a).EnableProvider("mine", false))
+	health(runstatus.HealthAttention)
 }
 
 func TestARunStoppedByWhatIsWellAgainBeforeItsHeardIsToldItself(t *testing.T) {

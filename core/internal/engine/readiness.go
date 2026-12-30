@@ -46,6 +46,10 @@ func (rd readiness) Err() error {
 
 func (rd readiness) broken() bool { return rd.wrong != nil }
 
+func (rd readiness) isOn() bool {
+	return rd.enabled && !rd.broken() && rd.lacks == nil && len(rd.untrusted) == 0
+}
+
 func (rd readiness) runs() bool {
 	return len(rd.untrusted) == 0 && len(rd.blocked) == 0 && rd.lacks == nil
 }
@@ -237,7 +241,6 @@ type automation struct {
 	memories   value[memory.List]
 	paused     value[pause]
 	automator  *Automator
-	set        *evaluating.Output[automationSet]
 	runsGo     *evaluating.Output[runsGo]
 	row        *evaluating.Output[row[HookFacts]]
 	ping       value[pingKept]

@@ -89,8 +89,7 @@ func (n *appNode) tend(g *graph) {
 
 func (n *configFile) tend(g *graph) {
 	g.taker(n, does("take in the config file").shortly(takeInIts), &dataFolder{}, takeConfig, n.rewritten(n))
-	g.controller(n, does("heed whether prompts have a provider"), n.heedsWhatsSetUp, changeTo(n), whateverChanges(n, isAProvider))
-	g.judges(n, evaluating.Of4(&n.content, &n.taken, &n.noProvider, g.hooksGoing(n), configJudged))
+	g.judges(n, evaluating.Of3(&n.content, &n.taken, g.hooksGoing(n), configJudged))
 }
 
 func (n *notifyTool) tend(g *graph) {
@@ -193,7 +192,7 @@ func (n *providerNode) tend(g *graph) {
 	g.keepsStateFile(n, "provider "+n.name)
 	n.tendsItself(g)
 	n.set = g.evaluator(n, HowItsSet, evaluating.Of4(&n.definition, &n.unloaded, &n.taken, &n.paused, howAProviderIsSet))
-	g.judges(n, evaluating.Of6(n.set, &n.reading, &n.served, &n.usage, &n.usedBy, g.hooksGoing(n), n.judged))
+	g.judges(n, evaluating.Of5(n.set, &n.reading, &n.served, &n.usage, g.hooksGoing(n), n.judged))
 	n.row = g.evaluator(n, ItsRow, n.asRow())
 	g.describes(n, evaluating.Fixed(DependencyFacts{}))
 }

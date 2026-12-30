@@ -23,8 +23,7 @@ type configFile struct {
 	leafOfTheApp
 	tending
 	ownFile
-	content    value[configRead]
-	noProvider value[problem.Problem]
+	content value[configRead]
 }
 
 func (n *configFile) Implies() (says desired.Says) {
@@ -67,13 +66,12 @@ func (g *graph) config() *configFile { return known(g, &configFile{}) }
 
 func (n *configFile) problem() *problem.Problem { return n.read().problem }
 
-func configJudged(is *configRead, taken *fileTaken, noProvider *problem.Problem, hooks hooksGo) statustree.Verdict {
+type configOffer struct{ needsProvider bool }
+
+func configJudged(is *configRead, taken *fileTaken, hooks hooksGo) statustree.Verdict {
 	v := statustree.Verdict{NotTakenIn: taken == nil}
 	if taken != nil && is != nil {
-		v.Problems = is.problems()
-		if noProvider != nil {
-			v.Problems = append(v.Problems, setupProblem(noProvider.What, noProvider.Fix, problem.Attention))
-		}
+		v.Problems, v.Offers = is.problems(), &statustree.Offer{Of: configOffer{is.values.Bool(settings.NeedsProvider)}}
 	}
 	return hooks.shownIn(v)
 }

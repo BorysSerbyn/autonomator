@@ -3,11 +3,8 @@ package engine
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -53,7 +50,7 @@ func (s *appStore) inUse(g *graph, name string) error {
 		return nil
 	}
 	for p := range g.providersSetUp() {
-		if p.hasLine(line{e, false}) {
+		if p.appThatServesIt() == name {
 			return said.Errorf("%s is needed by the provider %s: change that first (`%s`), or remove it", name, p.name, said.Cmd("settings", "reset", settings.OfProvider(p.name, api.AppField)))
 		}
 	}
@@ -68,17 +65,7 @@ func (s *appStore) inUse(g *graph, name string) error {
 }
 
 func (n *automation) keepsOpen(e *ExternalApp) bool {
-	return hasBelow(n, line{e, false}) && n.isOn(&evaluating.Look{})
+	return hasBelow(n, line{e, false}) && n.assess().isOn()
 }
 
-func (n *automation) isOn(look *evaluating.Look) bool {
-	is := evaluating.NowIn(look, n.set)
-	return is.enabled && is.wrong == nil && is.untrusted == nil && !reliesOnUntrustedOrUnread(look, n)
-}
-
-func reliesOnUntrustedOrUnread(look *evaluating.Look, n statustree.Node) bool {
-	return slices.ContainsFunc(nodesBelow(n), func(b statustree.Node) bool {
-		is, installed := b.(interface{ isUntrusted(*evaluating.Look) bool })
-		return !takenIn(b) || installed && is.isUntrusted(look) || reliesOnUntrustedOrUnread(look, b)
-	})
-}
+func (n *providerNode) keepsOpen(e *ExternalApp) bool { return n.hasLine(line{e, false}) }

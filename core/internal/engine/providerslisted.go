@@ -12,12 +12,12 @@ func (n *appNode) listsProviders(g *graph) {
 	n.setUp = g.evaluator(n, "which providers are set up", evaluating.Of1(alongWhatExists(g, func(x *providerNode) evaluating.Input[*providerSetUp] { return evaluating.Of1(x.set, x.asSetUp) }), whichAreSetUp))
 	n.listable = g.evaluator(n, "what prompts can run on", evaluating.Of1(each, whatCanBeListed))
 	apps := alongWhatExists(g, func(x *ExternalApp) evaluating.Input[string] { return evaluating.Fixed(x.Name()) })
-	rows := evaluating.Of2(each, apps, func(all []*Provider, apps []string) []Provider {
+	rows := evaluating.Of3(each, apps, rowsOfAutomations(g), func(all []*Provider, apps []string, automations []row[HookFacts]) []Provider {
 		out := []Provider{}
 		for _, p := range all {
 			if p != nil {
 				is := *p
-				is.Apps = apps
+				is.Apps, is.UsedBy = apps, whatUses(p.Name, automations)
 				out = append(out, is)
 			}
 		}
@@ -25,6 +25,16 @@ func (n *appNode) listsProviders(g *graph) {
 	})
 	n.providers = g.evaluator(n, "the providers", evaluating.Of2(rows, n.today, asOf[[]Provider]))
 	g.letsFollow(askProviders, n, n.providers, allOfIt)
+}
+
+func whatUses(provider string, automations []row[HookFacts]) (names []string) {
+	for _, a := range automations {
+		if a.is != nil && a.uses == provider {
+			names = append(names, a.is.Name)
+		}
+	}
+	slices.Sort(names)
+	return names
 }
 
 func (g *graph) providersNow() ([]Provider, error) {

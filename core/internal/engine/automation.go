@@ -188,6 +188,9 @@ func (n *automation) asRow(is *statustree.Status, why *unloaded, needs []depends
 	if def := rd.shown.set.runnable(); def != nil {
 		r.hears = def.On
 	}
+	if rd.isOn() {
+		r.uses = rd.shown.on.Name
+	}
 	return r
 }
 

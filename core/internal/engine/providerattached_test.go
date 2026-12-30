@@ -19,7 +19,7 @@ func TestHavingNoProviderEnabledIsSetupUnlessNoneIsNeeded(t *testing.T) {
 	said := func() (out string) {
 		t.Helper()
 		told(t, a)
-		for _, p := range verdictNow(a.graph.config()).Problems {
+		for _, p := range statusNow(a.graph.theApp()).Combined {
 			if !p.Setup || p.Severity != problem.Attention {
 				t.Errorf("not a yellow setup problem: %+v", p)
 			}

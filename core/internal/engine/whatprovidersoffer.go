@@ -21,6 +21,11 @@ type providerOffer struct {
 	notAdded    bool
 }
 
+type offeredProvider struct {
+	providerSetUp
+	runs *providerOffer
+}
+
 func (o providerOffer) running(model string) llm.Able {
 	return backendOver(o.name, withModel(o.to, model), llm.Env{}).Able()
 }
