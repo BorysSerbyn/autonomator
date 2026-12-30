@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -49,7 +50,8 @@ func newTemplatesListCmd() *cobra.Command {
 		Long: "Lists the templates to install. A template of a " + edge.EventNoun + " and the stream template it listens to " +
 			"are one entry, the " + edge.EventNoun + "'s: with lists the templates it brings, installed with it while they aren't (a stream's " +
 			"parameters are among the " + edge.EventNoun + "'s while it isn't installed, and it isn't listed on its own; an app it needs is " +
-			"listed on its own too); `templates install <stream>` still installs a stream alone.",
+			"listed on its own too); `templates install <stream>` still installs a stream alone. While no provider is enabled, " +
+			"those that run on a model aren't listed, nor can they be installed.",
 		Args: cobra.NoArgs,
 		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, _ []string) error {
 			facts, err := client.Templates(cmd.Context(), all)
@@ -63,7 +65,9 @@ func newTemplatesListCmd() *cobra.Command {
 			}
 			out := cmd.OutOrStdout()
 			if len(rows) == 0 {
-				fmt.Fprintf(out, "No templates for %s.\n", prompts.Platform())
+				if !saysWhatNeedsAProvider(cmd, client, "") {
+					fmt.Fprintf(out, "No templates for %s.\n", prompts.Platform())
+				}
 				return nil
 			}
 			tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
@@ -98,10 +102,11 @@ func newTemplatesListCmd() *cobra.Command {
 			}
 			_ = tw.Flush()
 			fmt.Fprintln(out, "\n* required. Install with: "+product.Command+" templates install <template> [--as <name>] [--set param=value]")
+			saysWhatNeedsAProvider(cmd, client, "")
 			return nil
 		}),
 	}
-	cmd.Flags().BoolVar(&all, "all", false, "include templates for other operating systems")
+	cmd.Flags().BoolVar(&all, "all", false, "include templates for other operating systems, and those that need a provider while none is enabled")
 	jsonFlag(cmd.Flags(), []views.TemplateInfo{})
 	return cmd
 }
@@ -248,7 +253,11 @@ func pickTemplates(cmd *cobra.Command, client *engine.Client, _ []string) error 
 	if err != nil {
 		return err
 	}
+	needProvider := saysWhatNeedsAProvider(cmd, client, "  ")
 	rows := views.Templates(facts)
+	if len(rows) == 0 && needProvider {
+		return nil
+	}
 	list := make([]templates.Template, 0, len(rows))
 	for _, t := range rows {
 		list = append(list, t.Template)
@@ -285,6 +294,15 @@ func pickTemplates(cmd *cobra.Command, client *engine.Client, _ []string) error 
 		self("templates", "install", offer[n].ID)
 	}
 	return nil
+}
+
+func saysWhatNeedsAProvider(cmd *cobra.Command, client *engine.Client, indent string) bool {
+	all, err := client.Templates(cmd.Context(), true)
+	if err != nil || !slices.ContainsFunc(all, func(t engine.TemplateFacts) bool { return t.RunsHere && t.NeedsProvider }) {
+		return false
+	}
+	fmt.Fprintln(cmd.OutOrStdout(), indent+"Templates that run on a model aren't offered: no provider is enabled (`"+product.Command+" setup --provider` adds one).")
+	return true
 }
 
 func pickNumbers(w io.Writer, answer string, n int) []int {

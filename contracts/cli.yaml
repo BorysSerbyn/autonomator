@@ -1108,7 +1108,7 @@ commands:
     flags:
       - name: --all
         type: bool
-        usage: include templates for other operating systems
+        usage: include templates for other operating systems, and those that need a provider while none is enabled
       - name: --json
         type: bool
         usage: machine-readable output

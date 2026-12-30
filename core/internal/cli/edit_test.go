@@ -157,6 +157,7 @@ func withNotesServer(t *testing.T, cfg string) {
 func TestRoutineCreateAndDelete(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	withNotesServer(t, cfg)
+	enginetest.AddProvider(t, cfg, "claude-code", nil)
 	enginetest.Daemon(t, cfg)
 	src := "---\nautonomator.llmProviders: [claude-code]\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [notes]\nautonomator.schedule: \"0 9 * * *\"\n---\nhi {{> memories}}\n"
 	var wg sync.WaitGroup

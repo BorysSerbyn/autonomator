@@ -40,7 +40,7 @@ autonomator.outcome:
 
 ## Providers and models
 - `autonomator.llmProviders` lists the providers the prompt can run on, in order of preference. Each is a name alone, or its name with a model and an effort, in that provider's own words; left out, they're its defaults: `[claude-code: {model: opus, effort: high}, codex]`
-- It runs on the first that's set up and enabled (`%{command} providers list`), and never moves on because one has a problem or is past its limit. With none it can run on, it doesn't run
+- It runs on the first that's set up and enabled (`%{command} providers list`), and never moves on because one has a problem or is past its limit. With none it can run on, it doesn't run, and while no provider is enabled at all, a prompt can't be added
 - Without the key, whoever adds it lists them: `%{command} settings set automations.<name>.llmProviders "claude-code model=opus effort=high, codex"`, which also replaces the file's whole list; `settings reset` brings that back
 
 %{table:providers}

@@ -346,6 +346,11 @@ func (c *Client) CreatePrompt(ctx context.Context, name, file, source string, re
 func (a *App) writeHook(ctx context.Context, parsed automations.Definition, staged string, replace bool) (warning said.Text, err error) {
 	name := parsed.Name()
 	if parsed.Prompt != nil {
+		if a.graph.at(Hooks, name) == nil {
+			if err := a.nowhereToRunPrompts(); err != nil {
+				return warning, err
+			}
+		}
 		if warning, err = a.checkTools(ctx, parsed); err != nil {
 			return warning, err
 		}

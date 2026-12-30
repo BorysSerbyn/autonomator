@@ -113,6 +113,7 @@ func TestRoutineToolsChecked(t *testing.T) {
 	}
 	other := filepath.Join(t.TempDir(), "config.yaml")
 	withNotesServer(t, other)
+	enginetest.AddProvider(t, other, "claude-code", nil)
 	enginetest.Daemon(t, other)
 	cliSays(t, other, "warning: n's tools weren't checked", "routines", "create", "n", "--source", src("notes", "list_notes", ""))
 }

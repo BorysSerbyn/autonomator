@@ -36,6 +36,20 @@ var noneSetUp = problem.Problem{
 		addsProvider("anthropic"), "` or `", addsProvider("ollama"), "`"),
 }
 
+func (a *App) nowhereToRunPrompts() error {
+	fix := noneSetUp.Fix
+	for n := range a.graph.providersSetUp() {
+		switch {
+		case !n.present():
+		case n.enabled():
+			return nil
+		default:
+			fix = said.T("`", said.Cmd("providers", "enable", n.name), "`")
+		}
+	}
+	return problem.Problem{What: said.T("prompts need a provider to run on, and none is enabled"), Fix: fix}.Err()
+}
+
 func (n *configFile) heedsWhatsSetUp(_ context.Context, a *App, _ tryAgain) (ownChange[*configFile], error) {
 	why := a.nothingToRunOn()
 	if sameValue(n.noProvider.Load(), why) {

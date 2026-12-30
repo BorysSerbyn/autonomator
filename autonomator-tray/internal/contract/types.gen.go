@@ -1360,6 +1360,7 @@ type TemplateBuild struct {
 type TemplateInfo struct {
 	ShippedTemplate
 	RunsHere         bool           `json:"runsHere"`
+	NeedsProvider    bool           `json:"needsProvider,omitempty"`
 	Installed        bool           `json:"installed"`
 	InstalledVersion string         `json:"installedVersion,omitempty"`
 	ComesWith        string         `json:"comesWith,omitempty"`
