@@ -20,5 +20,5 @@
     "path"
   ],
   "title": "autono streams add --json",
-  "description": "Change is the output of what adds, changes or deletes an automation, stream or app (`automations create/update/delete/pause/resume`, `streams add/update/delete/pause/resume`, `apps add/update/delete`, with --json)."
+  "description": "Change is the output of what adds, changes or deletes an automation, stream, app or dataset (`automations create/update/delete/pause/resume`, `streams add/update/delete/pause/resume`, `apps add/update/delete`, `datasets add/update/remove`, with --json)."
 }

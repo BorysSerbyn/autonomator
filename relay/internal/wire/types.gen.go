@@ -65,6 +65,21 @@ type Confirm struct {
 	Text  string `json:"text"`
 }
 
+type DatasetView struct {
+	Name        string             `json:"name"`
+	Path        string             `json:"path,omitempty"`
+	Description string             `json:"description,omitempty"`
+	Source      string             `json:"source,omitempty"`
+	Version     int                `json:"version,omitempty"`
+	Keeps       []Fact             `json:"keeps,omitempty"`
+	Migrate     *ExternalAppScript `json:"migrate,omitempty"`
+	Folder      string             `json:"folder,omitempty"`
+	Trusted     bool               `json:"trusted"`
+	Changes     []string           `json:"changes,omitempty"`
+	Problems    []RunStatusReason  `json:"problems,omitempty"`
+	Dependents  []DependentRow     `json:"dependents,omitempty"`
+}
+
 type DependencyRow struct {
 	Name           string          `json:"name"`
 	Called         string          `json:"called"`
@@ -78,6 +93,8 @@ type DependencyRow struct {
 	SignIn         *SignInView     `json:"signIn,omitempty"`
 	Stream         *StreamView     `json:"stream,omitempty"`
 	Plugin         *PluginView     `json:"plugin,omitempty"`
+	Automation     *HookView       `json:"automation,omitempty"`
+	Dataset        *DatasetView    `json:"dataset,omitempty"`
 }
 
 type DependentRow struct {
@@ -149,6 +166,7 @@ type HookView struct {
 	Batch         bool            `json:"batch,omitempty"`
 	Tools         []string        `json:"tools"`
 	BuiltinTools  []string        `json:"builtinTools"`
+	Fixed         []Fact          `json:"fixed,omitempty"`
 	Model         string          `json:"model,omitempty"`
 	Schedule      string          `json:"schedule,omitempty"`
 	ScheduleText  string          `json:"scheduleText,omitempty"`
@@ -171,6 +189,7 @@ type HookView struct {
 	CheckedTools  []Tool          `json:"checkedTools,omitempty"`
 	ToolsError    string          `json:"toolsError,omitempty"`
 	Dependencies  []DependencyRow `json:"dependencies"`
+	Review        *ReviewView     `json:"review,omitempty"`
 	Warnings      []string        `json:"warnings,omitempty"`
 }
 
@@ -264,6 +283,13 @@ type ProgramView struct {
 	Writes     bool                `json:"writes"`
 	WritesText string              `json:"writesText"`
 	Secrets    []ProgramSecretView `json:"secrets"`
+}
+
+type ReviewView struct {
+	TrustsTitle string            `json:"trustsTitle,omitempty"`
+	Trusts      []DependencyRow   `json:"trusts,omitempty"`
+	UnmetTitle  string            `json:"unmetTitle,omitempty"`
+	Unmet       []RunStatusReason `json:"unmet,omitempty"`
 }
 
 type RunRecord struct {
@@ -843,6 +869,7 @@ type StreamView struct {
 	ModeText     string            `json:"modeText,omitempty"`
 	Summary      string            `json:"summary,omitempty"`
 	Health       string            `json:"health,omitempty"`
+	Review       *ReviewView       `json:"review,omitempty"`
 	WontRun      string            `json:"wontRun,omitempty"`
 }
 

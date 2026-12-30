@@ -197,10 +197,11 @@ extension CLI {
         return call(Components.Schemas.HookView.self, arguments, trailing: trailing)
     }
 
-    public func automationsTrust(_ automation: String, check: Bool = false, resume: Bool = false, yes: Bool = false) -> Result<Components.Schemas.HookView, Failure> {
+    public func automationsTrust(_ automation: String, check: Bool = false, resume: Bool = false, resumeAll: Bool = false, yes: Bool = false) -> Result<Components.Schemas.HookView, Failure> {
         var arguments: [String] = ["automations", "trust"]
         if check { arguments.append("--check") }
         if resume { arguments.append("--resume") }
+        if resumeAll { arguments.append("--resume-all") }
         if yes { arguments.append("--yes") }
         var trailing: [String] = []
         trailing.append(automation)
@@ -220,6 +221,84 @@ extension CLI {
         var arguments: [String] = ["daemon"]
         var trailing: [String] = []
         return perform(arguments, trailing: trailing)
+    }
+
+    public func datasetsAdd(_ dataset: String, from: String? = nil) -> Result<Components.Schemas.Change, Failure> {
+        var arguments: [String] = ["datasets", "add"]
+        if let value = from { arguments += ["--from", value] }
+        var trailing: [String] = []
+        trailing.append(dataset)
+        return call(Components.Schemas.Change.self, arguments, trailing: trailing)
+    }
+
+    public func datasetsFilesDelete(_ dataset: String, file: String) -> Result<Components.Schemas.DatasetFileChange, Failure> {
+        var arguments: [String] = ["datasets", "files", "delete"]
+        var trailing: [String] = []
+        trailing.append(dataset)
+        trailing.append(file)
+        return call(Components.Schemas.DatasetFileChange.self, arguments, trailing: trailing)
+    }
+
+    public func datasetsFilesList(_ dataset: String, pattern: String? = nil) -> Result<[Components.Schemas.DatasetFile], Failure> {
+        var arguments: [String] = ["datasets", "files", "list"]
+        var trailing: [String] = []
+        trailing.append(dataset)
+        if let value = pattern { trailing.append(value) }
+        return callEach(Components.Schemas.DatasetFile.self, arguments, trailing: trailing)
+    }
+
+    public func datasetsFilesRead(_ dataset: String, file: String) -> Failure? {
+        var arguments: [String] = ["datasets", "files", "read"]
+        var trailing: [String] = []
+        trailing.append(dataset)
+        trailing.append(file)
+        return perform(arguments, trailing: trailing)
+    }
+
+    public func datasetsFilesWrite(_ dataset: String, file: String, from: String? = nil) -> Result<Components.Schemas.DatasetFileChange, Failure> {
+        var arguments: [String] = ["datasets", "files", "write"]
+        if let value = from { arguments += ["--from", value] }
+        var trailing: [String] = []
+        trailing.append(dataset)
+        trailing.append(file)
+        return call(Components.Schemas.DatasetFileChange.self, arguments, trailing: trailing)
+    }
+
+    public func datasetsList() -> Result<[Components.Schemas.DatasetView], Failure> {
+        var arguments: [String] = ["datasets", "list"]
+        var trailing: [String] = []
+        return callEach(Components.Schemas.DatasetView.self, arguments, trailing: trailing)
+    }
+
+    public func datasetsRemove(_ dataset: String) -> Result<Components.Schemas.Change, Failure> {
+        var arguments: [String] = ["datasets", "remove"]
+        var trailing: [String] = []
+        trailing.append(dataset)
+        return call(Components.Schemas.Change.self, arguments, trailing: trailing)
+    }
+
+    public func datasetsShow(_ dataset: String) -> Result<Components.Schemas.DatasetView, Failure> {
+        var arguments: [String] = ["datasets", "show"]
+        var trailing: [String] = []
+        trailing.append(dataset)
+        return call(Components.Schemas.DatasetView.self, arguments, trailing: trailing)
+    }
+
+    public func datasetsTrust(_ dataset: String, check: Bool = false, yes: Bool = false) -> Result<Components.Schemas.DatasetView, Failure> {
+        var arguments: [String] = ["datasets", "trust"]
+        if check { arguments.append("--check") }
+        if yes { arguments.append("--yes") }
+        var trailing: [String] = []
+        trailing.append(dataset)
+        return call(Components.Schemas.DatasetView.self, arguments, trailing: trailing)
+    }
+
+    public func datasetsUpdate(_ dataset: String, from: String? = nil) -> Result<Components.Schemas.Change, Failure> {
+        var arguments: [String] = ["datasets", "update"]
+        if let value = from { arguments += ["--from", value] }
+        var trailing: [String] = []
+        trailing.append(dataset)
+        return call(Components.Schemas.Change.self, arguments, trailing: trailing)
     }
 
     public func guide(_ topic: String? = nil) -> Result<Components.Schemas.GuideOutput, Failure> {

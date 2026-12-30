@@ -211,18 +211,6 @@ func (g *graph) owner(name string) (needsTrust, error) {
 	return nil, fmt.Errorf("nothing named %q is installed", name)
 }
 
-func (g *graph) installation(name string) (needsTrust, Installation, error) {
-	o, err := g.owner(name)
-	if err != nil {
-		return nil, nil, err
-	}
-	x := o.defined()
-	if x == nil {
-		return nil, nil, o.fromFile().notLoading(false).Err()
-	}
-	return o, x, nil
-}
-
 func (g *graph) installationIn(s Store, name string) (needsTrust, Installation, error) {
 	if o := g.at(s, name); o != nil {
 		if x := o.defined(); x != nil {

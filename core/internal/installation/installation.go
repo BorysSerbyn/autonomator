@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -52,6 +53,18 @@ func Describe(what any, name, path, source string, into any, keys *Keys) (File, 
 func Nameable(what any, name string) error {
 	if !names.Valid(name) {
 		return said.Errorf("%q can't name %s: lowercase letters, digits and dashes", name, what)
+	}
+	return nil
+}
+
+func CheckUsed(file, key, what string, used []string) error {
+	for i, name := range used {
+		if !names.Valid(name) {
+			return fmt.Errorf("%s: %s %q: %s's name is lowercase letters, digits and dashes", file, key, name, what)
+		}
+		if slices.Contains(used[:i], name) {
+			return fmt.Errorf("%s: %s %s twice", file, key, name)
+		}
 	}
 	return nil
 }

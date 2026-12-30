@@ -15,19 +15,24 @@ import (
 type reviewed struct {
 	about        string
 	warnings     []string
-	problems     []contract.RunStatusReason
 	dependencies []contract.DependencyRow
-	wontRun      string
-	details      []fyne.CanvasObject
+	contract.ReviewView
+	details []fyne.CanvasObject
 }
 
 func hookReviewed(v contract.HookView) reviewed {
-	return reviewed{about: v.About, warnings: v.Warnings, problems: v.Problems, dependencies: v.Dependencies,
-		wontRun: v.WontRun, details: reach(v, nil)}
+	r := reviewed{about: v.About, warnings: v.Warnings, dependencies: v.Dependencies, details: reach(v, nil)}
+	if v.Review != nil {
+		r.ReviewView = *v.Review
+	}
+	return r
 }
 
 func streamReviewed(v contract.StreamView) reviewed {
-	r := reviewed{about: v.Description, problems: v.Problems, dependencies: v.Dependencies, wontRun: v.WontRun}
+	r := reviewed{about: v.Description, dependencies: v.Dependencies}
+	if v.Review != nil {
+		r.ReviewView = *v.Review
+	}
 	if v.Program != nil {
 		r.details = executableRows(*v.Program, nil, false)
 	}
@@ -58,6 +63,7 @@ type turnOn struct {
 	showing     bool
 	dialog      *modal
 	confirmB    *widget.Button
+	allB        *widget.Button
 	review      *reviewed
 	loadError   string
 	err         string
@@ -138,7 +144,18 @@ func (t *turnOn) button() *widget.Button {
 	return b
 }
 
-func (t *turnOn) working() bool { return t.pending.action == t.verb }
+const turnOnAll = "turn-on-all"
+
+func (t *turnOn) working() bool {
+	return t.pending.action == t.verb || t.pending.action == turnOnAll
+}
+
+func confirms(a contract.Action) string {
+	if a.Confirm != nil && a.Confirm.Title != "" {
+		return a.Confirm.Title
+	}
+	return strings.TrimSuffix(a.Label, "…")
+}
 
 func (t *turnOn) update() {
 	t.pending.redraw()
@@ -147,15 +164,19 @@ func (t *turnOn) update() {
 	}
 	t.dialog.show(t.view())
 	a, _ := t.action()
-	label := strings.TrimSuffix(a.Label, "…")
-	if a.Confirm != nil && a.Confirm.Title != "" {
-		label = a.Confirm.Title
-	}
-	t.confirmB.SetText(label)
-	if t.review == nil || t.working() {
-		t.confirmB.Disable()
+	t.confirmB.SetText(confirms(a))
+	if all, offered := cli.Find(t.actions(), turnOnAll); offered {
+		t.allB.SetText(confirms(all))
+		t.allB.Show()
 	} else {
-		t.confirmB.Enable()
+		t.allB.Hide()
+	}
+	for _, b := range []*widget.Button{t.confirmB, t.allB} {
+		if t.review == nil || t.working() {
+			b.Disable()
+		} else {
+			b.Enable()
+		}
 	}
 }
 
@@ -163,12 +184,13 @@ func (t *turnOn) open() {
 	if t.dialog == nil {
 		t.showing = true
 		t.confirmB = widget.NewButton("", t.confirm)
+		t.allB = widget.NewButton("", func() { t.take(turnOnAll) })
 		t.confirmB.Importance = widget.HighImportance
 		title := "Turn on " + t.name
 		if a, _ := t.action(); t.verb != "turn-on" {
 			title = strings.TrimSuffix(a.Label, "…") + " " + t.name
 		}
-		t.dialog = showModal(t.win, title, []fyne.CanvasObject{widget.NewButton("Cancel", t.cancel), t.confirmB},
+		t.dialog = showModal(t.win, title, []fyne.CanvasObject{widget.NewButton("Cancel", t.cancel), t.allB, t.confirmB},
 			func() { t.showing, t.dialog = false, nil })
 	}
 	t.reload()
@@ -227,10 +249,12 @@ func (t *turnOn) reload() {
 	})
 }
 
-func (t *turnOn) confirm() {
+func (t *turnOn) confirm() { t.take(t.verb) }
+
+func (t *turnOn) take(verb string) {
 	t.err = ""
-	t.pending.run(t.verb, t.busyText(), func() error {
-		return t.cli.Act(nil, t.actions(), t.verb)
+	t.pending.run(verb, t.busyText(), func() error {
+		return t.cli.Act(nil, t.actions(), verb)
 	}, t.turnedOn, func(err error) {
 		if err != nil {
 			t.err = err.Error()
@@ -262,33 +286,39 @@ func (t *turnOn) view() fyne.CanvasObject {
 			objects = append(objects, padded(4, 2, rowInset-8, rowInset-8, warning("Before you turn it on", w)))
 		}
 		objects = append(objects, t.granter.rows(permissions(r.dependencies, blocks))...)
-		details := append([]fyne.CanvasObject{}, r.details...)
 		for _, row := range r.dependencies {
-			switch {
-			case row.SignIn != nil && !row.SignIn.SignedIn:
+			if row.SignIn != nil && !row.SignIn.SignedIn {
 				objects = append(objects, inset(container.NewBorder(nil, nil, widget.NewIcon(theme.AccountIcon()), t.signInButton(*row.SignIn),
 					lines(widget.NewLabel(row.Name+" needs signing in"),
 						secondary("It can be turned on now; it works once signed in.")))))
-			case row.TrustedToo:
-				objects = append(objects, inset(secondary(row.TrustedTooText)))
-				details = append(details, trustedTooRows(row)...)
 			}
 		}
 		if t.signInError != "" {
 			objects = append(objects, inset(errorRow(t.signInError)))
 		}
-		objects = append(objects, problemsRow(r.problems)...)
+		details := append([]fyne.CanvasObject{}, r.details...)
+		if len(r.Trusts) > 0 {
+			trusts := []fyne.CanvasObject{heading(r.TrustsTitle, false)}
+			for _, row := range r.Trusts {
+				trusts = append(trusts, lines(widget.NewLabel(row.Title), secondary(row.TrustedTooText)))
+				details = append(details, trustedTooRows(row)...)
+			}
+			objects = append(objects, inset(container.NewVBox(trusts...)))
+		}
+		if len(r.Unmet) > 0 {
+			title := text(r.UnmetTitle)
+			title.Importance = widget.WarningImportance
+			objects = append(objects, inset(container.NewVBox(append([]fyne.CanvasObject{title}, problemLines(r.Unmet)...)...)))
+		}
+		if all, offered := cli.Find(t.actions(), turnOnAll); offered && all.Confirm != nil {
+			objects = append(objects, inset(secondary(all.Confirm.Text)))
+		}
 		objects = append(objects, newDisclosure(t.detailsOpen, false, func() {
 			t.detailsOpen = !t.detailsOpen
 			t.update()
 		}, widget.NewLabel("Details")))
 		if t.detailsOpen {
 			objects = append(objects, padded(0, 4, rowInset-8, rowInset-8, card(true, details...)))
-		}
-		if r.wontRun != "" {
-			l := text(r.wontRun)
-			l.Importance = widget.WarningImportance
-			objects = append(objects, padded(4, 0, rowInset-8, rowInset-8, l))
 		}
 	}
 	if t.err != "" {
@@ -326,6 +356,16 @@ func trustedTooRows(row contract.DependencyRow) []fyne.CanvasObject {
 			rows = append(rows, infoRow(fact.Label, mono(fact.Text)))
 		}
 		rows = append(rows, changedRows(p.Changes)...)
+	}
+	if a := row.Automation; a != nil {
+		rows = append(rows, reach(*a, nil)...)
+	}
+	if d := row.Dataset; d != nil {
+		for _, fact := range d.Keeps {
+			rows = append(rows, infoRow(fact.Label, text(fact.Text)))
+		}
+		rows = append(rows, scriptRow("Migrate", d.Migrate)...)
+		rows = append(rows, changedRows(d.Changes)...)
 	}
 	return rows
 }
@@ -369,6 +409,13 @@ func reach(v contract.HookView, signIn fyne.CanvasObject) []fyne.CanvasObject {
 	}
 	if len(v.BuiltinTools) > 0 {
 		objects = append(objects, infoRow("Built-in tools", chips(v.BuiltinTools, nil)))
+	}
+	if len(v.Fixed) > 0 {
+		var fixed []fyne.CanvasObject
+		for _, f := range v.Fixed {
+			fixed = append(fixed, text(f.Label+": "+f.Text))
+		}
+		objects = append(objects, infoRow("Fixed", append(fixed, secondary("The model can't change these."))...))
 	}
 	if v.Folder != "" {
 		objects = append(objects, infoRow("Folder", mono(v.Folder)))

@@ -24,6 +24,7 @@ type AddedWithTemplate struct {
 	Kind string `json:"kind"`
 	Name string `json:"name"`
 	Path string `json:"path"`
+	Off  bool   `json:"off,omitempty"`
 }
 
 type AgentResult struct {
@@ -77,6 +78,22 @@ type Change struct {
 	Enabled *bool  `json:"enabled,omitempty"`
 }
 
+type ChangedTemplate struct {
+	ID               string   `json:"id"`
+	Name             string   `json:"name"`
+	Kind             string   `json:"kind"`
+	Template         string   `json:"template"`
+	InstalledVersion string   `json:"installedVersion,omitempty"`
+	Version          string   `json:"version,omitempty"`
+	Changes          string   `json:"changes,omitempty"`
+	Edited           string   `json:"edited"`
+	Skipped          bool     `json:"skipped,omitempty"`
+	Blocked          string   `json:"blocked,omitempty"`
+	With             []string `json:"with,omitempty"`
+	WithEdited       []string `json:"withEdited,omitempty"`
+	Adds             []string `json:"adds,omitempty"`
+}
+
 type ClickOutput struct {
 	Notification string `json:"notification"`
 	RunStatusTarget
@@ -102,6 +119,33 @@ type Confirm struct {
 	Text  string `json:"text"`
 }
 
+type DatasetFile struct {
+	Kind       string    `json:"kind"`
+	Path       string    `json:"path"`
+	Size       int64     `json:"size"`
+	ModifiedAt time.Time `json:"modifiedAt"`
+}
+
+type DatasetFileChange struct {
+	Dataset string `json:"dataset"`
+	File    string `json:"file"`
+}
+
+type DatasetView struct {
+	Name        string             `json:"name"`
+	Path        string             `json:"path,omitempty"`
+	Description string             `json:"description,omitempty"`
+	Source      string             `json:"source,omitempty"`
+	Version     int                `json:"version,omitempty"`
+	Keeps       []Fact             `json:"keeps,omitempty"`
+	Migrate     *ExternalAppScript `json:"migrate,omitempty"`
+	Folder      string             `json:"folder,omitempty"`
+	Trusted     bool               `json:"trusted"`
+	Changes     []string           `json:"changes,omitempty"`
+	Problems    []RunStatusReason  `json:"problems,omitempty"`
+	Dependents  []DependentRow     `json:"dependents,omitempty"`
+}
+
 type DeliveredOutput struct {
 	Delivered []string `json:"delivered"`
 }
@@ -119,6 +163,8 @@ type DependencyRow struct {
 	SignIn         *SignInView     `json:"signIn,omitempty"`
 	Stream         *StreamView     `json:"stream,omitempty"`
 	Plugin         *PluginView     `json:"plugin,omitempty"`
+	Automation     *HookView       `json:"automation,omitempty"`
+	Dataset        *DatasetView    `json:"dataset,omitempty"`
 }
 
 type DependentRow struct {
@@ -228,6 +274,7 @@ type HookView struct {
 	Batch         bool            `json:"batch,omitempty"`
 	Tools         []string        `json:"tools"`
 	BuiltinTools  []string        `json:"builtinTools"`
+	Fixed         []Fact          `json:"fixed,omitempty"`
 	Model         string          `json:"model,omitempty"`
 	Schedule      string          `json:"schedule,omitempty"`
 	ScheduleText  string          `json:"scheduleText,omitempty"`
@@ -250,6 +297,7 @@ type HookView struct {
 	CheckedTools  []Tool          `json:"checkedTools,omitempty"`
 	ToolsError    string          `json:"toolsError,omitempty"`
 	Dependencies  []DependencyRow `json:"dependencies"`
+	Review        *ReviewView     `json:"review,omitempty"`
 	Warnings      []string        `json:"warnings,omitempty"`
 }
 
@@ -259,6 +307,13 @@ type InstallOutput struct {
 	Hook     string              `json:"routine"`
 	Path     string              `json:"path"`
 	Also     []AddedWithTemplate `json:"also,omitempty"`
+	Kept     []KeptInstalled     `json:"kept,omitempty"`
+}
+
+type KeptInstalled struct {
+	Kind    string `json:"kind"`
+	Name    string `json:"name"`
+	Another bool   `json:"another,omitempty"`
 }
 
 type LimitHit struct {
@@ -355,10 +410,12 @@ type On struct {
 }
 
 type Overridden struct {
+	ID      string `json:"id"`
 	Name    string `json:"name"`
 	Kind    string `json:"kind"`
 	Version string `json:"version,omitempty"`
 	Trusted bool   `json:"trusted"`
+	Added   bool   `json:"added,omitempty"`
 }
 
 type OverrideOutput struct {
@@ -509,6 +566,13 @@ type ReportOutput struct {
 	Body   string      `json:"body"`
 	Logs   *LogsOutput `json:"logs,omitempty"`
 	Opened bool        `json:"opened"`
+}
+
+type ReviewView struct {
+	TrustsTitle string            `json:"trustsTitle,omitempty"`
+	Trusts      []DependencyRow   `json:"trusts,omitempty"`
+	UnmetTitle  string            `json:"unmetTitle,omitempty"`
+	Unmet       []RunStatusReason `json:"unmet,omitempty"`
 }
 
 type RunOutput struct {
@@ -1222,6 +1286,7 @@ type StreamView struct {
 	ModeText     string            `json:"modeText,omitempty"`
 	Summary      string            `json:"summary,omitempty"`
 	Health       string            `json:"health,omitempty"`
+	Review       *ReviewView       `json:"review,omitempty"`
 	WontRun      string            `json:"wontRun,omitempty"`
 }
 
@@ -1241,16 +1306,8 @@ type TemplateInfo struct {
 }
 
 type TemplateUpdate struct {
-	Name             string   `json:"name"`
-	Kind             string   `json:"kind"`
-	Template         string   `json:"template"`
-	InstalledVersion string   `json:"installedVersion,omitempty"`
-	Version          string   `json:"version,omitempty"`
-	Changes          string   `json:"changes,omitempty"`
-	Edited           string   `json:"edited"`
-	Skipped          bool     `json:"skipped,omitempty"`
-	Blocked          string   `json:"blocked,omitempty"`
-	With             []string `json:"with,omitempty"`
+	ChangedTemplate
+	WithText string `json:"withText,omitempty"`
 }
 
 type Tool struct {

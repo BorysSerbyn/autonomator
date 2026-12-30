@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
@@ -33,6 +34,7 @@ var TriggerFields = []programs.Field{
 	{Name: "rate", Type: "int", Description: "On events: at most this many runs an hour (default 60); far past it, it's paused."},
 	{Name: "batch", Type: "bool", Description: "On events, a prompt only: true gives one run every event that came while it waited for its turn ({{events}}), instead of one run per event."},
 	{Name: "expect", Type: "schedule, grace", Description: "On events: when its events should come. expect.schedule (cron, local time) opens a window at each of its times, and expect.grace says how long each stays open; one that closes with no event heard gives it a missed event. Part of what's trusted."},
+	{Name: prompts.ReliesOnKey, Type: "list", Description: prompts.ReliesOnMeans},
 	{Name: "timeout", Type: "duration", Description: "How long a run may take before it's stopped (default 20m)."},
 	programs.EachRunField, programs.CatchUpWindowField,
 }
@@ -40,16 +42,17 @@ var TriggerFields = []programs.Field{
 type file struct {
 	Described     installation.Keys `yaml:",inline"`
 	programs.Keys `yaml:",inline"`
-	Writes        *bool   `yaml:"writes"`
-	Schedule      *string `yaml:"schedule"`
-	On            *On     `yaml:"on"`
-	Expect        *Expect `yaml:"expect"`
-	Batch         *bool   `yaml:"batch"`
-	Staleness     *string `yaml:"staleness"`
-	Timeout       *string `yaml:"timeout"`
-	EachRun       *string `yaml:"each-run"`
-	CatchUp       *string `yaml:"catch-up-window"`
-	Rate          *int    `yaml:"rate"`
+	Writes        *bool    `yaml:"writes"`
+	Schedule      *string  `yaml:"schedule"`
+	On            *On      `yaml:"on"`
+	Expect        *Expect  `yaml:"expect"`
+	Batch         *bool    `yaml:"batch"`
+	ReliesOn      []string `yaml:"relies-on"`
+	Staleness     *string  `yaml:"staleness"`
+	Timeout       *string  `yaml:"timeout"`
+	EachRun       *string  `yaml:"each-run"`
+	CatchUp       *string  `yaml:"catch-up-window"`
+	Rate          *int     `yaml:"rate"`
 }
 
 func Parse(name, path, source string) (Definition, error) {
@@ -78,8 +81,8 @@ func Parse(name, path, source string) (Definition, error) {
 	if f.Rate != nil {
 		vals["rate"] = *f.Rate
 	}
-	r := Definition{File: desc, On: f.On, Expect: f.Expect, Values: vals}
-	if err := checkTrigger(r, base, ""); err != nil {
+	r := Definition{File: desc, On: f.On, Expect: f.Expect, ReliesOn: f.ReliesOn, Values: vals}
+	if err := errors.Join(checkTrigger(r, base, ""), checkReliesOn(r.ReliesOn, base+": ")); err != nil {
 		return Definition{}, err
 	}
 	p, err := programs.Build(base, f.Keys, f.Writes)
@@ -88,6 +91,18 @@ func Parse(name, path, source string) (Definition, error) {
 	}
 	r.Program = &p
 	return r, programs.CheckValues(base, r.SettingsAt(""))
+}
+
+func checkReliesOn(them []string, prefix string) error {
+	for i, name := range them {
+		switch {
+		case !names.Valid(name):
+			return said.Errorf("%s%s: %q isn't the name of an %s", prefix, prompts.ReliesOnKey, name, said.NounOf(""))
+		case slices.Contains(them[:i], name):
+			return fmt.Errorf("%s%s: %s is listed twice", prefix, prompts.ReliesOnKey, name)
+		}
+	}
+	return nil
 }
 
 func checkTrigger(r Definition, file, prefix string) error {
@@ -135,6 +150,14 @@ func parsePrompt(name, path, source string) (Definition, error) {
 		}
 		r.Expect = &e
 	}
+	if raw, ok := p.Values[prompts.ReliesOnKey]; ok {
+		if r.ReliesOn, err = namesIn(raw); err != nil {
+			return Definition{}, err
+		}
+		if err := checkReliesOn(r.ReliesOn, prompts.Namespace+"."); err != nil {
+			return Definition{}, err
+		}
+	}
 	if v, ok := p.Values["batch"]; ok {
 		b, ok := v.(bool)
 		if !ok {
@@ -149,6 +172,19 @@ func parsePrompt(name, path, source string) (Definition, error) {
 		return Definition{}, said.Errorf("%s.parameters: a %s (on events) has none: it gets its event", prompts.Namespace, said.NounOf(OnEvents))
 	}
 	return r, programs.CheckValues(path, r.SettingsAt(""))
+}
+
+func namesIn(raw any) (them []string, err error) {
+	list, isList := raw.([]any)
+	for _, each := range list {
+		name, isText := each.(string)
+		isList = isList && isText
+		them = append(them, name)
+	}
+	if !isList {
+		return nil, fmt.Errorf("%s.%s: want a list of names", prompts.Namespace, prompts.ReliesOnKey)
+	}
+	return them, nil
 }
 
 func onOf(raw any) (On, error) {

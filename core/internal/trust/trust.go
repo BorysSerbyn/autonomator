@@ -9,13 +9,15 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 )
 
 type Surface struct {
-	Servers      []string `json:"servers"`
-	Tools        []string `json:"tools"`
-	BuiltinTools []string `json:"builtinTools,omitempty"`
-	Folder       string   `json:"folder,omitempty"`
+	Servers      []string  `json:"servers"`
+	Tools        []string  `json:"tools"`
+	BuiltinTools []string  `json:"builtinTools,omitempty"`
+	Folder       string    `json:"folder,omitempty"`
+	Fixed        llm.Fixed `json:"fixed,omitempty"`
 }
 
 func (s Surface) Normalized() Surface {
@@ -30,6 +32,9 @@ func (s Surface) Normalized() Surface {
 	s.Servers, s.Tools, s.BuiltinTools = sorted(s.Servers), sorted(s.Tools), sorted(s.BuiltinTools)
 	if len(s.BuiltinTools) == 0 {
 		s.BuiltinTools = nil
+	}
+	if len(s.Fixed) == 0 {
+		s.Fixed = nil
 	}
 	return s
 }
@@ -54,6 +59,21 @@ func (s Surface) Changes(old Surface) []string {
 	list("built-in tool", s.BuiltinTools, old.BuiltinTools)
 	if s.Folder != old.Folder {
 		out = append(out, fmt.Sprintf("changes its folder from %q to %q", old.Folder, s.Folder))
+	}
+	was := maps.Collect(old.Fixed.Each)
+	for argument, value := range s.Fixed.Each {
+		switch before, fixed := was[argument]; {
+		case !fixed:
+			out = append(out, fmt.Sprintf("fixes %s to %s now", argument, value))
+		case before != value:
+			out = append(out, fmt.Sprintf("fixes %s to %s, not %s", argument, value, before))
+		}
+	}
+	now := maps.Collect(s.Fixed.Each)
+	for argument, value := range old.Fixed.Each {
+		if _, fixed := now[argument]; !fixed {
+			out = append(out, fmt.Sprintf("no longer fixes %s to %s: the model chooses it", argument, value))
+		}
 	}
 	return out
 }
@@ -80,6 +100,7 @@ func (Program) noun() string     { return "a program" }
 func (Stream) noun() string      { return "a stream" }
 func (ExternalApp) noun() string { return "an app" }
 func (Plugin) noun() string      { return "a plugin" }
+func (Dataset) noun() string     { return "a dataset" }
 
 func (s Surface) changes(old part) []string {
 	was, _ := old.(Surface)
@@ -153,6 +174,47 @@ func (p Plugin) changes(was part) []string {
 	return out
 }
 
+type Dataset struct {
+	Version     int               `json:"version"`
+	Kinds       map[string]string `json:"kinds"`
+	Migrate     string            `json:"migrate,omitempty"`
+	Description string            `json:"description"`
+}
+
+func (d Dataset) changes(was part) []string {
+	old, _ := was.(Dataset)
+	var out []string
+	if d.Version != old.Version {
+		out = append(out, fmt.Sprintf("is version %d now, not %d", d.Version, old.Version))
+	}
+	for _, kind := range slices.Sorted(maps.Keys(d.Kinds)) {
+		switch sum, kept := old.Kinds[kind]; {
+		case !kept:
+			out = append(out, "keeps "+kind+" now")
+		case sum != d.Kinds[kind]:
+			out = append(out, "has other rules for "+kind)
+		}
+	}
+	for _, kind := range slices.Sorted(maps.Keys(old.Kinds)) {
+		if _, keeps := d.Kinds[kind]; !keeps {
+			out = append(out, "no longer keeps "+kind)
+		}
+	}
+	switch {
+	case d.Migrate == old.Migrate:
+	case d.Migrate == "":
+		out = append(out, "no longer has a migrate script")
+	case old.Migrate == "":
+		out = append(out, "runs a migrate script now")
+	default:
+		out = append(out, "has another migrate script")
+	}
+	if len(out) == 0 && d.Description != old.Description {
+		out = append(out, describedAnew)
+	}
+	return out
+}
+
 type Trigger struct {
 	Stream string              `json:"stream"`
 	Type   string              `json:"type,omitempty"`
@@ -204,6 +266,7 @@ type Approval struct {
 	Stream      *Stream      `json:"stream,omitempty"`
 	ExternalApp *ExternalApp `json:"externalApp,omitempty"`
 	Plugin      *Plugin      `json:"plugin,omitempty"`
+	Dataset     *Dataset     `json:"dataset,omitempty"`
 }
 
 func (a Approval) Secrets() []string {
@@ -228,6 +291,8 @@ func (a Approval) action() part {
 		return *a.ExternalApp
 	case a.Plugin != nil:
 		return *a.Plugin
+	case a.Dataset != nil:
+		return *a.Dataset
 	}
 	return nil
 }

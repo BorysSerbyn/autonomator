@@ -3,12 +3,14 @@ package engine
 import (
 	"context"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
@@ -17,10 +19,22 @@ type TrustReview struct {
 	Changes   []string
 	Also      []string
 	TurnOn    TurnOn
-	Unmet     []said.Text
+	Paused    []string
+	Unmet     []runstatus.Reason
 	Approval  trust.Approval
 	Approvals map[string]trust.Approval
+
+	PausedKeys     []string
+	UnmetOnceAllOn []runstatus.Reason
 }
+
+type TurningOn int
+
+const (
+	OnlyTrust TurningOn = iota
+	OnlyIt
+	AllBelowToo
+)
 
 type (
 	reviewAsked struct{ Store, Name string }
@@ -65,14 +79,11 @@ func (g *graph) review(s Store, name string) (any, error) {
 	if !rv.Trusted {
 		r.Approvals[o.Key()] = rv.Approval
 	}
-	for _, s := range statustree.Unmet(statusesBelow(o)...) {
-		p := s.Blocking()
-		if p.Fix.IsZero() {
-			r.Unmet = append(r.Unmet, p.What)
-		} else {
-			r.Unmet = append(r.Unmet, said.T(p.What, " (fix: ", p.Fix, ")"))
-		}
-	}
+	below := statusesBelow(o)
+	r.Paused, r.PausedKeys = statustree.Paused(below...)
+	stops := statustree.WhatStops(below...)
+	r.Unmet = problem.Reasons(problem.EachOnce(slices.Concat(t.Unfit, stops.OnceTrusted())))
+	r.UnmetOnceAllOn = problem.Reasons(problem.EachOnce(slices.Concat(t.Unfit, stops.OnceAllOn())))
 	for _, y := range trustedWith(needsBelow(o)) {
 		if rv := reviewOf(y); !rv.Why.IsZero() {
 			r.Approvals[y.Key()], r.Also = rv.Approval, append(r.Also, calledByKey(y.Key()))
@@ -88,20 +99,21 @@ func (c *Client) ReviewView(name string, r *TrustReview) (HookFacts, error) {
 	return v, err
 }
 
-func appsAmong(approved map[string]trust.Approval) (apps []statustree.Node) {
+func beginsOnceTrusted(approved map[string]trust.Approval) (apps []statustree.Node, begins bool) {
 	for key := range approved {
 		if name, is := strings.CutPrefix(key, appKey); is {
 			apps = append(apps, newExternalApp(name))
 		}
+		begins = begins || strings.HasPrefix(key, datasetKey)
 	}
-	return apps
+	return apps, begins || len(apps) > 0
 }
 
-func (c *Client) ApplyTrust(s Store, name string, r *TrustReview, resume bool) (said.Text, error) {
+func (c *Client) ApplyTrust(s Store, name string, r *TrustReview, on TurningOn) (said.Text, error) {
 	if err := c.asks(&trusted{Approvals: r.Approvals, At: time.Now()}); err != nil {
 		return said.Text{}, err
 	}
-	if apps := appsAmong(r.Approvals); len(apps) > 0 {
+	if apps, begins := beginsOnceTrusted(r.Approvals); begins {
 		c.asksToCheck(apps...)
 	}
 	var done []said.Text
@@ -111,18 +123,31 @@ func (c *Client) ApplyTrust(s Store, name string, r *TrustReview, resume bool) (
 	for _, also := range r.Also {
 		done = append(done, said.T("Trusted its "+also))
 	}
-	if resume {
-		if _, err := c.SetEnabled(s, name, true); err != nil {
+	if on != OnlyTrust {
+		turning := &turnedOn{Store: s.Name(), Name: name, On: true}
+		if on == AllBelowToo {
+			turning.WithIt = r.PausedKeys
+		}
+		if err := c.asks(turning); err != nil {
 			return said.Text{}, err
 		}
+	}
+	if on != OnlyTrust && r.TurnOn.Resumes {
 		done = append(done, r.TurnOn.Resumed)
+	}
+	if on == AllBelowToo && len(r.Paused) > 0 {
+		done = append(done, said.T("Turned on "+strings.Join(r.Paused, ", ")+" too"))
 	}
 	after, err := answered[TrustReview](c, &reviewAsked{s.Name(), name})
 	if err != nil {
 		return said.Text{}, err
 	}
 	for _, unmet := range after.Unmet {
-		done = append(done, said.T("Before it runs, ", unmet))
+		before := "Before it runs, " + unmet.Text
+		if unmet.Fix != "" {
+			before += " (fix: " + unmet.Fix + ")"
+		}
+		done = append(done, said.T(before))
 	}
 	return said.T(said.Join(". ", done...), "."), nil
 }

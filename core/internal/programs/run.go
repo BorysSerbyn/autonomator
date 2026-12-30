@@ -69,14 +69,19 @@ func Environment(home, config string, vars map[string]string) []string {
 			env = append(env, k+"="+v)
 		}
 	}
+	env = append(env, ReachesTheApp(config)...)
+	for k, v := range vars {
+		env = append(env, k+"="+v)
+	}
+	return env
+}
+
+func ReachesTheApp(config string) (env []string) {
 	if exe, err := os.Executable(); err == nil {
 		env = append(env, AppEnv+"="+exe)
 	}
 	if config != "" {
 		env = append(env, ConfigEnv+"="+config)
-	}
-	for k, v := range vars {
-		env = append(env, k+"="+v)
 	}
 	return env
 }

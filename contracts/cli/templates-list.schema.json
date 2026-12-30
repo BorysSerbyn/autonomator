@@ -74,9 +74,11 @@
             "program",
             "hook",
             "stream",
-            "app"
+            "app",
+            "plugin",
+            "dataset"
           ],
-          "description": "Kind is what installing it adds, as its enum value names it: a\nprompt on a schedule, a program, a prompt on events, a stream or an app."
+          "description": "Kind is what installing it adds, as its enum value names it: a\nprompt on a schedule, a program, a prompt on events, a stream, an app, a\nplugin or a dataset."
         },
         "tags": {
           "items": {
@@ -119,7 +121,7 @@
             "$ref": "#/$defs/TemplateInfo"
           },
           "type": "array",
-          "description": "With are the templates it brings (its stream, the apps it needs), each\nas its own row: installing it installs those not installed too\n(untrusted, as add would). A required one (a stream) is one choice with\nit: it isn't listed on its own, its parameters are among this one's\n(params) while it isn't installed, and it's for the OSes they both run\non. An optional one (an app) is listed on its own too, and brought only\nwhere it runs."
+          "description": "With are the templates it brings, each as its own row: everything it\nneeds, itself or through another (the automations it relies on, its\nplugins, datasets, stream and apps). Installing it installs those not\ninstalled too, off and untrusted, and their parameters are among this\none's (params). A stream or a dataset isn't listed on its own. It's for\nthe OSes that it and the streams, datasets and automations it brings\nall run on; an app or a plugin is brought only where it runs."
         },
         "version": {
           "type": "string",

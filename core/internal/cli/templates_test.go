@@ -180,7 +180,7 @@ func TestTemplateUpdates(t *testing.T) {
 	if u := ups["standup"]; u.Template != "projects/acme/standup" || u.Edited != engine.EditedNo {
 		t.Fatalf("matched: %+v", u)
 	}
-	if out := ok(cli(t, cfg, "templates", "override", "digest", "--skip-rest"))(t); !strings.Contains(out, "still trusted") || !strings.Contains(out, "Left as they are: standup.") {
+	if out := ok(cli(t, cfg, "templates", "override", "digest", "--skip-rest"))(t); !strings.Contains(out, "still trusted") || !strings.Contains(out, "Left as they are: the automation standup.") {
 		t.Fatalf("override --skip-rest: %s", out)
 	}
 	if ups := outdated(t, cfg, "--all"); !ups["standup"].Skipped {

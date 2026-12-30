@@ -150,8 +150,9 @@ func TestThingsDroppedTogetherNeverSayTheOthersAreMissing(t *testing.T) {
 	from, to := testApp(t), testApp(t)
 	addApp(t, from, "bridge", "true\n", "true\n", false)
 	addStream(t, from, "mail", "executable: ./watch\nmode: live\nevents: {came: Mail came}\n", "true\n")
-	addOnEvents(t, from, "sorter", "program.yaml", "executable: ./act\nwrites: false\nneeds: [bridge]\non: {stream: mail}\n", "true\n")
-	addPlugin(t, from, "cal", "command: /bin/true\n")
+	addOnEvents(t, from, "sorter", "program.yaml", "executable: ./act\nwrites: false\nneeds: [bridge]\ndatasets: [letters]\non: {stream: mail}\n", "true\n")
+	addPlugin(t, from, "cal", "command: /bin/true\ndatasets: [letters]\n")
+	writeFile(t, Datasets.file(from.Layout, "letters"), "version: 1\nfiles: {letter: {path: '*.json', keep: forever, schema: {type: object}}}\n")
 	if err := os.CopyFS(filepath.Dir(to.Layout.Automations()), os.DirFS(filepath.Dir(from.Layout.Automations()))); err != nil && !os.IsExist(err) {
 		t.Fatal(err)
 	}

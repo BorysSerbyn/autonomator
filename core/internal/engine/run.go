@@ -157,7 +157,7 @@ func (r *automationRun) turn(ctx context.Context, called time.Time) (release fun
 			return nil, refusal{err}
 		}
 		r.entry.Folder, r.entry.Extra = r.def.Config.WorkFolder, r.extra
-		needed := actionDependencies(r.def.Definition)
+		needed := runDependencies(r.def.Definition)
 		r.checksWhatStops(ctx, needed)
 		if err := needsAre(r.n, needed, isChecked); err != nil {
 			return nil, refusal{err}
@@ -170,7 +170,7 @@ func (r *automationRun) turn(ctx context.Context, called time.Time) (release fun
 		case r.n.folderUnchecked():
 			return nil, refusal{fmt.Errorf("its folder %s %s", r.n.folder(), noAnswer)}
 		}
-		c, err := claimFor(needsOf(edgesTo(r.n, needed)), r.n, !r.dryRun)
+		c, err := claimFor(needsOf(edgesTo(r.n, actionDependencies(r.def.Definition))), r.n, !r.dryRun)
 		if err != nil {
 			return nil, err
 		}
@@ -188,6 +188,10 @@ func (r *automationRun) turn(ctx context.Context, called time.Time) (release fun
 			release()
 			return nil, err
 		case evaluating.Same(r.n.runnable(), r.def):
+			if err := r.n.heldBack(); err != nil {
+				release()
+				return nil, refusal{err}
+			}
 			return release, nil
 		}
 		release()
@@ -251,7 +255,11 @@ func (r *automationRun) neverBegan(ctx context.Context, called time.Time, err er
 func (r *automationRun) refused(err error) error {
 	if r.entry.ID != "" {
 		now := time.Now()
-		r.finish(taskOutcome(now, now, err))
+		run := taskOutcome(now, now, err)
+		if errors.As(err, new(heldBack)) {
+			run = stoppedWaiting(r.queuedAt, "not run: "+err.Error())
+		}
+		r.finish(run)
 	}
 	return err
 }

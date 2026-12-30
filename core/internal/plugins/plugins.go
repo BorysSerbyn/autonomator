@@ -28,8 +28,8 @@ type Set struct {
 	Client  *mcp.Client
 }
 
-func New(store secrets.Store, lockDir string) *Set {
-	return &Set{Secrets: store, Client: &mcp.Client{Name: product.Command, Version: product.Version, Tokens: tokens{store}, LockDir: lockDir}}
+func New(store secrets.Store, lockDir string, env []string) *Set {
+	return &Set{Secrets: store, Client: &mcp.Client{Name: product.Command, Version: product.Version, Tokens: tokens{store}, LockDir: lockDir, Env: env}}
 }
 
 func (s *Set) Find(name string) (Plugin, bool) {

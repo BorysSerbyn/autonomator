@@ -20,7 +20,7 @@ import (
 )
 
 func newTrustCmd(g group) *cobra.Command {
-	var yes, check, resume bool
+	var yes, check, resume, all bool
 	cmd := (&cobra.Command{
 		Use:   "trust <" + edge.Noun + ">",
 		Short: "Review what an " + edge.Noun + " can reach, and trust it to run for real (--resume: and turn it on)",
@@ -33,10 +33,12 @@ func newTrustCmd(g group) *cobra.Command {
 			"dry runs included. " +
 			"One on events shows what it acts on too (its stream and event type) and, while its stream or an app it needs " +
 			"isn't trusted, what those run: the same yes trusts them too. A prompt on events that can write is flagged: it " +
-			"acts on outside data. With --resume it also turns it on (as `" + edge.Tree + " resume` does), in the same yes: turning " +
+			"acts on outside data. One that relies on other " + edge.Nouns + " shows each that isn't trusted, whole, and the same yes trusts them " +
+			"and what they need, without turning them on: the review names those that are paused, and --resume-all turns them on too. With --resume it also turns it on (as `" + edge.Tree + " resume` does), in the same yes: turning " +
 			"an " + edge.Noun + " on is one step.",
 		Example: "  " + product.Command + " " + edge.Tree + " trust digest --check --json   # review only\n" +
-			"  " + product.Command + " " + edge.Tree + " trust digest --yes --resume    # trust it and turn it on",
+			"  " + product.Command + " " + edge.Tree + " trust digest --yes --resume    # trust it and turn it on\n" +
+			"  " + product.Command + " " + edge.Tree + " trust digest --yes --resume-all  # and everything it needs that's paused",
 		Args: cobra.ExactArgs(1),
 		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
 			name := args[0]
@@ -52,18 +54,25 @@ func newTrustCmd(g group) *cobra.Command {
 				return err
 			}
 			view := func() (any, error) {
+				if check {
+					return views.HookReview(reviewed, r.Unmet, time.Now()), nil
+				}
 				v, err := client.ReviewView(name, r)
 				v.CheckedTools, v.ToolsError, v.Warnings = reviewed.CheckedTools, reviewed.ToolsError, reviewed.Warnings
-				v.Resumed = resume && r.TurnOn.Resumes && v.Enabled
+				v.Resumed = (resume || all) && r.TurnOn.Resumes && v.Enabled
 				return views.Hook(v, time.Now()), err
 			}
-			return trustFlow(cmd, client, engine.Hooks, name, r, trusting{yes: yes, check: check, resume: resume, what: " to run for real with this", view: view,
+			return trustFlow(cmd, client, engine.Hooks, name, r, trusting{yes: yes, check: check, resume: resume, all: all, what: " to run for real with this", view: view,
 				describe: func() error {
-					if err := client.InspectTrust(cmd.Context(), name, &reviewed); err != nil {
+					if err := inspectTrust(cmd, client, &reviewed); err != nil {
 						return err
 					}
 					if !wantsJSON(cmd) {
-						showTrust(cmd, views.Hook(reviewed, time.Now()))
+						unmet := r.Unmet
+						if all {
+							unmet = r.UnmetOnceAllOn
+						}
+						showReview(cmd, views.HookReview(reviewed, unmet, time.Now()))
 					}
 					return nil
 				}})
@@ -72,27 +81,55 @@ func newTrustCmd(g group) *cobra.Command {
 	cmd.Flags().BoolVar(&yes, "yes", false, "don't ask (after reviewing what it can reach)")
 	cmd.Flags().BoolVar(&check, "check", false, "only show what it can reach and what changed; trust nothing (frontends review with it, then trust with --yes)")
 	cmd.Flags().BoolVar(&resume, "resume", false, "also turn it on, if it's off (turns it on in one step)")
+	cmd.Flags().BoolVar(&all, "resume-all", false, "also turn it on, with everything it needs that's paused, such as the "+edge.Nouns+" it relies on")
 	cmd.MarkFlagsMutuallyExclusive("check", "yes")
-	cmd.MarkFlagsMutuallyExclusive("check", "resume")
+	cmd.MarkFlagsMutuallyExclusive("check", "resume", "resume-all")
 	jsonFlag(cmd.Flags(), views.HookView{})
 	return cmd
 }
 
+func inspectTrust(cmd *cobra.Command, client *engine.Client, v *engine.HookFacts) error {
+	err := client.InspectTrust(cmd.Context(), v.Name, v)
+	for _, d := range v.Dependencies {
+		if d.Automation != nil && d.TrustedToo {
+			err = errors.Join(err, inspectTrust(cmd, client, d.Automation))
+		}
+	}
+	return err
+}
+
 type trusting struct {
-	yes, check, resume bool
-	what               string
-	view               func() (any, error)
-	describe           func() error
+	yes, check, resume, all bool
+	what                    string
+	view                    func() (any, error)
+	describe                func() error
+}
+
+func (t trusting) turnsOn(r *engine.TrustReview) (on engine.TurningOn, question string) {
+	resumes := (t.resume || t.all) && r.TurnOn.Resumes
+	if resumes {
+		on, question = engine.OnlyIt, views.Say(r.TurnOn.Resume)
+	}
+	if t.all && len(r.Paused) > 0 {
+		on = engine.AllBelowToo
+		below := "turn on " + strings.Join(r.Paused, ", ")
+		if resumes {
+			below += " too"
+		}
+		question = strings.TrimPrefix(question+", and "+below, ", and ")
+	}
+	return on, question
 }
 
 func trustFlow(cmd *cobra.Command, client *engine.Client, s engine.Store, name string, r *engine.TrustReview, t trusting) error {
-	resuming := t.resume && r.TurnOn.Resumes
+	turning, turnsOn := t.turnsOn(r)
+	resuming := turning != engine.OnlyTrust
 	question := "Trust " + name + t.what
 	if len(r.Also) > 0 {
 		question = "Trust " + name + " and its " + strings.Join(r.Also, " and its ") + t.what
 	}
 	if resuming {
-		question += ", and " + views.Say(r.TurnOn.Resume)
+		question += ", and " + turnsOn
 	}
 	already := name + " is already trusted as it is now."
 	emitView := func(text string) error {
@@ -109,7 +146,7 @@ func trustFlow(cmd *cobra.Command, client *engine.Client, s engine.Store, name s
 		if !wantsJSON(cmd) {
 			fmt.Fprintln(cmd.OutOrStdout(), already)
 		}
-		question = strings.Replace(words.Capitalize(views.Say(r.TurnOn.Resume)), " it ", " "+name+" ", 1)
+		question = strings.Replace(words.Capitalize(turnsOn), " it ", " "+name+" ", 1)
 	default:
 		if err := t.describe(); err != nil {
 			return err
@@ -126,7 +163,7 @@ func trustFlow(cmd *cobra.Command, client *engine.Client, s engine.Store, name s
 	if err := confirmTrust(cmd, t.yes, question+"?"); err != nil {
 		return err
 	}
-	done, err := client.ApplyTrust(s, name, r, resuming)
+	done, err := client.ApplyTrust(s, name, r, turning)
 	if err != nil {
 		return err
 	}
@@ -145,17 +182,44 @@ func confirmTrust(cmd *cobra.Command, yes bool, question string) error {
 	return nil
 }
 
+func showReview(cmd *cobra.Command, out views.HookView) {
+	w := cmd.OutOrStdout()
+	showTrust(cmd, out)
+	for _, row := range out.Review.Trusts {
+		if row.Stream != nil {
+			continue
+		}
+		fmt.Fprintf(w, "\n%s is trusted with it. %s\n", row.Title, row.TrustedTooText)
+		switch {
+		case row.Automation != nil:
+			showTrust(cmd, *row.Automation)
+		case row.App != nil:
+			describeExternalApp(cmd, *row.App)
+		case row.Plugin != nil:
+			describePlugin(w, *row.Plugin)
+		case row.Dataset != nil:
+			describeDataset(w, *row.Dataset)
+		}
+	}
+	describeUnmet(w, *out.Review)
+}
+
+func describeUnmet(w io.Writer, r views.ReviewView) {
+	if len(r.Unmet) == 0 {
+		return
+	}
+	fmt.Fprintf(w, "\n%s\n", r.UnmetTitle)
+	for _, p := range r.Unmet {
+		fmt.Fprintf(w, "  %s\n", problemSaid(p))
+	}
+}
+
 func showTrust(cmd *cobra.Command, out views.HookView) {
 	describeSurface(cmd, out)
 	var held []views.DependencyRow
 	var signIns []string
 	for _, row := range out.Dependencies {
-		switch {
-		case row.App != nil && row.TrustedToo:
-			describeExternalApp(cmd, *row.App)
-		case row.Plugin != nil && row.TrustedToo:
-			describePlugin(cmd.OutOrStdout(), *row.Plugin)
-		case row.SignIn != nil && !row.SignIn.SignedIn:
+		if row.SignIn != nil && !row.SignIn.SignedIn {
 			signIns = append(signIns, "`"+row.SignIn.Fix+"`")
 		}
 		if row.Off {
@@ -254,6 +318,9 @@ func describeSurface(cmd *cobra.Command, out views.HookView) {
 	}
 	if len(out.BuiltinTools) > 0 {
 		fmt.Fprintf(tw, "  built-in tools\t%s\n", none(out.BuiltinTools))
+	}
+	for _, f := range out.Fixed {
+		fmt.Fprintf(tw, "  fixed\t%s is always %s: the model can't change it\n", f.Label, f.Text)
 	}
 	folder := out.Folder
 	if folder == "" {

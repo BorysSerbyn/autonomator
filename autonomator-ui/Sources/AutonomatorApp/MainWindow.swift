@@ -462,6 +462,7 @@ func iconSymbol(_ icon: String) -> String {
     case "hand": "hand.tap"
     case "person": "person.fill"
     case "arrow": "arrow.right"
+    case "database": "cylinder.split.1x2"
     case "loop": "arrow.triangle.2.circlepath"
     case "history": "clock.arrow.circlepath"
     case "bell": "bell"

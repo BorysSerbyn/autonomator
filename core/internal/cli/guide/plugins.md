@@ -37,6 +37,15 @@ What the OS must allow a server before its tools can work, declared by the plugi
 - `%{command} permissions list` shows what's needed, by what, and what the daemon found; `%{command} permissions request <permission>` asks the OS, as the app (macOS asks once; after that it's turned on in System Settings, at the address it prints)
 - Only macOS's are checked, and on Linux `input-monitoring` (read access to `/dev/input`); the rest show as not checked on this OS, never as missing
 
+## Datasets
+A server that reads or writes a dataset names it in its `plugin.yaml` (`datasets: [field-notes]`) and runs the app's commands for it, which it finds by its environment: `"$%{appEnv}" --config "$%{configEnv}" datasets files …` (`%{command} guide datasets`). An automation that uses the plugin doesn't run while the dataset can't be used, and trusting the automation, or the plugin with `plugins trust`, trusts the dataset too. `plugins add` trusts only the plugin. An account uses the datasets of its plugin.
+
+## Values an automation fixes
+An automation can fix an argument of its plugin's tools, such as `project: acme`, so that its model can't use another (`%{command} guide automations`, Fixed values). The server gets it as an argument like any other, and needn't know. For it to work, each tool takes the argument, under one name, at the top of its input schema, and uses nothing outside of it: a tool that takes a path or an id of anything, whatever the project, isn't held by it.
+
+## With a template
+A template can bring a plugin (`plugin.yaml` in its folder, with its code), and one that brings an automation brings the plugins it lists. A plugin that comes that way isn't started or tried when it's installed, and isn't trusted: it's first started once it, or an automation that uses it, is trusted.
+
 ## Rules
 - A server that runs a file of its own folder must declare `readOnlyHint` on every tool: `true` runs in dry runs, `false` is a write (intercepted)
 - Secrets are `{key}` in env or headers, entered by the person with `%{command} auth login <name>`, never in a file or chat

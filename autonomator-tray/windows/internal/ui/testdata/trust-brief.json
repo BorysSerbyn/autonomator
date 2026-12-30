@@ -47,8 +47,7 @@
           "path": "/home/me/.config/acme/apps/zoom/stop",
           "checksum": "7d793037a0760186"
         }
-      },
-      "trustedTooText": "Its app, zoom, is trusted with it."
+      }
     },
     {
       "name": "cal",
@@ -113,8 +112,7 @@
         "health": "none",
         "summary": "Paused"
       },
-      "trustedToo": true,
-      "trustedTooText": "Its stream, cal, is trusted with it."
+      "trustedToo": true
     }
   ],
   "section": "hooks",
@@ -123,5 +121,82 @@
   "about": "When a meeting.started event (from cal)",
   "fileTitle": "Prompt file",
   "fireNote": "A dry run intercepts its writes, and needs no trust.",
-  "accessTitle": "What it can reach"
+  "accessTitle": "What it can reach",
+  "review": {
+    "trustsTitle": "Trusted with it",
+    "trusts": [
+      {
+        "name": "zoom",
+        "called": "app",
+        "by": [
+          "it"
+        ],
+        "trustedToo": true,
+        "app": {
+          "name": "zoom",
+          "running": false,
+          "trusted": false,
+          "changes": [],
+          "runningScript": {
+            "path": "/home/me/.config/acme/apps/zoom/running",
+            "checksum": "9e107d9d372bb682"
+          },
+          "start": {
+            "path": "/home/me/.config/acme/apps/zoom/start",
+            "checksum": "5d41402abc4b2a76"
+          },
+          "stop": {
+            "path": "/home/me/.config/acme/apps/zoom/stop",
+            "checksum": "7d793037a0760186"
+          }
+        },
+        "title": "The app zoom",
+        "trustedTooText": "Used by brief. Its scripts check whether it's running, start it and stop it."
+      },
+      {
+        "name": "cal",
+        "called": "stream",
+        "by": [
+          "it"
+        ],
+        "stream": {
+          "name": "cal",
+          "enabled": false,
+          "trusted": false,
+          "problems": [
+            {
+              "action": "show-stream",
+              "stream": "cal",
+              "text": "the stream cal isn't trusted (not trusted yet)",
+              "fix": "autono streams trust cal",
+              "health": "error",
+              "setup": true
+            }
+          ],
+          "mode": "poll",
+          "description": "My calendar",
+          "program": {
+            "executable": "/home/me/.config/acme/streams/cal/watch",
+            "checksum": "9ab8fabc8c72bfa0",
+            "args": [],
+            "writes": false,
+            "secrets": [
+              {
+                "name": "cal-token",
+                "env": "CAL_TOKEN",
+                "stored": false
+              }
+            ],
+            "writesText": "Doesn't write: it runs as it is in a dry run"
+          },
+          "modeText": "Polls",
+          "health": "none",
+          "summary": "Paused"
+        },
+        "trustedToo": true,
+        "title": "The stream cal",
+        "trustedTooText": "It tells brief something happened."
+      }
+    ]
+  }
 }

@@ -33,6 +33,8 @@ type readiness struct {
 	found     []problem.Problem
 	untrusted []problem.Problem
 	blocked   []problem.Problem
+	unfit     []problem.Problem
+	heldBack  []problem.Problem
 	lacks     error
 }
 
@@ -64,6 +66,13 @@ func (rd readiness) standing() occurrence.Standing {
 }
 
 func (rd readiness) off() (why string) {
+	if why = rd.turnedOff(); why == "" && len(rd.heldBack) > 0 {
+		why = "something it relies on went red or was paused"
+	}
+	return why
+}
+
+func (rd readiness) turnedOff() (why string) {
 	n := rd.node
 	switch {
 	case !hasFile(n):
@@ -199,7 +208,7 @@ func (n *automation) wrongAs(def *automationDefinition, why *unloaded, present b
 }
 
 func (n *automation) Implies() desired.Says {
-	says := itself(n, len(n.itsUnwritten()) > 0).Needing(n.needs()...).Hearing(streamKey + whatsAskedFor)
+	says := itself(n, len(n.itsUnwritten()) > 0).Needing(n.saysItNeeds()...).Hearing(streamKey + whatsAskedFor)
 	for _, part := range whatComesTo(automationKey) {
 		says = says.Needing(desired.Line{To: part + n.name})
 	}
@@ -211,7 +220,7 @@ func (n *automation) Implies() desired.Says {
 	return says
 }
 
-func (n *automation) needs() Dependencies {
+func (n *automation) saysItNeeds() Dependencies {
 	def := n.shown()
 	if def == nil {
 		return nil
@@ -374,6 +383,13 @@ func (n *automation) standsAlone() (RunConfig, bool) {
 func (*automation) dropLogs() error { return nil }
 
 func (n *automation) mayRun(def *automationDefinition, dryRun bool) error {
+	if err := n.isTrustedToRun(def, dryRun); err != nil {
+		return err
+	}
+	return n.heldBack()
+}
+
+func (n *automation) isTrustedToRun(def *automationDefinition, dryRun bool) error {
 	if p := unusable(n.g.app, def.Definition); p != nil {
 		return p.Err()
 	}

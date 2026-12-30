@@ -61,6 +61,9 @@ func Parse(name, path, source string) (Definition, error) {
 	if len(f.Holds) > 0 {
 		return Definition{}, said.Errorf("%s: holds is for an %s: a stream runs while anything listens to it, so it can't hold an app closed", File, said.NounOf("automations"))
 	}
+	if len(f.Datasets) > 0 {
+		return Definition{}, said.Errorf("%s: datasets is for an %s: a stream only says what happened, and what acts on it writes it down", File, said.NounOf("automations"))
+	}
 	if f.Events.set && len(f.Events.events) == 0 {
 		return Definition{}, fmt.Errorf("%s: events: list each event type it prints with its label, or leave events out", File)
 	}

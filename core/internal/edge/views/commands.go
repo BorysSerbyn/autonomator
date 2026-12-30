@@ -25,7 +25,7 @@ func Command(a engine.Offer) []string {
 		out = []string{"stop", n}
 	case "review":
 		out = []string{t, "trust", n, "--check"}
-	case "turn-on", "trust":
+	case "turn-on", "turn-on-all", "trust":
 		out = []string{t, "trust", n, "--yes"}
 	case "fire-dry-run":
 		out = []string{t, "fire", n, "--dry-run"}

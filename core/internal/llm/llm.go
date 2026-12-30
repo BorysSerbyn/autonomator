@@ -38,7 +38,7 @@ type Backend interface {
 type Able interface {
 	AgentModel(model string) (string, error)
 	ModelProblem(model string) *Problem
-	CheckBuiltins(names []string) error
+	CheckBuiltins(names []string, fixed Fixed) error
 }
 
 type NotKnown struct{}
@@ -47,7 +47,7 @@ func (NotKnown) AgentModel(string) (string, error) { return "", nil }
 
 func (NotKnown) ModelProblem(string) *Problem { return nil }
 
-func (NotKnown) CheckBuiltins([]string) error { return nil }
+func (NotKnown) CheckBuiltins([]string, Fixed) error { return nil }
 
 type AbleToRunAll struct{}
 
@@ -55,7 +55,7 @@ func (AbleToRunAll) AgentModel(model string) (string, error) { return model, nil
 
 func (AbleToRunAll) ModelProblem(string) *Problem { return nil }
 
-func (AbleToRunAll) CheckBuiltins([]string) error { return nil }
+func (AbleToRunAll) CheckBuiltins([]string, Fixed) error { return nil }
 
 type Info struct {
 	Experimental   bool
@@ -158,6 +158,7 @@ func (e *PlanLimitError) String() string {
 type BuiltinTool struct {
 	Name, Allows string
 	ReadOnly     bool
+	WebOnly      bool
 }
 
 type BuiltinSet struct {

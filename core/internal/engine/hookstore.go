@@ -17,7 +17,7 @@ import (
 
 type hookStore struct{ place }
 
-var Hooks Store = &hookStore{place{name: automationsDir, dir: Layout.Automations, shared: true,
+var Hooks Store = &hookStore{place{name: automationsDir, noun: "automation", dir: Layout.Automations, required: true, shared: true, listedAlone: true, beforeRecords: true,
 	descFiles: append(slices.Clone(automations.ProgramFiles), "hook.prompt")}}
 
 func (s *hookStore) key(name string) string { return automationKey + name }
@@ -57,15 +57,15 @@ func (s *hookStore) onDisk(l Layout) func(name string) (string, error) {
 	return automations.OnDisk(l.Automations())
 }
 
-func (x *automationDefinition) define(ctx context.Context, a *App, staged string, replace bool, _ io.Writer) (Defined, error) {
+func (x *automationDefinition) define(ctx context.Context, a *App, how howDefined, _ io.Writer) (Defined, error) {
 	d := x.Definition
-	warning, err := a.writeHook(ctx, d, staged, replace)
+	warning, err := a.writeHook(ctx, d, how.Staged, how.Replace)
 	done := Defined{Warning: warning}
 	if err != nil {
 		return done, err
 	}
 	done.Path = Hooks.file(a.Layout, d.Name())
-	if !replace {
+	if !how.Replace {
 		done.Text = a.addedText(d, done.Path)
 	}
 	return done, nil
@@ -143,13 +143,17 @@ func (s *hookStore) Read(t *templates.Template, path, text string) error {
 	if r.On != nil {
 		t.On = r.On.Type
 		if _, ok := builtIn(r.On.Stream); !ok {
-			t.Brings(Streams.Noun(), r.On.Stream)
+			t.Brings(formOf(Streams), r.On.Stream)
 		}
 	}
 	if r.Program != nil {
 		t.Executables = []string{programs.Beside(path, r.Program.Executable)}
-		t.Brings(Apps.Noun(), templates.AppNames(*r.Program)...)
+		bringsWhatItUses(t, *r.Program)
 	}
+	if r.Prompt != nil {
+		t.Brings(formOf(Plugins), r.Prompt.Servers...)
+	}
+	t.Brings(s, r.ReliesOn...)
 	return nil
 }
 
