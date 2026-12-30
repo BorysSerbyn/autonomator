@@ -91,6 +91,11 @@ func TestOneYesTurnsOnAllThatsBelowWhenIAskForIt(t *testing.T) {
 	}
 	offered("")
 	mustCLI(t, c.cfg, "automations", "pause", "collector")
+	c.adds("summary", "true\n", "report")
+	if out := mustCLI(t, c.cfg, "automations", "trust", "summary", "--yes", "--resume-all"); strings.Contains(out, "is paused") {
+		t.Fatalf("it says that what it turns on is paused:\n%s", out)
+	}
+	mustCLI(t, c.cfg, "automations", "pause", "collector")
 	mustCLI(t, c.cfg, "automations", "trust", "report", "--yes", "--resume-all")
 	mustCLI(t, c.cfg, "run", "report")
 }

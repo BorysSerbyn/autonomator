@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -23,7 +24,8 @@ type TrustReview struct {
 	Approval  trust.Approval
 	Approvals map[string]trust.Approval
 
-	PausedKeys []string
+	PausedKeys     []string
+	UnmetOnceAllOn []runstatus.Reason
 }
 
 type TurningOn int
@@ -79,7 +81,9 @@ func (g *graph) review(s Store, name string) (any, error) {
 	}
 	below := statusesBelow(o)
 	r.Paused, r.PausedKeys = statustree.Paused(below...)
-	r.Unmet = problem.Reasons(problem.EachOnce(append(t.Unfit, statustree.WhatStops(below...).OnceTrusted()...)))
+	stops := statustree.WhatStops(below...)
+	r.Unmet = problem.Reasons(problem.EachOnce(slices.Concat(t.Unfit, stops.OnceTrusted())))
+	r.UnmetOnceAllOn = problem.Reasons(problem.EachOnce(slices.Concat(t.Unfit, stops.OnceAllOn())))
 	for _, y := range trustedWith(needsBelow(o)) {
 		if rv := reviewOf(y); !rv.Why.IsZero() {
 			r.Approvals[y.Key()], r.Also = rv.Approval, append(r.Also, calledByKey(y.Key()))

@@ -68,7 +68,11 @@ func newTrustCmd(g group) *cobra.Command {
 						return err
 					}
 					if !wantsJSON(cmd) {
-						showReview(cmd, views.HookReview(reviewed, r.Unmet, time.Now()))
+						unmet := r.Unmet
+						if all {
+							unmet = r.UnmetOnceAllOn
+						}
+						showReview(cmd, views.HookReview(reviewed, unmet, time.Now()))
 					}
 					return nil
 				}})

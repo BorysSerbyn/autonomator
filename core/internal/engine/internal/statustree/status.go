@@ -61,6 +61,7 @@ type Stop struct {
 	Of     *Status
 	Trust  bool
 	Relied bool
+	Paused bool
 }
 
 type Stops []Stop
@@ -82,14 +83,14 @@ func WhatStops(heads ...*Status) Stops {
 			}
 			seen[at] = true
 			if s.Runs != nil && s.Runs.HoldsBack != nil && !spokenFor {
-				stops = append(stops, Stop{*s.Runs.HoldsBack, s, false, true})
+				stops = append(stops, Stop{*s.Runs.HoldsBack, s, false, true, s.Paused})
 			}
 			speaks := spokenFor
 			for _, p := range s.Problems {
 				if s.Untrusted && p.Setup {
-					stops = append(stops, Stop{p, s, true, relied})
+					stops = append(stops, Stop{p, s, true, relied, false})
 				} else if !spokenFor && (p.Blocks || relied && p.Severity == problem.Error) {
-					stops = append(stops, Stop{p, s, false, relied})
+					stops = append(stops, Stop{p, s, false, relied, s.Paused && s.Runs == nil && p.Blocks})
 					speaks = speaks || p.Blocks
 				}
 			}
@@ -106,6 +107,13 @@ func (ss Stops) Untrusted() []problem.Problem {
 
 func (ss Stops) OnceTrusted() []problem.Problem {
 	return ss.That(func(s Stop) bool { return !s.Trust })
+}
+
+func (ss Stops) OnceAllOn() []problem.Problem {
+	paused := ss.That(func(s Stop) bool { return s.Paused })
+	return slices.DeleteFunc(ss.OnceTrusted(), func(p problem.Problem) bool {
+		return slices.ContainsFunc(paused, func(o problem.Problem) bool { return o.What.String() == p.What.String() })
+	})
 }
 
 func (ss Stops) Said() (whats []said.Text) {

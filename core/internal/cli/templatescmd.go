@@ -250,11 +250,11 @@ func installTemplate(cmd *cobra.Command, client *engine.Client, plan engine.Temp
 	}
 	for _, x := range out.Also {
 		if x.Off {
-			off = append(off, "  "+product.Command+" "+edge.Tree+" resume "+x.Name)
+			off = append(off, x.Name)
 		}
 	}
 	if len(off) > 0 {
-		fmt.Fprintf(w, "That trusts the %s it relies on too, but leaves them off, and it won't run until they're on. Then turn them on:\n%s\n", edge.Nouns, strings.Join(off, "\n"))
+		fmt.Fprintf(w, "That trusts what it relies on too, but leaves %s off, and it won't run until all of it is on. To turn it all on at once, run this instead:\n  %s %s trust %s --resume-all\n", strings.Join(off, ", "), product.Command, edge.Tree, last.Name)
 	}
 	return nil
 }
