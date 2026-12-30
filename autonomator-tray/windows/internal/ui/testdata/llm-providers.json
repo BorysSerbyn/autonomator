@@ -77,14 +77,14 @@
       },
       "actions": [
         {
-          "name": "later",
-          "label": "Try it later",
+          "name": "move-down",
+          "label": "Move down",
           "command": [
             "automations",
             "provider",
             "standup",
             "claude-code",
-            "--later"
+            "--move-down"
           ]
         },
         {
@@ -130,25 +130,25 @@
       },
       "actions": [
         {
-          "name": "earlier",
-          "label": "Try it earlier",
+          "name": "move-up",
+          "label": "Move up",
           "command": [
             "automations",
             "provider",
             "standup",
             "codex",
-            "--earlier"
+            "--move-up"
           ]
         },
         {
-          "name": "later",
-          "label": "Try it later",
+          "name": "move-down",
+          "label": "Move down",
           "command": [
             "automations",
             "provider",
             "standup",
             "codex",
-            "--later"
+            "--move-down"
           ]
         },
         {
@@ -191,14 +191,14 @@
       },
       "actions": [
         {
-          "name": "earlier",
-          "label": "Try it earlier",
+          "name": "move-up",
+          "label": "Move up",
           "command": [
             "automations",
             "provider",
             "standup",
             "apple",
-            "--earlier"
+            "--move-up"
           ]
         },
         {

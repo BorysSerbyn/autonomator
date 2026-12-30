@@ -37,8 +37,8 @@
             "show",
             "set",
             "add",
-            "earlier",
-            "later"
+            "move-up",
+            "move-down"
           ]
         },
         "label": {

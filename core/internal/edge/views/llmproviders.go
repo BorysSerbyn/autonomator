@@ -45,7 +45,7 @@ type LLMProviderRow struct {
 	Problems     []SetupProblem   `json:"problems,omitempty" desc:"Problems are the provider's own, for the one it runs on."`
 	ModelHelp    string           `json:"modelHelp"`
 	Change       Action           `json:"change" desc:"Change changes what the list says of it: add --model or --effort with what I choose, empty for its default."`
-	Actions      []Action         `json:"actions" desc:"Actions move it on the list, and take it off: earlier, later and remove, each only where it makes sense."`
+	Actions      []Action         `json:"actions" desc:"Actions move it on the list, and take it off: move-up, move-down and remove, each only where it makes sense."`
 	CantDo       []SetupProblem   `json:"cantDo,omitempty" desc:"CantDo is what this one can't do that's asked of it (an effort or a model it doesn't have, a folder, a session, built-in tools). It keeps it from running only on the one it runs on."`
 }
 
@@ -96,10 +96,10 @@ func actionsOnTheList(command []string, at, of int) []Action {
 		out = append(out, Action{Name: name, Label: label, Command: append(slices.Clone(command), "--"+name)})
 	}
 	if at > 0 {
-		add("earlier", "Try it earlier")
+		add("move-up", "Move up")
 	}
 	if at < of-1 {
-		add("later", "Try it later")
+		add("move-down", "Move down")
 	}
 	if of > 1 {
 		add("remove", "Take it off the list")

@@ -267,24 +267,24 @@ commands:
     summary: Add a provider to those a prompt can run on, or change what its list says of one
     example: |-
       autono automations provider standup codex --effort high
-      autono automations provider standup codex --earlier
+      autono automations provider standup codex --move-up
       autono automations provider standup codex --remove
     flags:
-      - name: --earlier
-        type: bool
-        usage: try it before the one above it
       - name: --effort
         type: string
         usage: 'how hard the model thinks (empty: its default)'
       - name: --json
         type: bool
         usage: machine-readable output
-      - name: --later
-        type: bool
-        usage: try it after the one below it
       - name: --model
         type: string
         usage: 'the model it runs on there (empty: the provider''s default)'
+      - name: --move-down
+        type: bool
+        usage: try it after the one below it
+      - name: --move-up
+        type: bool
+        usage: try it before the one above it
       - name: --remove
         type: bool
         usage: take it off the list

@@ -170,12 +170,12 @@ extension CLI {
         return call(Components.Schemas.Change.self, arguments, trailing: trailing)
     }
 
-    public func automationsProvider(_ name: String, provider: String, earlier: Bool = false, effort: String? = nil, later: Bool = false, model: String? = nil, remove: Bool = false) -> Result<Components.Schemas.LLMProvidersView, Failure> {
+    public func automationsProvider(_ name: String, provider: String, effort: String? = nil, model: String? = nil, moveDown: Bool = false, moveUp: Bool = false, remove: Bool = false) -> Result<Components.Schemas.LLMProvidersView, Failure> {
         var arguments: [String] = ["automations", "provider"]
-        if earlier { arguments.append("--earlier") }
         if let value = effort { arguments += ["--effort", value] }
-        if later { arguments.append("--later") }
         if let value = model { arguments += ["--model", value] }
+        if moveDown { arguments.append("--move-down") }
+        if moveUp { arguments.append("--move-up") }
         if remove { arguments.append("--remove") }
         var trailing: [String] = []
         trailing.append(name)

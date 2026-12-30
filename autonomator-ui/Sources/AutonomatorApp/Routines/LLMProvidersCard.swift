@@ -75,8 +75,8 @@ struct LLMProvidersCard: View {
                 Spacer(minLength: 8)
                 Text(provider.uses).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
             }
-            changer("arrow.up", provider.action(.earlier))
-            changer("arrow.down", provider.action(.later))
+            changer("arrow.up", provider.action(.move_hyphen_up))
+            changer("arrow.down", provider.action(.move_hyphen_down))
             changer("xmark", provider.action(.remove))
         }
         .padding(.trailing, SettingsMetrics.rowInset)

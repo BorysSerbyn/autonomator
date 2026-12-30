@@ -376,14 +376,14 @@ func problemsUnder(ps []views.SetupProblem) (lines string) {
 
 func newRunsOnCmd() *cobra.Command {
 	var model, effort string
-	var earlier, later, remove bool
+	var moveUp, moveDown, remove bool
 	cmd := &cobra.Command{
 		Use:   "provider <name> <provider>",
 		Short: "Add a provider to those a prompt can run on, or change what its list says of one",
 		Long: "It runs on the first on its list that's set up and enabled. One that isn't on the list yet is added at its end. The list becomes your own then, in place of its file's: `" +
 			product.Command + " settings reset " + automations.Key("<name>", settings.LLMProvidersField) + "` brings that one back.",
 		Example: "  " + product.Command + " " + edge.Tree + " provider standup codex --effort high\n" +
-			"  " + product.Command + " " + edge.Tree + " provider standup codex --earlier\n" +
+			"  " + product.Command + " " + edge.Tree + " provider standup codex --move-up\n" +
 			"  " + product.Command + " " + edge.Tree + " provider standup codex --remove",
 		Args: cobra.ExactArgs(2),
 		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
@@ -395,9 +395,9 @@ func newRunsOnCmd() *cobra.Command {
 				}
 			}
 			switch {
-			case earlier:
+			case moveUp:
 				change.By = -1
-			case later:
+			case moveDown:
 				change.By = 1
 			}
 			if err := client.ListLLMProvider(args[0], change); err != nil {
@@ -417,10 +417,10 @@ func newRunsOnCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&model, "model", "", "the model it runs on there (empty: the provider's default)")
 	cmd.Flags().StringVar(&effort, "effort", "", "how hard the model thinks (empty: its default)")
-	cmd.Flags().BoolVar(&earlier, "earlier", false, "try it before the one above it")
-	cmd.Flags().BoolVar(&later, "later", false, "try it after the one below it")
+	cmd.Flags().BoolVar(&moveUp, "move-up", false, "try it before the one above it")
+	cmd.Flags().BoolVar(&moveDown, "move-down", false, "try it after the one below it")
 	cmd.Flags().BoolVar(&remove, "remove", false, "take it off the list")
-	cmd.MarkFlagsMutuallyExclusive("earlier", "later", "remove")
+	cmd.MarkFlagsMutuallyExclusive("move-up", "move-down", "remove")
 	jsonFlag(cmd.Flags(), views.LLMProvidersView{})
 	return cmd
 }

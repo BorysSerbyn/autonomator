@@ -110,7 +110,7 @@ func (l *llmProviders) row(i int) fyne.CanvasObject {
 	for _, move := range []struct {
 		name string
 		icon fyne.Resource
-	}{{"earlier", upIcon}, {"later", downIcon}, {"remove", theme.CancelIcon()}} {
+	}{{"move-up", upIcon}, {"move-down", downIcon}, {"remove", theme.CancelIcon()}} {
 		a, can := cli.Find(is.Actions, move.name)
 		b := widget.NewButtonWithIcon("", move.icon, func() { l.change(a) })
 		b.Importance = widget.LowImportance

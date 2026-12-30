@@ -173,7 +173,7 @@ func TestAnAutomationsProviders(t *testing.T) {
 		t.Error("the first moves up, or the last down")
 	}
 	test.Tap(arrows[1])
-	f.mustHaveRun(t, change+"claude-code --later --json")
+	f.mustHaveRun(t, change+"claude-code --move-down --json")
 
 	test.Tap(rowOf(t, r.Content(), "Runs on this"))
 	model := entryWith(t, r.Content(), "opus")

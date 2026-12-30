@@ -66,8 +66,8 @@ components:
             - show
             - set
             - add
-            - earlier
-            - later
+            - move-up
+            - move-down
           type: string
         review:
           description: |-
@@ -1104,7 +1104,7 @@ components:
       additionalProperties: false
       properties:
         actions:
-          description: 'Actions move it on the list, and take it off: earlier, later and remove, each only where it makes sense.'
+          description: 'Actions move it on the list, and take it off: move-up, move-down and remove, each only where it makes sense.'
           items:
             $ref: '#/components/schemas/Action'
           type: array

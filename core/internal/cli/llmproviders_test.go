@@ -53,7 +53,7 @@ func TestAnAutomationsProvidersAreShownSetAndReset(t *testing.T) {
 	desk := l.Others[0].Add
 	mustCLI(t, cfg, append(desk.Command, "--effort", "low")...)
 	shown(append(authors, "desk effort=low")...)
-	mustCLI(t, cfg, "automations", "provider", "brief", "desk", "--earlier")
+	mustCLI(t, cfg, "automations", "provider", "brief", "desk", "--move-up")
 	l = shown("codex (Not set up)", "desk effort=low (Runs on this)", "claude-code model=opus effort=high")
 	for _, change := range [][]string{append(l.List[2].Change.Command, "--model", "", "--effort", ""), l.List[0].Actions[1].Command} {
 		mustCLI(t, cfg, change...)

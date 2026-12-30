@@ -318,26 +318,26 @@ func (c CLI) AutomationsPause(automation string) (contract.Change, error) {
 }
 
 type AutomationsProviderFlags struct {
-	Earlier bool
-	Effort  string
-	Later   bool
-	Model   string
-	Remove  bool
+	Effort   string
+	Model    string
+	MoveDown bool
+	MoveUp   bool
+	Remove   bool
 }
 
 func (c CLI) AutomationsProvider(name string, provider string, f AutomationsProviderFlags) (contract.LLMProvidersView, error) {
 	args := []string{"automations", "provider"}
-	if f.Earlier {
-		args = append(args, "--earlier")
-	}
 	if f.Effort != "" {
 		args = append(args, "--effort", f.Effort)
 	}
-	if f.Later {
-		args = append(args, "--later")
-	}
 	if f.Model != "" {
 		args = append(args, "--model", f.Model)
+	}
+	if f.MoveDown {
+		args = append(args, "--move-down")
+	}
+	if f.MoveUp {
+		args = append(args, "--move-up")
 	}
 	if f.Remove {
 		args = append(args, "--remove")
