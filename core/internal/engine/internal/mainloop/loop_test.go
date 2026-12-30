@@ -239,28 +239,22 @@ func TestClosingTakesWhatComesWhileAHookIsBusyAndNothingAfterTheLast(t *testing.
 	}
 }
 
-func TestABusyHookIsAskedWhetherItWantsAChangeOnlyOnceItsDone(t *testing.T) {
+func TestAHookGoesOnlyForAChangeATriggerOfItsHears(t *testing.T) {
 	r := newRecorder()
 	h := r.hook("acts", Acting)
 	wants := true
-	r.hearing["part"] = []Trigger{hearsAPart{h, func() bool { return wants }}}
-	first := r.gate("acts")
-	said := Change{Parts: []Part{{Name: "part"}}}
-	r.Changed(t.Context(), said)
-	waitFor(t, r.has("acts"))
-	for range 3 {
-		r.Changed(t.Context(), said)
-	}
-	wants = false
-	close(first)
-	r.Going.Wait()
-	if ran := r.got(); len(ran) != 1 {
-		t.Fatalf("ran %d times, though nothing was left to do", len(ran))
-	}
-	wants = true
-	r.Changed(t.Context(), said)
-	r.Going.Wait()
-	if ran := r.got(); len(ran) != 2 {
-		t.Fatalf("ran %d times", len(ran))
+	r.hearing["part"] = []Trigger{hearsAPart{h, func() bool { return wants }}, hearsAPart{h, nil}}
+	r.hearing["another"] = []Trigger{hearsAPart{h, func() bool { return wants }}}
+	for _, c := range []struct {
+		part  string
+		wants bool
+		runs  int
+	}{{"part", true, 1}, {"another", false, 1}, {"another", true, 2}, {"nobody's", true, 2}} {
+		wants = c.wants
+		r.Changed(t.Context(), Change{Parts: []Part{{Name: c.part}}})
+		r.Going.Wait()
+		if ran := r.got(); len(ran) != c.runs {
+			t.Fatalf("%+v: ran %d times", c, len(ran))
+		}
 	}
 }

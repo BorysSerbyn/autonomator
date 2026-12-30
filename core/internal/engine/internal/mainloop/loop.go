@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -28,24 +29,27 @@ type Loop struct {
 	Going       *going.Count
 	WaitsAtMost time.Duration
 
-	mu      sync.Mutex
-	ctx     context.Context
-	hooks   map[string]*hookNow
-	changed [turns]*changed
-	waiting [turns]map[*hookNow]bool
-	busy    [turns]int
-	pipes   pipes
-	over    []*passing.Change
-	looks   bool
-	built   chan struct{}
-	closing bool
-	closed  bool
+	mu        sync.Mutex
+	ctx       context.Context
+	hooks     map[string]*hookNow
+	changed   [turns]*changed
+	waiting   [turns]inSteps
+	overdue   [turns]inSteps
+	busy      [turns]int
+	pipes     pipes
+	heldSince time.Time
+	limited   bool
+	built     chan struct{}
+	closing   bool
+	closed    bool
 }
 
 type hookNow struct {
 	name  string
 	run   *run
 	waits []*event
+	in    *inSteps
+	step  int
 	again *time.Timer
 	stuck bool
 }
@@ -60,41 +64,24 @@ type run struct {
 
 type event struct {
 	to       Hook
-	asks     []ask
-	wanted   bool
 	onlyIdle bool
+	overdue  bool
 	observed []occurrence.Observed
 	because  []*passing.Change
 	byHand   bool
-	until    time.Time
 	awaited  awaited
 }
 
-type ask struct {
-	trigger Trigger
-	part    string
-}
-
 func (e *event) absorbs(o *event) {
-	e.to, e.wanted, e.byHand = o.to, e.wanted || o.wanted, e.byHand || o.byHand
-	e.asks = append(e.asks, o.asks...)
+	e.to, e.byHand, e.overdue = o.to, e.byHand || o.byHand, e.overdue || o.overdue
 	e.observed = append(e.observed, o.observed...)
-	e.because = append(e.because, o.because...)
+	for _, c := range o.because {
+		if !slices.Contains(e.because, c) {
+			e.because = append(e.because, c)
+		}
+	}
 	e.awaited.byAll(o.awaited)
 	o.awaited.ended(nil)
-	if o.until.Before(e.until) {
-		e.until = o.until
-	}
-}
-
-func (e *event) isWanted() bool {
-	for _, a := range e.asks {
-		if e.wanted {
-			break
-		}
-		e.wanted = a.trigger.Hears(a.part)
-	}
-	return e.wanted
 }
 
 type Given struct {
@@ -123,17 +110,10 @@ func (l *Loop) GivesAndFollows(by context.Context, each ...Given) (ended func(ct
 }
 
 func (l *Loop) gives(by context.Context, whatFollows bool, each []Given) (ended func(ctx context.Context) error) {
-	r := runIn(by)
-	w := newWaiter(whatFollows && r == nil)
-	until := time.Now().Add(l.waitsAtMost())
+	w := newWaiter(whatFollows && runIn(by) == nil)
 	l.mu.Lock()
 	for _, g := range each {
-		e := &event{to: g.To, wanted: true, onlyIdle: g.OnlyIdle, observed: g.Observed, byHand: g.ByHand, until: until}
-		if r != nil {
-			e.awaited.byWhoFollows(r.awaited)
-		}
-		e.awaited.by(w, true)
-		l.arrives(e)
+		l.arrives(&event{to: g.To, onlyIdle: g.OnlyIdle, observed: g.Observed, byHand: g.ByHand, awaited: whoAwaits(by, w, true)})
 	}
 	l.mu.Unlock()
 	l.goesOn()
@@ -172,49 +152,57 @@ func (l *Loop) waitsForItsTurn(h *hookNow) {
 	if h.run != nil || len(h.waits) == 0 {
 		return
 	}
-	turn := h.waits[0].to.Way().Turn
-	if l.waiting[turn] == nil {
-		l.waiting[turn] = map[*hookNow]bool{}
+	h.noLongerWaits()
+	first := h.waits[0]
+	turn := first.to.Way().Turn
+	if h.in, h.step = &l.waiting[turn], 0; first.overdue {
+		h.in = &l.overdue[turn]
 	}
-	l.waiting[turn][h] = true
+	if turn == Showing {
+		h.step = first.to.Step()
+	}
+	h.in.add(h)
+}
+
+func (h *hookNow) noLongerWaits() {
+	if h.in != nil {
+		delete((*h.in)[h.step], h)
+		h.in = nil
+	}
 }
 
 func (h *hookNow) isStuck() error { return fmt.Errorf("can't %s: %w", h.name, ErrStuck) }
 
-func (l *Loop) fires(turn Turn, h *hookNow) {
-	delete(l.waiting[turn], h)
+func (l *Loop) fires(h *hookNow) {
+	e := l.takes(h)
+	l.Going.Go(func() { l.finished(h, e, l.runs(h, e)) })
+}
+
+func (l *Loop) takes(h *hookNow) *event {
+	h.noLongerWaits()
 	e := h.waits[0]
 	h.waits[0] = nil
 	h.waits = h.waits[1:]
-	h.run = &run{turn: turn, awaited: e.awaited}
-	l.busy[turn]++
-	if !e.wanted {
-		l.mu.Unlock()
-		wanted := e.isWanted()
-		l.mu.Lock()
-		if !wanted {
-			l.isDone(h, nil)
-			return
-		}
-	}
+	h.run = &run{turn: e.to.Way().Turn, awaited: e.awaited}
+	l.busy[h.run.turn]++
 	l.triesNoLater(h)
-	ctx := passing.Because(in(cmp.Or(l.ctx, context.Background()), h.run), e.because)
-	l.Going.Go(func() { l.finished(h, e, l.runs(ctx, h, e)) })
+	return e
 }
 
-func (l *Loop) runs(ctx context.Context, h *hookNow, e *event) error {
+func (l *Loop) runs(h *hookNow, e *event) error {
 	if !l.Stands(e.to) {
 		return errGone
 	}
 	l.getsStuckAfter(e.to.Way().AtMost, h, h.run)
-	return e.to.Fire(ctx, Fired{Observed: e.observed, ByHand: e.byHand, again: &h.run.again})
+	ctx := passing.Because(in(l.runsUnder(), h.run), e.because)
+	return e.to.Fire(ctx, Fired{Observed: e.observed, ByHand: e.byHand, Because: e.because, again: &h.run.again})
 }
 
 func (l *Loop) finished(h *hookNow, e *event, err error) {
 	l.mu.Lock()
 	r, wasStuck := h.run, h.stuck
 	if r.again > 0 && !l.stops() {
-		l.triesLater(h, &event{to: e.to, wanted: true, observed: e.observed, byHand: e.byHand, because: e.because}, r.again)
+		l.triesLater(h, &event{to: e.to, observed: e.observed, byHand: e.byHand, because: e.because}, r.again)
 	}
 	l.isDone(h, err)
 	l.mu.Unlock()
@@ -245,6 +233,12 @@ func (l *Loop) forgetsIfDone(h *hookNow) {
 	}
 }
 
+func (l *Loop) runsUnder() context.Context {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return cmp.Or(l.ctx, context.Background())
+}
+
 func (l *Loop) stops() bool { return l.closing || l.ctx != nil && l.ctx.Err() != nil }
 
 func (l *Loop) triesLater(h *hookNow, e *event, after time.Duration) {
@@ -255,7 +249,6 @@ func (l *Loop) triesLater(h *hookNow, e *event, after time.Duration) {
 		l.mu.Lock()
 		if h.again == again {
 			h.again = nil
-			e.until = time.Now().Add(l.waitsAtMost())
 			l.arrives(e)
 		}
 		l.mu.Unlock()

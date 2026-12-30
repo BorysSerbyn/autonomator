@@ -81,28 +81,6 @@ func TestAHookThatWentWhileItWaitedForItsTurnNeverRuns(t *testing.T) {
 	}
 }
 
-func TestWhatJustCameStillWaitsWhenSomethingBesideItHasWaitedEnough(t *testing.T) {
-	r := newRecorder()
-	r.WaitsAtMost = time.Minute
-	settles := r.gate("settles")
-	r.Gives(t.Context(), r.given("one", "settles", Settling))
-	long := &event{to: r.hook("long", Acting), wanted: true, until: time.Now().Add(-time.Second)}
-	r.mu.Lock()
-	r.arrives(long)
-	r.mu.Unlock()
-	r.Gives(t.Context(), r.given("fresh", "just came", Acting))
-	waitFor(t, func() bool { return slices.Contains(r.got(), "long") })
-	time.Sleep(20 * time.Millisecond)
-	if ran := r.got(); !slices.Equal(ran, []string{"long"}) {
-		t.Fatalf("ran %q while a controller hadn't finished", ran)
-	}
-	close(settles)
-	r.Going.Wait()
-	if ran := r.got(); !slices.Equal(ran, []string{"long", "settles", "just came"}) {
-		t.Fatalf("ran %q", ran)
-	}
-}
-
 func TestAHookNothingGoesOnWithIsForgottenHoweverItEnded(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		finishes := make(chan struct{})
