@@ -29,12 +29,13 @@ What the app does for me. Its words are in the [[Glossary]]. Commands, their fla
 ### What a prompt can set
 Each left out keeps the default.
 - **Servers and tools**: the servers it uses and the tools it may call, two accounts of one plugin included
-- **Timeout**, and **effort** (how hard the model thinks)
+- **Providers**: the ones it can run on, in order of preference, each with a model and an effort (how hard the model thinks) of its own
+- **Timeout**
 - **Folder**: where it works instead of an empty temporary folder, with that folder's own project instructions (`CLAUDE.md`, `AGENTS.md`)
 - **Built-in tools**: which of the agent CLI's own tools it gets; none by default
 - **Save session**: keep the agent's session, so I can resume it in that CLI
 - **Parameters**: values that make a shared routine mine, asked for at install and changeable later
-- **Platforms and backends** it works on
+- **Platforms** it works on
 
 ## Programs
 - **An executable of mine**, with a file saying what it runs, whether it writes, and what it needs. The app runs its own copy of both; updating it copies them again
@@ -87,14 +88,15 @@ Each left out keeps the default.
 
 ## Model backend
 - **Providers**: what I've set up to run prompts, each a file with a name: Claude Code on my Claude plan (`claude-code`), OpenAI's Codex CLI on my Codex sign-in (`codex`), and any number of model APIs, Anthropic's or any OpenAI-compatible one, hosted or my own. Adding one never changes another. OpenAI-compatible APIs and `codex` are experimental, and said to be where they're chosen
-- **Prompts run on one of them**, chosen by a setting
+- **Each prompt says which it can run on**, in order of preference, and runs on the first that's set up and enabled. There's no default, and it doesn't move to another because that one has a problem or is past its limit. When none can be used, that's a problem of the prompt's, and it doesn't run
+- **I can replace a prompt's list** with my own, models and efforts included, and go back to its author's
 - **One I disable** can't be used, and keeps its file and key
 - **One with a problem** is yellow, and red once an automation that's on uses it
 - **An app can serve it**: a model server on my machine can be an app the provider needs, kept open while an automation that's on uses that provider. The provider is red as soon as it closes, and well again once it's back
 - **Apple Intelligence** runs my prompts through apfel, a third-party server, as such an app. On a Mac that can have it, setup offers it, and installs and adds apfel if I agree
 - **Every prompt relies on it**, as on anything else it needs: its provider's problems are each prompt's too, and a run doesn't start while the provider can't work
 - **With no provider enabled**, that's a problem until one is, templates offer only what needs no model, and a prompt can't be added or run. A machine that only runs programs can say it needs none, in the installer or the CLI. Adding or enabling one later needs no reinstall
-- **Which model**: prompts name Claude models. On another API they all run on the one model I set for that provider, unless one names a model of that API's
+- **Which model**: the one the prompt's list names for that provider, or else the provider's own. A family, such as `sonnet`, is the newest model of it the provider offers, so a new release needs no change; an exact name keeps to that one. History says which model a run used. `codex` takes only exact names
 - **Usage limit**: each provider has its own, and only what runs on it is held back. Runs on a schedule or an event don't start past a share of my Claude plan, or past the dollars I set for Anthropic's API. On any other provider there's no limit, and a run that hits Codex's own fails, saying so. While I'm over it the status is yellow; a run that comes due is recorded as skipped, with why, and turns its automation red. A run I start, or a catch-up, still runs, with a warning. `usage` shows where I stand
 - **No dollar figure is ever worked out** for runs on a plan
 

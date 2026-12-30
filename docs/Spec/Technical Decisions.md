@@ -30,12 +30,15 @@ Anyone, a company included, may use, change and share the app for their own work
 ## Decision: a model backend is an API key, or an agent CLI on my plan
 Every backend sits behind one interface, a package each, and nothing else knows which one runs. A **provider** is one I've set up, a file of its own: Claude Code, Codex, or a model API. `api` is the backend of every model API, its protocol following its URL, so two of them are two providers on one backend, each with its own key. `claude-code` and `codex` run the agent's own CLI without a window, since a plan's credentials are reserved for its maker's apps and scripting the CLI is the sanctioned way to use a plan. An install that only runs programs has none, and says so once.
 
+No provider is the default. A prompt lists the ones it can run on, and the graph gives it a line to exactly one: the first that's set up and enabled. So one provider alone can affect its status, and where it runs changes only when I change something, never because a provider is down or past its limit.
+
 An agent CLI changes under the app, so what the app asks of it has an implementation per version that broke something, and an app update never forces a CLI update.
 
 ### Rejected
 - **Only an API key**: whoever has a Claude plan would pay twice
 - **The plan's credentials used from the app**: against Anthropic's terms, and blocked
 - **A backend per model API**: which API it is belongs to its provider, and isn't another way to run a routine
+- **Moving to the next provider when one has a problem or is past its limit**: where a prompt runs, and what its colour means, would depend on what else is wrong at the time
 - **One model API, in the config's settings**: choosing another overwrote the last, and servers shared a key
 - **A backend of our own for Apple Intelligence**: a Swift helper to build, sign and keep up with Apple's framework, for what apfel already serves over the `api` backend's protocol, with the same small model
 

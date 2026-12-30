@@ -44,13 +44,13 @@ A routine's, a program's, a hook's or a stream's screen shows what it needs too:
 - **Overview**: last and next run, why it can't be scheduled, its schedule with a days-and-time picker or custom cron (applied on **Save**), and what it can reach (tinted tools write)
 - **Runs**: each run with its outcome, final text, writes and every tool call with what it returned (folded until opened); **Open Report** opens a readable report
 - **Memories**: what this routine is told to remember; add and remove them
-- **Settings**: its own settings (timeout, effort, folder, parameters, …)
+- **Settings**: its own settings (timeout, folder, parameters, …)
 
 A program's screen (see [[Guides/Writing a program|Writing a program]]) is the same, but:
 - **Dry Run** says what it does with this program, under it in the arrow's menu: one that writes is passed `--dry-run`; one that doesn't runs as it is. Either way it needs trusting first: until it's trusted, neither **Run Now** nor **Dry Run** is offered
 - **What it runs**, in place of what it can reach: the app's copy of its executable and its SHA-256 (the copy button copies all of it), whether it writes, its arguments, and its secrets, each with the variable it's passed as and whether it's stored. **Sign In…**, while one isn't, opens your browser to enter them
 - **Runs**: each run's summary, exit code, whether it was a dry run, when it finished, and what it printed; past a limit, only its start and end are kept, and it says so
-- **Settings**: fewer settings of its own (no model, effort or folder); then its `automation.yaml`, read-only (`autono automations update` changes it), with its description and data folder, where it works
+- **Settings**: fewer settings of its own (no provider, model or folder); then its `automation.yaml`, read-only (`autono automations update` changes it), with its description and data folder, where it works
 - No **Memories**; **Delete…** removes its copy, settings, trust and secrets, and keeps its run history and data folder
 
 What each of these means is in [[Guides/Routines|Routines]].
@@ -64,7 +64,7 @@ A routine's screen (or a program's, for a program hook), but:
 - **Turn On…** while it's off, or it or its stream isn't trusted: its review covers its stream, and its confirm trusts both and turns it on ([[#Turning one on]]); else **Pause**. No schedule and no next run
 - **When it runs**: "When A meeting starts (from calendar)", with its stream's state when it's paused or failing; open it for its stream (click to open it), the event type, batches, staleness and rate
 - **Runs**: each run's origin (`event`, `catch-up` when caught up, or `manual` when fired) and the events it ran for: type, time, stream and data, shown as plain text
-- **Memories** for an LLM hook only; **Settings** has its own (on, staleness, timeout, rate; an LLM hook's effort, folder, …) and its file, read-only
+- **Memories** for an LLM hook only; **Settings** has its own (on, staleness, timeout, rate; an LLM hook's folder, …) and its file, read-only
 - **Delete…** removes its copy, settings, trust and secrets, and keeps its run history
 
 ## A stream's screen
