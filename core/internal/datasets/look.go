@@ -330,8 +330,8 @@ func (f Folder) at(file string) string { return filepath.Join(string(f), filepat
 
 func (f Folder) eachIn(ctx context.Context, dir string, visit func(is Found, file string, e fs.DirEntry) error) error {
 	top := f.at(dir)
-	if real, err := filepath.EvalSymlinks(string(f)); err == nil {
-		top = Folder(real).at(dir)
+	if linked, err := filepath.EvalSymlinks(string(f)); err == nil {
+		top = Folder(linked).at(dir)
 	}
 	return filepath.WalkDir(top, unlessGone(func(at string, e fs.DirEntry) error {
 		if err := ctx.Err(); err != nil {

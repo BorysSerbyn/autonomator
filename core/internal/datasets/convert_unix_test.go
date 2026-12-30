@@ -36,6 +36,10 @@ func TestAConversionKeepsEachFilesAgeAndTheFilesAsTheyWere(t *testing.T) {
 	put(t, f, "v1/files/screens/a.json", `{"said": "a"}`, day)
 	put(t, f, "v1/files/notes/b.json", `{"said": "b"}`, 9*day)
 	put(t, f, ".converting-1/files/by-a-crash.json", "{}", day)
+	put(t, f, "v1/converted.json", "[]", day)
+	if l := looked(t, f, was, nil); !l.AllFits(was) || len(l.Moves) != 0 {
+		t.Fatalf("after a crash just before the last one took effect: %+v", l)
+	}
 	to := withScript(t, `test "$1" = 1
 mkdir captures
 for file in notes/*.json; do sed s/said/text/ "$file" > new && mv new "$file"; done
