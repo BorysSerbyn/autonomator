@@ -675,7 +675,7 @@ commands:
         usage: how long its server keeps the model loaded after a request (default 1m)
       - name: --model
         type: string
-        usage: the model prompts run on with it (default each prompt's own)
+        usage: the model prompts run on with it when their list gives none
       - name: --replace
         type: bool
         usage: replace the provider of that name
@@ -900,7 +900,7 @@ commands:
     usage: autono settings set <key> <value>
     summary: Change a setting (validated against its type and limits)
     example: |-
-      autono settings set llm.backend claude-code
+      autono settings set automations.standup.llmProviders "claude-code model=opus effort=high, codex"
       autono settings set automations.standup.timeout 30m
     flags:
       - name: --json
@@ -909,14 +909,14 @@ commands:
     jsonOutput: cli/settings-set.schema.json
   - command: setup
     usage: autono setup [flags]
-    summary: 'Guided setup: what only I can set up, such as the model backend, sign-ins, permissions and trusting automations'
+    summary: 'Guided setup: what only I can set up, such as a provider to run prompts on, sign-ins, permissions and trusting automations'
     flags:
-      - name: --backend
-        type: bool
-        usage: only choose the model backend, even when one is chosen and works (the installer runs it)
       - name: --json
         type: bool
         usage: list the setup problems and the commands that fix each, changing nothing
+      - name: --provider
+        type: bool
+        usage: only add a provider, even when there is one (the installer runs it)
       - name: --watch
         type: bool
         usage: print it again, as one JSON line, each time it changes (until stopped)
@@ -939,6 +939,9 @@ commands:
     usage: autono status [<name>] [flags]
     summary: Show the status of the app, or of one thing in it, and of what's below it
     flags:
+      - name: --change
+        type: string
+        usage: 'with --detail evaluators, the change to show, by its key (default: the last one that got to what the graph is of)'
       - name: --check
         type: bool
         usage: check everything again first, and fail if a problem is an error
@@ -946,9 +949,16 @@ commands:
         type: string
         default: tree
         usage: 'how much to show: minimum, tree, all, graph, loops or evaluators'
+      - name: --graph
+        type: string
+        usage: 'with --detail evaluators, which of the things that are followed to draw the graph of, by its word in the legend (default: all of them in one)'
+      - name: --height
+        type: int
+        default: "0"
+        usage: with --detail evaluators, how high the room for it is
       - name: --hide
         type: stringSlice
-        usage: with --detail graph or loops, a group not to draw, by its word in the legend, or with evaluators one to draw as a single line (repeatable)
+        usage: with --detail graph or loops, a group not to draw, by its word in the legend (repeatable)
       - name: --json
         type: bool
         usage: machine-readable output
@@ -956,17 +966,21 @@ commands:
         type: bool
         usage: only this core's own tree, not its remotes'
       - name: --open
-        type: string
-        usage: with --detail evaluators, the thing to draw with each of its pieces of state and evaluators by name, by its key in nodes
+        type: stringArray
+        usage: with --detail evaluators, what to draw opened, by the words the drawing gives (repeatable)
+      - name: --questions
+        type: bool
+        usage: with --watch and --detail evaluators, read what to draw from stdin, a JSON line each time it's something else
       - name: --show
         type: stringSlice
-        usage: with --detail graph, loops or evaluators, a group hidden by default to draw, by its word in the legend (repeatable)
-      - name: --tall
-        type: bool
-        usage: 'with --detail evaluators, draw it for a narrow window, such as a phone''s: its lines further apart, with larger names above them'
+        usage: with --detail graph or loops, a group hidden by default to draw, by its word in the legend (repeatable)
       - name: --watch
         type: bool
         usage: print it again, as one JSON line, each time it changes (until stopped)
+      - name: --width
+        type: int
+        default: "0"
+        usage: with --detail evaluators, how wide the room for it is
     jsonOutput: cli/status.schema.json
   - command: stop
     usage: autono stop <routine> [flags]
@@ -1190,8 +1204,8 @@ commands:
         usage: print it again, as one JSON line, each time it changes (until stopped)
     jsonOutput: cli/update-status.schema.json
   - command: usage
-    usage: autono usage [flags]
-    summary: 'LLM usage against its limit: the Claude plan''s usage (claude-code) or spend on Anthropic''s API (api); none on codex'
+    usage: autono usage [<provider>] [flags]
+    summary: 'A provider''s usage against its limit: the Claude plan''s, or the spend on Anthropic''s API; none on Codex'
     flags:
       - name: --json
         type: bool

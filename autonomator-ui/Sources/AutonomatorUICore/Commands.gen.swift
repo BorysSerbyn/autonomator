@@ -610,9 +610,9 @@ extension CLI {
         return call(Components.Schemas.SettingState.self, arguments, trailing: trailing)
     }
 
-    public func setup(backend: Bool = false) -> Result<Components.Schemas.SetupOutput, Failure> {
+    public func setup(provider: Bool = false) -> Result<Components.Schemas.SetupOutput, Failure> {
         var arguments: [String] = ["setup"]
-        if backend { arguments.append("--backend") }
+        if provider { arguments.append("--provider") }
         var trailing: [String] = []
         return call(Components.Schemas.SetupOutput.self, arguments, trailing: trailing)
     }
@@ -626,15 +626,19 @@ extension CLI {
         return call(Components.Schemas.StartOutput.self, arguments, trailing: trailing)
     }
 
-    public func status(_ name: String? = nil, check: Bool = false, detail: String? = nil, hide: [String] = [], local: Bool = false, `open`: String? = nil, show: [String] = [], tall: Bool = false) -> Result<Components.Schemas.RunStatus, Failure> {
+    public func status(_ name: String? = nil, change: String? = nil, check: Bool = false, detail: String? = nil, graph: String? = nil, height: Int? = nil, hide: [String] = [], local: Bool = false, `open`: [String] = [], questions: Bool = false, show: [String] = [], width: Int? = nil) -> Result<Components.Schemas.RunStatus, Failure> {
         var arguments: [String] = ["status"]
+        if let value = change { arguments += ["--change", value] }
         if check { arguments.append("--check") }
         if let value = detail { arguments += ["--detail", value] }
+        if let value = graph { arguments += ["--graph", value] }
+        if let value = height { arguments += ["--height", String(value)] }
         for value in hide { arguments += ["--hide", value] }
         if local { arguments.append("--local") }
-        if let value = `open` { arguments += ["--open", value] }
+        for value in `open` { arguments += ["--open", value] }
+        if questions { arguments.append("--questions") }
         for value in show { arguments += ["--show", value] }
-        if tall { arguments.append("--tall") }
+        if let value = width { arguments += ["--width", String(value)] }
         var trailing: [String] = []
         if let value = name { trailing.append(value) }
         return call(Components.Schemas.RunStatus.self, arguments, trailing: trailing)
@@ -791,9 +795,10 @@ extension CLI {
         return call(Components.Schemas.UpdateStatus.self, arguments, trailing: trailing)
     }
 
-    public func usage() -> Result<Components.Schemas.UsageReport, Failure> {
+    public func usage(_ provider: String? = nil) -> Result<Components.Schemas.UsageReport, Failure> {
         var arguments: [String] = ["usage"]
         var trailing: [String] = []
+        if let value = provider { trailing.append(value) }
         return call(Components.Schemas.UsageReport.self, arguments, trailing: trailing)
     }
 

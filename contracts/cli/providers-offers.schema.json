@@ -2,6 +2,97 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "providers-offers.schema.json",
   "$defs": {
+    "Action": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "enum": [
+            "run",
+            "dry-run",
+            "stop",
+            "review",
+            "turn-on",
+            "pause",
+            "resume",
+            "logs",
+            "report",
+            "fire",
+            "fire-dry-run",
+            "sign-in",
+            "catch-up",
+            "dismiss",
+            "edit",
+            "delete",
+            "memories",
+            "allow",
+            "open",
+            "trust",
+            "install",
+            "connect",
+            "enable",
+            "disable",
+            "check",
+            "remove",
+            "sign-out",
+            "show",
+            "set",
+            "add"
+          ]
+        },
+        "label": {
+          "type": "string",
+          "description": "Label is what a button or menu item for it says."
+        },
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Command takes it: the CLI's arguments after its executable, to run as\nthey are (with --json, but sign-in, which asks in a browser: --browser),\nplus what the action asks for: fire's --event-json, dismiss's occurrence\nor --all, edit's --from, report's --title and --description."
+        },
+        "confirm": {
+          "$ref": "#/$defs/Confirm",
+          "description": "Confirm, when set, is what to ask before taking it."
+        },
+        "review": {
+          "type": "boolean",
+          "description": "Review is true when taking it trusts something not yet reviewed: show\nits review (the review action's output) first, and take it from there."
+        },
+        "help": {
+          "type": "string",
+          "description": "Help is its button's tooltip, when it has one."
+        },
+        "setting": {
+          "type": "string",
+          "description": "Setting, for set, is the setting it sets: show that setting's row, which\nsets it with `settings set`, rather than a button."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "label",
+        "command"
+      ],
+      "description": "Action is something that can be done to an automation or stream now, with the command that does it."
+    },
+    "Confirm": {
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "title",
+        "text"
+      ],
+      "description": "Confirm is what to ask before taking an action."
+    },
     "ProviderOfferView": {
       "properties": {
         "name": {
@@ -51,6 +142,17 @@
         "needsKey": {
           "type": "boolean"
         },
+        "signIn": {
+          "$ref": "#/$defs/Action",
+          "description": "SignIn signs in to it, while it's installed and isn't: before adding it, or after."
+        },
+        "settings": {
+          "items": {
+            "$ref": "#/$defs/ProviderSetting"
+          },
+          "type": "array",
+          "description": "Settings are what it would have once added under Name, at their defaults, to ask before adding it: \"providers try\" has them for another name or URL. Add it, then set those that were changed."
+        },
         "add": {
           "items": {
             "type": "string"
@@ -79,7 +181,8 @@
         "title",
         "about",
         "added",
-        "canAdd"
+        "canAdd",
+        "settings"
       ],
       "description": "ProviderOfferView is something that can be added as a provider on this computer (one row of `providers offers --json`)."
     },
@@ -99,6 +202,106 @@
         "text"
       ],
       "description": "ProviderScript is a script that adding a provider trusts, as it comes with the app."
+    },
+    "ProviderSetting": {
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "bool",
+            "int",
+            "number",
+            "percent",
+            "duration",
+            "cron",
+            "enum",
+            "string",
+            "path",
+            "list",
+            "llm-providers"
+          ]
+        },
+        "default": true,
+        "description": {
+          "type": "string"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "enum": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "enumHelp": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object",
+          "description": "EnumHelp says in a line what each enum value means, for choosing one:\nsetup lists them, the Settings window shows the selected one's."
+        },
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "notImplemented": {
+          "type": "boolean",
+          "description": "NotImplemented marks a setting declared ahead of the feature that uses it:\nit can be set, but has no effect yet."
+        },
+        "unlisted": {
+          "type": "boolean",
+          "description": "Unlisted is a setting that settings list leaves out: it's set by its name."
+        },
+        "value": true,
+        "isDefault": {
+          "type": "boolean"
+        },
+        "valueText": {
+          "type": "string",
+          "description": "ValueText and DefaultText are the values written the way `settings set`\ntakes them (\"\" when unset), for frontends to show and send back as is."
+        },
+        "defaultText": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string",
+          "description": "Label names it, and Help says what it does, in words to show; Placeholder is what to show while it's empty."
+        },
+        "help": {
+          "type": "string"
+        },
+        "placeholder": {
+          "type": "string"
+        },
+        "choices": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Choices are values to offer: the models its server has. Another can be typed."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "key",
+        "type",
+        "default",
+        "description",
+        "value",
+        "isDefault",
+        "valueText",
+        "defaultText",
+        "label",
+        "help"
+      ],
+      "description": "ProviderSetting is one of a provider's settings, with its words."
     },
     "ProviderStep": {
       "properties": {
@@ -123,6 +326,10 @@
         },
         "fix": {
           "type": "string"
+        },
+        "url": {
+          "type": "string",
+          "description": "URL is the page to open for that, when there's one."
         }
       },
       "additionalProperties": false,

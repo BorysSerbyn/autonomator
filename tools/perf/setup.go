@@ -101,6 +101,8 @@ func (d *daemon) startWith(remoteNames, pluginNames []string) error {
 	return d.start(0)
 }
 
+const provider = "127-0-0-1"
+
 const settings = "settings:\n  update.auto: false\n  mcp.connect: false\n" +
 	"  llm.backend: api\n  llm.api.url: http://127.0.0.1:9/v1\n  llm.api.model: unused\n"
 
@@ -244,7 +246,18 @@ func (d *daemon) addPrompt(i int) error {
 	name, needs := routine(i), slices.Compact([]string{plugins[i%len(plugins)], plugins[i/len(plugins)%len(plugins)]})
 	prompt := fmt.Sprintf("---\nautonomator.schedule: \"%d %d * * *\"\nautonomator.servers: [%s]\nautonomator.outcome: {done: It is done., nothingToDo: []}\n---\nLook at my %s and tell me what changed.\n",
 		i%60, farFromNow, strings.Join(needs, ", "), strings.Join(needs, " and "))
-	return d.addFrom("automations", "create", name, d.path("src", name+".prompt"), prompt, "--resume")
+	if err := d.addFrom("automations", "create", name, d.path("src", name+".prompt"), prompt, "--resume"); err != nil {
+		return err
+	}
+	return d.listsTheProvider(name)
+}
+
+func (d *daemon) listsTheProvider(name string) error {
+	key := "automations." + name + ".llmProviders"
+	if err := d.run("settings", "get", key); err != nil {
+		return nil
+	}
+	return d.run("settings", "set", key, provider)
 }
 
 func routine(i int) string { return fmt.Sprintf("%s%d", routineName, i+1) }

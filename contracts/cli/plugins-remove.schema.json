@@ -35,7 +35,8 @@
             "remove",
             "sign-out",
             "show",
-            "set"
+            "set",
+            "add"
           ]
         },
         "label": {

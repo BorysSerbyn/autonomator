@@ -108,7 +108,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 ## Model backends
 - **`claude-code` and `codex` run the CLI I have installed**, without its own setup: none of my MCP servers, hooks, memory or project settings, and no API key from the environment
 - **CLI versions**: one too old to work with is a problem that says how to update it; what the app knows of a CLI is kept per version, so a newer one goes on working as the last it knows
-- **In `providers/<name>.yaml`**: for a model API, its `url`, and optionally the `model` prompts run on, the `context` it holds, the `app` that serves it, how long it keeps the model loaded (`keep-alive`) and a `description`. One on Anthropic's API holds its budgets too, `claude-code` its usage limit, and `codex` only a description
+- **In `providers/<name>.yaml`**: for a model API, its `url`, and optionally the `model` for prompts that name none, the `context` it holds, the `app` that serves it, how long it keeps the model loaded (`keep-alive`) and a `description`. One on Anthropic's API holds its budgets too, `claude-code` its usage limit, and `codex` only a description
 - **A model API's key** is stored for its provider and its server's address, so it's only ever sent there. An OpenAI-compatible server needs none unless it asks
 - **Effort, folder instructions and structured results** work on each backend as far as it supports them; what one doesn't support is a problem before the run, or said in its settings
 - **A tool call may take an hour**; the run's timeout is what ends it. Ending a run ends its CLI, what the CLI started, and its calls
@@ -146,7 +146,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 - **Served by the daemon on `127.0.0.1`**, over Streamable HTTP, at `/mcp`, and `/mcp/read-only` with only the tools that read. Every request needs the token in `mcp.json`, made new each time the daemon starts, and DNS rebinding is refused
 - **When it can't be served**, the app is red and tells me, tries again every minute, and tells me when it's back
 - **`autono mcp serve`** relays a client that speaks stdio, and stays connected through the daemon's restarts and updates
-- **`autono mcp connect`** registers it with Claude Code and Codex. The daemon does it by itself for the one that's the backend, unless `mcp.connect` is off
+- **`autono mcp connect`** registers it with Claude Code and Codex. The daemon does it by itself for each that's an enabled provider, unless `mcp.connect` is off
 - **Its tools are CLI commands**, named by their path (`automations_create`), and take the same arguments. Which ones, and what they leave to me, is in [[Spec/Requirements/Functional/Agentic Functional Requirements|Agentic Functional Requirements]]
 
 ## `autono serve`
@@ -164,7 +164,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 - **Watching is always read-only**; only an action asks for more
 
 ## The relay
-- **A binary of its own**, `autono-relay`, for amd64 and arm64. It works with any core on the same protocol
+- **A binary of its own**, `autono-relay`, for amd64 and arm64. It works with any core on the same protocol, except that the evaluators view needs both on the same version
 - **`relay.yaml`** holds where it listens (`127.0.0.1:8470` unless I change it), the proxies it trusts, whether it pushes and updates itself, the heartbeat address, and its remotes. The folders are given by `--config` and `--state`, and it needs to write only the second
 - **It reaches cores with its own SSH key and known hosts**, never mine, and prints the `authorized_keys` line a core needs
 - **Pages are never cached**

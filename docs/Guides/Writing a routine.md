@@ -44,5 +44,23 @@ With `notify_me` in `tools`, the model can send you a desktop notification (it's
 ## Working in a folder
 With `autonomator.folder`, a run works in that folder (an absolute path or `~/...`), and its `CLAUDE.md` (`claude-code`) or `AGENTS.md` (`codex`) is added to the instructions; the folder's own agent settings and hooks are never loaded. With `autonomator.builtinTools` the model can read or change files there, e.g. `[Read, Grep, Glob]` (on `codex`: `[shell]`). `autonomator.session: save` keeps the session so you can resume it from that folder (`claude --resume <id>`, `codex resume <id>`). `folder`, `session` and `builtinTools` need an agent CLI backend (`claude-code` or `codex`).
 
+## Providers and models
+`autonomator.llmProviders` lists the [[Guides/Plugins and sign-ins#Providers|providers]] the prompt can run on, in order of preference, each with a model and an effort if it needs its own:
+
+```yaml
+autonomator:
+  llmProviders: [claude-code: {model: sonnet, effort: high}, codex]
+```
+
+It runs on the first that's set up and enabled, and stays on it: it never moves to the next because that one has a problem or is past its limit. When none is, it's red and doesn't run.
+
+**The model** is best a family (`haiku`, `sonnet`, `luna`): it's the newest of that family the provider offers, so a new release needs no change. An exact name keeps to that one. History says which model a run used. On `codex`, only an exact name works; without a model, it's the one Codex recommends.
+
+`automations.<name>.llmProviders` replaces the whole list without editing the file, and `settings reset` brings the file's back:
+
+```sh
+autono settings set automations.digest.llmProviders "claude-code model=opus effort=high, codex"
+```
+
 ## Thinking
-`autonomator.effort` (or the setting `automations.<name>.effort`) says how hard the model thinks. On `claude-code` and `codex` it's the CLI's own effort. On a local model it's sent to the server as `reasoning_effort`: `none` turns thinking off, which makes a simple routine much faster on a thinking model, and `low`, `medium` or `high` set how much it thinks; `xhigh` and `max` aren't for local models, and a run with one fails saying so. `default` leaves it to the model. Anthropic API models take only `default`.
+A provider's `effort` in the list says how hard the model thinks. On `claude-code` and `codex` it's the CLI's own effort. On a local model it's sent to the server as `reasoning_effort`: `none` turns thinking off, which makes a simple routine much faster on a thinking model, and `low`, `medium` or `high` set how much it thinks; `xhigh` and `max` aren't for local models, and a run with one fails saying so. `default` leaves it to the model. Anthropic API models take only `default`.

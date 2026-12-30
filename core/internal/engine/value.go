@@ -137,4 +137,13 @@ func (s *stamped[T]) due(now time.Time, period time.Duration, readFor string) bo
 	return s == nil || s.For != readFor || now.Sub(s.At) >= period
 }
 
-func (s stamped[T]) Same(as stamped[T]) bool { return evaluating.Same(s.Value, as.Value) }
+func (s *stamped[T]) readOf(this string) (is T) {
+	if s != nil && s.For == this {
+		is = s.Value
+	}
+	return is
+}
+
+func (s stamped[T]) Same(as stamped[T]) bool {
+	return s.For == as.For && evaluating.Same(s.Value, as.Value)
+}

@@ -23,7 +23,6 @@ type providerReading struct {
 	of                api.Connection
 	state             llm.State
 	app               string
-	able              llm.Able
 	keyStored         bool
 	signsItselfIn     bool
 	statusLineMissing bool
@@ -38,7 +37,7 @@ func (n *providerNode) read(_ context.Context, a *App, j dispatch.Job) (ownChang
 	env := a.LLMEnv()
 	env.Anew = byHand(j)
 	b := backendOver(n.name, def.API, env)
-	r := providerReading{of: def.API, state: llm.StateOf(b), app: b.App(), able: b.Able()}
+	r := providerReading{of: def.API, state: llm.StateOf(b), app: b.App()}
 	for _, key := range n.keysNow() {
 		_, stored, err := secrets.Lookup(env.Secrets, key)
 		r.keyStored, r.unreadSignIn = r.keyStored || stored, r.unreadSignIn || err != nil
@@ -109,18 +108,6 @@ func howAProviderIsSet(def *providerDefinition, why *unloaded, taken *fileTaken,
 	return setProvider{def, why, taken != nil, paused != nil}
 }
 
-type providerOffer struct {
-	name string
-	able llm.Able
-}
-
-func (r *providerReading) offers(name string) any {
-	if r == nil || r.able == nil {
-		return nil
-	}
-	return providerOffer{name, r.able}
-}
-
 type providerAndItsApp struct {
 	name string
 	used bool
@@ -152,7 +139,7 @@ func (n *providerNode) judged(is setProvider, r *providerReading, served *served
 		if r.state.SignIn != "" {
 			v.Outcome = runstatus.OutcomeNeedsReauth
 		}
-		v.Offers.Of, v.Combines = r.offers(n.name), providerAndItsApp{n.name, used}
+		v.Offers.Of, v.Combines = n.offering(is.def, served), providerAndItsApp{n.name, used}
 		v.Problems = slices.Concat(n.connectionProblem(is.def, r, served), usageProblems(r, read))
 	}
 	v = hooks.shownIn(v)
@@ -177,10 +164,7 @@ func (r *providerReading) signInFix(name string) said.Text {
 
 func (n *providerNode) connectionProblem(def *providerDefinition, r *providerReading, served *servedRead) []problem.Problem {
 	to := def.API
-	is := llm.Served{}
-	if served != nil && served.For == to.URL {
-		is = served.Value
-	}
+	is := served.readOf(to.URL)
 	switch server := (api.OpenAICompat{BaseURL: to.URL}); {
 	case r.state.SignIn != "":
 		return []problem.Problem{blockingSetup(r.state.Problem, r.signInFix(n.name))}
@@ -201,13 +185,26 @@ func (n *providerNode) connectionProblem(def *providerDefinition, r *providerRea
 			fix = said.T("see what the server there says")
 		}
 		return []problem.Problem{{What: said.T(is.Problem), Fix: said.T(fix, " and check again: `", look, "`, or correct its URL: `", url, "`"), Severity: problem.Error}}
-	case api.Protocol(to.URL) == api.AnthropicProtocol:
-	case to.Model == "":
-		return []problem.Problem{{What: said.T("no model is chosen for " + n.name + ": it runs only the prompts that name one of its models"), Fix: n.setFix(api.ModelField, "<model>"), Severity: problem.Attention}}
-	case is.Listed && !server.Serves(is.Models, to.Model):
-		return []problem.Problem{{What: said.T(server.Host() + " doesn't have the model " + to.Model), Fix: n.setFix(api.ModelField, "<model>"), Severity: problem.Error}}
 	}
 	return nil
+}
+
+func (n *providerNode) offering(def *providerDefinition, served *servedRead) providerOffer {
+	return providerOffer{name: n.name, title: titleOf(n.name, def.API), to: def.API, served: served.readOf(def.API.URL)}
+}
+
+func (n *providerNode) offer() providerOffer { return n.offering(n.definition.Load(), n.served.Load()) }
+
+func (n *providerNode) knowsItHas(model string) bool {
+	def := n.definition.Load()
+	if def == nil {
+		return true
+	}
+	if _, says := backendOver(n.name, def.API, llm.Env{}).(llm.ServesModels); !says {
+		return true
+	}
+	_, err := n.offer().exactly(model)
+	return err == nil && n.served.Load() != nil
 }
 
 func (n *providerNode) broken() *problem.Problem {

@@ -69,7 +69,7 @@ type ClaudeRun struct {
 }
 
 type ClaudeResult struct {
-	Text                                    string
+	Text, Model                             string
 	Structured                              any
 	IsError                                 bool
 	Subtype                                 string

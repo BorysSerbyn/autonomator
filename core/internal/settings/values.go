@@ -118,6 +118,8 @@ func (v Values) String(key string) string { s, _ := v.Value(key).(string); retur
 
 func (v Values) List(key string) []string { l, _ := v.Value(key).([]string); return l }
 
+func (v Values) LLMProviders(key string) LLMProviders { l, _ := v.Value(key).(LLMProviders); return l }
+
 func (v Values) Duration(key string) (time.Duration, error) {
 	s := v.String(key)
 	d, err := ParseDuration(s)

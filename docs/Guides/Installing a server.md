@@ -13,7 +13,7 @@ In an SSH session with a terminal (`ssh -t`, so the installer can ask you things
 curl -fsSL https://github.com/BorysSerbyn/autonomator/releases/latest/download/install.sh | bash -s -- --server
 ```
 
-From a checkout, `./install.sh --server`. It installs the CLI and the daemon (the systemd user unit `autono-daemon.service`), with no tray and no app menu entry, asks which model backend routines run on, then offers to run setup. Without a terminal it asks nothing: run `autono setup` afterwards.
+From a checkout, `./install.sh --server`. It installs the CLI and the daemon (the systemd user unit `autono-daemon.service`), with no tray and no app menu entry, asks for a provider to run routines on, then offers to run setup. Without a terminal it asks nothing: run `autono setup` afterwards.
 
 Updates keep it a server (automatic ones too). Without a terminal (`ssh host command`) they still restart the daemon, as long as lingering keeps your session running; when your session can't be reached at all, the installer changes nothing and says why. Running `install.sh` without `--server` turns it into a desktop, and `--server` over a desktop removes the tray.
 

@@ -31,7 +31,7 @@ type graphPage struct {
 	Nodes         []graphNode
 	Edges         []graphEdge
 	Loops         *loopsDrawn
-	Evaluators    *evaluatorsDrawn
+	Followed      *followedDrawn
 	Legend        []legendChip
 }
 
@@ -89,16 +89,15 @@ func (s *Server) graph(detail string) http.HandlerFunc {
 			return
 		}
 		asked := r.URL.Query()
-		p := page{Title: c.Name + " graph", Back: &link{"/cores/" + c.Name, c.Name}, Core: view(c), Scripts: []string{"evaluators.js", "graph.js"}}
+		p := page{Title: c.Name + " graph", Back: &link{"/cores/" + c.Name, c.Name}, Core: view(c), Scripts: []string{"followed.js", "graph.js"}}
 		args := map[string]any{"detail": detail}
-		for flag, words := range chosen(asked) {
-			switch flag {
-			case "open":
-				args[flag] = words[0]
-			case "tall":
-				args[flag] = true
-			default:
-				args[flag] = words
+		if detail == "evaluators" {
+			args = followedArgs(asked, lastRoom(r))
+		} else {
+			for _, flag := range []string{"hide", "show"} {
+				if words := asked[flag]; len(words) > 0 {
+					args[flag] = words
+				}
 			}
 		}
 		var st wire.RunStatus
@@ -110,7 +109,7 @@ func (s *Server) graph(detail string) http.HandlerFunc {
 			}
 		}
 		switch {
-		case err != nil && strings.Contains(err.Error(), fmt.Sprintf("--detail %q", detail)) && c.Hello != nil:
+		case err != nil && c.Hello != nil && (strings.Contains(err.Error(), fmt.Sprintf("--detail %q", detail)) || strings.Contains(err.Error(), "unknown argument")):
 			p.Older = c.Hello.App + " " + c.Hello.Version
 		case err != nil:
 			p.Error = err.Error()
@@ -131,7 +130,7 @@ func (s *Server) graph(detail string) http.HandlerFunc {
 
 func chosen(asked url.Values) url.Values {
 	words := url.Values{}
-	for _, flag := range []string{"hide", "show", "open", "tall"} {
+	for _, flag := range []string{"hide", "show", "of", "open"} {
 		if len(asked[flag]) > 0 {
 			words[flag] = slices.Clone(asked[flag])
 		}
@@ -183,8 +182,8 @@ func drawn(core, detail string, st wire.RunStatus, asked url.Values) *graphPage 
 	g := st.Graph
 	p := &graphPage{Detail: detail, Nothing: g.Nothing, Width: g.Width, Height: g.Height}
 	switch {
-	case g.Evaluators != nil:
-		p.Evaluators = evaluatorsIn(core, st, asked)
+	case g.Followed != nil:
+		p.Followed = followedIn(core, g.Followed)
 		return p
 	case g.Loops != nil:
 		p.Loops = loopsIn(core, st)

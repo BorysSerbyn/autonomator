@@ -29,7 +29,7 @@ func (g *graph) judgesAutomation(n *automation) {
 	n.runsGo = g.evaluator(n, HowItsRunsGo, evaluating.Of4(set, n.runsRead(), n.toDoRead(), g.theTime(), n.howItsRunsGo))
 	facts := g.evaluator(n, WhatElseItKnows, evaluating.Of5(set, &n.folderIs, &n.ping, &n.waiting.held, &n.attached, n.whatElseItKnows))
 	g.judges(n, evaluating.Of5(set, n.runsGo, facts, &n.taken, g.hooksGoing(n), n.judged))
-	n.row = g.evaluator(n, "its row", evaluating.Of4(n.status, &n.unloaded, needsOfIts(n), g.theApp().grey(), n.asRow))
+	n.row = g.evaluator(n, ItsRow, evaluating.Of5(n.status, &n.unloaded, needsOfIts(n), g.theApp().listable, g.theApp().grey(), n.asRow))
 }
 
 type automationSet struct {
@@ -167,10 +167,11 @@ type automationFacts struct {
 	inItsFile []problem.Problem
 	others    []problem.Problem
 	unread    bool
+	on        *attachment
 }
 
 func (n *automation) whatElseItKnows(is automationSet, folder *folderRead, ping *pingKept, waits *[]string, on *attachment) automationFacts {
-	var out automationFacts
+	out := automationFacts{on: on}
 	if !is.gone && is.wrong == nil {
 		out.unread = folder.unchecked(is.def) || ping.awaited(is.def)
 		out.inItsFile = n.fileProblems(is.def, folder)
@@ -212,7 +213,7 @@ func (n *automation) judged(is automationSet, runs runsGo, facts automationFacts
 	v := statustree.Verdict{NotTakenIn: taken == nil, DueACheck: facts.unread, Target: runs.opens, Runs: &statustree.Activity{Off: !is.enabled && !is.gone, Busy: runs.busy}}
 	v.Target.Hook, v.Target.Section = n.name, n.sectionOf(is.def)
 	v.Target = v.Target.Aimed("")
-	shown := automationShown{name: n.name, section: v.Target.Section, set: is, runs: runs, own: facts.inItsFile}
+	shown := automationShown{name: n.name, section: v.Target.Section, set: is, runs: runs, on: facts.on, own: facts.inItsFile}
 	for _, p := range []*problem.Problem{is.untrusted, is.wrong} {
 		if p != nil {
 			shown.own = slices.Insert(slices.Clone(shown.own), 0, *p)
@@ -247,6 +248,7 @@ type automationShown struct {
 	name, section string
 	set           automationSet
 	runs          runsGo
+	on            *attachment
 	own, facts    []problem.Problem
 }
 
@@ -263,9 +265,10 @@ func (a automationShown) readiness(is *statustree.Status) readiness {
 	own := slices.Concat(is.ItsOwn(a.own), is.Combined)
 	rd.found = append(slices.Clone(own), statustree.Reaching(is.Below...)...)
 	for _, p := range problem.Errors(own) {
-		if p.Setup {
+		switch {
+		case p.Setup:
 			rd.untrusted = append(rd.untrusted, p)
-		} else {
+		case !p.JudgedAtTheTurn:
 			rd.blocked = append(rd.blocked, p)
 		}
 	}

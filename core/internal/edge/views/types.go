@@ -29,7 +29,7 @@ type HookView struct {
 	Facts         []Fact                `json:"facts,omitempty" desc:"Facts are what its list row and its window say about when it runs, in\norder: its schedule and next run, or what it acts on and its stream's\nlast event, which a list leaves out."`
 	TriggerTitle  string                `json:"triggerTitle,omitempty" desc:"TriggerTitle heads the card about what sets it off, when its window\nshows one (\"When it runs\", on events)."`
 	MemoriesText  string                `json:"memoriesText,omitempty" desc:"MemoriesText says what its memories are, for a prompt."`
-	ModelText     string                `json:"modelText,omitempty" desc:"ModelText is its Model row, for a prompt on a schedule: its model, or\n\"The backend's default\" (ModelDefault true) without one."`
+	ModelText     string                `json:"modelText,omitempty" desc:"ModelText is its Model row, for a prompt on a schedule: the model and the\nprovider it runs on now (\"opus · high, on Claude Code\"). ModelDefault is true when that's\nthe provider's default model."`
 	ModelDefault  bool                  `json:"modelDefault,omitempty"`
 	SampleEvent   string                `json:"sampleEvent,omitempty" desc:"SampleEvent is the event JSON to fill in, on events, to fire it with\nby hand."`
 	ReadOnlyNote  string                `json:"readOnlyNote" desc:"ReadOnlyNote says, under its file, that it's the app's copy and how to\nupdate it from a terminal."`
@@ -43,7 +43,7 @@ type HookView struct {
 	Batch         bool                  `json:"batch,omitempty" desc:"Batch (a prompt's on events) gives one run every event that waited for it."`
 	Tools         []string              `json:"tools"`
 	BuiltinTools  []string              `json:"builtinTools" desc:"BuiltinTools are the agent CLI built-in tools its runs may use."`
-	Model         string                `json:"model,omitempty" desc:"Model is its model as written in its file (empty: the backend's default)."`
+	LLMProviders  *LLMProvidersView     `json:"llmProviders,omitempty" desc:"LLMProviders are the providers a prompt can run on, and the one it runs on; absent for a program."`
 	Schedule      string                `json:"schedule,omitempty" desc:"Schedule is its cron schedule; absent for one on events or run only by hand."`
 	ScheduleText  string                `json:"scheduleText,omitempty" desc:"ScheduleText is the schedule in plain words (\"At 09:20, Monday through Friday\")."`
 	Staleness     string                `json:"staleness,omitempty"`
@@ -52,11 +52,8 @@ type HookView struct {
 	EachRun       string                `json:"eachRun,omitempty" jsonschema:"enum=supersedes-previous,enum=stands-alone" desc:"EachRun is how its runs relate: supersedes-previous (a run that works\nmakes earlier failures irrelevant) or stands-alone (each run's result\nis its own: one that didn't succeed is a gap); absent from an older core."`
 	CatchUpWindow string                `json:"catchUpWindow,omitempty" desc:"CatchUpWindow is how far back an occurrence can be a gap (stands-alone only)."`
 	GapList       []runstatus.Gap       `json:"gapList,omitempty" desc:"GapList are its gaps, oldest first (each-run stands-alone, show): each\noccurrence, why it's a gap, and its run."`
-	Effort        string                `json:"effort" desc:"Effort is its effort setting (\"default\" leaves it to the\nbackend); empty for a program."`
 	Folder        string                `json:"folder,omitempty" desc:"Folder is where its runs work (absent: a temporary folder; a\nprogram's data folder); frontends can filter by it."`
-	Session       string                `json:"session" desc:"Session is \"save\" when runs keep their agent CLI session, else\n\"discard\"; empty for a program."`
-	AgentModel    string                `json:"agentModel,omitempty" desc:"AgentModel and AgentEffort are the model and effort as the configured\nbackend's agent CLI takes them (claude --model/--effort; codex --model and\nmodel_reasoning_effort), worked out by the core so frontends never\ntranslate; empty means the CLI's default."`
-	AgentEffort   string                `json:"agentEffort,omitempty"`
+	Session       string                `json:"session" desc:"Session is \"save\" when runs keep their session, else\n\"discard\"; empty for a program."`
 	Trusted       bool                  `json:"trusted" desc:"Trusted is whether it may run for real: what it can reach is what I\ntrusted, and so is each app or stream it depends on; its problems say\nwhy not."`
 	Changes       []string              `json:"changes,omitempty" desc:"Changes since it was last trusted, in a trust review."`
 	Resumed       bool                  `json:"resumed,omitempty" desc:"Resumed is true when trusting with --resume turned it on."`
@@ -206,7 +203,7 @@ type PluginCheck struct {
 }
 
 type Action struct {
-	Name    string   `json:"name" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=review,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=catch-up,enum=dismiss,enum=edit,enum=delete,enum=memories,enum=allow,enum=open,enum=trust,enum=install,enum=connect,enum=enable,enum=disable,enum=check,enum=remove,enum=sign-out,enum=show,enum=set"`
+	Name    string   `json:"name" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=review,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=catch-up,enum=dismiss,enum=edit,enum=delete,enum=memories,enum=allow,enum=open,enum=trust,enum=install,enum=connect,enum=enable,enum=disable,enum=check,enum=remove,enum=sign-out,enum=show,enum=set,enum=add"`
 	Label   string   `json:"label" desc:"Label is what a button or menu item for it says."`
 	Command []string "json:\"command\" desc:\"Command takes it: the CLI's arguments after its executable, to run as\\nthey are (with --json, but sign-in, which asks in a browser: --browser),\\nplus what the action asks for: fire's --event-json, dismiss's occurrence\\nor --all, edit's --from, report's --title and --description.\""
 	Confirm *Confirm `json:"confirm,omitempty" desc:"Confirm, when set, is what to ask before taking it."`

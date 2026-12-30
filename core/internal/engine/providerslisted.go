@@ -10,7 +10,9 @@ import (
 )
 
 func (n *appNode) listsProviders(g *graph) {
-	rows := evaluating.Of1(alongWhatExists(g, func(x *providerNode) evaluating.Input[*Provider] { return x.shown }), func(all []*Provider) []Provider {
+	each := alongWhatExists(g, func(x *providerNode) evaluating.Input[*Provider] { return x.row })
+	n.listable = g.evaluator(n, "what prompts can run on", evaluating.Of1(each, whatCanBeListed))
+	rows := evaluating.Of1(each, func(all []*Provider) []Provider {
 		out := []Provider{}
 		for _, p := range all {
 			if p != nil {
@@ -91,10 +93,24 @@ type providersListed struct{}
 func (*providersListed) answer(_ context.Context, g *graph) (any, error) { return g.providersNow() }
 
 func howMuchIsUsed(all []Provider, day time.Time) *AsOf[usage.Report] {
+	return asOf(mostUsed(slices.DeleteFunc(slices.Clone(all), func(p Provider) bool { return !p.Enabled })), day)
+}
+
+func mostUsed(all []Provider) usage.Report {
+	is := usage.Report{Kind: usage.KindNone, Windows: []usage.Window{}}
+	most := -1
 	for _, p := range all {
-		if p.InUse && p.Usage != nil {
-			return asOf(*p.Usage, day)
+		if p.Usage == nil {
+			continue
+		}
+		by := 2 * len(p.UsedBy)
+		if p.Usage.Kind != usage.KindNone {
+			by++
+		}
+		if by > most {
+			is, most = *p.Usage, by
+			is.Provider = p.Name
 		}
 	}
-	return nil
+	return is
 }

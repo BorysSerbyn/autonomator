@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -22,10 +23,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
@@ -48,7 +49,7 @@ const testProvider = "test"
 func hasAProvider(t testing.TB, a *App) {
 	t.Helper()
 	if err := errors.Join(providers.Write(a.Layout.Providers(), testProvider, map[string]string{"url": "http://localhost:1/v1", "model": "small"}),
-		settings.Store{Path: a.Layout.Config()}.Set(settings.BackendSetting, testProvider), a.graph.settle(context.Background())); err != nil {
+		a.graph.settle(context.Background())); err != nil {
 		t.Fatal(err)
 	}
 	providersRead(a.graph)
@@ -84,12 +85,23 @@ func withGraph(a *App) *App {
 func providerChecked(t testing.TB, a *App) {
 	t.Helper()
 	told(t, a)
-	if n := a.graph.chosenProvider(); n != nil {
+	if n := usedProvider(a.graph); n != nil {
 		if err := a.graph.run(t.Context(), n.checker); err != nil {
 			t.Fatal(err)
 		}
 	}
 	told(t, a)
+}
+
+func usedProvider(g *graph) *providerNode {
+	return cmp.Or(g.provider(claudecode.Name), g.provider(testProvider))
+}
+
+func listingProviders(source string) string {
+	if head, rest, is := strings.Cut(source, "---\n"); is && head == "" && !strings.Contains(rest, "llmProviders") && !strings.Contains(rest, ".backends") {
+		return "---\nautonomator.llmProviders: [" + claudecode.Name + ", " + testProvider + "]\n" + rest
+	}
+	return source
 }
 
 func providersRead(g *graph) {
@@ -487,10 +499,7 @@ func writePrompt(t testing.TB, a *App, name, front string) *automationDefinition
 
 func writeUntrusted(t testing.TB, a *App, name, front string) *automationDefinition {
 	t.Helper()
-	src := "---\n" + front + "---\nGo."
-	if front == "" {
-		src = "Go.\n"
-	}
+	src := listingProviders("---\n" + front + "---\nGo.")
 	if err := addedOn(a, name, func() error {
 		writeFile(t, promptPath(a.Layout, name, src), src)
 		return nil

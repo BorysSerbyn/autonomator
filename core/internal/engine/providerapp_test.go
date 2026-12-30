@@ -25,7 +25,7 @@ func TestAProvidersClosedAppIsAProblemOnlyWhileAnAutomationUsesIt(t *testing.T) 
 			t.Fatal(err)
 		}
 	}
-	set("llm.backend", "mine")
+	set("automations.brief.llmProviders", "mine")
 	pipelineOf(t, a)
 	look := func() {
 		t.Helper()
@@ -77,7 +77,7 @@ func TestAnAppThatClosesAgainAtOnceIsReopened(t *testing.T) {
 	addApp(t, a, "server", "[ -e '"+open+"' ]\n", "touch '"+open+"'\necho >> '"+log+"'\n", true)
 	writePrompt(t, a, "brief", "autonomator.outcome: {done: Done, nothingToDo: []}\n")
 	addProvider(t, a, "mine", map[string]string{"url": "http://localhost:1/v1", "app": "server"})
-	if _, err := asked(a).SetSetting("llm.backend", "mine"); err != nil {
+	if _, err := asked(a).SetSetting("automations.brief.llmProviders", "mine"); err != nil {
 		t.Fatal(err)
 	}
 	startDaemon(t, a, "brief")
@@ -103,7 +103,7 @@ func TestTheAppOfAProviderInUseIsOpenedByTheTimeItsSet(t *testing.T) {
 	writePrompt(t, a, "brief", "autonomator.outcome: {done: Done, nothingToDo: []}\n")
 	slowed(t, a, 60*time.Millisecond, "keep server open")
 	addProvider(t, a, "mine", map[string]string{"url": "http://localhost:1/v1"})
-	for _, set := range [][2]string{{"llm.backend", "mine"}, {"providers.mine.app", "server"}} {
+	for _, set := range [][2]string{{"automations.brief.llmProviders", "mine"}, {"providers.mine.app", "server"}} {
 		if _, err := asked(a).SetSetting(set[0], set[1]); err != nil {
 			t.Fatal(err)
 		}

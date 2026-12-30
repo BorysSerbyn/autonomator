@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"context"
 	"fmt"
 	"maps"
 	"slices"
@@ -222,8 +221,8 @@ func (n *automation) needs() Dependencies {
 
 func (n *automation) actionNeeds(d automations.Definition) (needs Dependencies) {
 	needs = actionDependencies(d)
-	if is := n.attached.Load(); d.Prompt != nil && is != nil && is.provider != "" {
-		needs.Add(providerKey+is.provider, false)
+	if is := n.attached.Load(); d.Prompt != nil && is != nil && is.Name != "" {
+		needs.Add(providerKey+is.Name, false)
 	}
 	return needs
 }
@@ -343,12 +342,12 @@ func (n *automation) Key() string { return automationKey + n.name }
 
 func (n *automation) waitingNotices() *waitingNotices { return &n.waiting }
 
-func (rd *readiness) Check(ctx context.Context, a *App) {
+func (rd *readiness) Check() {
 	if rd.broken() || rd.def.Prompt == nil {
 		return
 	}
 	from := len(rd.found)
-	checkPrompt(ctx, a, *rd.def.Prompt, rd)
+	checkPrompt(rd)
 	for i := from; i < len(rd.found); i++ {
 		rd.found[i].On, rd.found[i].Severity, rd.found[i].Opens = rd.node, problem.Error, rd.is.Target
 	}

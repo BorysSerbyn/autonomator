@@ -15,7 +15,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
@@ -25,7 +24,7 @@ type configFile struct {
 	tending
 	ownFile
 	content    value[configRead]
-	noProvider value[llm.Problem]
+	noProvider value[problem.Problem]
 }
 
 func (n *configFile) Implies() (says desired.Says) {
@@ -68,12 +67,12 @@ func (g *graph) config() *configFile { return known(g, &configFile{}) }
 
 func (n *configFile) problem() *problem.Problem { return n.read().problem }
 
-func configJudged(is *configRead, taken *fileTaken, noProvider *llm.Problem, hooks hooksGo) statustree.Verdict {
+func configJudged(is *configRead, taken *fileTaken, noProvider *problem.Problem, hooks hooksGo) statustree.Verdict {
 	v := statustree.Verdict{NotTakenIn: taken == nil}
 	if taken != nil && is != nil {
 		v.Problems = is.problems()
 		if noProvider != nil {
-			v.Problems = append(v.Problems, setupProblem(noProvider.Text, noProvider.Fix, problem.Attention))
+			v.Problems = append(v.Problems, setupProblem(noProvider.What, noProvider.Fix, problem.Attention))
 		}
 	}
 	return hooks.shownIn(v)

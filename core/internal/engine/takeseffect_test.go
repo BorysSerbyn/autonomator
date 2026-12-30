@@ -16,10 +16,10 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 const pidStream = "echo $$ > pid.tmp && mv pid.tmp pid\nexec sleep 60\n"
@@ -182,7 +182,7 @@ func TestAStreamThatFailsIsRedBeforeTheNextPass(t *testing.T) {
 func TestWhatAPromptRunsWithShows(t *testing.T) {
 	a := testApp(t)
 	useModel(t, a, &fakeModel{})
-	addOnEvents(t, a, "sorter", "sorter.prompt", "---\nmodel: openai/some-model\nautonomator.schedule: \"0 0 1 1 *\"\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
+	addOnEvents(t, a, "sorter", "sorter.prompt", "---\nautonomator.schedule: \"0 0 1 1 *\"\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
 	startDaemon(t, a, "sorter")
 	asker := NewCommandsOwn(a.Layout, a.Plugins.Secrets)
 	says := func(text string) bool {
@@ -218,10 +218,13 @@ func TestWhatAPromptRunsWithShows(t *testing.T) {
 	}
 	set("automations.sorter.folder", moved)
 	const noKey = "no API key is stored"
-	within(t, "the backend's missing key shows", set("llm.backend", "anthropic"), func() bool { return says(noKey) })
+	if _, err := asker.AddProvider("anthropic", map[string]string{"url": api.AnthropicURL}, false); err != nil {
+		t.Fatal(err)
+	}
+	within(t, "the backend's missing key shows", set("automations.sorter.llmProviders", "anthropic"), func() bool { return says(noKey) })
 	signIn(t, asker, "anthropic")
 	within(t, "the sign-in shows", time.Now(), func() bool { return !says(noKey) })
-	const notServed = "isn't one"
+	const notServed = "no model is chosen"
 	within(t, "a model the backend doesn't serve shows", time.Now(), func() bool { return says(notServed) })
 	within(t, "the model it runs instead shows", set("providers.anthropic.model", "claude-some"), func() bool { return !says(notServed) })
 }
@@ -322,7 +325,7 @@ func TestAPromptIsntJudgedByTheBackendChosenBefore(t *testing.T) {
 	red := func() (shown bool, notices []reporters.Notice) {
 		t.Helper()
 		s := a.graph.shownAt(t, time.Now())
-		return problemSaying(s.Reaching(), "no provider") != nil, reporters.Told(s, a.graph.notifyTool().told())
+		return problemSaying(s.Reaching(), "none of its providers") != nil, reporters.Told(s, a.graph.notifyTool().told())
 	}
 	read := func() {
 		t.Helper()
@@ -373,12 +376,12 @@ func TestWhatComesBeforeAnEditMadeByHandIsCheckedStillRuns(t *testing.T) {
 	p.disp.Wait()
 
 	choosesByHand(t, a, "claude-code")
-	writeFile(t, promptPath(a.Layout, "brief", brief(is)), brief(is))
+	writeFile(t, promptPath(a.Layout, "brief", brief(is)), listingProviders(brief(is)))
 	told(t, a)
 	if err := a.TrustNow("brief"); err != nil {
 		t.Fatal(err)
 	}
-	if !verdictNow(a.graph.chosenProvider()).DueACheck || saysOf(t, a, "automation:brief") != "Not checked yet" {
+	if !verdictNow(usedProvider(a.graph)).DueACheck || saysOf(t, a, "automation:brief") != "Not checked yet" {
 		t.Fatalf("checked before anything checked them: brief says %q", saysOf(t, a, "automation:brief"))
 	}
 	hear(p, "cal", event("standup", "meeting.started", time.Now()))
@@ -403,13 +406,11 @@ func TestABackendWhoseSettingsJustChangedHoldsNothingBack(t *testing.T) {
 	takesTheProviderAway(t, a)
 	providerChecked(t, a)
 	choosesByHand(t, a, "claude-code")
-	if !verdictNow(a.graph.chosenProvider()).DueACheck {
+	if !verdictNow(usedProvider(a.graph)).DueACheck {
 		t.Fatal("read before anything read it")
 	}
 	listening{t, a}.ran("brief")
-	if err := a.writesConfig(func() error { return settings.Store{Path: a.Layout.Config()}.Set("llm.backend", "codex") }); err != nil {
-		t.Fatal(err)
-	}
+	ok(asked(a).SetSetting("automations.brief.llmProviders", "test"))(t)
 	if err := a.graph.needsTakenIn(a.graph.automation("brief")); err != nil {
 		t.Fatalf("once a command changed the backend: %v", err)
 	}

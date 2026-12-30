@@ -61,7 +61,8 @@ func unreadText(servers []string) said.Text {
 }
 
 type LLMConfig struct {
-	Effort       string
+	Providers    settings.LLMProviders
+	OwnProviders bool
 	Folder       string
 	WorkFolder   string
 	SaveSession  bool
@@ -73,7 +74,8 @@ type LLMConfig struct {
 func llmConfigFrom(a *App, d automations.Definition, vals settings.Values) (LLMConfig, error) {
 	var c LLMConfig
 	r, key := *d.Prompt, d.Key
-	c.Effort = vals.String(key("effort"))
+	list, _ := vals.Get(key(settings.LLMProvidersField))
+	c.Providers, c.OwnProviders = vals.LLMProviders(list.Key), !list.IsDefault
 	if folder := vals.String(key("folder")); folder != "" {
 		var err error
 		if c.Folder, err = settings.ExpandPath(folder); err != nil {
@@ -103,8 +105,10 @@ func llmConfigFrom(a *App, d automations.Definition, vals settings.Values) (LLMC
 
 func (a *App) writeBuiltins(of string, names []string) []string {
 	var set *llm.BuiltinSet
-	if b, err := a.backendFor(of); err == nil {
-		set = b.Info().Builtins
+	if n := a.graph.automation(of); n != nil {
+		if b, _, err := n.runsOn(); err == nil {
+			set = b.Info().Builtins
+		}
 	}
 	var out []string
 	for _, n := range names {
@@ -123,25 +127,19 @@ func (a *App) writeBuiltins(of string, names []string) []string {
 	return out
 }
 
-func describePrompt(d *automationDefinition, v *HookFacts, offered []any) {
-	r := *d.Prompt
-	v.Tools, v.Model, v.Session = append(v.Tools, r.Tools...), r.Model, "discard"
+func describePrompt(d *automationDefinition, v *HookFacts, on *attachment, all []listable) {
+	v.Tools, v.Session = append(v.Tools, d.Prompt.Tools...), "discard"
 	if lc := d.Config.LLM; d.BadSetting == nil {
-		v.Effort, v.Folder, v.BuiltinTools = lc.Effort, lc.Folder, append(v.BuiltinTools, lc.BuiltinTools...)
+		v.Folder, v.BuiltinTools = lc.Folder, append(v.BuiltinTools, lc.BuiltinTools...)
 		if lc.SaveSession {
 			v.Session = "save"
 		}
 	}
-	for _, o := range offered {
-		if b, is := o.(providerOffer); is {
-			var err error
-			if v.AgentModel, err = b.able.AgentModel(r.Model); err != nil {
-				v.Warnings = append(v.Warnings, err.Error())
-			}
-		}
+	if d.Config.LLM != nil {
+		v.LLMProviders = d.itsProviders(on, all)
 	}
-	if v.Effort != "default" {
-		v.AgentEffort = v.Effort
+	if on != nil && on.why != nil {
+		v.Unmet = append(v.Unmet, on.why.What)
 	}
 }
 
@@ -245,42 +243,18 @@ func (n *automation) dueChecks() (checks []Hook) {
 	return checks
 }
 
-func cantRunOn(d automations.Definition, c RunConfig, offered []any) []problem.Problem {
-	var out []problem.Problem
-	for _, o := range offered {
-		b, ok := o.(providerOffer)
-		if !ok {
-			continue
-		}
-		if err := b.able.CheckBuiltins(c.LLM.BuiltinTools); len(c.LLM.BuiltinTools) > 0 && err != nil {
-			out = append(out, problem.Problem{
-				Severity: problem.Error,
-				What:     said.T(d.Name() + ": on " + b.name + ", " + err.Error()),
-				Fix:      said.T("`", said.Cmd("settings", "set", d.Key("builtinTools"), "<tools>"), "`, or another llm.backend"),
-			})
-		}
-		if p := problemOf(b.able.ModelProblem(d.Prompt.Model)); p != nil {
-			p.What = said.T(d.Name()+": ", p.What)
-			out = append(out, *p)
-		}
-		if len(d.Prompt.Outcome.NothingToDo) > 0 && !d.Prompt.Output && !llm.AsksOutcome(b.able) {
-			out = append(out, problem.Problem{Severity: problem.Attention,
-				What: said.T(d.Name() + ": its model's context is too small to ask it how a run went, so a run with nothing to do is recorded as done; an output schema can say it")})
-		}
-	}
-	return out
-}
-
-func checkPrompt(ctx context.Context, a *App, r prompts.Prompt, rd *readiness) {
+func checkPrompt(rd *readiness) {
 	if rd.node.provider() == nil {
 		return
+	}
+	if p := rd.node.provider().broken(); p != nil {
+		rd.found = append(rd.found, *p)
 	}
 	c, _ := rd.node.allowlist(offeredIn(statustree.Offered(rd.is.Below)))
 	rd.Tools = c.Tools
 	if len(c.Unread) > 0 {
 		rd.found = append(rd.found, problem.Problem{What: said.T(rd.node.name+"'s tools weren't checked: ", unreadText(c.Unread))})
 	}
-	rd.CheckModel(ctx, a, r)
 }
 
 func promptApproval(r prompts.Prompt, c *LLMConfig) trust.Approval {
@@ -363,16 +337,6 @@ func matchTools(servers, tools []string, offered offeredTools) ToolsChecked {
 	return c
 }
 
-func (rd *readiness) CheckModel(ctx context.Context, a *App, r prompts.Prompt) {
-	b, err := a.backendFor(rd.node.name)
-	if rd.broken() || err != nil || b.Able().ModelProblem(r.Model) != nil {
-		return
-	}
-	if p := problemOf(b.ReachModel(ctx, r.Model)); p != nil {
-		rd.found = append(rd.found, *p)
-	}
-}
-
 func runPrompt(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 	d := rc.def
 	r := *d.Prompt
@@ -386,7 +350,7 @@ func runPrompt(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 		source, input = withExtraInstructions(source, input, rc.extra)
 	}
 	cfg := d.Config.LLM
-	b, err := a.backendFor(d.Name())
+	b, on, err := a.graph.automation(d.Name()).runsOn()
 	if err != nil {
 		return res, err
 	}
@@ -413,8 +377,8 @@ func runPrompt(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 			Name: d.Name(), Section: d.Section(), Source: source, Origin: d.Path(),
 			Input: withParams(input, cfg.Params), Tools: r.Tools, Servers: r.Servers,
 			Partials: prompts.WithMemories(d.Partials, d.Memories.Render()),
-			Effort:   cfg.Effort,
-			Folder:   cfg.WorkFolder, SaveSession: saveSession, SessionID: sessionID, BuiltinTools: cfg.BuiltinTools,
+			Model:    on.Model, Effort: on.Effort,
+			Folder: cfg.WorkFolder, SaveSession: saveSession, SessionID: sessionID, BuiltinTools: cfg.BuiltinTools,
 			Contract: r.Outcome, AppTools: theAppsOwnTools.forRun(rc.tell),
 		})
 	}

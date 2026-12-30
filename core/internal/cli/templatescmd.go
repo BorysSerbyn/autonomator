@@ -67,7 +67,7 @@ func newTemplatesListCmd() *cobra.Command {
 				return nil
 			}
 			tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-			fmt.Fprintln(tw, "TEMPLATE\tVERSION\tKIND\tPARAMETERS\tPLATFORMS\tBACKENDS\tINSTALLED\tDESCRIPTION")
+			fmt.Fprintln(tw, "TEMPLATE\tVERSION\tKIND\tPARAMETERS\tPLATFORMS\tPROVIDERS\tINSTALLED\tDESCRIPTION")
 			for _, r := range rows {
 				var params []string
 				for _, p := range r.Params {
@@ -80,13 +80,6 @@ func newTemplatesListCmd() *cobra.Command {
 				platforms := strings.Join(r.Platforms, ",")
 				if platforms == "" {
 					platforms = "all"
-				}
-				backends := strings.Join(r.Backends, ",")
-				if backends == "" {
-					backends = "all"
-				}
-				if r.Folder() {
-					backends = "-"
 				}
 				description := oneLine(r.Description, 60)
 				for _, w := range r.With {
@@ -101,7 +94,7 @@ func newTemplatesListCmd() *cobra.Command {
 				case r.Installed:
 					installed = "yes"
 				}
-				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", r.ID, orDash(r.Version), r.Kind, orDash(strings.Join(params, ", ")), platforms, backends, installed, description)
+				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", r.ID, orDash(r.Version), r.Kind, orDash(strings.Join(params, ", ")), platforms, orDash(strings.Join(r.LLMProviders, ",")), installed, description)
 			}
 			_ = tw.Flush()
 			fmt.Fprintln(out, "\n* required. Install with: "+product.Command+" templates install <template> [--as <name>] [--set param=value]")

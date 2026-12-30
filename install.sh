@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs the app (NAME below) from its latest release (macOS or Linux),
-# then offers first-run setup (model backend, templates, sign-ins).
+# then offers first-run setup (a provider, templates, sign-ins).
 #
 #   ./install.sh                         from a checkout
 #   curl -fsSL https://github.com/<REPO>/releases/latest/download/install.sh | bash
@@ -13,8 +13,8 @@
 #   --version <vX.Y.Z>   install that release instead of the latest
 #   --from <archive>     install a local artifact (verified against a
 #                        SHA256SUMS next to it when there is one)
-#   --yes                ask nothing (no terminal needed); the model backend
-#                        and the rest of setup are left to `<COMMAND> setup`
+#   --yes                ask nothing (no terminal needed); a provider and
+#                        the rest of setup are left to `<COMMAND> setup`
 #                        (or `setup --json` for an LLM)
 #   --files-only         only files: no login items started, no keychain (tests)
 #   --server             (Linux) install a server: the CLI and the daemon,
@@ -135,7 +135,7 @@ main() {
 }
 
 next_steps() {
-  say "Next: \`$COMMAND setup\` sets up the model backend, sign-ins and what's installed (\`$COMMAND setup --json\` lists what's left)."
+  say "Next: \`$COMMAND setup\` sets up a provider to run prompts on, sign-ins and what's installed (\`$COMMAND setup --json\` lists what's left)."
 }
 
 say() { echo "$*" >&2; }
@@ -190,18 +190,15 @@ install_relay() {
   say "Next: \`autono-relay setup\` makes its key and asks its address, its admin and its cores."
 }
 
-backend_chosen() {
-  local key
-  for key in llm.backend llm.needs-provider; do
-    ! "$1" settings get "$key" --json 2>/dev/null | grep -q '"isDefault": *false' || return 0
-  done
-  return 1
+provider_chosen() {
+  "$1" providers list --json 2>/dev/null | grep -q '"name":' ||
+    "$1" settings get llm.needs-provider --json 2>/dev/null | grep -q '"isDefault": *false'
 }
 
 first_run() {
-  local cli=$1 steps="model backend, sign-ins, trusting what's installed" answer
-  if ! backend_chosen "$cli"; then
-    "$cli" setup --backend < /dev/tty > /dev/tty 2>&1 || true
+  local cli=$1 steps="a provider, sign-ins, trusting what's installed" answer
+  if ! provider_chosen "$cli"; then
+    "$cli" setup --provider < /dev/tty > /dev/tty 2>&1 || true
     "$cli" templates install < /dev/tty > /dev/tty 2>&1 || true
     steps="sign-ins, trusting what's installed"
   fi

@@ -123,7 +123,7 @@ func newMemoryCompactCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "compact",
 		Short: "Merge an " + edge.Noun + "'s duplicate and outdated memories, after showing you the result",
-		Long: "Asks the model (llm.backend) to merge duplicates and drop memories later ones replaced, without " +
+		Long: "Asks the model its runs use now to merge duplicates and drop memories later ones replaced, without " +
 			"adding anything, shows what would change, and asks before saving (--yes without a terminal).",
 		Args: cobra.NoArgs,
 		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, _ []string) error {

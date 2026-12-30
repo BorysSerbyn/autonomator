@@ -13,6 +13,7 @@ type KnownAPI struct {
 	Name, Connection   string
 	Title, Pitch       string
 	Server, URL, Model string
+	Gets               string
 	About, Install     string
 	With               Installer
 	App                fs.FS
@@ -38,7 +39,7 @@ func (k KnownAPI) Script(name string) string {
 
 var KnownAPIs = append([]KnownAPI{
 	{Name: "Anthropic's API", Title: "Anthropic's API", Pitch: "Claude models, paid per token.", Connection: "anthropic", URL: AnthropicURL},
-	{Name: "Ollama on this machine", Title: "Ollama", Pitch: "Models of your own, on this computer.", Connection: "ollama", Server: "Ollama", URL: OllamaURL},
+	{Name: "Ollama on this machine", Title: "Ollama", Pitch: "Models of your own, on this computer.", Connection: "ollama", Server: "Ollama", URL: OllamaURL, Gets: "ollama pull"},
 }, onThisMachine()...)
 
 const (
@@ -67,6 +68,15 @@ func (k KnownAPI) Fields() map[string]string {
 
 func (k KnownAPI) Is(c Connection) bool {
 	return k.servedBy(c.App) || onItsOwn(k.URL) == onItsOwn(c.URL)
+}
+
+func GetsAModel(c Connection) string {
+	for _, k := range KnownAPIs {
+		if k.Gets != "" && k.Is(c) {
+			return k.Gets
+		}
+	}
+	return ""
 }
 
 func (k KnownAPI) servedBy(app string) bool { return app != "" && app == k.Needs() }

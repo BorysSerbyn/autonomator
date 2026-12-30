@@ -17,7 +17,8 @@
         "enum",
         "string",
         "path",
-        "list"
+        "list",
+        "llm-providers"
       ]
     },
     "default": true,

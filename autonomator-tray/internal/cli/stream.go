@@ -8,6 +8,7 @@ import (
 	"io"
 	"os/exec"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
@@ -15,9 +16,23 @@ import (
 
 var RestartDelay = 5 * time.Second
 
+type Watch struct {
+	cli   CLI
+	args  []string
+	mu    sync.Mutex
+	asked []byte
+	hears io.Writer
+}
+
+func (c CLI) Watch(args ...string) *Watch { return &Watch{cli: c, args: args} }
+
 func (c CLI) Follow(ctx context.Context, onLine func(line []byte), args ...string) {
+	c.Watch(args...).Follow(ctx, onLine)
+}
+
+func (w *Watch) Follow(ctx context.Context, onLine func(line []byte)) {
 	for {
-		if err := c.watch(ctx, args, onLine); err != nil {
+		if err := w.once(ctx, onLine); err != nil {
 			onLine(nil)
 		}
 		select {
@@ -25,6 +40,26 @@ func (c CLI) Follow(ctx context.Context, onLine func(line []byte), args ...strin
 			return
 		case <-time.After(RestartDelay):
 		}
+	}
+}
+
+func (w *Watch) Ask(question []byte) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.asked = append(bytes.Clone(question), '\n')
+	w.tell()
+}
+
+func (w *Watch) heardBy(hears io.Writer) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.hears = hears
+	w.tell()
+}
+
+func (w *Watch) tell() {
+	if w.hears != nil {
+		_, _ = w.hears.Write(w.asked)
 	}
 }
 
@@ -39,17 +74,23 @@ func Parse[T any](line []byte) (is T, err error) {
 	return is, nil
 }
 
-func (c CLI) watch(ctx context.Context, args []string, onLine func([]byte)) error {
-	cmd := exec.CommandContext(ctx, c.Path, args...)
+func (w *Watch) once(ctx context.Context, onLine func([]byte)) error {
+	cmd := exec.CommandContext(ctx, w.cli.Path, w.args...)
 	endWithParent(cmd)
 	noWindow(cmd)
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		return err
 	}
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		return err
+	}
 	if err := cmd.Start(); err != nil {
 		return err
 	}
+	w.heardBy(in)
+	defer w.heardBy(nil)
 	r := bufio.NewReader(out)
 	for {
 		line, err := r.ReadBytes('\n')

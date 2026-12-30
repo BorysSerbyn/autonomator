@@ -2,9 +2,11 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"text/tabwriter"
 	"time"
 
@@ -12,29 +14,34 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 func newUsageCmd() *cobra.Command {
 	var watch bool
 	cmd := &cobra.Command{
-		Use:   "usage",
-		Short: "LLM usage against its limit: the Claude plan's usage (claude-code) or spend on Anthropic's API (api); none on codex",
-		Long: "On a Claude plan (claude-code), the plan's 5-hour and weekly usage against its provider's usage-limit, as " +
+		Use:   "usage [<provider>]",
+		Short: "A provider's usage against its limit: the Claude plan's, or the spend on Anthropic's API; none on Codex",
+		Long: "Of the provider named, or of those enabled, the one most automations that are on run on. `providers list` has the usage of each. " +
+			"On a Claude plan (claude-code), the plan's 5-hour and weekly usage against its provider's usage-limit, as " +
 			"Claude Code's /usage reports it (read again when the last reading is over 10 minutes old; no tokens " +
 			"used); the app never works out a cost for it. On Anthropic's API, what runs spent at " +
 			"list prices against the " +
-			"budgets of that provider (budget-window-usd, budget-weekly-usd). `providers list` has the usage of each provider. Past the limit, scheduled runs don't start and are recorded as skipped; runs " +
-			"started by hand still run. On codex, or api on an OpenAI-compatible API, the app has no usage to read, so there's no limit (kind none).",
+			"budgets of that provider (budget-window-usd, budget-weekly-usd). Past the limit, scheduled runs don't start and are recorded as skipped; runs " +
+			"started by hand still run. On Codex, or an OpenAI-compatible API, the app has no usage to read, so there's no limit (kind none).",
 		Annotations: readOnly(),
-		Args:        cobra.NoArgs,
-		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, _ []string) error {
+		Args:        cobra.MaximumNArgs(1),
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
+			if watch && len(args) > 0 {
+				return errors.New("--watch follows the usage of the provider most used: `" + product.Command + " providers list --watch` follows each")
+			}
 			if watch {
 				ctx, say := eachOnALine(cmd.Context(), cmd.OutOrStdout())
 				client.WatchUsage(ctx, sayOrWhyNot(say, func(is engine.AsOf[usage.Report]) views.UsageReport { return views.Usage(is.Is, is.Day) }))
 				return nil
 			}
-			r, err := client.Usage(cmd.Context())
+			r, err := client.Usage(cmd.Context(), strings.Join(args, ""))
 			if err != nil {
 				return err
 			}
@@ -89,7 +96,7 @@ func printPlan(w io.Writer, r usage.Report) {
 
 func printBudget(w io.Writer, r usage.Report) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "WINDOW\tSPENT\tBUDGET")
+	fmt.Fprintln(tw, "ON "+strings.ToUpper(r.Provider)+"\tSPENT\tBUDGET")
 	for _, win := range r.Windows {
 		budget := "none"
 		if *win.BudgetUSD > 0 {

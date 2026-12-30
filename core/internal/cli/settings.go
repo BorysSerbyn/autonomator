@@ -100,7 +100,7 @@ func newSettingsCmd() *cobra.Command {
 	set := &cobra.Command{
 		Use:     "set <key> <value>",
 		Short:   "Change a setting (validated against its type and limits)",
-		Example: "  " + product.Command + " settings set llm.backend claude-code\n  " + product.Command + " settings set " + automations.Key("standup", "timeout") + " 30m",
+		Example: "  " + product.Command + " settings set " + automations.Key("standup", settings.LLMProvidersField) + " \"claude-code model=opus effort=high, codex\"\n  " + product.Command + " settings set " + automations.Key("standup", "timeout") + " 30m",
 		Args:    cobra.ExactArgs(2),
 		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
 			return printSetting(cmd)(client.ChangeSetting(args[0], args[1], false))

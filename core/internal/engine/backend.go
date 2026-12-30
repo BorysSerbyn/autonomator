@@ -5,48 +5,52 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
-func (a *App) Backend() (llm.Backend, error) {
-	vals, err := a.settingsRead()
-	if err != nil {
+func (a *App) backendOf(p settings.LLMProvider) (llm.Backend, error) {
+	if _, err := a.settingsRead(); err != nil {
 		return nil, err
 	}
-	return a.backendNamed(vals.String(settings.BackendSetting)), nil
-}
-
-func (a *App) backendNamed(name string) llm.Backend {
-	if a.needsNoProvider() {
-		return llm.NewNone()
+	n := a.graph.provider(p.Name)
+	why := &problem.Problem{What: said.T("isn't set up"), Fix: said.T(addsProvider(p.Name))}
+	if n != nil {
+		def := n.definition.Load()
+		switch {
+		case def == nil:
+			why = n.notLoading(false)
+		case !n.enabled():
+			why = &problem.Problem{What: said.T("is disabled"), Fix: said.T(said.Cmd("providers", "enable", p.Name))}
+		default:
+			return backendOver(p.Name, withModel(def.API, p.Model), a.LLMEnv()), nil
+		}
 	}
-	to, why := a.connectionOf(name)
-	if why != nil {
-		return llm.NotSetUp(name, *why)
-	}
-	return backendOver(name, to, a.LLMEnv())
+	why.What = said.T("the provider "+p.Name+" ", why.What)
+	return nil, why.Err()
 }
 
-func (a *App) needsNoProvider() bool {
-	return !a.Settings().Bool(settings.NeedsProvider) && !a.providerEnabled()
+var noneSetUp = problem.Problem{
+	What: said.T("No provider is set up"),
+	Fix: said.T("add one that prompts can run on: `", addsProvider("claude-code"), "`, `", addsProvider("codex"), "`, `",
+		addsProvider("anthropic"), "` or `", addsProvider("ollama"), "`"),
 }
 
-func (a *App) providerEnabled() bool {
-	return anyOf(a.graph.providersSetUp(), func(n *providerNode) bool { return n.paused.Load() == nil })
-}
-
-func (a *App) NoModel() *problem.Problem {
-	if b, err := a.Backend(); err == nil && b.Name() == llm.NoBackend {
-		return problemOf(&llm.NoModel)
-	}
-	return nil
-}
-
-func problemOf(p *llm.Problem) *problem.Problem {
-	if p == nil {
+func (a *App) runsNoPrompts() error {
+	if is, _ := a.settingsRead(); is.Bool(settings.NeedsProvider) {
 		return nil
 	}
-	return &problem.Problem{What: p.Text, Fix: p.Fix, Severity: problem.Error}
+	fix := noneSetUp.Fix
+	for n := range a.graph.providersSetUp() {
+		switch {
+		case !n.present():
+		case n.enabled():
+			return nil
+		default:
+			fix = said.T("`", said.Cmd("providers", "enable", n.name), "`")
+		}
+	}
+	return problem.Problem{What: said.T("this machine runs no prompts: no provider is enabled, and it's set to need none (" + settings.NeedsProvider + ")"), Fix: fix}.Err()
 }
 
 func (n *configFile) heedsWhatsSetUp(_ context.Context, a *App, _ tryAgain) (ownChange[*configFile], error) {
@@ -60,15 +64,9 @@ func (n *configFile) heedsWhatsSetUp(_ context.Context, a *App, _ tryAgain) (own
 	}, nil
 }
 
-func (a *App) nothingToRunOn() *llm.Problem {
-	enabled, _ := a.settingsRead()
-	switch {
-	case !enabled.Bool(settings.NeedsProvider):
+func (a *App) nothingToRunOn() *problem.Problem {
+	if is, _ := a.settingsRead(); !is.Bool(settings.NeedsProvider) || anyOf(a.graph.providersSetUp(), (*providerNode).present) {
 		return nil
-	case !anyOf(a.graph.providersSetUp(), (*providerNode).present):
-		return &llm.NoneSetUp
-	case enabled.String(settings.BackendSetting) == "":
-		return &llm.NotChosen
 	}
-	return nil
+	return &noneSetUp
 }

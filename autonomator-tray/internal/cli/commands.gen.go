@@ -1074,13 +1074,13 @@ func (c CLI) SettingsSet(key string, value string) (contract.SettingState, error
 }
 
 type SetupFlags struct {
-	Backend bool
+	Provider bool
 }
 
 func (c CLI) Setup(f SetupFlags) (contract.SetupOutput, error) {
 	args := []string{"setup"}
-	if f.Backend {
-		args = append(args, "--backend")
+	if f.Provider {
+		args = append(args, "--provider")
 	}
 	var trailing []string
 	var out contract.SetupOutput
@@ -1107,22 +1107,35 @@ func (c CLI) Start(routine string, f StartFlags) (contract.StartOutput, error) {
 }
 
 type StatusFlags struct {
-	Check  bool
-	Detail string
-	Hide   []string
-	Local  bool
-	Open   string
-	Show   []string
-	Tall   bool
+	Change    string
+	Check     bool
+	Detail    string
+	Graph     string
+	Height    *int
+	Hide      []string
+	Local     bool
+	Open      []string
+	Questions bool
+	Show      []string
+	Width     *int
 }
 
 func (c CLI) Status(name string, f StatusFlags) (contract.RunStatus, error) {
 	args := []string{"status"}
+	if f.Change != "" {
+		args = append(args, "--change", f.Change)
+	}
 	if f.Check {
 		args = append(args, "--check")
 	}
 	if f.Detail != "" {
 		args = append(args, "--detail", f.Detail)
+	}
+	if f.Graph != "" {
+		args = append(args, "--graph", f.Graph)
+	}
+	if f.Height != nil {
+		args = append(args, "--height", strconv.Itoa(*f.Height))
 	}
 	for _, v := range f.Hide {
 		args = append(args, "--hide", v)
@@ -1130,14 +1143,17 @@ func (c CLI) Status(name string, f StatusFlags) (contract.RunStatus, error) {
 	if f.Local {
 		args = append(args, "--local")
 	}
-	if f.Open != "" {
-		args = append(args, "--open", f.Open)
+	for _, v := range f.Open {
+		args = append(args, "--open", v)
+	}
+	if f.Questions {
+		args = append(args, "--questions")
 	}
 	for _, v := range f.Show {
 		args = append(args, "--show", v)
 	}
-	if f.Tall {
-		args = append(args, "--tall")
+	if f.Width != nil {
+		args = append(args, "--width", strconv.Itoa(*f.Width))
 	}
 	var trailing []string
 	if name != "" {
@@ -1408,9 +1424,12 @@ func (c CLI) UpdateStatus() (contract.UpdateStatus, error) {
 	return out, c.answer(&out, args, trailing)
 }
 
-func (c CLI) Usage() (contract.UsageReport, error) {
+func (c CLI) Usage(provider string) (contract.UsageReport, error) {
 	args := []string{"usage"}
 	var trailing []string
+	if provider != "" {
+		trailing = append(trailing, provider)
+	}
 	var out contract.UsageReport
 	return out, c.answer(&out, args, trailing)
 }

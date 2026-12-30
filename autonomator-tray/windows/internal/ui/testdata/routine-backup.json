@@ -99,7 +99,6 @@
  "tools": [],
  "enabled": false,
  "timeout": "20m",
- "effort": "",
  "session": "",
  "builtinTools": [],
  "folder": "/home/me/.config/acme/program-data/backup",

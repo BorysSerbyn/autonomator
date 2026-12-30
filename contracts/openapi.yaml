@@ -65,6 +65,7 @@ components:
             - sign-out
             - show
             - set
+            - add
           type: string
         review:
           description: |-
@@ -140,6 +141,11 @@ components:
           type: string
         inputTokens:
           type: integer
+        model:
+          description: |-
+            Model is the exact model it ran on, also when its list names a family ("haiku") or no model;
+            absent where the provider doesn't say (Codex on its default).
+          type: string
         notAsked:
           description: |-
             NotAsked says its model's context was too small to ask it for a report:
@@ -710,15 +716,6 @@ components:
             sign-in for a program's secrets;
             catch-up and dismiss for gaps. A remote's are those its core takes
             from here.
-        agentEffort:
-          type: string
-        agentModel:
-          description: |-
-            AgentModel and AgentEffort are the model and effort as the configured
-            backend's agent CLI takes them (claude --model/--effort; codex --model and
-            model_reasoning_effort), worked out by the core so frontends never
-            translate; empty means the CLI's default.
-          type: string
         batch:
           description: Batch (a prompt's on events) gives one run every event that waited for it.
           type: boolean
@@ -780,11 +777,6 @@ components:
           type: string
         eachRunText:
           description: EachRunText says EachRun in words.
-          type: string
-        effort:
-          description: |-
-            Effort is its effort setting ("default" leaves it to the
-            backend); empty for a program.
           type: string
         enabled:
           type: boolean
@@ -862,18 +854,19 @@ components:
             ListText is what its row in a list says under its name: its schedule
             ("No schedule" without one), or its events.
           type: string
+        llmProviders:
+          $ref: '#/components/schemas/LLMProvidersView'
+          description: LLMProviders are the providers a prompt can run on, and the one it runs on; absent for a program.
         memoriesText:
           description: MemoriesText says what its memories are, for a prompt.
-          type: string
-        model:
-          description: 'Model is its model as written in its file (empty: the backend''s default).'
           type: string
         modelDefault:
           type: boolean
         modelText:
           description: |-
-            ModelText is its Model row, for a prompt on a schedule: its model, or
-            "The backend's default" (ModelDefault true) without one.
+            ModelText is its Model row, for a prompt on a schedule: the model and the
+            provider it runs on now ("opus · high, on Claude Code"). ModelDefault is true when that's
+            the provider's default model.
           type: string
         name:
           type: string
@@ -976,7 +969,7 @@ components:
           type: string
         session:
           description: |-
-            Session is "save" when runs keep their agent CLI session, else
+            Session is "save" when runs keep their session, else
             "discard"; empty for a program.
           type: string
         source:
@@ -1063,7 +1056,6 @@ components:
         - tools
         - builtinTools
         - timeout
-        - effort
         - session
         - trusted
         - dependencies
@@ -1099,6 +1091,109 @@ components:
         - kind
         - routine
         - path
+      type: object
+    LLMProviderRow:
+      additionalProperties: false
+      properties:
+        cantDo:
+          description: CantDo is what this one can't do that's asked of it (an effort or a model it doesn't have, a folder, a session, built-in tools). It keeps it from running only on the one it runs on.
+          items:
+            $ref: '#/components/schemas/SetupProblem'
+          type: array
+        defaultModel:
+          type: string
+        effort:
+          type: string
+        efforts:
+          description: Efforts are the ones it takes, to choose from; none, when it takes none. The models to offer are in "providers list".
+          items:
+            type: string
+          type: array
+        exactly:
+          description: 'Exactly is the model a family''s name ("haiku") stands for now, where the provider says it: the newest it has.'
+          type: string
+        health:
+          description: Health is the colour of the one it runs on; none for the others.
+          enum:
+            - ok
+            - error
+            - attention
+            - none
+          type: string
+        model:
+          description: Model and Effort are what the list says, absent for the provider's own defaults. DefaultModel is that default, where it's known. Uses says both in words ("opus · high", "default model").
+          type: string
+        name:
+          type: string
+        problems:
+          description: Problems are the provider's own, for the one it runs on.
+          items:
+            $ref: '#/components/schemas/SetupProblem'
+          type: array
+        runsOn:
+          description: 'RunsOn is true for the one it runs on now: the first that''s set up and enabled. RunsOnText says so.'
+          type: boolean
+        runsOnText:
+          type: string
+        skipped:
+          description: 'Skipped says why it''s passed over: "Not set up" or "Disabled".'
+          type: string
+        text:
+          description: Text is the row as the setting takes it ("claude-code model=opus effort=high").
+          type: string
+        title:
+          type: string
+        uses:
+          type: string
+      required:
+        - name
+        - title
+        - text
+        - uses
+        - efforts
+        - runsOn
+        - health
+      type: object
+    LLMProvidersView:
+      additionalProperties: false
+      properties:
+        about:
+          description: About says how the list works, and whose it is ("It runs on the first one that's set up and enabled. This is your own list, in place of the author's.").
+          type: string
+        canReset:
+          type: boolean
+        inFile:
+          description: 'InFile is whether its file has a list. CanReset is whether there''s one to go back to: the list is my own, and its file has one.'
+          type: boolean
+        list:
+          description: List are the providers it can run on, in order of preference.
+          items:
+            $ref: '#/components/schemas/LLMProviderRow'
+          type: array
+        others:
+          description: Others are those set up that aren't on the list, to add to it, by title.
+          items:
+            $ref: '#/components/schemas/OtherLLMProvider'
+          type: array
+        own:
+          description: Own is true while the list is mine, not its file's.
+          type: boolean
+        problems:
+          description: 'Problems are what keeps it from running on any of them: it lists none, none is set up and enabled, or the one it runs on can''t do something it asks for. Each has its fix. A problem of the provider itself is on its row.'
+          items:
+            $ref: '#/components/schemas/SetupProblem'
+          type: array
+        setting:
+          description: 'Setting is the key that changes it: "settings set" takes the whole list as each row''s Text, joined by commas, and "settings reset" brings back the file''s.'
+          type: string
+      required:
+        - about
+        - setting
+        - own
+        - inFile
+        - canReset
+        - list
+        - others
       type: object
     ListedNotification:
       additionalProperties: false
@@ -1513,6 +1608,20 @@ components:
           type: string
       required:
         - stream
+      type: object
+    OtherLLMProvider:
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+        state:
+          description: 'State is "Disabled" while it is: it can be listed, and is passed over.'
+          type: string
+        title:
+          type: string
+      required:
+        - name
+        - title
       type: object
     Overridden:
       additionalProperties: false
@@ -2258,6 +2367,14 @@ components:
           items:
             $ref: '#/components/schemas/ProviderScript'
           type: array
+        settings:
+          description: 'Settings are what it would have once added under Name, at their defaults, to ask before adding it: "providers try" has them for another name or URL. Add it, then set those that were changed.'
+          items:
+            $ref: '#/components/schemas/ProviderSetting'
+          type: array
+        signIn:
+          $ref: '#/components/schemas/Action'
+          description: 'SignIn signs in to it, while it''s installed and isn''t: before adding it, or after.'
         state:
           type: string
         steps:
@@ -2274,6 +2391,7 @@ components:
         - about
         - added
         - canAdd
+        - settings
       type: object
     ProviderScript:
       additionalProperties: false
@@ -2344,6 +2462,7 @@ components:
             - string
             - path
             - list
+            - llm-providers
           type: string
         unit:
           type: string
@@ -2412,6 +2531,9 @@ components:
           type: string
         title:
           type: string
+        url:
+          description: URL is the page to open for that, when there's one.
+          type: string
         why:
           type: string
       required:
@@ -2453,6 +2575,11 @@ components:
           type: integer
         description:
           type: string
+        efforts:
+          description: Efforts are the ones it takes; none, when it takes none.
+          items:
+            type: string
+          type: array
         enabled:
           description: 'Enabled is false while it''s disabled: nothing can run on it, and its file and key stay.'
           type: boolean
@@ -2468,9 +2595,6 @@ components:
           type: string
         healthText:
           type: string
-        inUse:
-          description: InUse is whether prompts run on it (it's llm.backend).
-          type: boolean
         keepAlive:
           type: string
         kind:
@@ -2479,7 +2603,7 @@ components:
         model:
           type: string
         models:
-          description: Models are the ones its server says it has, when last asked.
+          description: 'Models are the ones to offer for it: those its server says it has, when last asked, or Claude Code''s names for the newest. Another can be typed.'
           items:
             type: string
           type: array
@@ -2526,7 +2650,6 @@ components:
         - subtitle
         - path
         - kind
-        - inUse
         - enabled
         - health
         - healthText
@@ -2535,6 +2658,7 @@ components:
         - signIn
         - settings
         - actions
+        - efforts
       type: object
     RemoteAdded:
       additionalProperties: false
@@ -2685,6 +2809,11 @@ components:
           type: string
         inputTokens:
           type: integer
+        model:
+          description: |-
+            Model is the exact model it ran on, also when its list names a family ("haiku") or no model;
+            absent where the provider doesn't say (Codex on its default).
+          type: string
         notAsked:
           description: |-
             NotAsked says its model's context was too small to ask it for a report:
@@ -2721,9 +2850,7 @@ components:
       description: Entry is one run's record.
       properties:
         backend:
-          description: |-
-            Backend is the model backend running it, or that ran it (llm.backend's
-            value), once it got as far as the model.
+          description: Backend is the provider running it, or that ran it, by its name, once it got as far as the model.
           type: string
         counted:
           description: |-
@@ -2854,7 +2981,7 @@ components:
         stoppedBy:
           description: |-
             StoppedBy is the key of the node whose problem stopped the run (a
-            sign-in, the backend), when it wasn't one of its own.
+            sign-in, a provider), when it wasn't one of its own.
           type: string
         unpriced:
           description: Unpriced is the model a prompt's run used that has no price, so its cost isn't known.
@@ -2893,36 +3020,6 @@ components:
         - schemaVersion
         - nodes
       type: object
-    RunStatusArrival:
-      additionalProperties: false
-      properties:
-        at:
-          type: integer
-        key:
-          type: string
-      required:
-        - key
-        - at
-      type: object
-    RunStatusArrow:
-      additionalProperties: false
-      properties:
-        open:
-          type: boolean
-        size:
-          type: number
-        x:
-          description: |-
-            X and Y are the centre of a small arrowhead without a line, Size wide:
-            pointing down when what it's on is Open, right when it's closed.
-          type: number
-        "y":
-          type: number
-      required:
-        - x
-        - "y"
-        - size
-      type: object
     RunStatusCatchingUp:
       additionalProperties: false
       description: 'CatchingUp is a catch-up under way: of the gaps it took, how many were caught up (Done), failed (Failed) and are still to run (Left).'
@@ -2944,67 +3041,6 @@ components:
         - done
         - failed
         - left
-      type: object
-    RunStatusChange:
-      additionalProperties: false
-      properties:
-        at:
-          description: At is the time it began, in words ("14:01:36").
-          type: string
-        changed:
-          description: |-
-            Changed, New and Same say what it did, each beside the mark it explains:
-            a piece of state, an evaluator that's filled, and one with a "=". New and
-            Same are absent when no evaluator did that.
-          type: string
-        key:
-          description: 'Key names it: the same change has the same one in every message.'
-          type: string
-        name:
-          description: |-
-            Name is the thing that changed, and What the part of it ("whether it's
-            paused").
-          type: string
-        new:
-          type: string
-        play:
-          $ref: '#/components/schemas/RunStatusPlay'
-        quiet:
-          description: |-
-            Quiet is true for one with nothing new in it, such as a tick of the
-            clock: played paler, leaving no mark, and never listed.
-          type: boolean
-        same:
-          type: string
-        took:
-          description: Took says how many evaluators ran, and how long it really took.
-          type: string
-        what:
-          type: string
-      required:
-        - key
-        - at
-        - name
-        - what
-        - changed
-        - took
-        - play
-      type: object
-    RunStatusColumn:
-      additionalProperties: false
-      properties:
-        says:
-          description: Says is what the column holds, written smaller under Title.
-          type: string
-        title:
-          type: string
-        x:
-          description: X is its middle.
-          type: number
-      required:
-        - title
-        - says
-        - x
       type: object
     RunStatusDrawn:
       additionalProperties: false
@@ -3046,14 +3082,13 @@ components:
             - arrow
             - graph
             - loop
+            - history
+            - bell
+            - checklist
+            - get
+            - gauge
+            - done
           type: string
-        joined:
-          description: |-
-            Joined are the lines to light where it's pointed at, with detail
-            evaluators, as a Mark's are.
-          items:
-            type: integer
-          type: array
         key:
           description: 'Key names it among all that''s drawn: a node''s is the node''s own.'
           type: string
@@ -3074,18 +3109,6 @@ components:
           description: |-
             Opens is what clicking it opens: its target, when that's something other
             than the app's window the graph is drawn in; absent when it opens nothing.
-        says:
-          description: |-
-            Says is what to add to Label and Summary where it's pointed at, with
-            detail evaluators, a paragraph each.
-          items:
-            type: string
-          type: array
-        size:
-          description: |-
-            Size is the width of the circle it is, with detail evaluators; absent
-            where every node is the graph's IconSize.
-          type: number
         summary:
           type: string
         title:
@@ -3181,105 +3204,225 @@ components:
         - size
         - words
       type: object
-    RunStatusEvaluators:
+    RunStatusFollowed:
       additionalProperties: false
       properties:
+        asked:
+          $ref: '#/components/schemas/RunStatusFollowedAsked'
+          description: Asked is what this answers.
         changes:
-          description: |-
-            Changes are the last ones that went through it, the newest first. To show
-            what happens: play each whose Key wasn't in the message before, one after
-            another, and only the newest when they come faster than they can be
-            played. On opening, play the newest that isn't Quiet. Whatever a change
-            reaches keeps the look it had in the message before until its light
-            arrives.
+          $ref: '#/components/schemas/RunStatusFollowedChanges'
+        frames:
           items:
-            $ref: '#/components/schemas/RunStatusChange'
+            $ref: '#/components/schemas/RunStatusFrame'
           type: array
-        columns:
-          description: |-
-            Columns say what's drawn at each X, in one line across the top that
-            stays there, at one size, however far the drawing is moved or zoomed.
+        graphs:
+          description: 'Graphs are the legend: everything first, then each thing that''s followed.'
           items:
-            $ref: '#/components/schemas/RunStatusColumn'
+            $ref: '#/components/schemas/RunStatusFollowedGraph'
           type: array
-        each:
+        headings:
           description: |-
-            Each is every evaluator but the things' statuses, which are the Nodes'
-            Drawn. One without Words is drawn small, and one of a closed group's row
-            stands for all of the group's.
+            Headings are written across the top, in a band Page.Headings high that
+            stays there.
           items:
-            $ref: '#/components/schemas/RunStatusMark'
+            $ref: '#/components/schemas/RunStatusFollowedHeading'
           type: array
-        ends:
-          description: |-
-            Ends are where the status is told, besides the watch: the log and the
-            notifications.
+        height:
+          type: number
+        icons:
           items:
-            $ref: '#/components/schemas/RunStatusMark'
+            $ref: '#/components/schemas/RunStatusFollowedIcon'
           type: array
-        head:
-          $ref: '#/components/schemas/RunStatusTitle'
-          description: |-
-            Head is the app's name and its status in words, beside its circle: the
-            first of Nodes' Drawn.
         joints:
           description: Joints are where lines meet, each a small dot.
           items:
-            $ref: '#/components/schemas/RunStatusPoint'
+            $ref: '#/components/schemas/RunStatusFollowedPoint'
           type: array
         lines:
-          description: Lines go from what's heard to what hears it, drawn under everything else.
+          description: Lines go from what's heard to what hears it, drawn under the Marks.
           items:
-            $ref: '#/components/schemas/RunStatusFlow'
+            $ref: '#/components/schemas/RunStatusFollowedLine'
           type: array
-        ran:
-          $ref: '#/components/schemas/RunStatusRanWords'
+        marks:
+          description: Marks are drawn in this order, then the Icons, then the Texts.
+          items:
+            $ref: '#/components/schemas/RunStatusFollowedMark'
+          type: array
+        pace:
+          $ref: '#/components/schemas/RunStatusFollowedPace'
+        page:
+          $ref: '#/components/schemas/RunStatusFollowedPage'
+        quiet:
+          $ref: '#/components/schemas/RunStatusFollowedShown'
+          description: |-
+            Quiet is the newest change of all, when it did nothing to what's shown,
+            such as a tick of the clock: played paler, over the same drawing, and
+            leaving no mark.
+        reveal:
+          $ref: '#/components/schemas/RunStatusFollowedSpan'
+          description: 'Reveal is the open row: scrolled to once it''s opened, if it''s out of view.'
         rows:
-          description: |-
-            Rows are its lines from the top: each group's, and each thing's, read from
-            its state on the left to its status on the right.
+          description: Rows can be pointed at and pressed as a whole, wherever no mark is.
           items:
-            $ref: '#/components/schemas/RunStatusRow'
+            $ref: '#/components/schemas/RunStatusFollowedRow'
           type: array
-        state:
+        shown:
+          $ref: '#/components/schemas/RunStatusFollowedShown'
+          description: Shown is the change it's drawn for; absent while there's none.
+        stays:
           description: |-
-            State are the pieces of state: each a dot, or a bar for all of a closed
-            row's.
+            Stays is how far whatever Stays goes along as the rest is scrolled: by as
+            much as that, up to this.
+          type: number
+        texts:
           items:
-            $ref: '#/components/schemas/RunStatusMark'
+            $ref: '#/components/schemas/RunStatusFollowedText'
           type: array
-        wordsFrom:
+        title:
+          description: Title heads the legend, where it's a column.
+          type: string
+        width:
           description: |-
-            WordsFrom is the zoom from which its Texts can be read: below it none is
-            written, but a Title's Away is, where there is one.
+            Width and Height are the drawing's own size. It's drawn as it is, in the
+            middle of Page.Drawing where it's narrower, and scrolled down where
+            it's higher.
           type: number
       required:
-        - wordsFrom
-        - columns
-        - rows
-        - head
-        - state
-        - each
-        - ends
+        - asked
+        - page
+        - title
+        - graphs
+        - width
+        - height
         - lines
-        - joints
-        - ran
+        - marks
         - changes
+        - pace
       type: object
-    RunStatusFill:
+    RunStatusFollowedArrival:
       additionalProperties: false
       properties:
-        evaluator:
-          description: Evaluator is the Key of the one that ran.
+        at:
+          type: integer
+        key:
           type: string
+        same:
+          description: Same is true for a graph it came into and changed nothing of.
+          type: boolean
+      required:
+        - key
+        - at
+      type: object
+    RunStatusFollowedAsked:
+      additionalProperties: false
+      properties:
+        change:
+          description: |-
+            Change is the Key of the change to show; absent for the last one that
+            reached the graph's end, as is one that never came into it.
+          type: string
+        graph:
+          description: |-
+            Graph is which one to draw, by the Word in the legend; absent for all of
+            them folded up in one.
+          type: string
+        height:
+          type: integer
+        open:
+          description: Open are what's opened in any of them, by the words a press gives.
+          items:
+            type: string
+          type: array
+        width:
+          description: |-
+            Width and Height are the room there is for all of the page, the legend
+            and the changes included. Absent from what's given to ask next: the
+            page adds its own.
+          type: integer
+      type: object
+    RunStatusFollowedChange:
+      additionalProperties: false
+      properties:
+        at:
+          type: string
+        graphs:
+          description: Graphs are those it came into, as in Play.
+          items:
+            $ref: '#/components/schemas/RunStatusFollowedArrival'
+          type: array
+        here:
+          description: |-
+            Here is what it did in this graph: it reached its end, or came in and left
+            it the same. Absent when it never came in.
+          enum:
+            - reached
+            - same
+          type: string
+        key:
+          type: string
+        name:
+          type: string
+        press:
+          $ref: '#/components/schemas/RunStatusFollowedAsked'
+        what:
+          type: string
+      required:
+        - key
+        - at
+        - name
+        - what
+        - press
+      type: object
+    RunStatusFollowedChanges:
+      additionalProperties: false
+      properties:
+        each:
+          description: |-
+            Each is a change there's to list, the newest first. To show what happens,
+            play each whose Key wasn't in the drawing before, the oldest first: ask
+            for it with its Press, and only for the newest when they come faster than
+            they can be played. One that never came into this graph (no Here) isn't
+            played: only its Graphs are shown in the legend for a moment.
+          items:
+            $ref: '#/components/schemas/RunStatusFollowedChange'
+          type: array
+        fewer:
+          type: string
+        latest:
+          type: string
+        none:
+          description: None is what to say while there's nothing to list.
+          type: string
+        others:
+          description: |-
+            Others says how many of Each came in here and changed nothing: they're
+            listed once it's pressed, and Fewer is said instead.
+          type: string
+        title:
+          description: |-
+            Title heads the list, and Latest is the button that opens it where it isn't
+            always open.
+          type: string
+      required:
+        - title
+        - latest
+        - each
+      type: object
+    RunStatusFollowedFill:
+      additionalProperties: false
+      properties:
         fades:
-          description: Fades is when its "=" is gone again; absent when it stays.
+          description: Fades is when nothing of it is seen any more; absent when it stays.
           type: integer
         from:
           description: |-
             From and To are when it starts to fill, as the first light arrives, and
             when it's done.
           type: integer
+        mark:
+          description: Mark is the Key of the evaluator that ran.
+          type: string
         new:
           description: |-
             New is true when its output was new: it stays filled. Otherwise it
@@ -3288,23 +3431,196 @@ components:
         to:
           type: integer
       required:
-        - evaluator
+        - mark
         - from
         - to
       type: object
-    RunStatusFlow:
+    RunStatusFollowedGraph:
       additionalProperties: false
       properties:
+        health:
+          description: Health is the status's own; nothing else that's followed has one.
+          type: string
+        here:
+          description: Here is true for the one that's drawn.
+          type: boolean
+        icon:
+          description: |-
+            Icon names the symbol it's drawn as; each frontend maps it, one to
+            one, to a symbol of its own.
+          enum:
+            - home
+            - clock
+            - bolt
+            - wave
+            - gear
+            - key
+            - plug
+            - lock
+            - window
+            - server
+            - wrench
+            - circle
+            - eye
+            - sliders
+            - hand
+            - person
+            - arrow
+            - graph
+            - loop
+            - history
+            - bell
+            - checklist
+            - get
+            - gauge
+            - done
+          type: string
+        press:
+          $ref: '#/components/schemas/RunStatusFollowedAsked'
+          description: Press is what to ask to draw it.
+        says:
+          description: Says is what's shown at its end now, in a few words.
+          type: string
+        title:
+          description: |-
+            Title names it: a node's kind ("Routine", "Sign-in"), a legend's
+            group ("Automation", "Shared"), an element's ("Sensor"), or a view of
+            the graph.
+          type: string
+        word:
+          type: string
+      required:
+        - icon
+        - title
+        - word
+        - says
+        - press
+      type: object
+    RunStatusFollowedHeading:
+      additionalProperties: false
+      properties:
+        press:
+          $ref: '#/components/schemas/RunStatusFollowedAsked'
+          description: Press is what pressing it asks for; absent when that's nothing.
+        says:
+          description: Says is written smaller under it.
+          type: string
+        title:
+          type: string
+        x:
+          description: X is its middle, in the drawing.
+          type: number
+      required:
+        - title
+        - x
+      type: object
+    RunStatusFollowedIcon:
+      additionalProperties: false
+      properties:
+        name:
+          description: Name is one of those of a Graph's Icon.
+          enum:
+            - home
+            - clock
+            - bolt
+            - wave
+            - gear
+            - key
+            - plug
+            - lock
+            - window
+            - server
+            - wrench
+            - circle
+            - eye
+            - sliders
+            - hand
+            - person
+            - arrow
+            - graph
+            - loop
+            - history
+            - bell
+            - checklist
+            - get
+            - gauge
+            - done
+          type: string
+        of:
+          description: 'Of is the mark or the row it''s part of: it moves and dims with it.'
+          type: string
+        size:
+          type: number
+        stays:
+          type: boolean
+        tone:
+          enum:
+            - second
+            - third
+            - accent
+            - ok
+            - paper
+          type: string
+        x:
+          description: X and Y are its middle.
+          type: number
+        "y":
+          type: number
+      required:
+        - name
+        - x
+        - "y"
+        - size
+      type: object
+    RunStatusFollowedLight:
+      additionalProperties: false
+      properties:
+        fades:
+          description: Fades is when the line is unmarked again; absent when it stays marked.
+          type: integer
+        from:
+          description: From and To are when it leaves and arrives.
+          type: integer
+        health:
+          description: |-
+            Health is its colour when it brings a status; absent when it brings
+            anything else.
+          enum:
+            - ok
+            - error
+            - attention
+            - none
+          type: string
+        line:
+          description: |-
+            Line is the one it runs along, by its place in Lines, from 0. The line
+            stays marked in its colour until another change is shown.
+          type: integer
+        to:
+          type: integer
+      required:
+        - line
+        - from
+        - to
+      type: object
+    RunStatusFollowedLine:
+      additionalProperties: false
+      properties:
+        dashed:
+          description: |-
+            Dashed is true for one that isn't heard: what's at its start caused what's
+            at its end. It ends in an arrowhead.
+          type: boolean
         faint:
-          description: Faint is true for one drawn thinner and paler than the rest.
+          description: Faint is true for one paler than the rest.
           type: boolean
         from:
-          description: 'From and To are the Keys of what it goes between: marks, or nodes.'
+          description: From and To are the Keys of the marks it goes between.
           type: string
         health:
           description: |-
-            Health is the colour it's drawn in over the rest, when what comes along
-            it is a status that's red or yellow.
+            Health is the colour it's drawn in when it brings a status that's red or
+            yellow.
           enum:
             - error
             - attention
@@ -3312,17 +3628,506 @@ components:
         points:
           description: 'Points are its route: where it starts, and where each stretch of it ends.'
           items:
-            $ref: '#/components/schemas/RunStatusLinePoint'
+            $ref: '#/components/schemas/RunStatusFollowedPoint'
           type: array
         to:
           type: string
         unseen:
           description: |-
-            Unseen is true for one that isn't drawn, though what it goes between is
-            joined by it all the same: only lights are seen along it.
+            Unseen is true for one that's drawn only where something it joins is
+            pointed at, and as a light runs along it.
+          type: boolean
+        width:
+          type: number
+      required:
+        - from
+        - to
+        - points
+        - width
+      type: object
+    RunStatusFollowedMark:
+      additionalProperties: false
+      properties:
+        colour:
+          description: Colour is a box's.
+          enum:
+            - page
+            - paper
+            - faint
+            - accent
+            - attention
+            - ok
+            - none
+          type: string
+        dashed:
+          description: |-
+            Dashed is true for what's drawn in full in another graph: its outline is
+            dashed, and a status has one around it.
+          type: boolean
+        does:
+          description: Does is the last paragraph, on what pressing it does.
+          type: string
+        down:
+          description: Down is true for an evaluator that fills from the top, not from the left.
+          type: boolean
+        health:
+          type: string
+        height:
+          type: number
+        joined:
+          description: |-
+            Joined are the Lines to light where it's pointed at, with what they go
+            between, by their places from 0: all that lead to it, and all it leads
+            to. The rest dims.
+          items:
+            type: integer
+          type: array
+        key:
+          description: |-
+            Key names it in every drawing: a mark that's in two of them is the same
+            thing.
+          type: string
+        kind:
+          description: |-
+            Kind is what it looks like, at first and as a change comes through.
+            state: grey, and blue once it has changed.
+            told: a small empty circle, filled once it's reached.
+            evaluator: an outline that fills while it runs, and stays filled if what
+            it worked out was new; it has a "=" beside it if it wasn't.
+            status: a disc in the colour of its Health.
+            app: a ring in that colour, with its Icon in it.
+            end: a card, outlined once it's reached.
+            reached: not there until it's reached, then a pale blue over what's under
+            it.
+            box: only a box in its Colour.
+          enum:
+            - state
+            - told
+            - evaluator
+            - status
+            - app
+            - end
+            - reached
+            - box
+          type: string
+        label:
+          description: |-
+            Label and Says are what to show where it's pointed at, Says a paragraph
+            each.
+          type: string
+        leads:
+          description: |-
+            Leads are the Words of the graphs it leads to: the rest of the legend
+            dims. Absent when it's all of them.
+          items:
+            type: string
+          type: array
+        of:
+          description: 'Of is the mark it''s part of: it dims with that one.'
+          type: string
+        opens:
+          $ref: '#/components/schemas/RunStatusTarget'
+          description: Opens is the page pressing it goes to, when it's one of the app's.
+        pale:
+          description: Pale is true for a Colour that lets most of what's under it through.
+          type: boolean
+        press:
+          $ref: '#/components/schemas/RunStatusFollowedAsked'
+        radius:
+          description: Radius is its corners'; absent for half its shorter side.
+          type: number
+        ran:
+          description: |-
+            Ran is one more paragraph, on what the change shown did there: said once
+            it's been played.
+          type: string
+        row:
+          description: Row is the Key of the row it's in.
+          type: string
+        says:
+          items:
+            type: string
+          type: array
+        stays:
+          type: boolean
+        was:
+          description: |-
+            Was are the Keys of what may have stood for it in the drawing before, when
+            it wasn't there itself: it slides from the first that was.
+          items:
+            type: string
+          type: array
+        width:
+          type: number
+        x:
+          description: X and Y are its centre.
+          type: number
+        "y":
+          type: number
+      required:
+        - key
+        - kind
+        - x
+        - "y"
+        - width
+        - height
+      type: object
+    RunStatusFollowedPace:
+      additionalProperties: false
+      properties:
+        glows:
+          description: Glows is how long an end that's reached glows.
+          type: integer
+        passes:
+          description: |-
+            Passes is how long the legend shows a change that never came into this
+            graph.
+          type: integer
+        rings:
+          description: |-
+            Rings is how long a ring takes to spread from the state that changed, and
+            from the app.
+          type: integer
+        settles:
+          description: |-
+            Settles is how long a graph that was just gone to is shown before its
+            change plays.
+          type: integer
+        slides:
+          description: |-
+            Slides is how long everything takes to move to where it is in another
+            drawing. All but Waiting are in milliseconds.
+          type: integer
+        steps:
+          description: Steps is how long each of a play's Steps is shown.
+          type: integer
+        turns:
+          description: Turns is how long one takes to spread from a status.
+          type: integer
+        waiting:
+          description: |-
+            Waiting is how many changes wait to be played at most: once there are
+            more, only the newest does.
+          type: integer
+      required:
+        - slides
+        - settles
+        - steps
+        - passes
+        - rings
+        - turns
+        - glows
+        - waiting
+      type: object
+    RunStatusFollowedPage:
+      additionalProperties: false
+      properties:
+        as:
+          description: |-
+            As is what the legend is: names, on one line; icons, on one line, with
+            the name of the graph that's drawn; or a column, of an icon, a name and
+            what it Says each.
+          enum:
+            - names
+            - icons
+            - column
+          type: string
+        changes:
+          $ref: '#/components/schemas/RunStatusFrame'
+        drawing:
+          $ref: '#/components/schemas/RunStatusFrame'
+          description: Drawing is where the drawing goes on the page, its headings included.
+        headings:
+          description: Headings is how high the band of them is; what's below it scrolls.
+          type: number
+        legend:
+          $ref: '#/components/schemas/RunStatusFrame'
+        listed:
+          description: |-
+            Listed is true when the changes are a list that's always open; otherwise
+            they're one line, and the list opens over the drawing.
           type: boolean
       required:
-        - points
+        - drawing
+        - headings
+        - legend
+        - as
+        - changes
+      type: object
+    RunStatusFollowedPlay:
+      additionalProperties: false
+      properties:
+        begins:
+          description: |-
+            Begins is when State lights up: later than 0 where what caused the change
+            is seen first.
+          type: integer
+        fills:
+          items:
+            $ref: '#/components/schemas/RunStatusFollowedFill'
+          type: array
+        graphs:
+          description: |-
+            Graphs are those it came into, by their Words: a dot in the legend for
+            one whose end it reached, and a "=" for one where it changed nothing.
+          items:
+            $ref: '#/components/schemas/RunStatusFollowedArrival'
+          type: array
+        lights:
+          items:
+            $ref: '#/components/schemas/RunStatusFollowedLight'
+          type: array
+        reach:
+          description: |-
+            Reach are the other marks it got to, and when: until then each looks as it
+            did in the drawing before.
+          items:
+            $ref: '#/components/schemas/RunStatusFollowedArrival'
+          type: array
+        state:
+          description: 'State are the Keys of the state that changed: it lights up as it Begins.'
+          items:
+            type: string
+          type: array
+        steps:
+          description: |-
+            Steps are the moments to show in place of all that moves, where less
+            motion is asked for, each once and in order: at each, a line is marked
+            from when its light leaves.
+          items:
+            type: integer
+          type: array
+        took:
+          description: |-
+            Took is how long it plays, slowed down to be seen. All its times are in
+            milliseconds from its start.
+          type: integer
+        turns:
+          description: |-
+            Turns are when what stays in place looks different, each once and in
+            order: between two of them only what moves has to be drawn again.
+          items:
+            type: integer
+          type: array
+      required:
+        - took
+      type: object
+    RunStatusFollowedPoint:
+      additionalProperties: false
+      properties:
+        bend:
+          description: |-
+            Bend are the two control points of the cubic Bézier curve that ends here;
+            absent where the line comes straight.
+          items:
+            $ref: '#/components/schemas/RunStatusPoint'
+          type: array
+        stays:
+          description: Stays is true for what comes along as the drawing is scrolled.
+          type: boolean
+        turn:
+          description: |-
+            Turn is the radius to round the corner here with, or half the shorter of
+            its two sides if that's less.
+          type: number
+        x:
+          type: number
+        "y":
+          type: number
+      required:
+        - x
+        - "y"
+      type: object
+    RunStatusFollowedReached:
+      additionalProperties: false
+      properties:
+        here:
+          type: boolean
+        press:
+          $ref: '#/components/schemas/RunStatusFollowedAsked'
+          description: Press is what to ask to see the same change there.
+        title:
+          type: string
+      required:
+        - title
+        - press
+      type: object
+    RunStatusFollowedRow:
+      additionalProperties: false
+      properties:
+        arrow:
+          $ref: '#/components/schemas/RunStatusPoint'
+          description: |-
+            Arrow is the middle of a small arrowhead: to the right, or down when it's
+            Open.
+        does:
+          description: Does is the last paragraph, on what pressing it does.
+          type: string
+        head:
+          description: |-
+            Head is how much of an open one's height is its own line; absent when
+            it's all of it.
+          type: number
+        height:
+          type: number
+        joined:
+          description: |-
+            Joined are the Lines to light where it's pointed at, with what they go
+            between, by their places from 0: all that lead to it, and all it leads
+            to. The rest dims.
+          items:
+            type: integer
+          type: array
+        key:
+          type: string
+        label:
+          description: |-
+            Label and Says are what to show where it's pointed at, Says a paragraph
+            each.
+          type: string
+        leads:
+          description: |-
+            Leads are the Words of the graphs it leads to: the rest of the legend
+            dims. Absent when it's all of them.
+          items:
+            type: string
+          type: array
+        open:
+          type: boolean
+        press:
+          $ref: '#/components/schemas/RunStatusFollowedAsked'
+        ran:
+          description: |-
+            Ran is one more paragraph, on what the change shown did there: said once
+            it's been played.
+          type: string
+        says:
+          items:
+            type: string
+          type: array
+        width:
+          type: number
+        x:
+          description: X and Y are its top left corner.
+          type: number
+        "y":
+          type: number
+      required:
+        - key
+        - x
+        - "y"
+        - width
+        - height
+      type: object
+    RunStatusFollowedShown:
+      additionalProperties: false
+      properties:
+        at:
+          description: At is the time it began, in words ("14:01:36").
+          type: string
+        changed:
+          description: |-
+            Changed, New and Same say what it did, each beside the mark it explains:
+            a piece of state, an evaluator that's filled, and one with a "=". New and
+            Same are absent when no evaluator did that.
+          type: string
+        ends:
+          description: Ends are what it changed of all that's followed.
+          items:
+            $ref: '#/components/schemas/RunStatusFollowedReached'
+          type: array
+        key:
+          type: string
+        name:
+          description: |-
+            Name is the thing that changed, and What the part of it ("whether it's
+            paused").
+          type: string
+        new:
+          type: string
+        play:
+          $ref: '#/components/schemas/RunStatusFollowedPlay'
+        reached:
+          description: |-
+            Reached is what to say before Ends ("It changed"), or instead of them when
+            there are none.
+          type: string
+        same:
+          type: string
+        took:
+          description: Took says how many evaluators ran, and how long it really took.
+          type: string
+        what:
+          type: string
+      required:
+        - key
+        - at
+        - name
+        - what
+        - changed
+        - took
+        - reached
+        - play
+      type: object
+    RunStatusFollowedSpan:
+      additionalProperties: false
+      properties:
+        height:
+          type: number
+        "y":
+          type: number
+      required:
+        - "y"
+        - height
+      type: object
+    RunStatusFollowedText:
+      additionalProperties: false
+      properties:
+        align:
+          description: |-
+            Align is what of it is at X: its center or its right end; absent for its
+            left.
+          enum:
+            - center
+            - right
+          type: string
+        bold:
+          type: boolean
+        key:
+          description: |-
+            Key names it in every drawing, when it can say something else in the next:
+            until what it's Of is reached, it says what it said in the one before.
+          type: string
+        of:
+          description: 'Of is the mark or the row it''s part of: it moves and dims with it.'
+          type: string
+        size:
+          type: number
+        stays:
+          type: boolean
+        text:
+          type: string
+        tone:
+          description: Tone is its colour, when it isn't that of plain text.
+          enum:
+            - second
+            - third
+            - accent
+            - onAccent
+          type: string
+        upright:
+          description: Upright is true for one that's read from the bottom to the top.
+          type: boolean
+        x:
+          description: X is its left end, or what Align says, and Y its middle.
+          type: number
+        "y":
+          type: number
+      required:
+        - text
+        - x
+        - "y"
+        - size
       type: object
     RunStatusFrame:
       additionalProperties: false
@@ -3400,11 +4205,11 @@ components:
     RunStatusGraph:
       additionalProperties: false
       properties:
-        evaluators:
-          $ref: '#/components/schemas/RunStatusEvaluators'
+        followed:
+          $ref: '#/components/schemas/RunStatusFollowed'
           description: |-
-            Evaluators is the rest of the drawing, with detail evaluators: how the
-            nodes' statuses are worked out, and what changed them last.
+            Followed is the whole drawing, with detail evaluators: how one of the things that's followed is worked out, or all of
+            them. Nodes then has only the first.
         height:
           type: number
         iconSize:
@@ -3415,8 +4220,7 @@ components:
         legend:
           description: |-
             Legend is each group a node below the head is in, once, in the graph's
-            order of groups, hidden ones included. With detail evaluators the groups
-            are Rows of the drawing, and nothing else shows the legend. Of a remote's tree, only the
+            order of groups, hidden ones included. None with detail evaluators. Of a remote's tree, only the
             remote and its automations are in one. With detail loops, only the groups
             of things that would be drawn.
           items:
@@ -3480,6 +4284,12 @@ components:
             - arrow
             - graph
             - loop
+            - history
+            - bell
+            - checklist
+            - get
+            - gauge
+            - done
           type: string
         title:
           description: |-
@@ -3525,6 +4335,12 @@ components:
             - arrow
             - graph
             - loop
+            - history
+            - bell
+            - checklist
+            - get
+            - gauge
+            - done
           type: string
         title:
           description: |-
@@ -3598,11 +4414,16 @@ components:
             - arrow
             - graph
             - loop
+            - history
+            - bell
+            - checklist
+            - get
+            - gauge
+            - done
           type: string
         shown:
           description: |-
-            Shown is false while the group is hidden: its nodes aren't drawn
-            (with evaluators they're on one line), and
+            Shown is false while the group is hidden: its nodes aren't drawn, and
             on the graph what they lead to hangs from what leads to them; a hidden remote takes
             its automations with it.
           type: boolean
@@ -3620,37 +4441,6 @@ components:
         - title
         - word
         - shown
-      type: object
-    RunStatusLight:
-      additionalProperties: false
-      properties:
-        fades:
-          description: Fades is when the line is unmarked again; absent when it stays marked.
-          type: integer
-        from:
-          description: From and To are when it leaves and arrives.
-          type: integer
-        health:
-          description: |-
-            Health is its colour when it brings a status; absent when it brings
-            anything else.
-          enum:
-            - ok
-            - error
-            - attention
-            - none
-          type: string
-        line:
-          description: |-
-            Line is the one it runs along, by its place in Lines, from 0. The line
-            stays marked in its colour until the next change that isn't Quiet.
-          type: integer
-        to:
-          type: integer
-      required:
-        - line
-        - from
-        - to
       type: object
     RunStatusLine:
       additionalProperties: false
@@ -3791,53 +4581,6 @@ components:
         - each
         - key
       type: object
-    RunStatusMark:
-      additionalProperties: false
-      properties:
-        group:
-          description: Group is the Word of the legend entry it's in; absent for the app's own.
-          type: string
-        height:
-          type: number
-        joined:
-          description: |-
-            Joined are the Lines to light where it's pointed at, with what they go
-            between, by their places from 0: all that lead to it, and all it leads
-            to, followed from one to the next. The rest dims.
-          items:
-            type: integer
-          type: array
-        key:
-          description: Key names it among all that's drawn, as Lines and Changes do.
-          type: string
-        label:
-          description: |-
-            Label and Says are what to show where it's pointed at, Says a paragraph
-            each.
-          type: string
-        says:
-          items:
-            type: string
-          type: array
-        width:
-          type: number
-        words:
-          $ref: '#/components/schemas/RunStatusText'
-        x:
-          description: |-
-            X and Y are its centre. Its ends are round: one as wide as high is a
-            circle.
-          type: number
-        "y":
-          type: number
-      required:
-        - key
-        - x
-        - "y"
-        - width
-        - height
-        - label
-      type: object
     RunStatusNode:
       additionalProperties: false
       properties:
@@ -3968,57 +4711,6 @@ components:
         - words
         - hatch
       type: object
-    RunStatusPlay:
-      additionalProperties: false
-      properties:
-        ends:
-          description: Ends are those told of it.
-          items:
-            $ref: '#/components/schemas/RunStatusArrival'
-          type: array
-        fills:
-          items:
-            $ref: '#/components/schemas/RunStatusFill'
-          type: array
-        lights:
-          items:
-            $ref: '#/components/schemas/RunStatusLight'
-          type: array
-        state:
-          description: |-
-            State are the Keys of the pieces of state that changed: they light up
-            first.
-          items:
-            type: string
-          type: array
-        statuses:
-          description: Statuses are the nodes whose status was worked out again.
-          items:
-            $ref: '#/components/schemas/RunStatusArrival'
-          type: array
-        steps:
-          description: |-
-            Steps are the moments to show in place of all that moves, where less
-            motion is asked for, each once and in order: at each, a line is marked
-            from when its light leaves.
-          items:
-            type: integer
-          type: array
-        took:
-          description: |-
-            Took is how long it plays, slowed down to be seen. All its times are in
-            milliseconds from its start.
-          type: integer
-        turns:
-          description: |-
-            Turns are when what stays in place looks different, each once and in
-            order: between two of them only what moves has to be drawn again.
-          items:
-            type: integer
-          type: array
-      required:
-        - took
-      type: object
     RunStatusPoint:
       additionalProperties: false
       properties:
@@ -4029,41 +4721,6 @@ components:
       required:
         - x
         - "y"
-      type: object
-    RunStatusPress:
-      additionalProperties: false
-      properties:
-        flag:
-          description: |-
-            Flag is what status takes to draw it so: hide closes the group Word to
-            one line and show opens it, each in place of the other; open opens the
-            row of the thing Word, in place of any other, and with no Word closes it.
-          enum:
-            - hide
-            - show
-            - open
-          type: string
-        word:
-          type: string
-      required:
-        - flag
-      type: object
-    RunStatusRanWords:
-      additionalProperties: false
-      properties:
-        new:
-          description: |-
-            New, Same and Not are a last paragraph for where an evaluator is pointed
-            at, by the last change played: its Fill was New, wasn't, or it had none.
-          type: string
-        not:
-          type: string
-        same:
-          type: string
-      required:
-        - new
-        - same
-        - not
       type: object
     RunStatusReason:
       additionalProperties: false
@@ -4206,59 +4863,12 @@ components:
         - name
         - state
       type: object
-    RunStatusRow:
-      additionalProperties: false
-      properties:
-        frame:
-          $ref: '#/components/schemas/RunStatusFrame'
-          description: Frame is drawn around the open row.
-        group:
-          description: Group is the Word of the legend entry it's in; absent for the clock's.
-          type: string
-        height:
-          type: number
-        key:
-          description: 'Key names it among the rows, whichever are open: a thing''s is its node''s.'
-          type: string
-        label:
-          description: |-
-            Label and Says are what to show where it's pointed at, Says a paragraph
-            each; absent when there's nothing to add.
-          type: string
-        press:
-          $ref: '#/components/schemas/RunStatusPress'
-          description: Press is what pressing it does; absent when that's nothing.
-        says:
-          items:
-            type: string
-          type: array
-        title:
-          $ref: '#/components/schemas/RunStatusTitle'
-        width:
-          type: number
-        x:
-          description: |-
-            X and Y are its top left corner: pointing or pressing anywhere in it, but
-            on a mark, is on the row.
-          type: number
-        "y":
-          type: number
-      required:
-        - key
-        - x
-        - "y"
-        - width
-        - height
-        - title
-      type: object
     RunStatusRun:
       additionalProperties: false
       description: 'Run is one run as its record has it: the head that history''s records and listings, and run status''s last run, share.'
       properties:
         backend:
-          description: |-
-            Backend is the model backend running it, or that ran it (llm.backend's
-            value), once it got as far as the model.
+          description: Backend is the provider running it, or that ran it, by its name, once it got as far as the model.
           type: string
         deadline:
           description: Deadline is when a running run is stopped (its timeout).
@@ -4359,7 +4969,7 @@ components:
         stoppedBy:
           description: |-
             StoppedBy is the key of the node whose problem stopped the run (a
-            sign-in, the backend), when it wasn't one of its own.
+            sign-in, a provider), when it wasn't one of its own.
           type: string
       required:
         - startedAt
@@ -4423,53 +5033,6 @@ components:
       required:
         - action
       type: object
-    RunStatusText:
-      additionalProperties: false
-      properties:
-        align:
-          description: |-
-            Align is what of it is at X: its center or its right end; absent for its
-            left.
-          enum:
-            - center
-            - right
-          type: string
-        bold:
-          type: boolean
-        faint:
-          description: Faint is true for what's said beside something else, in a paler colour.
-          type: boolean
-        size:
-          description: Size is its font size.
-          type: number
-        text:
-          type: string
-        x:
-          description: X is its left end, or what Align says, and Y its middle.
-          type: number
-        "y":
-          type: number
-      required:
-        - text
-        - x
-        - "y"
-        - size
-      type: object
-    RunStatusTitle:
-      additionalProperties: false
-      properties:
-        arrow:
-          $ref: '#/components/schemas/RunStatusArrow'
-        away:
-          $ref: '#/components/schemas/RunStatusTitle'
-          description: Away is what to draw in its place below WordsFrom, with --tall.
-        icon:
-          $ref: '#/components/schemas/RunStatusIcon'
-        words:
-          items:
-            $ref: '#/components/schemas/RunStatusText'
-          type: array
-      type: object
     RunStatusWaker:
       additionalProperties: false
       properties:
@@ -4516,9 +5079,7 @@ components:
       description: Summary is an entry without the agent result, for listings.
       properties:
         backend:
-          description: |-
-            Backend is the model backend running it, or that ran it (llm.backend's
-            value), once it got as far as the model.
+          description: Backend is the provider running it, or that ran it, by its name, once it got as far as the model.
           type: string
         costUsd:
           description: |-
@@ -4567,6 +5128,9 @@ components:
           description: |-
             ID is the run's history ID, "<name>/<started>" (as `runs show` takes it),
             e.g. "standup/2026-11-19T172022Z" (its start in UTC).
+          type: string
+        model:
+          description: Model is the exact model it ran on, where the provider says it.
           type: string
         occurrence:
           description: |-
@@ -4624,7 +5188,7 @@ components:
         stoppedBy:
           description: |-
             StoppedBy is the key of the node whose problem stopped the run (a
-            sign-in, the backend), when it wasn't one of its own.
+            sign-in, a provider), when it wasn't one of its own.
           type: string
         toolCalls:
           type: integer
@@ -4843,6 +5407,11 @@ components:
           type: string
         needsKey:
           type: boolean
+        settings:
+          description: Settings are what it would have once added under Name, at their defaults, to ask before adding it.
+          items:
+            $ref: '#/components/schemas/ProviderSetting'
+          type: array
         text:
           type: string
         url:
@@ -4855,6 +5424,7 @@ components:
         - models
         - added
         - text
+        - settings
       type: object
     SettingState:
       additionalProperties: false
@@ -4901,6 +5471,7 @@ components:
             - string
             - path
             - list
+            - llm-providers
           type: string
         unit:
           type: string
@@ -4925,7 +5496,7 @@ components:
       type: object
     SetupOutput:
       additionalProperties: false
-      description: 'SetupOutput is `setup --json`: the setup problems, what only I can set up (the model backend, sign-ins, permissions, trusting automations and apps).'
+      description: 'SetupOutput is `setup --json`: the setup problems, what only I can set up (providers, sign-ins, permissions, trusting automations and apps).'
       properties:
         badge:
           description: |-
@@ -5477,11 +6048,6 @@ components:
       additionalProperties: false
       description: TemplateInfo is one row of `templates list --json`.
       properties:
-        backends:
-          description: 'Backends it works with (kinds of llm.backend; api: any provider); none: any.'
-          items:
-            type: string
-          type: array
         build:
           $ref: '#/components/schemas/TemplateBuild'
           description: |-
@@ -5520,6 +6086,11 @@ components:
             - stream
             - app
           type: string
+        llmProviders:
+          description: 'LLMProviders are the providers its author lists, in order of preference: once installed, it runs on the first that''s set up and enabled, and another list can be set. Absent for a program, a stream or an app, and for a prompt that lists none: it runs once it''s given a list.'
+          items:
+            type: string
+          type: array
         name:
           type: string
         params:
@@ -5537,11 +6108,6 @@ components:
           type: string
         runsHere:
           description: RunsHere is false for templates for another OS (listed with --all).
-          type: boolean
-        supportsBackend:
-          description: |-
-            SupportsBackend is false for a template that doesn't work with the
-            selected backend (llm.backend): installing it is refused.
           type: boolean
         tags:
           items:
@@ -5572,7 +6138,6 @@ components:
         - tags
         - hash
         - runsHere
-        - supportsBackend
         - installed
       type: object
     TemplateUpdate:
@@ -5895,6 +6460,9 @@ components:
         over:
           description: Over is true when either window is past its limit; Reason says which.
           type: boolean
+        provider:
+          description: 'Provider is the one it''s the usage of: the one asked for, or of those enabled, the one most automations that are on run on. "providers list" has the usage of each.'
+          type: string
         readError:
           type: string
         reason:

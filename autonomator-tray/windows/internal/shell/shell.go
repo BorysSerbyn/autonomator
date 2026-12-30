@@ -41,6 +41,11 @@ type remotesShower interface{ ShowRemotes() }
 
 type closer interface{ Closed() }
 
+type stepped interface {
+	CanStep(back bool) bool
+	Step(back bool)
+}
+
 type barred interface{ Bar() fyne.CanvasObject }
 
 type leaver interface{ Left() }
@@ -150,7 +155,19 @@ func (s *Shell) Select(section tray.WindowKind) {
 	s.navigate(tray.Window{Kind: section}, func(st *nav.State) { st.Select(section) })
 }
 
+func (s *Shell) canStep(back bool) (stepped, bool) {
+	if s.drawn == nil || s.drawn.at != s.state.Shown() {
+		return nil, false
+	}
+	v, ok := s.drawn.View.(stepped)
+	return v, ok && v.CanStep(back)
+}
+
 func (s *Shell) Back() {
+	if v, can := s.canStep(true); can {
+		v.Step(true)
+		return
+	}
 	if !s.state.CanGoBack() {
 		return
 	}
@@ -160,6 +177,10 @@ func (s *Shell) Back() {
 }
 
 func (s *Shell) Forward() {
+	if v, can := s.canStep(false); can {
+		v.Step(false)
+		return
+	}
 	if !s.state.CanGoForward() {
 		return
 	}
@@ -389,7 +410,7 @@ func (s *Shell) makeView(d nav.Destination, reveal *ui.Reveal) View {
 	case tray.TemplateUpdatesWindow:
 		return ui.NewTemplateUpdates(c, async, s.closeTemplateUpdates)
 	case tray.GraphWindow:
-		return ui.NewGraph(follow, s.Push)
+		return ui.NewGraph(follow, s.Push, s.drawBar)
 	}
 	return ui.NewUpdates(c, follow, async, aside)
 }
@@ -398,10 +419,10 @@ func (s *Shell) drawBar() {
 	back := widget.NewButtonWithIcon("", ui.ChevronLeftIcon, s.Back)
 	forward := widget.NewButtonWithIcon("", ui.ChevronRightIcon, s.Forward)
 	back.Importance, forward.Importance = widget.LowImportance, widget.LowImportance
-	if !s.state.CanGoBack() {
+	if _, within := s.canStep(true); !within && !s.state.CanGoBack() {
 		back.Disable()
 	}
-	if !s.state.CanGoForward() {
+	if _, within := s.canStep(false); !within && !s.state.CanGoForward() {
 		forward.Disable()
 	}
 	s.bar.Objects = []fyne.CanvasObject{back, forward}

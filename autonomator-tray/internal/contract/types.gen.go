@@ -32,6 +32,7 @@ type AgentResult struct {
 	CallsNotKept int        `json:"callsNotKept,omitempty"`
 	DryRun       bool       `json:"dryRun"`
 	Backend      string     `json:"backend"`
+	Model        string     `json:"model,omitempty"`
 	ToolCalls    int        `json:"toolCalls"`
 	InputTokens  int        `json:"inputTokens"`
 	OutputTokens int        `json:"outputTokens"`
@@ -196,61 +197,58 @@ type GuideTopic struct {
 
 type HookView struct {
 	RunStatusEntry
-	RemoteState   string          `json:"remoteState,omitempty"`
-	Called        string          `json:"called"`
-	Path          string          `json:"path"`
-	Description   string          `json:"description,omitempty"`
-	Source        string          `json:"source,omitempty"`
-	On            *On             `json:"on,omitempty"`
-	Expect        *Expect         `json:"expect,omitempty"`
-	PingURL       string          `json:"pingUrl,omitempty"`
-	ListText      string          `json:"listText"`
-	BatchText     string          `json:"batchText,omitempty"`
-	About         string          `json:"about"`
-	AccessTitle   string          `json:"accessTitle"`
-	NextRunText   string          `json:"nextRunText,omitempty"`
-	FileTitle     string          `json:"fileTitle"`
-	Tag           string          `json:"tag,omitempty"`
-	Facts         []Fact          `json:"facts,omitempty"`
-	TriggerTitle  string          `json:"triggerTitle,omitempty"`
-	MemoriesText  string          `json:"memoriesText,omitempty"`
-	ModelText     string          `json:"modelText,omitempty"`
-	ModelDefault  bool            `json:"modelDefault,omitempty"`
-	SampleEvent   string          `json:"sampleEvent,omitempty"`
-	ReadOnlyNote  string          `json:"readOnlyNote"`
-	FireNote      string          `json:"fireNote,omitempty"`
-	Extra         *ExtraView      `json:"extra,omitempty"`
-	When          string          `json:"when"`
-	EachRunText   string          `json:"eachRunText,omitempty"`
-	RateText      string          `json:"rateText,omitempty"`
-	StalenessText string          `json:"stalenessText,omitempty"`
-	WontRun       string          `json:"wontRun,omitempty"`
-	Batch         bool            `json:"batch,omitempty"`
-	Tools         []string        `json:"tools"`
-	BuiltinTools  []string        `json:"builtinTools"`
-	Model         string          `json:"model,omitempty"`
-	Schedule      string          `json:"schedule,omitempty"`
-	ScheduleText  string          `json:"scheduleText,omitempty"`
-	Staleness     string          `json:"staleness,omitempty"`
-	Timeout       string          `json:"timeout"`
-	Rate          int             `json:"rate,omitempty"`
-	EachRun       string          `json:"eachRun,omitempty"`
-	CatchUpWindow string          `json:"catchUpWindow,omitempty"`
-	GapList       []RunStatusGap  `json:"gapList,omitempty"`
-	Effort        string          `json:"effort"`
-	Folder        string          `json:"folder,omitempty"`
-	Session       string          `json:"session"`
-	AgentModel    string          `json:"agentModel,omitempty"`
-	AgentEffort   string          `json:"agentEffort,omitempty"`
-	Trusted       bool            `json:"trusted"`
-	Changes       []string        `json:"changes,omitempty"`
-	Resumed       bool            `json:"resumed,omitempty"`
-	Actions       []Action        `json:"actions,omitempty"`
-	Program       *ProgramView    `json:"program,omitempty"`
-	CheckedTools  []Tool          `json:"checkedTools,omitempty"`
-	ToolsError    string          `json:"toolsError,omitempty"`
-	Dependencies  []DependencyRow `json:"dependencies"`
-	Warnings      []string        `json:"warnings,omitempty"`
+	RemoteState   string            `json:"remoteState,omitempty"`
+	Called        string            `json:"called"`
+	Path          string            `json:"path"`
+	Description   string            `json:"description,omitempty"`
+	Source        string            `json:"source,omitempty"`
+	On            *On               `json:"on,omitempty"`
+	Expect        *Expect           `json:"expect,omitempty"`
+	PingURL       string            `json:"pingUrl,omitempty"`
+	ListText      string            `json:"listText"`
+	BatchText     string            `json:"batchText,omitempty"`
+	About         string            `json:"about"`
+	AccessTitle   string            `json:"accessTitle"`
+	NextRunText   string            `json:"nextRunText,omitempty"`
+	FileTitle     string            `json:"fileTitle"`
+	Tag           string            `json:"tag,omitempty"`
+	Facts         []Fact            `json:"facts,omitempty"`
+	TriggerTitle  string            `json:"triggerTitle,omitempty"`
+	MemoriesText  string            `json:"memoriesText,omitempty"`
+	ModelText     string            `json:"modelText,omitempty"`
+	ModelDefault  bool              `json:"modelDefault,omitempty"`
+	SampleEvent   string            `json:"sampleEvent,omitempty"`
+	ReadOnlyNote  string            `json:"readOnlyNote"`
+	FireNote      string            `json:"fireNote,omitempty"`
+	Extra         *ExtraView        `json:"extra,omitempty"`
+	When          string            `json:"when"`
+	EachRunText   string            `json:"eachRunText,omitempty"`
+	RateText      string            `json:"rateText,omitempty"`
+	StalenessText string            `json:"stalenessText,omitempty"`
+	WontRun       string            `json:"wontRun,omitempty"`
+	Batch         bool              `json:"batch,omitempty"`
+	Tools         []string          `json:"tools"`
+	BuiltinTools  []string          `json:"builtinTools"`
+	LLMProviders  *LLMProvidersView `json:"llmProviders,omitempty"`
+	Schedule      string            `json:"schedule,omitempty"`
+	ScheduleText  string            `json:"scheduleText,omitempty"`
+	Staleness     string            `json:"staleness,omitempty"`
+	Timeout       string            `json:"timeout"`
+	Rate          int               `json:"rate,omitempty"`
+	EachRun       string            `json:"eachRun,omitempty"`
+	CatchUpWindow string            `json:"catchUpWindow,omitempty"`
+	GapList       []RunStatusGap    `json:"gapList,omitempty"`
+	Folder        string            `json:"folder,omitempty"`
+	Session       string            `json:"session"`
+	Trusted       bool              `json:"trusted"`
+	Changes       []string          `json:"changes,omitempty"`
+	Resumed       bool              `json:"resumed,omitempty"`
+	Actions       []Action          `json:"actions,omitempty"`
+	Program       *ProgramView      `json:"program,omitempty"`
+	CheckedTools  []Tool            `json:"checkedTools,omitempty"`
+	ToolsError    string            `json:"toolsError,omitempty"`
+	Dependencies  []DependencyRow   `json:"dependencies"`
+	Warnings      []string          `json:"warnings,omitempty"`
 }
 
 type InstallOutput struct {
@@ -259,6 +257,35 @@ type InstallOutput struct {
 	Hook     string              `json:"routine"`
 	Path     string              `json:"path"`
 	Also     []AddedWithTemplate `json:"also,omitempty"`
+}
+
+type LLMProviderRow struct {
+	Name         string         `json:"name"`
+	Title        string         `json:"title"`
+	Text         string         `json:"text"`
+	Model        string         `json:"model,omitempty"`
+	Exactly      string         `json:"exactly,omitempty"`
+	Effort       string         `json:"effort,omitempty"`
+	DefaultModel string         `json:"defaultModel,omitempty"`
+	Uses         string         `json:"uses"`
+	Efforts      []string       `json:"efforts"`
+	RunsOn       bool           `json:"runsOn"`
+	RunsOnText   string         `json:"runsOnText,omitempty"`
+	Skipped      string         `json:"skipped,omitempty"`
+	Health       string         `json:"health"`
+	Problems     []SetupProblem `json:"problems,omitempty"`
+	CantDo       []SetupProblem `json:"cantDo,omitempty"`
+}
+
+type LLMProvidersView struct {
+	About    string             `json:"about"`
+	Setting  string             `json:"setting"`
+	Own      bool               `json:"own"`
+	InFile   bool               `json:"inFile"`
+	CanReset bool               `json:"canReset"`
+	Problems []SetupProblem     `json:"problems,omitempty"`
+	List     []LLMProviderRow   `json:"list"`
+	Others   []OtherLLMProvider `json:"others"`
 }
 
 type ListedNotification struct {
@@ -347,6 +374,12 @@ type On struct {
 	Stream string `json:"stream"`
 	Type   string `json:"type,omitempty"`
 	Label  string `json:"label,omitempty"`
+}
+
+type OtherLLMProvider struct {
+	Name  string `json:"name"`
+	Title string `json:"title"`
+	State string `json:"state,omitempty"`
 }
 
 type Overridden struct {
@@ -489,21 +522,23 @@ type ProviderInstall struct {
 }
 
 type ProviderOfferView struct {
-	Name         string           `json:"name,omitempty"`
-	Kind         string           `json:"kind"`
-	Title        string           `json:"title"`
-	About        string           `json:"about"`
-	State        string           `json:"state,omitempty"`
-	Experimental bool             `json:"experimental,omitempty"`
-	URL          string           `json:"url,omitempty"`
-	Models       []string         `json:"models,omitempty"`
-	Added        []string         `json:"added"`
-	CanAdd       bool             `json:"canAdd"`
-	AsksURL      bool             `json:"asksURL,omitempty"`
-	NeedsKey     bool             `json:"needsKey,omitempty"`
-	Add          []string         `json:"add,omitempty"`
-	Steps        []ProviderStep   `json:"steps,omitempty"`
-	Scripts      []ProviderScript `json:"scripts,omitempty"`
+	Name         string            `json:"name,omitempty"`
+	Kind         string            `json:"kind"`
+	Title        string            `json:"title"`
+	About        string            `json:"about"`
+	State        string            `json:"state,omitempty"`
+	Experimental bool              `json:"experimental,omitempty"`
+	URL          string            `json:"url,omitempty"`
+	Models       []string          `json:"models,omitempty"`
+	Added        []string          `json:"added"`
+	CanAdd       bool              `json:"canAdd"`
+	AsksURL      bool              `json:"asksURL,omitempty"`
+	NeedsKey     bool              `json:"needsKey,omitempty"`
+	SignIn       *Action           `json:"signIn,omitempty"`
+	Settings     []ProviderSetting `json:"settings"`
+	Add          []string          `json:"add,omitempty"`
+	Steps        []ProviderStep    `json:"steps,omitempty"`
+	Scripts      []ProviderScript  `json:"scripts,omitempty"`
 }
 
 type ProviderScript struct {
@@ -533,6 +568,7 @@ type ProviderStep struct {
 	State  string `json:"state"`
 	Why    string `json:"why,omitempty"`
 	Fix    string `json:"fix,omitempty"`
+	URL    string `json:"url,omitempty"`
 }
 
 type ProviderUsage struct {
@@ -552,7 +588,6 @@ type ProviderView struct {
 	Kind         string             `json:"kind"`
 	RunsOn       string             `json:"runsOn,omitempty"`
 	Experimental bool               `json:"experimental,omitempty"`
-	InUse        bool               `json:"inUse"`
 	Enabled      bool               `json:"enabled"`
 	Health       string             `json:"health"`
 	HealthText   string             `json:"healthText"`
@@ -566,6 +601,7 @@ type ProviderView struct {
 	URL          string             `json:"url,omitempty"`
 	Model        string             `json:"model,omitempty"`
 	Models       []string           `json:"models,omitempty"`
+	Efforts      []string           `json:"efforts"`
 	Context      int                `json:"context,omitempty"`
 	App          string             `json:"app,omitempty"`
 	KeepAlive    string             `json:"keepAlive,omitempty"`
@@ -617,43 +653,12 @@ type RunStatus struct {
 	Graph         *RunStatusGraph `json:"graph,omitempty"`
 }
 
-type RunStatusArrival struct {
-	Key string `json:"key"`
-	At  int    `json:"at"`
-}
-
-type RunStatusArrow struct {
-	X    float64 `json:"x"`
-	Y    float64 `json:"y"`
-	Size float64 `json:"size"`
-	Open bool    `json:"open,omitempty"`
-}
-
 type RunStatusCatchingUp struct {
 	StartedAt time.Time `json:"startedAt"`
 	Done      int       `json:"done"`
 	Failed    int       `json:"failed"`
 	Left      int       `json:"left"`
 	Text      string    `json:"text,omitempty"`
-}
-
-type RunStatusChange struct {
-	Key     string        `json:"key"`
-	Quiet   bool          `json:"quiet,omitempty"`
-	At      string        `json:"at"`
-	Name    string        `json:"name"`
-	What    string        `json:"what"`
-	Changed string        `json:"changed"`
-	New     string        `json:"new,omitempty"`
-	Same    string        `json:"same,omitempty"`
-	Took    string        `json:"took"`
-	Play    RunStatusPlay `json:"play"`
-}
-
-type RunStatusColumn struct {
-	Title string  `json:"title"`
-	Says  string  `json:"says"`
-	X     float64 `json:"x"`
 }
 
 type RunStatusDrawn struct {
@@ -666,9 +671,6 @@ type RunStatusDrawn struct {
 	Name    *RunStatusWords  `json:"name,omitempty"`
 	Wake    *RunStatusWords  `json:"wake,omitempty"`
 	Group   string           `json:"group,omitempty"`
-	Size    float64          `json:"size,omitempty"`
-	Says    []string         `json:"says,omitempty"`
-	Joined  []int            `json:"joined,omitempty"`
 	Opens   *RunStatusTarget `json:"opens,omitempty"`
 	Edges   []RunStatusEdge  `json:"edges,omitempty"`
 }
@@ -708,35 +710,225 @@ type RunStatusEntry struct {
 	Running   bool              `json:"running,omitempty"`
 }
 
-type RunStatusEvaluators struct {
-	WordsFrom float64           `json:"wordsFrom"`
-	Columns   []RunStatusColumn `json:"columns"`
-	Rows      []RunStatusRow    `json:"rows"`
-	Head      RunStatusTitle    `json:"head"`
-	State     []RunStatusMark   `json:"state"`
-	Each      []RunStatusMark   `json:"each"`
-	Ends      []RunStatusMark   `json:"ends"`
-	Lines     []RunStatusFlow   `json:"lines"`
-	Joints    []RunStatusPoint  `json:"joints"`
-	Ran       RunStatusRanWords `json:"ran"`
-	Changes   []RunStatusChange `json:"changes"`
+type RunStatusFollowed struct {
+	Asked    RunStatusFollowedAsked     `json:"asked"`
+	Page     RunStatusFollowedPage      `json:"page"`
+	Title    string                     `json:"title"`
+	Graphs   []RunStatusFollowedGraph   `json:"graphs"`
+	Width    float64                    `json:"width"`
+	Height   float64                    `json:"height"`
+	Stays    float64                    `json:"stays,omitempty"`
+	Reveal   *RunStatusFollowedSpan     `json:"reveal,omitempty"`
+	Headings []RunStatusFollowedHeading `json:"headings,omitempty"`
+	Frames   []RunStatusFrame           `json:"frames,omitempty"`
+	Rows     []RunStatusFollowedRow     `json:"rows,omitempty"`
+	Lines    []RunStatusFollowedLine    `json:"lines"`
+	Joints   []RunStatusFollowedPoint   `json:"joints,omitempty"`
+	Marks    []RunStatusFollowedMark    `json:"marks"`
+	Icons    []RunStatusFollowedIcon    `json:"icons,omitempty"`
+	Texts    []RunStatusFollowedText    `json:"texts,omitempty"`
+	Shown    *RunStatusFollowedShown    `json:"shown,omitempty"`
+	Quiet    *RunStatusFollowedShown    `json:"quiet,omitempty"`
+	Changes  RunStatusFollowedChanges   `json:"changes"`
+	Pace     RunStatusFollowedPace      `json:"pace"`
 }
 
-type RunStatusFill struct {
-	Evaluator string `json:"evaluator"`
-	From      int    `json:"from"`
-	To        int    `json:"to"`
-	New       bool   `json:"new,omitempty"`
-	Fades     int    `json:"fades,omitempty"`
+type RunStatusFollowedArrival struct {
+	Key  string `json:"key"`
+	At   int    `json:"at"`
+	Same bool   `json:"same,omitempty"`
 }
 
-type RunStatusFlow struct {
-	From   string               `json:"from,omitempty"`
-	To     string               `json:"to,omitempty"`
-	Points []RunStatusLinePoint `json:"points"`
-	Faint  bool                 `json:"faint,omitempty"`
-	Unseen bool                 `json:"unseen,omitempty"`
-	Health string               `json:"health,omitempty"`
+type RunStatusFollowedAsked struct {
+	Graph  string   `json:"graph,omitempty"`
+	Open   []string `json:"open,omitempty"`
+	Change string   `json:"change,omitempty"`
+	Width  int      `json:"width,omitempty"`
+	Height int      `json:"height,omitempty"`
+}
+
+type RunStatusFollowedChange struct {
+	Key    string                     `json:"key"`
+	At     string                     `json:"at"`
+	Name   string                     `json:"name"`
+	What   string                     `json:"what"`
+	Here   string                     `json:"here,omitempty"`
+	Graphs []RunStatusFollowedArrival `json:"graphs,omitempty"`
+	Press  RunStatusFollowedAsked     `json:"press"`
+}
+
+type RunStatusFollowedChanges struct {
+	Title  string                    `json:"title"`
+	Latest string                    `json:"latest"`
+	None   string                    `json:"none,omitempty"`
+	Each   []RunStatusFollowedChange `json:"each"`
+	Others string                    `json:"others,omitempty"`
+	Fewer  string                    `json:"fewer,omitempty"`
+}
+
+type RunStatusFollowedFill struct {
+	Mark  string `json:"mark"`
+	From  int    `json:"from"`
+	To    int    `json:"to"`
+	New   bool   `json:"new,omitempty"`
+	Fades int    `json:"fades,omitempty"`
+}
+
+type RunStatusFollowedGraph struct {
+	RunStatusGraphKind
+	Word   string                 `json:"word"`
+	Says   string                 `json:"says"`
+	Health string                 `json:"health,omitempty"`
+	Here   bool                   `json:"here,omitempty"`
+	Press  RunStatusFollowedAsked `json:"press"`
+}
+
+type RunStatusFollowedHeading struct {
+	Title string                  `json:"title"`
+	Says  string                  `json:"says,omitempty"`
+	X     float64                 `json:"x"`
+	Press *RunStatusFollowedAsked `json:"press,omitempty"`
+}
+
+type RunStatusFollowedIcon struct {
+	Name  string  `json:"name"`
+	X     float64 `json:"x"`
+	Y     float64 `json:"y"`
+	Size  float64 `json:"size"`
+	Tone  string  `json:"tone,omitempty"`
+	Of    string  `json:"of,omitempty"`
+	Stays bool    `json:"stays,omitempty"`
+}
+
+type RunStatusFollowedLight struct {
+	Line   int    `json:"line"`
+	From   int    `json:"from"`
+	To     int    `json:"to"`
+	Fades  int    `json:"fades,omitempty"`
+	Health string `json:"health,omitempty"`
+}
+
+type RunStatusFollowedLine struct {
+	From   string                   `json:"from"`
+	To     string                   `json:"to"`
+	Points []RunStatusFollowedPoint `json:"points"`
+	Width  float64                  `json:"width"`
+	Faint  bool                     `json:"faint,omitempty"`
+	Dashed bool                     `json:"dashed,omitempty"`
+	Unseen bool                     `json:"unseen,omitempty"`
+	Health string                   `json:"health,omitempty"`
+}
+
+type RunStatusFollowedMark struct {
+	Key    string                  `json:"key"`
+	Was    []string                `json:"was,omitempty"`
+	Of     string                  `json:"of,omitempty"`
+	Row    string                  `json:"row,omitempty"`
+	Kind   string                  `json:"kind"`
+	X      float64                 `json:"x"`
+	Y      float64                 `json:"y"`
+	Width  float64                 `json:"width"`
+	Height float64                 `json:"height"`
+	Radius *float64                `json:"radius,omitempty"`
+	Down   bool                    `json:"down,omitempty"`
+	Colour string                  `json:"colour,omitempty"`
+	Pale   bool                    `json:"pale,omitempty"`
+	Health string                  `json:"health,omitempty"`
+	Dashed bool                    `json:"dashed,omitempty"`
+	Stays  bool                    `json:"stays,omitempty"`
+	Press  *RunStatusFollowedAsked `json:"press,omitempty"`
+	Opens  *RunStatusTarget        `json:"opens,omitempty"`
+	RunStatusHint
+}
+
+type RunStatusFollowedPace struct {
+	Slides  int `json:"slides"`
+	Settles int `json:"settles"`
+	Steps   int `json:"steps"`
+	Passes  int `json:"passes"`
+	Rings   int `json:"rings"`
+	Turns   int `json:"turns"`
+	Glows   int `json:"glows"`
+	Waiting int `json:"waiting"`
+}
+
+type RunStatusFollowedPage struct {
+	Drawing  RunStatusFrame `json:"drawing"`
+	Headings float64        `json:"headings"`
+	Legend   RunStatusFrame `json:"legend"`
+	As       string         `json:"as"`
+	Changes  RunStatusFrame `json:"changes"`
+	Listed   bool           `json:"listed,omitempty"`
+}
+
+type RunStatusFollowedPlay struct {
+	Took   int                        `json:"took"`
+	State  []string                   `json:"state,omitempty"`
+	Begins int                        `json:"begins,omitempty"`
+	Lights []RunStatusFollowedLight   `json:"lights,omitempty"`
+	Fills  []RunStatusFollowedFill    `json:"fills,omitempty"`
+	Reach  []RunStatusFollowedArrival `json:"reach,omitempty"`
+	Graphs []RunStatusFollowedArrival `json:"graphs,omitempty"`
+	Turns  []int                      `json:"turns,omitempty"`
+	Steps  []int                      `json:"steps,omitempty"`
+}
+
+type RunStatusFollowedPoint struct {
+	RunStatusLinePoint
+	Turn  float64 `json:"turn,omitempty"`
+	Stays bool    `json:"stays,omitempty"`
+}
+
+type RunStatusFollowedReached struct {
+	Title string                 `json:"title"`
+	Here  bool                   `json:"here,omitempty"`
+	Press RunStatusFollowedAsked `json:"press"`
+}
+
+type RunStatusFollowedRow struct {
+	Key    string                  `json:"key"`
+	X      float64                 `json:"x"`
+	Y      float64                 `json:"y"`
+	Width  float64                 `json:"width"`
+	Height float64                 `json:"height"`
+	Head   float64                 `json:"head,omitempty"`
+	Arrow  *RunStatusPoint         `json:"arrow,omitempty"`
+	Open   bool                    `json:"open,omitempty"`
+	Press  *RunStatusFollowedAsked `json:"press,omitempty"`
+	RunStatusHint
+}
+
+type RunStatusFollowedShown struct {
+	Key     string                     `json:"key"`
+	At      string                     `json:"at"`
+	Name    string                     `json:"name"`
+	What    string                     `json:"what"`
+	Changed string                     `json:"changed"`
+	New     string                     `json:"new,omitempty"`
+	Same    string                     `json:"same,omitempty"`
+	Took    string                     `json:"took"`
+	Reached string                     `json:"reached"`
+	Ends    []RunStatusFollowedReached `json:"ends,omitempty"`
+	Play    RunStatusFollowedPlay      `json:"play"`
+}
+
+type RunStatusFollowedSpan struct {
+	Y      float64 `json:"y"`
+	Height float64 `json:"height"`
+}
+
+type RunStatusFollowedText struct {
+	Key     string  `json:"key,omitempty"`
+	Text    string  `json:"text"`
+	X       float64 `json:"x"`
+	Y       float64 `json:"y"`
+	Size    float64 `json:"size"`
+	Align   string  `json:"align,omitempty"`
+	Bold    bool    `json:"bold,omitempty"`
+	Tone    string  `json:"tone,omitempty"`
+	Upright bool    `json:"upright,omitempty"`
+	Of      string  `json:"of,omitempty"`
+	Stays   bool    `json:"stays,omitempty"`
 }
 
 type RunStatusFrame struct {
@@ -759,14 +951,14 @@ type RunStatusGap struct {
 }
 
 type RunStatusGraph struct {
-	Width      float64                `json:"width"`
-	Height     float64                `json:"height"`
-	IconSize   float64                `json:"iconSize"`
-	Views      []RunStatusGraphView   `json:"views"`
-	Legend     []RunStatusLegendGroup `json:"legend"`
-	Loops      *RunStatusLoops        `json:"loops,omitempty"`
-	Evaluators *RunStatusEvaluators   `json:"evaluators,omitempty"`
-	Nothing    string                 `json:"nothing,omitempty"`
+	Width    float64                `json:"width"`
+	Height   float64                `json:"height"`
+	IconSize float64                `json:"iconSize"`
+	Views    []RunStatusGraphView   `json:"views"`
+	Legend   []RunStatusLegendGroup `json:"legend"`
+	Loops    *RunStatusLoops        `json:"loops,omitempty"`
+	Followed *RunStatusFollowed     `json:"followed,omitempty"`
+	Nothing  string                 `json:"nothing,omitempty"`
 }
 
 type RunStatusGraphKind struct {
@@ -777,6 +969,15 @@ type RunStatusGraphKind struct {
 type RunStatusGraphView struct {
 	RunStatusGraphKind
 	Detail string `json:"detail"`
+}
+
+type RunStatusHint struct {
+	Label  string   `json:"label,omitempty"`
+	Says   []string `json:"says,omitempty"`
+	Ran    string   `json:"ran,omitempty"`
+	Does   string   `json:"does,omitempty"`
+	Joined []int    `json:"joined,omitempty"`
+	Leads  []string `json:"leads,omitempty"`
 }
 
 type RunStatusIcon struct {
@@ -790,14 +991,6 @@ type RunStatusLegendGroup struct {
 	RunStatusGraphKind
 	Word  string `json:"word"`
 	Shown bool   `json:"shown"`
-}
-
-type RunStatusLight struct {
-	Line   int    `json:"line"`
-	From   int    `json:"from"`
-	To     int    `json:"to"`
-	Fades  int    `json:"fades,omitempty"`
-	Health string `json:"health,omitempty"`
 }
 
 type RunStatusLine struct {
@@ -834,19 +1027,6 @@ type RunStatusLoops struct {
 	Key         []RunStatusGraphKind `json:"key"`
 }
 
-type RunStatusMark struct {
-	Key    string         `json:"key"`
-	Group  string         `json:"group,omitempty"`
-	X      float64        `json:"x"`
-	Y      float64        `json:"y"`
-	Width  float64        `json:"width"`
-	Height float64        `json:"height"`
-	Words  *RunStatusText `json:"words,omitempty"`
-	Label  string         `json:"label"`
-	Says   []string       `json:"says,omitempty"`
-	Joined []int          `json:"joined,omitempty"`
-}
-
 type RunStatusNode struct {
 	Key           string              `json:"key"`
 	Name          string              `json:"name"`
@@ -877,25 +1057,9 @@ type RunStatusOutside struct {
 	Hatch float64        `json:"hatch"`
 }
 
-type RunStatusPlay struct {
-	Took     int                `json:"took"`
-	State    []string           `json:"state,omitempty"`
-	Lights   []RunStatusLight   `json:"lights,omitempty"`
-	Fills    []RunStatusFill    `json:"fills,omitempty"`
-	Statuses []RunStatusArrival `json:"statuses,omitempty"`
-	Ends     []RunStatusArrival `json:"ends,omitempty"`
-	Turns    []int              `json:"turns,omitempty"`
-	Steps    []int              `json:"steps,omitempty"`
-}
-
 type RunStatusPoint struct {
 	X float64 `json:"x"`
 	Y float64 `json:"y"`
-}
-
-type RunStatusPress struct {
-	Flag string `json:"flag"`
-	Word string `json:"word,omitempty"`
 }
 
 type RunStatusRan struct {
@@ -903,12 +1067,6 @@ type RunStatusRan struct {
 	Gaps       int                  `json:"gaps,omitempty"`
 	OldestGap  *RunStatusGap        `json:"oldestGap,omitempty"`
 	CatchingUp *RunStatusCatchingUp `json:"catchingUp,omitempty"`
-}
-
-type RunStatusRanWords struct {
-	New  string `json:"new"`
-	Same string `json:"same"`
-	Not  string `json:"not"`
 }
 
 type RunStatusReason struct {
@@ -933,20 +1091,6 @@ type RunStatusRemote struct {
 	Since       time.Time         `json:"since,omitzero"`
 	Problems    []RunStatusReason `json:"problems,omitempty"`
 	StateText   string            `json:"stateText,omitempty"`
-}
-
-type RunStatusRow struct {
-	Key    string          `json:"key"`
-	Group  string          `json:"group,omitempty"`
-	X      float64         `json:"x"`
-	Y      float64         `json:"y"`
-	Width  float64         `json:"width"`
-	Height float64         `json:"height"`
-	Frame  *RunStatusFrame `json:"frame,omitempty"`
-	Title  RunStatusTitle  `json:"title"`
-	Press  *RunStatusPress `json:"press,omitempty"`
-	Label  string          `json:"label,omitempty"`
-	Says   []string        `json:"says,omitempty"`
 }
 
 type RunStatusRun struct {
@@ -991,23 +1135,6 @@ type RunStatusTarget struct {
 	Review  bool   `json:"review,omitempty"`
 }
 
-type RunStatusText struct {
-	Text  string  `json:"text"`
-	X     float64 `json:"x"`
-	Y     float64 `json:"y"`
-	Size  float64 `json:"size"`
-	Align string  `json:"align,omitempty"`
-	Bold  bool    `json:"bold,omitempty"`
-	Faint bool    `json:"faint,omitempty"`
-}
-
-type RunStatusTitle struct {
-	Icon  *RunStatusIcon  `json:"icon,omitempty"`
-	Arrow *RunStatusArrow `json:"arrow,omitempty"`
-	Words []RunStatusText `json:"words,omitempty"`
-	Away  *RunStatusTitle `json:"away,omitempty"`
-}
-
 type RunStatusWaker struct {
 	Schedule string   `json:"schedule,omitempty"`
 	Stream   string   `json:"stream,omitempty"`
@@ -1025,6 +1152,7 @@ type RunStatusWords struct {
 type RunSummary struct {
 	RunStatusRun
 	ToolCalls int     `json:"toolCalls,omitempty"`
+	Model     string  `json:"model,omitempty"`
 	CostUSD   float64 `json:"costUsd,omitempty"`
 }
 
@@ -1082,14 +1210,15 @@ type SectionFilter struct {
 }
 
 type ServerTriedView struct {
-	URL         string   `json:"url"`
-	Name        string   `json:"name"`
-	NameProblem string   `json:"nameProblem,omitempty"`
-	Answers     bool     `json:"answers"`
-	NeedsKey    bool     `json:"needsKey"`
-	Models      []string `json:"models"`
-	Added       []string `json:"added"`
-	Text        string   `json:"text"`
+	URL         string            `json:"url"`
+	Name        string            `json:"name"`
+	NameProblem string            `json:"nameProblem,omitempty"`
+	Answers     bool              `json:"answers"`
+	NeedsKey    bool              `json:"needsKey"`
+	Models      []string          `json:"models"`
+	Added       []string          `json:"added"`
+	Text        string            `json:"text"`
+	Settings    []ProviderSetting `json:"settings"`
 }
 
 type Setting struct {
@@ -1126,20 +1255,20 @@ type SetupProblem struct {
 }
 
 type ShippedTemplate struct {
-	ID          string         `json:"id"`
-	Name        string         `json:"name"`
-	Kind        string         `json:"kind"`
-	Tags        []string       `json:"tags"`
-	Project     string         `json:"project,omitempty"`
-	Description string         `json:"description,omitempty"`
-	Platforms   []string       `json:"platforms,omitempty"`
-	Backends    []string       `json:"backends,omitempty"`
-	Params      []Parameter    `json:"params,omitempty"`
-	Build       *TemplateBuild `json:"build,omitempty"`
-	With        []string       `json:"with,omitempty"`
-	Version     string         `json:"version,omitempty"`
-	Changes     string         `json:"changes,omitempty"`
-	Hash        string         `json:"hash"`
+	ID           string         `json:"id"`
+	Name         string         `json:"name"`
+	Kind         string         `json:"kind"`
+	Tags         []string       `json:"tags"`
+	Project      string         `json:"project,omitempty"`
+	Description  string         `json:"description,omitempty"`
+	Platforms    []string       `json:"platforms,omitempty"`
+	LLMProviders []string       `json:"llmProviders,omitempty"`
+	Params       []Parameter    `json:"params,omitempty"`
+	Build        *TemplateBuild `json:"build,omitempty"`
+	With         []string       `json:"with,omitempty"`
+	Version      string         `json:"version,omitempty"`
+	Changes      string         `json:"changes,omitempty"`
+	Hash         string         `json:"hash"`
 }
 
 type SignInView struct {
@@ -1235,7 +1364,6 @@ type TemplateBuild struct {
 type TemplateInfo struct {
 	ShippedTemplate
 	RunsHere         bool           `json:"runsHere"`
-	SupportsBackend  bool           `json:"supportsBackend"`
 	Installed        bool           `json:"installed"`
 	InstalledVersion string         `json:"installedVersion,omitempty"`
 	ComesWith        string         `json:"comesWith,omitempty"`
@@ -1319,6 +1447,7 @@ type UpdateStatus struct {
 }
 
 type UsageReport struct {
+	Provider     string        `json:"provider,omitempty"`
 	Kind         string        `json:"kind"`
 	LimitPercent float64       `json:"limitPercent,omitempty"`
 	Windows      []UsageWindow `json:"windows"`

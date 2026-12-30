@@ -18,6 +18,7 @@ import (
 	"github.com/openai/openai-go"
 	"github.com/openai/openai-go/option"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
@@ -121,7 +122,7 @@ func (c OpenAICompat) CheckURL() error {
 	return nil
 }
 
-const ProbeTimeout = 3 * time.Second
+const ModelsTimeout = 3 * time.Second
 
 type NeedsKeyError struct {
 	Connected, BaseURL string
@@ -158,8 +159,8 @@ func (c OpenAICompat) asksForModels(ctx context.Context) (*http.Request, error) 
 	return req, err
 }
 
-func (c OpenAICompat) Models(ctx context.Context) (ids []string, ok bool, err error) {
-	ctx, cancel := context.WithTimeout(ctx, ProbeTimeout)
+func (c OpenAICompat) Models(ctx context.Context) (models []llm.ServedModel, ok bool, err error) {
+	ctx, cancel := context.WithTimeout(ctx, ModelsTimeout)
 	defer cancel()
 	req, err := c.asksForModels(ctx)
 	if err != nil {
@@ -170,7 +171,7 @@ func (c OpenAICompat) Models(ctx context.Context) (ids []string, ok bool, err er
 		return nil, false, &NoAnswerError{c.BaseURL, c.hint()}
 	}
 	defer func() { _ = resp.Body.Close() }()
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
 		return nil, false, &NeedsKeyError{Connected: c.Connected, BaseURL: c.BaseURL, Status: resp.StatusCode, Refused: c.APIKey != ""}
@@ -181,32 +182,30 @@ func (c OpenAICompat) Models(ctx context.Context) (ids []string, ok bool, err er
 	}
 	var list struct {
 		Data []struct {
-			ID string `json:"id"`
+			ID        string `json:"id"`
+			Line      any    `json:"line"`
+			Created   any    `json:"created"`
+			CreatedAt any    `json:"created_at"`
 		} `json:"data"`
 	}
 	if json.Unmarshal(body, &list) != nil || list.Data == nil {
 		return nil, false, nil
 	}
-	ids = []string{}
+	models = []llm.ServedModel{}
 	for _, m := range list.Data {
-		ids = append(ids, m.ID)
+		line, _ := m.Line.(string)
+		models = append(models, llm.ServedModel{ID: m.ID, Family: line, Released: released(m.Created, m.CreatedAt)})
 	}
-	return ids, true, nil
+	return models, true, nil
 }
 
-func (c OpenAICompat) Probe(ctx context.Context, model string) error {
-	ids, ok, err := c.Models(ctx)
-	if err != nil || !ok {
-		return err
+func released(created, createdAt any) time.Time {
+	if seconds, is := created.(float64); is && seconds > 0 {
+		return time.Unix(int64(seconds), 0).UTC()
 	}
-	if c.Serves(ids, model) {
-		return nil
-	}
-	has := "it has none"
-	if len(ids) > 0 {
-		has = "it has " + strings.Join(ids, ", ")
-	}
-	return fmt.Errorf("the server at %s doesn't have the model %s (%s; on Ollama, `ollama pull %s`)", c.BaseURL, model, has, model)
+	text, _ := createdAt.(string)
+	at, _ := time.Parse(time.RFC3339, text)
+	return at
 }
 
 func (c OpenAICompat) plainError(err error) error {

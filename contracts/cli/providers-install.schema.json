@@ -25,6 +25,10 @@
         },
         "fix": {
           "type": "string"
+        },
+        "url": {
+          "type": "string",
+          "description": "URL is the page to open for that, when there's one."
         }
       },
       "additionalProperties": false,

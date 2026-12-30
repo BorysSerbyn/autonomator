@@ -23,6 +23,7 @@ const (
 	formerClaudeCode   = "claude-code"
 	formerCodex        = "codex"
 	formerNone         = "none"
+	formerDefault      = "llm.backend"
 	formerAPIURL       = config.FormerAPISettings + "url"
 	formerAPIModel     = config.FormerAPISettings + "model"
 	formerAPIContext   = config.FormerAPISettings + "context"
@@ -66,7 +67,7 @@ func apiAsAProvider(a *App, s secrets.Store) error {
 			fields[field], given = settings.Setting{}.Text(v), true
 		}
 	}
-	backend := settings.Setting{}.Text(saved[settings.BackendSetting])
+	backend := settings.Setting{}.Text(saved[formerDefault])
 	was := formerInstall{App: a, secrets: s, runsNone: backend == formerNone || backend == "" && saved[settings.NeedsProvider] == false}
 	if unread != nil && !given && (was.runsNone || backend == formerClaudeCode || backend == formerCodex) {
 		logf("a key for %s, if this install has one, is left where it was, as it can't be read: %v", formerAnthropicURL, unread)
@@ -76,6 +77,7 @@ func apiAsAProvider(a *App, s secrets.Store) error {
 		return leftAsIs(err)
 	}
 	inUse := !was.runsNone && (backend == formerAPI || backend == "" && (given || hasKey))
+	moved := backend == "" && was.connectedTo(fields["url"]) != ""
 	var name string
 	if given || inUse {
 		if name, err = was.keepsConnection(fields); err != nil {
@@ -99,10 +101,10 @@ func apiAsAProvider(a *App, s secrets.Store) error {
 	}
 	return errors.Join(leftAsIs(left), yamlfile.EditSection(l.Config(), "settings", func(section *yaml.Node) error {
 		switch {
-		case inUse:
-			yamlfile.Set(section, settings.BackendSetting, &yaml.Node{Kind: yaml.ScalarNode, Value: name})
+		case inUse && !moved:
+			yamlfile.Set(section, formerDefault, &yaml.Node{Kind: yaml.ScalarNode, Value: name})
 		case was.runsNone:
-			yamlfile.Delete(section, settings.BackendSetting)
+			yamlfile.Delete(section, formerDefault)
 			yamlfile.Set(section, settings.NeedsProvider, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: "false"})
 		}
 		for key := range formerAPIFields {
@@ -155,10 +157,8 @@ func (was formerInstall) keepsConnection(fields map[string]string) (name string,
 	if err != nil {
 		return "", err
 	}
-	for _, name := range there {
-		if d, err := providers.ReadIn(l.Providers(), name); err == nil && d.API.URL == fields["url"] {
-			return name, nil
-		}
+	if name := was.connectedTo(fields["url"]); name != "" {
+		return name, nil
 	}
 	base := providers.NameFor(fields["url"])
 	if fields["app"] == formerAppleServer {
@@ -166,6 +166,16 @@ func (was formerInstall) keepsConnection(fields map[string]string) (name string,
 	}
 	name = providers.Free(base, func(name string) bool { return slices.Contains(there, name) || l.signsInAs(name) })
 	return name, was.adds(name, fields)
+}
+
+func (was formerInstall) connectedTo(url string) (name string) {
+	there, _ := providers.Names(was.Layout.Providers())
+	for _, name := range there {
+		if d, err := providers.ReadIn(was.Layout.Providers(), name); err == nil && d.API.URL == url {
+			return name
+		}
+	}
+	return ""
 }
 
 func (was formerInstall) adds(name string, fields map[string]string) error {

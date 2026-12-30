@@ -112,7 +112,7 @@ func (b *CLI) Run(ctx context.Context, j Job) (*Output, error) {
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
 	run := CLIRun{
-		System: system, User: user, Model: rendered.Model, Effort: j.Effort, MaxTurns: j.MaxTurns,
+		System: system, User: user, Model: j.Model, Effort: j.Effort, MaxTurns: j.MaxTurns,
 		MCP:    MCPEndpoint{Name: CLIServer(), URL: url, Token: token},
 		Folder: j.Folder, SaveSession: j.SaveSession, SessionID: j.SessionID, BuiltinTools: j.BuiltinTools, DryRun: j.DryRun,
 		OutputSchema: OutputSchema(rendered), TempDir: tmp,

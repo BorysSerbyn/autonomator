@@ -99,7 +99,10 @@ func (n *mcpEndpoint) connect(a *App) task {
 		return task{}
 	}
 	return task{do: func(ctx context.Context) error {
-		_, _, err := a.Layout.connectMCP(ctx)
+		want, err := a.Layout.mcpRegistration()
+		if err == nil {
+			_, err = registry.ConnectMCP(ctx, a.connectsItself(), want)
+		}
 		return err
 	}}
 }
@@ -112,12 +115,8 @@ func (a *App) mcpCheck() (check func(context.Context) (string, error), readFor s
 	if !a.Layout.AtUsualPath() {
 		return nothing, "", nil
 	}
-	b, err := a.Backend()
-	if err != nil {
-		return nothing, "", err
-	}
-	c, ok := b.MCP()
-	if !ok {
+	to := a.connectsItself()
+	if len(to) == 0 {
 		return nothing, "", nil
 	}
 	want, err := a.Layout.mcpRegistration()
@@ -127,7 +126,27 @@ func (a *App) mcpCheck() (check func(context.Context) (string, error), readFor s
 	if err != nil {
 		return nothing, "", err
 	}
-	return func(ctx context.Context) (string, error) { return c.Check(ctx, want) }, fmt.Sprintf("%s %+v", b.Name(), want), nil
+	var names []string
+	for _, b := range to {
+		names = append(names, b.Name())
+	}
+	return func(ctx context.Context) (why string, err error) {
+		for _, b := range to {
+			if c, connects := b.MCP(); connects && why == "" && err == nil {
+				why, err = c.Check(ctx, want)
+			}
+		}
+		return why, err
+	}, fmt.Sprintf("%v %+v", names, want), nil
+}
+
+func (a *App) connectsItself() (to []llm.Backend) {
+	for _, b := range registry.All(a.LLMEnv()) {
+		if n := a.graph.provider(b.Name()); n != nil && n.present() && n.enabled() {
+			to = append(to, b)
+		}
+	}
+	return to
 }
 
 func (o *CommandsOwn) ConnectMCP(ctx context.Context) (llm.MCPRegistration, []registry.Connected, error) {
@@ -139,7 +158,7 @@ func (l Layout) connectMCP(ctx context.Context) (want llm.MCPRegistration, conne
 	if want, err = l.mcpRegistration(); err != nil {
 		return want, nil, err
 	}
-	connected, err = registry.ConnectMCP(ctx, l.agentCLIs(), want)
+	connected, err = registry.ConnectMCP(ctx, registry.All(l.agentCLIs()), want)
 	return want, connected, err
 }
 

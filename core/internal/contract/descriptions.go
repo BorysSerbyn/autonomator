@@ -87,7 +87,7 @@ var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[engine.RemoteAdded]():               "RemoteAdded is a remote just added, and the options that limit a key to its sessions.",
 	reflect.TypeFor[views.RemotesView]():                "RemotesView is the remotes: each as the daemon last saw it (`remotes list --json`) or as it answered now (`remotes check --json`), and all of them in a line.",
 	reflect.TypeFor[engine.ReportOutput]():              "ReportOutput is `" + edge.Tree + " report --json`: the bug report's new-issue page, filled in, and the logs to attach to it.",
-	reflect.TypeFor[views.SetupOutput]():                "SetupOutput is `setup --json`: the setup problems, what only I can set up (the model backend, sign-ins, permissions, trusting " + edge.Nouns + " and apps).",
+	reflect.TypeFor[views.SetupOutput]():                "SetupOutput is `setup --json`: the setup problems, what only I can set up (providers, sign-ins, permissions, trusting " + edge.Nouns + " and apps).",
 	reflect.TypeFor[views.SetupProblem]():               "SetupProblem is one setup problem: a status reason marked setup, with the actions its fix offers.",
 	reflect.TypeFor[views.SignInView]():                 "SignInView is a sign-in (one row of `auth status --json`): whether it's signed in, the command that signs in, and what needs it.",
 	reflect.TypeFor[engine.StatusLineOutput]():          "StatusLineOutput is `usage statusline install|uninstall --json`.",

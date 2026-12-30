@@ -26,7 +26,7 @@ func TestWithoutTheDaemonCommandsSaySoAndDoNothingElse(t *testing.T) {
 	}
 	enginetest.AddProgram(t, a, "backup", "executable: ./prog\nwrites: false\n", "true\n", false)
 	for _, args := range [][]string{{"run", "backup", "--dry-run"}, {"automations", "delete", "backup"}, {"automations", "pause", "backup"}, {"automations", "trust", "backup", "--check"},
-		{"settings", "list"}, {"settings", "get", "llm.backend"}, {"streams", "show", "cal"}, {"apps", "show", "photos"}, {"memory", "list"}, {"remotes", "list"},
+		{"settings", "list"}, {"settings", "get", "history.max-runs"}, {"streams", "show", "cal"}, {"apps", "show", "photos"}, {"memory", "list"}, {"remotes", "list"},
 		{"templates", "list"}, {"templates", "outdated"}, {"auth", "login", "anthropic"}, {"mcp", "tools", "notes"},
 		{"automations", "logs", "backup"}, {"runs"}, {"runs", "show", "backup/2026-12-01T090000Z"}} {
 		cliFails(t, cfg, "the daemon isn't running", args...)

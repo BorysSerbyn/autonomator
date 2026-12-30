@@ -97,6 +97,7 @@ var migrations = []migration{
 	apiAsAProvider,
 	apfelOffOllamasPort,
 	limitsWithTheirProvider,
+	eachPromptListsItsProviders,
 }
 
 func retired(*App, secrets.Store) error { return nil }

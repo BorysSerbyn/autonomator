@@ -107,13 +107,7 @@ func (g *graph) providerSetting(name, key string) (settings.State, error) {
 
 func (g *graph) appSettings() ([]settings.State, error) {
 	v, err := g.app.settingsRead()
-	states := slices.DeleteFunc(v.States(), func(st settings.State) bool { return st.Unlisted })
-	for i, st := range states {
-		if st.Key == settings.BackendSetting {
-			states[i] = g.toChooseFrom(st)
-		}
-	}
-	return states, err
+	return slices.DeleteFunc(v.States(), func(st settings.State) bool { return st.Unlisted }), err
 }
 
 func (g *graph) appSetting(key string) (settings.State, error) {
@@ -121,11 +115,7 @@ func (g *graph) appSetting(key string) (settings.State, error) {
 	if err != nil {
 		return settings.State{}, err
 	}
-	st, err := v.Get(key)
-	if err == nil && key == settings.BackendSetting {
-		st = g.toChooseFrom(st)
-	}
-	return st, err
+	return v.Get(key)
 }
 
 var errNoModels = errors.New("only a provider says which models it has")
@@ -134,13 +124,13 @@ func (a *App) servedBy(ctx context.Context, name string) (llm.Served, error) {
 	if a.graph.provider(name) == nil {
 		return llm.Served{}, a.graph.missing(Providers, name)
 	}
-	s, serves := a.backendNamed(name).(llm.ServesModels)
+	b, err := a.backendOf(settings.LLMProvider{Name: name})
+	if err != nil {
+		return llm.Served{}, err
+	}
+	s, serves := b.(llm.ServesModels)
 	if !serves {
 		return llm.Served{}, errNoModels
 	}
 	return s.Served(ctx), nil
-}
-
-func (g *graph) chosenProvider() *providerNode {
-	return g.provider(g.app.Settings().String(settings.BackendSetting))
 }

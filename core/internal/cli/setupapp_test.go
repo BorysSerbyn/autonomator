@@ -27,25 +27,25 @@ func TestSetupAddsModelAPIsSideBySide(t *testing.T) {
 	swap(t, &api.KnownAPIs, []api.KnownAPI{{Name: "Anthropic's API", Connection: "anthropic", URL: api.AnthropicURL}, local})
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	enginetest.Daemon(t, cfg)
-	setup := func(answers, says, backend string, added ...string) {
+	setup := func(answers, says string, added ...string) {
 		t.Helper()
 		out := setupWith(t, cfg, answers, true)
 		var there []string
 		for _, p := range cliJSON[[]views.ProviderView](t, cfg, "providers", "list") {
 			there = append(there, p.Name)
 		}
-		if got := cliJSON[settingOut](t, cfg, "settings", "get", "llm.backend"); !strings.Contains(out, says) || got.Value != backend || !slices.Equal(there, added) {
-			t.Fatalf("%q: on %v, with %q, or it doesn't say %q:\n%s", answers, got.Value, there, says, out)
+		if !strings.Contains(out, says) || !slices.Equal(there, added) {
+			t.Fatalf("%q: with %q, or it doesn't say %q:\n%s", answers, there, says, out)
 		}
 	}
-	setup("anthropic\n\n", "API key", "anthropic", "anthropic")
+	setup("anthropic\n\n", "API key", "anthropic")
 	mustCLI(t, cfg, "settings", "set", "providers.anthropic.model", "claude-sonnet-5-5")
-	setup("here\nn\n\n", "modelserver isn't installed", "anthropic", "anthropic")
-	setup("here\ny\n\n", "", "anthropic", "anthropic")
+	setup("here\nn\n\n", "modelserver isn't installed", "anthropic")
+	setup("here\ny\n\n", "", "anthropic")
 	mustCLI(t, cfg, "apps", "trust", "modelserver", "--yes")
-	setup("here\n\n\n", "built-in", "here", "anthropic", "here")
-	setup("anthropic\n", "no longer kept open", "anthropic", "anthropic", "here")
-	setup("here\n\n", "built-in", "here", "anthropic", "here")
+	setup("here\n\n\n", "built-in", "anthropic", "here")
+	setup("anthropic\n", "Anthropic's API", "anthropic", "here")
+	setup("here\n\n", "built-in", "anthropic", "here")
 	for key, want := range map[string]string{"providers.anthropic.url": api.AnthropicURL, "providers.anthropic.model": "claude-sonnet-5-5",
 		"providers.here.url": local.URL, "providers.here.model": local.Model, "providers.here.app": "modelserver"} {
 		if got := cliJSON[settingOut](t, cfg, "settings", "get", key); got.Value != want {
@@ -53,5 +53,5 @@ func TestSetupAddsModelAPIsSideBySide(t *testing.T) {
 		}
 	}
 	mustCLI(t, cfg, "settings", "set", "providers.here.url", "http://localhost:2/v1")
-	setup("here\n\n", "3. here         On this machine\n", "here", "anthropic", "here")
+	setup("here\n\n", "3. here         On this machine\n", "anthropic", "here")
 }

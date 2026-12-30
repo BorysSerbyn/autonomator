@@ -4,13 +4,13 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
@@ -26,11 +26,11 @@ import (
 )
 
 func newSetupCmd() *cobra.Command {
-	var backendOnly, watch bool
+	var providerOnly, watch bool
 	cmd := &cobra.Command{
 		Use:   "setup",
-		Short: "Guided setup: what only I can set up, such as the model backend, sign-ins, permissions and trusting " + edge.Nouns,
-		Long: "In a terminal, asks for the model backend, then goes through each setup problem and asks before fixing " +
+		Short: "Guided setup: what only I can set up, such as a provider to run prompts on, sign-ins, permissions and trusting " + edge.Nouns,
+		Long: "In a terminal, asks for a provider to run prompts on, unless there is one, then goes through each setup problem and asks before fixing " +
 			"it. With --json it changes nothing: it lists the setup problems, each with its fix and the commands that " +
 			"take it, for an LLM or a frontend guiding me. Run it again any time.",
 		Args: cobra.NoArgs,
@@ -50,24 +50,24 @@ func newSetupCmd() *cobra.Command {
 			if !isTerminal(os.Stdin) {
 				return errors.New("setup asks questions: run it in a terminal, or see what's left with --json")
 			}
-			return setupInteractive(cmd, client, backendOnly)
+			return setupInteractive(cmd, client, providerOnly)
 		}),
 	}
 	watchFlag(cmd, &watch)
 	jsonFlag(cmd.Flags(), views.SetupOutput{}).Usage = "list the setup problems and the commands that fix each, changing nothing"
-	cmd.Flags().BoolVar(&backendOnly, "backend", false, "only choose the model backend, even when one is chosen and works (the installer runs it)")
+	cmd.Flags().BoolVar(&providerOnly, "provider", false, "only add a provider, even when there is one (the installer runs it)")
 	return cmd
 }
 
-func setupInteractive(cmd *cobra.Command, client *engine.Client, backendOnly bool) error {
+func setupInteractive(cmd *cobra.Command, client *engine.Client, providerOnly bool) error {
 	w := cmd.OutOrStdout()
 	p := newPrompt(cmd)
 	self := func(args ...string) { runSelf(cmd, args...) }
 	if _, err := client.Setup(); err != nil {
 		return err
 	}
-	fmt.Fprintln(w, "Model backend")
-	if err := setupBackend(cmd, client, p, self, backendOnly); err != nil || backendOnly {
+	fmt.Fprintln(w, "Providers")
+	if err := setupProviders(cmd, client, p, self, providerOnly); err != nil || providerOnly {
 		return err
 	}
 	ps, err := client.Setup()
@@ -96,6 +96,9 @@ func fixProblem(cmd *cobra.Command, p *prompt, self func(...string), sp views.Se
 	for _, a := range sp.Actions {
 		switch {
 		case a.Setting != "":
+		case a.Name == "add" || a.Name == "check":
+			fmt.Fprintln(cmd.OutOrStdout(), "  "+words.Capitalize(sp.Fix))
+			return
 		case a.Review:
 			self(slices.DeleteFunc(slices.Clone(a.Command), func(arg string) bool { return arg == "--yes" })...)
 			return
@@ -111,83 +114,84 @@ func fixProblem(cmd *cobra.Command, p *prompt, self func(...string), sp views.Se
 	}
 }
 
-func setupBackend(cmd *cobra.Command, client *engine.Client, p *prompt, self func(...string), askAgain bool) error {
+func setupProviders(cmd *cobra.Command, client *engine.Client, p *prompt, self func(...string), askAgain bool) error {
 	w := cmd.OutOrStdout()
-	b, err := client.BackendState(cmd.Context())
-	if err != nil {
-		return err
-	}
-	fmt.Fprintln(w, "  Now: "+views.Say(b.Status()))
-	if b.Chosen && b.Problem.IsZero() && !askAgain {
-		return nil
-	}
-	name, err := chooseBackend(cmd, client, p, b, self)
-	if err != nil || name == "" {
-		return err
-	}
-	if name != b.Name {
-		if _, err := client.SetSetting(settings.BackendSetting, name); err != nil {
-			return err
-		}
-	}
 	there, err := client.Providers()
 	if err != nil {
 		return err
 	}
-	if i := slices.IndexFunc(there, func(p engine.Provider) bool { return p.Name == name }); i >= 0 {
+	var enabled []string
+	for _, is := range there {
+		if is.Enabled {
+			enabled = append(enabled, is.Name)
+		}
+	}
+	now := "none"
+	if len(enabled) > 0 {
+		now = strings.Join(enabled, ", ")
+	}
+	fmt.Fprintln(w, "  Now: "+now)
+	need, err := client.GetSetting(settings.NeedsProvider)
+	if err != nil || !askAgain && (len(enabled) > 0 || !need.IsDefault) {
+		return err
+	}
+	name, err := chooseProvider(cmd, client, p, len(enabled) == 0, self)
+	if err != nil || name == "" {
+		return err
+	}
+	if there, err = client.Providers(); err != nil {
+		return err
+	}
+	if i := slices.IndexFunc(there, func(is engine.Provider) bool { return is.Name == name }); i >= 0 {
 		if err := setupProvider(cmd, client, p, there[i], self); err != nil {
 			return err
 		}
 	}
-	sayWhatStaysOpen(w, there, b.Name, name)
-	if b, err = client.BackendState(cmd.Context()); err != nil {
+	checked, err := client.CheckProviders(cmd.Context(), name)
+	if err != nil {
 		return err
 	}
-	if b.SignIn != "" && p.Confirm("  "+words.Capitalize(views.Say(b.Problem))+". Sign in to "+b.SignIn+" now?", true) {
-		self("auth", "login", b.SignIn)
-	} else if !b.Problem.IsZero() {
-		fmt.Fprintln(w, "  Still needed: "+views.Say(b.Problem))
+	for _, is := range views.Providers(checked, time.Now()) {
+		for _, problem := range is.Problems {
+			fixProblem(cmd, p, self, problem)
+		}
 	}
 	return nil
 }
 
-func chooseBackend(cmd *cobra.Command, client *engine.Client, p *prompt, now engine.BackendState, self func(...string)) (name string, err error) {
-	choices, err := client.BackendChoices()
+func chooseProvider(cmd *cobra.Command, client *engine.Client, p *prompt, none bool, self func(...string)) (name string, err error) {
+	choices, err := client.ProviderChoices()
 	if err != nil {
 		return "", err
 	}
 	picks := settings.Setting{EnumHelp: map[string]string{}}
 	add := func(name, help string) { picks.Enum, picks.EnumHelp[name] = append(picks.Enum, name), help }
-	for _, c := range choices.Each {
+	for _, c := range choices {
 		add(c.Name, c.Help)
 	}
 	add(settings.ModelAPI, "Another model API, by its URL")
-	if choices.None {
-		add(settings.NoBackend, "No model: only programs and streams run")
+	if none {
+		add(noProvider, "No model: only programs and streams run")
 	}
-	fmt.Fprintln(p.out, "  Which backend should run your "+edge.Nouns+"?")
+	fmt.Fprintln(p.out, "  Which provider should your "+edge.Nouns+" be able to run on? Each runs on the first on its own list that's set up; run this again to add another.")
 	for i, line := range engine.ChoiceLines(picks, "", "  ") {
 		fmt.Fprintf(p.out, "    %d. %s\n", i+1, line)
 	}
-	enter := "[Enter keeps " + now.Name + "]"
-	if !now.Chosen {
-		enter = "[Enter: choose later]"
-	}
 	for {
-		answer := strings.ToLower(p.Pick("  Number or name "+enter+":", picks.Enum))
-		i := slices.IndexFunc(choices.Each, func(c engine.BackendChoice) bool { return c.Name == answer })
+		answer := strings.ToLower(p.Pick("  Number or name [Enter: choose later]:", picks.Enum))
+		i := slices.IndexFunc(choices, func(c engine.ProviderChoice) bool { return c.Name == answer })
 		switch {
 		case answer == "":
-			return now.Name, nil
+			return "", nil
 		case !slices.Contains(picks.Enum, answer):
 			fmt.Fprintf(p.out, "  %q isn't one of them: a number from 1 to %d, or a name\n", answer, len(picks.Enum))
 			continue
-		case answer == settings.NoBackend:
+		case answer == noProvider:
 			return "", needNoProvider(cmd, client)
 		case answer == settings.ModelAPI:
 			return addAPI(client, p)
 		}
-		is := choices.Each[i]
+		is := choices[i]
 		if known, app := api.ServedBy(is.App); app {
 			if ready, err := prepareApp(cmd, client, p, known, self); err != nil {
 				return "", err
@@ -202,27 +206,14 @@ func chooseBackend(cmd *cobra.Command, client *engine.Client, p *prompt, now eng
 	}
 }
 
+const noProvider = "none"
+
 func needNoProvider(cmd *cobra.Command, client *engine.Client) error {
-	if _, err := client.ChangeSetting(settings.BackendSetting, "", true); err != nil {
-		return err
-	}
 	if _, err := client.SetSetting(settings.NeedsProvider, "false"); err != nil {
 		return err
 	}
-	fmt.Fprintln(cmd.OutOrStdout(), "  Only programs and streams run then, until there's a provider (`"+product.Command+" setup --backend`).")
+	fmt.Fprintln(cmd.OutOrStdout(), "  Only programs and streams run then, until there's a provider (`"+product.Command+" setup --provider`).")
 	return nil
-}
-
-func sayWhatStaysOpen(w io.Writer, there []engine.Provider, was, now string) {
-	appOf := func(name string) string {
-		if i := slices.IndexFunc(there, func(p engine.Provider) bool { return p.Name == name }); i >= 0 {
-			return there[i].App
-		}
-		return ""
-	}
-	if app := appOf(was); app != "" && app != appOf(now) {
-		fmt.Fprintf(w, "  %s may still be running, but it's no longer kept open. Its stop script quits it: `%s apps show %s` says where it is.\n", app, product.Command, app)
-	}
 }
 
 func addAPI(client *engine.Client, p *prompt) (added string, err error) {
@@ -244,7 +235,7 @@ func addAPI(client *engine.Client, p *prompt) (added string, err error) {
 	}
 }
 
-func addNamed(client *engine.Client, p *prompt, is engine.BackendChoice) (string, error) {
+func addNamed(client *engine.Client, p *prompt, is engine.ProviderChoice) (string, error) {
 	for {
 		answer := strings.ToLower(p.Ask("  What should it be called here? [Enter: " + is.Name + "]:"))
 		name := cmp.Or(answer, is.Name)
@@ -287,18 +278,18 @@ func setupProvider(cmd *cobra.Command, client *engine.Client, p *prompt, is engi
 	if is.Model != "" {
 		keep = " [Enter keeps " + is.Model + "]"
 	}
-	byName := "  Which model should " + edge.Nouns + " run on? Its name on the server (e.g. qwen3:8b)" + keep + ":"
+	byName := "  Which model should " + edge.Nouns + " run on, when their list gives none? Its name on the server (e.g. qwen3:8b)" + keep + ":"
 	var model string
 	switch {
 	case served.Problem != "":
 		fmt.Fprintln(w, "  "+words.Capitalize(served.Problem)+".")
 		model = p.Ask(byName)
 	case served.Listed && len(served.Models) > 0:
-		fmt.Fprintln(w, "  Which model should "+edge.Nouns+" run on? The server has:")
-		for i, id := range served.Models {
+		fmt.Fprintln(w, "  Which model should "+edge.Nouns+" run on, when their list gives none? The server has:")
+		for i, id := range served.Names() {
 			fmt.Fprintf(w, "    %d. %s\n", i+1, id)
 		}
-		model = p.Pick("  Number or name"+keep+":", served.Models)
+		model = p.Pick("  Number or name"+keep+":", served.Names())
 	case served.Listed:
 		fmt.Fprintln(w, "  The server has no models yet (on Ollama, pull one in a terminal: `ollama pull qwen3:8b`).")
 		model = p.Ask(byName)

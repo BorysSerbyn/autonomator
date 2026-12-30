@@ -44,6 +44,7 @@ type Request struct {
 	Tools        []string
 	Servers      []string
 	Partials     map[string]string
+	Model        string
 	Effort       string
 	Folder       string
 	SaveSession  bool
@@ -59,6 +60,7 @@ type Result struct {
 	CallsNotKept int     `json:"callsNotKept,omitempty" desc:"CallsNotKept is how many of its first calls weren't kept, past MaxCalls."`
 	DryRun       bool    `json:"dryRun"`
 	Backend      string  `json:"backend"`
+	Model        string  `json:"model,omitempty" desc:"Model is the exact model it ran on, also when its list names a family (\"haiku\") or no model;\nabsent where the provider doesn't say (Codex on its default)."`
 	SessionID    string  `json:"-"`
 	ToolCalls    int     `json:"toolCalls"`
 	InputTokens  int     `json:"inputTokens"`
@@ -102,6 +104,7 @@ type Job struct {
 	Tools        []Tool
 	MaxTurns     int
 	Instructions string
+	Model        string
 	Effort       string
 	Folder       string
 	SaveSession  bool
@@ -115,7 +118,7 @@ type Output struct {
 	InputTokens, OutputTokens, CachedTokens int
 	CostUSD                                 float64
 	Model                                   string
-	Priced                                  bool
+	Unpriced                                bool
 	Schema                                  map[string]any
 	Structured                              any
 	SessionID                               string
@@ -136,7 +139,7 @@ func (t Tool) definition() *sdk.Tool {
 
 func (a *Agent) Run(ctx context.Context, req Request) (*Result, error) {
 	if a.Backend == nil {
-		return nil, errors.New("no model backend configured")
+		return nil, errors.New("no provider to run on")
 	}
 	res := &Result{DryRun: a.DryRun, PromptSource: req.Origin, Backend: a.Backend.Name(), Calls: []Call{}}
 	tools, sessions, err := a.gateway(ctx, req, res)
@@ -151,14 +154,14 @@ func (a *Agent) Run(ctx context.Context, req Request) (*Result, error) {
 	out, err := a.Backend.Run(ctx, Job{
 		Name: req.Name, Source: req.Source, Input: req.Input,
 		Partials: req.Partials, Tools: tools, MaxTurns: MaxTurns,
-		Instructions: instructions, Effort: effort(req.Effort),
+		Instructions: instructions, Model: req.Model, Effort: req.Effort,
 		Folder: req.Folder, SaveSession: req.SaveSession, SessionID: req.SessionID, BuiltinTools: req.BuiltinTools, DryRun: a.DryRun,
 	})
 	if out != nil {
 		res.Text, res.SessionID = out.Text, out.SessionID
 		res.InputTokens, res.OutputTokens, res.CachedTokens = out.InputTokens, out.OutputTokens, out.CachedTokens
-		res.CostUSD = out.CostUSD
-		if out.Model != "" && !out.Priced {
+		res.CostUSD, res.Model = out.CostUSD, out.Model
+		if out.Unpriced {
 			res.unpriced = out.Model
 			a.logf("warning: no price known for %s: this run's cost isn't counted toward the LLM budgets", out.Model)
 		}
@@ -448,13 +451,6 @@ func compact(m map[string]any) string {
 		return string(b[:157]) + "..."
 	}
 	return string(b)
-}
-
-func effort(e string) string {
-	if e == "default" {
-		return ""
-	}
-	return e
 }
 
 func CheckOutput(schema map[string]any, v any, section string) error {

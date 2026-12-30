@@ -50,6 +50,7 @@ func (g *graph) providerOffers(ctx context.Context) []ProviderOffer {
 	}
 	var looking sync.WaitGroup
 	for i, look := range looks {
+		each[i].Settings = providers.SettingsOfNew(each[i].Name, each[i].URL)
 		looking.Go(func() { look(&each[i]) })
 	}
 	looking.Wait()
@@ -88,6 +89,6 @@ func (g *graph) triesServer(ctx context.Context, url, name string) (ServerTried,
 	} else if g.provider(is.Name) != nil {
 		is.NameProblem = "there's already a provider called " + is.Name
 	}
-	is.Served = servedWithNoKey(ctx, is.Name, url)
+	is.Served, is.Settings = servedWithNoKey(ctx, is.Name, url), providers.SettingsOfNew(is.Name, url)
 	return is, nil
 }

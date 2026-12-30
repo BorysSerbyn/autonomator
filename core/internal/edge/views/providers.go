@@ -26,7 +26,6 @@ type ProviderView struct {
 	Kind         string             `json:"kind" desc:"Kind is what runs prompts on it: claude-code, codex, or api, a model API. RunsOn says it in words (\"qwen3:8b at desk:11434\")."`
 	RunsOn       string             `json:"runsOn,omitempty"`
 	Experimental bool               `json:"experimental,omitempty"`
-	InUse        bool               `json:"inUse" desc:"InUse is whether prompts run on it (it's llm.backend)."`
 	Enabled      bool               `json:"enabled" desc:"Enabled is false while it's disabled: nothing can run on it, and its file and key stay."`
 	Health       runstatus.Health   `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its colour: error for a problem that an automation that's on runs into, attention for one nothing runs into yet (or its usage limit), ok, or none while it's disabled or not checked yet. HealthText says it in words."`
 	HealthText   string             `json:"healthText"`
@@ -39,7 +38,8 @@ type ProviderView struct {
 	Actions      Actions            `json:"actions" desc:"Actions are what can be done to it now: check, enable or disable, and remove."`
 	URL          string             `json:"url,omitempty"`
 	Model        string             `json:"model,omitempty"`
-	Models       []string           `json:"models,omitempty" desc:"Models are the ones its server says it has, when last asked."`
+	Models       []string           `json:"models,omitempty" desc:"Models are the ones to offer for it: those its server says it has, when last asked, or Claude Code's names for the newest. Another can be typed."`
+	Efforts      []string           `json:"efforts" desc:"Efforts are the ones it takes; none, when it takes none."`
 	Context      int                `json:"context,omitempty"`
 	App          string             `json:"app,omitempty"`
 	KeepAlive    string             `json:"keepAlive,omitempty"`
@@ -80,7 +80,7 @@ var providerSettingWords = []settingWords{
 	{usage.WeeklyBudgetField, "Budget in any 7 days", "0: no limit.", "", false},
 	{usage.WindowField, "Short budget's length", "At most 7 days.", "", false},
 	{api.URLField, "URL", "The server's address. Its key is for this server only: another URL needs its key again.", "", true},
-	{api.ModelField, "Default model", "For " + edge.Nouns + " that name none of its models.", "Each " + edge.Noun + "'s own", false},
+	{api.ModelField, "Default model", "For " + edge.Nouns + " whose list gives no model for it.", "None", false},
 	{api.ContextField, "Context size", "How much the model holds at once, prompt and answer together. 0: not known.", "", true},
 	{api.KeepAliveField, "Keep loaded", "How long the server keeps the model in memory after a run. Ollama heeds it.", "The server's own", true},
 	{api.AppField, "App that serves it", "Kept open while an " + edge.Noun + " that's on uses this provider.", "None", true},
@@ -97,9 +97,9 @@ func Providers(rows []engine.Provider, now time.Time) []ProviderView {
 func Provider(p engine.Provider, now time.Time) ProviderView {
 	v := ProviderView{
 		Name: p.Name, Title: p.Title, Path: p.Path, Description: p.Description, Kind: p.Kind, RunsOn: p.RunsOn, Experimental: p.Experimental,
-		InUse: p.InUse, Enabled: p.Enabled, Health: p.Health, HealthText: providerHealth(p), UsedBy: append([]string{}, p.UsedBy...), UsedByText: usedByText(len(p.UsedBy)),
+		Enabled: p.Enabled, Health: p.Health, HealthText: providerHealth(p), UsedBy: append([]string{}, p.UsedBy...), UsedByText: usedByText(len(p.UsedBy)),
 		SignIn: providerSignIn(p), Settings: providerSettings(p), Actions: providerActions(p),
-		URL: p.URL, Model: p.Model, Models: p.Models, Context: p.Context, App: p.App, KeepAlive: p.KeepAlive,
+		URL: p.URL, Model: p.Model, Models: p.Models, Efforts: append([]string{}, p.Efforts...), Context: p.Context, App: p.App, KeepAlive: p.KeepAlive,
 	}
 	v.Subtitle = strings.TrimPrefix(v.RunsOn+" · "+v.UsedByText, " · ")
 	for _, sp := range p.Problems {
@@ -161,7 +161,7 @@ func providerActions(p engine.Provider) Actions {
 func withoutIt(p engine.Provider, by string) string {
 	var used string
 	if len(p.UsedBy) > 0 {
-		used = usedByText(len(p.UsedBy)) + ". "
+		used = usedByText(len(p.UsedBy)) + ": each moves to the next on its list that's set up and enabled, or won't run without one. "
 	}
 	switch {
 	case by == "disable":
@@ -174,7 +174,10 @@ func withoutIt(p engine.Provider, by string) string {
 	return used + "Its settings are deleted."
 }
 
-const addKey = "Add Key…"
+const (
+	addKey = "Add Key…"
+	signIn = "Sign In…"
+)
 
 func signInAction(name, label string, flags ...string) Action {
 	return Action{Name: "sign-in", Label: label, Command: append([]string{"auth", "login", name}, flags...)}
@@ -206,7 +209,7 @@ func providerSignIn(p engine.Provider) ProviderSignInView {
 			v.Note = "A token of yours is stored here, and used in place of " + p.Title + "'s own sign-in."
 		}
 		if p.SignIn.Own && p.SignIn.SignedOut && !product.Server() {
-			v.Actions = append(v.Actions, signInAction(p.Name, "Sign In…", "--browser"))
+			v.Actions = append(v.Actions, signInAction(p.Name, signIn, "--browser"))
 		}
 	default:
 		v.Title, v.State, v.Note = "Sign-in", "Not checked yet", p.Title+"'s own."
@@ -232,6 +235,10 @@ func providerSettings(p engine.Provider) []ProviderSetting {
 		switch w.field {
 		case api.ModelField:
 			is.Choices = p.Models
+		case api.ContextField:
+			if p.TooSmallToAsk {
+				is.Help += " It's too small to ask a run how it went: the app's own checks decide."
+			}
 		case usage.WindowBudgetField:
 			is.Label += valueOf(p, usage.WindowField)
 		}
@@ -285,21 +292,23 @@ func planWindow(length string) string {
 func inTheLast(length string) string { return "in the last " + length }
 
 type ProviderOfferView struct {
-	Name         string           `json:"name,omitempty" desc:"Name is what adding it would call it; absent for a server of one's own, which is named after its URL (\"providers try\")."`
-	Kind         string           `json:"kind"`
-	Title        string           `json:"title"`
-	About        string           `json:"about" desc:"About says what it is in a line, and State what was found of it here (\"Installed, signed in\", \"Running, 3 models\")."`
-	State        string           `json:"state,omitempty"`
-	Experimental bool             `json:"experimental,omitempty"`
-	URL          string           `json:"url,omitempty"`
-	Models       []string         `json:"models,omitempty"`
-	Added        []string         `json:"added" desc:"Added are the providers it was already added as."`
-	CanAdd       bool             `json:"canAdd" desc:"CanAdd is false while adding it (again) makes no sense: State says why. Anthropic's API can be added more than once, each with a name, key and budgets of its own."`
-	AsksURL      bool             `json:"asksURL,omitempty" desc:"AsksURL is true when adding it takes a URL first."`
-	NeedsKey     bool             `json:"needsKey,omitempty"`
-	Add          []string         `json:"add,omitempty" desc:"Add is the command that adds it; with Steps, it runs programs on this computer, so show the steps and scripts and ask first."`
-	Steps        []ProviderStep   `json:"steps,omitempty"`
-	Scripts      []ProviderScript `json:"scripts,omitempty" desc:"Scripts are what adding it trusts to run here."`
+	Name         string            `json:"name,omitempty" desc:"Name is what adding it would call it; absent for a server of one's own, which is named after its URL (\"providers try\")."`
+	Kind         string            `json:"kind"`
+	Title        string            `json:"title"`
+	About        string            `json:"about" desc:"About says what it is in a line, and State what was found of it here (\"Installed, signed in\", \"Running, 3 models\")."`
+	State        string            `json:"state,omitempty"`
+	Experimental bool              `json:"experimental,omitempty"`
+	URL          string            `json:"url,omitempty"`
+	Models       []string          `json:"models,omitempty"`
+	Added        []string          `json:"added" desc:"Added are the providers it was already added as."`
+	CanAdd       bool              `json:"canAdd" desc:"CanAdd is false while adding it (again) makes no sense: State says why. Anthropic's API can be added more than once, each with a name, key and budgets of its own."`
+	AsksURL      bool              `json:"asksURL,omitempty" desc:"AsksURL is true when adding it takes a URL first."`
+	NeedsKey     bool              `json:"needsKey,omitempty"`
+	SignIn       *Action           `json:"signIn,omitempty" desc:"SignIn signs in to it, while it's installed and isn't: before adding it, or after."`
+	Settings     []ProviderSetting `json:"settings" desc:"Settings are what it would have once added under Name, at their defaults, to ask before adding it: \"providers try\" has them for another name or URL. Add it, then set those that were changed."`
+	Add          []string          `json:"add,omitempty" desc:"Add is the command that adds it; with Steps, it runs programs on this computer, so show the steps and scripts and ask first."`
+	Steps        []ProviderStep    `json:"steps,omitempty"`
+	Scripts      []ProviderScript  `json:"scripts,omitempty" desc:"Scripts are what adding it trusts to run here."`
 }
 
 type ProviderStep struct {
@@ -308,6 +317,7 @@ type ProviderStep struct {
 	State  string `json:"state" jsonschema:"enum=waiting,enum=running,enum=done,enum=failed" desc:"State is how far it got; Why says why it failed, and Fix what to do about it."`
 	Why    string `json:"why,omitempty"`
 	Fix    string `json:"fix,omitempty"`
+	URL    string `json:"url,omitempty" desc:"URL is the page to open for that, when there's one."`
 }
 
 type ProviderScript struct {
@@ -321,12 +331,12 @@ func ProviderOffers(found []engine.ProviderOffer) []ProviderOfferView {
 		out = append(out, providerOffer(o))
 	}
 	return append(out, ProviderOfferView{Kind: settings.ModelAPI, Title: "Another server", About: "Any OpenAI-compatible one, by its URL: hosted, or your own.",
-		Experimental: true, Added: []string{}, CanAdd: true, AsksURL: true})
+		Experimental: true, Added: []string{}, Settings: []ProviderSetting{}, CanAdd: true, AsksURL: true})
 }
 
 func providerOffer(o engine.ProviderOffer) ProviderOfferView {
-	v := ProviderOfferView{Name: o.Name, Kind: o.Kind, Title: o.Title, About: o.About, Experimental: o.Experimental, URL: o.URL, Models: o.Served.Models,
-		Added: append([]string{}, o.Added...), CanAdd: len(o.Added) == 0, State: offerState(o), Add: []string{"providers", "add", o.Name}}
+	v := ProviderOfferView{Name: o.Name, Kind: o.Kind, Title: o.Title, About: o.About, Experimental: o.Experimental, URL: o.URL, Models: o.Served.Names(),
+		Added: append([]string{}, o.Added...), CanAdd: len(o.Added) == 0, State: offerState(o), Settings: settingsOfNew(o.Name, o.URL, o.Served.Names(), o.Settings), Add: []string{"providers", "add", o.Name}}
 	if o.URL != "" {
 		v.Add = append(v.Add, o.URL)
 	}
@@ -339,10 +349,18 @@ func providerOffer(o engine.ProviderOffer) ProviderOfferView {
 			v.Scripts = append(v.Scripts, ProviderScript{name, known.Script(name)})
 		}
 	}
+	if o.State.SignIn != "" && !o.NotInstalled && !product.Server() {
+		in := signInAction(o.State.SignIn, signIn, "--browser")
+		v.SignIn = &in
+	}
 	if o.NameProblem != "" {
 		v.CanAdd, v.State = false, words.Capitalize(o.NameProblem)
 	}
 	return v
+}
+
+func settingsOfNew(name, url string, models []string, states []settings.State) []ProviderSetting {
+	return providerSettings(engine.Provider{Name: name, URL: url, Models: models, Settings: states})
 }
 
 func offerState(o engine.ProviderOffer) string {
@@ -358,7 +376,7 @@ func offerState(o engine.ProviderOffer) string {
 	case o.Kind == settings.ModelAPI && api.Protocol(o.URL) == api.AnthropicProtocol:
 		return "Needs a key"
 	case o.Kind == settings.ModelAPI && o.Served.Problem == "":
-		return "Running, " + counted(len(o.Served.Models), "model")
+		return "Running, " + words.Counted(len(o.Served.Models), "model")
 	case o.Kind == settings.ModelAPI:
 		return "Not running"
 	case o.NotInstalled:
@@ -374,7 +392,7 @@ func offerState(o engine.ProviderOffer) string {
 func InstallSteps(known api.KnownAPI) []ProviderStep {
 	return []ProviderStep{
 		{Title: "Install " + known.Server, Detail: "With " + cmp.Or(known.With.Name, "its installer") + ": `" + known.Install + "`", State: StepWaiting},
-		{Title: "Trust its " + counted(len(known.Scripts()), "script"), Detail: "They open it, quit it and say whether it's running", State: StepWaiting},
+		{Title: "Trust its " + words.Counted(len(known.Scripts()), "script"), Detail: "They open it, quit it and say whether it's running", State: StepWaiting},
 		{Title: "Open it", State: StepWaiting},
 		{Title: "Add it as a provider", State: StepWaiting},
 	}
@@ -404,12 +422,14 @@ type ServerTriedView struct {
 	Models      []string `json:"models" desc:"Models are the ones it has, as far as it says so without a key."`
 	Added       []string `json:"added" desc:"Added are the providers that have this URL already."`
 	Text        string   `json:"text"`
+
+	Settings []ProviderSetting `json:"settings" desc:"Settings are what it would have once added under Name, at their defaults, to ask before adding it."`
 }
 
 func ServerTried(t engine.ServerTried) ServerTriedView {
 	is := t.Served
 	v := ServerTriedView{URL: t.URL, Name: t.Name, NameProblem: t.NameProblem, Answers: is.Problem == "" || is.NeedsKey, NeedsKey: is.NeedsKey,
-		Models: append([]string{}, is.Models...), Added: append([]string{}, t.Added...)}
+		Models: is.Names(), Added: append([]string{}, t.Added...), Settings: settingsOfNew(t.Name, t.URL, is.Names(), t.Settings)}
 	switch {
 	case is.NeedsKey:
 		v.Text = "It answers, and asks for a key."
@@ -420,7 +440,7 @@ func ServerTried(t engine.ServerTried) ServerTriedView {
 	case !is.Listed:
 		v.Text = "It answers, and doesn't say which models it has."
 	default:
-		v.Text = "It answers, with " + counted(len(is.Models), "model") + "."
+		v.Text = "It answers, with " + words.Counted(len(is.Models), "model") + "."
 	}
 	return v
 }

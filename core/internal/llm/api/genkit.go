@@ -1,12 +1,12 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
-	"net"
+	"net/netip"
 	"net/url"
-	"slices"
 	"strings"
 	"time"
 
@@ -39,29 +39,16 @@ func Protocol(raw string) string {
 	return OpenAIProtocol
 }
 
-func provider(protocol string) string {
-	if protocol == AnthropicProtocol {
-		return llm.AnthropicProvider
+func (b *Genkit) runsOn(model string) (string, error) {
+	if id := cmp.Or(model, b.Model); id != "" {
+		return id, nil
 	}
-	return llm.OpenAIProvider
+	return "", errNoModel{b.Connected}
 }
 
-func (b *Genkit) runsOn(model string) (string, error) {
-	prefix, id, prefixed := strings.Cut(model, "/")
-	setting := Setting(b.Connected, ModelField)
-	switch {
-	case prefixed && id != "" && provider(Protocol(b.URL)) == prefix:
-		return id, nil
-	case b.Model != "":
-		return b.Model, nil
-	case model != "" && !prefixed:
-		return model, nil
-	case model == "":
-		return "", said.Errorf("the prompt names no model, and %s isn't set: `%s`", setting, said.Cmd("settings", "set", setting, "<model>"))
-	}
-	return "", said.Errorf("its model %s isn't one %s serves, and %s isn't set: `%s` (the model it runs there)", model, b.URL, setting,
-		said.Cmd("settings", "set", setting, "<model>"))
-}
+type errNoModel struct{ on string }
+
+func (e errNoModel) Error() string { return "no model is chosen for " + e.on }
 
 var OpenAIEfforts = []string{"none", "low", "medium", "high"}
 
@@ -85,20 +72,19 @@ func (b *Genkit) Server() OpenAICompat {
 
 func (b *Genkit) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 	if j.Folder != "" || j.SaveSession || j.SessionID != "" || len(j.BuiltinTools) > 0 {
-		return nil, errors.New("folder, session and builtinTools need an agent CLI backend (llm.backend claude-code or codex)")
+		return nil, errors.New("a folder, a session and built-in tools need Claude Code or Codex")
+	}
+	if err := llm.CheckEffort(b.Connected, able{on: b}, j.Effort); err != nil {
+		return nil, err
 	}
 	protocol := Protocol(b.URL)
 	plugins := []api.Plugin{&middleware.Middleware{}}
 	provider := llm.OpenAIProvider
 	var compatible *compat_oai.OpenAICompatible
-	switch {
-	case protocol == AnthropicProtocol && j.Effort != "":
-		return nil, fmt.Errorf("effort %q isn't supported on Anthropic's API yet; leave it at default, or use an agent CLI backend (claude-code or codex)", j.Effort)
-	case protocol == AnthropicProtocol:
+	switch protocol {
+	case AnthropicProtocol:
 		plugins = append(plugins, &anthropic.Anthropic{APIKey: b.APIKey})
 		provider = llm.AnthropicProvider
-	case j.Effort != "" && !slices.Contains(OpenAIEfforts, j.Effort):
-		return nil, fmt.Errorf("effort %q isn't one OpenAI-compatible models take (%s): Ollama knows no other reasoning_effort", j.Effort, strings.Join(OpenAIEfforts, ", "))
 	default:
 		server := b.Server()
 		server.ReasoningEffort = j.Effort
@@ -136,7 +122,7 @@ func (b *Genkit) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 	if err != nil {
 		return nil, fmt.Errorf("prompt %s: render: %w", j.Name, err)
 	}
-	id, err := b.runsOn(req.Model)
+	id, err := b.runsOn(j.Model)
 	if err != nil {
 		return nil, err
 	}
@@ -158,11 +144,11 @@ func (b *Genkit) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 	resp, err := genkit.GenerateWithRequest(ctx, g, req, nil, nil)
 	if err != nil && (resp == nil || resp.FinishReason != ai.FinishReasonLength) {
 		if protocol == OpenAIProtocol {
-			return nil, b.Server().plainError(err)
+			err = b.Server().plainError(err)
 		}
-		return nil, err
+		return &llm.Output{Model: id}, err
 	}
-	out := &llm.Output{Text: resp.Text(), Unfinished: unfinished(resp)}
+	out := &llm.Output{Model: id, Text: resp.Text(), Unfinished: unfinished(resp)}
 	if schema := llm.OutputSchema(req); schema != nil {
 		out.Schema = schema
 		var v any
@@ -177,8 +163,8 @@ func (b *Genkit) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 	if u != nil {
 		out.InputTokens, out.OutputTokens, out.CachedTokens = u.InputTokens, u.OutputTokens, u.CachedContentTokens
 		if protocol == AnthropicProtocol {
-			out.Model = req.Model
-			out.CostUSD, out.Priced = apiCost(req.Model, u.InputTokens, u.OutputTokens, u.CachedContentTokens, u.CacheWriteTokens)
+			cost, priced := apiCost(id, u.InputTokens, u.OutputTokens, u.CachedContentTokens, u.CacheWriteTokens)
+			out.CostUSD, out.Unpriced = cost, !priced
 		}
 	}
 	return out, nil
@@ -225,9 +211,7 @@ func New(name string, to Connection, e llm.Env) llm.Backend {
 
 func (b *backend) load() (Genkit, error) {
 	g, setting := Genkit{Connection: b.to, Connected: b.name}, Setting(b.name, KeepAliveField)
-	if g.Context == 0 {
-		g.Context = knownContext(g.URL, g.Model)
-	}
+	g.Context = g.holds()
 	if g.KeepAlive != "" {
 		d, err := time.ParseDuration(g.KeepAlive)
 		if err != nil || d < 0 {
@@ -277,10 +261,6 @@ func (c OpenAICompat) Served(ctx context.Context) (s llm.Served) {
 	return s
 }
 
-func (OpenAICompat) Serves(ids []string, model string) bool {
-	return slices.Contains(ids, model) || !strings.Contains(model, ":") && slices.Contains(ids, model+":latest")
-}
-
 func (b *backend) Name() string { return b.name }
 
 func (b *backend) New() (llm.Runner, error) {
@@ -292,9 +272,8 @@ func (b *backend) New() (llm.Runner, error) {
 }
 
 func (b *backend) Info() llm.Info {
-	model := Setting(b.name, ModelField)
-	return llm.Info{RunsOn: runsOn(b.to), NoLimit: "Its runs have no list price, so there's no budget to set.", Settings: []string{Setting(b.name, URLField), model}, ModelProviders: []string{llm.AnthropicProvider, llm.OpenAIProvider},
-		DefaultModel: model + ", which also runs every model not named for its protocol; else the prompt's own"}
+	return llm.Info{RunsOn: runsOn(b.to), NoLimit: "Its runs have no list price, so there's no budget to set.", Settings: []string{Setting(b.name, URLField), Setting(b.name, ModelField)},
+		DefaultModel: Setting(b.name, ModelField)}
 }
 
 func (b *backend) App() string {
@@ -309,8 +288,8 @@ func onThisComputer(server string) bool {
 	if err != nil {
 		return false
 	}
-	ip := net.ParseIP(u.Hostname())
-	return u.Hostname() == "localhost" || ip != nil && ip.IsLoopback()
+	ip, _ := netip.ParseAddr(u.Hostname())
+	return u.Hostname() == "localhost" || ip.IsLoopback()
 }
 
 func (b *backend) Ready() (said.Text, string) {
@@ -322,47 +301,29 @@ func (b *backend) Ready() (said.Text, string) {
 
 type able struct {
 	llm.AbleToRunAll
-	on       *Genkit
-	notReady bool
+	on *Genkit
+}
+
+func (b *backend) Able() llm.Able {
+	on := &Genkit{Connection: b.to, Connected: b.name}
+	on.Context = on.holds()
+	return able{on: on}
 }
 
 func (a able) ContextSize() int { return a.on.ContextSize() }
 
-func (b *backend) Able() llm.Able {
-	g, p, _ := b.server()
-	if g.URL == "" {
-		return llm.NotKnown{}
-	}
-	g.APIKey = ""
-	return able{on: &g, notReady: p != nil}
-}
+func (a able) RunsOn(model string) (string, error) { return a.on.runsOn(model) }
 
-func (a able) AgentModel(model string) (string, error) { return a.on.runsOn(model) }
+func (a able) IsAnAgent() bool { return false }
 
-func (a able) ModelProblem(model string) *llm.Problem {
-	if model == "" || a.notReady {
+func (a able) Efforts() []string {
+	if Protocol(a.on.URL) == AnthropicProtocol {
 		return nil
 	}
-	if _, err := a.AgentModel(model); err != nil {
-		return &llm.Problem{Text: said.TextOf(err), Fix: said.T(said.Cmd("settings", "set", Setting(a.on.Connected, ModelField), "<model>"))}
-	}
-	return nil
+	return OpenAIEfforts
 }
 
-func (b *backend) ReachModel(ctx context.Context, model string) *llm.Problem {
-	g, p, _ := b.server()
-	if p != nil || Protocol(g.URL) == AnthropicProtocol {
-		return nil
-	}
-	id, err := g.runsOn(model)
-	if err != nil {
-		return nil
-	}
-	if err := g.Server().Probe(ctx, id); err != nil {
-		return &llm.Problem{Text: said.T("it runs on " + id + ", but " + err.Error())}
-	}
-	return nil
-}
+func (b *Genkit) holds() int { return cmp.Or(b.Context, knownContext(b.URL, b.Model)) }
 
 func (b *backend) Usage() usage.Meter {
 	if Protocol(b.to.URL) == AnthropicProtocol {
@@ -380,6 +341,8 @@ const cacheWriteFactor = 1.25
 var prices = map[string]price{
 	"claude-fable-5-2":  {in: 8, out: 40, cacheRead: 0.20},
 	"claude-fable-5-1":  {in: 10, out: 50, cacheRead: 0.25},
+	"claude-opus-5-6":   {in: 4, out: 20, cacheRead: 0.20},
+	"claude-sonnet-5-6": {in: 2, out: 10, cacheRead: 0.10},
 	"claude-opus-5-5":   {in: 4, out: 20, cacheRead: 0.20},
 	"claude-sonnet-5-5": {in: 2, out: 10, cacheRead: 0.10},
 	"claude-haiku-5-5":  {in: 0.10, out: 0.50},

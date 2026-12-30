@@ -8,7 +8,9 @@ autonomator.parameters:
     type: string
     default: work
     description: Only notes about this
-model: anthropic/claude-sonnet-5-5
+autonomator.llmProviders:             # what it can run on: the first that's set up and enabled
+  - claude-code: {model: sonnet}
+  - codex
 tools: [list_notes, notify_me]      # the only tools the model may call
 autonomator.outcome:                  # how it reports: needed
   done: I'm notified once about today's notes on the topic.

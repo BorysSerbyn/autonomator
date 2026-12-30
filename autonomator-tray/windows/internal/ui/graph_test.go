@@ -31,7 +31,7 @@ type shownGraph struct {
 	asked    []string
 	drawing  *contract.RunStatus
 	loops    *contract.RunStatus
-	each     *contract.RunStatus
+	question contract.RunStatusFollowedAsked
 	tell     func(*contract.RunStatus)
 	patience clock
 }
@@ -53,13 +53,21 @@ func showGraph(t *testing.T, size fyne.Size) *shownGraph {
 		}
 		return cli.ParseStatus(b)
 	}
-	s := &shownGraph{t: t, drawing: read("graph.json"), loops: read("loops.json"), each: read("evaluators.json")}
-	follow := func(_ context.Context, on func([]byte), args ...string) {
+	s := &shownGraph{t: t, drawing: read("graph.json"), loops: read("loops.json")}
+	follow := func(_ context.Context, on func([]byte), args ...string) func([]byte) {
 		s.asked = append(s.asked, strings.Join(args, " "))
 		s.tell = statuses(on)
-		s.tell(map[string]*contract.RunStatus{"graph": s.drawing, "loops": s.loops, "evaluators": s.each}[args[3]])
+		if args[3] != "evaluators" {
+			s.tell(map[string]*contract.RunStatus{"graph": s.drawing, "loops": s.loops}[args[3]])
+			return nil
+		}
+		return func(question []byte) {
+			s.question = contract.RunStatusFollowedAsked{}
+			_ = json.Unmarshal(question, &s.question)
+			s.tell(s.answer())
+		}
 	}
-	g := NewGraph(follow, func(w tray.Window) { s.opened = append(s.opened, w) })
+	g := NewGraph(follow, func(w tray.Window) { s.opened = append(s.opened, w) }, func() {})
 	s.Graph = g
 	g.reveal.after = s.patience.after
 	s.w = test.NewWindow(container.NewBorder(g.Bar(), nil, nil, nil, g.Content()))
@@ -309,7 +317,10 @@ func (s *shownGraph) turn(title string) {
 
 func TestTheGraphStaysUntilItsOtherSideIsRead(t *testing.T) {
 	s := showGraph(t, fyne.NewSize(900, 700))
-	s.follow = func(_ context.Context, on func([]byte), _ ...string) { s.tell = statuses(on) }
+	s.follow = func(_ context.Context, on func([]byte), _ ...string) func([]byte) {
+		s.tell = statuses(on)
+		return nil
+	}
 	s.turn("Control loops")
 	if spinning(s.Content()) || s.side.detail != "graph" {
 		t.Fatal("the graph is gone before its other side is read")

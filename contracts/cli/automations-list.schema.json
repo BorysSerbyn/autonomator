@@ -35,7 +35,8 @@
             "remove",
             "sign-out",
             "show",
-            "set"
+            "set",
+            "add"
           ]
         },
         "label": {
@@ -520,7 +521,7 @@
         },
         "modelText": {
           "type": "string",
-          "description": "ModelText is its Model row, for a prompt on a schedule: its model, or\n\"The backend's default\" (ModelDefault true) without one."
+          "description": "ModelText is its Model row, for a prompt on a schedule: the model and the\nprovider it runs on now (\"opus · high, on Claude Code\"). ModelDefault is true when that's\nthe provider's default model."
         },
         "modelDefault": {
           "type": "boolean"
@@ -578,9 +579,9 @@
           "type": "array",
           "description": "BuiltinTools are the agent CLI built-in tools its runs may use."
         },
-        "model": {
-          "type": "string",
-          "description": "Model is its model as written in its file (empty: the backend's default)."
+        "llmProviders": {
+          "$ref": "#/$defs/LLMProvidersView",
+          "description": "LLMProviders are the providers a prompt can run on, and the one it runs on; absent for a program."
         },
         "schedule": {
           "type": "string",
@@ -619,24 +620,13 @@
           "type": "array",
           "description": "GapList are its gaps, oldest first (each-run stands-alone, show): each\noccurrence, why it's a gap, and its run."
         },
-        "effort": {
-          "type": "string",
-          "description": "Effort is its effort setting (\"default\" leaves it to the\nbackend); empty for a program."
-        },
         "folder": {
           "type": "string",
           "description": "Folder is where its runs work (absent: a temporary folder; a\nprogram's data folder); frontends can filter by it."
         },
         "session": {
           "type": "string",
-          "description": "Session is \"save\" when runs keep their agent CLI session, else\n\"discard\"; empty for a program."
-        },
-        "agentModel": {
-          "type": "string",
-          "description": "AgentModel and AgentEffort are the model and effort as the configured\nbackend's agent CLI takes them (claude --model/--effort; codex --model and\nmodel_reasoning_effort), worked out by the core so frontends never\ntranslate; empty means the CLI's default."
-        },
-        "agentEffort": {
-          "type": "string"
+          "description": "Session is \"save\" when runs keep their session, else\n\"discard\"; empty for a program."
         },
         "trusted": {
           "type": "boolean",
@@ -708,12 +698,150 @@
         "tools",
         "builtinTools",
         "timeout",
-        "effort",
         "session",
         "trusted",
         "dependencies"
       ],
       "description": "HookView is an automation (a routine or a hook): its file, what sets it off, its settings, trust, what it depends on, and how it last went; a trust review adds what trusting it approves."
+    },
+    "LLMProviderRow": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string",
+          "description": "Text is the row as the setting takes it (\"claude-code model=opus effort=high\")."
+        },
+        "model": {
+          "type": "string",
+          "description": "Model and Effort are what the list says, absent for the provider's own defaults. DefaultModel is that default, where it's known. Uses says both in words (\"opus · high\", \"default model\")."
+        },
+        "exactly": {
+          "type": "string",
+          "description": "Exactly is the model a family's name (\"haiku\") stands for now, where the provider says it: the newest it has."
+        },
+        "effort": {
+          "type": "string"
+        },
+        "defaultModel": {
+          "type": "string"
+        },
+        "uses": {
+          "type": "string"
+        },
+        "efforts": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Efforts are the ones it takes, to choose from; none, when it takes none. The models to offer are in \"providers list\"."
+        },
+        "runsOn": {
+          "type": "boolean",
+          "description": "RunsOn is true for the one it runs on now: the first that's set up and enabled. RunsOnText says so."
+        },
+        "runsOnText": {
+          "type": "string"
+        },
+        "skipped": {
+          "type": "string",
+          "description": "Skipped says why it's passed over: \"Not set up\" or \"Disabled\"."
+        },
+        "health": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "error",
+            "attention",
+            "none"
+          ],
+          "description": "Health is the colour of the one it runs on; none for the others."
+        },
+        "problems": {
+          "items": {
+            "$ref": "#/$defs/SetupProblem"
+          },
+          "type": "array",
+          "description": "Problems are the provider's own, for the one it runs on."
+        },
+        "cantDo": {
+          "items": {
+            "$ref": "#/$defs/SetupProblem"
+          },
+          "type": "array",
+          "description": "CantDo is what this one can't do that's asked of it (an effort or a model it doesn't have, a folder, a session, built-in tools). It keeps it from running only on the one it runs on."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "title",
+        "text",
+        "uses",
+        "efforts",
+        "runsOn",
+        "health"
+      ]
+    },
+    "LLMProvidersView": {
+      "properties": {
+        "about": {
+          "type": "string",
+          "description": "About says how the list works, and whose it is (\"It runs on the first one that's set up and enabled. This is your own list, in place of the author's.\")."
+        },
+        "setting": {
+          "type": "string",
+          "description": "Setting is the key that changes it: \"settings set\" takes the whole list as each row's Text, joined by commas, and \"settings reset\" brings back the file's."
+        },
+        "own": {
+          "type": "boolean",
+          "description": "Own is true while the list is mine, not its file's."
+        },
+        "inFile": {
+          "type": "boolean",
+          "description": "InFile is whether its file has a list. CanReset is whether there's one to go back to: the list is my own, and its file has one."
+        },
+        "canReset": {
+          "type": "boolean"
+        },
+        "problems": {
+          "items": {
+            "$ref": "#/$defs/SetupProblem"
+          },
+          "type": "array",
+          "description": "Problems are what keeps it from running on any of them: it lists none, none is set up and enabled, or the one it runs on can't do something it asks for. Each has its fix. A problem of the provider itself is on its row."
+        },
+        "list": {
+          "items": {
+            "$ref": "#/$defs/LLMProviderRow"
+          },
+          "type": "array",
+          "description": "List are the providers it can run on, in order of preference."
+        },
+        "others": {
+          "items": {
+            "$ref": "#/$defs/OtherLLMProvider"
+          },
+          "type": "array",
+          "description": "Others are those set up that aren't on the list, to add to it, by title."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "about",
+        "setting",
+        "own",
+        "inFile",
+        "canReset",
+        "list",
+        "others"
+      ]
     },
     "Noun": {
       "properties": {
@@ -743,6 +871,26 @@
         "stream"
       ],
       "description": "On is what a hook listens for: a stream's events, of one type or (no type) every type."
+    },
+    "OtherLLMProvider": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string",
+          "description": "State is \"Disabled\" while it is: it can be listed, and is passed over."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "title"
+      ]
     },
     "Part": {
       "properties": {
@@ -1202,7 +1350,7 @@
         },
         "backend": {
           "type": "string",
-          "description": "Backend is the model backend running it, or that ran it (llm.backend's\nvalue), once it got as far as the model."
+          "description": "Backend is the provider running it, or that ran it, by its name, once it got as far as the model."
         },
         "folder": {
           "type": "string",
@@ -1249,7 +1397,7 @@
         },
         "stoppedBy": {
           "type": "string",
-          "description": "StoppedBy is the key of the node whose problem stopped the run (a\nsign-in, the backend), when it wasn't one of its own."
+          "description": "StoppedBy is the key of the node whose problem stopped the run (a\nsign-in, a provider), when it wasn't one of its own."
         },
         "health": {
           "type": "string",
@@ -1340,6 +1488,106 @@
       "additionalProperties": false,
       "type": "object",
       "description": "Said is a sentence as a value: its kind, what it's about (Args) and the sentences it holds (Of); the edge words it."
+    },
+    "SetupProblem": {
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "open-url",
+            "show-run",
+            "show-stream",
+            "show-updates",
+            "show-setup",
+            "show-notifications",
+            "show-remotes",
+            "show-app"
+          ],
+          "description": "Action is what choosing it shows, worked out by the core: open-url\n(open URL with the system's default handler), show-run (Hook's\nwindow, on Run if there's one, on its gaps with Gaps), show-stream\n(Stream's window), show-updates (the app's updates), show-setup\n(setup), show-notifications (the notifications waiting for me to\nacknowledge them), show-remotes (Remote, among the remotes, with\nits problems) or show-app (the app). show-updates, show-setup and show-app are\nthis app's own pages: a problem or a thing on a remote gives show-remotes\ninstead. Frontends map it one to one."
+        },
+        "url": {
+          "type": "string",
+          "description": "URL, for open-url: an http or https link."
+        },
+        "routine": {
+          "type": "string",
+          "description": "Hook and Run (a history ID, as `runs show` takes it) are what it's about."
+        },
+        "section": {
+          "type": "string",
+          "enum": [
+            "routines",
+            "hooks"
+          ],
+          "description": "Section is the section Hook is shown in."
+        },
+        "run": {
+          "type": "string"
+        },
+        "gaps": {
+          "type": "boolean",
+          "description": "Gaps is true, with show-run, when it's about its gaps: show its window\non them."
+        },
+        "stream": {
+          "type": "string",
+          "description": "Stream is the stream it's about."
+        },
+        "remote": {
+          "type": "string",
+          "description": "Remote is the remote it's about, or the one it comes from."
+        },
+        "review": {
+          "type": "boolean",
+          "description": "Review is true, with show-run, when it's about neither a run nor gaps:\nshow its window on its review."
+        },
+        "text": {
+          "type": "string",
+          "description": "Text says what's wrong (\"standup failed\", \"the app mail isn't installed\");\nFix how to fix it, when there's a fix, for frontends to show on demand."
+        },
+        "fix": {
+          "type": "string"
+        },
+        "health": {
+          "type": "string",
+          "enum": [
+            "error",
+            "attention"
+          ],
+          "description": "Health is its severity: error, or attention (gaps to catch up,\nnotifications to acknowledge)."
+        },
+        "setup": {
+          "type": "boolean",
+          "description": "Setup is true for a one-time step only I can take (trust it, sign in,\nallow a permission), which setup lists."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Quiet is true for a problem that's only shown: no notification tells of it."
+        },
+        "node": {
+          "type": "string",
+          "description": "Node is the key of the node in the status tree it's a problem of."
+        },
+        "stoppedBy": {
+          "type": "string",
+          "description": "StoppedBy is the key of the node whose problem stopped what this one is\nof, when that's why: it's told there, once for everything it stopped."
+        },
+        "actions": {
+          "items": {
+            "$ref": "#/$defs/Action"
+          },
+          "type": "array",
+          "description": "Actions are the commands in Fix that a frontend can take: a button\neach, but one with Setting, which is that setting's row. One with\nReview trusts something: show its review first, on its Target."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "action",
+        "text",
+        "health",
+        "actions"
+      ],
+      "description": "SetupProblem is one setup problem: a status reason marked setup, with the actions its fix offers."
     },
     "SignInView": {
       "properties": {
