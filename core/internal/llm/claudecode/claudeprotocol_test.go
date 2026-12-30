@@ -55,7 +55,8 @@ func TestClaudeCodeStatusLine(t *testing.T) {
 	if err != nil || p != Protocols.Newest() {
 		t.Fatalf("%v, %v", p, err)
 	}
-	session, weekly, err := p.StatusLineUsage(in)
+	sees, err := p.StatusLineUsage(in)
+	session, weekly := sees.Session, sees.Weekly
 	if err != nil || session == nil || session.UsedPercent != 42 || session.ResetsAt.Unix() != 1700000000 || weekly != nil {
 		t.Fatalf("session %+v weekly %+v: %v", session, weekly, err)
 	}

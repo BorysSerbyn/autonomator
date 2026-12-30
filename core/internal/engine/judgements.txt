@@ -1,2 +1,1 @@
-shipped: what comes with the app can't change while it runs, and is read once
 toDoList.hearsWhatComes: what it puts out is triggers, and a trigger looks for itself when an event comes

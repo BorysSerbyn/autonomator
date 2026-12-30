@@ -25,6 +25,7 @@ type Backend interface {
 	New() (Runner, error)
 	Info() Info
 	App() string
+	CLI() *InstalledCLI
 	Able() Able
 	Ready() (problem said.Text, signIn string)
 	Usage() usage.Meter
@@ -74,10 +75,8 @@ type Info struct {
 }
 
 type Env struct {
-	Secrets                            secrets.Store
-	CLIVersions, LoginPath, StatusLine string
-	SaveLoginPath                      func(path string) error
-	Anew                               bool
+	Secrets  secrets.Store
+	KnownCLI *InstalledCLI
 }
 
 type SignsItselfIn interface {
@@ -168,6 +167,8 @@ type Unsupported struct{}
 func (Unsupported) Info() Info { return Info{} }
 
 func (Unsupported) App() string { return "" }
+
+func (Unsupported) CLI() *InstalledCLI { return nil }
 
 func (Unsupported) Able() Able { return AbleToRunAll{} }
 

@@ -74,18 +74,12 @@ func (n *spending) on(provider string, since time.Time) []usage.Run {
 
 func (n *spending) uncounted() (more []spend) {
 	counted := n.kept()
-	count := func(e *history.Entry) {
+	n.g.eachRun(func(e *history.Entry) {
 		s := spentOn(e)
 		if s != nil && time.Since(s.StartedAt) < usage.Week && !slices.ContainsFunc(counted, s.isFor) && !slices.ContainsFunc(more, s.isFor) {
 			more = append(more, *s)
 		}
-	}
-	for h := range all[*runHistory](n.g) {
-		h.runs.EachKept(count)
-		for _, e := range h.itsRuns() {
-			count(e)
-		}
-	}
+	})
 	return more
 }
 

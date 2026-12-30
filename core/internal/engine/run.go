@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"sync"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
@@ -18,11 +17,13 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
+	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 func runNow(a *App, d automations.Definition, ev *occurrence.Observed, now time.Time) (occurrence.Actual, error) {
@@ -48,7 +49,6 @@ type automationRun struct {
 	queuedAt *time.Time
 	admitted bool
 	started  time.Time
-	mu       sync.Mutex
 	entry    history.Entry
 	res      *RunResult
 }
@@ -162,8 +162,13 @@ func (r *automationRun) turn(ctx context.Context, called time.Time) (release fun
 		if err := needsAre(r.n, needed, isChecked); err != nil {
 			return nil, refusal{err}
 		}
-		if p := r.n.folderProblem(); p != nil {
+		switch p := r.n.folderProblem(); {
+		case p != nil:
 			return nil, refusal{p.Err()}
+		case ctx.Err() != nil:
+			return nil, ctx.Err()
+		case r.n.folderUnchecked():
+			return nil, refusal{fmt.Errorf("its folder %s %s", r.n.folder(), noAnswer)}
 		}
 		c, err := claimFor(needsOf(edgesTo(r.n, needed)), r.n, !r.dryRun)
 		if err != nil {
@@ -256,8 +261,6 @@ func (r *automationRun) refused(err error) error {
 }
 
 func (r *automationRun) live(run runstatus.Run) history.Entry {
-	r.mu.Lock()
-	defer r.mu.Unlock()
 	run.SessionID, run.Folder, run.QueuedAt, run.Backend, run.Extra = r.entry.SessionID, r.entry.Folder, r.queuedAt, r.entry.Backend, r.entry.Extra
 	run.ID = cmp.Or(run.ID, r.entry.ID)
 	e := r.entry
@@ -275,19 +278,32 @@ func (r *automationRun) record(run runstatus.Run) error {
 		c.with = r.def
 	}
 	err := r.g.writer.apply(c)
-	r.mu.Lock()
-	defer r.mu.Unlock()
 	r.entry.ID = cmp.Or(c.Entry.ID, r.entry.ID)
 	return err
 }
 
 func (r *automationRun) finish(run runstatus.Run) {
 	if r.dryRun {
+		if hit := r.entry.PlanLimit; hit != nil {
+			_ = r.g.writer.apply(&hitInADryRun{hit.Windows(*run.FinishedAt), r.entry.Backend})
+		}
 		return
 	}
 	if recorded := ends(r.g.app, r.live(run)); r.ask != nil {
 		r.ask.recorded = recorded
 	}
+}
+
+func planLimitIn(err error) *usage.LimitHit {
+	var limit *llm.PlanLimitError
+	if !errors.As(err, &limit) {
+		return nil
+	}
+	hit := &usage.LimitHit{Window: limit.Window}
+	if !limit.ResetsAt.IsZero() {
+		hit.ResetsAt = &limit.ResetsAt
+	}
+	return hit
 }
 
 func (r *automationRun) ended(ctx context.Context, started time.Time, err error) error {
@@ -305,6 +321,7 @@ func (r *automationRun) ended(ctx context.Context, started time.Time, err error)
 	if errors.As(err, &reauth) {
 		run.StoppedBy = r.g.refusedBy(ctx, reauth.Server)
 	}
+	r.entry.PlanLimit = planLimitIn(err)
 	r.finish(run)
 	if r.res == nil {
 		r.res = &RunResult{}
@@ -320,32 +337,31 @@ func (r *automationRun) context() runContext {
 	if !r.dryRun {
 		id = r.entry.ID
 	}
-	return runContext{occ: r.occ, started: r.started, dryRun: r.dryRun, extra: r.extra, log: r.log, def: r.def, id: id, tell: r.tell,
+	return runContext{occ: r.occ, started: r.started, dryRun: r.dryRun, extra: r.extra, log: r.log, def: r.def, id: id, tell: r.tellsAs(r.entry.ID, r.def.Section()),
 		note: func(backend, sessionID string) error {
 			return r.change(&runChanged{Backend: backend, SessionID: sessionID})
 		},
 		produced: func(res *RunResult) error { return r.change(&runChanged{Produced: res}) }}
 }
 
-func (r *automationRun) tell(n Notification) error {
-	r.mu.Lock()
-	n.Hook, n.Section, n.Run = r.n.name, r.def.Section(), cmp.Or(n.Run, r.entry.ID)
-	r.mu.Unlock()
-	if r.dryRun {
-		return nil
+func (r *automationRun) tellsAs(id, section string) func(Notification) error {
+	g, hook, dryRun := r.g, r.n.name, r.dryRun
+	return func(n Notification) error {
+		if dryRun {
+			return nil
+		}
+		n.Hook, n.Section, n.Run = hook, section, cmp.Or(n.Run, id)
+		return g.writer.apply(n)
 	}
-	return r.g.writer.apply(n)
 }
 
 func (r *automationRun) change(c *runChanged) error {
-	r.mu.Lock()
 	c.Hook, c.ID = r.n.name, r.entry.ID
 	r.entry.Backend, r.entry.SessionID = cmp.Or(c.Backend, r.entry.Backend), cmp.Or(c.SessionID, r.entry.SessionID)
 	if res := c.Produced; res != nil {
 		r.res = res
 		r.entry.Inputs, r.entry.Result, r.entry.Program = res.Inputs, res.Agent, res.Program
 	}
-	r.mu.Unlock()
 	if r.dryRun {
 		return nil
 	}

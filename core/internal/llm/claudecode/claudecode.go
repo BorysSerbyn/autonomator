@@ -160,12 +160,17 @@ type backend struct {
 
 func New(e llm.Env) llm.Backend { return &backend{env: e} }
 
-func (b *backend) find() (string, Protocol, error) {
-	return llm.FindCLI(b.env, FindClaude, Protocols.At)
+func (b *backend) find() (*llm.InstalledCLI, Protocol, error) {
+	return llm.FindCLI(&b.env, FindClaude, Protocols)
+}
+
+func (b *backend) CLI() *llm.InstalledCLI {
+	_, _, _ = b.find()
+	return b.env.KnownCLI
 }
 
 func (b *backend) claudeCode() (*ClaudeCode, error) {
-	path, protocol, err := b.find()
+	is, protocol, err := b.find()
 	if err != nil {
 		return nil, err
 	}
@@ -173,7 +178,7 @@ func (b *backend) claudeCode() (*ClaudeCode, error) {
 	if err != nil {
 		return nil, fmt.Errorf("can't read the Claude Code token: %w", err)
 	}
-	return &ClaudeCode{Path: path, OAuthToken: token, Protocol: protocol}, nil
+	return &ClaudeCode{Path: is.Path, OAuthToken: token, Protocol: protocol}, nil
 }
 
 func (*backend) Name() string { return Name }
@@ -206,24 +211,13 @@ func (b *backend) Ready() (said.Text, string) {
 	if err != nil {
 		return llm.CLIProblem("Claude Code", err, ErrNoClaude, "claude", "https://claude.com/claude-code"), ""
 	}
-	if b.env.Anew {
-		login.Forget()
-	}
-	problem, _ := login.Get(cc.Path+"\n"+cc.OAuthToken, func() (string, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if in, err := SignedIn(ctx, cc); err != nil || in {
-			return "", nil
-		}
-		return "Claude Code isn't signed in", nil
-	})
-	if problem != "" {
-		return said.T(problem), Name
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if in, err := SignedIn(ctx, cc); err == nil && !in {
+		return said.T("Claude Code isn't signed in"), Name
 	}
 	return said.Text{}, ""
 }
-
-var login llm.Cache
 
 var SignedIn = func(ctx context.Context, cc *ClaudeCode) (bool, error) {
 	cmd := exec.CommandContext(ctx, cc.Path, cc.protocol().SignedInArgs()...)
@@ -236,11 +230,11 @@ var SignedIn = func(ctx context.Context, cc *ClaudeCode) (bool, error) {
 }
 
 func (b *backend) SignsIn(ctx context.Context, says io.Writer) error {
-	path, protocol, err := b.find()
+	is, protocol, err := b.find()
 	if err != nil {
 		return err
 	}
-	return llm.SignsInWith(ctx, says, &login, path, os.Environ(), protocol.SignInArgs()...)
+	return llm.SignsInWith(ctx, says, is.Path, os.Environ(), protocol.SignInArgs()...)
 }
 
 func (b *backend) PlanUsage(ctx context.Context) ([]usage.Limit, error) {
@@ -256,8 +250,11 @@ func (*backend) Keys() []llm.Key {
 }
 
 func (b *backend) MCP() (llm.MCPConfig, bool) {
-	path, protocol, err := b.find()
-	return mcpConfig(path, protocol, product.Command), err == nil
+	is, protocol, err := b.find()
+	if err != nil {
+		return llm.MCPConfig{}, false
+	}
+	return mcpConfig(is.Path, protocol, product.Command), true
 }
 
 func mcpConfig(path string, p Protocol, name string) llm.MCPConfig {
@@ -288,7 +285,7 @@ func UninstallStatusLine(e llm.Env) error {
 		if ok, err := statusline.Installed(f); err != nil || !ok {
 			continue
 		}
-		return statusline.Uninstall(f, e.StatusLine)
+		return statusline.Uninstall(f)
 	}
 	return nil
 }

@@ -17,12 +17,6 @@ func FakeSleep(t interface{ Cleanup(func()) }) {
 	t.Cleanup(func() { slept = orig })
 }
 
-func ServeMCPAgainSoon(t interface{ Cleanup(func()) }) {
-	was := serveMCPAgain
-	serveMCPAgain = 20 * time.Millisecond
-	t.Cleanup(func() { serveMCPAgain = was })
-}
-
 func (a *App) LoadInstallations() { loaded(a) }
 
 func (a *App) Assess(x *automationDefinition) readiness {
@@ -48,8 +42,8 @@ func (a *App) RunNow(x *automationDefinition, ev *occurrence.Observed, now time.
 
 func MeasureUsage(t interface{ Cleanup(func()) }) {
 	was := measureUsage
-	measureUsage = func(ctx context.Context, a *App, asked usageAsked) (usage.Report, error) {
-		return a.measuredUsage(ctx, asked, time.Now())
+	measureUsage = func(ctx context.Context, n *providerNode, asked usageAsked) (usage.Measured, error) {
+		return n.measuredUsage(ctx, asked, time.Now())
 	}
 	t.Cleanup(func() { measureUsage = was })
 }

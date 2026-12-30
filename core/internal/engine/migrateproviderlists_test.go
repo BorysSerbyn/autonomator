@@ -49,7 +49,7 @@ func TestEachPromptFromBeforeStaysOnItsProviderThenListsTheOthers(t *testing.T) 
 			if tc.on != "" && strings.Contains(mustRead(t, a.Layout.Config()), "llm.backend") {
 				t.Errorf("the config: %s", mustRead(t, a.Layout.Config()))
 			}
-			if left := a.Layout.LeftAsIs(); len(left) > 0 {
+			if left := a.Layout.leftUnconverted(); len(left) > 0 {
 				t.Errorf("left: %q", left)
 			}
 		})
@@ -62,12 +62,12 @@ func TestAPromptThatDoesntLoadKeepsWhatItRanOnUntilItDoes(t *testing.T) {
 	broken, mended := "---\nmodel: [\n---\nGo.", "---\nmodel: gpt-6-luna\n---\nGo."
 	writeFile(t, promptPath(a.Layout, "brief", broken), broken)
 	a = asIfBefore(t, a, eachPromptListsItsProviders)
-	if left := a.Layout.LeftAsIs(); len(left) != 1 || !strings.Contains(left[0], "the providers of brief") || !strings.Contains(mustRead(t, a.Layout.Config()), "codex") {
+	if left := a.Layout.leftUnconverted(); len(left) != 1 || !strings.Contains(left[0], "the providers of brief") || !strings.Contains(mustRead(t, a.Layout.Config()), "codex") {
 		t.Fatalf("left: %q", left)
 	}
 	writeFile(t, promptPath(a.Layout, "brief", mended), mended)
 	a = a.reloaded(t)
-	if set := a.graph.automation("brief").chosen(); !strings.Contains(set[settings.LLMProvidersField], "codex model=gpt-6-luna") || len(a.Layout.LeftAsIs()) > 0 {
-		t.Fatalf("mended: %q, left %q", set, a.Layout.LeftAsIs())
+	if set := a.graph.automation("brief").chosen(); !strings.Contains(set[settings.LLMProvidersField], "codex model=gpt-6-luna") || len(a.Layout.leftUnconverted()) > 0 {
+		t.Fatalf("mended: %q, left %q", set, a.Layout.leftUnconverted())
 	}
 }

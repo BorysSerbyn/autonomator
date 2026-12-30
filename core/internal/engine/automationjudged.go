@@ -27,7 +27,7 @@ const (
 func (g *graph) judgesAutomation(n *automation) {
 	set := g.evaluator(n, HowItsSet, evaluating.Of5(&n.definition, &n.unloaded, &n.unwritten, &n.trusted, &n.paused, n.howItsSet))
 	n.runsGo = g.evaluator(n, HowItsRunsGo, evaluating.Of4(set, n.runsRead(), n.toDoRead(), g.theTime(), n.howItsRunsGo))
-	facts := g.evaluator(n, WhatElseItKnows, evaluating.Of5(set, &n.folderIs, &n.ping, &n.waiting.held, &n.attached, n.whatElseItKnows))
+	facts := g.evaluator(n, WhatElseItKnows, evaluating.Of6(set, &n.folderIs, &n.ping, &n.waiting.held, &n.stuck, &n.attached, n.whatElseItKnows))
 	g.judges(n, evaluating.Of5(set, n.runsGo, facts, &n.taken, g.hooksGoing(n), n.judged))
 	n.row = g.evaluator(n, ItsRow, evaluating.Of5(n.status, &n.unloaded, needsOfIts(n), g.theApp().listable, g.theApp().grey(), n.asRow))
 }
@@ -170,11 +170,11 @@ type automationFacts struct {
 	on        *attachment
 }
 
-func (n *automation) whatElseItKnows(is automationSet, folder *folderRead, ping *pingKept, waits *[]string, on *attachment) automationFacts {
+func (n *automation) whatElseItKnows(is automationSet, folder *folderRead, ping *pingKept, waits, stuck *[]string, on *attachment) automationFacts {
 	out := automationFacts{on: on}
 	if !is.gone && is.wrong == nil {
 		out.unread = folder.unchecked(is.def) || ping.awaited(is.def)
-		out.inItsFile = n.fileProblems(is.def, folder)
+		out.inItsFile = n.fileProblems(is.def, folder, isAmong(n.checker.Name(), stuck))
 		if is.def.Prompt != nil {
 			out.unread = out.unread || on == nil
 			out.inItsFile = append(out.inItsFile, on.problem(n.name)...)

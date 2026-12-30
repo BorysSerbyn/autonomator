@@ -25,19 +25,18 @@ type graph struct {
 	followables   map[string]followable
 	ends          []end
 	underWay      passing.UnderWay
-	mcp           mcpServing
+	mcp           ServeMCP
 	saving        sync.Mutex
 	exists        existing.Things
-	mu            sync.Mutex
 	untaken       untakenStates
-	refused       map[string]error
-	unreadable    map[string][]string
 	writer        *writer
 	disp          *dispatch.Dispatcher
 	hooksNamed    atomic.Pointer[hooksOf]
 	runner        atomic.Pointer[streams.Runner]
 	stopsFor      func(newer error)
 }
+
+type ServeMCP func(ctx context.Context, servesAt func(url string)) error
 
 type end struct {
 	word           string
@@ -48,11 +47,6 @@ type end struct {
 type hooksOf struct {
 	things []statustree.Node
 	named  map[string]*dispatch.Hook
-}
-
-type mcpServing interface {
-	toServe() bool
-	serve(ctx context.Context) error
 }
 
 type untakenStates interface {

@@ -1,26 +1,38 @@
 package engine
 
 import (
+	"cmp"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
-func (o *CommandsOwn) RecordStatusLine(in []byte, now time.Time) (mine string) {
+type statusLineSaw struct{ usage.Windows }
+
+func (c *statusLineSaw) apply(g *graph) error {
+	n := g.provider(claudecode.Name)
+	if n == nil {
+		return nil
+	}
+	return n.seen.holds(n.seen.Load().OrNone().OrLater(c.SeenAt(time.Now())))
+}
+
+func (o *CommandsOwn) StatusLineSees(in []byte, carried string) (mine string, told func()) {
+	told = func() {}
 	protocol, err := claudecode.ForStatusLine(in)
 	if err != nil {
 		protocol = claudecode.Protocols.Oldest()
-	} else if session, weekly, err := protocol.StatusLineUsage(in); err == nil {
-		_ = usage.RecordStatusLine(o.Layout.PlanUsage(), session, weekly, now)
+	} else if sees, err := protocol.StatusLineUsage(in); err == nil && sees != (usage.Windows{}) {
+		told = o.tells(&statusLineSaw{sees})
 	}
 	format, err := protocol.StatusLine()
 	if err != nil {
-		return ""
+		return "", told
 	}
-	mine, _ = statusline.Original(format, o.Layout.StatusLine())
-	return mine
+	return cmp.Or(format.Carried(carried), o.Layout.formerStatusLine(format)), told
 }
 
 type StatusLineOutput struct {
@@ -28,32 +40,36 @@ type StatusLineOutput struct {
 	Wraps     string `json:"wraps,omitempty" desc:"Wraps is the status line command of mine the app runs (empty: none)."`
 }
 
-func (o *CommandsOwn) SetStatusLine(command string) (StatusLineOutput, error) {
-	format, err := claudecode.StatusLine(o.Layout.agentCLIs())
+func (o *CommandsOwn) SetStatusLine(command string) (out StatusLineOutput, err error) {
+	format, err := claudecode.StatusLine(llm.Env{})
 	if err != nil {
-		return StatusLineOutput{}, err
+		return out, err
 	}
-	if command != "" {
-		err = statusline.Install(format, o.Layout.StatusLine(), command+" "+statusline.Marker)
-	} else {
+	if command == "" {
 		err = o.UninstallStatusLine()
+	} else if err = o.Layout.statusLineCarriesMine(); err == nil {
+		if err = statusline.Install(format, command); err == nil {
+			err = o.Layout.forgetFormerStatusLine()
+		}
 	}
 	if err != nil {
-		return StatusLineOutput{}, err
+		return out, err
 	}
 	o.asksToCheck(Providers.node(claudecode.Name))
-	out := StatusLineOutput{}
 	out.Installed, _ = statusline.Installed(format)
-	out.Wraps, _ = statusline.Original(format, o.Layout.StatusLine())
+	out.Wraps = format.WrappedNow()
 	return out, nil
 }
 
 func (o *CommandsOwn) UninstallStatusLine() error {
-	return claudecode.UninstallStatusLine(o.Layout.agentCLIs())
+	if err := o.Layout.statusLineCarriesMine(); err != nil {
+		return err
+	}
+	return claudecode.UninstallStatusLine(llm.Env{})
 }
 
-func (a *App) statusLineMissing() (bool, error) {
-	format, err := claudecode.StatusLine(a.Layout.agentCLIs())
+func statusLineMissing(e llm.Env) (bool, error) {
+	format, err := claudecode.StatusLine(e)
 	if err != nil {
 		return false, nil
 	}

@@ -18,11 +18,11 @@ import (
 )
 
 func main() {
-	if len(os.Args) != 5 {
-		fmt.Fprintln(os.Stderr, "usage: writes <module dir> <package pattern> <interim writers file> <judgements file>")
+	if len(os.Args) != 6 {
+		fmt.Fprintln(os.Stderr, "usage: writes <module dir> <package pattern> <interim writers file> <judgements file> <beside the graph file>")
 		os.Exit(2)
 	}
-	found, err := check(os.Args[1], os.Args[2], os.Args[3], os.Args[4])
+	found, err := check(os.Args[1], os.Args[2], os.Args[3], os.Args[4], os.Args[5])
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "writes:", err)
 		os.Exit(2)
@@ -34,7 +34,7 @@ func main() {
 		fmt.Println("\n" + advice)
 		os.Exit(1)
 	}
-	fmt.Println("writes: nothing but the writer writes a node, an action hands its change over, an element's is only of its own thing, and only the app makes what exists and subscribes the evaluators; and an evaluator's function reads only its inputs")
+	fmt.Println("writes: nothing but the writer writes a node, an action hands its change over, an element's is only of its own thing, and only the app makes what exists and subscribes the evaluators; and an evaluator's function reads only its inputs; and nothing is remembered beside the graph")
 }
 
 const advice = `Only the writer writes (coding-standards): write a change as a Mutation's apply, or as a changing
@@ -51,7 +51,11 @@ a type with an Act, nor a flow the table doesn't have.
 
 An evaluator's function uses nothing but its inputs (coding-standards), so what sets it off is one list: make what it
 reads an input, a piece of its own node's state, where a sensor or a controller put it, or an evaluator's output. What
-it needs of a node below, it gets as an offer (Combined). What can't be so is named in the judgements file, with why.`
+it needs of a node below, it gets as an offer (Combined). What can't be so is named in the judgements file, with why.
+
+What the app remembers is state, and belongs on a node (coding-standards): a variable of the whole program that changes
+while it runs, or one worked out once and kept, is a second graph nobody sees, and so is what a lock in the engine
+guards. Put it in a value on the thing it's about. What isn't state is named in the beside the graph file, with why.`
 
 type loaded struct {
 	all    []*packages.Package
@@ -66,7 +70,7 @@ const heldInAValue = "kept"
 
 var systems = []string{"linux", "darwin", "windows"}
 
-func check(dir, pattern, writersPath, judgementsPath string) ([]string, error) {
+func check(dir, pattern, writersPath, judgementsPath, besidePath string) ([]string, error) {
 	interim, err := readExceptions(writersPath)
 	if err != nil {
 		return nil, err
@@ -75,11 +79,15 @@ func check(dir, pattern, writersPath, judgementsPath string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	allowed, err := readExceptions(besidePath)
+	if err != nil {
+		return nil, err
+	}
 	pkgs, err := load(dir, pattern)
 	if err != nil {
 		return nil, err
 	}
-	seen, excuses := map[string]bool{}, map[string]bool{}
+	seen, excuses, there := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	var found []string
 	add := func(line string) {
 		if !seen[line] {
@@ -95,6 +103,14 @@ func check(dir, pattern, writersPath, judgementsPath string) ([]string, error) {
 		graph := programOf(l.all, p, interim)
 		for _, w := range slices.Concat(graph.writesBeyondItsThing(), graph.evaluatesBeyondItsInputs(excused, excuses), doesWhatOnlyTheAppDoes(p), runsBesideTheFlow(p), flowsNotInTheTable(p), bareAtomics(p)) {
 			add(w)
+		}
+		for _, r := range besideTheGraph(l.all, p) {
+			by := slices.IndexFunc(allowed, func(pattern string) bool { ok, _ := path.Match(pattern, r.name); return ok })
+			if by < 0 {
+				add(r.String())
+				continue
+			}
+			there[allowed[by]] = true
 		}
 		c := callsAndWrites(p)
 		for _, w := range c.outsideTheWriter(interim) {
@@ -112,6 +128,11 @@ func check(dir, pattern, writersPath, judgementsPath string) ([]string, error) {
 	for _, name := range excused {
 		if !excuses[name] {
 			add(fmt.Sprintf("%s: %s excuses no read now: take it out", judgementsPath, name))
+		}
+	}
+	for _, name := range allowed {
+		if !there[name] {
+			add(fmt.Sprintf("%s: nothing called %s is remembered beside the graph now: take it out", besidePath, name))
 		}
 	}
 	slices.Sort(found)
@@ -673,7 +694,7 @@ func nodeInterface(pkg *types.Package) *types.Interface {
 	return nil
 }
 
-const theCore = "./internal/..."
+const theCore = "./..."
 
 func load(dir, pattern string) ([]loaded, error) {
 	pkgs := make([]loaded, len(systems))

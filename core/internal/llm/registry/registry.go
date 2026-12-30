@@ -11,18 +11,26 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/codex"
 )
 
-var backends = map[string]func(llm.Env) llm.Backend{
-	claudecode.Name: claudecode.New,
-	codex.Name:      codex.New,
+type overAnAPI = func(name string, to api.Connection, e llm.Env) llm.Backend
+
+var backends = struct {
+	named     map[string]func(llm.Env) llm.Backend
+	overAnAPI overAnAPI
+}{
+	named: map[string]func(llm.Env) llm.Backend{
+		claudecode.Name: claudecode.New,
+		codex.Name:      codex.New,
+	},
+	overAnAPI: api.New,
 }
 
-var overAnAPI = api.New
-
-func OverAnAPI(name string, to api.Connection, e llm.Env) llm.Backend { return overAnAPI(name, to, e) }
+func OverAnAPI(name string, to api.Connection, e llm.Env) llm.Backend {
+	return backends.overAnAPI(name, to, e)
+}
 
 func Names() []string {
-	out := make([]string, 0, len(backends))
-	for name := range backends {
+	out := make([]string, 0, len(backends.named))
+	for name := range backends.named {
 		out = append(out, name)
 	}
 	slices.Sort(out)
@@ -30,7 +38,7 @@ func Names() []string {
 }
 
 func Get(name string, e llm.Env) (llm.Backend, bool) {
-	newBackend, ok := backends[name]
+	newBackend, ok := backends.named[name]
 	if !ok {
 		return nil, false
 	}
@@ -40,7 +48,7 @@ func Get(name string, e llm.Env) (llm.Backend, bool) {
 func All(e llm.Env) []llm.Backend {
 	out := []llm.Backend{}
 	for _, name := range Names() {
-		out = append(out, backends[name](e))
+		out = append(out, backends.named[name](e))
 	}
 	return out
 }
@@ -74,20 +82,20 @@ func ConnectMCP(ctx context.Context, to []llm.Backend, want llm.MCPRegistration)
 	return out, nil
 }
 
-func ReplaceAPIsForTests(over func(name string, to api.Connection, e llm.Env) llm.Backend) (undo func()) {
-	orig := overAnAPI
-	overAnAPI = over
-	return func() { overAnAPI = orig }
+func ReplaceAPIsForTests(over overAnAPI) (undo func()) {
+	orig := backends.overAnAPI
+	backends.overAnAPI = over
+	return func() { backends.overAnAPI = orig }
 }
 
 func ReplaceForTests(name string, newBackend func(llm.Env) llm.Backend) (undo func()) {
-	orig, had := backends[name]
-	backends[name] = newBackend
+	orig, had := backends.named[name]
+	backends.named[name] = newBackend
 	return func() {
 		if had {
-			backends[name] = orig
+			backends.named[name] = orig
 		} else {
-			delete(backends, name)
+			delete(backends.named, name)
 		}
 	}
 }

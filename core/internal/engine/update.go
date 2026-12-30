@@ -174,7 +174,7 @@ func (o *CommandsOwn) ReleaseNotes(ctx context.Context, tag string) (update.Note
 	if !strings.HasPrefix(tag, "v") {
 		tag = "v" + tag
 	}
-	return update.CachedNotes(ctx, ReleaseSource(ctx), o.Layout.ReleaseNotes(), tag, time.Now())
+	return ReleaseSource(ctx).Notes(ctx, tag)
 }
 
 const (

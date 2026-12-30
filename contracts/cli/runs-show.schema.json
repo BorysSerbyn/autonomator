@@ -145,6 +145,28 @@
       ],
       "description": "Event is one thing that happened, as a stream prints it on a line of its own, and as the action of a hook gets it."
     },
+    "LimitHit": {
+      "properties": {
+        "window": {
+          "type": "string",
+          "enum": [
+            "session",
+            "weekly"
+          ],
+          "description": "Window is which of the plan's limits it is: the 5-hour one (session) or the weekly one."
+        },
+        "resetsAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ResetsAt is when it resets, if Claude Code said."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "window"
+      ]
+    },
     "Noun": {
       "properties": {
         "section": {
@@ -416,6 +438,10 @@
     "eventsNotKept": {
       "type": "integer",
       "description": "EventsNotKept is how many of a batch's oldest events weren't kept, past EventsCap."
+    },
+    "planLimit": {
+      "$ref": "#/$defs/LimitHit",
+      "description": "PlanLimit is the limit of the Claude plan a prompt's run was stopped by."
     },
     "unpriced": {
       "type": "string",

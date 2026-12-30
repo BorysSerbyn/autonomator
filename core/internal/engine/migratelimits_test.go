@@ -31,7 +31,7 @@ func TestTheLimitsSetInTheConfigGoToTheProvidersTheyWereFor(t *testing.T) {
 	}; !maps.Equal(got, want) {
 		t.Errorf("the files: %q", got)
 	}
-	if left := a.Layout.LeftAsIs(); len(left) > 0 {
+	if left := a.Layout.leftUnconverted(); len(left) > 0 {
 		t.Errorf("left: %q", left)
 	}
 }

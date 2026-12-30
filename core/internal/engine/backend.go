@@ -23,7 +23,7 @@ func (a *App) backendOf(p settings.LLMProvider) (llm.Backend, error) {
 		case !n.enabled():
 			why = &problem.Problem{What: said.T("is disabled"), Fix: said.T(said.Cmd("providers", "enable", p.Name))}
 		default:
-			return backendOver(p.Name, withModel(def.API, p.Model), a.LLMEnv()), nil
+			return backendOver(p.Name, withModel(def.API, p.Model), n.env()), nil
 		}
 	}
 	why.What = said.T("the provider "+p.Name+" ", why.What)

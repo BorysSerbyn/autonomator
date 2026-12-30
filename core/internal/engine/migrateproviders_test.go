@@ -118,7 +118,7 @@ func TestTheModelAPISetInTheConfigBecomesAProvider(t *testing.T) {
 					t.Errorf("%s: %q", k, got)
 				}
 			}
-			if left := a.Layout.LeftAsIs(); len(left) > 0 {
+			if left := a.Layout.leftUnconverted(); len(left) > 0 {
 				t.Errorf("left: %q", left)
 			}
 		})
@@ -146,7 +146,7 @@ func TestAKeyThatCantBeReadIsMovedToItsProviderLater(t *testing.T) {
 	a.Plugins.Secrets = keyring
 	writesAPromptFromBefore(t, a)
 	a = asIfBefore(t, a, apiAsAProvider)
-	if left := strings.Join(a.Layout.LeftAsIs(), "; "); !strings.Contains(left, "the keychain is locked") || formerlyOn(t, a) != "deepseek" {
+	if left := strings.Join(a.Layout.leftUnconverted(), "; "); !strings.Contains(left, "the keychain is locked") || formerlyOn(t, a) != "deepseek" {
 		t.Fatalf("left %q, on %s", left, formerlyOn(t, a))
 	}
 	keyring.locked = false
@@ -154,7 +154,7 @@ func TestAKeyThatCantBeReadIsMovedToItsProviderLater(t *testing.T) {
 	if got, _ := keyring.Get(api.SecretKey("deepseek", server)); got != "sk-deep" {
 		t.Errorf("its key: %q", got)
 	}
-	if left, config := a.Layout.LeftAsIs(), mustRead(t, a.Layout.Config()); len(left) > 0 || strings.Contains(config, "llm.") || len(providerFiles(t, a)) != 1 {
+	if left, config := a.Layout.leftUnconverted(), mustRead(t, a.Layout.Config()); len(left) > 0 || strings.Contains(config, "llm.") || len(providerFiles(t, a)) != 1 {
 		t.Errorf("left %q, %q\n%s", left, providerFiles(t, a), config)
 	}
 }
@@ -164,8 +164,8 @@ func TestAKeyringThatCantBeReadIsSaidOnlyIfTheAPIWasUsed(t *testing.T) {
 		a := testApp(t)
 		writeFile(t, a.Layout.Config(), "settings:\n    "+config+"\n")
 		a.Plugins.Secrets = &lockable{Store: a.Plugins.Secrets, locked: true}
-		if a = asIfBefore(t, a, apiAsAProvider); len(a.Layout.LeftAsIs()) != left {
-			t.Errorf("%s: left %q", config, a.Layout.LeftAsIs())
+		if a = asIfBefore(t, a, apiAsAProvider); len(a.Layout.leftUnconverted()) != left {
+			t.Errorf("%s: left %q", config, a.Layout.leftUnconverted())
 		}
 	}
 }
@@ -206,7 +206,7 @@ func TestApfelLeavesOllamasPort(t *testing.T) {
 			if v := ok(asked(a).AppView("apfel"))(t); v.Trusted != tc.trusted {
 				t.Errorf("trusted: %v", v.Trusted)
 			}
-			if left := a.Layout.LeftAsIs(); len(left) > 0 {
+			if left := a.Layout.leftUnconverted(); len(left) > 0 {
 				t.Errorf("left: %q", left)
 			}
 		})

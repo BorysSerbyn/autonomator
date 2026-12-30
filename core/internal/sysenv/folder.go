@@ -2,23 +2,31 @@ package sysenv
 
 import (
 	"context"
+	"errors"
 	"os"
-
-	"golang.org/x/sync/singleflight"
+	"time"
 )
 
-var stat = os.Stat
+func IsAFolder(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
+}
 
-var looking singleflight.Group
+var ErrNotAsked = errors.New("it's no longer asked for")
 
-func IsFolder(ctx context.Context, path string) (bool, error) {
-	select {
-	case looked := <-looking.DoChan(path, func() (any, error) {
-		info, err := stat(path)
-		return err == nil && info.IsDir(), nil
-	}):
-		return looked.Val.(bool), nil
-	case <-ctx.Done():
-		return false, ctx.Err()
+func WhileAsked[T any](ctx context.Context, look func() T, stillAsked func() bool) (is T, err error) {
+	answer := make(chan T, 1)
+	go func() { answer <- look() }()
+	for {
+		select {
+		case is = <-answer:
+			return is, nil
+		case <-ctx.Done():
+			return is, ctx.Err()
+		case <-time.After(time.Second):
+			if !stillAsked() {
+				return is, ErrNotAsked
+			}
+		}
 	}
 }

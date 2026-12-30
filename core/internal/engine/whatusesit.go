@@ -39,5 +39,3 @@ func (n *providerNode) heedsWhatUsesIt(context.Context, *App, tryAgain) (ownChan
 	}
 	return func(n *providerNode) error { return n.usedBy.holds(n.usedNow()) }, nil
 }
-
-func (n *providerNode) isUsed() bool { return len(n.usedBy.Load().each()) > 0 }

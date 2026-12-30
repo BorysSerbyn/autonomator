@@ -4,6 +4,7 @@ package engine
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -335,7 +336,7 @@ func TestAnAppWhoseRunningScriptIsTakenStaysAsItWasAndTheRestMoves(t *testing.T)
 	writeExe(t, dir, "running", "echo mine\n")
 
 	a = a.asIfEarlier(t)
-	if err := a.MigrationProblem(); err != nil {
+	if err := a.graph.dataFolder().converted.Load().failed; err != nil {
 		t.Fatalf("one app stopped the conversion: %v", err)
 	}
 	if all, _ := asked(a).ListHooks(runstatus.Whose{}); len(all.Rows) != 4 {
@@ -344,7 +345,7 @@ func TestAnAppWhoseRunningScriptIsTakenStaysAsItWasAndTheRestMoves(t *testing.T)
 	if raw, _ := os.ReadFile(filepath.Join(dir, apps.File)); string(raw) != former {
 		t.Fatalf("the app was changed:\n%s", raw)
 	}
-	if left := a.Layout.LeftAsIs(); len(left) != 1 || !strings.Contains(left[0], "albums") {
+	if left := a.Layout.leftUnconverted(); len(left) != 1 || !strings.Contains(left[0], "albums") {
 		t.Fatalf("left as it was: %q", left)
 	}
 	if !hasFinding(t, a, "albums") {
@@ -360,7 +361,7 @@ func TestAnAutomationWhoseNewPlaceIsTakenStaysWhereItWasAndTheRestMove(t *testin
 	writeFile(t, filepath.Join(data, "automations", "prompts", "standup.prompt"), mine)
 
 	a = a.asIfEarlier(t)
-	if err := a.MigrationProblem(); err != nil {
+	if err := a.graph.dataFolder().converted.Load().failed; err != nil {
 		t.Fatalf("one automation stopped the conversion: %v", err)
 	}
 	if !exists(filepath.Join(data, "routines", "standup.prompt")) || !exists(filepath.Join(data, "automations", "programs", "backup", "automation.yaml")) {
@@ -369,7 +370,7 @@ func TestAnAutomationWhoseNewPlaceIsTakenStaysWhereItWasAndTheRestMove(t *testin
 	if raw, _ := os.ReadFile(filepath.Join(data, "automations", "prompts", "standup.prompt")); string(raw) != mine {
 		t.Fatal("what was in its place was overwritten")
 	}
-	left := a.Layout.LeftAsIs()
+	left := a.Layout.leftUnconverted()
 	if len(left) != 1 || !strings.Contains(left[0], filepath.Join("routines", "standup.prompt")) || strings.Contains(left[0], ".moving-") {
 		t.Fatalf("left as it was: %q", left)
 	}
@@ -377,8 +378,8 @@ func TestAnAutomationWhoseNewPlaceIsTakenStaysWhereItWasAndTheRestMove(t *testin
 		t.Fatal(err)
 	}
 	a = a.reloaded(t)
-	if !exists(filepath.Join(data, "automations", "prompts", "standup.prompt")) || len(a.Layout.LeftAsIs()) != 0 {
-		t.Fatalf("not moved once its place was free: %q", a.Layout.LeftAsIs())
+	if !exists(filepath.Join(data, "automations", "prompts", "standup.prompt")) || len(a.Layout.leftUnconverted()) != 0 {
+		t.Fatalf("not moved once its place was free: %q", a.Layout.leftUnconverted())
 	}
 }
 
@@ -396,18 +397,18 @@ func TestA660HookNamedPromptsKeepsItsNameWhenItMovesOnARetry(t *testing.T) {
 	writeFile(t, taken, "---\nautonomator.outcome: {done: Done., nothingToDo: []}\n---\nMine.\n")
 
 	a = a.asIfEarlier(t)
-	if len(a.Layout.LeftAsIs()) == 0 || !exists(filepath.Join(data, "hooks", "prompts", "hook.prompt")) || !hasFinding(t, a, filepath.Join("hooks", "prompts")) {
-		t.Fatalf("the conflicting hook moved, or isn't reported: %q", a.Layout.LeftAsIs())
+	if len(a.Layout.leftUnconverted()) == 0 || !exists(filepath.Join(data, "hooks", "prompts", "hook.prompt")) || !hasFinding(t, a, filepath.Join("hooks", "prompts")) {
+		t.Fatalf("the conflicting hook moved, or isn't reported: %q", a.Layout.leftUnconverted())
 	}
 	if err := os.Remove(taken); err != nil {
 		t.Fatal(err)
 	}
 	a = a.reloaded(t)
 	if x, err := a.InstalledAutomation("prompts"); err != nil || x.On == nil {
-		t.Fatalf("the hook prompts isn't there after the retry: %v (left: %q)", err, a.Layout.LeftAsIs())
+		t.Fatalf("the hook prompts isn't there after the retry: %v (left: %q)", err, a.Layout.leftUnconverted())
 	}
-	if _, err := a.InstalledAutomation("hook"); err == nil || len(a.Layout.LeftAsIs()) != 0 {
-		t.Fatalf("renamed, or still left: %q", a.Layout.LeftAsIs())
+	if _, err := a.InstalledAutomation("hook"); err == nil || len(a.Layout.leftUnconverted()) != 0 {
+		t.Fatalf("renamed, or still left: %q", a.Layout.leftUnconverted())
 	}
 }
 
@@ -417,7 +418,7 @@ func TestWhatCantBeMovedStaysInDoctor(t *testing.T) {
 	writeFile(t, filepath.Join(data, "hooks", "notes.txt"), "mine\n")
 
 	a = a.asIfEarlier(t)
-	if len(a.Layout.LeftAsIs()) == 0 {
+	if len(a.Layout.leftUnconverted()) == 0 {
 		t.Fatal("a file left under hooks/ isn't reported")
 	}
 }
@@ -527,7 +528,7 @@ func TestDismissedAndBackfilledTimesBecomeGaps(t *testing.T) {
 	if !a.dismissedOf("sheet")[key(day.AddDate(0, 0, 1))] {
 		t.Fatal("the dismissed time isn't a dismissed gap")
 	}
-	if left := a.Layout.LeftAsIs(); len(left) != 1 || !strings.Contains(left[0], "broken.json") {
+	if left := a.Layout.leftUnconverted(); len(left) != 1 || !strings.Contains(left[0], "broken.json") {
 		t.Fatalf("left %q", left)
 	}
 }
@@ -555,8 +556,8 @@ func TestTheDaemonMovesGapMarksLeftForItIntoWhatItHolds(t *testing.T) {
 	if err := a.Layout.migrate(nil, a.graph); err != nil {
 		t.Fatal(err)
 	}
-	if gaps := ok(asked(a).Gaps(x.Name(), time.Now()))(t); exists(dismissed) || len(gaps) != 1 || !gaps[0].At.Equal(missed.Add(-time.Hour)) || len(a.Layout.LeftAsIs()) != 0 {
-		t.Fatalf("file left %v, gaps %+v, left %q", exists(dismissed), gaps, a.Layout.LeftAsIs())
+	if gaps := ok(asked(a).Gaps(x.Name(), time.Now()))(t); exists(dismissed) || len(gaps) != 1 || !gaps[0].At.Equal(missed.Add(-time.Hour)) || len(a.Layout.leftUnconverted()) != 0 {
+		t.Fatalf("file left %v, gaps %+v, left %q", exists(dismissed), gaps, a.Layout.leftUnconverted())
 	}
 }
 
@@ -643,7 +644,7 @@ func TestHistoryReadAgainForWhatItLeftAddsNothingTwice(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if left := a.Layout.LeftAsIs(); len(left) == 0 || !strings.Contains(left[0], "not a run") && !strings.Contains(left[0], "can't be read") {
+	if left := a.Layout.leftUnconverted(); len(left) == 0 || !strings.Contains(left[0], "not a run") && !strings.Contains(left[0], "can't be read") {
 		t.Fatalf("left %q", left)
 	}
 	if runs := a.graph.spending().on("anthropic", started.Add(-time.Minute)); len(runs) != 1 || runs[0].CostUSD != 2 {
@@ -665,7 +666,7 @@ func TestANotificationThatCantBeMovedIsMovedOnceWhenItCan(t *testing.T) {
 		t.Fatal(err)
 	}
 	a = a.asIfEarlier(t)
-	if left, kept := a.Layout.LeftAsIs(), a.graph.notifyTool().notices().Kept(); len(left) != 1 || len(kept) != 0 {
+	if left, kept := a.Layout.leftUnconverted(), a.graph.notifyTool().notices().Kept(); len(left) != 1 || len(kept) != 0 {
 		t.Fatalf("left %q, kept %+v", left, kept)
 	}
 	if err := os.Chmod(a.Layout.Notices(), 0o700); err != nil {
@@ -679,8 +680,8 @@ func TestANotificationThatCantBeMovedIsMovedOnceWhenItCan(t *testing.T) {
 		t.Fatal(err)
 	}
 	f, err := asked(a).Notifications(notifications.Which{Whose: runstatus.Whose{Own: true}, Older: true})
-	if err != nil || len(f.Notifications) != 2 || f.Notifications[0].Title != "one" || f.Notifications[1].Title != "two" || len(a.Layout.LeftAsIs()) != 0 {
-		t.Fatalf("%+v %v, left %q", f, err, a.Layout.LeftAsIs())
+	if err != nil || len(f.Notifications) != 2 || f.Notifications[0].Title != "one" || f.Notifications[1].Title != "two" || len(a.Layout.leftUnconverted()) != 0 {
+		t.Fatalf("%+v %v, left %q", f, err, a.Layout.leftUnconverted())
 	}
 	if f.Notifications[0].Waiting {
 		t.Fatal("one the first try moved, and that I acknowledged since, waits again")
@@ -763,7 +764,7 @@ func TestAStreamIsntReadUntilAnUpgradeThatCouldntMoveItsCursorHas(t *testing.T) 
 			writeFile(t, inTheWay, "in the way")
 			a = asIfBefore(t, a, streamsRememberInTheirLogs)
 			a.graph.savedAtStop()
-			if b, _ := os.ReadFile(path); !bytes.Contains(b, []byte(`"cursor": "c"`)) || a.MigrationProblem() == nil && len(a.Layout.LeftAsIs()) == 0 {
+			if b, _ := os.ReadFile(path); !bytes.Contains(b, []byte(`"cursor": "c"`)) || a.graph.dataFolder().converted.Load().failed == nil && len(a.Layout.leftUnconverted()) == 0 {
 				t.Fatalf("its cursor went, or nothing says it's left: %s", b)
 			}
 			if a.graph.at(Streams, "cal").(*Stream).unusable() == nil {
@@ -773,9 +774,8 @@ func TestAStreamIsntReadUntilAnUpgradeThatCouldntMoveItsCursorHas(t *testing.T) 
 			if err := os.Remove(inTheWay); err != nil {
 				t.Fatal(err)
 			}
-			attempted.Delete(a.Layout.Data())
 			a = a.reloaded(t)
-			if p := a.graph.at(Streams, "cal").(*Stream).unusable(); p != nil || a.graph.streamLog("cal").Cursor() != "c" || len(a.Layout.LeftAsIs()) != 0 {
+			if p := a.graph.at(Streams, "cal").(*Stream).unusable(); p != nil || a.graph.streamLog("cal").Cursor() != "c" || len(a.Layout.leftUnconverted()) != 0 {
 				t.Fatalf("once it could: %+v, reads from %q", p, a.graph.streamLog("cal").Cursor())
 			}
 		})
@@ -842,8 +842,8 @@ func TestAPromptThatNamedTheNotifyServerStaysTrustedAndNeedsTheNotifyTool(t *tes
 			t.Errorf("%s needs %v", name, below)
 		}
 	}
-	if _, ok := made(a.graph, &Plugin{name: formerNotifyServer}); ok || len(a.Layout.LeftAsIs()) != 0 {
-		t.Fatalf("the notify plugin is still held, or something was left: %q", a.Layout.LeftAsIs())
+	if _, ok := made(a.graph, &Plugin{name: formerNotifyServer}); ok || len(a.Layout.leftUnconverted()) != 0 {
+		t.Fatalf("the notify plugin is still held, or something was left: %q", a.Layout.leftUnconverted())
 	}
 }
 
@@ -887,12 +887,28 @@ remotes:
 	if config := mustRead(t, a.Layout.Config()); config != "settings:\n    history.retention-days: 7\nremotes:\n    # mistyped\n    Bad:\n        destination: h\n    other:\n        destination: other\n" {
 		t.Errorf("%s", config)
 	}
-	if left := a.Layout.LeftAsIs(); len(left) != 2 || !strings.Contains(left[0], "Bad") || !strings.Contains(left[1], "remotes/other.yaml is already there") || a.Settings().Int("history.retention-days") != 7 {
+	if left := a.Layout.leftUnconverted(); len(left) != 2 || !strings.Contains(left[0], "Bad") || !strings.Contains(left[1], "remotes/other.yaml is already there") || a.Settings().Int("history.retention-days") != 7 {
 		t.Errorf("left %q, the settings %d", left, a.Settings().Int("history.retention-days"))
 	}
 	writeFile(t, a.Layout.Config(), "settings:\n    history.retention-days: 7\nremotes:\n    other:\n        destination: another\n")
 	restarted(a)
-	if left, config := a.Layout.LeftAsIs(), mustRead(t, a.Layout.Config()); len(left) != 0 || strings.Contains(config, "remotes") {
+	if left, config := a.Layout.leftUnconverted(), mustRead(t, a.Layout.Config()); len(left) != 0 || strings.Contains(config, "remotes") {
 		t.Errorf("mended: left %q, %s", left, config)
+	}
+}
+
+func TestADaemonThatRefusesANewerVersionsDataStartsAgainOnceItCanUseIt(t *testing.T) {
+	a := testApp(t)
+	converted := mustRead(t, a.Layout.Migrated())
+	writeFile(t, a.Layout.Migrated(), "1000")
+	ctx, stop := context.WithCancel(context.Background())
+	d := refusing(ctx, a)
+	t.Cleanup(func() { stop(); d.live.disp.Close() })
+	if err := d.refuses(); err == nil || !strings.Contains(err.Error(), "converted by a newer version") {
+		t.Fatalf("a newer version's data: %v", err)
+	}
+	writeFile(t, a.Layout.Migrated(), converted)
+	if err := d.keepRefusing(ctx); !errors.Is(err, errNoLongerRefuses) {
+		t.Fatalf("once it's this version's again, it stops with %v, so nothing would start it again", err)
 	}
 }

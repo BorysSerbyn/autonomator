@@ -70,14 +70,14 @@ func TestSettingsInAConfigFileThatDoesntParseMoveAtTheStartOnceItsMended(t *test
 	was := ok(os.ReadFile(state))(t)
 	writeFile(t, a.Layout.Config(), "settings:\n  routines.backup.timeout: 7m\n  llm.backend: [\n")
 	a = asIfBefore(t, a, automationsOwnState)
-	if left := a.Layout.LeftAsIs(); len(left) != 1 || !strings.Contains(left[0], "config.yaml") {
+	if left := a.Layout.leftUnconverted(); len(left) != 1 || !strings.Contains(left[0], "config.yaml") {
 		t.Fatalf("what's left: %q", left)
 	}
 	writeFile(t, a.Layout.Config(), "settings:\n  routines.backup.timeout: 7m\n")
 	if err := a.Layout.migrate(nil, a.graph); err != nil {
 		t.Fatal(err)
 	}
-	if now := ok(os.ReadFile(state))(t); !slices.Equal(now, was) || len(a.Layout.LeftAsIs()) != 1 {
+	if now := ok(os.ReadFile(state))(t); !slices.Equal(now, was) || len(a.Layout.leftUnconverted()) != 1 {
 		t.Fatalf("written while the daemon has it: %s", now)
 	}
 	a = a.reloaded(t)
@@ -132,8 +132,8 @@ func TestAProgramsDataIsFoundByItsNameAfterwards(t *testing.T) {
 		if got := from(a.Layout.ProgramData("backup")); got != c.used {
 			t.Errorf("%+v: its data is %q", c, got)
 		}
-		if beside := glob(a.Layout.ProgramData(""), "*"); len(beside) != 1 || len(a.Layout.LeftAsIs()) != 0 {
-			t.Errorf("%+v: what it no longer uses: %q, %q", c, beside, a.Layout.LeftAsIs())
+		if beside := glob(a.Layout.ProgramData(""), "*"); len(beside) != 1 || len(a.Layout.leftUnconverted()) != 0 {
+			t.Errorf("%+v: what it no longer uses: %q, %q", c, beside, a.Layout.leftUnconverted())
 		}
 		link := a.Layout.in("hook-data", "backup")
 		if c.trigger != onTicks {
@@ -172,7 +172,7 @@ func TestDataIsntDeletedWhileNothingSaysWhichItsProgramUses(t *testing.T) {
 			t.Errorf("%s lost data", name)
 		}
 	}
-	if left := a.Layout.LeftAsIs(); len(left) != 1 || !strings.Contains(left[0], "broken") {
+	if left := a.Layout.leftUnconverted(); len(left) != 1 || !strings.Contains(left[0], "broken") {
 		t.Errorf("%q", left)
 	}
 }

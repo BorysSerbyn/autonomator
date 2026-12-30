@@ -106,10 +106,14 @@ func actionDependencies(d automations.Definition) Dependencies {
 	return programDependencies(d.Name(), *d.Program)
 }
 
-func (n *automation) fileProblems(def *automationDefinition, folder *folderRead) []problem.Problem {
+func (n *automation) fileProblems(def *automationDefinition, folder *folderRead, hangs bool) []problem.Problem {
 	var own []problem.Problem
 	d, c := def.Definition, def.Config
-	if p := n.folderProblemIn(def, folder); p != nil {
+	p := n.folderProblemIn(def, folder)
+	if hangs && def.hasAFolder() {
+		p = n.folderHangs(def, folder)
+	}
+	if p != nil {
 		own = append(own, *p)
 	}
 	if err := c.Schedule.Check(); c.Schedule != "" && err != nil {

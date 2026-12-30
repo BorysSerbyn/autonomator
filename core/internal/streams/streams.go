@@ -29,6 +29,12 @@ type Stream struct {
 
 type Lines func(ctx context.Context, cursor string, w io.Writer) error
 
+type NotStarted struct{ error }
+
+func NeverStarted(why error) error { return NotStarted{why} }
+
+func (n NotStarted) Unwrap() error { return n.error }
+
 func Reading(lines Lines) func() (Lines, error) {
 	return func() (Lines, error) { return lines, nil }
 }

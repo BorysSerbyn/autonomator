@@ -95,7 +95,7 @@ func tookTime(e history.Entry) bool {
 }
 
 func inShort(e history.Entry) history.Entry {
-	kept := history.Entry{Run: e.Run, Unpriced: e.Unpriced, Counted: e.Counted, EventsNotKept: e.EventsNotKept}
+	kept := history.Entry{Run: e.Run, Unpriced: e.Unpriced, Counted: e.Counted, PlanLimit: e.PlanLimit, EventsNotKept: e.EventsNotKept}
 	for _, ev := range e.Events {
 		kept.Events = append(kept.Events, occurrence.Observed{ID: ev.ID, Stream: ev.Stream, At: ev.At})
 	}
@@ -196,3 +196,12 @@ func (n *runHistory) lastRun() *runstatus.Run {
 }
 
 func isALastRun(e history.Entry) bool { return !occurrence.CatchesUp(e.Origin) }
+
+func (g *graph) eachRun(do func(*history.Entry)) {
+	for h := range all[*runHistory](g) {
+		h.runs.EachKept(do)
+		for _, e := range h.itsRuns() {
+			do(e)
+		}
+	}
+}

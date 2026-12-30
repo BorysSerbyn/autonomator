@@ -99,7 +99,7 @@ accounts:
 			t.Errorf("%q in the config file: %v, want %v:\n%s", text, !stays, stays, config)
 		}
 	}
-	if left := a.Layout.LeftAsIs(); len(left) != 4 || !strings.Contains(strings.Join(left, " "), "no/folder") || !strings.Contains(strings.Join(left, " "), "plugin bad") || !strings.Contains(strings.Join(left, " "), "plugin keys") || !strings.Contains(strings.Join(left, " "), "account notes") {
+	if left := a.Layout.leftUnconverted(); len(left) != 4 || !strings.Contains(strings.Join(left, " "), "no/folder") || !strings.Contains(strings.Join(left, " "), "plugin bad") || !strings.Contains(strings.Join(left, " "), "plugin keys") || !strings.Contains(strings.Join(left, " "), "account notes") {
 		t.Errorf("what's left: %q", left)
 	}
 	var trusted []string

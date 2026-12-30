@@ -7,13 +7,11 @@ import (
 )
 
 func newGraph() *graph {
-	g := &graph{untaken: &savedUntaken{}, refused: map[string]error{}, unreadable: map[string][]string{}, stopsFor: func(error) {}}
+	g := &graph{untaken: &savedUntaken{}, stopsFor: func(error) {}}
 	g.writer = &writer{g: g, changed: make(chan struct{})}
-	g.watching = followedAs(g.watchedNow, (*pushedStatus).partFor)
-	g.evaluating = followedAs(g.evaluatedNow, (*pushedStatus).partFor)
-	g.evaluating.pace = evaluatorsShownEvery
-	g.lastChange = followedAs(func() (time.Time, error) { return g.lastChangesMoved(), nil }, allOfIt[time.Time])
-	g.lastChange.pace = evaluatorsShownEvery
+	g.watching = &followed[*pushedStatus, StatusQuery, *encodedStatus]{by: g, what: askWatch, last: g.lastWatched, now: g.watchedNow, part: (*pushedStatus).partFor}
+	g.evaluating = &followed[*pushedStatus, StatusQuery, *encodedStatus]{by: g, what: askEvaluators, last: neverKept[*pushedStatus], now: g.evaluatedNow, part: (*pushedStatus).partFor, pace: evaluatorsShownEvery}
+	g.lastChange = &followed[time.Time, struct{}, time.Time]{by: g, what: askLastChange, last: neverKept[time.Time], now: g.lastChangesMoved, part: allOfIt[time.Time], pace: evaluatorsShownEvery}
 	g.followables = map[string]followable{askWatch: g.watching, askEvaluators: g.evaluating, askLastChange: g.lastChange}
 	g.disp = &dispatch.Dispatcher{Hook: g.named, Gone: g.notThere, StuckOrNot: g.saysStuckOrNot}
 	return g

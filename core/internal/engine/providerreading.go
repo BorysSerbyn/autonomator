@@ -29,13 +29,16 @@ type providerReading struct {
 	unreadSignIn      bool
 }
 
-func (n *providerNode) read(_ context.Context, a *App, j dispatch.Job) (ownChange[*providerNode], error) {
+func (n *providerNode) read(_ context.Context, _ *App, j dispatch.Job) (ownChange[*providerNode], error) {
 	def := n.definition.Load()
 	if def == nil || !n.enabled() && !byHand(j) {
 		return nil, nil
 	}
-	env := a.LLMEnv()
-	env.Anew = byHand(j)
+	env := n.env()
+	if !env.KnownCLI.StillStands(time.Now()) {
+		env.KnownCLI = nil
+	}
+	env.KnownCLI = backendOver(n.name, def.API, env).CLI()
 	b := backendOver(n.name, def.API, env)
 	r := providerReading{of: def.API, state: llm.StateOf(b), app: b.App()}
 	for _, key := range n.keysNow() {
@@ -47,9 +50,12 @@ func (n *providerNode) read(_ context.Context, a *App, j dispatch.Job) (ownChang
 	}
 	var err error
 	if b.Usage().Kind() == usage.KindPlan {
-		r.statusLineMissing, err = a.statusLineMissing()
+		r.statusLineMissing, err = statusLineMissing(env)
 	}
-	return func(n *providerNode) error { return n.reading.holds(r) }, err
+	return func(n *providerNode) error {
+		n.cli.Store(env.KnownCLI)
+		return n.reading.holds(r)
+	}, err
 }
 
 const (
@@ -59,12 +65,12 @@ const (
 
 var whatItServes = func(ctx context.Context, on llm.ServesModels) llm.Served { return on.Served(ctx) }
 
-func (n *providerNode) asksWhatItServes(ctx context.Context, a *App, j dispatch.Job) (ownChange[*providerNode], error) {
+func (n *providerNode) asksWhatItServes(ctx context.Context, _ *App, j dispatch.Job) (ownChange[*providerNode], error) {
 	def, r := n.definition.Load(), n.reading.Load()
 	if def == nil || r == nil || r.state.SignIn != "" || !n.enabled() && !byHand(j) {
 		return nil, nil
 	}
-	on, serves := backendOver(n.name, def.API, a.LLMEnv()).(llm.ServesModels)
+	on, serves := backendOver(n.name, def.API, n.env()).(llm.ServesModels)
 	was, readFor, every := n.served.Load(), fmt.Sprint(def.API.URL), servedKept
 	if was != nil && was.Value.Problem != "" {
 		every = servedAgain
@@ -245,10 +251,6 @@ func (*providerNode) called() string { return "provider" }
 func (n *providerNode) Named() said.Text { return said.T("the provider " + n.name) }
 
 func (n *providerNode) enabled() bool { return n.paused.Load() == nil }
-
-func (n *providerNode) needsRunning(app line) bool {
-	return n.isUsed() && n.hasLine(app)
-}
 
 func (n *providerNode) tendsItself(g *graph) {
 	on := evaluating.Of1(&n.paused, func(p *pause) bool { return p == nil })

@@ -1,36 +1,70 @@
 package usage
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 type Plan struct {
-	Session     *PlanWindow   `json:"session,omitempty"`
-	Weekly      *PlanWindow   `json:"weekly,omitempty"`
-	Models      []ModelWindow `json:"models,omitempty"`
-	FetchedAt   *time.Time    `json:"fetchedAt,omitempty"`
-	TriedAt     *time.Time    `json:"triedAt,omitempty"`
-	TryError    string        `json:"tryError,omitempty"`
-	TryFailures int           `json:"tryFailures,omitempty"`
-	Unreadable  bool          `json:"unreadable,omitempty"`
-	RecordedAt  *time.Time    `json:"recordedAt,omitempty"`
+	Windows
+	Models      []ModelWindow
+	FetchedAt   *time.Time
+	triedAt     time.Time
+	tryError    string
+	tryFailures int
+	unreadable  bool
+}
+
+type Windows struct {
+	Session *PlanWindow `json:"session,omitempty"`
+	Weekly  *PlanWindow `json:"weekly,omitempty"`
 }
 
 type PlanWindow struct {
 	UsedPercent float64   `json:"usedPercent"`
 	ResetsAt    time.Time `json:"resetsAt"`
+	KnownAt     time.Time `json:"knownAt"`
+}
+
+func (w *PlanWindow) orLater(as *PlanWindow) *PlanWindow {
+	if w == nil || as != nil && as.KnownAt.After(w.KnownAt) {
+		return as
+	}
+	return w
+}
+
+func (w *Windows) OrNone() (is Windows) {
+	if w != nil {
+		is = *w
+	}
+	return is
+}
+
+func (w Windows) OrLater(as Windows) Windows {
+	return Windows{w.Session.orLater(as.Session), w.Weekly.orLater(as.Weekly)}
+}
+
+func (w Windows) Latest() (at time.Time) {
+	if latest := w.Session.orLater(w.Weekly); latest != nil {
+		at = latest.KnownAt
+	}
+	return at
+}
+
+func (w Windows) SeenAt(now time.Time) Windows {
+	for _, is := range []**PlanWindow{&w.Session, &w.Weekly} {
+		if *is != nil {
+			*is = &PlanWindow{(*is).UsedPercent, (*is).ResetsAt, now}
+		}
+	}
+	return w
 }
 
 type ModelWindow struct {
-	Model string `json:"model"`
+	Model string
 	PlanWindow
 }
 
@@ -47,98 +81,73 @@ func (e Unreadable) Error() string { return string(e) }
 
 const failuresUnreadable = 3
 
-func (p *Plan) CantRead() bool {
-	return p.TryError != "" && (p.Unreadable || p.TryFailures >= failuresUnreadable)
+func (p Plan) CantRead() bool {
+	return p.tryError != "" && (p.unreadable || p.tryFailures >= failuresUnreadable)
+}
+
+func (p Plan) refreshed(maxAge time.Duration, now time.Time, fetch func() ([]Limit, error)) Plan {
+	if !p.triedAt.IsZero() && now.Sub(p.triedAt) < maxAge {
+		return p
+	}
+	limits, err := fetch()
+	if err != nil {
+		var unreadable Unreadable
+		p.triedAt, p.tryError, p.tryFailures, p.unreadable = now, words.Clip(err.Error(), words.LineCap), p.tryFailures+1, errors.As(err, &unreadable)
+		return p
+	}
+	is := Plan{FetchedAt: &now, triedAt: now}
+	for _, l := range limits {
+		w := PlanWindow{UsedPercent: l.Percent, ResetsAt: l.ResetsAt, KnownAt: now}
+		switch l.Kind {
+		case "session":
+			is.Session = &w
+		case "weekly_all":
+			is.Weekly = &w
+		case "weekly_scoped":
+			is.Models = append(is.Models, ModelWindow{Model: l.Model, PlanWindow: w})
+		}
+	}
+	return is
+}
+
+type LimitHit struct {
+	Window   string     `json:"window" jsonschema:"enum=session,enum=weekly" desc:"Window is which of the plan's limits it is: the 5-hour one (session) or the weekly one."`
+	ResetsAt *time.Time `json:"resetsAt,omitempty" desc:"ResetsAt is when it resets, if Claude Code said."`
 }
 
 const limitHitRetry = time.Hour
 
-func LoadPlan(path string) (*Plan, error) {
-	b, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return &Plan{}, nil
+func (h *LimitHit) Windows(at time.Time) Windows {
+	w := &PlanWindow{UsedPercent: 100, ResetsAt: at.Add(limitHitRetry), KnownAt: at}
+	if h.ResetsAt != nil {
+		w.ResetsAt = *h.ResetsAt
 	}
-	if err != nil {
-		return nil, err
+	if h.Window == "weekly" {
+		return Windows{Weekly: w}
 	}
-	var p Plan
-	if err := json.Unmarshal(b, &p); err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
-	}
-	return &p, nil
+	return Windows{Session: w}
 }
 
-func Refresh(path string, maxAge time.Duration, now time.Time, fetch func() ([]Limit, error)) (*Plan, error) {
-	var plan *Plan
-	err := atomicfile.UpdateJSON(path, LoadPlan, func(p *Plan) error {
-		plan = p
-		last := p.TriedAt
-		if last != nil && now.Sub(*last) < maxAge {
-			return atomicfile.ErrUnchanged
+func (w Windows) notReset(now time.Time) Windows {
+	for _, is := range []**PlanWindow{&w.Session, &w.Weekly} {
+		if *is != nil && !(*is).ResetsAt.After(now) {
+			*is = nil
 		}
-		p.TriedAt = &now
-		limits, err := fetch()
-		if err != nil {
-			var unreadable Unreadable
-			p.TryError, p.TryFailures, p.Unreadable = words.Clip(err.Error(), words.LineCap), p.TryFailures+1, errors.As(err, &unreadable)
-			return nil
-		}
-		p.FetchedAt, p.TryError, p.TryFailures, p.Unreadable = &now, "", 0, false
-		p.Session, p.Weekly, p.Models = nil, nil, nil
-		for _, l := range limits {
-			w := PlanWindow{UsedPercent: l.Percent, ResetsAt: l.ResetsAt}
-			switch l.Kind {
-			case "session":
-				p.Session = &w
-			case "weekly_all":
-				p.Weekly = &w
-			case "weekly_scoped":
-				p.Models = append(p.Models, ModelWindow{Model: l.Model, PlanWindow: w})
-			}
-		}
-		return nil
-	})
-	return plan, err
-}
-
-func RecordStatusLine(path string, session, weekly *PlanWindow, now time.Time) error {
-	if session == nil && weekly == nil {
-		return nil
 	}
-	return atomicfile.UpdateJSON(path, LoadPlan, func(p *Plan) error {
-		if session != nil {
-			p.Session = session
-		}
-		if weekly != nil {
-			p.Weekly = weekly
-		}
-		p.RecordedAt = &now
-		return nil
-	})
+	return w
 }
 
-func RecordLimitHit(path, window string, resetsAt, now time.Time) error {
-	if resetsAt.IsZero() {
-		resetsAt = now.Add(limitHitRetry)
-	}
-	w := &PlanWindow{UsedPercent: 100, ResetsAt: resetsAt}
-	return atomicfile.UpdateJSON(path, LoadPlan, func(p *Plan) error {
-		if window == "weekly" {
-			p.Weekly = w
-		} else {
-			p.Session = w
-		}
-		return nil
-	})
-}
-
-func AssessPlan(p *Plan, l Limits, now time.Time) Report {
+func AssessPlan(p Plan, statusLine, limitsHit Windows, l Limits, now time.Time) Report {
+	is := p.OrLater(statusLine).OrLater(limitsHit.notReset(now))
 	limitPercent := l.Percent
-	r := Report{Kind: KindPlan, Raise: l.Of + LimitField, LimitPercent: limitPercent, FetchedAt: p.FetchedAt, ReadError: p.TryError, RecordedAt: p.RecordedAt, CantRead: p.CantRead()}
+	r := Report{Kind: KindPlan, Raise: l.Of + LimitField, LimitPercent: limitPercent, FetchedAt: p.FetchedAt, ReadError: p.tryError, CantRead: p.CantRead()}
+	if at := statusLine.Latest(); !at.IsZero() {
+		r.RecordedAt = &at
+	}
 	for _, w := range []struct {
 		name, length, words string
 		known               *PlanWindow
-	}{{"session", "5h", "5-hour", p.Session}, {"weekly", "7d", "weekly", p.Weekly}} {
+	}{{"session", "5h", "5-hour", is.Session}, {"weekly", "7d", "weekly", is.Weekly}} {
 		win := Window{Name: w.name, Length: w.length}
 		if k := w.known; k != nil {
 			used, resets := k.UsedPercent, k.ResetsAt
@@ -165,18 +174,8 @@ func AssessPlan(p *Plan, l Limits, now time.Time) Report {
 		}
 		r.Models = append(r.Models, ModelUsage{Model: m.Model, UsedPercent: used, ResetsAt: resets})
 	}
-	if latestOf(r.FetchedAt, r.RecordedAt) == nil && p.Session == nil && p.Weekly == nil {
+	if r.FetchedAt == nil && is == (Windows{}) {
 		r.Windows = []Window{}
 	}
 	return r
-}
-
-func latestOf(times ...*time.Time) *time.Time {
-	var latest *time.Time
-	for _, t := range times {
-		if t != nil && (latest == nil || t.After(*latest)) {
-			latest = t
-		}
-	}
-	return latest
 }

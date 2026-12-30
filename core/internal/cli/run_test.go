@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -26,6 +27,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
@@ -102,9 +104,36 @@ func TestUsageLimitPlan(t *testing.T) {
 	}
 }
 
-func (limitBackend) Name() string { return "limit" }
+func (limitBackend) Name() string { return "claude-code" }
 
 func (b limitBackend) Run(context.Context, llm.Job) (*llm.Output, error) { return nil, b.err }
+
+func TestEachProvidersUsageIsItsOwnAndLastsARestart(t *testing.T) {
+	a := enginetest.Fixture(t, map[string]string{"r": "queue", "paid": "queue"}, nil)
+	cfg := a.Layout.Config()
+	enginetest.UseBackend(t, limitBackend{&llm.PlanLimitError{Window: "weekly", ResetsAt: time.Now().Add(2 * time.Hour), Message: "You've hit your weekly limit"}})
+	enginetest.UseAPI(t, &enginetest.Backend{As: "anthropic", Costs: []float64{0.5}})
+	for _, name := range []string{"anthropic", "another"} {
+		enginetest.AddProvider(t, cfg, name, map[string]string{"url": api.AnthropicURL, "model": "claude-haiku-5-5", "budget-window-usd": "1"})
+	}
+	enginetest.SaveSettings(t, a, "paid", map[string]string{"llmProviders": "anthropic"})
+	stop := enginetest.Daemon(t, cfg)
+	_, _ = cli(t, cfg, "run", "r")
+	mustCLI(t, cfg, "run", "paid")
+	for _, when := range []string{"before", "after"} {
+		of := func(name string) views.UsageReport { return cliJSON[views.UsageReport](t, cfg, "usage", name) }
+		if plan := of("claude-code"); !plan.Over || plan.Kind != usage.KindPlan {
+			t.Errorf("%s a restart, Claude Code's: %+v", when, plan)
+		}
+		for name, spent := range map[string]float64{"anthropic": 0.5, "another": 0} {
+			if is := of(name); is.Over || is.Kind != usage.KindBudget || is.Windows[0].SpentUSD == nil || *is.Windows[0].SpentUSD != spent {
+				t.Errorf("%s a restart, %s's: %+v", when, name, is)
+			}
+		}
+		stop()
+		stop = enginetest.Daemon(t, cfg)
+	}
+}
 
 func TestUsageLimitBudget(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
@@ -147,7 +176,7 @@ func TestPlanUsageFallback(t *testing.T) {
 	root := NewRoot()
 	var out bytes.Buffer
 	root.SetOut(&out)
-	root.SetArgs([]string{"--config", cfg, "usage", "statusline"})
+	root.SetArgs([]string{"--config", cfg, "usage", "statusline", "--" + statusline.WrapsFlag, base64.RawURLEncoding.EncodeToString([]byte(`{"command": "printf mine"}`))})
 	root.SetIn(strings.NewReader(fmt.Sprintf(`{"rate_limits":{"five_hour":{"used_percentage":33,"resets_at":%d}}}`, time.Now().Add(time.Hour).Unix())))
 	if err := root.Execute(); err != nil || out.String() != "mine" {
 		t.Errorf("status line printed %q (%v)", out.String(), err)
@@ -257,13 +286,16 @@ func TestPlanLimitHit(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	resets := time.Now().Add(2 * time.Hour).Truncate(time.Minute)
 	enginetest.UseBackend(t, limitBackend{&llm.PlanLimitError{Window: "weekly", ResetsAt: resets, Message: "You've hit your weekly limit"}})
-	enginetest.Daemon(t, a.Layout.Config())
-	if _, err := a.RunByDaemon(context.Background(), engine.RunAsked{Name: "r"}, io.Discard); err == nil || !strings.Contains(err.Error(), "weekly limit") {
-		t.Fatalf("the run hit the limit, yet: %v", err)
-	}
-	rep, err := a.Usage(context.Background(), "")
-	if err != nil || !rep.Over || !strings.Contains(rep.Reason, "weekly limit is reached") {
-		t.Errorf("after a limit hit: %+v %v", rep, err)
+	for _, dry := range []bool{true, false} {
+		stop := enginetest.Daemon(t, a.Layout.Config())
+		if _, err := a.RunByDaemon(context.Background(), engine.RunAsked{Name: "r", DryRun: dry}, io.Discard); err == nil || !strings.Contains(err.Error(), "weekly limit") {
+			t.Fatalf("the run (dry %t) hit the limit, yet: %v", dry, err)
+		}
+		rep, err := a.Usage(context.Background(), "")
+		if err != nil || !rep.Over || !strings.Contains(rep.Reason, "weekly limit is reached") {
+			t.Errorf("after a limit hit (dry %t): %+v %v", dry, rep, err)
+		}
+		stop()
 	}
 }
 

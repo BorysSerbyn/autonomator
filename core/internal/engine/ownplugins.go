@@ -41,7 +41,7 @@ func (o *CommandsOwn) ConnectPlugin(ctx context.Context, name string) (*mcp.Sess
 }
 
 func (o *CommandsOwn) SignsItselfIn(name string) (signsIn func(ctx context.Context, says io.Writer) error, itself bool) {
-	b, there := registry.Get(name, o.Layout.agentCLIs())
+	b, there := registry.Get(name, llm.Env{})
 	own, itself := b.(llm.SignsItselfIn)
 	if !there || !itself {
 		return nil, false

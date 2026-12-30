@@ -28,7 +28,7 @@ type Protocol interface {
 	SignedInArgs() []string
 	SignedIn(stdout []byte) (bool, error)
 	StatusLine() (statusline.Format, error)
-	StatusLineUsage(input []byte) (session, weekly *usage.PlanWindow, err error)
+	StatusLineUsage(input []byte) (usage.Windows, error)
 }
 
 func ClaudeStatusLineFormats() []statusline.Format {

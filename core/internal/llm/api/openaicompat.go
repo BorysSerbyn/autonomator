@@ -12,7 +12,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/openai/openai-go"
@@ -29,21 +29,23 @@ type OpenAICompat struct {
 	ReasoningEffort string
 }
 
-var keepAliveRefused sync.Map
+type fieldsAdded struct {
+	OpenAICompat
+	keepAliveRefused atomic.Bool
+}
 
 func (c OpenAICompat) requestOptions() []option.RequestOption {
 	if c.KeepAlive == "" && c.ReasoningEffort == "" {
 		return nil
 	}
-	return []option.RequestOption{option.WithMiddleware(c.addFields)}
+	return []option.RequestOption{option.WithMiddleware((&fieldsAdded{OpenAICompat: c}).toRequest)}
 }
 
-func (c OpenAICompat) addFields(req *http.Request, next option.MiddlewareNext) (*http.Response, error) {
+func (c *fieldsAdded) toRequest(req *http.Request, next option.MiddlewareNext) (*http.Response, error) {
 	if !strings.HasSuffix(req.URL.Path, "/chat/completions") || req.Body == nil {
 		return next(req)
 	}
-	_, refused := keepAliveRefused.Load(c.BaseURL)
-	keepAlive := c.KeepAlive != "" && !refused
+	keepAlive := c.KeepAlive != "" && !c.keepAliveRefused.Load()
 	if !keepAlive && c.ReasoningEffort == "" {
 		return next(req)
 	}
@@ -81,8 +83,9 @@ func (c OpenAICompat) addFields(req *http.Request, next option.MiddlewareNext) (
 		resp.Body = io.NopCloser(bytes.NewReader(answer))
 		return resp, nil
 	}
-	keepAliveRefused.Store(c.BaseURL, true)
-	return next(withBody(req, without))
+	resp, err = next(withBody(req, without))
+	c.keepAliveRefused.Store(err == nil && resp.StatusCode != http.StatusBadRequest)
+	return resp, err
 }
 
 func refusesKeepAlive(body []byte) bool {

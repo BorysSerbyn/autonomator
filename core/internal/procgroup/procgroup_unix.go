@@ -8,7 +8,10 @@ import (
 	"syscall"
 )
 
-func Start(cmd *exec.Cmd) error {
+type Group struct{ cmd *exec.Cmd }
+
+func (g *Group) Start() error {
+	cmd := g.cmd
 	if cmd.SysProcAttr == nil {
 		cmd.SysProcAttr = &syscall.SysProcAttr{}
 	}
@@ -20,17 +23,17 @@ func Start(cmd *exec.Cmd) error {
 	return nil
 }
 
-func Signal(cmd *exec.Cmd, kill bool) {
-	if cmd.Process == nil {
+func (g *Group) Signal(kill bool) {
+	if g.cmd.Process == nil {
 		return
 	}
 	sig := syscall.SIGTERM
 	if kill {
 		sig = syscall.SIGKILL
 	}
-	_ = syscall.Kill(-cmd.Process.Pid, sig)
+	_ = syscall.Kill(-g.cmd.Process.Pid, sig)
 	if kill {
-		ends.tell("-", cmd.Process.Pid)
+		ends.tell("-", g.cmd.Process.Pid)
 	}
 }
 

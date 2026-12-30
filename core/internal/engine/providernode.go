@@ -12,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 type providerDefinition struct{ providers.Definition }
@@ -51,16 +52,36 @@ type providerNode struct {
 	paused value[pause]
 	former value[[]string]
 
-	reading value[providerReading]
-	served  value[servedRead]
-	usage   value[stamped[measured]]
-	usedBy  value[pointers[string]]
-	row     *evaluating.Output[*Provider]
-	asker   *Sensor
-	counter *Sensor
+	reading       value[providerReading]
+	cli           value[llm.InstalledCLI]
+	served        value[servedRead]
+	usage         value[stamped[measured]]
+	seen          namedValue[usage.Windows]
+	hitUnrecorded namedValue[usage.Windows]
+	usedBy        value[pointers[string]]
+	row           *evaluating.Output[*Provider]
+	asker         *Sensor
+	counter       *Sensor
 }
 
 type servedRead = stamped[llm.Served]
+
+func (n *providerNode) env() llm.Env {
+	e := n.g.app.LLMEnv()
+	e.KnownCLI = n.cli.Load()
+	return e
+}
+
+func cliIsMissing(is *llm.InstalledCLI, off *pause) bool { return off == nil && is.Missing() }
+
+func (n *providerNode) missesItsCLI() bool { return cliIsMissing(n.cli.Load(), n.paused.Load()) }
+
+func (g *graph) aProvidersCLIIsMissing() evaluating.Input[bool] {
+	each := alongWhatExists(g, func(n *providerNode) evaluating.Input[bool] {
+		return evaluating.Of2(&n.cli, &n.paused, cliIsMissing)
+	})
+	return evaluating.Of1(each, func(missing []bool) bool { return slices.Contains(missing, true) })
+}
 
 const providerKey = "provider:"
 

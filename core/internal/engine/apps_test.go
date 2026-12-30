@@ -452,7 +452,7 @@ func TestARunNeedingAnAppKnownToBeDownStartsItOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	startDaemon(t, a, "backup")
-	if err := a.graph.writer.applyAndAwait(context.Background(), &changeOf[*ExternalApp]{a.graph.externalApp("bridge-app"), found(new(false))}); err != nil {
+	if err := a.graph.writer.applyAndAwait(context.Background(), &changeOf[*ExternalApp]{a.graph.externalApp("bridge-app"), found(&runningRead{})}); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-byDaemon(a, "backup", true); err == nil || !strings.Contains(err.Error(), "bridge-app") {
@@ -460,5 +460,65 @@ func TestARunNeedingAnAppKnownToBeDownStartsItOnce(t *testing.T) {
 	}
 	if n := starts(log); n != 1 {
 		t.Fatalf("one run's claim started the app %d times", n)
+	}
+}
+
+func TestAnAppIsAskedOnlyByItsCheckWhetherItRuns(t *testing.T) {
+	a := testApp(t)
+	answer, ran := filepath.Join(t.TempDir(), "answer"), filepath.Join(t.TempDir(), "asked")
+	addApp(t, a, "cal-app", "echo >> '"+ran+"'\nexit \"$(cat '"+answer+"')\"\n", "true\n", true)
+	e := a.graph.externalApp("cal-app")
+	checked := func(code string) error {
+		t.Helper()
+		writeFile(t, answer, code)
+		return sensedNow(a, e, e.read)
+	}
+	says := func(running bool, unknown string) {
+		t.Helper()
+		times := starts(ran)
+		v := ok(asked(a).AppView("cal-app"))(t)
+		if v.Running != running || !strings.Contains(v.RunningError, unknown) || unknown == "" && v.RunningError != "" {
+			t.Fatalf("shown as running %v, unknown %q", v.Running, v.RunningError)
+		}
+		if starts(ran) != times {
+			t.Fatal("showing it ran its script")
+		}
+	}
+	e.running.Store(nil)
+	says(false, "hasn't been checked yet")
+	if err := checked("0"); err != nil {
+		t.Fatal(err)
+	}
+	says(true, "")
+	if err := checked("3"); err != nil {
+		t.Fatalf("a check that doesn't answer, right after one that did: %v", err)
+	}
+	says(true, "")
+	last := *e.running.Load()
+	last.at = last.at.Add(-answerStands)
+	e.running.Store(&last)
+	if err := checked("3"); err == nil {
+		t.Fatal("it still hasn't answered, and nothing says so")
+	}
+	says(false, "neither 0 (running) nor 1")
+	if err := checked("1"); err != nil {
+		t.Fatal(err)
+	}
+	says(false, "")
+}
+
+func TestAnAppIsCheckedAsItsTrusted(t *testing.T) {
+	a := testApp(t)
+	addApp(t, a, "cal-app", "true\n", "true\n", false)
+	c := asked(a)
+	if v := ok(c.AppView("cal-app"))(t); v.Running {
+		t.Fatal("an app that isn't trusted shows as running, so its script ran")
+	}
+	r := ok(c.ReviewTrust(Apps, "cal-app"))(t)
+	if _, err := c.ApplyTrust(Apps, "cal-app", r, false); err != nil {
+		t.Fatal(err)
+	}
+	if v := ok(c.AppView("cal-app"))(t); !v.Running {
+		t.Fatalf("just trusted, it shows as not running: %q", v.RunningError)
 	}
 }

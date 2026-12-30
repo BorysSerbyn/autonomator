@@ -54,13 +54,13 @@ func TestMemoriesMoveToTheAutomationsTheyreFor(t *testing.T) {
 	if rest := string(ok(os.ReadFile(global))(t)); rest != "my own note\n" {
 		t.Errorf("of mine that isn't a memory: %q", rest)
 	}
-	if left := a.Layout.LeftAsIs(); len(left) != 2 || !strings.Contains(left[0], "My notes") || !strings.Contains(left[1], "_global.md has lines") {
+	if left := a.Layout.leftUnconverted(); len(left) != 2 || !strings.Contains(left[0], "My notes") || !strings.Contains(left[1], "_global.md has lines") {
 		t.Errorf("what couldn't be moved: %q", left)
 	}
 
 	ok(asked(a).RemoveMemory(memory.Of("digest", "Be brief").ID))(t)
 	a = a.reloaded(t)
-	if got := remembered("digest"); !slices.Equal(got, []string{"Weeks start on Monday"}) || len(a.Layout.LeftAsIs()) != 2 {
+	if got := remembered("digest"); !slices.Equal(got, []string{"Weeks start on Monday"}) || len(a.Layout.leftUnconverted()) != 2 {
 		t.Errorf("one I removed came back: %q", got)
 	}
 	for _, path := range []string{odd, global} {
@@ -69,7 +69,7 @@ func TestMemoriesMoveToTheAutomationsTheyreFor(t *testing.T) {
 		}
 	}
 	if err := a.Layout.migrate(nil, a.graph); err != nil || exists(filepath.Dir(global)) || exists(a.Layout.MigrationLeft()) {
-		t.Errorf("once I've deleted what's left: %v, %q", err, a.Layout.LeftAsIs())
+		t.Errorf("once I've deleted what's left: %v, %q", err, a.Layout.leftUnconverted())
 	}
 }
 
@@ -77,7 +77,7 @@ func TestMemoriesEveryPromptHadWaitForOne(t *testing.T) {
 	a := testApp(t)
 	writeFile(t, a.Layout.in("memories", "_global.md"), "- Be brief\n")
 	a = asIfBefore(t, a, memoriesOfEach)
-	if left := a.Layout.LeftAsIs(); len(left) != 1 || !strings.Contains(left[0], "_global.md") {
+	if left := a.Layout.leftUnconverted(); len(left) != 1 || !strings.Contains(left[0], "_global.md") {
 		t.Fatalf("%q", left)
 	}
 	writePrompt(t, a, "brief", "")

@@ -288,6 +288,11 @@ type LLMProvidersView struct {
 	Others   []OtherLLMProvider `json:"others"`
 }
 
+type LimitHit struct {
+	Window   string     `json:"window"`
+	ResetsAt *time.Time `json:"resetsAt,omitempty"`
+}
+
 type ListedNotification struct {
 	Standing
 	Icon   string `json:"icon"`
@@ -655,6 +660,7 @@ type RunRecord struct {
 	Program       *ProgramExecution `json:"program,omitempty"`
 	Events        []Event           `json:"events,omitempty"`
 	EventsNotKept int               `json:"eventsNotKept,omitempty"`
+	PlanLimit     *LimitHit         `json:"planLimit,omitempty"`
 	Unpriced      string            `json:"unpriced,omitempty"`
 	Counted       bool              `json:"counted,omitempty"`
 }

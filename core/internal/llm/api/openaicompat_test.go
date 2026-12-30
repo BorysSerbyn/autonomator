@@ -228,6 +228,10 @@ func runOptions(t *testing.T, f *fakeOpenAI, effort, keepAlive string) error {
 	t.Helper()
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
+	return runOptionsOn(srv, effort, keepAlive)
+}
+
+func runOptionsOn(srv *httptest.Server, effort, keepAlive string) error {
 	ag := testAgent(0, false, nil)
 	ag.Backend = &Genkit{Connection: Connection{URL: srv.URL + "/v1", KeepAlive: keepAlive}}
 	_, err := ag.Run(context.Background(), llm.Request{Name: "r", Source: compatRoutine, Servers: []string{"chat"}, Tools: []string{"read", "post"}, Model: "qwen3:1.7b", Effort: effort})
@@ -264,6 +268,24 @@ func TestLocalEffortAndKeepAlive(t *testing.T) {
 	f = &fakeOpenAI{t: t, badRequest: "context length exceeded"}
 	if err := runOptions(t, f, "", "1m0s"); err == nil || !strings.Contains(err.Error(), "context length exceeded") || len(f.requests) != 1 {
 		t.Errorf("another bad request: %v, %d requests", err, len(f.requests))
+	}
+}
+
+func TestARefusedEffortSaysNothingOfKeepAlive(t *testing.T) {
+	f := &fakeOpenAI{t: t, badRequest: "unknown parameter: reasoning_effort"}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	if err := runOptionsOn(srv, "low", "1m0s"); err == nil || !strings.Contains(err.Error(), "reasoning_effort") {
+		t.Fatalf("a refused effort: %v", err)
+	}
+	f.badRequest, f.requests, f.turns = "", nil, [][]toolCall{{{"read", map[string]any{}}}, {reportCall("done")}}
+	if err := runOptionsOn(srv, "", "1m0s"); err != nil {
+		t.Fatal(err)
+	}
+	for i, r := range f.requests {
+		if string(r.KeepAlive) != `"1m0s"` {
+			t.Errorf("request %d of the next run: keep_alive %s", i, r.KeepAlive)
+		}
 	}
 }
 

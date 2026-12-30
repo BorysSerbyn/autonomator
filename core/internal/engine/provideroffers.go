@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"os/exec"
+	"slices"
 	"sync"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -17,11 +18,9 @@ import (
 
 func (g *graph) providerOffers(ctx context.Context) []ProviderOffer {
 	_ = g.settle(ctx)
-	env := g.app.LLMEnv()
-	env.Anew = true
 	each := make([]ProviderOffer, 0, len(registry.Names())+len(api.KnownAPIs))
 	var looks []func(*ProviderOffer)
-	for _, b := range registry.All(env) {
+	for _, b := range registry.All(g.app.LLMEnv()) {
 		about := b.Info()
 		o := ProviderOffer{Name: b.Name(), Kind: b.Name(), Title: about.Title, About: about.About, NoLimit: about.NoLimit, Experimental: about.Experimental}
 		if n := g.provider(b.Name()); n != nil {
@@ -48,12 +47,24 @@ func (g *graph) providerOffers(ctx context.Context) []ProviderOffer {
 			}
 		})
 	}
-	var looking sync.WaitGroup
-	for i, look := range looks {
-		each[i].Settings = providers.SettingsOfNew(each[i].Name, each[i].URL)
-		looking.Go(func() { look(&each[i]) })
+	lookAt := func(are func(ProviderOffer) bool) {
+		var looking sync.WaitGroup
+		for i, look := range looks {
+			if are(each[i]) {
+				looking.Go(func() { look(&each[i]) })
+			}
+		}
+		looking.Wait()
 	}
-	looking.Wait()
+	for i, o := range each {
+		each[i].Settings = providers.SettingsOfNew(o.Name, o.URL)
+	}
+	lookAt(func(ProviderOffer) bool { return true })
+	notInstalled := func(o ProviderOffer) bool { return o.NotInstalled }
+	if slices.ContainsFunc(each, notInstalled) {
+		g.usesTheLoginPath(ctx)
+		lookAt(notInstalled)
+	}
 	return each
 }
 

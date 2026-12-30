@@ -84,7 +84,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 - **Pings** are taken at `http://127.0.0.1:<port>/ping/<id>`, by `GET`, `POST` or `HEAD`. The ID is kept with the other secrets and never logged. The port is `pings.port`, or one worked out from the config file's path
 
 ## Apps the automations need
-- **`app.yaml`** names three scripts: `running` exits 0 when the app is running and 1 when it isn't, and anything else, or 10 seconds without an answer, is an error; `start` and `stop` open and quit it
+- **`app.yaml`** names three scripts: `running` exits 0 when the app is running and 1 when it isn't, and anything else, or 10 seconds without an answer, is an error. `start` and `stop` open and quit it. An app I trust is asked every 30 seconds whether it runs, used or not
 - **Never opened or quit twice at once**, and never quit while something uses it
 
 ## Permissions
@@ -114,7 +114,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 - **A tool call may take an hour**; the run's timeout is what ends it. Ending a run ends its CLI, what the CLI started, and its calls
 
 ## Usage limit
-- **`claude-code`**: `usage-limit`, a share of the plan's 5-hour and weekly usage, read from Claude Code without spending tokens, at most every 10 minutes. If it can't be read, runs go ahead, and setup offers to read it from Claude Code's status line, keeping the one I had
+- **`claude-code`**: `usage-limit`, a share of the plan's 5-hour and weekly usage, read from Claude Code without spending tokens, at most every 10 minutes, and never saved, so a start asks again. If it can't be read, runs go ahead, and setup offers to read it from Claude Code's status line, keeping the one I had
 - **`api` on Anthropic's API**: dollars per window and per week, from each run's tokens and a price table. A run on a model with no known price isn't counted, and says so
 
 ## Runs

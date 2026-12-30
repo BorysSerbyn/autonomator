@@ -49,9 +49,8 @@ func TestMain(m *testing.M) {
 	}
 	undo := fakeCLIsOnPath()
 	codex.CodexLoginStatus = func(context.Context, string, codex.Protocol) (string, error) { return "", nil }
-	saveLoginPath = func(string) error { return nil }
 	readLoginShellPath = func() (string, error) { return "", nil }
-	measureUsage = func(context.Context, *App, usageAsked) (usage.Report, error) { return usage.Report{}, nil }
+	measureUsage = func(context.Context, *providerNode, usageAsked) (usage.Measured, error) { return usage.Measured{}, nil }
 	whatItServes = func(context.Context, llm.ServesModels) llm.Served { return llm.Served{} }
 	readLatestRelease = func(context.Context, *App) (*releaseRead, error) { return nil, nil }
 	updateCommand = func(Layout, []string) (*exec.Cmd, error) { return nil, errors.New("tests never install updates") }

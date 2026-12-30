@@ -73,9 +73,7 @@ func (s *daemonSocket) serve(ctx context.Context, c net.Conn) {
 	conn := serve.NewConn(c, c, serve.MaxRequest)
 	hello := &serve.Hello{App: product.Name, BundleID: product.BundleID(), Version: product.Version, Protocol: serve.Protocol,
 		StartedAt: s.startedAt}
-	if conn.Send(remote.Message{Type: "hello", Hello: hello}) != nil {
-		return
-	}
+	_ = conn.Send(remote.Message{Type: "hello", Hello: hello})
 	watching := false
 	for {
 		var req serve.Request
@@ -116,13 +114,13 @@ func (s *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 	case err != nil:
 	case req.Command == askStatus:
 		q := argsOf[StatusQuery](req.Args)
-		if q.Check && d.refused == nil && d.readNow(ctx) == nil {
+		if q.Check && d.refuses() == nil && d.readNow(ctx) == nil {
 			d.live.hasHeardAll()
 		}
 		out, err = d.live.followedAt(q.Detail).partNow(q)
 	case req.Command == askWatch, req.Command == askEvaluators:
-	case d.refused != nil:
-		err = d.refused
+	case d.refuses() != nil:
+		err = d.refuses()
 	case d.live.followables[req.Command] != nil:
 	case req.Command == askDaemon:
 		var x any

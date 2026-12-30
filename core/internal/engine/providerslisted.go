@@ -71,8 +71,13 @@ func (g *graph) checksProviders(ctx context.Context, name string) ([]Provider, e
 	if name != "" && len(each) == 0 {
 		return nil, g.missing(Providers, name)
 	}
+	if err := g.run(ctx, checkersOf(each)...); err != nil {
+		return nil, err
+	}
+	if err := g.looksAgainForCLIs(ctx); err != nil {
+		return nil, err
+	}
 	for _, checks := range []func(*providerNode) Hook{
-		func(n *providerNode) Hook { return n.checker },
 		func(n *providerNode) Hook { return n.asker },
 		func(n *providerNode) Hook { return n.counter },
 	} {
@@ -116,4 +121,25 @@ func mostUsed(all []Provider) usage.Report {
 		}
 	}
 	return is
+}
+
+func checkersOf(each []*providerNode) (hooks []Hook) {
+	for _, n := range each {
+		hooks = append(hooks, n.checker)
+	}
+	return hooks
+}
+
+func (g *graph) looksAgainForCLIs(ctx context.Context) error {
+	var missing []*providerNode
+	for n := range g.providersSetUp() {
+		if n.missesItsCLI() {
+			missing = append(missing, n)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	g.usesTheLoginPath(ctx)
+	return g.run(ctx, checkersOf(missing)...)
 }
