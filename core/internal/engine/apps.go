@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -65,10 +66,13 @@ func (s *appStore) inUse(g *graph, name string) error {
 }
 
 func (n *automation) keepsOpen(e *ExternalApp) bool {
-	return hasBelow(n, line{e, false}) && n.isOn()
+	return hasBelow(n, line{e, false}) && n.isOn(&evaluating.Look{})
 }
 
-func (n *automation) isOn() bool {
-	rd := n.assess()
-	return !rd.broken() && rd.lacks == nil && n.enabled() && len(rd.untrusted) == 0
+func (n *automation) isOn(look *evaluating.Look) bool {
+	if !n.enabled() {
+		return false
+	}
+	rd := n.assessIn(look)
+	return !rd.broken() && rd.lacks == nil && len(rd.untrusted) == 0
 }

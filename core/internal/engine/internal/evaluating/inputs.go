@@ -19,8 +19,10 @@ type Input[V any] interface {
 
 type Look struct{ seen map[Heard]any }
 
-func Now[V any](of Input[V]) V {
-	is, _ := of.Given(&Look{})
+func Now[V any](of Input[V]) V { return NowIn(&Look{}, of) }
+
+func NowIn[V any](look *Look, of Input[V]) V {
+	is, _ := of.Given(look)
 	return is
 }
 

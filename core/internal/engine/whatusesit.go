@@ -4,13 +4,14 @@ import (
 	"context"
 	"slices"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
 
 type usesProviders interface {
 	thing
 	hasLine(l line) bool
-	isOn() bool
+	isOn(look *evaluating.Look) bool
 	modelsOn(provider string) []string
 }
 
@@ -38,9 +39,9 @@ func (n *providerNode) mayBeUsedBy() (by []statustree.Node) {
 }
 
 func (n *providerNode) usedNow() pointers[string] {
-	by := pointers[string]{}
+	by, look := pointers[string]{}, &evaluating.Look{}
 	for _, x := range n.mayBeUsedBy() {
-		if x.(usesProviders).isOn() {
+		if x.(usesProviders).isOn(look) {
 			by = append(by, x.Name())
 		}
 	}
@@ -49,8 +50,9 @@ func (n *providerNode) usedNow() pointers[string] {
 }
 
 func (n *providerNode) heedsWhatUsesIt(context.Context, *App, tryAgain) (ownChange[*providerNode], error) {
-	if was := n.usedBy.Load(); was != nil && was.Same(n.usedNow()) {
+	is := n.usedNow()
+	if was := n.usedBy.Load(); was != nil && was.Same(is) {
 		return nil, nil
 	}
-	return func(n *providerNode) error { return n.usedBy.holds(n.usedNow()) }, nil
+	return func(n *providerNode) error { return n.usedBy.holds(is) }, nil
 }

@@ -21,6 +21,7 @@ type daemon struct {
 	name     string
 	binary   string
 	home     string
+	lists    string
 	process  *exec.Cmd
 	frontend frontend
 	boots    []boot

@@ -62,6 +62,7 @@ func (d *daemon) setUp() error {
 	if err := d.startWith(remotes, plugins); err != nil {
 		return err
 	}
+	d.lists = d.listsItsProvider()
 	for _, app := range apps {
 		if err := d.addApp(app); err != nil {
 			return err
@@ -248,20 +249,16 @@ func (d *daemon) addStream(s executable) error {
 
 func (d *daemon) addPrompt(i int) error {
 	name, needs := routine(i), slices.Compact([]string{plugins[i%len(plugins)], plugins[i/len(plugins)%len(plugins)]})
-	prompt := fmt.Sprintf("---\nautonomator.schedule: \"%d %d * * *\"\nautonomator.servers: [%s]\nautonomator.outcome: {done: It is done., nothingToDo: []}\n---\nLook at my %s and tell me what changed.\n",
-		i%60, farFromNow, strings.Join(needs, ", "), strings.Join(needs, " and "))
-	if err := d.addFrom("automations", "create", name, d.path("src", name+".prompt"), prompt, "--resume"); err != nil {
-		return err
-	}
-	return d.listsTheProvider(name)
+	prompt := fmt.Sprintf("---\n%sautonomator.schedule: \"%d %d * * *\"\nautonomator.servers: [%s]\nautonomator.outcome: {done: It is done., nothingToDo: []}\n---\nLook at my %s and tell me what changed.\n",
+		d.lists, i%60, farFromNow, strings.Join(needs, ", "), strings.Join(needs, " and "))
+	return d.addFrom("automations", "create", name, d.path("src", name+".prompt"), prompt, "--resume")
 }
 
-func (d *daemon) listsTheProvider(name string) error {
-	key := "automations." + name + ".llmProviders"
-	if err := d.run("settings", "get", key); err != nil {
-		return nil
+func (d *daemon) listsItsProvider() string {
+	if d.run("providers", "list") != nil {
+		return ""
 	}
-	return d.run("settings", "set", key, provider)
+	return "autonomator.llmProviders: [" + provider + "]\n"
 }
 
 func routine(i int) string { return fmt.Sprintf("%s%d", routineName, i+1) }

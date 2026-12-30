@@ -101,8 +101,10 @@ func (g *graph) assess(name string) (readiness, error) {
 	return n.assess(), nil
 }
 
-func (n *automation) assess() readiness {
-	is := statusNow(n)
+func (n *automation) assess() readiness { return n.assessIn(&evaluating.Look{}) }
+
+func (n *automation) assessIn(look *evaluating.Look) readiness {
+	is := statusIn(look, n)
 	rd := is.Shows.(automationShown).readiness(is)
 	rd.node, rd.lacks = n, n.g.needsTakenIn(n)
 	return rd
