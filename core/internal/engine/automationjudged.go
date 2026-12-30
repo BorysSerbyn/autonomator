@@ -148,7 +148,7 @@ func (n *automation) howItsRunsGo(is automationSet, runs runsRead, kept toDoRead
 	if !trouble.IsZero() {
 		p := problem.Problem{What: trouble, Severity: problem.Error}
 		if failed != nil {
-			p.Fix, p.StoppedBy = said.T(said.Cmd("runs", "show", failed.ID)), failed.StoppedBy
+			p.Fix, p.StoppedBy, p.Failed = said.T(said.Cmd("runs", "show", failed.ID)), failed.StoppedBy, failed
 		}
 		out.problems = append(out.problems, p)
 	}

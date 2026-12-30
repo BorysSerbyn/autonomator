@@ -58,10 +58,11 @@ func TestAStopIsToldOnlyOnceWhatStoppedItIsKnownAndWhileItsNews(t *testing.T) {
 	agenda := failing("agenda")
 	agenda.Target.Hook, agenda.Problems[0].StoppedBy = "agenda", "backend"
 	backend := runstatus.Node{Key: "backend", Name: "backend", Status: runstatus.NodeStatus{Health: runstatus.HealthOK}}
-	heard := tree(agenda, backend)
+	var heard *runstatus.Snapshot
 	stopped := func(ago time.Duration) {
 		ended := now.Add(-ago)
-		heard.Rows = []runstatus.Entry{{Shown: runstatus.Shown{Section: "routines"}, Name: "agenda", Ran: runstatus.Ran{LastRun: &runstatus.Run{FinishedAt: &ended, StoppedBy: "backend"}}}}
+		agenda.Problems[0].Failed = &runstatus.Run{FinishedAt: &ended, StoppedBy: "backend"}
+		heard = tree(agenda, backend)
 	}
 	told := func(notices ...Notice) int {
 		return len(Told(heard, Memory{Notices: notices, Since: now.Add(-time.Hour)}))

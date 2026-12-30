@@ -537,6 +537,13 @@ func TestABurstIsFollowedAsOneGo(t *testing.T) {
 	if n := shown.Load() - 1; n == 0 || n > events {
 		t.Errorf("%d updates for a burst of %d, each run of which follows the one before", n, events)
 	}
+	var told []string
+	for _, n := range notificationsOf(t, a) {
+		told = append(told, n.Title)
+	}
+	if want := []string{"notes failed", "notes recovered"}; !slices.Equal(told, want) {
+		t.Errorf("one failed in the middle, and it told %q, want %q", told, want)
+	}
 }
 
 func TestTheAppKnowsWhoFollowsUntilTheyLeave(t *testing.T) {
