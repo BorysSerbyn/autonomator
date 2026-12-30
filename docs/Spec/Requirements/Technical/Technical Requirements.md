@@ -20,7 +20,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 | `datasets/<name>/` | A dataset's `dataset.yaml` | yes |
 | `remotes/<name>.yaml` | A remote | yes |
 | `program-data/<name>/`, `stream-data/<name>/` | Where a program or a stream works | |
-| `dataset-data/<name>/` | What's in a dataset, changed only through its commands | |
+| `dataset-data/<name>/` | What's in a dataset, changed only through its commands: a folder per version (`v2/`), with its files beside the `dataset.yaml` they fit. The highest is what it holds. What didn't fit is in `set-aside/` | |
 | `history/<name>/`, `to-do/<name>/`, `notifications/` | Runs, what an automation still has to run and its gaps, and notifications, a JSON file each | |
 | `session-folders/<name>/`, `reports/` | Where a prompt that saves its session works, and runs written out to read | |
 | `state/`, `seen/`, `spent/` | What the daemon must know after a restart: what it keeps of each thing I installed (its trust, pause, settings and memories, and the template it came from), a file each, each stream's log (the events it gave, where it's read to and what it's failing of), and the week's spend | |
