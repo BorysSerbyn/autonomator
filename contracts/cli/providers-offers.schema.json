@@ -112,6 +112,10 @@
         "state": {
           "type": "string"
         },
+        "ready": {
+          "type": "boolean",
+          "description": "Ready is true when prompts could run on it as soon as it's added."
+        },
         "experimental": {
           "type": "boolean"
         },
@@ -151,7 +155,10 @@
             "$ref": "#/$defs/ProviderSetting"
           },
           "type": "array",
-          "description": "Settings are what it would have once added under Name, at their defaults, to ask before adding it: \"providers try\" has them for another name or URL. Add it, then set those that were changed."
+          "description": "Settings are what it would have once added under Name, to ask before adding it: \"providers try\" has them for another name or URL. NoLimit is why there's no usage limit among them."
+        },
+        "noLimit": {
+          "type": "string"
         },
         "add": {
           "items": {

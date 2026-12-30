@@ -107,9 +107,9 @@ func TestProvidersTry(t *testing.T) {
 	}
 	cliFails(t, cfg, "isn't an http(s) URL", "providers", "try", "desk:11434")
 	type setting struct {
-		Key, Label, Help, AskedAs string
-		Choices                   []string
-		Needed, OfUsage           bool
+		Key, Label, Help, AskedAs, ValueText string
+		Choices                              []string
+		Needed, OfUsage                      bool
 	}
 	type hasSettings struct {
 		Name     string
@@ -123,7 +123,7 @@ func TestProvidersTry(t *testing.T) {
 		}
 		return all[i]
 	}
-	if s := asked(cliJSON[hasSettings](t, cfg, "providers", "try", open, "--name", "desk").Settings, "providers.desk.model"); s.Label != "Default model" || len(s.Choices) != 2 || s.AskedAs != "--model" || s.OfUsage {
+	if s := asked(cliJSON[hasSettings](t, cfg, "providers", "try", open, "--name", "desk").Settings, "providers.desk.model"); s.Label != "Default model" || len(s.Choices) != 2 || s.AskedAs != "--model" || s.ValueText != s.Choices[0] || s.OfUsage {
 		t.Errorf("its model: %+v", s)
 	}
 	for _, o := range cliJSON[[]hasSettings](t, cfg, "providers", "offers") {
@@ -152,7 +152,7 @@ func TestProvidersTry(t *testing.T) {
 	if s := asked(desk, "providers.desk.app"); !slices.Equal(s.Choices, []string{"modelserver"}) {
 		t.Errorf("the apps that could serve it: %+v", s)
 	}
-	if v := cliJSON[views.ServerTriedView](t, cfg, "providers", "try", open, "--name", "desk"); !slices.Equal(v.Added, []string{"desk"}) || v.NameProblem == "" {
+	if v := cliJSON[views.ServerTriedView](t, cfg, "providers", "try", open, "--name", "desk"); !slices.Equal(v.Added, []string{"desk"}) || v.NameProblem == "" || !strings.HasSuffix(v.Text, "It's added already, as desk.") {
 		t.Errorf("one that's added, by a name that's taken: %+v", v)
 	}
 }

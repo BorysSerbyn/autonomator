@@ -287,6 +287,7 @@ func (p Provider) To() api.Connection {
 type ProviderOffer struct {
 	Name, Kind, URL, App string
 	Title, About         string
+	NoLimit              string
 	Experimental         bool
 	State                llm.State
 	Served               llm.Served

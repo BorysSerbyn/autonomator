@@ -2433,13 +2433,18 @@ components:
           type: string
         needsKey:
           type: boolean
+        noLimit:
+          type: string
+        ready:
+          description: Ready is true when prompts could run on it as soon as it's added.
+          type: boolean
         scripts:
           description: Scripts are what adding it trusts to run here.
           items:
             $ref: '#/components/schemas/ProviderScript'
           type: array
         settings:
-          description: 'Settings are what it would have once added under Name, at their defaults, to ask before adding it: "providers try" has them for another name or URL. Add it, then set those that were changed.'
+          description: 'Settings are what it would have once added under Name, to ask before adding it: "providers try" has them for another name or URL. NoLimit is why there''s no usage limit among them.'
           items:
             $ref: '#/components/schemas/ProviderSetting'
           type: array
@@ -5500,7 +5505,7 @@ components:
         needsKey:
           type: boolean
         settings:
-          description: Settings are what it would have once added under Name, at their defaults, to ask before adding it.
+          description: 'Settings are what it would have once added under Name, to ask before adding it: its first model, and the rest at their defaults.'
           items:
             $ref: '#/components/schemas/ProviderSetting'
           type: array

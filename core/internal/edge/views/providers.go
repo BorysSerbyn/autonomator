@@ -305,6 +305,7 @@ type ProviderOfferView struct {
 	Title        string            `json:"title"`
 	About        string            `json:"about" desc:"About says what it is in a line, and State what was found of it here (\"Installed, signed in\", \"Running, 3 models\")."`
 	State        string            `json:"state,omitempty"`
+	Ready        bool              `json:"ready,omitempty" desc:"Ready is true when prompts could run on it as soon as it's added."`
 	Experimental bool              `json:"experimental,omitempty"`
 	URL          string            `json:"url,omitempty"`
 	Models       []string          `json:"models,omitempty"`
@@ -313,7 +314,8 @@ type ProviderOfferView struct {
 	AsksURL      bool              `json:"asksURL,omitempty" desc:"AsksURL is true when adding it takes a URL first."`
 	NeedsKey     bool              `json:"needsKey,omitempty"`
 	SignIn       *Action           `json:"signIn,omitempty" desc:"SignIn signs in to it, while it's installed and isn't: before adding it, or after."`
-	Settings     []ProviderSetting `json:"settings" desc:"Settings are what it would have once added under Name, at their defaults, to ask before adding it: \"providers try\" has them for another name or URL. Add it, then set those that were changed."`
+	Settings     []ProviderSetting `json:"settings" desc:"Settings are what it would have once added under Name, to ask before adding it: \"providers try\" has them for another name or URL. NoLimit is why there's no usage limit among them."`
+	NoLimit      string            `json:"noLimit,omitempty"`
 	Add          []string          `json:"add,omitempty" desc:"Add is the command that adds it; with Steps, it runs programs on this computer, so show the steps and scripts and ask first."`
 	Steps        []ProviderStep    `json:"steps,omitempty"`
 	Scripts      []ProviderScript  `json:"scripts,omitempty" desc:"Scripts are what adding it trusts to run here."`
@@ -344,7 +346,8 @@ func ProviderOffers(found []engine.ProviderOffer) []ProviderOfferView {
 
 func providerOffer(o engine.ProviderOffer) ProviderOfferView {
 	v := ProviderOfferView{Name: o.Name, Kind: o.Kind, Title: o.Title, About: o.About, Experimental: o.Experimental, URL: o.URL, Models: o.Served.Names(),
-		Added: append([]string{}, o.Added...), CanAdd: len(o.Added) == 0, State: offerState(o), Settings: settingsOfNew(o.Name, o.URL, o.Served.Names(), o.Settings), Add: []string{"providers", "add", o.Name}}
+		Added: append([]string{}, o.Added...), CanAdd: len(o.Added) == 0, State: offerState(o), Settings: settingsOfNew(o.Name, o.URL, o.Served.Names(), o.Settings), Add: []string{"providers", "add", o.Name},
+		Ready: ready(o), NoLimit: o.NoLimit}
 	if o.URL != "" {
 		v.Add = append(v.Add, o.URL)
 	}
@@ -368,7 +371,20 @@ func providerOffer(o engine.ProviderOffer) ProviderOfferView {
 }
 
 func settingsOfNew(name, url string, models []string, states []settings.State) []ProviderSetting {
-	return providerSettings(engine.Provider{Name: name, URL: url, Models: models, Settings: states})
+	all := providerSettings(engine.Provider{Name: name, URL: url, Models: models, Settings: states})
+	for i, s := range all {
+		if s.Key == api.Setting(name, api.ModelField) && len(models) > 0 {
+			all[i].Value, all[i].ValueText, all[i].IsDefault = models[0], models[0], false
+		}
+	}
+	return all
+}
+
+func ready(o engine.ProviderOffer) bool {
+	if o.Kind == settings.ModelAPI {
+		return o.App == "" && api.Protocol(o.URL) != api.AnthropicProtocol && o.Served.Problem == ""
+	}
+	return !o.NotInstalled && o.State.SignIn == "" && o.State.Problem.IsZero()
 }
 
 func offerState(o engine.ProviderOffer) string {
@@ -431,7 +447,7 @@ type ServerTriedView struct {
 	Added       []string `json:"added" desc:"Added are the providers that have this URL already."`
 	Text        string   `json:"text"`
 
-	Settings []ProviderSetting `json:"settings" desc:"Settings are what it would have once added under Name, at their defaults, to ask before adding it."`
+	Settings []ProviderSetting `json:"settings" desc:"Settings are what it would have once added under Name, to ask before adding it: its first model, and the rest at their defaults."`
 }
 
 func ServerTried(t engine.ServerTried) ServerTriedView {
@@ -449,6 +465,9 @@ func ServerTried(t engine.ServerTried) ServerTriedView {
 		v.Text = "It answers, and doesn't say which models it has."
 	default:
 		v.Text = "It answers, with " + words.Counted(len(is.Models), "model") + "."
+	}
+	if len(t.Added) > 0 {
+		v.Text += " It's added already, as " + strings.Join(t.Added, ", ") + "."
 	}
 	return v
 }

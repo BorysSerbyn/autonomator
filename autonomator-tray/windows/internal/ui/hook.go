@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 
@@ -37,6 +38,9 @@ type Hook struct {
 	confirm    func(title, message, action string, yes func())
 	deleted    func()
 	openStream func(string)
+
+	openSettings func()
+	llmProviders *llmProviders
 
 	tab       string
 	detail    *contract.HookView
@@ -74,8 +78,8 @@ type Hook struct {
 	scroll *container.Scroll
 }
 
-func NewHook(c cli.CLI, win fyne.Window, async Async, name string, deleted func(), openStream func(string)) *Hook {
-	r := &Hook{cli: c, win: win, async: async, after: Later, name: name, now: time.Now, deleted: deleted, openStream: openStream,
+func NewHook(c cli.CLI, win fyne.Window, async Async, name string, deleted func(), openStream func(string), openSettings func()) *Hook {
+	r := &Hook{cli: c, win: win, async: async, after: Later, name: name, now: time.Now, deleted: deleted, openStream: openStream, openSettings: openSettings,
 		tab: OverviewTab, errors: map[string]string{}}
 	r.history = newRunHistory(c, async, name, func() time.Time { return r.now() }, r.refresh,
 		func(msg string) { r.actionError = msg; r.refresh() })
@@ -84,6 +88,7 @@ func NewHook(c cli.CLI, win fyne.Window, async Async, name string, deleted func(
 	r.turnOn = newTurnOn(c, async, win, name, r.pending, r.actions, reviewOf(c, r.actions, hookReviewed), r.reload)
 	r.granter = newGranter(c, async, r.refresh, r.loadDetail)
 	r.bugs = newBugReporter(c, win, async, name, r.noun, r.actions, r.refresh, func(msg string) { r.actionError = msg; r.refresh() })
+	r.llmProviders = newLLMProviders(r)
 	r.confirm = confirmDialog(win)
 	r.resolve = newResolve(c, win, async, name, r.actions, r.Load)
 	r.fire = newFire(c, win, async, name, r.actions, func() string { return r.fireNote() }, r.extra, func() time.Time { return r.now() }, func() { r.history.load() })
@@ -182,6 +187,7 @@ func (r *Hook) read(local, then func()) {
 					r.fire.sample = d.SampleEvent
 				}
 				r.detail, r.loadError = &d, ""
+				r.llmProviders.show(d.LLMProviders)
 				r.granter.saw(d.Dependencies)
 				if cli.Can(d.Actions, "edit") && local != nil {
 					local()
@@ -309,6 +315,18 @@ func (r *Hook) apply(key string, change func() error) {
 	})
 }
 
+func (r *Hook) wontRun(d contract.HookView) fyne.CanvasObject {
+	if p := d.LLMProviders; p != nil && d.WontRun != "" && len(permissions(d.Dependencies, blocks)) == 0 {
+		if slices.ContainsFunc(p.List, func(row contract.LLMProviderRow) bool { return row.RunsOn && len(row.Problems)+len(row.CantDo) > 0 }) {
+			return nil
+		}
+		if len(p.Problems) > 0 {
+			return r.llmProviders.banner(d.WontRun)
+		}
+	}
+	return r.granter.banner(d.WontRun, d.Dependencies)
+}
+
 func (r *Hook) toggleAccess() {
 	r.accessOpen = !r.accessOpen
 	r.refresh()
@@ -410,7 +428,7 @@ func (r *Hook) render() fyne.CanvasObject {
 		box.Add(banner("Couldn't read "+r.name, r.loadError))
 	}
 	if d := r.detail; d != nil {
-		if b := r.granter.banner(d.WontRun, d.Dependencies); b != nil {
+		if b := r.wontRun(*d); b != nil {
 			box.Add(b)
 		}
 	}
@@ -697,13 +715,22 @@ func arguments(args map[string]any) []string {
 }
 
 func (r *Hook) settingsView() fyne.CanvasObject {
+	box := container.NewVBox()
+	var shownAbove string
+	if d := r.detail; d != nil && d.LLMProviders != nil {
+		shownAbove = d.LLMProviders.Setting
+		box.Add(r.llmProviders.view)
+	}
 	objects := []fyne.CanvasObject{cardTitle("Settings")}
 	for _, e := range hookEntries(r.settings) {
 		key := e.setting.Key
-		objects = append(objects, divider(), settingRow(r.win, e.setting, e.label, r.errors[key], false,
+		if key == shownAbove {
+			continue
+		}
+		objects = append(objects, divider(), settingRow(r.win, asListed(e.setting, e.label), r.errors[key], false,
 			func(v string) { r.set(key, v) }, func() { r.reset(key) }))
 	}
-	box := container.NewVBox(card(false, objects...))
+	box.Add(card(false, objects...))
 	if d := r.detail; d != nil {
 		box.Add(descriptionFile(r.file(*d)))
 	}

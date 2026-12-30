@@ -1,0 +1,91 @@
+{
+  "about": "It runs on the first one that's set up and enabled.",
+  "setting": "automations.standup.llmProviders",
+  "own": false,
+  "inFile": true,
+  "canReset": false,
+  "list": [
+    {
+      "name": "claude-code",
+      "title": "Claude Code",
+      "text": "claude-code model=opus effort=high",
+      "model": "opus",
+      "effort": "high",
+      "uses": "opus · high",
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "runsOn": true,
+      "runsOnText": "Runs on this",
+      "health": "error",
+      "problems": [
+        {
+          "action": "show-setup",
+          "text": "Claude Code isn't signed in",
+          "fix": "autono auth login claude-code --browser",
+          "health": "error",
+          "setup": true,
+          "actions": [
+            {
+              "name": "sign-in",
+              "label": "Sign In",
+              "command": [
+                "auth",
+                "login",
+                "claude-code",
+                "--browser"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "codex",
+      "title": "Codex",
+      "text": "codex model=gpt-5-codex effort=medium",
+      "model": "gpt-5-codex",
+      "effort": "medium",
+      "uses": "gpt-5-codex · medium",
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "runsOn": false,
+      "skipped": "Disabled",
+      "health": "none"
+    },
+    {
+      "name": "apple",
+      "title": "apple",
+      "text": "apple",
+      "uses": "default model",
+      "efforts": [
+        "none",
+        "low",
+        "medium",
+        "high"
+      ],
+      "runsOn": false,
+      "skipped": "Not set up",
+      "health": "none"
+    }
+  ],
+  "others": [
+    {
+      "name": "anthropic",
+      "title": "anthropic"
+    },
+    {
+      "name": "ollama",
+      "title": "ollama"
+    }
+  ]
+}

@@ -1,0 +1,247 @@
+[
+  {
+    "name": "claude-code",
+    "kind": "claude-code",
+    "title": "Claude Code",
+    "about": "Runs on your Claude plan.",
+    "state": "Installed, signed in",
+    "ready": true,
+    "added": [],
+    "canAdd": true,
+    "settings": [
+      {
+        "key": "providers.claude-code.usage-limit",
+        "type": "percent",
+        "default": 90,
+        "description": "Scheduled runs on it don't start while the Claude plan's 5-hour or weekly usage is above this share (they're recorded as skipped); runs started by hand still run. A run that hits the plan's limit stops scheduled runs until it resets.",
+        "unit": "%",
+        "min": 0,
+        "max": 100,
+        "value": 90,
+        "isDefault": true,
+        "valueText": "90",
+        "defaultText": "90",
+        "label": "Usage limit",
+        "help": "Past this share of the 5-hour or weekly limit, scheduled runs don't start. Runs you start still do.",
+        "ofUsage": true,
+        "askedAs": "--usage-limit"
+      }
+    ],
+    "add": [
+      "providers",
+      "add",
+      "claude-code"
+    ]
+  },
+  {
+    "name": "codex",
+    "kind": "codex",
+    "title": "Codex",
+    "about": "OpenAI's Codex CLI, on its own sign-in.",
+    "state": "Installed, not signed in",
+    "experimental": true,
+    "added": [],
+    "canAdd": true,
+    "signIn": {
+      "name": "sign-in",
+      "label": "Sign In…",
+      "command": [
+        "auth",
+        "login",
+        "codex",
+        "--browser"
+      ]
+    },
+    "settings": [],
+    "noLimit": "The app can't read Codex's usage, so it sets no limit. A run that hits Codex's own fails, and says so.",
+    "add": [
+      "providers",
+      "add",
+      "codex"
+    ]
+  },
+  {
+    "name": "anthropic",
+    "kind": "api",
+    "title": "Anthropic's API",
+    "about": "Claude models, paid per token.",
+    "state": "Needs a key",
+    "url": "https://api.anthropic.com",
+    "added": [],
+    "canAdd": true,
+    "needsKey": true,
+    "settings": [
+      {
+        "key": "providers.anthropic.budget-window-usd",
+        "type": "number",
+        "default": 2,
+        "description": "What runs may spend on it in the rolling short window (0: no limit); past it, scheduled runs on it don't start.",
+        "unit": "USD",
+        "min": 0,
+        "value": 2,
+        "isDefault": true,
+        "valueText": "2",
+        "defaultText": "2",
+        "label": "Budget in any 5h",
+        "help": "Past either budget, scheduled runs don't start. 0: no limit.",
+        "ofUsage": true,
+        "askedAs": "--budget-window-usd"
+      },
+      {
+        "key": "providers.anthropic.budget-weekly-usd",
+        "type": "number",
+        "default": 20,
+        "description": "What runs may spend on it in the rolling 7 days (0: no limit); past it, scheduled runs on it don't start.",
+        "unit": "USD",
+        "min": 0,
+        "value": 20,
+        "isDefault": true,
+        "valueText": "20",
+        "defaultText": "20",
+        "label": "Budget in any 7 days",
+        "help": "0: no limit.",
+        "ofUsage": true,
+        "askedAs": "--budget-weekly-usd"
+      },
+      {
+        "key": "providers.anthropic.budget-window",
+        "type": "duration",
+        "default": "5h",
+        "description": "Length of its rolling short budget window, at most 7 days.",
+        "value": "5h",
+        "isDefault": true,
+        "valueText": "5h",
+        "defaultText": "5h",
+        "label": "Short budget's length",
+        "help": "At most 7 days.",
+        "ofUsage": true
+      },
+      {
+        "key": "providers.anthropic.model",
+        "type": "string",
+        "default": "",
+        "description": "The model a prompt runs on with it when its llmProviders give none: its name on that API (e.g. claude-sonnet-5-5, gpt-5.5, qwen3:8b). Empty: each prompt has to give one.",
+        "value": "",
+        "isDefault": true,
+        "valueText": "",
+        "defaultText": "",
+        "label": "Default model",
+        "help": "For automations whose list gives no model for it.",
+        "placeholder": "None"
+      }
+    ],
+    "add": [
+      "providers",
+      "add",
+      "anthropic",
+      "https://api.anthropic.com"
+    ]
+  },
+  {
+    "name": "ollama",
+    "kind": "api",
+    "title": "Ollama",
+    "about": "Models of your own, on this computer.",
+    "state": "Running, 3 models",
+    "ready": true,
+    "experimental": true,
+    "url": "http://localhost:11434/v1",
+    "models": [
+      "qwen3:8b",
+      "gemma3:12b",
+      "llama3.2:3b"
+    ],
+    "added": [],
+    "canAdd": true,
+    "settings": [
+      {
+        "key": "providers.ollama.url",
+        "type": "string",
+        "default": "",
+        "description": "The URL of its API. Anthropic's (https://api.anthropic.com) speaks its own protocol and its runs count toward its budgets at list prices; any other URL speaks the OpenAI-compatible one: OpenAI's (https://api.openai.com/v1), DeepSeek, Kimi, or your own server such as Ollama (http://localhost:11434/v1), llama.cpp's llama-server, vLLM or LM Studio (experimental, untested); those runs have no list price. Its key: `auth login \u003cname\u003e` (Ollama needs none), which goes to this server only.",
+        "value": "http://localhost:11434/v1",
+        "isDefault": false,
+        "valueText": "http://localhost:11434/v1",
+        "defaultText": "",
+        "label": "URL",
+        "help": "The server's address. Its key is for this server only: another URL needs its key again.",
+        "needed": true
+      },
+      {
+        "key": "providers.ollama.model",
+        "type": "string",
+        "default": "",
+        "description": "The model a prompt runs on with it when its llmProviders give none: its name on that API (e.g. claude-sonnet-5-5, gpt-5.5, qwen3:8b). Empty: each prompt has to give one.",
+        "value": "qwen3:8b",
+        "isDefault": false,
+        "valueText": "qwen3:8b",
+        "defaultText": "",
+        "label": "Default model",
+        "help": "For automations whose list gives no model for it.",
+        "placeholder": "None",
+        "choices": [
+          "qwen3:8b",
+          "gemma3:12b",
+          "llama3.2:3b"
+        ],
+        "askedAs": "--model"
+      },
+      {
+        "key": "providers.ollama.context",
+        "type": "int",
+        "default": 0,
+        "description": "How much the model holds at once, prompt and answer together. Below 16000, a run isn't asked for its outcome, which leaves the room to the prompt: it's done if what the app checks itself held. 0: what autonomator knows of the model, as it does of Apple's; if nothing, it's asked.",
+        "unit": "tokens",
+        "min": 0,
+        "value": 0,
+        "isDefault": true,
+        "valueText": "0",
+        "defaultText": "0",
+        "label": "Context size",
+        "help": "How much the model holds at once, prompt and answer together. 0: not known."
+      },
+      {
+        "key": "providers.ollama.keep-alive",
+        "type": "string",
+        "default": "1m",
+        "description": "How long an OpenAI-compatible server keeps the model loaded after the last request from anyone, sent with each request (Ollama's keep_alive; other servers ignore it). 0 unloads after each request; empty leaves the server's own.",
+        "value": "1m",
+        "isDefault": true,
+        "valueText": "1m",
+        "defaultText": "1m",
+        "label": "Keep loaded",
+        "help": "How long the server keeps the model in memory after a run. Ollama heeds it.",
+        "placeholder": "The server's own"
+      },
+      {
+        "key": "providers.ollama.app",
+        "type": "string",
+        "default": "",
+        "description": "The app that serves its URL on this machine (`apps list` names them): it's kept open while an automation that's on runs on this provider. Empty: none, the server is looked after elsewhere.",
+        "value": "",
+        "isDefault": true,
+        "valueText": "",
+        "defaultText": "",
+        "label": "App that serves it",
+        "help": "Kept open while an automation that's on uses this provider.",
+        "placeholder": "None"
+      }
+    ],
+    "add": [
+      "providers",
+      "add",
+      "ollama",
+      "http://localhost:11434/v1"
+    ]
+  },
+  {
+    "kind": "api",
+    "title": "Another server",
+    "about": "Any OpenAI-compatible one, by its URL: hosted, or your own.",
+    "experimental": true,
+    "added": [],
+    "canAdd": true,
+    "asksURL": true,
+    "settings": []
+  }
+]

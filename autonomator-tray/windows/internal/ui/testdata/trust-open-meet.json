@@ -25,7 +25,6 @@
   "builtinTools": [],
   "enabled": false,
   "timeout": "",
-  "effort": "",
   "session": "",
   "called": "program",
   "when": "When a meeting.started event (from cal)",

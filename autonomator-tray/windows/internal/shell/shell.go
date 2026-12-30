@@ -404,11 +404,11 @@ func (s *Shell) makeView(d nav.Destination, reveal *ui.Reveal) View {
 	case tray.SetupWindow:
 		return ui.NewSetup(c, win, follow, async, func(t contract.RunStatusTarget) { s.Push(clicked(contract.ClickOutput{RunStatusTarget: t})) })
 	case tray.SettingsWindow:
-		return ui.NewSettings(c, win, follow, reveal.FollowAside(s.follow), async, s.appName)
+		return ui.NewSettings(c, win, follow, async, aside, s.appName)
 	case tray.AutomationsWindow:
 		return ui.NewHooks(c, win, async, reveal.FollowAside(s.follow), s.status, push(tray.AutomationWindow), review(tray.AutomationWindow), push(tray.StreamWindow))
 	case tray.AutomationWindow:
-		return ui.NewHook(c, win, async, d.Name, deleted, push(tray.StreamWindow))
+		return ui.NewHook(c, win, async, d.Name, deleted, push(tray.StreamWindow), func() { s.Push(tray.Window{Kind: tray.SettingsWindow}) })
 	case tray.NotificationsWindow:
 		return ui.NewNotifications(c, follow, async, func(click contract.ClickOutput) { s.Push(clicked(click)) })
 	case tray.StreamWindow:

@@ -100,7 +100,8 @@ func (r *remotes) line() fyne.CanvasObject {
 		about.Add(trailing(whole, whole.MinSize().Width+1))
 		said.Truncation = fyne.TextTruncateEllipsis
 	}
-	line := newDisclosure(r.open, true, r.toggle, container.NewBorder(nil, nil, title, quiet(r.list.Count), about))
+	named := container.NewHBox(container.NewCenter(sized(18, widget.NewIcon(globeIcon))), title)
+	line := newDisclosure(r.open, true, r.toggle, container.NewBorder(nil, nil, named, quiet(r.list.Count), about))
 	line.copies = []copyItem{{"Copy Problem", summary}}
 
 	buttons := container.NewHBox()

@@ -13,7 +13,7 @@
         {
           "action": "show-setup",
           "text": "Runs with api, but can't read the model API's key: secret service get \"anthropic-api-key\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
-          "fix": "choose the backend: `autono settings set llm.backend \u003cbackend\u003e`, `autono settings set providers.ollama.url \u003cvalue\u003e`, `autono settings set providers.ollama.model \u003cvalue\u003e`",
+          "fix": "`autono providers check ollama`",
           "health": "error",
           "setup": true,
           "node": "backend"
@@ -287,7 +287,7 @@
         {
           "action": "show-setup",
           "text": "Runs with api, but can't read the model API's key: secret service get \"anthropic-api-key\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
-          "fix": "choose the backend: `autono settings set llm.backend \u003cbackend\u003e`, `autono settings set providers.ollama.url \u003cvalue\u003e`, `autono settings set providers.ollama.model \u003cvalue\u003e`",
+          "fix": "`autono providers check ollama`",
           "health": "error",
           "setup": true,
           "node": "backend"

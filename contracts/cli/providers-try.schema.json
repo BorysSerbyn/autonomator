@@ -155,7 +155,7 @@
         "$ref": "#/$defs/ProviderSetting"
       },
       "type": "array",
-      "description": "Settings are what it would have once added under Name, at their defaults, to ask before adding it."
+      "description": "Settings are what it would have once added under Name, to ask before adding it: its first model, and the rest at their defaults."
     }
   },
   "additionalProperties": false,

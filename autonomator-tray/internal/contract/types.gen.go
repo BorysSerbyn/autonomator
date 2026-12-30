@@ -535,6 +535,7 @@ type ProviderOfferView struct {
 	Title        string            `json:"title"`
 	About        string            `json:"about"`
 	State        string            `json:"state,omitempty"`
+	Ready        bool              `json:"ready,omitempty"`
 	Experimental bool              `json:"experimental,omitempty"`
 	URL          string            `json:"url,omitempty"`
 	Models       []string          `json:"models,omitempty"`
@@ -544,6 +545,7 @@ type ProviderOfferView struct {
 	NeedsKey     bool              `json:"needsKey,omitempty"`
 	SignIn       *Action           `json:"signIn,omitempty"`
 	Settings     []ProviderSetting `json:"settings"`
+	NoLimit      string            `json:"noLimit,omitempty"`
 	Add          []string          `json:"add,omitempty"`
 	Steps        []ProviderStep    `json:"steps,omitempty"`
 	Scripts      []ProviderScript  `json:"scripts,omitempty"`

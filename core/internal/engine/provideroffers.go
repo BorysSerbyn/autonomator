@@ -23,7 +23,7 @@ func (g *graph) providerOffers(ctx context.Context) []ProviderOffer {
 	var looks []func(*ProviderOffer)
 	for _, b := range registry.All(env) {
 		about := b.Info()
-		o := ProviderOffer{Name: b.Name(), Kind: b.Name(), Title: about.Title, About: about.About, Experimental: about.Experimental}
+		o := ProviderOffer{Name: b.Name(), Kind: b.Name(), Title: about.Title, About: about.About, NoLimit: about.NoLimit, Experimental: about.Experimental}
 		if n := g.provider(b.Name()); n != nil {
 			o.Added = []string{n.name}
 		} else if err := g.app.providerNameFree(b.Name()); err != nil {

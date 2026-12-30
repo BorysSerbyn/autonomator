@@ -23,7 +23,6 @@
   "builtinTools": [],
   "enabled": false,
   "timeout": "",
-  "effort": "",
   "session": "",
   "called": "program",
   "when": "By hand",
