@@ -39,7 +39,7 @@ func (n *Dataset) judgedToRead(file fileSays[datasetDefinition], files *datasetF
 	v.DueACheck = files == nil
 	if file.unusable == nil && files != nil {
 		var why *problem.Problem
-		if why, v.DueACheck = files.keepsItFromUse(file.def.Definition); why != nil && !(why.Quiet && len(problem.Errors(hooks.problems)) > 0) {
+		if why, v.DueACheck = files.keepsItFromUse(file.def.Definition); why != nil && (!why.Quiet || len(problem.Errors(hooks.problems)) == 0) {
 			v.Problems = append(v.Problems, unusable(n, *why))
 		}
 	}
