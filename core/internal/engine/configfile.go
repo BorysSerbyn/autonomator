@@ -87,7 +87,7 @@ func (is *configRead) problems() (out []problem.Problem) {
 	}
 	for _, former := range is.former {
 		out = append(out, problem.Problem{What: said.T("the config file has " + former.Key + ", which isn't read from there anymore: each is a file of its own now, " + former.Now),
-			Fix: said.T("move it there, or take it out of the file"), Severity: problem.Error, Quiet: true})
+			Fix: said.T("move it there, or take it out of the file"), Severity: problem.Attention, Quiet: true})
 	}
 	return out
 }
@@ -95,7 +95,7 @@ func (is *configRead) problems() (out []problem.Problem) {
 func misplacedSetting(key string) problem.Problem {
 	name, field, _ := automations.KeyOf(key)
 	return problem.Problem{What: said.T("the config file sets " + key + ", which isn't read from there"),
-		Fix: said.T("take it out of the file, and if you still want it: `", said.Cmd("settings", "set", automations.Key(name, field), "<value>"), "`"), Severity: problem.Error, Quiet: true}
+		Fix: said.T("take it out of the file, and if you still want it: `", said.Cmd("settings", "set", automations.Key(name, field), "<value>"), "`"), Severity: problem.Attention, Quiet: true}
 }
 
 func readConfig(path string) (is *configRead, again bool) {

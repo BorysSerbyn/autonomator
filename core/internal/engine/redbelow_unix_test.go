@@ -29,11 +29,11 @@ func TestWhateverIsRedBelowAnAutomationStopsItsRunsAndIsToldOnce(t *testing.T) {
 	w.stopped("brief", "config", runstatus.OutcomeFailed)
 	w.stopped("backup", "config", runstatus.OutcomeFailed)
 	w.says(nil, statusNow(w.a.graph.config()).Red().What.String())
-	writeFile(t, w.a.Layout.Config(), "")
+	writeFile(t, w.a.Layout.Config(), "settings:\n  automations.backup.timeout: 5m\nmcpServers: {}\n")
 	worked(t, w.a.graph.settle(t.Context()))
 	w.ran("brief")
 	w.ran("backup")
-	w.says(map[string]runstatus.Health{"brief": green, "backup": green}, "config recovered")
+	w.says(map[string]runstatus.Health{"brief": runstatus.HealthAttention, "backup": runstatus.HealthAttention}, "config recovered")
 
 	worked(t, known(w.a.graph, newStream("cal")).log().Failed("it can't connect", time.Now()))
 	notes := w.a.graph.automation("notes")
