@@ -65,12 +65,13 @@ What must hold for the axioms to stay true.
 | **Controller** | a state change | a mutation | bridges what's desired and what is |
 | **Sensor** | the outside | a mutation | reads how things are |
 | **Actuator** | a state change | a job | makes the outside match |
-| **Automator** | the outside | a job | runs an automation |
+| **Automator** | the outside, or a pipe | a job | runs an automation |
 | **Evaluator** | a state change, or a pipe | events, for its pipe's stream | turns its pipe's inputs into one output |
-| **Reporter** | a pipe | a job | tells whoever follows what changed |
+| **Reporter** | a pipe | a mutation or a job | keeps a record of what changed: inside with a mutation, outside with a job |
 
 - **This is about what an action returns,** not what it does on the way: a sensor reads the outside in its action, however long that takes, and returns a mutation. One hook's action never holds up another's.
 - **A pipe is an evaluator and the stream it feeds.** The evaluator is the hook: its trigger hears state changes or other pipes, and the events its action returns go out on the pipe's stream. Whoever listens, listens to the pipe.
+- **One reporter returns one of the two.** What I'm told of is written down by one, and sent to whoever follows by another, which hears that record.
 - **An automation's trigger is what I wrote in its file:** the clock passes a time of its schedule, or the stream I named has the event I named.
 
 - **The state change stream** (`state changes`) says which part of the state changed, and nothing else. There's one, and it's the only stream a controller or an actuator can hear. They aren't handed the event: they act on how things are now, so they look for themselves.
