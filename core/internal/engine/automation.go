@@ -63,7 +63,7 @@ func (x *automationDefinition) turnOn(a *App) (TurnOn, error) {
 		return TurnOn{}, rd.wrong.Err()
 	}
 	t := turnOnOf(a, x.Definition, rd)
-	t.Unfit = rd.keepsItFromRunning()
+	t.Unfit = rd.lacksItself()
 	return t, nil
 }
 

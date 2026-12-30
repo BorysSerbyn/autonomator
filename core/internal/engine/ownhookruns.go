@@ -17,8 +17,20 @@ func (g *graph) run(ctx context.Context, hooks ...Hook) error {
 	return g.asksFor(ctx, hooks...)(ctx)
 }
 
+func (g *graph) runInTheirPace(ctx context.Context, hooks ...Hook) error {
+	jobs := make([]dispatch.Job, len(hooks))
+	for i, h := range hooks {
+		jobs[i] = dispatch.Job{Why: occurrence.Of(h.Name(), occurrence.OnEvent), InItsPace: true}
+	}
+	return g.awaits(ctx, jobs)(ctx)
+}
+
 func (g *graph) asksFor(ctx context.Context, hooks ...Hook) (ran func(ctx context.Context) error) {
-	ended := g.disp.Awaiting(ctx, byHandNow(hooks...)...)
+	return g.awaits(ctx, byHandNow(hooks...))
+}
+
+func (g *graph) awaits(ctx context.Context, jobs []dispatch.Job) (ran func(ctx context.Context) error) {
+	ended := g.disp.Awaiting(ctx, jobs...)
 	return func(ctx context.Context) error { return errors.Join(ended(ctx), g.disp.OnceBuilt(ctx)) }
 }
 

@@ -76,7 +76,7 @@ func (n *automation) letsRun(i todo.Item, unread error, queuedAt *time.Time) (oc
 		n.puts(occ, history.Entry{Run: runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeRunning}})
 		return occ, true
 	case rd.off() != "":
-		n.turnsAway(occ, stoppedWaiting(queuedAt, "not run: "+rd.off()+" while it waited for its turn"))
+		n.turnsAway(occ, stoppedWaiting(queuedAt, turnedOff(rd.off()).Error()))
 		return occ, false
 	case stale:
 		n.missesIt(occ, late, queuedAt)
@@ -90,7 +90,11 @@ func (n *automation) letsRun(i todo.Item, unread error, queuedAt *time.Time) (oc
 	rate := rd.Config.Rate
 	switch {
 	case n.isFarPast(rate, attempts):
-		n.pausesFor(occ, rate, attempts, queuedAt, "; its action may be setting it off again (a loop)")
+		perhaps := "; its action may be setting it off again (a loop)"
+		if started == 0 {
+			perhaps = ""
+		}
+		n.pausesFor(occ, rate, attempts, queuedAt, perhaps)
 	case rate > 0 && started >= rate:
 		n.turnsAwayCounted(occ, queuedAt, fmt.Sprintf("it already ran %d times in the last hour (its rate)", rate))
 	default:
@@ -108,6 +112,7 @@ func (n *automation) pausesFor(occ occurrence.Actual, rate, attempts int, queued
 	why := said.T(said.F("it was due to run %d times in the last hour, more than %d times its rate (%d an hour)", attempts+1, LoopFactor, rate), perhaps)
 	reason := said.T("paused: ", why, ". Resume it with `", said.Cmd(Hooks.Name(), "resume", n.name), "`").String()
 	n.paused.Store(&pause{PastRate: &why})
+	n.keptBack.Store(nil)
 	run := droppedRun(queuedAt, reason)
 	run.Outcome = runstatus.OutcomeSkipped
 	n.turnsAway(occ, run)

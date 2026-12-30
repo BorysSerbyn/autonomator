@@ -90,6 +90,16 @@ func AllRed(heads ...*Status) (red []problem.Problem) {
 
 func (s *Status) awaitsTrust(p problem.Problem) bool { return s.Untrusted && p.Setup }
 
+func Unread(heads ...*Status) (unread []*Status) {
+	walk(heads, func(s *Status) bool {
+		if s.Red() == nil && !s.Checked() {
+			unread = append(unread, s)
+		}
+		return s.Red() == nil && s.Checked()
+	})
+	return unread
+}
+
 func Untrusted(heads ...*Status) (awaiting []problem.Problem) {
 	walk(heads, func(s *Status) bool {
 		for _, p := range problem.Errors(s.Problems) {

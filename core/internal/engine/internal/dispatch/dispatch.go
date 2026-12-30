@@ -62,6 +62,18 @@ func (t *target) noLater() {
 	}
 }
 
+func (t *target) isAtIt(j *Job) bool {
+	switch {
+	case t.later != nil:
+		j.ended(nil)
+	case t.busy && len(t.waits()) == 0:
+		t.running.awaited = append(t.running.awaited, j.awaited...)
+	default:
+		return false
+	}
+	return true
+}
+
 func (d *Dispatcher) target(name string) *target {
 	if d.targets == nil {
 		d.targets = map[string]*target{}
@@ -123,6 +135,9 @@ func (d *Dispatcher) Take(jobs ...Job) {
 		if j.way.OnlyIdle && t.busy || d.closed() {
 			j.ended(ErrDropped)
 			d.forgetsIfDone(j.Hook())
+			continue
+		}
+		if j.InItsPace && t.isAtIt(j) {
 			continue
 		}
 		t.noLater()
@@ -329,13 +344,6 @@ func (d *Dispatcher) Busy(name string) bool {
 	defer d.mu.Unlock()
 	t := d.targets[name]
 	return t != nil && t.busy
-}
-
-func (d *Dispatcher) GoesLater(name string) bool {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	t := d.targets[name]
-	return t != nil && t.later != nil
 }
 
 func (d *Dispatcher) Drop(name string) (dropped []Job) {

@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"time"
 
@@ -15,41 +14,31 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
+type wontStart struct{ because []problem.Problem }
+
+func (w wontStart) Error() string { return w.Unwrap().Error() }
+
+func (w wontStart) Unwrap() error { return w.because[len(w.because)-1].Err() }
+
 func (n *automation) canStart(ctx context.Context, hurries bool) error {
-	why := n.whatKeepsItFromRunning()
+	why := n.assess().keepsItFromRunning()
 	if len(why) > 0 || !n.knowsItsModel() {
-		n.goesThroughItsLoops(ctx, hurries)
-		why = n.whatKeepsItFromRunning()
+		n.looksAgain(ctx, hurries)
+		why = n.assess().keepsItFromRunning()
 	}
-	switch red := statustree.DeepestRed(statusesBelow(n)...); {
+	switch {
 	case ctx.Err() != nil:
 		return ctx.Err()
-	case red != nil:
-		return red.Red().Err()
 	case len(why) > 0:
-		return why[0].Err()
+		return wontStart{why}
 	}
 	return nil
 }
 
-func (n *automation) whatKeepsItFromRunning() []problem.Problem {
-	why := n.assess().keepsItFromRunning()
-	if unread := n.unread(); len(why) == 0 && unread != nil {
-		return []problem.Problem{{What: said.TextOf(unread), Severity: problem.Error}}
-	}
-	return why
-}
-
-func (n *automation) unread() error {
-	if n.folderUnchecked() {
-		return fmt.Errorf("its folder %s %s", n.folder(), noAnswer)
-	}
-	return needsAre(n, n.runNeeds(), isChecked)
-}
-
 type notStarted struct {
-	of  *automation
-	run history.Entry
+	of      *automation
+	run     history.Entry
+	because []problem.Problem
 }
 
 func (c *notStarted) apply(g *graph) error {
@@ -57,12 +46,26 @@ func (c *notStarted) apply(g *graph) error {
 	if c.run.Counted {
 		c.of.keptBack.Store(new(append(c.of.keptBackSince(time.Now().Add(-rateWindow)), c.run.StartedAt)))
 	}
-	err := c.of.toDo().letsPass(c.run, c.of)
-	red := statustree.DeepestRed(statusesBelow(c.of)...)
-	if red == nil || !red.Red().Setup || g.notifyTool().told().Red(red.Of.Key()) {
-		return err
+	errs := []error{c.of.toDo().letsPass(c.run, c.of)}
+	for _, p := range c.because {
+		if p.Quiet || p.Failed != nil {
+			continue
+		}
+		broken := whatsBroken(p)
+		if key := broken.On.(statustree.Node).Key(); !g.notifyTool().told().Red(key) {
+			errs = append(errs, Notification{reporters.RedNotice(key, broken.Reason(), time.Now())}.apply(g))
+		}
 	}
-	return errors.Join(err, Notification{reporters.RedNotice(red.Of.Key(), red.Red().Reason(), time.Now())}.apply(g))
+	return errors.Join(errs...)
+}
+
+func whatsBroken(p problem.Problem) problem.Problem {
+	if p.HidesBelow {
+		if red := statustree.DeepestRed(statusNow(p.On.(statustree.Node))); red != nil {
+			return *red.Red()
+		}
+	}
+	return p
 }
 
 func (n *automation) keptBackSince(from time.Time) (at []time.Time) {
@@ -87,9 +90,8 @@ func (n *toDoList) letsPass(run history.Entry, of *automation) error {
 	return errors.Join(errs...)
 }
 
-func (n *automation) goesThroughItsLoops(ctx context.Context, hurries bool) {
-	var checks, sensors, controllers []Hook
-	var actuators [][]Hook
+func (n *automation) looksAgain(ctx context.Context, hurries bool) {
+	var checks, sensors, controllers, actuators []Hook
 	add := func(to *[]Hook, hooks ...Hook) {
 		for _, h := range hooks {
 			if h != nil && h.inForce() && !slices.Contains(checks, h) {
@@ -101,17 +103,15 @@ func (n *automation) goesThroughItsLoops(ctx context.Context, hurries bool) {
 		add(&checks, of.check())
 		add(&sensors, of.tendedBy().sensors...)
 		add(&controllers, of.tendedBy().controllers...)
-		for i, h := range of.tendedBy().actuators {
-			if i == len(actuators) {
-				actuators = append(actuators, nil)
-			}
-			if hurries || !n.g.disp.GoesLater(h.Name()) {
-				add(&actuators[i], h)
-			}
-		}
+		add(&actuators, of.tendedBy().actuators...)
 	}
-	for _, hooks := range append([][]Hook{checks, sensors, controllers}, actuators...) {
+	for _, hooks := range [][]Hook{checks, sensors, controllers} {
 		_ = n.g.run(ctx, hooks...)
+	}
+	if hurries {
+		_ = n.g.run(ctx, actuators...)
+	} else {
+		_ = n.g.runInTheirPace(ctx, actuators...)
 	}
 }
 

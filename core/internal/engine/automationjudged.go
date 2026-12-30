@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -177,23 +178,32 @@ func (n *automation) howItsRunsGo(is automationSet, runs runsRead, kept toDoRead
 }
 
 type automationFacts struct {
-	buildProblems []problem.Problem
-	inItsFile     []problem.Problem
-	others        []problem.Problem
-	unread        bool
-	on            itsProvider
+	lacksItself []problem.Problem
+	inItsFile   []problem.Problem
+	others      []problem.Problem
+	unread      []problem.Problem
+	dueACheck   bool
+	on          itsProvider
 }
 
 func (n *automation) whatElseItKnows(is automationSet, folder *folderRead, ping *pingKept, waits, stuck *[]string, lines *pointers[line]) (out automationFacts) {
-	if !is.gone && is.wrong == nil {
-		out.unread = folder.unchecked(is.def) || ping.awaited(is.def)
-		out.buildProblems, out.inItsFile = n.howItsFolderIs(is.def, folder, isAmong(n.checker.Name(), stuck)), n.fileProblems(is.def)
+	switch {
+	case is.gone:
+	case is.wrong != nil:
+		out.lacksItself = []problem.Problem{*is.wrong}
+	default:
+		out.dueACheck = folder.unchecked(is.def) || ping.awaited(is.def)
+		hangs := isAmong(n.checker.Name(), stuck)
+		if folder.unchecked(is.def) && !hangs {
+			out.unread = []problem.Problem{notReadYet("its folder " + is.def.folder() + " hasn't answered yet")}
+		}
+		out.lacksItself, out.inItsFile = n.howItsFolderIs(is.def, folder, hangs), n.fileProblems(is.def)
 		if is.def.Prompt != nil {
 			if out.on = itsProviderAmong(lines); out.on.provider == "" {
 				out.on.none = withoutAProvider(is.def)
 				none := *out.on.none
 				none.What = said.T(n.name+": ", none.What)
-				out.buildProblems = append(out.buildProblems, none)
+				out.lacksItself = append(out.lacksItself, none)
 			}
 		}
 		if ping != nil && ping.unkept != nil && onPings(is.def.On) {
@@ -227,7 +237,7 @@ func waitingProblems(name string, waiting int) []problem.Problem {
 }
 
 func (n *automation) judged(is automationSet, runs runsGo, facts automationFacts, circles *[][]string, taken *fileTaken, hooks hooksGo) statustree.Verdict {
-	v := statustree.Verdict{NotTakenIn: taken == nil, DueACheck: facts.unread, Target: runs.opens, Runs: &statustree.Activity{Off: !is.enabled && !is.gone, Busy: runs.busy}}
+	v := statustree.Verdict{NotTakenIn: taken == nil, DueACheck: facts.dueACheck, Target: runs.opens, Runs: &statustree.Activity{Off: !is.enabled && !is.gone, Busy: runs.busy}}
 	v.Target.Hook, v.Target.Section = n.name, n.sectionOf(is.def)
 	v.Target = v.Target.Aimed("")
 	v.Untrusted, v.Offers = is.untrusted != nil, &statustree.Offer{Of: notReady{runs.unwell}}
@@ -237,14 +247,17 @@ func (n *automation) judged(is automationSet, runs runsGo, facts automationFacts
 			v.Offers.Of = notReady{v.Paused}
 		}
 	}
-	shown := automationShown{name: n.name, section: v.Target.Section, set: is, runs: runs, on: facts.on, buildProblems: facts.buildProblems}
-	if is.wrong != nil {
-		shown.buildProblems = []problem.Problem{*is.wrong}
+	shown := automationShown{name: n.name, section: v.Target.Section, set: is, runs: runs, on: facts.on, lacksItself: facts.lacksItself, unread: facts.unread}
+	if def := is.runnable(); def != nil {
+		shown.runNeeds = append(actionNeeds(def, facts.on.provider), whatItReliesOn(def.Definition)...)
+	}
+	if circles != nil {
+		shown.runNeeds = slices.DeleteFunc(shown.runNeeds, func(l desired.Line) bool { return desired.IsInACircle(l, *circles) })
 	}
 	if is.untrusted != nil {
 		shown.own = []problem.Problem{*is.untrusted}
 	}
-	shown.own = slices.Concat(shown.own, shown.buildProblems, facts.inItsFile)
+	shown.own = slices.Concat(shown.own, shown.lacksItself, facts.inItsFile)
 	shown.facts = slices.Concat(facts.others, hooks.problems)
 	if taken != nil {
 		v.Problems = slices.Concat(shown.own, runs.problems, facts.others)
@@ -281,10 +294,32 @@ type automationShown struct {
 	runs          runsGo
 	on            itsProvider
 	own, facts    []problem.Problem
-	buildProblems []problem.Problem
+	lacksItself   []problem.Problem
+	unread        []problem.Problem
+	runNeeds      Dependencies
 }
 
 var errBelowNotRead = errors.New("something it needs isn't read yet")
+
+func (a automationShown) notRead(is *statustree.Status) []problem.Problem {
+	unread := slices.Clone(a.unread)
+	var needed []*statustree.Status
+	for _, l := range a.runNeeds {
+		if i := slices.IndexFunc(is.Below, func(b *statustree.Status) bool { return b.Of.Key() == l.To }); i >= 0 {
+			needed = append(needed, is.Below[i])
+		} else {
+			unread = append(unread, notReadYet("the "+calledByKey(l.To)+" isn't read yet"))
+		}
+	}
+	for _, s := range statustree.Unread(needed...) {
+		unread = append(unread, notReadYet("the "+calledByKey(s.Of.Key())+" isn't read yet"))
+	}
+	return is.ItsOwn(unread)
+}
+
+func notReadYet(what string) problem.Problem {
+	return problem.Problem{What: said.T(what), Severity: problem.Error, Quiet: true}
+}
 
 func (a automationShown) readiness(is *statustree.Status) readiness {
 	rd := readiness{def: a.set.def, enabled: a.set.enabled, wrong: a.set.wrong, is: is, shown: a}
@@ -292,7 +327,7 @@ func (a automationShown) readiness(is *statustree.Status) readiness {
 		rd.Config = rd.def.Config
 	}
 	if !statustree.TakenIn(is.Below...) {
-		rd.lacks = errBelowNotRead
+		rd.notTakenIn = errBelowNotRead
 	}
 	own := slices.Concat(is.ItsOwn(a.own), is.Combined)
 	rd.found = append(slices.Clone(own), statustree.Reaching(is.Below...)...)
@@ -312,7 +347,7 @@ func (rd readiness) entry() runstatus.Entry {
 	if d := rd.def; d != nil && d.On != nil {
 		e.Stream = d.On.Stream
 	}
-	if rd.enabled && len(rd.untrusted) == 0 && len(rd.keepsItFromRunning()) == 0 {
+	if rd.isOn() && len(rd.keepsItFromRunning()) == 0 {
 		e.NextRunAt = a.runs.next
 	}
 	e.Target, e.Health = runstatus.Target{Hook: e.Name, Section: e.Section}.Aimed(""), rd.is.Is().Health
