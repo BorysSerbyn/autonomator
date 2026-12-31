@@ -293,21 +293,21 @@ func (r *automationRun) mayTakeWhatsDue() (may bool, err error) {
 
 func (r *automationRun) takesWhatsDue(now time.Time) error {
 	n := r.n
-	due := n.stillOwed(r.occ)
+	due, unread := n.stillOwed(r.occ), error(nil)
+	if !due.Empty() {
+		if due = n.withItsBatch(due); r.missed {
+			due, unread = n.whatItsLinesLeave(due)
+		}
+	}
 	if due.Empty() || n.off() != "" {
 		r.shownNoMore()
 		return errNotDue
 	}
-	due = n.withItsBatch(due)
 	fresh, old := due.Split(now, n.runnable().Config.Staleness)
 	if fresh.Empty() {
 		fresh, old = due, fresh
 	}
 	takes, tooMany := fresh.Latest(occurrence.MaxBatch)
-	var unread error
-	if r.missed {
-		unread = n.ranSince(due.Earliest(), func(*history.Entry) {})
-	}
 	away, waits := r.whyNot(takes, unread)
 	if waits {
 		r.shownNoMore()

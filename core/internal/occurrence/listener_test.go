@@ -151,9 +151,8 @@ func TestTurnedOffWhileTheAppIsStoppedItOwesOnlyWhatItHadHeard(t *testing.T) {
 	x := listeningTo(t, Trigger{Schedule: weekdays}, at(t, "2026-11-17 08:00"))
 	x.l.Keeps = 10
 	x.hears("2026-11-17 09:21")
-	stopped := x.last
 	x.stopsAndStarts()
-	x.last, x.off = stopped, true
+	x.off = true
 	x.gives("2026-11-18 09:21", "Tue 09:20")
 }
 

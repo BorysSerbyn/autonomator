@@ -109,9 +109,11 @@ func (n *automation) timesUpTo(due occurrence.Actual) []time.Time {
 	if !due.IsATime() || at.Listening == nil {
 		return nil
 	}
-	if at.UpTo = due.At().Add(-time.Nanosecond); at.Listening.Until != nil {
-		at.UpTo = occurrence.Earlier(at.UpTo, *at.Listening.Until)
+	before := due.At().Add(-time.Nanosecond)
+	if at.Listening.Until != nil {
+		before = occurrence.Earlier(before, at.UpTo)
 	}
+	at.UpTo = before
 	return append(n.listener().Owes(at), due.At())
 }
 
@@ -126,15 +128,31 @@ func (n *automation) isOver(ev occurrence.Observed) bool {
 }
 
 func (n *automation) withoutALine(evs []occurrence.Observed) []occurrence.Observed {
+	left, _ := withoutLines(evs, func(since time.Time, each func(*history.Entry)) error {
+		n.history().runs.KeptSince(since, each)
+		return nil
+	})
+	return left
+}
+
+func (n *automation) whatItsLinesLeave(due occurrence.Actual) (occurrence.Actual, error) {
+	if due.IsATime() {
+		return due, n.ranSince(due.At(), func(*history.Entry) {})
+	}
+	left, unread := withoutLines(due.Observed(), n.ranSince)
+	return occurrence.Of(n.name, occurrence.OnEvent, left...), unread
+}
+
+func withoutLines(evs []occurrence.Observed, ranSince func(time.Time, func(*history.Entry)) error) ([]occurrence.Observed, error) {
 	if len(evs) == 0 {
-		return evs
+		return evs, nil
 	}
 	since := time.Now()
 	for _, ev := range evs {
 		since = occurrence.Earlier(since, ev.Heard)
 	}
-	n.history().runs.KeptSince(since, func(e *history.Entry) { evs = slices.DeleteFunc(evs, e.IsFor) })
-	return evs
+	err := ranSince(since, func(e *history.Entry) { evs = slices.DeleteFunc(evs, e.IsFor) })
+	return evs, err
 }
 
 func (n *automation) waitForIt() (evs []occurrence.Observed) {

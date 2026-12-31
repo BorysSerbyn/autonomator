@@ -404,8 +404,13 @@ func recordRun(a *App, occ occurrence.Actual, run runstatus.Run) {
 }
 
 func recordMissed(a *App, why occurrence.Actual, run runstatus.Run) {
-	waitsInLine(a, why)
+	if !why.IsATime() {
+		waitsInLine(a, why)
+	}
 	n := a.graph.automation(why.Hook())
+	if n.stillOwed(why).Empty() {
+		return
+	}
 	_ = a.graph.writer.apply(&changeOf[*runHistory]{n.history(), func(its *runHistory) error { return its.turnsAway(notRun(why, run)) }})
 	hearsWhatRan(a, why.Hook())
 }
@@ -447,9 +452,6 @@ func (n *automation) isAsOf(a *App, now time.Time) {
 	}
 	if n.isAt().Listening == nil {
 		moves(now.Add(-time.Second))
-	}
-	if n.off() != "" {
-		moves(n.isAt().UpTo)
 	}
 	moves(now)
 }

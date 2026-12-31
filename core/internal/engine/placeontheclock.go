@@ -34,7 +34,7 @@ func (n *automation) hearsTheClock(_ context.Context, _ *App, by mainloop.Fired)
 }
 
 func (n *automation) placeAsItChanges(context.Context, *App, tryAgain) (ownChange[*automation], error) {
-	if n.isAt().UpTo.IsZero() {
+	if !n.isAt().Hears {
 		return nil, nil
 	}
 	at := n.g.clock().read().at

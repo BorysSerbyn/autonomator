@@ -9,14 +9,16 @@ type Place struct {
 	Listening *Listening  `json:"listening,omitempty"`
 	Expected  *time.Time  `json:"expected,omitempty"`
 	Missed    []time.Time `json:"missed,omitempty"`
-	UpTo      time.Time   `json:"-"`
+	UpTo      time.Time   `json:"upTo,omitzero"`
+	Hears     bool        `json:"-"`
 }
 
 func (p Place) Kept() *Place {
 	if p.Listening == nil && p.Expected == nil && len(p.Missed) == 0 {
 		return nil
 	}
-	return &Place{Listening: p.Listening, Expected: p.Expected, Missed: p.Missed}
+	p.Hears = false
+	return &p
 }
 
 func (p *Place) StillOwes(hook string, at time.Time) bool {
@@ -27,6 +29,7 @@ func (p *Place) StillOwes(hook string, at time.Time) bool {
 	}
 	before := at.Add(-time.Second)
 	p.Listening = &Listening{Schedule: p.Listening.Schedule, Since: Earlier(p.Listening.Since, before)}
+	p.UpTo = Later(p.UpTo, at)
 	return true
 }
 
@@ -43,7 +46,7 @@ func (p *Place) StillOwesThatNothingCame(missed Observed) bool {
 }
 
 func (p Place) Overdue(hook string, s Schedule, now time.Time, grace time.Duration) (time.Time, bool) {
-	if p.Listening == nil || p.Listening.Schedule != s || p.Listening.Until != nil || p.UpTo.IsZero() {
+	if p.Listening == nil || p.Listening.Schedule != s || p.Listening.Until != nil || !p.Hears {
 		return time.Time{}, false
 	}
 	next, err := s.Next(hook, p.UpTo)
@@ -66,6 +69,7 @@ func (l Listener) MovesOn(t Tick, p Place) Place {
 	if t.ComesBack() {
 		l.Back = t.At
 	}
+	p.Hears = true
 	return l.expecting(t, l.scheduled(t, p))
 }
 
@@ -74,13 +78,7 @@ func (l Listener) scheduled(t Tick, p Place) Place {
 	listens := s != "" && s.Check() == nil && l.Listens()
 	was := p.Listening
 	if was != nil && was.Until == nil && (!listens || was.Schedule != s) {
-		until := t.At
-		if justStarted := p.UpTo.IsZero(); justStarted {
-			until = t.Since
-		}
-		if p.Listening = nil; until.After(was.Since) {
-			p.Listening = &Listening{Schedule: was.Schedule, Since: was.Since, Until: &until}
-		}
+		p.Listening = &Listening{Schedule: was.Schedule, Since: was.Since, Until: &t.At}
 	}
 	since := t.Since
 	if since.IsZero() {
@@ -112,13 +110,13 @@ const keepsItsPlaceFor = 24 * time.Hour
 func (l Listener) heardUpTo(now time.Time, p Place) Place {
 	on := p.Listening
 	if on.Until != nil {
-		now = Earlier(now, *on.Until)
+		return p
 	}
 	p.UpTo = Later(on.Since, Earlier(p.UpTo, now))
 	if latest, comes := on.Schedule.Latest(l.Name, p.UpTo, now); comes {
 		p.UpTo = latest.At()
 	}
-	if on.Until == nil && now.Sub(on.Since) > keepsItsPlaceFor {
+	if now.Sub(on.Since) > keepsItsPlaceFor {
 		since := now
 		if len(l.Owes(p)) > 0 {
 			since = l.Ran(on.Since)

@@ -124,8 +124,3 @@ func (n *runHistory) newestTime(since, upTo time.Time) (last, began time.Time, e
 	}
 	return last, began, err
 }
-
-func (n *automation) ranAmongTheLatest(_ time.Time, each func(*history.Entry)) error {
-	n.history().runs.EachKept(each)
-	return nil
-}
