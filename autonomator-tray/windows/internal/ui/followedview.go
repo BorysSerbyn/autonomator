@@ -43,6 +43,7 @@ type followedView struct {
 	colours     palette
 	animation   *fyne.Animation
 	turnedTo    int
+	landing     bool
 	stage       *followedStage
 	legend      *fyne.Container
 	rows        []*followedLegendRow
@@ -130,20 +131,20 @@ func (v *followedView) show(s *contract.RunStatus) {
 func (v *followedView) draws(d *followedDrawn) {
 	was, spots := v.now, v.stage.spots()
 	v.comes(d, v.clock())
-	v.colours, v.stage.routes, v.stage.pointed = coloursNow(), nil, nil
+	v.colours, v.stage.routes = coloursNow(), nil
 	elsewhere := was != nil && was.Asked.Graph != d.Asked.Graph
+	redrawn := elsewhere || was != nil && !d.sameRows(was)
 	if elsewhere {
 		v.stage.scrolled, v.stage.landsAt = v.stage.landsAt, 0
 	}
 	v.stage.settle()
-	if elsewhere || was != nil && !d.sameRows(was) {
-		if d.Reveal != nil {
-			v.stage.reveal(*d.Reveal)
-		}
-		if !v.still {
-			v.stage.slideFrom(spots)
-		}
+	if redrawn && d.Reveal != nil {
+		v.stage.reveal(*d.Reveal)
 	}
+	if was != nil && !v.still && (redrawn || was.Asked.Width == d.Asked.Width && was.Asked.Height == d.Asked.Height) {
+		v.stage.slideFrom(spots, redrawn)
+	}
+	v.stage.pointsAgain()
 	v.places()
 	v.animate()
 }
@@ -168,6 +169,7 @@ func (v *followedView) places() {
 	if v.behindZoom.FillColor = color.Transparent; v.now.Page.Listed {
 		v.behindZoom.FillColor = v.colours["paper"]
 	}
+	v.legend.Hidden, v.zooming.Hidden = v.now.Page.Legend.Height == 0, v.now.Page.Changes.Height == 0
 	size, above := v.zooming.MinSize(), float32(8)
 	if !v.now.Page.Listed {
 		above = (float32(v.now.Page.Changes.Height) - size.Height) / 2
@@ -239,7 +241,7 @@ func (v *followedView) tick() {
 	if landed {
 		v.stage.slides = nil
 	}
-	turned := v.turned(at)
+	turned, lands := v.turned(at), v.isLanding(at)
 	switch {
 	case v.playing != playing || v.passing != passing:
 		v.changes.build()
@@ -248,12 +250,13 @@ func (v *followedView) tick() {
 	case turned != v.turnedTo || landed:
 		v.legendTurns()
 		v.stage.renderer.turn()
-	case v.stage.slides != nil:
+	case v.stage.slides != nil || lands || v.landing:
 		v.stage.renderer.slide()
+		v.stage.renderer.move()
 	case !v.still:
 		v.stage.renderer.move()
 	}
-	v.turnedTo = turned
+	v.turnedTo, v.landing = turned, lands
 	if !v.busy() && v.stage.slides == nil {
 		v.left()
 	}
@@ -281,6 +284,7 @@ type followedLegendRow struct {
 	hit   string
 	dim   bool
 	under bool
+	after bool
 	back  *canvas.Rectangle
 }
 
@@ -304,7 +308,7 @@ func (v *followedView) legendOf() {
 	wide := float32(0)
 	for i, g := range v.now.Graphs {
 		r := rows[i]
-		r.graph, r.as, r.hit, r.dim = g, v.now.Page.As, "", false
+		r.graph, r.as, r.hit, r.dim, r.after = g, v.now.Page.As, "", false, i > 0
 		r.Refresh()
 		wide += r.MinSize().Width
 		v.legend.Objects = append(v.legend.Objects, r)
@@ -323,11 +327,13 @@ func (v *followedView) legendOf() {
 	} else {
 		rule.Resize(fyne.NewSize(size.Width, 1))
 		rule.Move(fyne.NewPos(0, size.Height-1))
-		gap := (size.Width - 12 - wide) / float32(len(rows)-1)
-		if v.now.Page.As == "names" {
+		gap, at := (size.Width-12-wide)/float32(len(rows)-1), float32(6)
+		switch v.now.Page.As {
+		case "names":
 			gap = min(1, gap)
+		case "path":
+			gap, at = 0, 14
 		}
-		at := float32(6)
 		for _, r := range rows {
 			r.Resize(fyne.NewSize(r.MinSize().Width, legendHeight))
 			r.Move(fyne.NewPos(at, 5))
@@ -374,12 +380,21 @@ func (v *followedView) legendTurns() {
 	}
 }
 
+func (r *followedLegendRow) isWhereItEnds() bool { return r.as == "path" && r.graph.Here }
+
 func (r *followedLegendRow) Tapped(*fyne.PointEvent) {
 	r.v.closesList()
-	r.v.goes(r.graph.Press)
+	if !r.isWhereItEnds() {
+		r.v.goes(r.graph.Press)
+	}
 }
 
-func (r *followedLegendRow) Cursor() desktop.Cursor { return desktop.PointerCursor }
+func (r *followedLegendRow) Cursor() desktop.Cursor {
+	if r.isWhereItEnds() {
+		return desktop.DefaultCursor
+	}
+	return desktop.PointerCursor
+}
 
 func (r *followedLegendRow) MouseIn(*desktop.MouseEvent) { r.over(true) }
 
@@ -429,6 +444,8 @@ func (w *followedLegendRenderer) draw(width float32) (wide float32) {
 		alpha = 0.3
 	}
 	switch {
+	case r.as == "path":
+		r.back.FillColor = color.Transparent
 	case r.graph.Here:
 		r.back.FillColor = seeThrough(c["accent"], 0.15)
 	case r.under:
@@ -479,6 +496,16 @@ func (w *followedLegendRenderer) draw(width float32) (wide float32) {
 		return width
 	}
 	at, middle := float32(8), float32(legendHeight)/2
+	if r.as == "path" {
+		if at = 0; r.after {
+			at = words("›", 13, false, "third", at, middle) + 6
+		}
+		tone := "accent"
+		if r.graph.Here {
+			tone = ""
+		}
+		return words(r.graph.Title, 13, r.graph.Here, tone, at, middle) + 6
+	}
 	if r.as == "icons" {
 		at = icon(6, middle, 16) + 4
 	} else if r.graph.Health != "" {

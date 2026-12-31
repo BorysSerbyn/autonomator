@@ -75,7 +75,7 @@ const followedView = (root, { ask, open, went, icons }) => {
   const change = () => playing ? playing.is : trail;
   const news = () => playing && !playing.again;
   const notYet = (key) => news() && elapsed() < (playing.is.reach.get(key) ?? -1);
-  const landed = (key) => news() && playing.is.reach.has(key) && !before.named.has(key) ? Math.max(0, Math.min(1, (elapsed() - playing.is.reach.get(key)) / 180)) : 1;
+  const landed = (key) => news() && playing.is.reach.has(key) && !before.named.has(key) ? still.matches ? +(elapsed() >= playing.is.reach.get(key)) : Math.max(0, Math.min(1, (elapsed() - playing.is.reach.get(key)) / 180)) : 1;
   const got = (is, key) => is?.reach.has(key) && elapsed() >= is.reach.get(key);
   const as = (m) => notYet(m.key) ? { ...m, health: before.named.get(m.key)?.health ?? m.health } : m;
 

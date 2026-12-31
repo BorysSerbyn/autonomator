@@ -15,12 +15,13 @@ const (
 	dimmedLine = 0.22
 	dimmedText = 0.35
 	namedFrom  = 12
+	landsIn    = 180
 )
 
 type palette map[string]color.Color
 
 var tones = map[string]fyne.ThemeColorName{
-	"": theme.ColorNameForeground, "second": theme.ColorNamePlaceHolder, "third": theme.ColorNameDisabled, "accent": theme.ColorNamePrimary, "onAccent": theme.ColorNameForegroundOnPrimary,
+	"": theme.ColorNameForeground, "second": theme.ColorNamePlaceHolder, "third": theme.ColorNameDisabled, "accent": theme.ColorNamePrimary, "soft": colorNameSoft, "onAccent": theme.ColorNameForegroundOnPrimary,
 	"page": theme.ColorNameBackground, "paper": theme.ColorNameOverlayBackground, "none": theme.ColorNameDisabled, "rule": theme.ColorNameSeparator, "hover": theme.ColorNameHover,
 	"ok": healthColours["ok"], "attention": healthColours["attention"], "error": healthColours["error"],
 }
@@ -71,6 +72,17 @@ func (l followedLook) since(key string) float64 {
 		}
 	}
 	return math.Inf(-1)
+}
+
+func (l followedLook) landed(key string) float64 {
+	reached, comes := l.comesAt(key)
+	switch {
+	case !comes:
+		return 1
+	case l.still && l.at >= float64(reached):
+		return 1
+	}
+	return max(0, min(1, (l.at-float64(reached))/landsIn))
 }
 
 func (l followedLook) sinceState(key string) float64 {
@@ -297,12 +309,17 @@ func paintReached(p *painter, m contract.RunStatusFollowedMark, l followedLook) 
 }
 
 func paintBox(p *painter, m contract.RunStatusFollowedMark, l followedLook) {
-	alpha := 1.0
+	alpha, edge, width := 1.0, m.Outline, 1.2
 	if m.Pale {
 		alpha = 0.24
 	}
-	p.shape(outlineOf(m)(0), l.colours[m.Colour], alpha)
-	if m.Colour == "paper" {
-		p.edge(outlineOf(m), 1, l.colours[edgeOf(m)], dashOf(m, 3, 2.5)...)
+	if m.Colour != "" {
+		p.shape(outlineOf(m)(0), l.colours[m.Colour], alpha)
+	}
+	if edge == "" && m.Colour == "paper" {
+		edge, width = edgeOf(m), 1
+	}
+	if edge != "" {
+		p.edge(outlineOf(m), width, l.colours[edge], dashOf(m, 3, 2.5)...)
 	}
 }

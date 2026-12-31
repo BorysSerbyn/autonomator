@@ -21,6 +21,8 @@ func rgba(hex uint32, a uint8) color.NRGBA {
 	return c
 }
 
+const colorNameSoft fyne.ThemeColorName = "soft"
+
 var palettes = map[fyne.ThemeVariant]map[fyne.ThemeColorName]color.Color{
 	theme.VariantLight: {
 		theme.ColorNameBackground:          rgb(0xF5F5F7),
@@ -35,6 +37,7 @@ var palettes = map[fyne.ThemeVariant]map[fyne.ThemeColorName]color.Color{
 		theme.ColorNameHover:               rgba(0x000000, 0x0b),
 		theme.ColorNamePressed:             rgba(0x000000, 0x16),
 		theme.ColorNamePrimary:             rgb(0x007AFF),
+		colorNameSoft:                      rgb(0xE3EFFE),
 		theme.ColorNameForegroundOnPrimary: rgb(0xFFFFFF),
 		theme.ColorNameSuccess:             rgb(0x1F9D45),
 		theme.ColorNameError:               rgb(0xE0352B),
@@ -59,6 +62,7 @@ var palettes = map[fyne.ThemeVariant]map[fyne.ThemeColorName]color.Color{
 		theme.ColorNameHover:               rgba(0xFFFFFF, 0x10),
 		theme.ColorNamePressed:             rgba(0xFFFFFF, 0x20),
 		theme.ColorNamePrimary:             rgb(0x0A84FF),
+		colorNameSoft:                      rgb(0x1D3350),
 		theme.ColorNameForegroundOnPrimary: rgb(0xFFFFFF),
 		theme.ColorNameSuccess:             rgb(0x30D158),
 		theme.ColorNameError:               rgb(0xFF453A),

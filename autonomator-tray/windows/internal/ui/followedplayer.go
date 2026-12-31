@@ -55,10 +55,11 @@ type followedDrawn struct {
 	brought      map[[2]string]string
 	legend       map[string]contract.RunStatusFollowedGraph
 	shown, quiet *followedChange
+	isLayered    bool
 }
 
 func followedIn(f *contract.RunStatusFollowed) *followedDrawn {
-	d := &followedDrawn{f, map[string]*contract.RunStatusFollowedMark{}, map[string]*contract.RunStatusFollowedRow{}, map[string]string{}, map[[2]string]string{}, map[string]contract.RunStatusFollowedGraph{}, changeOf(f.Shown), changeOf(f.Quiet)}
+	d := &followedDrawn{f, map[string]*contract.RunStatusFollowedMark{}, map[string]*contract.RunStatusFollowedRow{}, map[string]string{}, map[[2]string]string{}, map[string]contract.RunStatusFollowedGraph{}, changeOf(f.Shown), changeOf(f.Quiet), slices.ContainsFunc(f.Marks, func(m contract.RunStatusFollowedMark) bool { return m.Under })}
 	for i := range f.Marks {
 		d.marks[f.Marks[i].Key] = &f.Marks[i]
 	}
@@ -262,6 +263,26 @@ func (p *followedPlayer) change() *followedChange {
 }
 
 func (p *followedPlayer) news() bool { return p.playing != nil && !p.playing.again }
+
+func (p *followedPlayer) comesAt(key string) (at int, comes bool) {
+	if !p.news() || p.before.marks[key] != nil {
+		return 0, false
+	}
+	at, comes = p.playing.reach[key]
+	return at, comes
+}
+
+func (p *followedPlayer) isLanding(at time.Time) bool {
+	if p.playing == nil {
+		return false
+	}
+	for key := range p.playing.reach {
+		if reached, comes := p.comesAt(key); comes && within(p.elapsed(at)-float64(reached), landsIn) {
+			return true
+		}
+	}
+	return false
+}
 
 func (p *followedPlayer) quiet() bool { return p.playing != nil && p.playing.quiet }
 
