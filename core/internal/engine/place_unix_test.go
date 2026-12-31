@@ -95,6 +95,42 @@ func hours(ago ...int) string {
 
 const hourly = "schedule: \"0 * * * *\"\nstaleness: 100h\n"
 
+func TestAPlaceNotedBeforeOrAfterTheTimeIsReadKeepsWhatCameDue(t *testing.T) {
+	for what, readsTheTime := range map[string]func(c *onTheClock, at time.Time, notes func()){
+		"before": func(c *onTheClock, at time.Time, notes func()) {
+			notes()
+			if err := ranNamed(c.a, "keep the place of automation sheet as it's turned off or edited"); err != nil {
+				c.t.Fatal(err)
+			}
+			c.reads(at)
+		},
+		"after": func(c *onTheClock, at time.Time, notes func()) {
+			c.reads(at)
+			c.p.loop.Going.Wait()
+			notes()
+		},
+	} {
+		t.Run(what, func(t *testing.T) {
+			c := runsHourly(t, hourly)
+			c.goes()
+			c.at(hoursAgo(1).Add(-time.Minute))
+			c.p.loop.Going.Wait()
+			due := hoursAgo(1).Add(time.Minute)
+			readsTheTime(c, due, func() { c.a.graph.automation("sheet").isAsOf(c.a, due) })
+			waitUntil(t, "it to run", func() bool { return len(c.ran()) == 1 })
+			c.has(hours(1), "")
+		})
+	}
+}
+
+func (c *onTheClock) reads(at time.Time) {
+	c.t.Helper()
+	clock := c.a.graph.clock()
+	if err := c.a.change(&changeOf[*clockStream]{clock, func(n *clockStream) error { return n.ticked.holds(timeRead{at: at, hadItsTurn: at}) }}); err != nil {
+		c.t.Fatal(err)
+	}
+}
+
 func TestATimeHandedOverBeforeTheDaemonDiesRunsOnceItsBack(t *testing.T) {
 	c := runsHourly(t, hourly)
 	c.at(hoursAgo(5).Add(-time.Minute))

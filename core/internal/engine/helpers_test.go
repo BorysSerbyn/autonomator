@@ -447,7 +447,7 @@ func waitsInLine(a *App, why occurrence.Actual) dispatch.Job {
 func (n *automation) isAsOf(a *App, now time.Time) {
 	moves := func(since time.Time) {
 		_ = sensedNow(a, n, func(context.Context, *App, mainloop.Fired) (ownChange[*automation], error) {
-			return n.movesOn(occurrence.Tick{Since: since, At: now}), nil
+			return n.movesOn(func(occurrence.Place) occurrence.Tick { return occurrence.Tick{Since: since, At: now} }), nil
 		})
 	}
 	if n.isAt().Listening == nil {

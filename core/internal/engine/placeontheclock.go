@@ -27,7 +27,7 @@ func hasAPlace(def *automationDefinition, place *occurrence.Place) bool {
 func (n *automation) hearsTheClock(_ context.Context, _ *App, by mainloop.Fired) (ownChange[*automation], error) {
 	for _, ev := range by.Observed {
 		if t, ticked := occurrence.TickOf(ev); ticked {
-			return n.movesOn(t), nil
+			return n.movesOn(func(occurrence.Place) occurrence.Tick { return t }), nil
 		}
 	}
 	return nil, nil
@@ -37,16 +37,18 @@ func (n *automation) placeAsItChanges(context.Context, *App, tryAgain) (ownChang
 	if !n.isAt().Hears {
 		return nil, nil
 	}
-	at := n.g.clock().read().at
-	return n.movesOn(occurrence.Tick{Since: at, At: at}), nil
+	return n.movesOn(func(is occurrence.Place) occurrence.Tick {
+		heardUpTo := occurrence.Later(n.g.clock().read().at, is.UpTo)
+		return occurrence.Tick{Since: heardUpTo, At: heardUpTo}
+	}), nil
 }
 
-func (n *automation) movesOn(t occurrence.Tick) ownChange[*automation] {
-	is := n.listener().MovesOn(t, n.isAt())
-	if evaluating.Same(is, n.isAt()) {
+func (n *automation) movesOn(by func(is occurrence.Place) occurrence.Tick) ownChange[*automation] {
+	next := func() occurrence.Place { return n.listener().MovesOn(by(n.isAt()), n.isAt()) }
+	if evaluating.Same(next(), n.isAt()) {
 		return nil
 	}
-	return func(n *automation) error { return n.place.holds(is) }
+	return func(n *automation) error { return n.place.holds(next()) }
 }
 
 func (n *automation) listener() occurrence.Listener {

@@ -52,7 +52,7 @@ func (n *automation) automates(g *graph) {
 func (n *automation) makesUpForWhatItMissed(g *graph) {
 	its := &runHistory{name: n.name}
 	g.actuator(n, does("run what automation "+n.name+" missed").shortly("run what it missed"), said.Text{}, pace{}, n.runsWhatItMissed,
-		changeToIts(&clockStream{}, theTick).bringing(n.owesSomething), changeToIts(n, theJobs), changeToIts(its, theRuns), changeToIts(its, theUnfiled))
+		changeToIts(&clockStream{}, theTick).bringing(n.owesSomething), changeToIts(n, itsPlace).bringing(n.owesSomething), changeToIts(n, theJobs), changeToIts(its, theRuns), changeToIts(its, theUnfiled))
 }
 
 func (n *automation) catchesUpWhenAsked(g *graph) {
