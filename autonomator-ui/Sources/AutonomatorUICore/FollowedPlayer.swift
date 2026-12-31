@@ -124,6 +124,19 @@ public struct FollowedPlayer: Sendable {
         return ((still ? play.steps : play.turns) ?? []).filter { Double($0) <= since }.count
     }
 
+    func comes(_ key: String) -> Int? {
+        news && before?.marks[key] == nil ? playing?.change.reach[key] : nil
+    }
+
+    public func isLanding(at date: Date) -> Bool {
+        let since = elapsed(at: date)
+        return playing?.change.reach.keys.contains { key in
+            comes(key).map { (0..<Self.lands).contains(since - Double($0)) } == true
+        } == true
+    }
+
+    static let lands = 180.0
+
     var change: FollowedChange? { playing?.change ?? played }
     var news: Bool { playing?.again == false }
     var quiet: Bool { playing?.quiet == true }
@@ -149,6 +162,12 @@ public struct FollowedLook: Sendable {
     public var lit: FollowedLit? { pointed?.lit }
 
     public func since(_ key: String) -> Double { player.change?.reach[key].map { at - Double($0) } ?? -.infinity }
+
+    public func landed(_ key: String?) -> Double {
+        guard let comes = key.flatMap(player.comes) else { return 1 }
+        let since = at - Double(comes)
+        return player.still ? (since >= 0 ? 1 : 0) : min(1, max(0, since / FollowedPlayer.lands))
+    }
 
     public func since(state: String?) -> Double {
         guard let state, let change = player.change, change.state.contains(state) else { return -.infinity }

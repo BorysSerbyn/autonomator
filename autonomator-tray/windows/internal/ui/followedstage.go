@@ -174,39 +174,38 @@ func (s *followedStage) route(i int) route {
 }
 
 func pointsOf(points []contract.RunStatusFollowedPoint, scrolled float64) []point {
-	held := func(p contract.RunStatusFollowedPoint) float64 {
-		if p.Stays {
-			return scrolled
+	low := func(x, y float64, with contract.RunStatusFollowedPoint) point {
+		if with.Stays {
+			y += scrolled
 		}
-		return 0
+		return point{x, y}
 	}
-	at := []point{{points[0].X, points[0].Y + held(points[0])}}
+	at := []point{low(points[0].X, points[0].Y, points[0])}
 	for i, p := range points[1:] {
-		from, to, down := point{points[i].X, points[i].Y}, point{p.X, p.Y}, held(p)
-		add := func(is point, by float64) { at = append(at, point{is.x, is.y + by}) }
+		from, to := low(points[i].X, points[i].Y, points[i]), low(p.X, p.Y, p)
 		if len(p.Bend) == 2 {
-			a, b := point{p.Bend[0].X, p.Bend[0].Y}, point{p.Bend[1].X, p.Bend[1].Y}
+			a, b := low(p.Bend[0].X, p.Bend[0].Y, points[i]), low(p.Bend[1].X, p.Bend[1].Y, p)
 			for n := 1; n <= bendPieces; n++ {
 				t := float64(n) / bendPieces
-				add(mixed(mixed(mixed(from, a, t), mixed(a, b, t), t), mixed(mixed(a, b, t), mixed(b, to, t), t), t), held(points[i])+(down-held(points[i]))*t*t*(3-2*t))
+				at = append(at, mixed(mixed(mixed(from, a, t), mixed(a, b, t), t), mixed(mixed(a, b, t), mixed(b, to, t), t), t))
 			}
 			continue
 		}
 		if p.Turn == 0 || i+2 >= len(points) {
-			add(to, down)
+			at = append(at, to)
 			continue
 		}
-		after := point{points[i+2].X, points[i+2].Y}
+		after := low(points[i+2].X, points[i+2].Y, points[i+2])
 		inward, outward := math.Hypot(to.x-from.x, to.y-from.y), math.Hypot(after.x-to.x, after.y-to.y)
 		turn := min(p.Turn, inward/2, outward/2)
 		if turn < 0.5 {
-			add(to, down)
+			at = append(at, to)
 			continue
 		}
 		start, end := mixed(to, from, turn/inward), mixed(to, after, turn/outward)
 		for n := range turnPieces + 1 {
 			t := float64(n) / turnPieces
-			add(mixed(mixed(start, to, t), mixed(to, end, t), t), down)
+			at = append(at, mixed(mixed(start, to, t), mixed(to, end, t), t))
 		}
 	}
 	return at

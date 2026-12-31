@@ -70,32 +70,64 @@ public struct FollowedStage: Equatable, Sendable {
             y: drawing.told.page.headings + 2 + (room - height - 4) * scrolled / furthest, width: 4, height: height)
     }
 
-    public func spots(of drawing: FollowedDrawing) -> [String: CGPoint] {
-        drawing.marks.mapValues { viewport.onScreen(x: $0.x, y: y($0.y, $0.stays, in: drawing)) }
+    public func spots(of drawing: FollowedDrawing) -> [String: FollowedSpot] {
+        drawing.marks.mapValues { mark in
+            let at = viewport.onScreen(x: mark.x, y: y(mark.y, mark.stays, in: drawing))
+            return FollowedSpot(
+                x: at.x, y: at.y, width: mark.width * viewport.zoom, height: mark.height * viewport.zoom)
+        }
     }
 }
 
+public struct FollowedSpot: Sendable {
+    public var x, y, width, height: Double
+
+    static let zero = FollowedSpot(x: 0, y: 0, width: 0, height: 0)
+
+    fileprivate func scaled(by share: Double) -> FollowedSpot {
+        FollowedSpot(x: x * share, y: y * share, width: width * share, height: height * share)
+    }
+
+    fileprivate var isSeen: Bool { [x, y, width, height].contains { abs($0) > 0.5 } }
+}
+
 public struct FollowedSlide: Sendable {
-    private let offsets: [String: CGSize]
+    private let offsets: [String: FollowedSpot]
     private let from: Date
     private let lasts: Double
+    private let redrawn: Bool
+    private let marks: Set<String>
 
-    public init(from spots: [String: CGPoint], to drawing: FollowedDrawing, on stage: FollowedStage, at date: Date) {
+    public init?(
+        from spots: [String: FollowedSpot], to drawing: FollowedDrawing, on stage: FollowedStage, redrawn: Bool,
+        at date: Date
+    ) {
         offsets = drawing.marks.compactMapValues { mark in
             ([mark.key] + (mark.was ?? [])).lazy.compactMap { spots[$0] }.first.map { spot in
-                let was = stage.viewport.inDrawing(spot)
-                return CGSize(width: was.x - mark.x, height: was.y - stage.y(mark.y, mark.stays, in: drawing))
+                let was = stage.viewport.inDrawing(CGPoint(x: spot.x, y: spot.y))
+                let zoom = stage.viewport.zoom
+                return FollowedSpot(
+                    x: was.x - mark.x, y: was.y - stage.y(mark.y, mark.stays, in: drawing),
+                    width: spot.width / zoom - mark.width, height: spot.height / zoom - mark.height)
             }
         }
+        guard redrawn || offsets.values.contains(where: \.isSeen) else { return nil }
         from = date
         lasts = Double(drawing.told.pace.slides) / 1000
+        self.redrawn = redrawn
+        marks = Set(drawing.marks.keys)
     }
 
     public func share(at date: Date) -> Double { min(1, max(0, date.timeIntervalSince(from) / lasts)) }
 
-    public func offset(of key: String?, at date: Date) -> CGSize? {
-        let left = pow(1 - share(at: date), 3)
-        return key.flatMap { offsets[$0] }.map { CGSize(width: $0.width * left, height: $0.height * left) }
+    public func offset(of key: String?, at date: Date) -> FollowedSpot {
+        key.flatMap { offsets[$0] }?.scaled(by: pow(1 - share(at: date), 3)) ?? .zero
+    }
+
+    public func comesIn(at date: Date) -> Double { redrawn ? max(0, share(at: date) * 2 - 1) : 1 }
+
+    public func isNew(_ key: String?) -> Bool {
+        key.flatMap { offsets[$0] } == nil && (redrawn || key.map(marks.contains) == true)
     }
 }
 

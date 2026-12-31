@@ -16,7 +16,8 @@ final class GraphModel: ObservableObject, Stepped {
     @Published private var sides = Dictionary(
         uniqueKeysWithValues: GraphSide.allCases.map { ($0, Shown(groups: GraphGroups(of: $0))) })
     private let cli: CLI
-    let followed = FollowedModel()
+    private let drawnForItsRoom = Dictionary(
+        uniqueKeysWithValues: GraphSide.allCases.filter(\.isDrawnForItsRoom).map { ($0, FollowedModel()) })
     let reveal = Reveal()
     private let turning = Reveal()
     private var following: Following?
@@ -35,13 +36,19 @@ final class GraphModel: ObservableObject, Stepped {
     }
 
     var turned: () -> Void {
-        get { followed.turned }
-        set { followed.turned = newValue }
+        get { drawnForItsRoom.values.first?.turned ?? {} }
+        set { for each in drawnForItsRoom.values { each.turned = newValue } }
     }
 
-    func title(back: Bool) -> String? { side == .evaluators ? followed.title(back: back) : nil }
+    var followed: FollowedModel? { side.flatMap { drawnForItsRoom[$0] } }
 
-    func step(back: Bool) { followed.step(back: back) }
+    func resized(to size: CGSize) { for each in drawnForItsRoom.values { each.resized(to: size) } }
+
+    func keepStill(_ still: Bool) { for each in drawnForItsRoom.values { each.keepStill(still) } }
+
+    func title(back: Bool) -> String? { followed?.title(back: back) }
+
+    func step(back: Bool) { followed?.step(back: back) }
 
     func load() {
         guard following == nil else { return }
@@ -88,14 +95,14 @@ final class GraphModel: ObservableObject, Stepped {
             }
         }
         self.following = following
-        if wanted == .evaluators { followed.watched { following.ask($0) } }
+        drawnForItsRoom[wanted]?.watched { following.ask($0) }
         following.start()
     }
 
     private func heard(_ status: RunStatus?, _ drawing: FollowedDrawing?, asked: GraphGroups) {
         guard sides[asked.side]?.groups == asked else { return }
         sides[asked.side]?.status = status
-        if asked.side == .evaluators { followed.hears(drawing) }
+        drawnForItsRoom[asked.side]?.hears(drawing)
         guard let offered = status?.graph?.views, !offered.isEmpty else { return }
         views = offered
         let sides = offered.compactMap { GraphSide(rawValue: $0.detail.rawValue) }
@@ -154,11 +161,12 @@ struct GraphView: View {
     var body: some View {
         GeometryReader { geometry in
             Group {
-                if model.side == .evaluators, model.drawing != nil {
+                if let followed = model.followed, model.drawing != nil {
                     FollowedView(
-                        model: model.followed,
-                        zooming: GraphZooming(
-                            by: { model.followed.zoom(by: $0) }, fit: model.followed.showWhole), open: open)
+                        model: followed,
+                        zooming: GraphZooming(by: { followed.zoom(by: $0) }, fit: followed.showWhole), open: open
+                    )
+                    .id(model.side)
                 } else {
                     surface(in: geometry.size)
                         .frame(width: geometry.size.width, height: geometry.size.height)
@@ -167,7 +175,7 @@ struct GraphView: View {
             }
             .onChange(of: geometry.size, initial: true) { _, size in
                 area = size
-                model.followed.resized(to: size)
+                model.resized(to: size)
             }
         }
         .clipped()
@@ -177,7 +185,7 @@ struct GraphView: View {
             hovered = nil
             hoveredGroup = nil
         }
-        .onChange(of: still, initial: true) { model.followed.keepStill(still) }
+        .onChange(of: still, initial: true) { model.keepStill(still) }
     }
 
     private var panels: some View {

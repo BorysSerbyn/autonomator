@@ -5,8 +5,9 @@ public typealias GraphDrawing = Components.Schemas.RunStatusGraph
 public typealias GraphLegendGroup = Components.Schemas.RunStatusLegendGroup
 
 public enum GraphSide: String, CaseIterable, Sendable {
-    case graph, loops, evaluators
+    case graph, automations, evaluators, loops
 
+    public var isDrawnForItsRoom: Bool { self == .automations || self == .evaluators }
     var opensAtLeast: CGFloat { self == .graph ? 0.5 : 0.7 }
     var opensAtTheCorner: Bool { self == .loops }
 }
@@ -52,7 +53,7 @@ public struct GraphGroups: Equatable, Sendable {
 
     public var arguments: [String] {
         ["--detail", side.rawValue] + shown.sorted { $0.key < $1.key }.flatMap { [$0.value ? "--show" : "--hide", $0.key] }
-            + (side == .evaluators ? ["--questions"] : [])
+            + (side.isDrawnForItsRoom ? ["--questions"] : [])
     }
 
     public mutating func toggle(_ group: GraphLegendGroup) {
