@@ -41,7 +41,7 @@ func newStatusCmd() *cobra.Command {
 			"the route of each edge down from it), the drawing's size and a legend of the groups in it; loops, all's nodes drawn by how each is checked and kept instead: " +
 			"what tends it, what closes its loop, and the lines between them. evaluators, how each thing that's followed (the status first of all) is " +
 			"worked out: the state, the evaluators that hear it, and what's shown in the end, with the last changes that went through it. automations, how each " + edge.Noun + " comes to run: the streams it hears, the hooks that hand its jobs to the dispatcher, and which jobs run and which wait. Both are drawn for a room of --width by --height: " +
-			"--graph names which one, all of them in one without it, --open what's opened in it, and --change which change it shows, or which job's coming. --hide and --show " +
+			"--graph names which one, all of them in one without it, --open what's opened in it, and --change which of the evaluators' changes it shows. --hide and --show " +
 			"pick the groups graph and loops draw. graph hides two at first: the internal ones (what's there without anything I installed) and the shared ones (what so many rely on that their lines swamp the drawing, such as a provider). loops shows only those two: on the graph, what a hidden node leads to hangs from what leads to it (a hidden remote takes its automations with it), and the legend still " +
 			"lists its group, with the word --hide and --show take for it. --local leaves out its " +
 			"remotes, as serve does: only this core's own tree. An " + edge.Noun + "'s history says nothing while all is well: only loops " +
