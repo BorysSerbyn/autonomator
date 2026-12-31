@@ -90,6 +90,9 @@ func (g Gaps) After(e *Entry) Gaps {
 		return g
 	}
 	worked := e.Outcome == runstatus.OutcomeSuccess
+	if e.IsDue() && len(g.open) == 0 && (worked || !e.mayBeAGap()) {
+		return g
+	}
 	if !e.IsDue() {
 		g.retried = g.retriedIn(e, of)
 	}
