@@ -61,6 +61,9 @@ struct AddProviderSheet: View {
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(adding.doing != nil)
+            } else if adding.offer == nil, adding.error != nil {
+                Button("Try Again") { Task { await adding.look() } }
+                    .keyboardShortcut(.defaultAction)
             } else if adding.offer != nil {
                 Button(adding.doing == .adding ? "Adding…" : "Add") { Task { await adding.add() } }
                     .keyboardShortcut(.defaultAction)

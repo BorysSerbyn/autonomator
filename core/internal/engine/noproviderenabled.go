@@ -32,28 +32,14 @@ func noneEnabled(setUp []offeredProvider) *problem.Problem {
 
 const setUpButton = "Set Up…"
 
-type LacksAProvider struct {
-	Name    string
-	Accepts []string
-}
-
-func lacksAProvider(is automationSet, on itsProvider) *LacksAProvider {
-	if on.none == nil || len(is.def.providers()) == 0 || !is.enabled && !is.neverTrusted {
-		return nil
-	}
-	out := &LacksAProvider{Name: is.def.Name()}
-	for _, p := range is.def.providers() {
-		out.Accepts = append(out.Accepts, p.Name)
-	}
-	return out
-}
-
 type lacking []LacksAProvider
+
+type mayLackAProvider interface{ whatItLacks() *LacksAProvider }
 
 func lackingIn(offered []any) (each lacking) {
 	for _, o := range offered {
-		if is, ok := o.(automationOffer); ok && is.lacks != nil {
-			each = append(each, *is.lacks)
+		if is, may := o.(mayLackAProvider); may && is.whatItLacks() != nil {
+			each = append(each, *is.whatItLacks())
 		}
 	}
 	return each
@@ -80,6 +66,12 @@ func (each lacking) allAccept() []string {
 	})
 }
 
+func canBeHad(name string) bool { return api.NotHere(name) == "" }
+
+func (each lacking) canHaveOne() bool {
+	return slices.ContainsFunc(each, func(l LacksAProvider) bool { return slices.ContainsFunc(l.Accepts, canBeHad) })
+}
+
 type appAndItsProviders struct{ setUp int }
 
 func (a appAndItsProviders) Combined(offered []any) []problem.Problem {
@@ -100,7 +92,8 @@ func (a appAndItsProviders) Combined(offered []any) []problem.Problem {
 }
 
 func whatsMissing(setUp []offeredProvider, each lacking) (out []problem.Problem) {
-	if none := noneEnabled(setUp); none != nil && len(each) == 0 {
+	none := noneEnabled(setUp)
+	if none != nil && len(each) == 0 {
 		step := problem.Step{Title: none.What.String(), Detail: "Prompts need one to run."}
 		if len(setUp) == 0 {
 			step.Button = setUpButton
@@ -117,6 +110,9 @@ func whatsMissing(setUp []offeredProvider, each lacking) (out []problem.Problem)
 		p := noneFits(unfit)
 		if len(setUp) == 0 {
 			p.Step.Title, p.Step.Detail = "No provider is set up", words.Listed(unfit.names(), "and")+" can't run without one."
+			if !unfit.canHaveOne() {
+				p.Fix = none.Fix
+			}
 		}
 		out = append(out, p)
 	}
@@ -168,7 +164,15 @@ func noneFits(each lacking) problem.Problem {
 			}
 		}
 	}
-	for i, name := range all {
+	if !each.canHaveOne() {
+		detail = "Only " + words.Listed(titlesOf(all), "or") + " does, and this computer can't have it. Another can be listed on an automation's page."
+		fix = nil
+		for _, l := range each {
+			fix = append(fix, "list another for "+l.Name+": `", listsProviders(l.Name), "`; ")
+		}
+		fix[len(fix)-1] = "`"
+	}
+	for i, name := range slices.DeleteFunc(all, func(name string) bool { return !canBeHad(name) }) {
 		if i > 0 {
 			fix = append(fix, " or ")
 		}

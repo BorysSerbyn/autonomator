@@ -66,10 +66,6 @@ func withoutAProvider(def *automationDefinition) *problem.Problem {
 		Fix: said.T("enable or add one (`", said.Cmd(Hooks.Name(), "show", of), "` says how), or list another: `", listsProviders(of), "`")}
 }
 
-func listsProviders(of string) said.Part {
-	return said.Cmd("settings", "set", automations.Key(of, settings.LLMProvidersField), "<providers>")
-}
-
 func (n *automation) overLimit() string {
 	if on := n.provider(); on != nil {
 		if read := on.usage.Load(); read != nil && read.Value.Over {

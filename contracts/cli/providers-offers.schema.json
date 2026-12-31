@@ -153,7 +153,11 @@
         },
         "canAdd": {
           "type": "boolean",
-          "description": "CanAdd is false while adding it (again) makes no sense: State says why. Anthropic's API can be added more than once, each with a name, key and budgets of its own."
+          "description": "CanAdd is false while adding it (again) makes no sense: State says why. Anthropic's API can be added more than once, each with a name, key and budgets of its own, and any other when it's there under another name than the one those automations accept."
+        },
+        "nameTaken": {
+          "type": "boolean",
+          "description": "NameTaken is true when something else has the only name it could have: it can't be added until that goes, as State and Needs say."
         },
         "asksURL": {
           "type": "boolean",

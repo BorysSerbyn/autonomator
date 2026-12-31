@@ -38,7 +38,7 @@ public final class AddProvider: ObservableObject, Identifiable {
         doing = nil
         switch looked {
         case .success(let found):
-            let offers = found.filter(\.canAdd)
+            let offers = found.filter { $0.canAdd || $0.nameTaken == true }
             self.offers = offers
             if let asked = offer {
                 offer = offers.first { $0.title == asked.title } ?? asked
@@ -74,7 +74,7 @@ public final class AddProvider: ObservableObject, Identifiable {
     }
 
     public var ready: Bool {
-        doing == nil && offer != nil && (!isNamed || !trimmed(name).isEmpty) && (!isAServer || tried != nil)
+        doing == nil && offer?.canAdd == true && (!isNamed || !trimmed(name).isEmpty) && (!isAServer || tried != nil)
     }
 
     public var nameProblem: String? { name == tried?.name ? tried?.nameProblem : nil }

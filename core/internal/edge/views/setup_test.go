@@ -7,6 +7,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
@@ -86,6 +87,25 @@ func TestWhatsOfferedSaysWhatItsFor(t *testing.T) {
 	}
 	if _, first := offered(engine.LacksAProvider{Name: "standup", Accepts: []string{"codex", "claude-code"}}); first != "Codex" {
 		t.Errorf("one that's ready: %s first", first)
+	}
+	found.Each[2].Added = []string{"desk"}
+	if all, first := offered(); all[2].CanAdd || first == "Ollama" {
+		t.Errorf("one added under another name is offered again: %s first, %+v", first, all[2])
+	}
+	if all, first := offered(engine.LacksAProvider{Name: "standup", Accepts: []string{"ollama"}}); !all[2].CanAdd || first != "Ollama" {
+		t.Errorf("one added under another name than it's accepted by: %s first, %+v", first, all[2])
+	}
+	found.Each[1].NameProblem = "codex is taken"
+	if all, first := offered(engine.LacksAProvider{Name: "standup", Accepts: []string{"codex"}}); all[1].CanAdd || !all[1].NameTaken || first != "Codex" || all[1].State != "There's already a sign-in called codex" {
+		t.Errorf("one whose name is taken: %s first, %+v", first, all[1])
+	}
+	found.Each[1].NameProblem = ""
+	known := api.KnownAPIs
+	t.Cleanup(func() { api.KnownAPIs = known })
+	api.KnownAPIs = nil
+	if all, first := offered(engine.LacksAProvider{Name: "fresh", Accepts: []string{api.Apple}}); first != "Codex" || all[3].Choice != "Another server" ||
+		all[3].Fits != "fresh accepts only Apple Intelligence, which this computer can't have. Another can be listed on its page." {
+		t.Errorf("one this computer can't have: %s first, %+v", first, all[3])
 	}
 	found.Each[1].State.Problem = said.T((&llm.TooOldError{CLI: "Codex", Update: "`npm install codex`"}).Error())
 	if all, _ := offered(); !strings.HasSuffix(all[1].State, ", so update it") {

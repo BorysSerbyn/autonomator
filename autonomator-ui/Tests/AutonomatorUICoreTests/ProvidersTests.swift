@@ -11,6 +11,10 @@ private func setting(_ key: String, _ label: String, _ value: String, askedAs fl
         """
 }
 
+private let takenName = """
+    [{"title":"Codex","choice":"Codex","suggested":true,"about":"","added":[],"canAdd":false,"nameTaken":true,"state":"There's already a sign-in called codex","settings":[]}]
+    """
+
 private func added(_ name: String) -> String {
     """
     {"name":"\(name)","title":"\(name)","subtitle":"","path":"/p","enabled":true,"health":"attention",
@@ -51,6 +55,13 @@ private let offers = """
     await adding.add()
     #expect(adding.error == nil && signsIn["anthropic"]??.label == "Add Key…")
     #expect(try !String(contentsOf: log, encoding: .utf8).contains("try"))
+}
+
+@MainActor
+@Test func oneWhoseNameIsTakenIsShownButCantBeAdded() async throws {
+    let adding = AddProvider(cli: try scriptedCLI(["providers offers --json": takenName]).0) { _, _ in }
+    await adding.look()
+    #expect(adding.offer?.title == "Codex" && !adding.ready)
 }
 
 @MainActor

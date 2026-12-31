@@ -74,6 +74,11 @@ func (g *granter) grant(permission string) {
 	})
 }
 
+func (g *granter) forget(permission string) {
+	delete(g.errors, permission)
+	delete(g.notes, permission)
+}
+
 func permissions(rows []contract.DependencyRow, keep func(contract.PermissionView) bool) []contract.DependencyRow {
 	var out []contract.DependencyRow
 	for _, r := range rows {

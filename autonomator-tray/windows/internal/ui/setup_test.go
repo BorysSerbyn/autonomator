@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/widget"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
@@ -72,6 +73,47 @@ func TestSetupShowsWhatsLeftAndTakesIt(t *testing.T) {
 	if button(t, modal, "Add").Disabled() {
 		t.Error("it can't be tried again")
 	}
+}
+
+func TestAFailedSignInAfterAddingShowsOnceItsRowComes(t *testing.T) {
+	const none, key = `{"problems":[{"action":"show-setup","text":"No provider is set up","title":"No provider is set up","actions":[],
+	 "button":{"name":"add","label":"Set Up…","command":["providers","add","claude-code"]}}]}`,
+		`{"problems":[{"action":"show-setup","text":"no API key is stored","title":"Add a key for desk","actions":[],
+	 "button":{"name":"sign-in","label":"Add Key…","command":["auth","login","desk"]}}]}`
+	s, f, _ := newSetupFor(t, map[string]string{
+		"setup --json":                                 none,
+		"providers offers --json":                      "@provider-offers.json",
+		"providers try --json -- http://desk:11434/v1": "@server-tried.json",
+		"providers add http://desk:11434/v1 --name localhost --json": `{"name":"desk",
+			"signIn":{"actions":[{"name":"sign-in","label":"Add Key…","command":["auth","login","desk"]}]}}`,
+		"auth login desk --browser": "!no key was entered",
+	})
+	test.Tap(button(t, s.Content(), "Set Up…"))
+	modal := s.win.Canvas().Overlays().Top()
+	all[*widget.Select](modal)[0].SetSelected("Another server")
+	typed(all[*widget.Entry](modal)[0], "http://desk:11434/v1")
+	test.Tap(button(t, modal, "Add"))
+	f.mustHaveRun(t, "auth login desk --browser")
+	f.push("setup --json")
+	f.answer(t, "setup --json", key)
+	f.push("setup --json")
+	mustShow(t, s.Content(), "Add a key for desk", "no key was entered")
+
+	f.answer(t, "setup --json", none)
+	f.push("setup --json")
+	f.answer(t, "setup --json", key)
+	f.push("setup --json")
+	mustNotShow(t, s.Content(), "no key was entered")
+}
+
+func TestAPermissionThatCantBeAskedForSaysWhy(t *testing.T) {
+	s, _, _ := newSetupFor(t, map[string]string{
+		"setup --json": `{"problems":[{"action":"show-setup","text":"Input Monitoring isn't allowed","title":"Allow Input Monitoring","actions":[],
+		 "button":{"name":"allow","label":"Allow…","command":["permissions","request","input-monitoring"]}}]}`,
+		"permissions request --json -- input-monitoring": "!the daemon isn't running",
+	})
+	test.Tap(button(t, s.Content(), "Allow…"))
+	mustShow(t, s.Content(), "the daemon isn't running")
 }
 
 func TestSetupDoneAndUnreadable(t *testing.T) {

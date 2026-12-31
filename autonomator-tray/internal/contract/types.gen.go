@@ -642,6 +642,7 @@ type ProviderOfferView struct {
 	Suggested    bool              `json:"suggested,omitempty"`
 	Added        []string          `json:"added"`
 	CanAdd       bool              `json:"canAdd"`
+	NameTaken    bool              `json:"nameTaken,omitempty"`
 	AsksURL      bool              `json:"asksURL,omitempty"`
 	NeedsKey     bool              `json:"needsKey,omitempty"`
 	SignIn       *Action           `json:"signIn,omitempty"`

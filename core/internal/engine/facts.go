@@ -318,6 +318,11 @@ type ProviderOffers struct {
 	Lacking []LacksAProvider
 }
 
+type LacksAProvider struct {
+	Name    string
+	Accepts []string
+}
+
 type ProviderOffer struct {
 	Name, URL, App string
 	NeedsKey       bool

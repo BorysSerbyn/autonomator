@@ -10,6 +10,7 @@ extension Action {
 
 extension SetupStep {
     var work: String { button?.work ?? text }
+    var permission: String? { button.flatMap { $0.name == .allow ? $0.command.last : nil } }
 
     var target: Target {
         Target(
@@ -64,9 +65,17 @@ final class SetupViewModel: ObservableObject, Page {
     private func followed(_ pushed: Result<Components.Schemas.SetupOutput, CLI.Failure>) {
         switch pushed {
         case .success(let setup):
+            forgetGone(setup.problems)
             (problems, loadError) = (setup.problems, nil)
             loadSettings()
         case .failure(let failure): loadError = failure.message
+        }
+    }
+
+    private func forgetGone(_ left: [SetupStep]) {
+        for gone in problems where !left.contains(where: { $0.work == gone.work }) {
+            errors[gone.work] = nil
+            if let permission = gone.permission { granter.forget(permission) }
         }
     }
 

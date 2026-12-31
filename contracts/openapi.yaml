@@ -2832,7 +2832,7 @@ components:
           description: AsksURL is true when adding it takes a URL first.
           type: boolean
         canAdd:
-          description: 'CanAdd is false while adding it (again) makes no sense: State says why. Anthropic''s API can be added more than once, each with a name, key and budgets of its own.'
+          description: 'CanAdd is false while adding it (again) makes no sense: State says why. Anthropic''s API can be added more than once, each with a name, key and budgets of its own, and any other when it''s there under another name than the one those automations accept.'
           type: boolean
         choice:
           description: 'Choice is what a list to choose from calls it: its title, and the automations it''s for among those with no provider they can run on.'
@@ -2854,6 +2854,9 @@ components:
         nameHelp:
           description: NameHelp and KeyHelp say what its name is for and how its key is asked for, where it takes one.
           type: string
+        nameTaken:
+          description: 'NameTaken is true when something else has the only name it could have: it can''t be added until that goes, as State and Needs say.'
+          type: boolean
         needs:
           description: Needs says what I have to do first, when it's to install it myself.
           type: string

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -59,10 +60,22 @@ func (s *Setup) checkAgain() {
 func (s *Setup) show(out contract.SetupOutput, err error) {
 	s.loaded, s.loadError = true, errText(err)
 	if err == nil {
+		s.forgetGone(out.Problems)
 		s.problems = out.Problems
 	}
 	s.refresh()
 	s.loadSettings()
+}
+
+func (s *Setup) forgetGone(left []contract.SetupStep) {
+	for _, p := range s.problems {
+		if id := workOf(p); !slices.ContainsFunc(left, func(l contract.SetupStep) bool { return workOf(l) == id }) {
+			delete(s.errors, id)
+			if permission := allowed(p); permission != "" {
+				s.granter.forget(permission)
+			}
+		}
+	}
 }
 
 func (s *Setup) loadSettings() {
@@ -178,7 +191,7 @@ func (s *Setup) problemView(p contract.SetupStep) fyne.CanvasObject {
 	if s.working[id] {
 		controls = append([]fyne.CanvasObject{spinner()}, controls...)
 	}
-	if err := s.errors[id]; err != "" {
+	if err := cmp.Or(s.errors[id], s.granter.errors[allowed(p)]); err != "" {
 		words.Add(errorRow(err))
 	}
 	row := container.New(&stackLayout{}, padded(0, 0, 0, 8, controlRow(words, controls...)))
@@ -193,7 +206,12 @@ func (s *Setup) problemView(p contract.SetupStep) fyne.CanvasObject {
 	return row
 }
 
-func allowed(p contract.SetupStep) string { return p.Button.Command[len(p.Button.Command)-1] }
+func allowed(p contract.SetupStep) string {
+	if p.Button == nil || p.Button.Name != "allow" {
+		return ""
+	}
+	return p.Button.Command[len(p.Button.Command)-1]
+}
 
 func workOf(p contract.SetupStep) string {
 	if p.Button != nil {

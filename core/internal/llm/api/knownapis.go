@@ -42,7 +42,15 @@ var KnownAPIs = append([]KnownAPI{
 	{Name: "Ollama on this machine", Title: "Ollama", Pitch: "Models of your own, on this computer.", Connection: Ollama, Server: "Ollama", URL: OllamaURL, Gets: "ollama pull"},
 }, onThisMachine()...)
 
+func NotHere(name string) (title string) {
+	if name != Apple || slices.ContainsFunc(KnownAPIs, func(k KnownAPI) bool { return k.Connection == Apple }) {
+		return ""
+	}
+	return appleTitle
+}
+
 const (
+	appleTitle  = "Apple Intelligence"
 	ApfelServer = "apfel"
 	ApfelURL    = "http://localhost:11535/v1"
 	appleModel  = "apple-foundationmodel"

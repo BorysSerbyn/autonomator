@@ -41,6 +41,11 @@ public final class PermissionGranter: ObservableObject {
         asked()
     }
 
+    public func forget(_ permission: String) {
+        errors[permission] = nil
+        notes[permission] = nil
+    }
+
     public func saw(_ permissions: [PermissionView]) {
         for need in permissions where !need.blocks && waiting.contains(need.permission) {
             waiting.remove(need.permission)

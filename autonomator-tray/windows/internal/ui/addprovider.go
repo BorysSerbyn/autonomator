@@ -56,7 +56,7 @@ func (a *addProvider) look() {
 			if err != nil {
 				a.problem = err.Error()
 			}
-			a.offers = slices.DeleteFunc(offers, func(o contract.ProviderOfferView) bool { return !o.CanAdd })
+			a.offers = slices.DeleteFunc(offers, func(o contract.ProviderOfferView) bool { return !o.CanAdd && !o.NameTaken })
 			a.choice.Options = nil
 			for _, o := range a.offers {
 				a.choice.Options = append(a.choice.Options, o.Choice)
@@ -116,7 +116,7 @@ func (a *addProvider) isAServer() bool {
 func (a *addProvider) hasAName() bool { return a.of.AsksURL || a.of.URL != "" }
 
 func (a *addProvider) ready() bool {
-	return a.of != nil && a.working == "" && (!a.hasAName() || strings.TrimSpace(a.name.Text) != "") && (!a.isAServer() || a.tried != nil)
+	return a.of != nil && a.of.CanAdd && a.working == "" && (!a.hasAName() || strings.TrimSpace(a.name.Text) != "") && (!a.isAServer() || a.tried != nil)
 }
 
 func (a *addProvider) try() {
@@ -220,12 +220,24 @@ func (a *addProvider) add() {
 	})
 }
 
+func (a *addProvider) lookAgain() {
+	a.problem = ""
+	a.draw()
+	a.look()
+}
+
 func (a *addProvider) draw() {
+	unread := a.of == nil && a.problem != ""
 	a.addB.SetText("Add")
+	a.addB.OnTapped = a.add
+	if unread {
+		a.addB.SetText("Try Again")
+		a.addB.OnTapped = a.lookAgain
+	}
 	if a.working != "" && a.working != checkingLabel && a.working != waitingForBrowser {
 		a.addB.SetText(a.working)
 	}
-	enableIf(a.addB, a.ready())
+	enableIf(a.addB, unread || a.ready())
 	body := container.NewVBox()
 	switch {
 	case a.of != nil:

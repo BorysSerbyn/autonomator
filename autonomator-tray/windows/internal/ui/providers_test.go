@@ -128,6 +128,25 @@ func TestAddingProviders(t *testing.T) {
 	}
 }
 
+func TestWhatCantBeAddedOrRead(t *testing.T) {
+	s, f := newSettingsFor(t, map[string]string{
+		"settings list --scope app --json": "[]", "providers list --json": "[]", "providers offers --json": "!the daemon isn't running",
+	})
+	test.Tap(button(t, s.Content(), "Set Up…"))
+	mustShow(t, asked(t, s), "the daemon isn't running")
+	f.answer(t, "providers offers --json", `[{"name":"claude-code","title":"Claude Code","choice":"Claude Code","about":"","added":["claude-code"],"canAdd":false,"settings":[]},
+		{"name":"codex","title":"Codex","choice":"Codex","about":"","added":[],"canAdd":false,"nameTaken":true,"suggested":true,"state":"There's already a sign-in called codex","settings":[]}]`)
+	test.Tap(button(t, asked(t, s), "Try Again"))
+	mustNotShow(t, asked(t, s), "the daemon isn't running")
+	mustShow(t, asked(t, s), "There's already a sign-in called codex")
+	if options := all[*widget.Select](asked(t, s))[0].Options; !slices.Equal(options, []string{"Codex"}) {
+		t.Errorf("to choose from: %v", options)
+	}
+	if !button(t, asked(t, s), "Add").Disabled() {
+		t.Error("one whose name is taken can be added")
+	}
+}
+
 func withProviders(t *testing.T, change func(*contract.HookView)) string {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("testdata", "llm-providers.json"))

@@ -65,7 +65,7 @@ struct SetupRow: View {
 
     private var busy: Bool { model.working.contains(problem.work) }
 
-    private var permission: String? { problem.button.flatMap { $0.name == .allow ? $0.command.last : nil } }
+    private var permission: String? { problem.permission }
 
     var body: some View {
         ControlRow(

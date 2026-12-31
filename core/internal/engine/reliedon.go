@@ -53,6 +53,19 @@ type automationOffer struct {
 	lacks    *LacksAProvider
 }
 
+func lacksAProvider(is automationSet, on itsProvider) *LacksAProvider {
+	if on.none == nil || len(is.def.providers()) == 0 || !is.enabled && !is.neverTrusted {
+		return nil
+	}
+	out := &LacksAProvider{Name: is.def.Name()}
+	for _, p := range is.def.providers() {
+		out.Accepts = append(out.Accepts, p.Name)
+	}
+	return out
+}
+
+func (is automationOffer) whatItLacks() *LacksAProvider { return is.lacks }
+
 func whatIsntReady(offered []any) (out []problem.Problem) {
 	for _, o := range offered {
 		if is, ok := o.(automationOffer); ok && is.notReady != nil {

@@ -310,7 +310,8 @@ type ProviderOfferView struct {
 	Fits         string            `json:"fits,omitempty" desc:"Fits says which of those automations can run on it, and what the others accept; absent when none is without a provider."`
 	Suggested    bool              `json:"suggested,omitempty" desc:"Suggested is true for the one to show first: one that's ready and that those automations can run on, when there is one."`
 	Added        []string          `json:"added" desc:"Added are the providers it was already added as."`
-	CanAdd       bool              `json:"canAdd" desc:"CanAdd is false while adding it (again) makes no sense: State says why. Anthropic's API can be added more than once, each with a name, key and budgets of its own."`
+	CanAdd       bool              `json:"canAdd" desc:"CanAdd is false while adding it (again) makes no sense: State says why. Anthropic's API can be added more than once, each with a name, key and budgets of its own, and any other when it's there under another name than the one those automations accept."`
+	NameTaken    bool              `json:"nameTaken,omitempty" desc:"NameTaken is true when something else has the only name it could have: it can't be added until that goes, as State and Needs say."`
 	AsksURL      bool              `json:"asksURL,omitempty" desc:"AsksURL is true when adding it takes a URL first."`
 	NeedsKey     bool              `json:"needsKey,omitempty"`
 	SignIn       *Action           `json:"signIn,omitempty" desc:"SignIn signs in to it, while it's installed and isn't: before adding it, or after."`
@@ -357,6 +358,7 @@ func ProviderOffers(found engine.ProviderOffers) []ProviderOfferView {
 	fits := make([]int, len(out))
 	for i := range out {
 		fits[i] = saysWhatItFits(&out[i], out, found.Lacking)
+		out[i].CanAdd = out[i].CanAdd || fits[i] > 0 && !out[i].NameTaken
 	}
 	if i := suggested(out, fits, found.Lacking); i >= 0 {
 		out[i].Suggested = true
@@ -369,7 +371,7 @@ func saysWhatItFits(o *ProviderOfferView, among []ProviderOfferView, lacking []e
 	for _, l := range lacking {
 		as := slices.DeleteFunc(slices.Clone(l.Accepts), func(name string) bool {
 			if o.AsksURL {
-				return slices.ContainsFunc(among, func(other ProviderOfferView) bool { return other.Name == name })
+				return api.NotHere(name) != "" || slices.ContainsFunc(among, func(other ProviderOfferView) bool { return other.Name == name })
 			}
 			return name != o.Name
 		})
@@ -379,7 +381,11 @@ func saysWhatItFits(o *ProviderOfferView, among []ProviderOfferView, lacking []e
 		}
 		switch {
 		case len(as) == 0:
-			says = append(says, l.Name+" accepts only "+words.Listed(accepts, "or")+".")
+			only := l.Name + " accepts only " + words.Listed(accepts, "or")
+			if !slices.ContainsFunc(l.Accepts, func(name string) bool { return api.NotHere(name) == "" }) {
+				only += ", which this computer can't have. Another can be listed on its page"
+			}
+			says = append(says, only+".")
 			continue
 		case o.AsksURL:
 			says = append(says, l.Name+" can run on one called "+words.Listed(as, "or")+".")
@@ -416,11 +422,11 @@ func suggested(offers []ProviderOfferView, fits []int, lacking []engine.LacksAPr
 			}
 			return 1
 		}
-		return []int{first(o.Ready && fits[i] > 0), -fits[i], first(o.Ready), place}
+		return []int{first(o.Ready && fits[i] > 0), first(o.CanAdd && fits[i] > 0), -fits[i], first(o.Ready), place}
 	}
 	best := -1
 	for i, o := range offers {
-		if o.CanAdd && (best < 0 || slices.Compare(rank(i), rank(best)) < 0) {
+		if (o.CanAdd || fits[i] > 0) && (best < 0 || slices.Compare(rank(i), rank(best)) < 0) {
 			best = i
 		}
 	}
@@ -464,7 +470,8 @@ func providerOffer(o engine.ProviderOffer) ProviderOfferView {
 		v.SignIn = &in
 	}
 	if o.NameProblem != "" {
-		v.CanAdd, v.State = false, words.Capitalize(o.NameProblem)
+		v.CanAdd, v.Ready, v.NameTaken, v.SignIn = false, false, true, nil
+		v.State, v.Needs = "There's already a sign-in called "+o.Name, "It has to go before this can be added."
 	}
 	return v
 }

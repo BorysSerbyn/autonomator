@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -46,6 +47,9 @@ func TestHavingNoProviderEnabledIsSetupUnlessNoneIsNeeded(t *testing.T) {
 }
 
 func TestProvidersThatFitNoAutomationAreOneThingToSetUp(t *testing.T) {
+	known := api.KnownAPIs
+	t.Cleanup(func() { api.KnownAPIs = known })
+	api.KnownAPIs = slices.DeleteFunc(slices.Clone(known), func(k api.KnownAPI) bool { return k.Connection == api.Apple })
 	a := testApp(t)
 	pipelineOf(t, a)
 	c := asked(a)
@@ -80,6 +84,9 @@ func TestProvidersThatFitNoAutomationAreOneThingToSetUp(t *testing.T) {
 	is("No provider works with brief and standup: They can't all run on the same one. add one that each can run on: `autono providers add codex` or `autono providers add claude-code`")
 
 	sets("standup", testProvider)
+	sets("brief", "apple")
+	is("No provider works with brief: Only Apple Intelligence does, and this computer can't have it. Another can be listed on an automation's page. list another for brief: `autono settings set automations.brief.llmProviders <providers>`")
+	sets("brief", "codex")
 	worked(t, c.EnableProvider(testProvider, false))
 	is(testProvider+" is disabled: standup has no enabled provider to run on. autono providers enable "+testProvider,
 		"No provider works with brief: It can run on Codex. add one it can run on: `autono providers add codex`")
