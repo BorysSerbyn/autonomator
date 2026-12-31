@@ -143,7 +143,10 @@ func (l Layout) itsGapsAreLines(name string) error {
 	if err := errors.Join(l.haveLines(name, gaps), l.isTold(name, gaps)); err != nil {
 		return err
 	}
-	errs := []error{former.DropAll()}
+	var errs []error
+	for _, g := range former.Kept() {
+		errs = append(errs, former.Drop(g.id))
+	}
 	for _, i := range listed.Kept() {
 		if i.Gap != nil {
 			errs = append(errs, l.isConverted(name, i))

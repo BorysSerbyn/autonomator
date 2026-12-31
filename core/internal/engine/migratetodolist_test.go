@@ -77,3 +77,22 @@ func TestAnItemOfAnEarlierVersionThatCantBeReadStaysAndIsSaid(t *testing.T) {
 		t.Fatalf("what waits: %v; the bad one's still there: %v", waits, exists(bad))
 	}
 }
+
+func TestAGapOfAnEarlierVersionThatCantBeReadStaysUntilItsMended(t *testing.T) {
+	a := testApp(t)
+	first, second := time.Now().Truncate(time.Hour).Add(-3*time.Hour), time.Now().Truncate(time.Hour).Add(-2*time.Hour)
+	gap := func(at time.Time) map[string]any {
+		return map[string]any{"at": at, "occurrence": occurrence.Key(at), "origin": occurrence.OnEvent, "outcome": runstatus.OutcomeMissed}
+	}
+	formerly(t, a.Layout.formerGaps("sheet"), first, gap(first))
+	bad := filepath.Join(a.Layout.formerGaps("sheet"), archive.Stamp(second)+".json")
+	writeFile(t, bad, "{")
+	missed := func() int { return len(ok(history.List(a.Layout.History(), history.Filter{Hook: "sheet"}))(t)) }
+	if err := theToDoListIsGone(&App{Layout: a.Layout}, nil); err == nil || !strings.Contains(err.Error(), bad) || !exists(bad) || missed() != 1 {
+		t.Fatalf("said: %v, the bad one's still there: %v, %d lines", err, exists(bad), missed())
+	}
+	formerly(t, a.Layout.formerGaps("sheet"), second, gap(second))
+	if err := theToDoListIsGone(&App{Layout: a.Layout}, nil); err != nil || exists(bad) || missed() != 2 {
+		t.Fatalf("mended: %v, it's still there: %v, %d lines", err, exists(bad), missed())
+	}
+}
