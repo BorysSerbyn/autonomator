@@ -40,24 +40,25 @@ func runNow(a *App, d automations.Definition, ev *occurrence.Observed, now time.
 const notStartedReason = "not run: the daemon stopped, or the run was cancelled, before its turn"
 
 type automationRun struct {
-	g        *graph
-	n        *automation
-	ask      *runAsk
-	occ      occurrence.Actual
-	due      todo.Item
-	dryRun   bool
-	extra    string
-	log      io.Writer
-	called   time.Time
-	queuedAt *time.Time
-	prepared bool
-	def      *automationDefinition
-	needs    Dependencies
-	on       attachment
-	started  time.Time
-	entry    history.Entry
-	unfiled  *history.Entry
-	res      *RunResult
+	g           *graph
+	n           *automation
+	ask         *runAsk
+	occ         occurrence.Actual
+	due         todo.Item
+	dryRun      bool
+	extra       string
+	log         io.Writer
+	called      time.Time
+	queuedAt    *time.Time
+	prepared    bool
+	def         *automationDefinition
+	needs       Dependencies
+	on          attachment
+	started     time.Time
+	entry       history.Entry
+	waitsNoMore bool
+	unfiled     *history.Entry
+	res         *RunResult
 }
 
 func (n *automation) runFor(why occurrence.Actual, ask *runAsk) *automationRun {
@@ -241,17 +242,27 @@ func (r *runStarts) apply(g *graph) error {
 		return cantRunAnyMore{errNotInstalled(n.name)}
 	}
 	if r.started = now; !r.dryRun {
-		line, err := n.history().files(r.live(r.running()))
+		line, err := r.files(r.live(r.running()))
 		if err != nil {
 			r.started = time.Time{}
 			return notRecorded{err}
 		}
-		r.entry.ID = line.ID
 		n.goesWith.Store(&runningVersion{line.ID, r.def})
 		r.nowShows(&line)
 	}
 	r.ask.begin()
 	return nil
+}
+
+func (r *automationRun) files(e history.Entry) (line history.Entry, err error) {
+	line, err = r.n.history().files(e)
+	if r.entry.ID = line.ID; err != nil || r.waitsNoMore || line.Origin != occurrence.OnEvent {
+		return line, err
+	}
+	if r.waitsNoMore = true; r.g.waitNoMoreFor(r.n.name, r.occ.Observed()) != nil {
+		r.n.history().onEvents.Store(&line.ID)
+	}
+	return line, nil
 }
 
 func (r *automationRun) takesWhatsNext(now time.Time) error {
@@ -454,7 +465,7 @@ func (r *runShown) apply(*graph) error {
 	if r.run.Outcome != runstatus.OutcomeRunning {
 		return nil
 	}
-	_, err := r.n.history().files(r.live(r.run))
+	_, err := r.files(r.live(r.run))
 	return err
 }
 
@@ -474,8 +485,7 @@ func (r *runEnds) apply(*graph) error {
 	if r.n.isGone() {
 		return errNotInstalled(r.n.name)
 	}
-	line, err := r.n.history().files(r.as)
-	r.entry.ID = line.ID
+	line, err := r.files(r.as)
 	if r.shownNoMore(); err != nil {
 		r.nowShows(&line)
 	}

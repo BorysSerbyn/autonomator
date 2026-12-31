@@ -193,8 +193,7 @@ func (n *runHistory) turnsAway(is *turnedAway) error {
 	if of := n.g.automation(n.name); of != nil {
 		_, e.StandsAlone = of.standsAlone()
 	}
-	_, err := n.files(e)
-	return err
+	return n.filesAnEnd(e)
 }
 
 func (n *runHistory) counted(now time.Time) (attempts, started int) {

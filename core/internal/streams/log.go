@@ -3,6 +3,7 @@ package streams
 import (
 	"errors"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
@@ -53,15 +54,63 @@ var logKept = archive.Keep[logEntry]{Newest: MaxSeen, While: logEntry.waits, As:
 
 type Log struct {
 	a        *archive.Archive[logEntry]
+	waiting  *whatWaits
 	inMemory bool
 }
 
 func OpenLog(dir string) (Log, error) {
 	a, err := archive.Open(dir, logKept)
-	return Log{a: a}, err
+	l := Log{a: a, waiting: &whatWaits{}}
+	a.EachKept(func(e *logEntry) { l.waiting.now(*e) })
+	return l, err
 }
 
-func InMemory() Log { return Log{archive.InMemory(archive.Keep[logEntry]{Newest: 1}), true} }
+func InMemory() Log {
+	return Log{a: archive.InMemory(archive.Keep[logEntry]{Newest: 1}), waiting: &whatWaits{}, inMemory: true}
+}
+
+type whatWaits struct {
+	mu   sync.RWMutex
+	each []logEntry
+}
+
+func (w *whatWaits) now(e logEntry) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	at := slices.IndexFunc(w.each, func(was logEntry) bool { return was.id == e.id })
+	switch {
+	case at < 0 && e.waits():
+		w.each = append(w.each, inShort(e))
+	case at < 0:
+	case e.waits():
+		w.each[at] = inShort(e)
+	default:
+		w.each = slices.Delete(w.each, at, at+1)
+	}
+}
+
+func (w *whatWaits) noMore() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.each = nil
+}
+
+func (w *whatWaits) all() []logEntry {
+	if w == nil {
+		return nil
+	}
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	return slices.Clone(w.each)
+}
+
+func (l Log) changes(e logEntry) error {
+	err := l.a.Change(e)
+	if err == nil {
+		l.waiting.now(e)
+	}
+	return err
+}
 
 func (l Log) Tells(says func()) { l.a.Tells(says) }
 
@@ -125,7 +174,7 @@ func (l Log) rewriteNewest(at time.Time, rewrite func(*logEntry)) error {
 		return err
 	}
 	is.Waits = whole.Waits
-	return l.a.Change(is)
+	return l.changes(is)
 }
 
 func (l Log) whole(e logEntry) (logEntry, error) {
@@ -160,21 +209,16 @@ func (l Log) New(events []occurrence.Observed, cursor string, now time.Time, who
 		if i == len(fresh)-1 {
 			entry.Cursor = cursor
 		}
-		_, err := l.a.Append(entry)
+		entry, err := l.a.Append(entry)
+		l.waiting.now(entry)
 		errs = append(errs, err)
 	}
 	return fresh, errors.Join(append(errs, l.MoveTo(cursor, now))...)
 }
 
 func (l Log) Waiting() (evs []occurrence.Observed, err error) {
-	if l.a == nil {
-		return nil, nil
-	}
 	var errs []error
-	for _, e := range l.a.Kept() {
-		if !e.waits() {
-			continue
-		}
+	for _, e := range l.waiting.all() {
 		whole, err := l.whole(e)
 		if err != nil {
 			errs = append(errs, err)
@@ -188,28 +232,19 @@ func (l Log) Waiting() (evs []occurrence.Observed, err error) {
 }
 
 func (l Log) EachWaiting(do func(ev occurrence.Observed, whoFor []string)) {
-	if l.a == nil {
-		return
-	}
-	for _, e := range l.a.Kept() {
-		if e.waits() {
-			ev := e.Waits.Observed
-			ev.Heard = e.At
-			do(ev, e.Waits.For)
-		}
+	for _, e := range l.waiting.all() {
+		ev := e.Waits.Observed
+		ev.Heard = e.At
+		do(ev, e.Waits.For)
 	}
 }
 
 func (l Log) WaitsFor(name string) (since time.Time, waits bool) {
-	if l.a == nil {
-		return since, false
+	each := l.waiting.all()
+	if i := slices.IndexFunc(each, func(e logEntry) bool { return e.waitsFor(name) }); i >= 0 {
+		return each[i].At, true
 	}
-	l.a.EachKept(func(e *logEntry) {
-		if !waits && e.waitsFor(name) {
-			since, waits = e.At, true
-		}
-	})
-	return since, waits
+	return since, false
 }
 
 func (l Log) IsFor(event, name string) (is, logged bool) {
@@ -231,31 +266,30 @@ func (l Log) WaitsNoMore(event string, forThese ...string) error {
 }
 
 func (l Log) changesWaiting(event string, to func(names []string) []string) error {
-	if l.a == nil {
+	each := l.waiting.all()
+	i := slices.IndexFunc(each, func(e logEntry) bool { return e.Event == event })
+	if i < 0 {
 		return nil
 	}
-	e, still := l.a.Newest(func(e logEntry) bool { return e.Event == event && e.waits() })
-	if !still {
-		return nil
-	}
+	e := each[i]
 	names := to(e.Waits.For)
 	if len(names) == 0 {
 		e.Waits = nil
-		return l.a.Change(e)
+		return l.changes(e)
 	}
 	whole, err := l.whole(e)
 	if err != nil || len(names) == len(e.Waits.For) {
 		return err
 	}
 	whole.Waits.For = names
-	return l.a.Change(whole)
+	return l.changes(whole)
 }
 
 func (l Log) Stale(now time.Time) ([]string, error) {
 	listed, err := l.a.Listed()
 	held := map[string]bool{l.newest().id: true}
-	for _, e := range l.a.Kept() {
-		held[e.id] = held[e.id] || e.waits()
+	for _, e := range l.waiting.all() {
+		held[e.id] = true
 	}
 	var ids []string
 	for i, f := range listed {
@@ -277,5 +311,6 @@ func (l Log) DropAll() error {
 	if l.a == nil {
 		return nil
 	}
+	l.waiting.noMore()
 	return l.a.DropAll()
 }

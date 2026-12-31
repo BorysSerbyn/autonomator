@@ -133,6 +133,14 @@ func waitsNoMore(log streams.Log, ended []endedInALine) error {
 	return errors.Join(errs...)
 }
 
+func (g *graph) waitNoMoreFor(name string, evs []occurrence.Observed) error {
+	var errs []error
+	for _, ev := range evs {
+		errs = append(errs, g.streamLog(ev.Stream).WaitsNoMore(ev.ID, name))
+	}
+	return errors.Join(errs...)
+}
+
 func (g *graph) letsGoOfWhatEnded[T thing](of T, stream string, log func(T) *stateAndLog) {
 	g.controller(of, does("let go of the events of "+stream+" that ended in a line").shortly("let go of what ended in a line"), func(_ context.Context, _ *App, again tryAgain) (ownChange[T], error) {
 		if len(g.whatEndedInALine(stream, amongTheLatest)) == 0 {

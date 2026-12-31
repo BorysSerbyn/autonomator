@@ -140,7 +140,7 @@ func (n *runHistory) endsWhatACrashCutOff(_ context.Context, _ *App, again tryAg
 	}
 	return func(n *runHistory) error {
 		for _, e := range n.cutOff() {
-			if _, err := n.files(n.endedByTheCrash(e)); err != nil {
+			if err := n.filesAnEnd(n.endedByTheCrash(e)); err != nil {
 				again(fileAgain)
 				return nil
 			}
@@ -165,9 +165,6 @@ func (n *runHistory) files(e history.Entry) (history.Entry, error) {
 	if costMoney(&e) {
 		n.costing.Store(&e.ID)
 	}
-	if e.Origin == occurrence.OnEvent {
-		n.onEvents.Store(&e.ID)
-	}
 	var err error
 	if _, there := n.has(e.ID); there {
 		err = n.runs.Change(e)
@@ -176,6 +173,14 @@ func (n *runHistory) files(e history.Entry) (history.Entry, error) {
 	}
 	n.unfiled.saved(n.name+"'s run history", err)
 	return e, err
+}
+
+func (n *runHistory) filesAnEnd(e history.Entry) error {
+	e, err := n.files(e)
+	if e.Origin == occurrence.OnEvent {
+		n.onEvents.Store(&e.ID)
+	}
+	return err
 }
 
 func (n *runHistory) cutOff() (open []history.Entry) {
