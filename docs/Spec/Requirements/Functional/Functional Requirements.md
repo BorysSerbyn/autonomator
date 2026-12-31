@@ -23,6 +23,7 @@ What the app does for me. Its words are in the [[Glossary]]. Commands, their fla
 - **Missed while asleep or off**: a routine runs when the computer is next fully awake, unless that's past its staleness; then it's recorded as missed. A run that was waiting for its turn when the daemon stopped goes the same way, and one that can't run any more says why. A Mac waking for maintenance doesn't count as awake
 - **Sleep during a run**: a prompt's run cut off by sleep runs again from the start, once, if it changed nothing. A program that doesn't write does the same; one that writes never does
 - **Turns**: prompts run one at a time unless one says it may run alongside others. A run waiting its turn shows as queued. Nothing ever overlaps itself
+- **Nothing runs without a trace**: while a run can't be written to the history (a full disk, say), none starts. One I start by hand is refused, with the reason
 - **Awake**: the computer is kept from sleeping on its own while something runs
 - **Changes take effect within seconds**, with no restart: adding, editing a file, trusting, pausing, a setting, a permission I grant
 - **A change during a run**: the run goes on with the version it started with, and its row says it's on the version before my edit. A run waiting its turn takes the latest. If I delete the file by hand, the row stays, saying so, with only stop, logs and report, until the run ends
