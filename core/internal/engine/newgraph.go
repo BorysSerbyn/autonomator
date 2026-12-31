@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"sync"
 	"time"
 
@@ -18,7 +19,9 @@ func newGraph() *graph {
 	g.lastChange = &followed[time.Time, struct{}, time.Time]{by: g, what: askLastChange, last: neverKept[time.Time], now: g.lastChangesMoved, part: allOfIt[time.Time], pace: evaluatorsShownEvery}
 	g.followables = map[string]followable{askWatch: g.watching, askEvaluators: g.evaluating, askLastChange: g.lastChange}
 	under := &going.Count{}
-	g.disp = &dispatch.Dispatcher{Going: under}
+	g.disp = &dispatch.Dispatcher{Going: under, Applies: func(by context.Context, change func() dispatch.Change) {
+		_ = g.writer.applyFor(by, jobsChanged(change))
+	}}
 	g.loop = &mainloop.Loop{Going: under, Hearing: g.hearsAChange, Stands: g.stands, StuckOrNot: g.saysStuckOrNot, Between: g.writer.betweenChanges, OverIsPart: partOf(theAppsKey, aChangeIsOver)}
 	return g
 }
@@ -33,4 +36,17 @@ func (a *App) holding(g *graph, boot []part) *graph {
 	g.app, a.graph = a, g
 	a.Plugins.Listed = g.pluginsListed
 	return g.buildsItself(boot)
+}
+
+type jobsChanged func() dispatch.Change
+
+func (c jobsChanged) apply(*graph) error {
+	is := c()
+	if is.Waits != nil {
+		is.Waits.Queued(is.Since)
+	}
+	for _, w := range is.Dropped {
+		w.Dropped(is.Why)
+	}
+	return nil
 }

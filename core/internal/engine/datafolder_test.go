@@ -28,7 +28,7 @@ func TestAHistoryThatCantBeSavedSaysSoOnceAndWritesItAllDownWhenItCan(t *testing
 	its := loaded(a).automation("p").history()
 	ran := func() {
 		now := time.Now()
-		if err := a.graph.writer.apply(&ranRun{Name: "p", Entry: history.Entry{Run: runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeSuccess}}}); err != nil {
+		if err := ends(a, history.Entry{Run: runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeSuccess}}, "p"); err != nil {
 			t.Fatal(err)
 		}
 		_ = decidedNow(a, its, its.writesDown)
@@ -62,7 +62,7 @@ func TestWhatARunCostIsCountedOnceThoughItsHistoryCantBeSaved(t *testing.T) {
 	must(t, os.WriteFile(folder, nil, 0o600))
 	for i := range 2 {
 		at := now.Add(time.Duration(i) * time.Second)
-		must(t, a.graph.writer.applyAndAwait(t.Context(), &ranEnded{history.Entry{Run: runstatus.Run{Hook: "p", StartedAt: at, FinishedAt: &at, Outcome: runstatus.OutcomeSuccess}, Result: &llm.Result{Backend: "api", CostUSD: 2}}}))
+		must(t, a.graph.writer.applyAndAwait(t.Context(), itEnds(a, history.Entry{Run: runstatus.Run{StartedAt: at, FinishedAt: &at, Outcome: runstatus.OutcomeSuccess}, Result: &llm.Result{Backend: "api", CostUSD: 2}}, "p")))
 		if spent := a.graph.spending().kept(); !its.cantBeSaved() || len(spent) != i+1 {
 			t.Fatalf("after run %d: %+v", i+1, spent)
 		}

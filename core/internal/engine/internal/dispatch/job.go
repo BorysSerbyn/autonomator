@@ -1,31 +1,34 @@
 package dispatch
 
 import (
+	"cmp"
 	"context"
+	"fmt"
+	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
+var errFull = fmt.Errorf("not run: %d runs of it are waiting already", MaxPending)
+
 type Job struct {
-	Why      occurrence.Actual
-	Ask      any
-	QueuedAt *time.Time
-	Way      Way
-	Admits   Admission
-	does     func(ctx context.Context, j Job) error
-	atOnce   bool
-	at       time.Time
+	Why    occurrence.Actual
+	Way    Way
+	Work   Work
+	line   *history.Entry
+	atOnce func(ctx context.Context) error
+	at     time.Time
 }
 
-func AtOnce(does func(ctx context.Context) error) *Job {
-	return &Job{atOnce: true, does: func(ctx context.Context, _ Job) error { return does(ctx) }}
+type Work interface {
+	Does(ctx context.Context)
+	Queued(since time.Time)
+	Dropped(why error)
 }
 
-func (j Job) InTurn(does func(ctx context.Context, j Job) error) *Job {
-	j.does = does
-	return &j
-}
+func AtOnce(does func(ctx context.Context) error) *Job { return &Job{atOnce: does} }
 
 type Way struct {
 	OneAtATime bool
@@ -33,13 +36,7 @@ type Way struct {
 	StaleAfter time.Duration
 }
 
-type Admission interface {
-	Admits(ctx context.Context, j Job) (why occurrence.Actual, admitted bool)
-	Full(j Job)
-	Queued(j Job)
-}
-
-func (j Job) Of() string { return j.Why.Hook() }
+func (j *Job) of() string { return j.Why.Hook() }
 
 func (j *Job) goesStaleAt() time.Time {
 	at := j.at
@@ -57,9 +54,6 @@ func (j *Job) goesStaleAt() time.Time {
 
 const forever = 100 * 365 * 24 * time.Hour
 
-func first(a, b *Job) bool {
-	if sa, sb := a.goesStaleAt(), b.goesStaleAt(); !sa.Equal(sb) {
-		return sa.Before(sb)
-	}
-	return a.Of() < b.Of()
+func order(a, b *Job) int {
+	return cmp.Or(a.goesStaleAt().Compare(b.goesStaleAt()), strings.Compare(a.of(), b.of()))
 }

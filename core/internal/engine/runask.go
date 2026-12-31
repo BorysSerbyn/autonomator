@@ -6,7 +6,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
@@ -26,10 +25,6 @@ type runAsk struct {
 
 func newRunAsk(ctx context.Context, occ occurrence.Actual, dryRun bool, extra string, log io.Writer) *runAsk {
 	return &runAsk{occ: occ, ctx: ctx, dryRun: dryRun, extra: extra, log: log, begun: make(chan struct{}), done: make(chan struct{})}
-}
-
-func (q *runAsk) shows(occ occurrence.Actual) bool {
-	return (q == nil || !q.dryRun) && !occ.CatchesUp()
 }
 
 func (q *runAsk) begin() {
@@ -69,9 +64,4 @@ func (g *graph) asks(ctx context.Context, ask *runAsk) {
 	if g.heard(ctx, whatsAskedFor, asking(aRun, now.Format(time.RFC3339Nano), now, ask.occ, ask)) == 0 {
 		ask.answer(nil, errNotInstalled(name))
 	}
-}
-
-func askedBy(j dispatch.Job) *runAsk {
-	ask, _ := j.Ask.(*runAsk)
-	return ask
 }

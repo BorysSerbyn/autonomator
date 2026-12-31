@@ -344,7 +344,7 @@ func TestAStuckRunIsToldOnce(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "backup", "autonomator.schedule: \"0 9 * * *\"\nautonomator.outcome: {done: Done, nothingToDo: []}\n")
 	setEnabled(t, a, "backup", true)
-	recordRan(t, a, "backup", runstatus.Run{StartedAt: time.Now().Add(-3 * time.Hour), Outcome: runstatus.OutcomeRunning})
+	nowGoes(t, a, "backup", runstatus.Run{StartedAt: time.Now().Add(-3 * time.Hour), Outcome: runstatus.OutcomeRunning})
 	var told []string
 	for range 2 {
 		s := a.graph.shownAt(t, time.Now())

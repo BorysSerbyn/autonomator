@@ -19,7 +19,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
@@ -299,13 +298,13 @@ func TestNothingBeginsOnAThingThatsToGo(t *testing.T) {
 	if g.exists.At(n.Key()) == nil || g.exists.At(e.Key()) == nil {
 		t.Fatal("they're gone already, so this tests nothing")
 	}
-	runs := g.writer.apply(&ranRun{Name: "backup", Entry: history.Entry{Run: runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning}}, with: x})
+	runs := g.writer.apply(&runStarts{t.Context(), &automationRun{g: g, n: n, def: x, needs: n.actionNeeds(x), prepared: true, occ: occurrence.At("backup", occurrence.Manual, time.Now())}})
 	claims := g.writer.apply(&appsClaimed{by: n, hold: []*ExternalApp{e}})
 	letsGo()
 	if err := g.loop.OnceBuilt(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if runs == nil || claims == nil || g.has(n.Key()) || g.has(e.Key()) || len(n.going()) > 0 || e.claimed() {
+	if runs == nil || claims == nil || g.has(n.Key()) || g.has(e.Key()) || n.goesWith.Load() != nil || e.claimed() {
 		t.Fatalf("begun on what was to go: %v, %v, and there's %q", runs, claims, keysOf(g))
 	}
 }

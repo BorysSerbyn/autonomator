@@ -15,7 +15,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -197,7 +196,7 @@ func TestWhatWaitedAsTheDaemonStoppedRunsOnceOrIsRecordedWithItsGapWhateverChang
 			}
 		}, runs: true},
 		"a later time was missed": {only: "a time", waiting: func(_ *testing.T, a *App) {
-			recordMissed(a, dispatch.Job{Why: occurrence.At("acts", occurrence.OnEvent, due.Add(time.Hour))}, droppedRun(nil, "too late"))
+			recordMissed(a, occurrence.At("acts", occurrence.OnEvent, due.Add(time.Hour)), droppedRun(nil, "too late"))
 		}, runs: true},
 	} {
 		for kind, k := range kinds {
@@ -217,7 +216,7 @@ func TestWhatWaitedAsTheDaemonStoppedRunsOnceOrIsRecordedWithItsGapWhateverChang
 				}
 				k.comes(t, p)
 				waitUntil(t, "it waiting for its turn", func() bool {
-					return a.graph.automation("acts").hasUnwritten(func(r *unwrittenRun) bool { return r.Outcome == runstatus.OutcomeQueued })
+					return has(a.graph.automation("acts"), runstatus.OutcomeQueued)
 				})
 				waitUntil(t, "it being on the list", func() bool { return len(a.graph.toDo("acts").items.Due()) == 1 })
 				if c.waiting != nil {
@@ -266,9 +265,7 @@ func TestARunWhoseTurnComesAsTheDaemonStopsDoesntBegin(t *testing.T) {
 	addOnEvents(t, a, "acts", "program.yaml", "executable: ./act\nwrites: false\n"+hourly, "echo ran >> ran\n")
 	ctx, stop := context.WithCancel(context.Background())
 	stop()
-	n := a.graph.automation("acts")
-	r := &automationRun{g: a.graph, n: n, def: n.runnable(), occ: occurrence.At("acts", occurrence.OnEvent, hoursAgo(0)), admitted: true, log: os.Stderr}
-	if err := r.run(ctx); !errors.Is(err, errNextStart) || lastRunOf(a, "acts") != nil {
+	if err := a.graph.automation("acts").runFor(occurrence.At("acts", occurrence.OnEvent, hoursAgo(0)), nil).run(ctx); !errors.Is(err, errNextStart) || lastRunOf(a, "acts") != nil {
 		t.Fatalf("%v, recorded as %+v", err, lastRunOf(a, "acts"))
 	}
 }
@@ -304,9 +301,9 @@ func TestATimeThatComesAsTheDaemonStopsWaitsOnRecord(t *testing.T) {
 	ctx, stop := context.WithCancel(context.Background())
 	stop()
 	n := a.graph.automation("acts")
-	_, admitted := admission{n}.Admits(ctx, waitsInLine(a, dispatch.Job{Why: occurrence.At("acts", occurrence.OnEvent, hoursAgo(0))}))
-	if waits := n.toDo().items.Waiting(); admitted || len(waits) != 1 || !waits[0].Time.Equal(hoursAgo(0)) {
-		t.Fatalf("admitted: %v, on record: %+v", admitted, waits)
+	waitsInLine(a, occurrence.At("acts", occurrence.OnEvent, hoursAgo(0))).Work.Does(ctx)
+	if waits := n.toDo().items.Waiting(); len(n.runsNow()) > 0 || len(waits) != 1 || !waits[0].Time.Equal(hoursAgo(0)) {
+		t.Fatalf("it ran as %+v, on record: %+v", n.runsNow(), waits)
 	}
 }
 
@@ -315,7 +312,7 @@ func TestARunStillGoingIsntPruned(t *testing.T) {
 	writePrompt(t, a, "backup", "")
 	changeSetting(t, a, "history.max-runs", "100")
 	began := time.Now()
-	recordRan(t, a, "backup", runstatus.Run{StartedAt: began, Outcome: runstatus.OutcomeRunning, Deadline: new(began.Add(time.Hour))})
+	nowGoes(t, a, "backup", runstatus.Run{StartedAt: began, Outcome: runstatus.OutcomeRunning, Deadline: new(began.Add(time.Hour))})
 	for i := range 101 {
 		at := began.Add(time.Duration(i+1) * time.Second)
 		recordRun(a, occurrence.At("backup", occurrence.Manual, at), runstatus.Run{StartedAt: at, FinishedAt: &at, Outcome: runstatus.OutcomeSuccess})

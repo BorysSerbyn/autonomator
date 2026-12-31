@@ -48,7 +48,7 @@ func (n *toDoList) whatRan() (all []settled) {
 	}
 	its := of.history()
 	if its.cantBeSaved() {
-		for _, e := range of.runsNow() {
+		for _, e := range of.unwritten.Load().each() {
 			look(e)
 		}
 	}

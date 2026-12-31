@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -311,8 +310,8 @@ func TestAFolderThatDoesntAnswerHoldsUpNothingAPersonWaitsFor(t *testing.T) {
 			}
 		}
 		runs := func() error {
-			r := &automationRun{g: a.graph, n: n, def: n.runnable(), dryRun: true, log: io.Discard}
-			release, err := r.turn(t.Context(), time.Now())
+			r := dryRunOf(t.Context(), n)
+			release, err := r.prepares(t.Context())
 			if release != nil {
 				release()
 			}

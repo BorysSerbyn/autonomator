@@ -104,13 +104,12 @@ func TestATimeHandedOverBeforeTheDaemonDiesRunsOnceItsBack(t *testing.T) {
 	if len(waits) != 1 {
 		t.Fatalf("it took in %+v", waits)
 	}
-	j := jobFor(c.a, "sheet", waits[0])
 	c.dies()
 	c.goes()
 	c.at(hoursAgo(3).Add(2 * time.Minute))
 	c.p.loop.Going.Wait()
 	c.has(hours(3), hours(5, 4))
-	_ = c.p.disp.Take(t.Context(), j)
+	_ = c.p.disp.Take(t.Context(), jobFor(c.a, "sheet", waits[0]))
 	c.p.loop.Going.Wait()
 	c.at(hoursAgo(3).Add(3 * time.Minute))
 	c.dies()

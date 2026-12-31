@@ -14,7 +14,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
@@ -257,16 +256,16 @@ func TestABuiltInStreamHandsAnEventOnOnceAcrossARestart(t *testing.T) {
 
 func TestAnEventForAnAutomationThatAlreadyActsWaitsBesideItsRunOrNotAtAll(t *testing.T) {
 	a := testApp(t)
-	useModel(t, a, &fakeModel{})
+	m := &fakeModel{gate: make(chan struct{}), started: make(chan struct{})}
+	useModel(t, a, m)
 	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
 	addOnEvents(t, a, "triage", "triage.prompt", "---\nautonomator.on: {stream: cal}\nautonomator.batch: true\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
-	listen(t, a).loop.Close()
+	listen(t, a)
+	defer close(m.gate)
 	n := a.graph.automation("triage")
 	waits := func(ev occurrence.Observed) { takesIn(a, "triage", ev) }
 	waits(event("1", "meeting.started", time.Now()))
-	if _, admitted := (admission{n}).Admits(t.Context(), jobFor(a, "triage", n.toDo().items.Waiting()[0])); !admitted {
-		t.Fatal("the first wasn't let through")
-	}
+	<-m.started
 	waits(event("2", "meeting.started", time.Now()))
 	if len(n.toDo().items.Waiting()) != 2 {
 		t.Fatalf("an event joined a run already let through: %d waiting", len(n.toDo().items.Waiting()))
@@ -295,7 +294,7 @@ func TestWhileItsHistoryCantBeSavedARunGoesOnToItsEndOnceAndWhatComesAfterItWait
 	}
 	must(t, os.Remove(inTheWay))
 	must(t, decidedNow(a, its, its.writesDown))
-	waitUntil(t, "both written down", func() bool { return len(n.toDo().items.Waiting())+len(n.itsUnwritten()) == 0 })
+	waitUntil(t, "both written down", func() bool { return len(n.toDo().items.Waiting())+len(n.runsNow()) == 0 })
 	if outcomes, ran := ranFor(t, a, "open-meet"); outcomes[runstatus.OutcomeSuccess] != 2 || !slices.Equal(ran, []string{"1", "2"}) {
 		t.Fatalf("once it can be saved: %v for %v", outcomes, ran)
 	}
@@ -374,7 +373,7 @@ func TestWhatWaitsForItsHistoryToBeSavedCanBeStopped(t *testing.T) {
 	waitUntil(t, "nothing waiting any more", func() bool { return len(n.toDo().items.Waiting()) == 0 })
 	must(t, os.Remove(inTheWay))
 	must(t, decidedNow(a, its, its.writesDown))
-	waitUntil(t, "both written down", func() bool { return len(n.itsUnwritten()) == 0 })
+	waitUntil(t, "both written down", func() bool { return len(n.runsNow()) == 0 })
 	if outcomes, _ := ranFor(t, a, "open-meet"); outcomes[runstatus.OutcomeSuccess] != 1 || outcomes[runstatus.OutcomeStopped] != 1 {
 		t.Fatalf("once it can be saved: %v", outcomes)
 	}
@@ -386,7 +385,7 @@ func TestNothingComesByItselfBeforeItsHistoryIsThere(t *testing.T) {
 	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook, "true\n")
 	listen(t, a)
 	n, exist := a.graph.automation("open-meet"), a.graph.theApp().exists
-	first := waitsInLine(a, dispatch.Job{Why: occurrence.Of("open-meet", occurrence.OnEvent, event("1", "meeting.started", time.Now()))})
+	first := waitsInLine(a, occurrence.Of("open-meet", occurrence.OnEvent, event("1", "meeting.started", time.Now())))
 	but := map[string]statustree.Node{}
 	for _, x := range exist.All() {
 		if x != statustree.Node(n.history()) {
@@ -394,7 +393,8 @@ func TestNothingComesByItselfBeforeItsHistoryIsThere(t *testing.T) {
 		}
 	}
 	a.graph.writer.betweenChanges(func() { exist.Becomes(but) })
-	if _, admitted := (admission{n}).Admits(t.Context(), first); admitted || len(n.toDo().items.Waiting()) != 1 {
-		t.Fatalf("admitted: %v, with %d waiting", admitted, len(n.toDo().items.Waiting()))
+	first.Work.Does(t.Context())
+	if len(n.runsNow()) > 0 || len(n.toDo().items.Waiting()) != 1 {
+		t.Fatalf("it ran as %+v, with %d waiting", n.runsNow(), len(n.toDo().items.Waiting()))
 	}
 }

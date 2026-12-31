@@ -57,7 +57,7 @@ func (n *toDoList) tend(g *graph) {
 }
 
 func (n *runHistory) tend(g *graph) {
-	g.controller(n, does("write down what automation "+n.name+" ran").shortly("write down what it ran"), n.writesDown, fromStateChange{part: partOf(n.of, theUnwritten), of: n.of})
+	g.controller(n, does("write down what automation "+n.name+" ran").shortly("write down what it ran"), n.writesDown, fromStateChange{part: partOf(n.of, theJobs), of: n.of}, fromStateChange{part: partOf(n.of, theUnwritten), of: n.of})
 	g.prunes(n, does("prune the history of automation "+n.name).shortly("prune it"), n.prune)
 	g.judges(n, evaluating.Of2(&n.unfiled.why, g.hooksGoing(n), n.judged))
 }

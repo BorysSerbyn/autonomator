@@ -306,33 +306,103 @@ func ok[T any](v T, err error) func(testing.TB) T {
 	}
 }
 
+type madeUp struct {
+	of   *automation
+	over chan struct{}
+}
+
+func (m *madeUp) Does(ctx context.Context) {
+	m.of.g.disp.Going.Ends()
+	defer m.of.g.disp.Going.Begins()
+	select {
+	case <-m.over:
+	case <-ctx.Done():
+	}
+}
+
+func (m *madeUp) Queued(time.Time) {}
+func (m *madeUp) Dropped(error)    {}
+
+func (m *madeUp) shows(run *runstatus.Run, with *automationDefinition) error {
+	return m.of.g.writer.apply(&changeOf[*automation]{m.of, func(n *automation) error {
+		var line *history.Entry
+		var goes *runningVersion
+		if run != nil {
+			line = new(n.named(history.Entry{Run: *run}))
+			goes = &runningVersion{line.ID, with}
+		}
+		n.goesWith.Store(goes)
+		n.g.disp.Shows(n.name, m, line)
+		n.saysItsJobsChanged()
+		return nil
+	}})
+}
+
+func (m *madeUp) ends() error {
+	defer func() {
+		close(m.over)
+		for m.of.g.disp.Busy(m.of.name) {
+			time.Sleep(time.Millisecond)
+		}
+	}()
+	return m.shows(nil, nil)
+}
+
+func goes(n *automation, run runstatus.Run) (*madeUp, error) {
+	m := &madeUp{of: n, over: make(chan struct{})}
+	_ = n.g.disp.Take(context.Background(), dispatch.Job{Why: occurrence.At(n.name, occurrence.Manual, run.StartedAt), Work: m})
+	return m, m.shows(&run, n.definition.Load())
+}
+
 func recordRan(t testing.TB, a *App, name string, run runstatus.Run) {
 	t.Helper()
-	if err := a.change(&ranRun{Name: name, Entry: history.Entry{Run: run}}); err != nil {
+	if err := ends(a, history.Entry{Run: run}, name); err != nil {
 		t.Fatal(err)
 	}
 	hearsWhatRan(a, name)
 }
 
+func nowGoes(t testing.TB, a *App, name string, run runstatus.Run) *madeUp {
+	t.Helper()
+	m := ok(goes(a.graph.automation(name), run))(t)
+	hearsWhatRan(a, name)
+	return m
+}
+
+func ends(a *App, e history.Entry, name string) error {
+	return a.graph.writer.apply(itEnds(a, e, name))
+}
+
+func itEnds(a *App, e history.Entry, name string) Mutation {
+	return &changeOf[*automation]{a.graph.automation(name), func(n *automation) error {
+		n.notes(e)
+		return nil
+	}}
+}
+
+func entryFor(occ occurrence.Actual, run runstatus.Run) history.Entry {
+	return history.Entry{Run: forOccurrence(run, occ), Events: occ.Observed()}
+}
+
 func recordRun(a *App, occ occurrence.Actual, run runstatus.Run) {
 	if occ.Origin() == occurrence.OnEvent {
-		waitsInLine(a, dispatch.Job{Why: occ})
+		waitsInLine(a, occ)
 	}
-	ends(a, entryFor(occ, run))
+	_ = ends(a, entryFor(occ, run), occ.Hook())
 	hearsWhatRan(a, occ.Hook())
 }
 
-func recordMissed(a *App, j dispatch.Job, run runstatus.Run) {
-	waitsInLine(a, j)
-	_ = a.graph.writer.apply(&changeOf[*automation]{a.graph.automation(j.Of()), func(n *automation) error {
+func recordMissed(a *App, why occurrence.Actual, run runstatus.Run) {
+	waitsInLine(a, why)
+	_ = a.graph.writer.apply(&changeOf[*automation]{a.graph.automation(why.Hook()), func(n *automation) error {
 		for _, i := range n.toDo().items.Waiting() {
-			if left, _ := n.leftOf(i); left.Key() == j.Why.Key() {
-				n.turnsAway(j.Why, run)
+			if left, _ := n.leftOf(i); left.Key() == why.Key() {
+				return n.turnsAway(why, run)
 			}
 		}
 		return nil
 	}})
-	hearsWhatRan(a, j.Of())
+	hearsWhatRan(a, why.Hook())
 }
 
 func jobFor(a *App, name string, i todo.Item) dispatch.Job {
@@ -353,23 +423,27 @@ func onALoopOfItsOwn(ctx context.Context) *mainloop.Loop {
 	return l
 }
 
-func waitsInLine(a *App, j dispatch.Job) dispatch.Job {
-	its := a.graph.toDo(j.Of())
+func waitsInLine(a *App, why occurrence.Actual) dispatch.Job {
+	its := a.graph.toDo(why.Hook())
 	_ = a.graph.writer.apply(&changeOf[*toDoList]{its, func(n *toDoList) error {
-		if !j.Why.IsATime() {
-			return n.items.Add(todo.Item{Since: time.Now(), WhatFor: history.WhatFor{Events: j.Why.Observed()}})
+		if !why.IsATime() {
+			return n.items.Add(todo.Item{Since: time.Now(), WhatFor: history.WhatFor{Events: why.Observed()}})
 		}
-		is, passed := n.listener().FiledTime(j.Why.At(), n.isAt())
-		err := errors.Join(n.misses(passed), n.items.Add(todo.ForTime(j.Why.At(), time.Now())))
+		is, passed := n.listener().FiledTime(why.At(), n.isAt())
+		err := errors.Join(n.misses(passed), n.items.Add(todo.ForTime(why.At(), time.Now())))
 		n.moveTo(is)
 		return err
 	}})
 	for _, i := range its.items.Waiting() {
-		if i.Key() == j.Why.Key() {
-			return jobFor(a, j.Of(), i)
+		if i.Key() == why.Key() {
+			return jobFor(a, why.Hook(), i)
 		}
 	}
-	return j
+	return *a.graph.automation(why.Hook()).jobFor(why, nil)
+}
+
+func has(n *automation, outcome runstatus.Outcome) bool {
+	return n.hasNow(func(r *history.Entry) bool { return r.Outcome == outcome })
 }
 
 func takesIn(a *App, name string, evs ...occurrence.Observed) {
@@ -678,4 +752,9 @@ func trusts(t *testing.T, a *App, s Store, name string) {
 	if _, err := asked(a).ApplyTrust(s, name, r, OnlyTrust); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func dryRunOf(ctx context.Context, n *automation) *automationRun {
+	occ := occurrence.At(n.name, occurrence.Manual, time.Now())
+	return n.runFor(occ, newRunAsk(ctx, occ, true, "", io.Discard))
 }

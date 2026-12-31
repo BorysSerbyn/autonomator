@@ -354,9 +354,7 @@ func runPrompt(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 	if saveSession && !llm.PicksSessionID(backend) {
 		sessionID = newSessionID()
 	}
-	if err := rc.note(backend.Name(), sessionID); err != nil {
-		return res, err
-	}
+	rc.note(backend.Name(), sessionID)
 	if cfg.WorkFolder != cfg.Folder {
 		if err := os.MkdirAll(cfg.WorkFolder, 0o700); err != nil {
 			return res, err
@@ -378,14 +376,12 @@ func runPrompt(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 		logTo(rc.log, "the computer slept during the run (%v); running it again", err)
 		if saveSession && !llm.PicksSessionID(backend) {
 			sessionID = newSessionID()
-			if err := rc.note("", sessionID); err != nil {
-				return res, err
-			}
+			rc.note("", sessionID)
 		}
 		out, err = attempt()
 	}
 	if out != nil && out.SessionID != "" {
-		err = errors.Join(err, rc.note("", out.SessionID))
+		rc.note("", out.SessionID)
 	}
 	res.Agent = out
 	if out != nil {

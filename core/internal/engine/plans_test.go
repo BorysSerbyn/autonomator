@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
@@ -135,7 +134,7 @@ func TestRecordsFromBeforeOriginsStillMatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, h := range []int{10, 12} {
-		recordMissed(a, dispatch.Job{Why: occurrence.At("sheet", occurrence.OnEvent, at(h))}, droppedRun(nil, "not run"))
+		recordMissed(a, occurrence.At("sheet", occurrence.OnEvent, at(h)), droppedRun(nil, "not run"))
 	}
 	if runs, err := history.List(a.Layout.History(), history.Filter{Hook: "sheet"}); err != nil || len(runs) != 3 {
 		t.Fatalf("recorded again: %+v %v", runs, err)
