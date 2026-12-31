@@ -24,7 +24,8 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 | `dataset-data/<name>/` | What's in a dataset, changed only through its commands: a folder per version (`v2/`), with its files beside the `dataset.yaml` they fit. The highest is what it holds. What didn't fit is in `set-aside/` | |
 | `history/<name>/`, `notifications/` | Runs, the gaps among them, and notifications, a JSON file each | |
 | `session-folders/<name>/`, `reports/` | Where a prompt that saves its session works, and runs written out to read | |
-| `state/`, `seen/`, `spent/` | What the daemon must know after a restart: what it keeps of each thing I installed (its trust, pause, settings and memories, the template it came from, and which of its gaps I dismissed or asked to catch up on), a file each, each stream's log (the events it gave, with what they hold until each has run or is recorded as missed, where it's read to and what it's failing of), and the week's spend | |
+| `state/`, `seen/`, `spent/` | What the daemon must know after a restart: what it keeps of each thing I installed (its trust, pause, settings and memories, the template it came from, up to when it has heard the clock, the times I backfilled, and which gaps I dismissed or asked to catch up on), a file each, each stream's log (the events it gave, with what they hold until each has run or is recorded as missed, where it's read to and what it's failing of), and the week's spend | |
+| `to-do-converted/` | What an upgrade replaced of the lists earlier versions kept of what's to run, as it was | |
 | `daemon.sock` | Where commands reach the daemon | |
 | `secrets.json` | A server's secrets; a desktop keeps them in the OS's store | |
 | `mcp.json` | Where the daemon serves MCP, and its token | |
