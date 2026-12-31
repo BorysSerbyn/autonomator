@@ -26,7 +26,12 @@ type logEntry struct {
 
 type waiting struct {
 	occurrence.Observed
-	For []string `json:"heardBy,omitempty"`
+	For   []string `json:"heardBy,omitempty"`
+	lined []string
+}
+
+func (w *waiting) left() []string {
+	return slices.DeleteFunc(slices.Clone(w.For), func(name string) bool { return slices.Contains(w.lined, name) })
 }
 
 type Failure struct {
@@ -39,13 +44,15 @@ func (e logEntry) FiledAs(id string) logEntry { e.id = id; return e }
 
 func (e logEntry) waits() bool { return e.Waits != nil }
 
-func (e logEntry) waitsFor(name string) bool { return e.waits() && slices.Contains(e.Waits.For, name) }
+func (e logEntry) waitsFor(name string) bool {
+	return e.waits() && slices.Contains(e.Waits.left(), name)
+}
 
 func inShort(e logEntry) logEntry {
 	if e.waits() {
 		ev := e.Waits.Observed
 		ev.Data = nil
-		e.Waits = &waiting{ev, e.Waits.For}
+		e.Waits = &waiting{ev, e.Waits.For, e.Waits.lined}
 	}
 	return e
 }
@@ -83,10 +90,20 @@ func (w *whatWaits) now(e logEntry) {
 		w.each = append(w.each, inShort(e))
 	case at < 0:
 	case e.waits():
+		lined := w.each[at].Waits.lined
 		w.each[at] = inShort(e)
+		w.each[at].Waits.lined = append(e.Waits.lined, lined...)
 	default:
 		w.each = slices.Delete(w.each, at, at+1)
 	}
+}
+
+func (w *whatWaits) of(event string) (e logEntry, waits bool) {
+	each := w.all()
+	if i := slices.IndexFunc(each, func(e logEntry) bool { return e.Event == event }); i >= 0 {
+		return each[i], true
+	}
+	return e, false
 }
 
 func (w *whatWaits) noMore() {
@@ -203,7 +220,7 @@ func (l Log) New(events []occurrence.Observed, cursor string, now time.Time, who
 		entry := logEntry{Event: e.ID, At: now, Cursor: l.Cursor()}
 		if !l.inMemory {
 			if names, known := whoTakes(e); len(names) > 0 || !known {
-				entry.Waits = &waiting{e, names}
+				entry.Waits = &waiting{Observed: e, For: names}
 			}
 		}
 		if i == len(fresh)-1 {
@@ -235,13 +252,17 @@ func (l Log) EachWaiting(do func(ev occurrence.Observed, whoFor []string)) {
 	for _, e := range l.waiting.all() {
 		ev := e.Waits.Observed
 		ev.Heard = e.At
-		do(ev, e.Waits.For)
+		do(ev, e.Waits.left())
 	}
 }
 
-func (l Log) WaitsFor(name string) (since time.Time, waits bool) {
+func (l Log) WaitsFor(name string) bool {
+	return slices.ContainsFunc(l.waiting.all(), func(e logEntry) bool { return e.waitsFor(name) })
+}
+
+func (l Log) NeedsLinesOf(name string) (since time.Time, needs bool) {
 	each := l.waiting.all()
-	if i := slices.IndexFunc(each, func(e logEntry) bool { return e.waitsFor(name) }); i >= 0 {
+	if i := slices.IndexFunc(each, func(e logEntry) bool { return slices.Contains(e.Waits.For, name) }); i >= 0 {
 		return each[i].At, true
 	}
 	return since, false
@@ -251,37 +272,53 @@ func (l Log) IsFor(event, name string) (is, logged bool) {
 	if l.a == nil {
 		return false, false
 	}
-	e, logged := l.a.Newest(func(e logEntry) bool { return e.Event == event })
-	return e.waitsFor(name), logged
+	if e, waits := l.waiting.of(event); waits {
+		return e.waitsFor(name), true
+	}
+	_, logged = l.a.Newest(func(e logEntry) bool { return e.Event == event })
+	return false, logged
 }
 
 func (l Log) WaitsForThese(event string, names []string) error {
-	return l.changesWaiting(event, func([]string) []string { return names })
+	return l.changesWaiting(event, func(w *waiting) { w.For = names })
 }
 
 func (l Log) WaitsNoMore(event string, forThese ...string) error {
-	return l.changesWaiting(event, func(names []string) []string {
-		return slices.DeleteFunc(slices.Clone(names), func(name string) bool { return slices.Contains(forThese, name) })
+	return l.changesWaiting(event, func(w *waiting) {
+		w.For = slices.DeleteFunc(slices.Clone(w.For), func(name string) bool { return slices.Contains(forThese, name) })
 	})
 }
 
-func (l Log) changesWaiting(event string, to func(names []string) []string) error {
-	each := l.waiting.all()
-	i := slices.IndexFunc(each, func(e logEntry) bool { return e.Event == event })
-	if i < 0 {
+func (l Log) HasLinesOf(event string, these ...string) error {
+	e, waits := l.waiting.of(event)
+	if !waits {
 		return nil
 	}
-	e := each[i]
-	names := to(e.Waits.For)
-	if len(names) == 0 {
+	is := *e.Waits
+	if is.lined = append(slices.Clone(is.lined), these...); len(is.left()) == 0 {
+		return l.WaitsNoMore(event, is.For...)
+	}
+	is.lined = these
+	e.Waits = &is
+	l.waiting.now(e)
+	return nil
+}
+
+func (l Log) changesWaiting(event string, change func(*waiting)) error {
+	e, waits := l.waiting.of(event)
+	if !waits {
+		return nil
+	}
+	is := *e.Waits
+	if change(&is); len(is.left()) == 0 {
 		e.Waits = nil
 		return l.changes(e)
 	}
 	whole, err := l.whole(e)
-	if err != nil || len(names) == len(e.Waits.For) {
+	if err != nil {
 		return err
 	}
-	whole.Waits.For = names
+	whole.Waits.For = is.For
 	return l.changes(whole)
 }
 

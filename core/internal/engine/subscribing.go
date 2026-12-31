@@ -113,10 +113,13 @@ func (g *graph) heard(ctx context.Context, stream string, evs ...occurrence.Obse
 }
 
 func (g *graph) whoTakes(stream string) streams.WhoTakes {
-	list := g.subscribedTo(stream).list.Load()
 	return func(ev occurrence.Observed) (names []string, known bool) {
-		if list == nil || g.loop.StillBuilds() {
+		if g.loop.StillBuilds() {
 			return nil, false
+		}
+		list := g.subscribedTo(stream).list.Load()
+		if list == nil {
+			list = g.subscribersOf(stream)
 		}
 		for _, t := range list.to[fromTheOutside] {
 			if t.takes != nil && t.hears(ev) && t.takes(ev) {
