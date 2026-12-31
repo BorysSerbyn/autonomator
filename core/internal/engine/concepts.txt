@@ -80,6 +80,7 @@ apps: apps.go
 setup: setup.go
 what comes with the app: comeswith.go
 templates: templates.go templateupdates.go templatestaken.go
+pages: pages.go
 notifications: runnotifications.go keepnotifications.go followednotifications.go waitingnotices.go
 the app's own tools: owntools.go
 pausing: pausing.go

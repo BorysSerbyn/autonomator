@@ -33,7 +33,10 @@ func TestValidate(t *testing.T) {
 		},
 		"a page with no title": func(a *App) { a.Pages = []Page{{ID: "today", Icon: "clock"}} },
 		"an unknown icon":      func(a *App) { a.Pages = []Page{{ID: "today", Title: "Today", Icon: "sun"}} },
-		"landing nowhere":      func(a *App) { a.Landing = "today" },
+		"landing where nothing may be": func(a *App) {
+			a.Pages, a.Landing = []Page{{ID: "today", Title: "Today", Icon: "clock", Templates: []string{"x/y"}}}, "today"
+		},
+		"landing nowhere": func(a *App) { a.Landing = "today" },
 	} {
 		a := good
 		change(&a)
