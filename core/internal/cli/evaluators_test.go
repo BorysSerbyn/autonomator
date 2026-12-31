@@ -7,10 +7,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+
+	"github.com/google/jsonschema-go/jsonschema"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
@@ -50,6 +55,7 @@ func TestEveryGraphOfWhatsFollowedIsDrawnForItsRoom(t *testing.T) {
 					return drawn(asked).Graph.Followed
 				}
 				everything := ask(runstatus.FollowedAsked{})
+				keepsItsContract(t, everything)
 				if len(everything.Graphs) != 9 {
 					t.Fatalf("the legend holds %d graphs", len(everything.Graphs))
 				}
@@ -149,6 +155,23 @@ func opensIn(d *runstatus.Followed) (folds, rows []string) {
 		}
 	}
 	return folds, rows
+}
+
+var drawingContract = sync.OnceValues(func() (*jsonschema.Resolved, error) {
+	b, err := os.ReadFile(filepath.Join(contractsDir, "run-status.schema.json"))
+	if err != nil {
+		return nil, err
+	}
+	var status jsonschema.Schema
+	if err := json.Unmarshal(b, &status); err != nil {
+		return nil, err
+	}
+	return (&jsonschema.Schema{Ref: "#/$defs/RunStatusFollowed", Defs: status.Defs}).Resolve(nil)
+})
+
+func keepsItsContract(t *testing.T, d *runstatus.Followed) {
+	t.Helper()
+	validates(t, ok(drawingContract())(t), "a drawing", d)
 }
 
 func holdsTogether(t *testing.T, d *runstatus.Followed) {

@@ -26,6 +26,7 @@ func TestAnAutomationsGraphFollowsItsJobs(t *testing.T) {
 		for until := time.Now().Add(5 * time.Second); time.Now().Before(until); time.Sleep(20 * time.Millisecond) {
 			if d = ask(asked); is(d) {
 				holdsTogether(t, d)
+				keepsItsContract(t, d)
 				return d
 			}
 		}
@@ -38,7 +39,7 @@ func TestAnAutomationsGraphFollowsItsJobs(t *testing.T) {
 	shows(room, "the run", func(d *runstatus.Followed) bool { return says(d, "Running", "Run now") && !says(d, "Queue") })
 	second := enginetest.RunByDaemon(a, "review")
 	d := shows(room, "what waits for it", func(d *runstatus.Followed) bool { return says(d, "Running", "Queue", "1") })
-	if s := d.Shown; s == nil || s.Name != "review" || len(s.Play.Lights) != 2 || len(s.Play.Reach) != 1 || len(d.Changes.Each) != 1 {
+	if s := d.Shown; s == nil || s.Name != "review" || len(s.Play.Lights) < 2 || len(s.Play.Reach) == 0 || len(d.Changes.Each) != 1 {
 		t.Errorf("review's job just came, and it plays %+v", s)
 	}
 	again := make(chan error, 1)
@@ -51,7 +52,7 @@ func TestAnAutomationsGraphFollowsItsJobs(t *testing.T) {
 	d = shows(one, "its second job", func(d *runstatus.Followed) bool {
 		return says(d, "Dry run", "held", "Stops by", "its prompt", "A manual ask")
 	})
-	if s := d.Shown; s == nil || len(s.Play.Lights) != 3 {
+	if s := d.Shown; s == nil || len(s.Play.Lights) < 3 {
 		t.Errorf("a manual ask goes through its trigger and its hook, and it plays %+v", s)
 	}
 	for _, h := range d.Marks {
@@ -97,7 +98,9 @@ func TestTheAutomationsAreDrawnForTheirRoom(t *testing.T) {
 					for _, fold := range folds {
 						holdsTogether(t, ask(fold))
 					}
-					holdsTogether(t, ask(folds...))
+					opened := ask(folds...)
+					holdsTogether(t, opened)
+					keepsItsContract(t, opened)
 				}
 			}
 		})

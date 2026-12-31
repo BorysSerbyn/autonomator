@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/routes"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/tenths"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -57,7 +58,7 @@ func Draw(m *Model, asked runstatus.FollowedAsked) *runstatus.Followed {
 	if d.Graphs = []runstatus.FollowedGraph{}; one != nil {
 		d.Page.Legend = runstatus.Frame{Width: d.width, Height: pathHigh}
 		d.Graphs = []runstatus.FollowedGraph{
-			{GraphKind: runstatus.GraphKind{Title: "All automations"}},
+			{GraphKind: runstatus.GraphKind{Title: "All automations", Icon: edge.IconBolt}},
 			{GraphKind: runstatus.GraphKind{Title: one.Name, Icon: one.Icon}, Word: one.Name, Here: true, Press: runstatus.FollowedAsked{Graph: one.Name}}}
 	}
 	high := float64(asked.Height) - d.Page.Legend.Height

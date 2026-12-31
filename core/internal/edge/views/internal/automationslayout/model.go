@@ -3,6 +3,7 @@ package automationslayout
 import (
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -107,7 +108,7 @@ func (m *Model) stream(name string) *Stream {
 			return s
 		}
 	}
-	return &Stream{Name: name}
+	return &Stream{Name: name, Icon: edge.IconWave, Hint: []string{"It isn't installed"}, Health: runstatus.HealthError}
 }
 
 func (m *Model) jobs(are func(*Job) bool) (is []*Job) {
