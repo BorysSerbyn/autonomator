@@ -298,3 +298,42 @@ func TestWhatAStreamIsFailingOfIsInItsLogUntilItWorks(t *testing.T) {
 		t.Fatalf("an event, even one after the clock was set back, leaves it failing of %+v", log.Failing())
 	}
 }
+
+func TestAnEventWithALineOfSomeIsWrittenAgainOnlyOnceAllHaveOne(t *testing.T) {
+	dir, now := t.TempDir(), time.Now()
+	log, err := streams.OpenLog(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := log.New([]occurrence.Observed{{ID: "1", Type: "started", Data: map[string]any{"link": "x"}}}, "", now, heardBy("notes", "greets")); err != nil {
+		t.Fatal(err)
+	}
+	onDisk := func() string {
+		t.Helper()
+		files, err := os.ReadDir(dir)
+		if err != nil || len(files) != 1 {
+			t.Fatalf("its log holds %v %v", files, err)
+		}
+		raw, err := os.ReadFile(filepath.Join(dir, files[0].Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	was := onDisk()
+	if err := log.HasLinesOf("1", "notes"); err != nil || onDisk() != was || log.WaitsFor("notes") || !log.WaitsFor("greets") {
+		t.Fatalf("with a line of one of two: %s %v", onDisk(), err)
+	}
+	if _, needs := log.NeedsLinesOf("notes"); !needs {
+		t.Fatal("the line may go though only it says the event is over")
+	}
+	if err := log.MoveTo("further", now); err != nil || log.WaitsFor("notes") {
+		t.Fatalf("it waits for notes again once the stream moved on: %v", err)
+	}
+	if err := log.HasLinesOf("1", "greets"); err != nil || strings.Contains(onDisk(), "link") {
+		t.Fatalf("with a line of both: %s %v", onDisk(), err)
+	}
+	if _, needs := log.NeedsLinesOf("notes"); needs {
+		t.Fatal("it still needs a line though it's over")
+	}
+}

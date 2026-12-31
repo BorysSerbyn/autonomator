@@ -259,7 +259,7 @@ func (r *automationRun) files(e history.Entry) (line history.Entry, err error) {
 	if r.entry.ID = line.ID; err != nil || r.waitsNoMore || line.Origin != occurrence.OnEvent {
 		return line, err
 	}
-	if r.waitsNoMore = true; r.g.waitNoMoreFor(r.n.name, r.occ.Observed()) != nil {
+	if r.waitsNoMore = true; r.g.haveALineOf(r.n.name, r.occ.Observed()) != nil {
 		r.n.history().onEvents.Store(&line.ID)
 	}
 	return line, nil

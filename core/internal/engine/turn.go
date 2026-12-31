@@ -52,7 +52,9 @@ func (c *notStarted) apply(g *graph) error {
 	c.run.shownNoMore()
 	errs := []error{c.run.n.toDo().letsPass(c.run.live(droppedRun(c.run.queuedAt, c.why)), c.run.n)}
 	if c.run.occ.Origin() == occurrence.OnEvent {
-		errs = append(errs, g.waitNoMoreFor(c.run.n.name, c.run.occ.Observed()))
+		for _, ev := range c.run.occ.Observed() {
+			errs = append(errs, g.streamLog(ev.Stream).WaitsNoMore(ev.ID, c.run.n.name))
+		}
 	}
 	for _, p := range c.because {
 		if p.Quiet || p.Failed != nil {

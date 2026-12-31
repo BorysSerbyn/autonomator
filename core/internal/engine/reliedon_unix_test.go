@@ -128,9 +128,7 @@ func TestARunWaitingAsWhatItReliesOnTurnsRedLeavesNothing(t *testing.T) {
 	if err := j.Work.(*automationRun).run(t.Context()); err == nil {
 		t.Fatal("it ran while what it relies on is red")
 	}
-	if last := n.lastRun(); last != nil || !n.toDo().items.Empty() {
-		t.Fatalf("it's recorded as %+v, and still has %+v to run", last, n.toDo().items.Waiting())
-	}
+	waitUntil(t, "nothing recorded, and nothing left to run", func() bool { return n.lastRun() == nil && n.toDo().items.Empty() })
 }
 
 func TestWhatAnAutomationNeedsIsntNeededByTheOneThatReliesOnIt(t *testing.T) {
