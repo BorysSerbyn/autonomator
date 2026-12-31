@@ -95,8 +95,15 @@ func (d *drawing) lookOf(l looks, j *Job) look {
 	return l.others
 }
 
+func (d *drawing) footHigh() float64 {
+	if d.EndedLast == nil {
+		return 10
+	}
+	return footHigh
+}
+
 func (d *drawing) needs(l looks, groups []group, first int) float64 {
-	high := padAbove + float64(len(groups))*(groupHead+groupGap) + footHigh
+	high := padAbove + float64(len(groups))*(groupHead+groupGap) + d.footHigh()
 	for _, g := range groups {
 		for _, j := range g.jobs {
 			if first--; first >= 0 {
@@ -174,7 +181,7 @@ func (is *dispatcher) isNarrow() bool { return is.width < 190 }
 
 func (is *dispatcher) jobs(fit, over int) {
 	if len(is.groups) == 0 {
-		x, y := is.x+is.width/2, is.y+(is.high-footHigh)/2
+		x, y := is.x+is.width/2, is.y+(is.high-is.footHigh())/2
 		is.write(x, y-8, runstatus.FollowedText{Text: "Nothing runs", Align: center, Tone: second})
 		is.write(x, y+10, runstatus.FollowedText{Text: "Nothing waits", Align: center, Tone: second})
 		return

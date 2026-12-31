@@ -79,7 +79,7 @@ func (w *atWork) runs(a engine.AutomationAtWork) string {
 }
 
 func (w *atWork) automation(a engine.AutomationAtWork) *automationslayout.Automation {
-	is := &automationslayout.Automation{Name: a.Name, Icon: edge.IconClock, Runs: w.runs(a), Stands: words.Capitalize(nodeSummary(a.Node)), Health: a.Node.Status.Health}
+	is := &automationslayout.Automation{Name: a.Name, Icon: edge.IconClock, Runs: w.runs(a), Stands: underItsName(a.Name, a.Node), Health: a.Node.Status.Health}
 	if a.On != nil {
 		is.Icon = edge.IconBolt
 	}

@@ -214,7 +214,7 @@ func (f *followed) seen(m *followedlayout.Model, end engine.EndFacts) {
 	switch end.Word {
 	case engine.EndAutomations:
 		for _, h := range shownIn[struct{ Rows []engine.HookFacts }](end).Rows {
-			seen.Automations = append(seen.Automations, followedlayout.Row{Name: h.Name, Says: words.Capitalize(nodeSummary(h.Node)), Health: h.Health, Remote: h.Remote, By: f.each[automationPrefix+":"+h.Name+": "+engine.ItsRow]})
+			seen.Automations = append(seen.Automations, followedlayout.Row{Name: h.Name, Says: underItsName(h.Name, h.Node), Health: h.Health, Remote: h.Remote, By: f.each[automationPrefix+":"+h.Name+": "+engine.ItsRow]})
 		}
 		slices.SortStableFunc(seen.Automations, byName)
 	case engine.EndStreams:

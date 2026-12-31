@@ -62,7 +62,9 @@ public struct FollowedDrawing: Sendable {
 
     public var title: String? { told.graphs.first { $0.here == true }?.title }
 
-    public func title(of asked: FollowedAsked) -> String? { legend[asked.graph ?? ""]?.title ?? asked.graph ?? told.title }
+    public func title(of asked: FollowedAsked) -> String? {
+        legend[asked.graph ?? ""]?.title ?? asked.graph ?? told.title
+    }
 
     func lists(_ key: String) -> Bool { told.changes.each.contains { $0.key == key } }
 
@@ -115,7 +117,8 @@ extension FollowedDrawing {
         if let mark = near.min(by: { Self.area($0) < Self.area($1) }) {
             return FollowedPointed(
                 key: mark.key, label: mark.label, says: mark.says ?? [], ran: mark.ran, does: mark.does,
-                press: mark.press, opens: mark.opens?.opens, lit: lit(by: mark.joined, [mark.key] + (mark.with ?? [])), leads: mark.leads)
+                press: mark.press, opens: mark.opens?.opens,
+                lit: lit(by: mark.joined, [mark.key] + (mark.with ?? [])), leads: mark.leads)
         }
         let row = (told.rows ?? []).first {
             CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height).contains(at)
