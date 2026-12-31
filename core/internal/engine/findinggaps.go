@@ -9,15 +9,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 )
 
-func (n *runHistory) itsGaps() history.Gaps {
-	if is := n.gaps.Load(); is != nil {
-		return *is
-	}
-	return history.Gaps{}
-}
-
-func (n *runHistory) knowsItsGaps() bool { return n.gapsFrom.Load() != nil }
-
 func (n *runHistory) looksForItsGaps(ctx context.Context) {
 	if n.looker != nil && !n.knowsItsGaps() {
 		_ = n.g.run(ctx, n.looker)

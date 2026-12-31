@@ -55,12 +55,6 @@ func (n *automation) isCaughtUp() bool {
 	return c != nil && (c.Left == 0 || n.TakenIn() && n.runnable() == nil)
 }
 
-type caughtUp struct {
-	runstatus.CatchingUp
-	stopped bool
-	at      time.Time
-}
-
 func (n *automation) endsCatchUp(stopped bool) error {
 	was := n.catchingUp()
 	if was == nil {
@@ -73,3 +67,10 @@ func (n *automation) endsCatchUp(stopped bool) error {
 }
 
 func (n *automation) catchesUp() bool { return n.toldOfGaps().CatchUp != nil }
+
+func (n *automation) toldOfGaps() toldOfGaps {
+	if told := n.told.Load(); told != nil {
+		return *told
+	}
+	return toldOfGaps{}
+}

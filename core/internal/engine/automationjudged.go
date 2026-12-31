@@ -26,7 +26,7 @@ const (
 
 func (g *graph) judgesAutomation(n *automation) {
 	set := g.evaluator(n, HowItsSet, evaluating.Of5(&n.definition, &n.unloaded, &n.goesWith, &n.trusted, &n.paused, n.howItsSet))
-	n.runsGo = g.evaluator(n, HowItsRunsGo, evaluating.Of5(set, n.runsRead(), &n.told, n.placeRead(), g.theTime(), n.howItsRunsGo))
+	n.runsGo = g.evaluator(n, HowItsRunsGo, evaluating.Of5(set, n.runsRead(), &n.told, n.itsPlace(), g.theTime(), n.howItsRunsGo))
 	facts := g.evaluator(n, WhatElseItKnows, evaluating.Of6(set, &n.folderIs, &n.ping, &n.waiting.held, &n.stuck, &n.lines, n.whatElseItKnows))
 	g.judges(n, evaluating.Of6(set, n.runsGo, facts, &n.circles, &n.taken, g.hooksGoing(n), n.judged))
 	n.row = g.evaluator(n, ItsRow, evaluating.Of5(n.status, &n.unloaded, needsOfIts(n), g.theApp().listable, g.theApp().grey(), n.asRow))
@@ -85,8 +85,13 @@ func (is automationSet) paused(name string) *problem.Problem {
 	return &problem.Problem{What: what, Fix: said.T(said.Cmd(Hooks.Name(), "resume", name)), Severity: problem.Error}
 }
 
-func (n *automation) placeRead() evaluating.Input[*occurrence.Place] {
-	return evaluating.Of1(alongLines(&n.lines, (*toDoList).placeRead), func(each []*occurrence.Place) (is *occurrence.Place) {
+type isOnTheClock interface {
+	statustree.Node
+	placeRead() evaluating.Input[*occurrence.Place]
+}
+
+func (n *automation) itsPlace() evaluating.Input[*occurrence.Place] {
+	return evaluating.Of1(alongLines(&n.lines, isOnTheClock.placeRead), func(each []*occurrence.Place) (is *occurrence.Place) {
 		for _, p := range each {
 			is = p
 		}

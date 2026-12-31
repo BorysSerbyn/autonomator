@@ -129,11 +129,6 @@ func (g *graph) isOverFor(name string, ev occurrence.Observed, looks func(n *aut
 	return over
 }
 
-func (n *automation) ranAmongTheLatest(_ time.Time, each func(*history.Entry)) error {
-	n.history().runs.EachKept(each)
-	return nil
-}
-
 func haveTheirLines(log streams.Log, ended []endedInALine) error {
 	var errs []error
 	for _, is := range ended {

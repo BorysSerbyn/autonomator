@@ -48,7 +48,7 @@ what's told of the evaluators: evaluatorfacts.go
 remembering the last changes: lastchanges.go
 rows: rows.go
 the lists: lists.go
-automations: automation.go runsofone.go pingid.go hookstore.go runconfig.go trigger.go attached.go llm.go cantdo.go providersofaprompt.go program.go readiness.go lastrun.go automationjudged.go reliedon.go
+automations: automation.go runsofone.go pingid.go hookstore.go runconfig.go trigger.go attached.go llm.go cantdo.go providersofaprompt.go program.go readiness.go lastrun.go automationjudged.go reliedon.go opengaps.go
 the app's node: appnode.go desiredgraph.go realgraph.go
 the main loop: mainloop.go
 the status: status.go
@@ -66,11 +66,12 @@ external apps: externalapp.go holds.go claiming.go
 program dependencies: programdependencies.go
 daemon: daemon.go daemonsocket.go pipeline.go asked.go permissionrequests.go daemonstop_*.go
 runs: run.go runask.go admission.go turn.go
-an automation's history: runhistory.go historygaps.go
+an automation's history: runhistory.go
 an automation's to-do list: todolist.go whatcomes.go settling.go
 what's asked for: whatsaskedfor.go
 what it was told of its gaps: toldofgaps.go
-gaps: gaps.go opengaps.go catchup.go
+gaps: gaps.go findinggaps.go catchup.go
+catching up: catchingup.go
 trust: trust.go
 permissions: permissions.go
 wakes: wakes.go

@@ -52,13 +52,6 @@ func (g openGap) shown() runstatus.Gap {
 	return is
 }
 
-func (n *automation) toldOfGaps() toldOfGaps {
-	if told := n.told.Load(); told != nil {
-		return *told
-	}
-	return toldOfGaps{}
-}
-
 func (t *toldOfGaps) toCatchUp() bool { return t != nil && t.CatchUp != nil }
 
 func (t toldOfGaps) empty() bool {
@@ -170,4 +163,10 @@ func (t toldOfGaps) since(from time.Time) time.Time {
 		from = occurrence.Earlier(from, t.CatchUp.Asked)
 	}
 	return from
+}
+
+type caughtUp struct {
+	runstatus.CatchingUp
+	stopped bool
+	at      time.Time
 }

@@ -137,3 +137,8 @@ func (n *runHistory) newestTime(since time.Time) (last, began time.Time, err err
 	})
 	return last, began, err
 }
+
+func (n *automation) ranAmongTheLatest(_ time.Time, each func(*history.Entry)) error {
+	n.history().runs.EachKept(each)
+	return nil
+}

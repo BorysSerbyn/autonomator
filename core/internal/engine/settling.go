@@ -3,17 +3,12 @@ package engine
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
-	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 func (n *toDoList) leftOfWhatRan() (left []todo.Item) {
@@ -95,39 +90,6 @@ func (n *toDoList) next(of *automation) (left todo.Item, unread error) {
 		}
 	}
 	return todo.Item{}, nil
-}
-
-func isAnAutomation(key string) bool { return strings.HasPrefix(key, automationKey) }
-
-func saysHowCatchUpsWent(_ context.Context, a *App, _ tryAgain) (ownChange[*notifyTool], error) {
-	var toldUntil time.Time
-	if at := a.graph.notifyTool().toldOfCatchUps.Load(); at != nil {
-		toldUntil = *at
-	}
-	var told []reporters.Notice
-	latest := toldUntil
-	for n := range all[*automation](a.graph) {
-		if is := n.caughtUp.Load(); is != nil && is.at.After(toldUntil) {
-			told, latest = append(told, n.catchUpNotice(*is).notified().Notice), occurrence.Later(latest, is.at)
-		}
-	}
-	if len(told) == 0 {
-		return nil, nil
-	}
-	return func(n *notifyTool) error { return errors.Join(n.files(told), n.toldOfCatchUps.holds(latest)) }, nil
-}
-
-func (n *automation) catchUpNotice(c caughtUp) Notification {
-	took := c.Done + c.Failed + c.Left
-	title := fmt.Sprintf("Caught up %d of %d", c.Done, took)
-	if c.stopped {
-		title = fmt.Sprintf("Stopped: caught up %d of %d, %d not run", c.Done, took, c.Left)
-	}
-	if c.Failed > 0 {
-		title += fmt.Sprintf("; %d failed", c.Failed)
-	}
-	return Notification{Notice: reporters.Notice{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: n.name + ": " + title,
-		Body: runstatus.GapCount(len(n.openGaps(time.Now()))) + " gaps left.", Target: runstatus.Target{Hook: n.name, Section: n.section(), Gaps: true}}}}
 }
 
 func (n *toDoList) prune(context.Context, *App, tryAgain) (ownChange[*toDoList], error) {
