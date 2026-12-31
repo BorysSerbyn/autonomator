@@ -110,6 +110,9 @@ func newUpdateInstalledCmd() *cobra.Command {
 }
 
 func releasesHelp() string {
+	if product.ReleaseRepo == "" {
+		return "There are no releases yet."
+	}
 	if product.PublicReleases {
 		return "The releases are public: they're read from GitHub with no sign-in."
 	}

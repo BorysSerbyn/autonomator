@@ -275,11 +275,11 @@ func (*setupAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 	return setupOf(d.live)
 }
 
-func (c *Client) WatchSetup(ctx context.Context, each func([]SetupProblem, error)) {
+func (c *Client) WatchSetup(ctx context.Context, each func(ToSetUp, error)) {
 	followAll(ctx, c, askSetup, each)
 }
 
-func (c *Client) Setup() ([]SetupProblem, error) { return answered[[]SetupProblem](c, &setupAct{}) }
+func (c *Client) Setup() (ToSetUp, error) { return answered[ToSetUp](c, &setupAct{}) }
 
 type pluginsCheckAct struct{ Names []string }
 

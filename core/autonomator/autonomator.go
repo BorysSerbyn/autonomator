@@ -80,7 +80,7 @@ func (a App) Validate() error {
 	if a.BundlePrefix == "" && bundlePrefix == "" {
 		errs = append(errs, errors.New("no BundlePrefix"))
 	}
-	if owner, name, ok := strings.Cut(a.ReleaseRepo, "/"); !ok || owner == "" || name == "" || strings.Contains(name, "/") {
+	if owner, name, ok := strings.Cut(a.ReleaseRepo, "/"); a.ReleaseRepo != "" && (!ok || owner == "" || name == "" || strings.Contains(name, "/")) {
 		errs = append(errs, fmt.Errorf("ReleaseRepo %q: expected owner/name", a.ReleaseRepo))
 	}
 	if owner, name, ok := strings.Cut(a.BugReports, "/"); a.BugReports != "" && (!ok || owner == "" || name == "" || strings.Contains(name, "/")) {
@@ -103,9 +103,6 @@ func (a App) validatePages() (errs []error) {
 		}
 		if !slices.Contains(icons.Names, p.Icon) {
 			errs = append(errs, fmt.Errorf("page %q: Icon %q isn't one of %s", p.ID, p.Icon, strings.Join(icons.Names, ", ")))
-		}
-		if p.ID == a.Landing && p.Optional() {
-			errs = append(errs, fmt.Errorf("page %q: it can't be Landing, as it has Templates and isn't there until it's installed", p.ID))
 		}
 		listed = append(listed, p.ID)
 	}

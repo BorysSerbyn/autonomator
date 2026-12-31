@@ -237,9 +237,9 @@ func TestAPageIsInstalledWithOneReviewAndOneYes(t *testing.T) {
 	cfg := enginetest.Fixture(t, nil, nil).Layout.Config()
 	started := filepath.Join(t.TempDir(), "started")
 	files := diaryTemplates(t, started)
-	files["acme/ticks/template.yaml"] = "version: \"1\"\n"
+	files["acme/ticks/template.yaml"] = "version: \"1\"\nbuild: {command: [cp, tick.sh, '{{output}}']}\n"
 	files["acme/ticks/stream.yaml"] = "description: Time\nexecutable: ./tick\nmode: poll\ninterval: 5m\nevents: {tick: A tick}\n"
-	files["acme/ticks/tick"] = "#!/bin/sh\ntrue\n"
+	files["acme/ticks/tick.sh"] = "#!/bin/sh\ntrue\n"
 	useTemplates(t, files)
 	was := product.Pages
 	t.Cleanup(func() { product.Pages = was })
@@ -272,6 +272,9 @@ func TestAPageIsInstalledWithOneReviewAndOneYes(t *testing.T) {
 	}
 
 	review := cliJSON[views.PageReview](t, cfg, "pages", "review", "days")
+	if _, err := os.Stat(filepath.Join(filepath.Dir(cfg), "built-for-review", "days")); err != nil {
+		t.Errorf("a review keeps nothing it built: %v", err)
+	}
 	i := slices.IndexFunc(review.Actions, func(a views.Action) bool { return a.Name == "install" })
 	done := cliJSON[engine.PageChanged](t, cfg, review.Actions[i].Command...)
 	if len(done.Added) != 5 {

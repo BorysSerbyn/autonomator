@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -78,7 +79,12 @@ func untrustedOrOff(a *App) string {
 
 func uninstallsPage(t *testing.T, a *App, id string) PageChanged {
 	t.Helper()
-	return ok(a.uninstallPageHere(t.Context(), id))(t)
+	writeTemplateFile(t, filepath.Join(a.Layout.BuiltForReview(id), "stage", "run"), "")
+	done := ok(a.uninstallPageHere(t.Context(), id))(t)
+	if _, err := os.Stat(a.Layout.BuiltForReview(id)); err == nil {
+		t.Fatalf("what a review of %s built stays", id)
+	}
+	return done
 }
 
 func installsItself(t *testing.T, a *App, template, as string) {
@@ -414,14 +420,25 @@ func TestAPageThatFailsPartwayIsUndoneWhole(t *testing.T) {
 
 func TestInstallingAPageTwiceAtOnceLeavesItInstalled(t *testing.T) {
 	a := withPages(t)
+	counts := filepath.Join(product.TemplatesDir, "work", "counts")
+	writeTemplateFile(t, filepath.Join(counts, templates.ManifestFile), "description: Counts\nbuild:\n  command: [sh, -c, 'sleep 0.05; cp main.sh \"$0\"', \"{{output}}\"]\n")
+	writeTemplateExe(t, filepath.Join(counts, "main.sh"), "#!/bin/sh\ntrue\n")
 	r := reviewsPage(t, a, "work")
 	var both sync.WaitGroup
+	var failed atomic.Int32
 	for range 2 {
-		both.Go(func() { _, _ = a.installPageHere(t.Context(), "work", r.Shown, io.Discard) })
+		both.Go(func() {
+			if _, err := a.installPageHere(t.Context(), "work", r.Shown, io.Discard); err != nil {
+				failed.Add(1)
+				if !strings.Contains(err.Error(), "shown") {
+					t.Errorf("the other one gets in its way: %v", err)
+				}
+			}
+		})
 	}
 	both.Go(func() { _, _ = a.reviewPageAnew(t.Context(), "work", io.Discard) })
 	both.Wait()
-	if shownPages(a) != "about work" || untrustedOrOff(a) != "" || whatsThere(a) != "automation:counts plugin:chat stream:ticks" {
+	if failed.Load() != 1 || shownPages(a) != "about work" || untrustedOrOff(a) != "" || whatsThere(a) != "automation:counts plugin:chat stream:ticks" {
 		t.Fatalf("showing %s with %s, off %s", shownPages(a), whatsThere(a), untrustedOrOff(a))
 	}
 }

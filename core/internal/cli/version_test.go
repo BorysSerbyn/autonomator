@@ -99,6 +99,23 @@ func releasesAt(t *testing.T, public bool, url, repo string) {
 
 func privateReleases(t *testing.T, url, repo string) { t.Helper(); releasesAt(t, false, url, repo) }
 
+func TestAnAppWithNoReleasesYetLooksForNone(t *testing.T) {
+	releases := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("asked for %s", r.URL)
+		http.NotFound(w, r)
+	}))
+	defer releases.Close()
+	privateReleases(t, releases.URL, "")
+	cfg := enginetest.Fixture(t, nil, nil).Layout.Config()
+	enginetest.Daemon(t, cfg)
+	const why = "no releases to update from yet"
+	cliFails(t, cfg, why, "update", "--check")
+	cliFails(t, cfg, why, "update")
+	if st := cliJSON[views.UpdateStatus](t, cfg, "update", "status"); !strings.Contains(st.AutomaticBlocked, why) || st.CheckedAt != nil || st.CheckError != "" || st.Progress.State != "none" {
+		t.Fatalf("where updates stand: %+v", st)
+	}
+}
+
 func TestUpdatePublicReleases(t *testing.T) {
 	name, err := enginetest.AssetName("99.0.0")
 	if err != nil {

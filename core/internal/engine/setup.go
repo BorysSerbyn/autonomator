@@ -2,31 +2,30 @@ package engine
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 func (n *appNode) saysWhatsLeftToSetUp(g *graph) {
-	n.toSetUp = g.evaluator(n, "what's left to set up", evaluating.Of1(n.whole, leftToSetUp))
+	n.toSetUp = g.evaluator(n, "what's left to set up", evaluating.Of2(n.whole, g.pagesShown(), leftToSetUp))
 	g.letsFollow(askSetup, n, n.toSetUp, allOfIt)
 }
 
-func setupOf(g *graph) ([]SetupProblem, error) {
+func setupOf(g *graph) (ToSetUp, error) {
 	left, err := outputNow(g, g.theApp().toSetUp)
-	if err != nil {
-		return nil, err
-	}
-	if left == nil {
-		return []SetupProblem{}, nil
+	if err != nil || left == nil {
+		return ToSetUp{}, err
 	}
 	return *left, nil
 }
 
-func leftToSetUp(is *wholeStatus) *[]SetupProblem {
+func leftToSetUp(is *wholeStatus, pages []product.Page) *ToSetUp {
 	out, top, opens := []SetupProblem{}, is.all.Status, map[problem.Thing]runstatus.Target{}
 	for _, s := range top.Below {
 		if x, ok := s.Shows.(automationShown); ok {
@@ -51,7 +50,11 @@ func leftToSetUp(is *wholeStatus) *[]SetupProblem {
 	if is.grey && len(out) == 0 {
 		return nil
 	}
-	return &out
+	left := &ToSetUp{Problems: out}
+	if slices.ContainsFunc(pages, func(p product.Page) bool { return p.ID == product.Landing }) {
+		left.Landing = product.Landing
+	}
+	return left
 }
 
 func ChoiceLines(def settings.Setting, prefix, sep string) []string {

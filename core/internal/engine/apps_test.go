@@ -61,11 +61,11 @@ func starts(log string) int {
 
 func setupAbout(t *testing.T, a *App, name string) *SetupProblem {
 	t.Helper()
-	ps, err := setupOf(a.graph)
+	left, err := setupOf(a.graph)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range ps {
+	for _, p := range left.Problems {
 		if strings.Contains(p.Text, name) {
 			return &p
 		}
