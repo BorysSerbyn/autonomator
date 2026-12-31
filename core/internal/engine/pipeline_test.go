@@ -816,6 +816,27 @@ func TestATimeComesDueOnceTheClockHasGoneBackToBeforeIt(t *testing.T) {
 	}
 }
 
+func TestATimeOwedAsTheClockIsSetBackRunsOnceTheClockGetsThereAgain(t *testing.T) {
+	a := testApp(t)
+	addOnEvents(t, a, "hourly", "routine.yaml", "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\nstaleness: 200h\n", "true\n")
+	setEnabled(t, a, "hourly", true)
+	tick, due := ticksOf(t, a), time.Now().Truncate(time.Hour).Add(-time.Hour)
+	is := occurrence.Place{Listening: &occurrence.Listening{Schedule: "0 * * * *", Since: due.Add(-time.Minute)}}
+	if !is.StillOwes("hourly", due) {
+		t.Fatal("it isn't a time of its schedule")
+	}
+	must(t, a.change(&changeOf[*automation]{a.graph.automation("hourly"), func(n *automation) error { return n.place.holds(is) }}))
+	for _, c := range []struct {
+		at  time.Duration
+		ran int
+	}{{-30 * time.Minute, 0}, {-15 * time.Second, 0}, {time.Millisecond, 1}, {30 * time.Second, 1}} {
+		tick(due.Add(c.at))
+		if runs := timesOf(t, a, "hourly"); len(runs) != c.ran {
+			t.Fatalf("%s from its time: ran %q", c.at, runs)
+		}
+	}
+}
+
 func TestARunWhoseAppIsBeingOpenedShowsAsQueuedAndCanBeStopped(t *testing.T) {
 	for what, comes := range map[string]func(a *App) occurrence.Actual{
 		"by hand": func(*App) occurrence.Actual { return occurrence.At("sheet", occurrence.Manual, time.Now()) },
