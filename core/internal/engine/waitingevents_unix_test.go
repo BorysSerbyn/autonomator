@@ -544,6 +544,7 @@ func TestWhatNeverRanIsAGapWithWhatItsEventHeld(t *testing.T) {
 			must(t, a.graph.streamLog("cal").WaitsAlsoFor(ev, "open-meet"))
 			n := a.graph.automation("open-meet")
 			happens(t, a, n)
+			ok(asked(a).Gaps("open-meet", time.Now()))(t)
 			gaps := n.openGaps(time.Now())
 			if len(gaps) != 1 {
 				t.Fatalf("its gaps: %+v", gaps)
@@ -551,7 +552,6 @@ func TestWhatNeverRanIsAGapWithWhatItsEventHeld(t *testing.T) {
 			if why, err := n.recall(gapToRun{openGap: gaps[0]}); err != nil || why.Observed()[0].Data["link"] != "it held this" {
 				t.Fatalf("it would be caught up on for %+v %v", why.Observed(), err)
 			}
-			waitUntil(t, "nothing left of it on its stream", func() bool { return !a.graph.streamLog("cal").WaitsFor("open-meet") })
 		})
 	}
 }

@@ -212,6 +212,7 @@ func TestWhatWasTriedCutOffOrLeftWithoutItsContentIsConvertedAsWhatItIs(t *testi
 	_ = b.graph.settle(t.Context())
 	n := b.graph.automation("sheet")
 	must(t, decidedNow(b, n.history(), n.history().endsWhatACrashCutOff))
+	ok(asked(b).Gaps("sheet", time.Now()))(t)
 	kept := map[string]error{}
 	for _, gap := range n.openGaps(time.Now()) {
 		why, err := n.recall(gapToRun{openGap: gap})
