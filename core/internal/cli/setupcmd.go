@@ -33,9 +33,12 @@ func newSetupCmd() *cobra.Command {
 			"take it, for an LLM or a frontend guiding me. Run it again any time.",
 		Args: cobra.NoArgs,
 		RunE: withCommandsOwn(func(cmd *cobra.Command, own *engine.CommandsOwn, _ []string) error {
+			output := func(ps []engine.SetupProblem) views.SetupOutput {
+				return views.Setup(ps, engine.PagesShown(own.Layout))
+			}
 			if watch {
 				ctx, say := eachOnALine(cmd.Context(), cmd.OutOrStdout())
-				own.WatchSetup(ctx, sayOrWhyNot(say, views.Setup))
+				own.WatchSetup(ctx, sayOrWhyNot(say, output))
 				return nil
 			}
 			if wantsJSON(cmd) {
@@ -43,7 +46,7 @@ func newSetupCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				return writeJSON(cmd.OutOrStdout(), views.Setup(ps))
+				return writeJSON(cmd.OutOrStdout(), output(ps))
 			}
 			if !isTerminal(os.Stdin) {
 				return errors.New("setup asks questions: run it in a terminal, or see what's left with --json")
@@ -72,7 +75,7 @@ func setupInteractive(cmd *cobra.Command, client *engine.CommandsOwn, providerOn
 	if err != nil {
 		return err
 	}
-	for _, sp := range views.Setup(ps).Problems {
+	for _, sp := range views.Setup(ps, nil).Problems {
 		fixProblem(cmd, p, self, sp)
 	}
 	if ps, err = client.Setup(); err != nil {
@@ -83,7 +86,7 @@ func setupInteractive(cmd *cobra.Command, client *engine.CommandsOwn, providerOn
 		return nil
 	}
 	fmt.Fprintln(w, "\nStill to do (run `"+product.Command+" setup` again any time):")
-	for _, sp := range views.Setup(ps).Problems {
+	for _, sp := range views.Setup(ps, nil).Problems {
 		fmt.Fprintln(w, "  - "+words.Capitalize(sp.Text))
 	}
 	return nil

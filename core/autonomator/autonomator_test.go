@@ -19,6 +19,10 @@ func TestValidate(t *testing.T) {
 	if err := paged.Validate(); err != nil {
 		t.Fatal(err)
 	}
+	paged.Pages[0].Templates = []string{"x/y"}
+	if err := paged.Validate(); err != nil {
+		t.Fatal(err)
+	}
 	for name, change := range map[string]func(a *App){
 		"no name":      func(a *App) { a.Name = " " },
 		"bad command":  func(a *App) { a.Command = "Acme Auto" },
@@ -33,10 +37,7 @@ func TestValidate(t *testing.T) {
 		},
 		"a page with no title": func(a *App) { a.Pages = []Page{{ID: "today", Icon: "clock"}} },
 		"an unknown icon":      func(a *App) { a.Pages = []Page{{ID: "today", Title: "Today", Icon: "sun"}} },
-		"landing where nothing may be": func(a *App) {
-			a.Pages, a.Landing = []Page{{ID: "today", Title: "Today", Icon: "clock", Templates: []string{"x/y"}}}, "today"
-		},
-		"landing nowhere": func(a *App) { a.Landing = "today" },
+		"landing nowhere":      func(a *App) { a.Landing = "today" },
 	} {
 		a := good
 		change(&a)

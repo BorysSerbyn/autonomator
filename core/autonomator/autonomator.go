@@ -104,9 +104,6 @@ func (a App) validatePages() (errs []error) {
 		if !slices.Contains(icons.Names, p.Icon) {
 			errs = append(errs, fmt.Errorf("page %q: Icon %q isn't one of %s", p.ID, p.Icon, strings.Join(icons.Names, ", ")))
 		}
-		if p.ID == a.Landing && p.Optional() {
-			errs = append(errs, fmt.Errorf("page %q: it can't be Landing, as it has Templates and isn't there until it's installed", p.ID))
-		}
 		listed = append(listed, p.ID)
 	}
 	if a.Landing != "" && !slices.Contains(listed, a.Landing) {

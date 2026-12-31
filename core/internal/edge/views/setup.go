@@ -2,6 +2,7 @@ package views
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
@@ -10,8 +11,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
-func Setup(ps []engine.SetupProblem) SetupOutput {
-	out := SetupOutput{Problems: append([]SetupProblem{}, problemsSaid(ps)...), Open: landing()}
+func Setup(ps []engine.SetupProblem, shown []product.Page) SetupOutput {
+	out := SetupOutput{Problems: append([]SetupProblem{}, problemsSaid(ps)...), Open: landing(shown)}
 	if len(ps) > 0 {
 		out.Open, out.Badge = runstatus.Target{Action: "show-setup"}, fmt.Sprintf("%d to do", len(ps))
 	}
@@ -25,11 +26,11 @@ func problemsSaid(problems []engine.SetupProblem) (out []SetupProblem) {
 	return out
 }
 
-func landing() runstatus.Target {
-	if product.Landing == "" {
-		return runstatus.Target{Action: "show-app"}
+func landing(shown []product.Page) runstatus.Target {
+	if slices.ContainsFunc(shown, func(p product.Page) bool { return p.ID == product.Landing }) {
+		return runstatus.Target{Action: "show-page", Page: product.Landing}
 	}
-	return runstatus.Target{Action: "show-page", Page: product.Landing}
+	return runstatus.Target{Action: "show-app"}
 }
 
 var fixVerbs = map[string]string{
