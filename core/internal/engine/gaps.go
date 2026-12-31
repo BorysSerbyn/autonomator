@@ -24,7 +24,7 @@ type gapsAsked struct {
 	StandAlone bool
 }
 
-func (q *gapsAsked) answer(_ context.Context, g *graph) (any, error) {
+func (q *gapsAsked) answer(ctx context.Context, g *graph) (any, error) {
 	n, err := g.automationNamed(q.Name)
 	if err != nil {
 		return nil, err
@@ -35,6 +35,7 @@ func (q *gapsAsked) answer(_ context.Context, g *graph) (any, error) {
 	if _, alone := n.standsAlone(); q.StandAlone && !alone {
 		return nil, errSupersedes(q.Name)
 	}
+	n.history().looksForItsGaps(ctx)
 	shown := n.gapsShown(q.Now)
 	if len(q.Backfill) == 0 {
 		return shown, nil

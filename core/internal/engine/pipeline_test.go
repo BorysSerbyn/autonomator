@@ -729,7 +729,8 @@ func TestGapsOnEventsFromWhenItStandsAlone(t *testing.T) {
 
 func TestGapsFollowedLiveAreTheGapsReadAgain(t *testing.T) {
 	a := testApp(t)
-	at := func(h int) time.Time { return time.Date(2026, 11, 18, h, 0, 0, 0, time.Local) }
+	day := time.Now().AddDate(0, 0, -1)
+	at := func(h int) time.Time { return time.Date(day.Year(), day.Month(), day.Day(), h, 0, 0, 0, time.Local) }
 	sheet := writePrompt(t, a, "sheet", "autonomator.schedule: \"0 * * * *\"\nautonomator.staleness: 10m\nautonomator.each-run: stands-alone\n")
 	addStream(t, a, "cal", "executable: ./watch\nmode: poll\ninterval: 5m\n", "true\n")
 	addOnEvents(t, a, "notes", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: cal}\neach-run: stands-alone\n", "true\n")

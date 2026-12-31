@@ -192,7 +192,7 @@ func (x *catchUpAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, erro
 	if err != nil {
 		return nil, err
 	}
-	return nil, d.live.app.requestCatchUp(x.Name, x.Backfill)
+	return nil, d.live.app.requestCatchUp(ctx, x.Name, x.Backfill)
 }
 
 func (c *Client) StartCatchUp(ctx context.Context, name string, backfill []time.Time) error {

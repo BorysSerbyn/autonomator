@@ -119,7 +119,7 @@ func backfillOccurrences(name string, b Backfill, c RunConfig, configErr error, 
 	return at, nil
 }
 
-func (a *App) requestCatchUp(name string, backfill []time.Time) error {
+func (a *App) requestCatchUp(ctx context.Context, name string, backfill []time.Time) error {
 	n, err := a.graph.automationNamed(name)
 	if err != nil {
 		return err
@@ -127,6 +127,7 @@ func (a *App) requestCatchUp(name string, backfill []time.Time) error {
 	if n.catchesUp() {
 		return errCatchingUp(name)
 	}
+	n.history().looksForItsGaps(ctx)
 	opened, err := a.toBackfill(name, backfill)
 	if err != nil {
 		return err
@@ -173,14 +174,11 @@ func (c *catchUpRequested) apply(g *graph) error {
 		return errCatchingUp(c.Name)
 	}
 	told := n.toldOfGaps().backfilling(c.Backfill, c.At)
-	n.told.Store(&told)
-	open := n.openGaps(c.At)
-	if len(open) == 0 {
-		return nil
-	}
-	told.CatchUp = &askedCatchUp{Asked: c.At}
-	for _, gap := range open[:min(len(open), CatchUpMax)] {
-		told.CatchUp.Of = append(told.CatchUp.Of, gap.Key())
+	if open := n.openGapsAs(told, c.At); len(open) > 0 {
+		told.CatchUp = &askedCatchUp{Asked: c.At}
+		for _, gap := range open[:min(len(open), CatchUpMax)] {
+			told.CatchUp.Of = append(told.CatchUp.Of, gap.Key())
+		}
 	}
 	return n.told.holds(told)
 }
@@ -204,7 +202,7 @@ type gapToRun struct {
 
 func (n *automation) catchesUpOnItsGaps(*App) toOutside {
 	def, waits := n.runnable(), n.g.disp.Waits(n.name, isACatchUp)
-	if !n.catchesUp() || waits || def == nil || n.mayRun(def, false) != nil || !n.isReady() || n.history().cantBeSaved() {
+	if n.g.disp.Stops() || !n.catchesUp() || waits || def == nil || n.mayRun(def, false) != nil || !n.isReady() || n.history().cantBeSaved() {
 		return toOutside{}
 	}
 	for _, gap := range n.toCatchUpOn() {

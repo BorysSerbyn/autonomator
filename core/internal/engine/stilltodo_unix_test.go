@@ -219,7 +219,9 @@ func TestWhatWaitedAsTheDaemonStoppedRunsOnceOrIsRecordedWithItsGapWhateverChang
 				waitUntil(t, "it waiting for its turn", func() bool {
 					return has(a.graph.automation("acts"), runstatus.OutcomeQueued)
 				})
-				waitUntil(t, "it being on the list", func() bool { return len(a.graph.toDo("acts").items.Waiting()) == 1 })
+				waitUntil(t, "it being on the list", func() bool {
+					return len(a.graph.toDo("acts").items.Waiting()) == 1 || a.graph.automation("acts").catchesUp()
+				})
 				if c.waiting != nil {
 					c.waiting(t, a)
 				}
@@ -242,18 +244,27 @@ func TestWhatWaitedAsTheDaemonStoppedRunsOnceOrIsRecordedWithItsGapWhateverChang
 						}
 					}
 					if turnedAway {
-						return len(its) == 1 && its[0].Outcome == runstatus.OutcomeMissed && !b.graph.automation("acts").catchesUp()
+						return len(its) == 1 && its[0].Outcome == runstatus.OutcomeMissed && statusHook(b, "acts") != nil
 					}
-					return len(its) == 1 && its[0].Ended() && (its[0].Outcome == runstatus.OutcomeSuccess) == c.runs
+					lines := 1
+					if kind == "a catch-up" {
+						lines = 2
+					}
+					return len(its) == lines && its[0].Ended() && (its[0].Outcome == runstatus.OutcomeSuccess) == c.runs
 				})
-				ran, _ := os.ReadFile(filepath.Join(b.Layout.ProgramData("acts"), "ran"))
-				gap := slices.ContainsFunc(b.graph.automation("acts").gapsShown(time.Now()), func(g runstatus.Gap) bool { return g.Occurrence == k.key })
+				written, _ := os.ReadFile(filepath.Join(b.Layout.ProgramData("acts"), "ran"))
+				var gaps history.Gaps
+				ran, _ := ok(b.runsOf("acts"))(t).From(due.Add(-time.Hour))
+				for _, e := range ran {
+					gaps = gaps.After(&e)
+				}
+				gap := slices.ContainsFunc(gaps.Open(), func(g history.Gap) bool { return g.Key() == k.key })
 				times := 0
 				if c.runs {
 					times = 1
 				}
-				if got := strings.Count(string(ran), due.Format(time.RFC3339)); got != times || gap == c.runs {
-					t.Fatalf("it ran %d times (%q); it's a gap: %v", got, ran, gap)
+				if got := strings.Count(string(written), due.Format(time.RFC3339)); got != times || gap == c.runs {
+					t.Fatalf("it ran %d times (%q); it's a gap: %v", got, written, gap)
 				}
 			})
 		}
@@ -351,7 +362,7 @@ func TestAGapDismissedWhileALaterTimeWaitsStaysDismissedAfterAStop(t *testing.T)
 	b := a.reloaded(t)
 	daemonUntil(t, b, "the time that waited run", func() bool {
 		runs := ok(history.List(b.Layout.History(), history.Filter{Hook: "sheet"}))(t)
-		return len(runs) == 1 && runs[0].Outcome == runstatus.OutcomeSuccess && runs[0].Occurrence == occurrence.Key(waited)
+		return len(runs) == 2 && runs[0].Outcome == runstatus.OutcomeSuccess && runs[0].Occurrence == occurrence.Key(waited)
 	})
 	if gaps := ok(asked(b).Gaps("sheet", time.Now()))(t); len(gaps) != 0 {
 		t.Fatalf("its gaps: %+v", gaps)
@@ -400,7 +411,7 @@ func TestATimeThatPassesWhileWhatItNeedsIsRedIsAGapOnlyIfEachRunCountsAndNoneWhi
 			if got := strings.Join(gaps, " "); got != c.gaps {
 				t.Fatalf("its gaps are %q, want %q", got, c.gaps)
 			}
-			if run := lastRunOf(a, "sheet"); run != nil || !a.graph.toDo("sheet").items.Empty() && c.gaps == "" {
+			if run := lastRunOf(a, "sheet"); (run != nil || !a.graph.toDo("sheet").items.Empty()) && c.gaps == "" {
 				t.Fatalf("it's recorded as %+v", run)
 			}
 		})

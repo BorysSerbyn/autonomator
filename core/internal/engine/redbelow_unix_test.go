@@ -44,7 +44,7 @@ func promptInAFolder(t *testing.T, a *App, name string) (folder string) {
 	answers := make(chan struct{})
 	close(answers)
 	useModel(t, a, &fakeModel{gate: answers})
-	addOnEvents(t, a, name, name+".prompt", "---\nautonomator.llmProviders: [claude-code]\nautonomator.schedule: \"0 0 1 1 *\"\nautonomator.each-run: stands-alone\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
+	addOnEvents(t, a, name, name+".prompt", "---\nautonomator.llmProviders: [claude-code]\nautonomator.schedule: \"0 0 1 1 *\"\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
 	folder = t.TempDir()
 	changeSetting(t, a, "automations."+name+".folder", folder)
 	worked(t, a.TrustNow(name))
@@ -162,8 +162,8 @@ func TestWhatStopsARunThatWaitsDoesTheSameWheneverItsNoticed(t *testing.T) {
 		record string
 		gaps   int
 	}{
-		"its stream was paused": {func(t *testing.T, a *App) { ok(asked(a).SetEnabled(Streams, "cal", false))(t) }, "", 1},
-		"it was paused":         {func(t *testing.T, a *App) { setEnabled(t, a, "acts", false) }, "not run: it was paused while it waited for its turn", 0},
+		"its stream was paused": {func(t *testing.T, a *App) { ok(asked(a).SetEnabled(Streams, "cal", false))(t) }, "not run: the stream cal is paused: `autono streams resume cal`", 1},
+		"it was paused":         {func(t *testing.T, a *App) { setEnabled(t, a, "acts", false) }, "not run: it was paused while it waited for its turn", 1},
 	} {
 		for _, noticed := range []string{"as its turn comes", "while it waits for an app"} {
 			t.Run(what+", "+noticed, func(t *testing.T) {

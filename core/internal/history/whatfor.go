@@ -1,6 +1,7 @@
 package history
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 	"time"
@@ -18,7 +19,7 @@ func (e *Entry) WhatFor() (w WhatFor, some bool) {
 		return WhatFor{Time: &at}, true
 	}
 	if e.Origin == occurrence.OnEvent && len(e.Events) == 0 {
-		return WhatFor{Events: NamedAs(e.Occurrence, e.StartedAt)}, true
+		return WhatFor{Events: NamedAs(e.Occurrence, *cmp.Or(e.For, &e.StartedAt))}, true
 	}
 	return WhatFor{Events: e.Events}, len(e.Events) > 0
 }

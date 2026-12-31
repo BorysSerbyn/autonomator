@@ -91,7 +91,8 @@ func (t toldOfGaps) open(is history.Gaps, from time.Time) (open []openGap) {
 	}
 	for _, b := range t.Backfilled {
 		gap := backfills(b.For)
-		if last, _ := is.Retried(gap.Key()); !has[gap.Key()] && !last.Worked {
+		if last, _ := is.Retried(gap.Key()); !has[gap.Key()] && !last.Worked() {
+			gap.Last = last.Last
 			open = append(open, gap)
 		}
 	}
@@ -106,7 +107,7 @@ func (t toldOfGaps) catchingUp(is history.Gaps, open []openGap) *runstatus.Catch
 	c := runstatus.CatchingUp{StartedAt: t.CatchUp.Asked}
 	for _, key := range t.CatchUp.Of {
 		switch last, ran := is.Retried(key); {
-		case ran && last.Asked.Equal(t.CatchUp.Asked) && last.Worked:
+		case ran && last.Asked.Equal(t.CatchUp.Asked) && last.Worked():
 			c.Done++
 		case ran && last.Asked.Equal(t.CatchUp.Asked):
 			c.Failed++
@@ -157,7 +158,7 @@ func (t toldOfGaps) backfilling(times []time.Time, asked time.Time) toldOfGaps {
 func (t toldOfGaps) onceKnown(is history.Gaps) toldOfGaps {
 	t = t.withoutBackfilled(func(key string) bool {
 		last, _ := is.Retried(key)
-		return last.Worked
+		return last.Worked()
 	})
 	t.Dismissed = slices.DeleteFunc(slices.Clone(t.Dismissed), func(key string) bool {
 		return !slices.ContainsFunc(is.Open(), func(gap history.Gap) bool { return gap.Key() == key })
@@ -175,12 +176,14 @@ func (t toldOfGaps) since(from time.Time) time.Time {
 	return from
 }
 
-func (n *automation) openGaps(now time.Time) []openGap {
+func (n *automation) openGaps(now time.Time) []openGap { return n.openGapsAs(n.toldOfGaps(), now) }
+
+func (n *automation) openGapsAs(told toldOfGaps, now time.Time) []openGap {
 	c, alone := n.standsAlone()
 	if !alone {
 		return nil
 	}
-	return n.toldOfGaps().open(n.history().itsGaps(), now.Add(-c.CatchUpWindow))
+	return told.open(n.history().itsGaps(), now.Add(-c.CatchUpWindow))
 }
 
 func (n *automation) gapsShown(now time.Time) []runstatus.Gap { return shownAll(n.openGaps(now)) }
@@ -209,6 +212,12 @@ func (n *runHistory) itsGaps() history.Gaps {
 }
 
 func (n *runHistory) knowsItsGaps() bool { return n.gapsFrom.Load() != nil }
+
+func (n *runHistory) looksForItsGaps(ctx context.Context) {
+	if n.looker != nil && !n.knowsItsGaps() {
+		_ = n.g.run(ctx, n.looker)
+	}
+}
 
 func (n *runHistory) lookedBackFrom(now time.Time) (from time.Time, looks bool) {
 	of := n.g.automation(n.name)

@@ -183,7 +183,8 @@ func (n *automation) passedOver() (away []*turnedAway) {
 
 func wasPassedOver(occ occurrence.Actual) *turnedAway {
 	is := notRun(occ, droppedRun(nil, "not run"))
-	is.line.StartedAt, is.line.StandsAlone = occ.At(), true
+	at := occ.At()
+	is.line.StartedAt, is.line.FinishedAt, is.line.StandsAlone = at, &at, true
 	return is
 }
 
@@ -208,7 +209,8 @@ func (n *runHistory) turnsAway(is *turnedAway) error {
 	logf("%s: %s: %s", n.name, is.occ.ID(), is.log)
 	e := is.asALine()
 	if of := n.g.automation(n.name); of != nil && !e.StandsAlone {
-		_, e.StandsAlone = of.standsAlone()
+		_, alone := of.standsAlone()
+		e.StandsAlone = alone || of.runnable() == nil
 	}
 	return n.filesAnEnd(e)
 }

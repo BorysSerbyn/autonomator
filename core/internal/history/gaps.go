@@ -27,10 +27,12 @@ type Gaps struct {
 type version struct{ _ byte }
 
 type Retry struct {
-	Asked  time.Time
-	Began  time.Time
-	Worked bool
+	Asked time.Time
+	Began time.Time
+	Last  runstatus.Run
 }
+
+func (r Retry) Worked() bool { return r.Last.Outcome == runstatus.OutcomeSuccess }
 
 func (g Gap) At() time.Time {
 	if g.Time != nil {
@@ -61,49 +63,57 @@ func (g Gaps) Cut() Gaps {
 
 func (g Gaps) After(e *Entry) Gaps {
 	of := e.covers()
-	switch {
-	case !e.Ended() || of.IsOver():
-		return g
-	case e.IsDue():
-		return g.opening(e, of)
-	}
-	return g.retrying(e, of)
-}
-
-func (g Gaps) opening(e *Entry, of WhatFor) Gaps {
-	of.Events = slices.DeleteFunc(of.Events, func(ev occurrence.Observed) bool { return g.retried[ev.Key()].Worked })
-	if !e.mayBeAGap() || of.IsOver() || g.retried[of.Key()].Worked {
+	if !e.Ended() || of.IsOver() {
 		return g
 	}
-	is := Gap{WhatFor: of, First: e.ID, Last: howItWent(e), large: e.Cut().EventsNotKept > e.EventsNotKept}
-	at, _ := slices.BinarySearchFunc(g.open, is.At(), func(x Gap, at time.Time) int { return cmp.Or(x.At().Compare(at), -1) })
-	if at == len(g.open) {
-		return g.now(append(g.open, is))
+	worked := e.Outcome == runstatus.OutcomeSuccess
+	if !e.IsDue() {
+		g.retried = g.retriedIn(e, of)
 	}
-	return g.now(slices.Insert(slices.Clone(g.open), at, is))
-}
-
-func (g Gaps) retrying(e *Entry, of WhatFor) Gaps {
-	is := Retry{Asked: *cmp.Or(e.AskedAt, &time.Time{}), Began: e.StartedAt, Worked: e.Outcome == runstatus.OutcomeSuccess}
-	retried := map[string]Retry{}
-	maps.Copy(retried, g.retried)
-	retried[e.Occurrence] = is
-	for _, ev := range of.Events {
-		retried[ev.Key()] = is
-	}
-	g.retried = retried
 	var open []Gap
 	for _, gap := range g.open {
 		ran, left := gap.RanIn(e)
 		if gap.WhatFor = left; !left.IsOver() {
 			open = append(open, gap)
 		}
-		if gap.WhatFor, gap.Last = ran, howItWent(e); !ran.IsOver() && !is.Worked {
+		if gap.WhatFor, gap.Last = ran, howItWent(e); !ran.IsOver() && !worked {
 			open = append(open, gap)
 		}
 	}
+	if left := g.leftOf(of); e.mayBeAGap() && !left.IsOver() {
+		open = append(open, Gap{WhatFor: left, First: e.ID, Last: howItWent(e), large: e.Cut().EventsNotKept > e.EventsNotKept})
+	}
 	slices.SortStableFunc(open, func(x, y Gap) int { return x.At().Compare(y.At()) })
 	return g.now(open)
+}
+
+func (g Gaps) retriedIn(e *Entry, of WhatFor) map[string]Retry {
+	is := Retry{Asked: *cmp.Or(e.AskedAt, &time.Time{}), Began: e.StartedAt, Last: howItWent(e)}
+	retried := map[string]Retry{e.Occurrence: is}
+	for _, ev := range of.Events {
+		retried[ev.Key()] = is
+	}
+	for key, was := range g.retried {
+		if _, again := retried[key]; !again {
+			retried[key] = was
+		}
+	}
+	return retried
+}
+
+func (g Gaps) leftOf(of WhatFor) (left WhatFor) {
+	isOpen := func(what WhatFor) bool {
+		return slices.ContainsFunc(g.open, func(gap Gap) bool { return gap.HasAnyOf(what) })
+	}
+	if of.Time != nil && !g.retried[of.Key()].Worked() && !isOpen(of) {
+		left.Time = of.Time
+	}
+	for _, ev := range of.Events {
+		if !g.retried[ev.Key()].Worked() && !isOpen(WhatFor{Events: []occurrence.Observed{ev}}) {
+			left.Events = append(left.Events, ev)
+		}
+	}
+	return left
 }
 
 func howItWent(e *Entry) runstatus.Run {

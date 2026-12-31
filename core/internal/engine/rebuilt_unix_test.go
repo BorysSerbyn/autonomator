@@ -47,7 +47,7 @@ func TestARestartMissesWhatCameDueWhileItWasDownAndNothingTwice(t *testing.T) {
 	tick = ticksOf(t, a)
 	tick(at(12, 40))
 	tick(at(12, 41))
-	if got, want := timesOf(t, a, "sheet"), []string{"09:20 missed", "12:20 missed"}; !slices.Equal(got, want) {
+	if got, want := timesOf(t, a, "sheet"), []string{"09:20 missed", "10:20 missed", "11:20 missed", "12:20 missed"}; !slices.Equal(got, want) {
 		t.Fatalf("runs %q, want %q", got, want)
 	}
 	var gaps []string
@@ -67,6 +67,7 @@ func TestARestartMissesWhatCameDueWhileItWasDownAndNothingTwice(t *testing.T) {
 	if err := errors.Join(decidedNow(a, n.toDo(), n.toDo().prune), n.history().runs.Drop(ids...)); err != nil {
 		t.Fatal(err)
 	}
+	a.graph.savedAtStop()
 	a = a.reloaded(t)
 	ticksOf(t, a)(at(12, 45))
 	if got := timesOf(t, a, "sheet"); len(got) != 0 {

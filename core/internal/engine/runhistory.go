@@ -37,6 +37,7 @@ type runHistory struct {
 	onEvents value[string]
 	gaps     namedValue[history.Gaps]
 	gapsFrom ownValue[time.Time]
+	looker   *Controller
 }
 
 type whatRuns interface {

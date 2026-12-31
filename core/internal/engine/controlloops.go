@@ -62,7 +62,7 @@ func (n *automation) catchesUpWhenAsked(g *graph) {
 }
 
 func (n *runHistory) tend(g *graph) {
-	g.controller(n, does("look back for the gaps of automation "+n.name).shortly("look back for its gaps"), n.looksBackForGaps, fromStateChange{part: automationKey + n.name, of: automationKey + n.name})
+	n.looker = g.controller(n, does("look back for the gaps of automation "+n.name).shortly("look back for its gaps"), n.looksBackForGaps, fromStateChange{part: automationKey + n.name, of: automationKey + n.name})
 	g.controller(n, does("turn away what waits too long or is one too many for automation "+n.name).shortly("turn away what can't wait"), n.turnsAwayWhatCantWait, changeToIts(&toDoList{name: n.name}, theItems))
 	g.controller(n, does("end the runs of automation "+n.name+" that a crash cut off").shortly("end what a crash cut off"), n.endsWhatACrashCutOff, changeToIts(n, theRuns))
 	g.controller(n, does("look whether the history of automation "+n.name+" can be saved again").shortly("look whether it can be saved"), n.looksWhetherItCanBeSaved, changeToIts(n, theUnfiled)).pace = pace{atMostEvery: fileAgain}

@@ -136,7 +136,7 @@ func TestRecordsFromBeforeOriginsStillMatch(t *testing.T) {
 	for _, h := range []int{10, 12} {
 		recordMissed(a, occurrence.At("sheet", occurrence.OnEvent, at(h)), droppedRun(nil, "not run"))
 	}
-	if runs, err := history.List(a.Layout.History(), history.Filter{Hook: "sheet"}); err != nil || len(runs) != 3 {
+	if runs, err := history.List(a.Layout.History(), history.Filter{Hook: "sheet"}); err != nil || len(runs) != 5 {
 		t.Fatalf("recorded again: %+v %v", runs, err)
 	}
 	gaps := fmt.Sprintf("%s/schedule/missed %s/schedule/failed %s/schedule/missed %s/schedule/missed",
@@ -146,7 +146,7 @@ func TestRecordsFromBeforeOriginsStillMatch(t *testing.T) {
 	}
 	started := at(13).Add(time.Minute)
 	recordRun(a, occurrence.At("sheet", occurrence.OnEvent, at(13)), runstatus.Run{StartedAt: started, FinishedAt: &started, Outcome: runstatus.OutcomeSuccess})
-	if b, err := os.ReadFile(filepath.Join(dir, day+"T130100Z.json")); err != nil || string(b) != strings.Replace(written(13, runstatus.OutcomeSuccess), "T130100", "T130100Z", 1) {
+	if b, err := os.ReadFile(filepath.Join(dir, day+"T130100Z.json")); err != nil || string(b) != strings.NewReplacer("T130100", "T130100Z", `"success"`, "\"success\",\n  \"standsAlone\": true").Replace(written(13, runstatus.OutcomeSuccess)) {
 		t.Fatalf("written:\n%s %v", b, err)
 	}
 	if run := entryOf(t, a, "sheet").LastRun; run == nil || run.Origin != occurrence.StoredClock {

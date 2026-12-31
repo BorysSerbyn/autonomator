@@ -60,7 +60,7 @@ func TestGapsByEachRun(t *testing.T) {
 		recordRun(a, occurrence.At(name, occurrence.OnEvent, due(-1)), runstatus.Run{StartedAt: due(-1), Outcome: runstatus.OutcomeSuccess})
 	}
 	if e := entryOf(t, a, "timesheet"); e.Gaps != 3 || !e.OldestGap.At.Equal(due(-4)) || e.OldestGap.Outcome != runstatus.OutcomeMissed ||
-		e.OldestGap.Run != "" || e.Health != runstatus.HealthAttention {
+		e.OldestGap.Run == "" || e.Health != runstatus.HealthAttention {
 		t.Fatalf("stands alone: %+v %+v", e, e.OldestGap)
 	}
 	nowGoes(t, a, "timesheet", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning})

@@ -47,6 +47,12 @@ func (d *Dispatcher) RunsUnder(ctx context.Context) {
 	d.ctx = ctx
 }
 
+func (d *Dispatcher) Stops() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.under().Err() != nil
+}
+
 func (d *Dispatcher) under() context.Context { return cmp.Or(d.ctx, context.Background()) }
 
 func (d *Dispatcher) changes(ctx context.Context, change func() Change) {

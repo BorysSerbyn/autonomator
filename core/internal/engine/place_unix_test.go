@@ -221,7 +221,7 @@ func TestATimeThatGoesStaleIsOneGapAcrossARestart(t *testing.T) {
 		c.p.loop.Going.Wait()
 	}
 	c.has("", hours(5, 4, 3))
-	if runs := timesOf(t, c.a, "sheet"); len(runs) != 2 {
+	if runs := timesOf(t, c.a, "sheet"); len(runs) != 3 {
 		t.Fatalf("recorded %q", runs)
 	}
 }
