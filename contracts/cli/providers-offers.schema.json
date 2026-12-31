@@ -112,6 +112,10 @@
         "state": {
           "type": "string"
         },
+        "needs": {
+          "type": "string",
+          "description": "Needs says what I have to do first, when it's to install it myself."
+        },
         "ready": {
           "type": "boolean",
           "description": "Ready is true when prompts could run on it as soon as it's added."
@@ -127,6 +131,18 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "choice": {
+          "type": "string",
+          "description": "Choice is what a list to choose from calls it: its title, and the automations it's for among those with no provider they can run on."
+        },
+        "fits": {
+          "type": "string",
+          "description": "Fits says which of those automations can run on it, and what the others accept; absent when none is without a provider."
+        },
+        "suggested": {
+          "type": "boolean",
+          "description": "Suggested is true for the one to show first: one that's ready and that those automations can run on, when there is one."
         },
         "added": {
           "items": {
@@ -193,6 +209,7 @@
       "required": [
         "title",
         "about",
+        "choice",
         "added",
         "canAdd",
         "settings"

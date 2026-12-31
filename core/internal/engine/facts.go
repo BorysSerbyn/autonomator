@@ -262,7 +262,8 @@ type ScriptFacts struct {
 
 type SetupProblem struct {
 	runstatus.Reason
-	FixSaid said.Text `json:"fixSaid"`
+	FixSaid said.Text    `json:"fixSaid"`
+	Step    problem.Step `json:"step"`
 }
 
 type ToSetUp struct {
@@ -312,6 +313,11 @@ func (p Provider) To() api.Connection {
 	return api.Connection{URL: p.URL, Model: p.Model, Context: p.Context, App: p.App, KeepAlive: p.KeepAlive}
 }
 
+type ProviderOffers struct {
+	Each    []ProviderOffer
+	Lacking []LacksAProvider
+}
+
 type ProviderOffer struct {
 	Name, URL, App string
 	NeedsKey       bool
@@ -339,7 +345,7 @@ type ServerTried struct {
 func setupProblems(ps []problem.Problem) []SetupProblem {
 	out := []SetupProblem{}
 	for _, p := range ps {
-		out = append(out, SetupProblem{Reason: p.Reason(), FixSaid: p.Fix})
+		out = append(out, SetupProblem{Reason: p.Reason(), FixSaid: p.Fix, Step: p.Step})
 	}
 	return out
 }

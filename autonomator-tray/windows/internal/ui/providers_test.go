@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -92,23 +93,27 @@ func TestAddingProviders(t *testing.T) {
 			"signIn":{"actions":[{"name":"sign-in","label":"Add Key…","command":["auth","login","desk"]}]}}`,
 	})
 	s.UpdateWords(appWords(t))
-	mustShow(t, s.Content(), "Add what your prompts run on", "Installed, signed in", "Running, 3 models", "Another server")
-	adds := func() []*widget.Button {
-		var found []*widget.Button
-		for _, b := range all[*widget.Button](s.providers.view) {
-			if b.Text == "Add…" {
-				found = append(found, b)
-			}
-		}
-		return found
+	mustShow(t, s.Content(), "Add what your prompts run on")
+	test.Tap(button(t, s.Content(), "Set Up…"))
+	choice := all[*widget.Select](asked(t, s))[0]
+	if want := []string{"Claude Code (works with standup)", "Codex", "Anthropic's API", "Ollama", "Another server"}; !slices.Equal(choice.Options, want) {
+		t.Errorf("to choose from: %v", choice.Options)
 	}
-	test.Tap(adds()[0])
+	if s.win.Canvas().Focused() != choice {
+		t.Error("the keyboard isn't on what there is to choose from")
+	}
+	mustShow(t, asked(t, s), "Claude Code (works with standup)", "Runs on your Claude plan.", "standup can run on it.", "Installed, signed in")
+	choice.SetSelected("Codex")
+	mustShow(t, asked(t, s), "Installed, not signed in", "standup accepts only Claude Code.")
+	button(t, asked(t, s), "Sign In…")
+	choice.SetSelected("Claude Code (works with standup)")
 	limit := entryWith(t, asked(t, s), "90")
 	typed(&limit.Entry, "75")
 	test.Tap(button(t, asked(t, s), "Add"))
 	f.mustHaveRun(t, "providers add claude-code --usage-limit 75 --json")
 
-	test.Tap(adds()[4])
+	test.Tap(button(t, s.Content(), "Set Up…"))
+	all[*widget.Select](asked(t, s))[0].SetSelected("Another server")
 	if add := button(t, asked(t, s), "Add"); !add.Disabled() {
 		t.Error("a server can be added before its URL is tried")
 	}

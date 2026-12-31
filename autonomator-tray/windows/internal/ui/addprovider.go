@@ -6,7 +6,6 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
@@ -14,13 +13,11 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
-const addProviderWidth = 560
-
 type addProvider struct {
-	providers *providers
-	cli       cli.CLI
-	win       fyne.Window
-	async     Async
+	cli     cli.CLI
+	win     fyne.Window
+	async   Async
+	signsIn func(name string, in contract.Action)
 
 	offers []contract.ProviderOfferView
 	of     *contract.ProviderOfferView
@@ -33,28 +30,22 @@ type addProvider struct {
 	working string
 	problem string
 
-	dialog *dialog.CustomDialog
-	body   *fyne.Container
+	dialog *modal
+	choice *widget.Select
 	addB   *widget.Button
 }
 
-func newAddProvider(p *providers) *addProvider {
-	return &addProvider{providers: p, cli: p.cli, win: p.win, async: p.async}
-}
-
-func (a *addProvider) turn(title string) {
-	if a.dialog != nil {
-		a.dialog.Hide()
-	}
-	a.body = container.NewVBox()
-	a.dialog = dialog.NewCustomWithoutButtons(title, fixedWidth(addProviderWidth, a.body), a.win)
+func addsAProvider(c cli.CLI, win fyne.Window, async Async, signsIn func(string, contract.Action)) {
+	a := &addProvider{cli: c, win: win, async: async, signsIn: signsIn, name: widget.NewEntry(), url: widget.NewEntry()}
+	a.url.SetPlaceHolder("https://api.openai.com/v1")
+	a.name.OnSubmitted = func(string) { a.add() }
+	a.url.OnSubmitted = func(string) { a.try() }
+	a.choice = widget.NewSelect(nil, nil)
+	a.addB = widget.NewButton("Add", a.add)
+	a.addB.Importance = widget.HighImportance
+	a.addB.Disable()
+	a.dialog = showModal(win, "Set Up a Provider", []fyne.CanvasObject{widget.NewButton("Cancel", func() { a.dialog.hide() }), a.addB}, func() {})
 	a.draw()
-	a.dialog.Show()
-}
-
-func (a *addProvider) choose() {
-	a.of = nil
-	a.turn("Add a provider")
 	a.look()
 }
 
@@ -62,25 +53,40 @@ func (a *addProvider) look() {
 	a.async(func() func() {
 		offers, err := a.cli.ProvidersOffers()
 		return func() {
-			a.offers, a.problem = offers, errText(err)
-			if a.of != nil {
-				if i := slices.IndexFunc(offers, func(o contract.ProviderOfferView) bool { return o.Title == a.of.Title }); i >= 0 {
-					a.of = &offers[i]
-				}
+			if err != nil {
+				a.problem = err.Error()
 			}
-			a.draw()
+			a.offers = slices.DeleteFunc(offers, func(o contract.ProviderOfferView) bool { return !o.CanAdd })
+			a.choice.Options = nil
+			for _, o := range a.offers {
+				a.choice.Options = append(a.choice.Options, o.Choice)
+			}
+			first := func(o contract.ProviderOfferView) bool { return o.Suggested }
+			again := a.of != nil
+			if again {
+				first = func(o contract.ProviderOfferView) bool { return o.Title == a.of.Title }
+			}
+			i := slices.IndexFunc(a.offers, first)
+			switch {
+			case i < 0:
+				a.draw()
+			case again:
+				a.of = &a.offers[i]
+				a.draw()
+			default:
+				a.ask(a.offers[i])
+				a.win.Canvas().Focus(a.choice)
+			}
 		}
 	})
 }
 
 func (a *addProvider) ask(o contract.ProviderOfferView) {
+	a.name.OnChanged, a.url.OnChanged, a.choice.OnChanged = nil, nil, nil
 	a.of, a.named, a.tried, a.problem, a.answers = &o, false, nil, "", map[string]string{}
-	a.name, a.url = widget.NewEntry(), widget.NewEntry()
 	a.name.SetText(o.Name)
 	a.url.SetText(o.URL)
-	a.url.SetPlaceHolder("https://api.openai.com/v1")
-	a.addB = widget.NewButton("Add", a.add)
-	a.addB.Importance = widget.HighImportance
+	a.choice.SetSelected(o.Choice)
 	a.name.OnChanged = func(string) {
 		a.named = true
 		enableIf(a.addB, a.ready())
@@ -92,17 +98,13 @@ func (a *addProvider) ask(o contract.ProviderOfferView) {
 		}
 		enableIf(a.addB, a.ready())
 	}
-	a.name.OnSubmitted = func(string) { a.add() }
-	a.url.OnSubmitted = func(string) { a.try() }
-	title := o.Title
-	if o.AsksURL {
-		title = "a server"
+	a.choice.OnChanged = func(chosen string) {
+		if i := slices.IndexFunc(a.offers, func(o contract.ProviderOfferView) bool { return o.Choice == chosen }); i >= 0 {
+			a.ask(a.offers[i])
+		}
 	}
-	a.turn("Add " + title)
-	switch {
-	case o.AsksURL:
-		a.win.Canvas().Focus(a.url)
-	case a.isAServer():
+	a.draw()
+	if a.isAServer() {
 		a.try()
 	}
 }
@@ -114,7 +116,7 @@ func (a *addProvider) isAServer() bool {
 func (a *addProvider) hasAName() bool { return a.of.AsksURL || a.of.URL != "" }
 
 func (a *addProvider) ready() bool {
-	return a.working == "" && (!a.hasAName() || strings.TrimSpace(a.name.Text) != "") && (!a.isAServer() || a.tried != nil)
+	return a.of != nil && a.working == "" && (!a.hasAName() || strings.TrimSpace(a.name.Text) != "") && (!a.isAServer() || a.tried != nil)
 }
 
 func (a *addProvider) try() {
@@ -210,79 +212,41 @@ func (a *addProvider) add() {
 			if a.problem = errText(err); err != nil {
 				return
 			}
-			a.dialog.Hide()
+			a.dialog.hide()
 			if in, can := cli.Find(added.SignIn.Actions, "sign-in"); needsKey && can {
-				a.providers.take(added.Name, in)
+				a.signsIn(added.Name, in)
 			}
 		}
 	})
 }
 
 func (a *addProvider) draw() {
-	cancel := widget.NewButton("Cancel", a.dialog.Hide)
-	if a.of == nil {
-		a.body.Objects = a.list()
-		a.dialog.SetButtons([]fyne.CanvasObject{cancel})
-	} else {
-		a.body.Objects = a.form()
-		a.addB.SetText("Add")
-		if a.working != "" && a.working != checkingLabel && a.working != waitingForBrowser {
-			a.addB.SetText(a.working)
-		}
-		enableIf(a.addB, a.ready())
-		a.dialog.SetButtons([]fyne.CanvasObject{widget.NewButton("Back", a.choose), cancel, a.addB})
+	a.addB.SetText("Add")
+	if a.working != "" && a.working != checkingLabel && a.working != waitingForBrowser {
+		a.addB.SetText(a.working)
 	}
-	a.body.Resize(fyne.NewSize(addProviderWidth, a.body.MinSize().Height))
-	a.body.Refresh()
-	a.dialog.Resize(a.dialog.MinSize())
-}
-
-func (a *addProvider) list() []fyne.CanvasObject {
+	enableIf(a.addB, a.ready())
+	body := container.NewVBox()
+	switch {
+	case a.of != nil:
+		body.Objects = a.form()
+	case a.problem == "":
+		body.Add(container.NewHBox(spinner(), secondaryLine("Looking at what's here…")))
+	}
 	if a.problem != "" {
-		return []fyne.CanvasObject{errorRow(a.problem)}
+		body.Add(errorRow(a.problem))
 	}
-	if a.offers == nil {
-		return []fyne.CanvasObject{container.NewHBox(spinner(), secondaryLine("Looking at what's here…"))}
-	}
-	return []fyne.CanvasObject{card(true, offerRows(a.offers, a.ask)[1:]...)}
-}
-
-func offerRows(offers []contract.ProviderOfferView, ask func(contract.ProviderOfferView)) []fyne.CanvasObject {
-	first := slices.IndexFunc(offers, func(o contract.ProviderOfferView) bool { return o.CanAdd && o.Ready })
-	var rows []fyne.CanvasObject
-	for i, o := range offers {
-		title := container.NewHBox(widget.NewLabelWithStyle(o.Title, fyne.TextAlignLeading, fyne.TextStyle{Bold: true}))
-		if o.Experimental {
-			title.Add(tag("Experimental", ""))
-		}
-		state := secondaryLine(o.State)
-		if o.Ready && o.CanAdd {
-			state = widget.NewRichText(&widget.TextSegment{Text: o.State, Style: widget.RichTextStyle{ColorName: theme.ColorNameSuccess, Inline: true}})
-		}
-		controls := []fyne.CanvasObject{state}
-		if o.CanAdd {
-			add := widget.NewButton("Add…", func() { ask(o) })
-			if i == first {
-				add.Importance = widget.HighImportance
-			}
-			controls = append(controls, add)
-		}
-		rows = append(rows, divider(), controlRow(lines(title, secondary(o.About)), controls...))
-	}
-	return rows
+	a.dialog.show(padded(0, 0, 4, 4, body))
 }
 
 func (a *addProvider) form() []fyne.CanvasObject {
-	entries := func(on bool) {
-		for _, e := range []*widget.Entry{a.name, a.url} {
-			if on {
-				e.Enable()
-			} else {
-				e.Disable()
-			}
+	for _, e := range []fyne.Disableable{a.name, a.url, a.choice} {
+		if a.working == "" {
+			e.Enable()
+		} else {
+			e.Disable()
 		}
 	}
-	entries(a.working == "")
 	field := func(label, about string, e fyne.CanvasObject, more ...fyne.CanvasObject) fyne.CanvasObject {
 		words := lines(widget.NewLabel(label))
 		if about != "" {
@@ -300,7 +264,7 @@ func (a *addProvider) form() []fyne.CanvasObject {
 			check.SetText(a.working)
 			check.Disable()
 		}
-		rows = append(rows, field("URL", "", fixedWidth(270, a.url), check))
+		rows = append(rows, inset(container.NewBorder(nil, nil, widget.NewLabel("URL"), check, a.url)))
 		if a.tried != nil {
 			rows = append(rows, a.found(a.tried.Answers && !a.tried.NeedsKey, a.tried.Text, ""))
 		}
@@ -316,7 +280,7 @@ func (a *addProvider) form() []fyne.CanvasObject {
 			}
 			in = append(in, b)
 		}
-		rows = append(rows, a.found(a.of.Ready, a.of.State, a.of.About, in...))
+		rows = append(rows, a.found(a.of.Ready, a.of.State, a.of.Needs, in...))
 	}
 	var budgets []fyne.CanvasObject
 	for _, s := range a.settings() {
@@ -343,30 +307,31 @@ func (a *addProvider) form() []fyne.CanvasObject {
 			who = append(who, inset(lines(widget.NewLabel("Key"), secondary(a.of.KeyHelp))))
 		}
 	}
-	objects := []fyne.CanvasObject{}
+	about := lines(secondary(a.of.About))
+	if a.of.Fits != "" {
+		about.Add(text(a.of.Fits))
+	}
+	objects := []fyne.CanvasObject{dividedCard([]fyne.CanvasObject{padded(4, 4, 4, 4, a.choice)}), about}
 	if a.of.Experimental {
-		objects = append(objects, padded(0, 4, 0, 0, container.NewHBox(tag("Experimental", ""))))
+		objects = append(objects, padded(0, 4, theme.InnerPadding(), 0, container.NewHBox(tag("Experimental", ""))))
 	}
 	for _, group := range [][]fyne.CanvasObject{rows, who, budgets} {
 		if len(group) > 0 {
 			objects = append(objects, dividedCard(group))
 		}
 	}
-	if a.problem != "" {
-		objects = append(objects, errorRow(a.problem))
-	}
 	return objects
 }
 
-func (a *addProvider) found(good bool, says, about string, trailing ...fyne.CanvasObject) fyne.CanvasObject {
+func (a *addProvider) found(good bool, says, needs string, trailing ...fyne.CanvasObject) fyne.CanvasObject {
 	mark := healthDot("attention", false, 10)
 	if good {
 		mark = sized(theme.IconInlineSize(), widget.NewIcon(theme.NewSuccessThemedResource(theme.ConfirmIcon())))
 	}
 	first := text(says)
 	words := lines(first)
-	if about != "" {
-		words.Add(secondary(about))
+	if needs != "" {
+		words.Add(secondary(needs))
 	}
 	return controlRow(padded(0, 0, 8, 0, besideFirst(mark, first, words)), trailing...)
 }

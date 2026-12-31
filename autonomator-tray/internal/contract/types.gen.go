@@ -618,10 +618,14 @@ type ProviderOfferView struct {
 	Title        string            `json:"title"`
 	About        string            `json:"about"`
 	State        string            `json:"state,omitempty"`
+	Needs        string            `json:"needs,omitempty"`
 	Ready        bool              `json:"ready,omitempty"`
 	Experimental bool              `json:"experimental,omitempty"`
 	URL          string            `json:"url,omitempty"`
 	Models       []string          `json:"models,omitempty"`
+	Choice       string            `json:"choice"`
+	Fits         string            `json:"fits,omitempty"`
+	Suggested    bool              `json:"suggested,omitempty"`
 	Added        []string          `json:"added"`
 	CanAdd       bool              `json:"canAdd"`
 	AsksURL      bool              `json:"asksURL,omitempty"`
@@ -1355,7 +1359,7 @@ type SettingState struct {
 }
 
 type SetupOutput struct {
-	Problems []SetupProblem  `json:"problems"`
+	Problems []SetupStep     `json:"problems"`
 	Badge    string          `json:"badge,omitempty"`
 	Open     RunStatusTarget `json:"open"`
 }
@@ -1363,6 +1367,13 @@ type SetupOutput struct {
 type SetupProblem struct {
 	RunStatusReason
 	Actions []Action `json:"actions"`
+}
+
+type SetupStep struct {
+	SetupProblem
+	Title  string  `json:"title"`
+	Detail string  `json:"detail,omitempty"`
+	Button *Action `json:"button,omitempty"`
 }
 
 type ShippedTemplate struct {

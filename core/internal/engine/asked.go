@@ -380,8 +380,8 @@ func (*providerOffersAct) act(ctx context.Context, d *daemon, _ io.Writer) (any,
 	return d.live.providerOffers(ctx), nil
 }
 
-func (c *Client) ProviderOffers(ctx context.Context) ([]ProviderOffer, error) {
-	return requested[[]ProviderOffer](ctx, c, &providerOffersAct{}, io.Discard)
+func (c *Client) ProviderOffers(ctx context.Context) (ProviderOffers, error) {
+	return requested[ProviderOffers](ctx, c, &providerOffersAct{}, io.Discard)
 }
 
 type serverTryAct struct{ URL, Name string }

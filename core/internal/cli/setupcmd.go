@@ -73,7 +73,7 @@ func setupInteractive(cmd *cobra.Command, client *engine.CommandsOwn, providerOn
 		return err
 	}
 	for _, sp := range views.Setup(left).Problems {
-		fixProblem(cmd, p, self, sp)
+		fixProblem(cmd, p, self, sp.SetupProblem)
 	}
 	if left, err = client.Setup(); err != nil {
 		return err
@@ -204,8 +204,8 @@ func chooseProvider(cmd *cobra.Command, own *engine.CommandsOwn, p *prompt, ther
 		case len(offers[i].Steps) == 0:
 			return answer, addsAt(own.Client, answer, offers[i].URL)
 		default:
-			at := slices.IndexFunc(found, func(o engine.ProviderOffer) bool { return o.Name == answer })
-			known, _ := api.ServedBy(found[at].App)
+			at := slices.IndexFunc(found.Each, func(o engine.ProviderOffer) bool { return o.Name == answer })
+			known, _ := api.ServedBy(found.Each[at].App)
 			if name, added := installsOffer(cmd, own, p, known); added {
 				return name, nil
 			}
@@ -230,7 +230,7 @@ func installsOffer(cmd *cobra.Command, own *engine.CommandsOwn, p *prompt, known
 	for _, script := range known.Scripts() {
 		fmt.Fprintf(p.out, "\n  %s:\n    %s\n", script, strings.ReplaceAll(strings.TrimSpace(known.Script(script)), "\n", "\n    "))
 	}
-	if !p.Confirm("  Go ahead?", true) {
+	if !p.Confirm("  Installing it runs `"+known.Install+"`. Go ahead?", true) {
 		return "", false
 	}
 	was := ""

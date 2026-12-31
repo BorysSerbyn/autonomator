@@ -2,8 +2,15 @@ import AutonomatorUICore
 import SwiftUI
 
 typealias SetupProblem = Components.Schemas.SetupProblem
+typealias SetupStep = Components.Schemas.SetupStep
 
-extension SetupProblem {
+extension Action {
+    var work: String { command.joined(separator: " ") }
+}
+
+extension SetupStep {
+    var work: String { button?.work ?? text }
+
     var target: Target {
         Target(
             action: action.rawValue, url: url, routine: routine, run: run, gaps: gaps, review: review, stream: stream,
@@ -15,11 +22,12 @@ extension SetupProblem {
 final class SetupViewModel: ObservableObject, Page {
     let cli: CLI
     let reveal = Reveal()
-    @Published var problems: [SetupProblem] = []
+    @Published var problems: [SetupStep] = []
     @Published var settings: [SettingState] = []
     @Published var loadError: String?
     @Published var errors: [String: String] = [:]
     @Published var working: Set<String> = []
+    @Published var adding: AddProvider?
     let granter: PermissionGranter
     var granted: () -> Void = {}
 
@@ -74,25 +82,35 @@ final class SetupViewModel: ObservableObject, Page {
         }
     }
 
-    func take(_ problem: SetupProblem, _ action: Action) {
+    func take(_ problem: SetupStep, _ action: Action) {
         if action.review == true { return open(problem.target) }
         if action.name == .allow, let permission = action.command.last {
             Task { await granter.grant(permission) }
             return
         }
-        run(problem) { cli in action.name == .sign_hyphen_in ? cli.signIn(action) : cli.take(action) }
+        if action.name == .add { return add() }
+        run(action.work) { cli in action.name == .sign_hyphen_in ? cli.signIn(action) : cli.take(action) }
     }
 
-    func set(_ problem: SetupProblem, _ key: String, _ value: String?) {
-        run(problem) { cli in
+    private func add() {
+        let adding = AddProvider(cli: cli) { [weak self] _, signIn in
+            self?.adding = nil
+            self?.changed()
+            if let signIn { self?.run(signIn.work) { $0.signIn(signIn) } }
+        }
+        self.adding = adding
+        Task { await adding.look() }
+    }
+
+    func set(_ problem: SetupStep, _ key: String, _ value: String?) {
+        run(problem.work) { cli in
             let result = value.map { cli.settingsSet(key, value: $0) } ?? cli.settingsReset(key)
             if case .failure(let failure) = result { return failure }
             return nil
         }
     }
 
-    private func run(_ problem: SetupProblem, _ work: @escaping @Sendable (CLI) -> CLI.Failure?) {
-        let id = problem.text
+    private func run(_ id: String, _ work: @escaping @Sendable (CLI) -> CLI.Failure?) {
         working.insert(id)
         Task {
             let failure = await cli.background(work)

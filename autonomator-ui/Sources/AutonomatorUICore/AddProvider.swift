@@ -37,9 +37,14 @@ public final class AddProvider: ObservableObject, Identifiable {
         let looked = await cli.background { $0.providersOffers() }
         doing = nil
         switch looked {
-        case .success(let offers):
+        case .success(let found):
+            let offers = found.filter(\.canAdd)
             self.offers = offers
-            offer = offer.map { asked in offers.first { $0.title == asked.title } ?? asked }
+            if let asked = offer {
+                offer = offers.first { $0.title == asked.title } ?? asked
+            } else if let first = offers.first(where: { $0.suggested == true }) {
+                await ask(first)
+            }
         case .failure(let failure): error = failure.message
         }
     }
@@ -48,12 +53,7 @@ public final class AddProvider: ObservableObject, Identifiable {
         (self.offer, tried, install, error, answers) = (offer, nil, nil, nil, [:])
         suggestedName = offer.name ?? ""
         (name, url) = (suggestedName, offer.url ?? "")
-        if isAServer, !url.isEmpty { await tryServer() }
-    }
-
-    public func back() async {
-        (offer, error) = (nil, nil)
-        if offers == nil { await look() }
+        if isAServer, !isInstalledHere, !url.isEmpty { await tryServer() }
     }
 
     public var isAServer: Bool {

@@ -160,7 +160,7 @@
       ],
       "description": "Target is where choosing something leads (a reason, a notification): its action, worked out by the core, and what it's about."
     },
-    "SetupProblem": {
+    "SetupStep": {
       "properties": {
         "action": {
           "type": "string",
@@ -253,6 +253,17 @@
           },
           "type": "array",
           "description": "Actions are the commands in Fix that a frontend can take: a button\neach, but one with Setting, which is that setting's row. One with\nReview trusts something: show its review first, on its Target."
+        },
+        "title": {
+          "type": "string",
+          "description": "Title says it in a few words, and Detail explains it in a line, for a window: neither has a command in it."
+        },
+        "detail": {
+          "type": "string"
+        },
+        "button": {
+          "$ref": "#/$defs/Action",
+          "description": "Button is the one of Actions that takes it, as its row's button says it; absent when there's only a setting to show or something to do elsewhere. For add, let me choose among \"providers offers\" rather than run it."
         }
       },
       "additionalProperties": false,
@@ -261,15 +272,16 @@
         "action",
         "text",
         "health",
-        "actions"
+        "actions",
+        "title"
       ],
-      "description": "SetupProblem is one setup problem: a status reason marked setup, with the actions its fix offers."
+      "description": "SetupStep is one row of `setup --json`: a setup problem, with what a window says of it."
     }
   },
   "properties": {
     "problems": {
       "items": {
-        "$ref": "#/$defs/SetupProblem"
+        "$ref": "#/$defs/SetupStep"
       },
       "type": "array",
       "description": "Problems are the setup problems still open, in the status's order;\nsetup is done when there are none."

@@ -7,7 +7,6 @@ let busyLabels = ["sign-in": "Waiting for your browser…", "check": "Checking�
 final class ProvidersModel: ObservableObject {
     @Published var list: [ProviderView]?
     @Published var unlisted: String?
-    @Published var offers: [ProviderOffer]?
     @Published var open: Set<String> = []
     @Published var working: [String: String] = [:]
     @Published var errors: [String: String] = [:]
@@ -24,26 +23,15 @@ final class ProvidersModel: ObservableObject {
         let heard = reveal.need()
         following = Following.started(cli: cli, arguments: ["providers", "list"]) {
             [weak self] (pushed: Result<[ProviderView], CLI.Failure>) in
-            self?.listed(pushed, from: reveal)
+            self?.listed(pushed)
             heard()
         }
     }
 
-    private func listed(_ pushed: Result<[ProviderView], CLI.Failure>, from reveal: Reveal) {
+    private func listed(_ pushed: Result<[ProviderView], CLI.Failure>) {
         switch pushed {
-        case .success(let list):
-            (self.list, unlisted) = (list, nil)
-            if list.isEmpty { readOffers(from: reveal) }
+        case .success(let list): (self.list, unlisted) = (list, nil)
         case .failure(let failure): unlisted = failure.message
-        }
-    }
-
-    private func readOffers(from reveal: Reveal) {
-        reveal.aside {
-            await self.cli.background { $0.providersOffers() }
-        } then: { offers in
-            self.unlisted = offers.failureMessage
-            if case .success(let offers) = offers { self.offers = offers }
         }
     }
 
@@ -90,15 +78,13 @@ final class ProvidersModel: ObservableObject {
         }
     }
 
-    func add(_ offer: ProviderOffer? = nil) {
+    func add() {
         let adding = AddProvider(cli: cli) { [weak self] name, signIn in
             self?.adding = nil
             if let signIn { self?.take(name, signIn) }
         }
         self.adding = adding
-        Task {
-            if let offer { await adding.ask(offer) } else { await adding.look() }
-        }
+        Task { await adding.look() }
     }
 }
 
@@ -165,26 +151,16 @@ struct ProvidersCard: View {
 
     @ViewBuilder private var noneSetUp: some View {
         divider
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            HealthDot(health: "attention")
-            VStack(alignment: .leading, spacing: 2) {
+        ControlRow(about: [model.words?.empty ?? ""]) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                HealthDot(health: "attention")
                 Text(model.words?.emptyTitle ?? "").font(.headline)
-                Text(model.words?.empty ?? "")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
             }
+        } control: {
+            Button("Set Up…", action: model.add).buttonStyle(.borderedProminent)
         }
-        .padding(.horizontal, SettingsMetrics.rowInset)
-        .padding(.vertical, 10)
-        if let offers = model.offers {
-            divider
-            OfferRows(offers: offers) { model.add($0) }
-            divider
-            footnote(model.words?.footer ?? "")
-        } else if model.unlisted == nil {
-            divider
-            ReadingRow(text: "Looking at what's here…")
-        }
+        divider
+        footnote(model.words?.footer ?? "")
     }
 
     @ViewBuilder private func rows(_ list: [ProviderView]) -> some View {

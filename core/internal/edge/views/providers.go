@@ -9,6 +9,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -300,10 +301,14 @@ type ProviderOfferView struct {
 	Title        string            `json:"title"`
 	About        string            `json:"about" desc:"About says what it is in a line, and State what was found of it here (\"Installed, signed in\", \"Running, 3 models\")."`
 	State        string            `json:"state,omitempty"`
+	Needs        string            `json:"needs,omitempty" desc:"Needs says what I have to do first, when it's to install it myself."`
 	Ready        bool              `json:"ready,omitempty" desc:"Ready is true when prompts could run on it as soon as it's added."`
 	Experimental bool              `json:"experimental,omitempty"`
 	URL          string            `json:"url,omitempty"`
 	Models       []string          `json:"models,omitempty"`
+	Choice       string            `json:"choice" desc:"Choice is what a list to choose from calls it: its title, and the automations it's for among those with no provider they can run on."`
+	Fits         string            `json:"fits,omitempty" desc:"Fits says which of those automations can run on it, and what the others accept; absent when none is without a provider."`
+	Suggested    bool              `json:"suggested,omitempty" desc:"Suggested is true for the one to show first: one that's ready and that those automations can run on, when there is one."`
 	Added        []string          `json:"added" desc:"Added are the providers it was already added as."`
 	CanAdd       bool              `json:"canAdd" desc:"CanAdd is false while adding it (again) makes no sense: State says why. Anthropic's API can be added more than once, each with a name, key and budgets of its own."`
 	AsksURL      bool              `json:"asksURL,omitempty" desc:"AsksURL is true when adding it takes a URL first."`
@@ -342,13 +347,84 @@ type ProviderScript struct {
 	Text string `json:"text"`
 }
 
-func ProviderOffers(found []engine.ProviderOffer) []ProviderOfferView {
+func ProviderOffers(found engine.ProviderOffers) []ProviderOfferView {
 	out := []ProviderOfferView{}
-	for _, o := range found {
+	for _, o := range found.Each {
 		out = append(out, providerOffer(o))
 	}
-	return append(out, ProviderOfferView{Title: "Another server", About: "Any OpenAI-compatible one, by its URL: hosted, or your own.",
+	out = append(out, ProviderOfferView{Title: "Another server", About: "Any OpenAI-compatible one, by its URL: hosted, or your own.",
 		Experimental: true, Added: []string{}, Settings: []ProviderSetting{}, CanAdd: true, AsksURL: true, NameHelp: nameHelp, KeyHelp: keyHelp})
+	fits := make([]int, len(out))
+	for i := range out {
+		fits[i] = saysWhatItFits(&out[i], out, found.Lacking)
+	}
+	if i := suggested(out, fits, found.Lacking); i >= 0 {
+		out[i].Suggested = true
+	}
+	return out
+}
+
+func saysWhatItFits(o *ProviderOfferView, among []ProviderOfferView, lacking []engine.LacksAProvider) int {
+	var fits, says []string
+	for _, l := range lacking {
+		as := slices.DeleteFunc(slices.Clone(l.Accepts), func(name string) bool {
+			if o.AsksURL {
+				return slices.ContainsFunc(among, func(other ProviderOfferView) bool { return other.Name == name })
+			}
+			return name != o.Name
+		})
+		var accepts []string
+		for _, name := range l.Accepts {
+			accepts = append(accepts, engine.ProviderTitle(name))
+		}
+		switch {
+		case len(as) == 0:
+			says = append(says, l.Name+" accepts only "+words.Listed(accepts, "or")+".")
+			continue
+		case o.AsksURL:
+			says = append(says, l.Name+" can run on one called "+words.Listed(as, "or")+".")
+		}
+		fits = append(fits, l.Name)
+	}
+	if o.Choice = o.Title; len(fits) > 0 {
+		works := fits[0]
+		if len(fits) > 1 {
+			works = words.Counted(len(fits), edge.Noun)
+		}
+		o.Choice += " (works with " + works + ")"
+		if !o.AsksURL {
+			says = append([]string{words.Listed(fits, "and") + " can run on it."}, says...)
+		}
+	}
+	o.Fits = strings.Join(says, " ")
+	return len(fits)
+}
+
+func suggested(offers []ProviderOfferView, fits []int, lacking []engine.LacksAProvider) int {
+	var listed []string
+	for _, l := range lacking {
+		listed = append(listed, l.Accepts...)
+	}
+	rank := func(i int) []int {
+		o, place := offers[i], slices.Index(listed, offers[i].Name)
+		if place < 0 {
+			place = len(listed)
+		}
+		first := func(is bool) int {
+			if is {
+				return 0
+			}
+			return 1
+		}
+		return []int{first(o.Ready && fits[i] > 0), -fits[i], first(o.Ready), place}
+	}
+	best := -1
+	for i, o := range offers {
+		if o.CanAdd && (best < 0 || slices.Compare(rank(i), rank(best)) < 0) {
+			best = i
+		}
+	}
+	return best
 }
 
 const (
@@ -371,6 +447,9 @@ func providerOffer(o engine.ProviderOffer) ProviderOfferView {
 		Added: append([]string{}, o.Added...), CanAdd: len(o.Added) == 0 || o.NeedsKey, NeedsKey: o.NeedsKey, State: offerState(o), Settings: settingsOfNew(engine.Provider{Name: o.Name, Models: o.Served.Names(), Settings: o.Settings, SignIn: engine.ProviderSignIn{NeedsKey: o.NeedsKey}}),
 		Ready: ready(o), NoLimit: o.NoLimit}
 	v.Add = adds(cmp.Or(o.URL, o.Name), v.Settings)
+	if o.NotInstalled {
+		v.Needs = words.Capitalize(llm.WithoutItsCommand(o.State.Problem)) + "."
+	}
 	if o.URL != "" {
 		v.NameHelp, v.KeyHelp = nameHelp, keyHelp
 	}
@@ -427,14 +506,14 @@ func offerState(o engine.ProviderOffer) string {
 	case o.State.SignIn != "":
 		return "Installed, not signed in"
 	case !o.State.Problem.IsZero():
-		return words.Capitalize(Say(o.State.Problem))
+		return words.Capitalize(llm.WithoutItsCommand(o.State.Problem))
 	}
 	return "Installed, signed in"
 }
 
 func InstallSteps(known api.KnownAPI) []ProviderStep {
 	return []ProviderStep{
-		{Does: InstallsTheApp, Title: "Install " + known.Server, Detail: "With " + cmp.Or(known.With.Name, "its installer") + ": `" + known.Install + "`", State: StepWaiting},
+		{Does: InstallsTheApp, Title: "Install " + known.Server, Detail: "With " + cmp.Or(known.With.Name, "its installer"), State: StepWaiting},
 		{Does: TrustsItsScripts, Title: "Trust its " + words.Counted(len(known.Scripts()), "script"), Detail: "They open it, quit it and say whether it's running", State: StepWaiting},
 		{Does: OpensIt, Title: "Open it", State: StepWaiting},
 		{Does: AddsTheProvider, Title: "Add it as a provider", State: StepWaiting},

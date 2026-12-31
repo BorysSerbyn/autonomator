@@ -23,22 +23,20 @@ type providers struct {
 	cli     cli.CLI
 	win     fyne.Window
 	async   Async
-	aside   Async
 	resized func()
 
 	view     *fyne.Container
 	list     []contract.ProviderView
 	read     bool
 	unlisted string
-	offers   []contract.ProviderOfferView
 	open     map[string]bool
 	working  map[string]string
 	errors   map[string]string
 	words    contract.Section
 }
 
-func newProviders(c cli.CLI, win fyne.Window, async, aside Async, resized func()) *providers {
-	return &providers{cli: c, win: win, async: async, aside: aside, resized: resized, view: container.NewStack(),
+func newProviders(c cli.CLI, win fyne.Window, async Async, resized func()) *providers {
+	return &providers{cli: c, win: win, async: async, resized: resized, view: container.NewStack(),
 		open: map[string]bool{}, working: map[string]string{}, errors: map[string]string{}}
 }
 
@@ -47,23 +45,10 @@ func (p *providers) followed(line []byte) {
 	p.unlisted = errText(err)
 	if err == nil {
 		p.list, p.read = list, true
-		if len(list) == 0 {
-			p.readOffers()
-		}
 	}
 	if !typing(p.win) {
 		p.draw()
 	}
-}
-
-func (p *providers) readOffers() {
-	p.aside(func() func() {
-		offers, err := p.cli.ProvidersOffers()
-		return func() {
-			p.offers, p.unlisted = offers, errText(err)
-			p.draw()
-		}
-	})
 }
 
 func (p *providers) run(of, waiting string, work func() error) {
@@ -92,7 +77,7 @@ func (p *providers) take(name string, a contract.Action) {
 	p.run(name, waiting, func() error { return p.cli.Take(nil, a) })
 }
 
-func (p *providers) add() { newAddProvider(p).choose() }
+func (p *providers) add() { addsAProvider(p.cli, p.win, p.async, p.take) }
 
 func (p *providers) draw() {
 	p.view.Objects = []fyne.CanvasObject{card(false, p.rows()...)}
@@ -136,16 +121,10 @@ func (p *providers) rows() []fyne.CanvasObject {
 
 func (p *providers) noneSetUp() []fyne.CanvasObject {
 	title := heading(p.words.EmptyTitle, false)
-	rows := []fyne.CanvasObject{divider(), inset(padded(0, 0, 8, 0, besideFirst(healthDot("attention", false, 10), title,
-		lines(title, secondary(p.words.Empty)))))}
-	if p.unlisted != "" {
-		return rows
-	}
-	if len(p.offers) == 0 {
-		return append(rows, divider(), inset(container.NewHBox(spinner(), secondaryLine("Looking at what's here…"))))
-	}
-	rows = append(rows, offerRows(p.offers, func(o contract.ProviderOfferView) { newAddProvider(p).ask(o) })...)
-	return append(rows, divider(), inset(secondary(p.words.Footer)))
+	setUp := widget.NewButton("Set Up…", p.add)
+	setUp.Importance = widget.HighImportance
+	return []fyne.CanvasObject{divider(), controlRow(padded(0, 0, 8, 0, besideFirst(healthDot("attention", false, 10), title,
+		lines(title, secondary(p.words.Empty)))), setUp), divider(), inset(secondary(p.words.Footer))}
 }
 
 func (p *providers) row(is contract.ProviderView) fyne.CanvasObject {

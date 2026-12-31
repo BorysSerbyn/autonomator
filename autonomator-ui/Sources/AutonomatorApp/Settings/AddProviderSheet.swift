@@ -8,15 +8,12 @@ struct AddProviderSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            Text("Set Up a Provider").font(.title3.weight(.semibold))
             if let offer = adding.offer {
-                HStack(spacing: 8) {
-                    Text("Add \(offer.asksURL == true ? "a server" : offer.title)").font(.title3.weight(.semibold))
-                    if offer.experimental == true { Tag(text: "Experimental") }
-                }
+                choice(offer)
                 if adding.isInstalledHere { installing(offer) } else { form(offer) }
-            } else {
-                Text("Add a provider").font(.title3.weight(.semibold))
-                offered
+            } else if adding.doing == .looking {
+                ReadingRow(text: "Looking at what's here…")
             }
             if let error = adding.error { RowError(message: error) }
             buttons
@@ -29,22 +26,30 @@ struct AddProviderSheet: View {
 
     private var divider: some View { Divider().padding(.leading, SettingsMetrics.rowInset) }
 
-    @ViewBuilder private var offered: some View {
-        if let offers = adding.offers {
-            SettingsCard(nested: true) {
-                OfferRows(offers: offers) { offer in Task { await adding.ask(offer) } }
-            }
-        } else if adding.doing == .looking {
-            ReadingRow(text: "Looking at what's here…")
+    @ViewBuilder private func choice(_ offer: ProviderOffer) -> some View {
+        Picker(
+            "Provider",
+            selection: Binding(
+                get: { offer.title },
+                set: { title in
+                    guard let chosen = adding.offers?.first(where: { $0.title == title }) else { return }
+                    Task { await adding.ask(chosen) }
+                })
+        ) {
+            ForEach(adding.offers ?? [], id: \.title) { Text($0.choice).tag($0.title) }
         }
+        .labelsHidden()
+        .disabled(adding.doing != nil)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(offer.about).foregroundStyle(.secondary)
+            if let fits = offer.fits { Text(fits) }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        if offer.experimental == true { Tag(text: "Experimental") }
     }
 
     private var buttons: some View {
         HStack(spacing: 8) {
-            if adding.offer != nil {
-                Button("Back") { Task { await adding.back() } }
-                    .disabled(adding.doing == .adding || adding.doing == .installing)
-            }
             Spacer()
             Button("Cancel") { dismiss() }
                 .keyboardShortcut(.cancelAction)
@@ -74,7 +79,7 @@ struct AddProviderSheet: View {
                     if adding.isAServer {
                         address
                     } else if knowsWhere {
-                        FoundRow(good: offer.ready == true, says: offer.state ?? "", about: offer.about) {
+                        FoundRow(good: offer.ready == true, says: offer.state ?? "", needs: offer.needs ?? "") {
                             if let signIn = offer.signIn {
                                 Button(adding.doing == .signingIn ? "Waiting for your browser…" : signIn.label) {
                                     Task { await adding.signIn() }
@@ -149,7 +154,6 @@ struct AddProviderSheet: View {
     }
 
     @ViewBuilder private func installing(_ offer: ProviderOffer) -> some View {
-        Text(offer.about).fixedSize(horizontal: false, vertical: true)
         let steps = adding.install?.steps ?? offer.steps ?? []
         SettingsCard(nested: true) {
             CardTitle("What adding it does")
@@ -241,11 +245,11 @@ private struct InstallStep: View {
 private struct FoundRow<Control: View>: View {
     let good: Bool
     let says: String
-    var about = ""
+    var needs = ""
     @ViewBuilder var control: Control
 
     var body: some View {
-        ControlRow(about: [about]) {
+        ControlRow(about: [needs]) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 if good {
                     Image(systemName: "checkmark").foregroundStyle(.green).accessibilityHidden(true)
@@ -256,37 +260,6 @@ private struct FoundRow<Control: View>: View {
             }
         } control: {
             control
-        }
-    }
-}
-
-struct OfferRows: View {
-    let offers: [ProviderOffer]
-    let ask: (ProviderOffer) -> Void
-
-    private func isReady(_ offer: ProviderOffer) -> Bool { offer.canAdd && offer.ready == true }
-
-    var body: some View {
-        let first = offers.firstIndex(where: isReady)
-        ForEach(Array(offers.enumerated()), id: \.element.title) { index, offer in
-            if index > 0 { Divider().padding(.leading, SettingsMetrics.rowInset) }
-            ControlRow(about: [offer.about]) {
-                HStack(spacing: 6) {
-                    Text(offer.title).font(.body.weight(.semibold))
-                    if offer.experimental == true { Tag(text: "Experimental") }
-                }
-            } control: {
-                Text(offer.state ?? "")
-                    .font(.subheadline)
-                    .foregroundStyle(isReady(offer) ? Color.green : Color.secondary)
-                if offer.canAdd {
-                    if index == first {
-                        Button("Add…") { ask(offer) }.buttonStyle(.borderedProminent)
-                    } else {
-                        Button("Add…") { ask(offer) }
-                    }
-                }
-            }
         }
     }
 }

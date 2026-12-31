@@ -48,12 +48,15 @@ func (a *App) checkCircle(d automations.Definition) error {
 	return nil
 }
 
-type notReady struct{ why *problem.Problem }
+type automationOffer struct {
+	notReady *problem.Problem
+	lacks    *LacksAProvider
+}
 
 func whatIsntReady(offered []any) (out []problem.Problem) {
 	for _, o := range offered {
-		if is, ok := o.(notReady); ok && is.why != nil {
-			out = append(out, *is.why)
+		if is, ok := o.(automationOffer); ok && is.notReady != nil {
+			out = append(out, *is.notReady)
 		}
 	}
 	return out

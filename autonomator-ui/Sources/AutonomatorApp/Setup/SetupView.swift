@@ -12,8 +12,13 @@ struct SetupView: View {
                     Banner(
                         title: "Couldn't read setup", message: error, systemImage: "xmark.octagon.fill", tint: .red)
                 }
-                ForEach(model.problems, id: \.text) { problem in
-                    SettingsCard { SetupProblemView(model: model, problem: problem) }
+                if !model.problems.isEmpty {
+                    SettingsCard {
+                        ForEach(Array(model.problems.enumerated()), id: \.element.text) { index, problem in
+                            if index > 0 { Divider().padding(.leading, SettingsMetrics.rowInset) }
+                            SetupRow(model: model, granter: model.granter, problem: problem)
+                        }
+                    }
                 }
             }
             .padding(20)
@@ -22,6 +27,7 @@ struct SetupView: View {
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .frame(minWidth: 560, idealWidth: 640, minHeight: 420, idealHeight: 680)
+        .sheet(item: $model.adding) { AddProviderSheet(adding: $0) }
     }
 
     private var done: Bool { model.loadError == nil && model.problems.isEmpty }
@@ -52,49 +58,44 @@ struct SetupView: View {
     }
 }
 
-struct SetupProblemView: View {
+struct SetupRow: View {
     @ObservedObject var model: SetupViewModel
-    let problem: SetupProblem
+    @ObservedObject var granter: PermissionGranter
+    let problem: SetupStep
 
-    private var busy: Bool { model.working.contains(problem.text) }
+    private var busy: Bool { model.working.contains(problem.work) }
+
+    private var permission: String? { problem.button.flatMap { $0.name == .allow ? $0.command.last : nil } }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(problem.text)
+        ControlRow(
+            about: [problem.detail ?? "", permission.flatMap { granter.notes[$0] } ?? ""],
+            error: model.errors[problem.work] ?? permission.flatMap { granter.errors[$0] }
+        ) {
+            Text(problem.title)
                 .font(.headline)
                 .fixedSize(horizontal: false, vertical: true)
                 .copyMenu(CopyItem(title: "Copy Problem", text: problem.text))
-            if let fix = problem.fix, !fix.isEmpty {
-                Text(fix)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
+        } control: {
+            if busy { ProgressView().controlSize(.small) }
+            if let button = problem.button {
+                Button(button.label) { model.take(problem, button) }
+                    .disabled(busy || permission != nil && granter.granting != nil)
+                    .help(button.help ?? "")
+                    .accessibilityLabel("\(button.label) \(problem.title)")
             }
-            ForEach(problem.actions.compactMap(\.setting), id: \.self) { key in
-                if let setting = model.settings.first(where: { $0.key == key }) {
+        }
+        ForEach(problem.actions.compactMap(\.setting), id: \.self) { key in
+            if let setting = model.settings.first(where: { $0.key == key }) {
+                SettingsCard(nested: true) {
                     SettingRow(
                         setting: setting, label: setting.key, error: nil,
                         set: { model.set(problem, key, $0) }, reset: { model.set(problem, key, nil) }
                     )
                     .disabled(busy)
                 }
+                .padding([.horizontal, .bottom], 10)
             }
-            HStack(spacing: 8) {
-                ForEach(problem.actions.filter { $0.setting == nil }, id: \.command) { action in
-                    Button(action.label) { model.take(problem, action) }
-                        .disabled(busy || model.granter.granting != nil)
-                        .help(action.help ?? "")
-                }
-                if busy { ProgressView().controlSize(.small) }
-                if let permission = problem.actions.first(where: { $0.name == .allow })?.command.last,
-                    let note = model.granter.notes[permission]
-                {
-                    Text(note).font(.subheadline).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            if let error = model.errors[problem.text] { RowError(message: error) }
         }
-        .padding(SettingsMetrics.rowInset)
     }
 }

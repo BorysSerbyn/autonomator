@@ -13,6 +13,17 @@ func Counted(n int, what string) string {
 	return fmt.Sprintf("%d %s", n, what)
 }
 
+func Listed(all []string, last string) string {
+	switch n := len(all); {
+	case n < 2:
+		return strings.Join(all, "")
+	case n > 5:
+		return strings.Join(all[:4], ", ") + fmt.Sprintf(" %s %d more", last, n-4)
+	default:
+		return strings.Join(all[:n-1], ", ") + " " + last + " " + all[n-1]
+	}
+}
+
 func Capitalize(s string) string {
 	if s == "" {
 		return s

@@ -216,13 +216,14 @@ func (n *automation) judged(is automationSet, runs runsGo, facts automationFacts
 	v := statustree.Verdict{NotTakenIn: taken == nil, DueACheck: facts.dueACheck, Target: runs.opens, Runs: &statustree.Activity{Off: !is.enabled && !is.gone, Busy: runs.busy}}
 	v.Target.Hook, v.Target.Section = n.name, n.sectionOf(is.def)
 	v.Target = v.Target.Aimed("")
-	v.Untrusted, v.Offers = is.untrusted != nil, &statustree.Offer{Of: notReady{runs.unwell}}
+	offers := automationOffer{notReady: runs.unwell, lacks: lacksAProvider(is, facts.on)}
 	if is.installed && !is.enabled {
 		v.Paused = is.paused(n.name)
 		if v.Paused.Opens = v.Target; is.pastRate == nil {
-			v.Offers.Of = notReady{v.Paused}
+			offers.notReady = v.Paused
 		}
 	}
+	v.Untrusted, v.Offers = is.untrusted != nil, &statustree.Offer{Of: offers}
 	shown := automationShown{name: n.name, section: v.Target.Section, set: is, runs: runs, on: facts.on, lacksItself: facts.lacksItself, unread: facts.unread}
 	if def := is.runnable(); def != nil {
 		shown.runNeeds = append(actionNeeds(def, facts.on.provider), whatItReliesOn(def.Definition)...)

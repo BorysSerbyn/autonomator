@@ -45,6 +45,11 @@ func Label(name string) string {
 	return name
 }
 
+func Means(name string) string {
+	p, _ := find(name)
+	return p.Means
+}
+
 func find(name string) (Info, bool) {
 	for _, p := range All {
 		if p.Name == name {
