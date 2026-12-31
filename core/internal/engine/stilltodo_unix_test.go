@@ -302,9 +302,7 @@ func TestATimeStopsWaitingOnlyOnceALaterOneReplacesIt(t *testing.T) {
 		t.Fatalf("while the first runs, %q wait, and its gaps are %v", got, c.gaps())
 	}
 	c.at(hoursAgo(3).Add(time.Minute))
-	if got := waiting(); got != hours(3) || !slices.Equal(c.gaps(), []string{hours(4)}) {
-		t.Fatalf("once a later one replaced it, %q wait, and its gaps are %v", got, c.gaps())
-	}
+	waitUntil(t, "the later one replacing it, which is a gap then", func() bool { return waiting() == hours(3) && slices.Equal(c.gaps(), []string{hours(4)}) })
 	c.goes()
 	c.p.loop.Going.Wait()
 }

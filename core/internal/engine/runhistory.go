@@ -34,7 +34,6 @@ type runHistory struct {
 	runs     *archive.Archive[history.Entry]
 	unfiled  unsaved
 	costing  value[string]
-	onEvents value[string]
 	gaps     namedValue[history.Gaps]
 	gapsFrom ownValue[time.Time]
 	looker   *Controller
@@ -178,14 +177,16 @@ func (n *runHistory) files(e history.Entry) (history.Entry, error) {
 	if n.unfiled.saved(n.name+"'s run history", err); err == nil && n.knowsItsGaps() {
 		n.gaps.Store(new(n.itsGaps().After(&e)))
 	}
+	if err == nil && e.Origin == occurrence.OnEvent {
+		if unsaved := n.g.haveALineOf(n.name, e.Covers().Events); unsaved != nil {
+			logf("%s: that its events have a line is saved at the next start: %v", n.name, unsaved)
+		}
+	}
 	return e, err
 }
 
 func (n *runHistory) filesAnEnd(e history.Entry) error {
-	e, err := n.files(e)
-	if e.Origin == occurrence.OnEvent {
-		n.onEvents.Store(&e.ID)
-	}
+	_, err := n.files(e)
 	return err
 }
 

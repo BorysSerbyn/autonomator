@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -30,7 +31,9 @@ func (c *streamReading) apply(g *graph) (err error) {
 	}
 	is := read.state()
 	c.fresh, err = c.Read.To(&is, read.log(), g.whoTakes(c.Name))
-	read.held.Store(&is)
+	if read.held.Store(&is); len(c.fresh) > 0 && !g.loop.StillBuilds() {
+		err = errors.Join(err, g.haveTheirLines(c.Name))
+	}
 	return err
 }
 
@@ -104,35 +107,48 @@ func (c *whoTheyWaitFor) apply(g *graph) error {
 		}
 		errs = append(errs, log.WaitsForThese(ev.ID, names))
 	}
-	return errors.Join(errs...)
+	return errors.Join(append(errs, g.haveTheirLines(c.stream))...)
 }
 
-func (g *graph) whatEndedInALine(stream string) (ended map[string][]string) {
-	waits := map[string][]occurrence.Observed{}
-	g.streamLog(stream).EachWaiting(func(ev occurrence.Observed, whoFor []string) {
-		for _, name := range whoFor {
-			waits[name] = append(waits[name], ev)
-		}
-	})
+func (g *graph) whatEndedInALine(stream string) (ended map[string][]string, unread error) {
+	log, mayBe := g.streamLog(stream), map[*automation][]occurrence.Observed{}
 	ended = map[string][]string{}
-	for name, evs := range waits {
-		var left []occurrence.Observed
-		if n := g.automation(name); n != nil {
-			var err error
-			if left, err = n.withoutALine(evs); err != nil {
-				logf("%s: its runs can't all be read, for the events it had: %v", name, err)
-			}
-		}
-		for _, ev := range evs {
-			if !slices.ContainsFunc(left, ev.Is) {
+	log.EachWaiting(func(ev occurrence.Observed, whoFor []string) {
+		for _, name := range whoFor {
+			if g.automation(name) == nil {
 				ended[ev.ID] = append(ended[ev.ID], name)
 			}
 		}
+	})
+	log.EachMayBeOver(func(ev occurrence.Observed, whoFor []string) {
+		for _, name := range whoFor {
+			if n := g.automation(name); n != nil {
+				mayBe[n] = append(mayBe[n], ev)
+			}
+		}
+	})
+	for n, evs := range mayBe {
+		left, err := n.withoutALine(evs)
+		if err != nil {
+			unread = errors.Join(unread, fmt.Errorf("the runs of %s: %w", n.name, err))
+		}
+		for _, ev := range evs {
+			if !slices.ContainsFunc(left, ev.Is) {
+				ended[ev.ID] = append(ended[ev.ID], n.name)
+			}
+		}
 	}
-	return ended
+	return ended, unread
 }
 
-func haveTheirLines(log streams.Log, ended map[string][]string) error {
+func (g *graph) haveTheirLines(stream string) error {
+	log := g.streamLog(stream)
+	ended, unread := g.whatEndedInALine(stream)
+	if unread == nil {
+		log.NoneIsOver()
+	} else {
+		logf("stream %s: which of its events have a line already can't all be read: %v", stream, unread)
+	}
 	var errs []error
 	for event, names := range ended {
 		errs = append(errs, log.HasLinesOf(event, names...))
@@ -150,11 +166,11 @@ func (g *graph) haveALineOf(name string, evs []occurrence.Observed) error {
 
 func (g *graph) letsGoOfWhatEnded[T thing](of T, stream string, log func(T) *stateAndLog) {
 	g.controller(of, does("let go of the events of "+stream+" that ended in a line").shortly("let go of what ended in a line"), func(_ context.Context, _ *App, again tryAgain) (ownChange[T], error) {
-		if len(g.whatEndedInALine(stream)) == 0 {
+		if ended, unread := g.whatEndedInALine(stream); len(ended) == 0 && (unread != nil || !log(of).log().SomeMayBeOver()) {
 			return nil, nil
 		}
-		return func(of T) error {
-			if err := haveTheirLines(log(of).log(), g.whatEndedInALine(stream)); err != nil {
+		return func(T) error {
+			if err := g.haveTheirLines(stream); err != nil {
 				again(fileAgain)
 				return err
 			}
@@ -178,9 +194,7 @@ func (asItsLogsSay) apply(g *graph) error {
 		}
 	}
 	var errs []error
-	g.eachLog(func(stream string, log streams.Log) {
-		errs = append(errs, haveTheirLines(log, g.whatEndedInALine(stream)))
-	})
+	g.eachLog(func(stream string, _ streams.Log) { errs = append(errs, g.haveTheirLines(stream)) })
 	return errors.Join(errs...)
 }
 

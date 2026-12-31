@@ -26,9 +26,10 @@ type logEntry struct {
 
 type waiting struct {
 	occurrence.Observed
-	For     []string `json:"heardBy,omitempty"`
-	MoreMay bool     `json:"moreMayHear,omitempty"`
-	lined   []string
+	For       []string `json:"heardBy,omitempty"`
+	MoreMay   bool     `json:"moreMayHear,omitempty"`
+	lined     []string
+	mayBeOver bool
 }
 
 func (w *waiting) isOver() bool { return !w.MoreMay && len(w.left()) == 0 }
@@ -45,6 +46,12 @@ type Failure struct {
 func (e logEntry) Filed() (string, time.Time) { return e.id, e.At }
 func (e logEntry) FiledAs(id string) logEntry { e.id = id; return e }
 
+func (e logEntry) observed() occurrence.Observed {
+	ev := e.Waits.Observed
+	ev.Heard = e.At
+	return ev
+}
+
 func (e logEntry) waits() bool { return e.Waits != nil }
 
 func (e logEntry) waitsFor(name string) bool {
@@ -55,7 +62,7 @@ func inShort(e logEntry) logEntry {
 	if e.waits() {
 		ev := e.Waits.Observed
 		ev.Data = nil
-		e.Waits = &waiting{ev, e.Waits.For, e.Waits.MoreMay || len(e.Waits.For) == 0, e.Waits.lined}
+		e.Waits = &waiting{ev, e.Waits.For, e.Waits.MoreMay || len(e.Waits.For) == 0, e.Waits.lined, e.Waits.mayBeOver}
 	}
 	return e
 }
@@ -91,20 +98,25 @@ func (w *whatWaits) now(e logEntry) {
 	switch {
 	case at < 0 && e.waits():
 		w.each = append(w.each, inShort(e))
+		w.each[len(w.each)-1].Waits.mayBeOver = true
 	case at < 0:
 	case e.waits():
-		lined := w.each[at].Waits.lined
+		was := w.each[at].Waits
 		w.each[at] = inShort(e)
-		w.each[at].Waits.lined = slices.Concat(e.Waits.lined, lined)
+		w.each[at].Waits.lined, w.each[at].Waits.mayBeOver = slices.Concat(e.Waits.lined, was.lined), was.mayBeOver || e.Waits.mayBeOver
 	default:
 		w.each = slices.Delete(w.each, at, at+1)
 	}
 }
 
 func (w *whatWaits) of(event string) (e logEntry, waits bool) {
-	each := w.all()
-	if i := slices.IndexFunc(each, func(e logEntry) bool { return e.Event == event }); i >= 0 {
-		return each[i], true
+	if w == nil {
+		return e, false
+	}
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	if i := slices.IndexFunc(w.each, func(e logEntry) bool { return e.Event == event }); i >= 0 {
+		return w.each[i], true
 	}
 	return e, false
 }
@@ -268,9 +280,7 @@ func (l Log) Whole(ev occurrence.Observed) (occurrence.Observed, error) {
 
 func (l Log) EachWaiting(do func(ev occurrence.Observed, whoFor []string)) {
 	for _, e := range l.waiting.all() {
-		ev := e.Waits.Observed
-		ev.Heard = e.At
-		do(ev, e.Waits.left())
+		do(e.observed(), e.Waits.left())
 	}
 }
 
@@ -295,6 +305,35 @@ func (l Log) IsFor(event, name string) (is, logged bool) {
 	}
 	_, logged = l.a.Newest(func(e logEntry) bool { return e.Event == event })
 	return false, logged
+}
+
+func (l Log) MayBeOver(event string) bool {
+	e, waits := l.waiting.of(event)
+	return waits && e.Waits.mayBeOver
+}
+
+func (l Log) SomeMayBeOver() bool {
+	return slices.ContainsFunc(l.waiting.all(), func(e logEntry) bool { return e.Waits.mayBeOver })
+}
+
+func (l Log) EachMayBeOver(do func(ev occurrence.Observed, whoFor []string)) {
+	for _, e := range l.waiting.all() {
+		if e.Waits.mayBeOver {
+			do(e.observed(), e.Waits.left())
+		}
+	}
+}
+
+func (l Log) NoneIsOver() {
+	if w := l.waiting; w != nil {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		for i := range w.each {
+			is := *w.each[i].Waits
+			is.mayBeOver = false
+			w.each[i].Waits = &is
+		}
+	}
 }
 
 func (l Log) MoreMayHear(event string) bool {
@@ -337,12 +376,12 @@ func (l Log) HasLinesOf(event string, these ...string) error {
 		return nil
 	}
 	is := *e.Waits
-	if is.lined = append(slices.Clone(is.lined), these...); is.isOver() {
-		return l.isOver(e)
-	}
 	is.lined = these
 	e.Waits = &is
 	l.waiting.now(e)
+	if e, _ = l.waiting.of(event); e.Waits.isOver() {
+		return l.isOver(e)
+	}
 	return nil
 }
 
@@ -364,7 +403,7 @@ func (l Log) changesWaiting(event string, change func(*waiting)) error {
 	if err != nil {
 		return err
 	}
-	whole.Waits.For, whole.Waits.MoreMay = is.For, is.MoreMay
+	whole.Waits.For, whole.Waits.MoreMay, whole.Waits.mayBeOver = is.For, is.MoreMay, true
 	return l.changes(whole)
 }
 

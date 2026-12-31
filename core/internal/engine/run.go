@@ -40,27 +40,26 @@ func runNow(a *App, d automations.Definition, ev *occurrence.Observed, now time.
 const notStartedReason = "not run: the daemon stopped, or the run was cancelled, before its turn"
 
 type automationRun struct {
-	g           *graph
-	n           *automation
-	ask         *runAsk
-	occ         occurrence.Actual
-	missed      bool
-	gap         *gapToRun
-	lost        occurrence.Actual
-	dryRun      bool
-	extra       string
-	log         io.Writer
-	called      time.Time
-	queuedAt    *time.Time
-	prepared    bool
-	def         *automationDefinition
-	needs       Dependencies
-	on          attachment
-	started     time.Time
-	entry       history.Entry
-	waitsNoMore bool
-	unfiled     *history.Entry
-	res         *RunResult
+	g        *graph
+	n        *automation
+	ask      *runAsk
+	occ      occurrence.Actual
+	missed   bool
+	gap      *gapToRun
+	lost     occurrence.Actual
+	dryRun   bool
+	extra    string
+	log      io.Writer
+	called   time.Time
+	queuedAt *time.Time
+	prepared bool
+	def      *automationDefinition
+	needs    Dependencies
+	on       attachment
+	started  time.Time
+	entry    history.Entry
+	unfiled  *history.Entry
+	res      *RunResult
 }
 
 func (n *automation) runFor(why occurrence.Actual, ask *runAsk) *automationRun {
@@ -289,13 +288,8 @@ func (r *automationRun) saysWhatWasLost() error {
 
 func (r *automationRun) files(e history.Entry) (line history.Entry, err error) {
 	line, err = r.n.history().files(e)
-	if r.entry.ID = line.ID; err != nil || r.waitsNoMore || line.Origin != occurrence.OnEvent {
-		return line, err
-	}
-	if r.waitsNoMore = true; r.g.haveALineOf(r.n.name, r.occ.Observed()) != nil {
-		r.n.history().onEvents.Store(&line.ID)
-	}
-	return line, nil
+	r.entry.ID = line.ID
+	return line, err
 }
 
 func (r *automationRun) whatGoes(now time.Time) (goes occurrence.Actual, lines []*turnedAway) {

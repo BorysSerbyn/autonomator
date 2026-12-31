@@ -68,7 +68,7 @@ func (is filesOnDisk) whole() bool { return is.things != nil && len(is.unread) =
 
 func lookAtFiles(_ context.Context, a *App, by mainloop.Fired) (ownChange[*dataFolder], error) {
 	was := a.graph.dataFolder().onDisk()
-	is, err := a.Layout.look(was)
+	is, err := a.Layout.look(was, a.graph.untaken.all())
 	if err != nil {
 		by.Again(readAgain)
 	}
@@ -93,7 +93,7 @@ func (n *dataFolder) stillUntaken() atomicfile.States {
 	return left
 }
 
-func (l Layout) look(was filesOnDisk) (filesOnDisk, error) {
+func (l Layout) look(was filesOnDisk, untaken atomicfile.States) (filesOnDisk, error) {
 	config, err := programs.OnDisk(l.Config())
 	if err != nil {
 		config = was.config
@@ -101,6 +101,9 @@ func (l Layout) look(was filesOnDisk) (filesOnDisk, error) {
 	is, errs := filesOnDisk{config: config, things: map[string]string{}}, []error{err}
 	for _, s := range fileStores {
 		names, err := s.names(l)
+		if _, trusted := s.(Store); trusted && err == nil && !exists(s.folder(l)) && (len(keyedIn(s, maps.Keys(was.things))) > 0 || len(hadAFile(s, untaken)) > 0) {
+			err = fmt.Errorf("the folder %s isn't there: put it back, or make an empty one if you deleted what it had", s.folder(l))
+		}
 		if err != nil {
 			names, errs = keyedIn(s, maps.Keys(was.things)), append(errs, fmt.Errorf("%s: %w", s.Name(), err))
 			is.unread = append(is.unread, s.key(""))
@@ -118,6 +121,13 @@ func (l Layout) look(was filesOnDisk) (filesOnDisk, error) {
 		}
 	}
 	return is, errors.Join(errs...)
+}
+
+func hadAFile(s fileStore, states atomicfile.States) []string {
+	return slices.DeleteFunc(keyedIn(s, maps.Keys(states)), func(name string) bool {
+		is, err := atomicfile.Load[savedInstallation](states, s.key(name))
+		return err != nil || is.Trust == nil || is.FileGone != nil
+	})
 }
 
 func keyedIn(s fileStore, keys iter.Seq[string]) (names []string) {

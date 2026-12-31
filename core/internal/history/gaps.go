@@ -85,7 +85,7 @@ func (g Gaps) Cut() Gaps {
 }
 
 func (g Gaps) After(e *Entry) Gaps {
-	of := e.covers()
+	of := e.Covers()
 	if !e.Ended() || of.IsOver() {
 		return g
 	}
@@ -177,7 +177,7 @@ func (e *Entry) IsDue() bool {
 	return e.Origin == occurrence.OnEvent || e.Origin == occurrence.StoredClock
 }
 
-func (e *Entry) covers() (of WhatFor) {
+func (e *Entry) Covers() (of WhatFor) {
 	is, _ := e.WhatFor()
 	if at, err := time.Parse(time.RFC3339, e.Occurrence); err == nil && occurrence.CatchesUp(e.Origin) {
 		is.Time = &at

@@ -119,13 +119,18 @@ func (n *automation) whatItsLinesLeave(due occurrence.Actual) (occurrence.Actual
 }
 
 func (n *automation) withoutALine(evs []occurrence.Observed) (left []occurrence.Observed, unread error) {
-	since := time.Now()
+	since, mayHaveOne := time.Now(), false
 	for _, ev := range evs {
-		if waits, logged := n.g.streamLog(ev.Stream).IsFor(ev.ID, n.name); waits || !logged {
-			left, since = append(left, ev), occurrence.Earlier(since, occurrence.Earlier(ev.At, ev.Heard))
+		log := n.g.streamLog(ev.Stream)
+		waits, logged := log.IsFor(ev.ID, n.name)
+		if waits || !logged {
+			left = append(left, ev)
+		}
+		if waits && log.MayBeOver(ev.ID) || !logged {
+			since, mayHaveOne = occurrence.Earlier(since, occurrence.Earlier(ev.At, ev.Heard)), true
 		}
 	}
-	if len(left) > 0 {
+	if mayHaveOne {
 		unread = n.ranSince(since, func(e *history.Entry) { left = slices.DeleteFunc(left, e.IsFor) })
 	}
 	return left, unread

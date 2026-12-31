@@ -252,32 +252,43 @@ func TestAnEventLoggedBeforeACrashIsHandedOnAfterIt(t *testing.T) {
 }
 
 func TestWhatWaitsOrComesWhileTheAutomationsCantBeReadRunsOnceTheyCan(t *testing.T) {
-	a := testApp(t)
-	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
-	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook, "cat >> got.jsonl\n")
-	must(t, a.graph.streamLog("cal").WaitsAlsoFor(event("waited", "meeting.started", time.Now()), "open-meet"))
-	a.graph.savedAtStop()
-	readable := unreadable(t, a, Hooks)
-	b := a.reloaded(t)
-	p := pipelineOf(t, b)
-	came := []occurrence.Observed{event("came", "meeting.started", time.Now())}
-	p.prints("cal", came)
-	tick := ticksOn(t, p)
-	for i := range 3 {
-		tick(time.Now().Add(time.Duration(i-3) * time.Second))
-	}
-	if outcomes, _ := ranFor(t, b, "open-meet"); len(outcomes) != 0 || len(stillWaiting(t, b, "cal")) != 2 {
-		t.Fatalf("while it can't be read: lines %v, waiting %v", outcomes, stillWaiting(t, b, "cal"))
-	}
-	readable()
-	must(t, b.graph.settle(t.Context()))
-	b.graph.handsOn(t.Context(), "cal", came, true)
-	waitUntil(t, "nothing waiting", func() bool {
-		tick(time.Now())
-		return len(stillWaiting(t, b, "cal")) == 0 && !b.graph.runsOrWillRun("open-meet")
-	})
-	if outcomes, ran := ranFor(t, b, "open-meet"); outcomes[runstatus.OutcomeSuccess] != 2 || !slices.Equal(ran, []string{"came", "waited"}) {
-		t.Fatalf("once it can: %v for %v", outcomes, ran)
+	for how, away := range map[string]func(t *testing.T, a *App) (back func()){
+		"unreadable": func(t *testing.T, a *App) func() { return unreadable(t, a, Hooks) },
+		"missing": func(t *testing.T, a *App) func() {
+			folder := a.Layout.Automations()
+			must(t, os.Rename(folder, folder+".aside"))
+			return func() { must(t, os.Rename(folder+".aside", folder)) }
+		},
+	} {
+		t.Run(how, func(t *testing.T) {
+			a := testApp(t)
+			addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
+			addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook, "cat >> got.jsonl\n")
+			must(t, a.graph.streamLog("cal").WaitsAlsoFor(event("waited", "meeting.started", time.Now()), "open-meet"))
+			a.graph.savedAtStop()
+			back := away(t, a)
+			b := a.reloaded(t)
+			p := pipelineOf(t, b)
+			came := []occurrence.Observed{event("came", "meeting.started", time.Now())}
+			p.prints("cal", came)
+			tick := ticksOn(t, p)
+			for i := range 3 {
+				tick(time.Now().Add(time.Duration(i-3) * time.Second))
+			}
+			if outcomes, _ := ranFor(t, b, "open-meet"); len(outcomes) != 0 || len(stillWaiting(t, b, "cal")) != 2 {
+				t.Fatalf("while it can't be read: lines %v, waiting %v", outcomes, stillWaiting(t, b, "cal"))
+			}
+			back()
+			must(t, b.graph.settle(t.Context()))
+			b.graph.handsOn(t.Context(), "cal", came, true)
+			waitUntil(t, "nothing waiting", func() bool {
+				tick(time.Now())
+				return len(stillWaiting(t, b, "cal")) == 0 && !b.graph.runsOrWillRun("open-meet")
+			})
+			if outcomes, ran := ranFor(t, b, "open-meet"); outcomes[runstatus.OutcomeSuccess] != 2 || !slices.Equal(ran, []string{"came", "waited"}) {
+				t.Fatalf("once it can: %v for %v", outcomes, ran)
+			}
+		})
 	}
 }
 
