@@ -538,19 +538,19 @@ func TestASlowPageIsASpinnerUntilItIsWholeAndNeverForAMoment(t *testing.T) {
 
 func TestWhatIsSlowerThanItsPageSaysItsBeingRead(t *testing.T) {
 	s, slowly, body := slowShell(t)
-	s.Select(nav.Destination{Kind: tray.SettingsWindow})
-	slowly.answer(4)
+	s.Select(nav.Destination{Kind: tray.UpdatesWindow})
+	slowly.answer(1)
 	slowly.wait()
-	if got := body(); !strings.Contains(got, "Start at login") || !strings.Contains(got, "Looking at what's here…") {
-		t.Fatalf("the page waits for what can be added: %q", got)
+	if got := body(); !strings.Contains(got, "Reading the release notes…") {
+		t.Fatalf("the page waits for the release notes: %q", got)
 	}
 	slowly.answer(1)
-	if !strings.Contains(body(), "Looking at what's here…") {
-		t.Fatal("it said that it's looking for a moment only")
+	if !strings.Contains(body(), "Reading the release notes…") {
+		t.Fatal("it said that it's reading them for a moment only")
 	}
 	slowly.wait()
-	if got := body(); strings.Contains(got, "Looking at what's here…") {
-		t.Fatalf("what can be added came, and it shows %q", got)
+	if got := body(); strings.Contains(got, "Reading the release notes…") {
+		t.Fatalf("the release notes came, and it shows %q", got)
 	}
 }
 

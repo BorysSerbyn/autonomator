@@ -82,7 +82,8 @@ func (s *SignIn) read(_ context.Context, a *App, _ mainloop.Fired) (ownChange[*S
 func (s *SignIn) judged(r *signInReading, hooks hooksGo) statustree.Verdict {
 	var v statustree.Verdict
 	if r != nil && r.found && !r.state.SignedIn {
-		v.Problems = []problem.Problem{{What: said.T(s.name + " isn't signed in"), Fix: SignInFix(s.name), Severity: problem.Error, Setup: true}}
+		v.Problems = []problem.Problem{{What: said.T(s.name + " isn't signed in"), Fix: SignInFix(s.name), Severity: problem.Error, Setup: true,
+			Step: problem.Step{Title: "Sign in to " + s.name, Detail: "What uses it can't run until you do."}}}
 	}
 	return hooks.shownIn(v)
 }

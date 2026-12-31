@@ -16,7 +16,7 @@ type modal struct {
 func showModal(win fyne.Window, title string, buttons []fyne.CanvasObject, closed func()) *modal {
 	m := &modal{win: win, body: container.NewVBox()}
 	m.scroll = container.NewVScroll(m.body)
-	m.scroll.SetMinSize(fyne.NewSize(520, 360))
+	m.scroll.SetMinSize(fyne.NewSize(min(520, win.Canvas().Size().Width-4*rowInset), 360))
 	m.dialog = dialog.NewCustomWithoutButtons(title, m.scroll, win)
 	m.dialog.SetButtons(buttons)
 	m.dialog.SetOnClosed(closed)

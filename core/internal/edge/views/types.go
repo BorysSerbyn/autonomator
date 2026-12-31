@@ -249,8 +249,15 @@ type SetupProblem struct {
 	Actions []Action `json:"actions" desc:"Actions are the commands in Fix that a frontend can take: a button\neach, but one with Setting, which is that setting's row. One with\nReview trusts something: show its review first, on its Target."`
 }
 
+type SetupStep struct {
+	SetupProblem
+	Title  string  `json:"title" desc:"Title says it in a few words, and Detail explains it in a line, for a window: neither has a command in it."`
+	Detail string  `json:"detail,omitempty"`
+	Button *Action `json:"button,omitempty" desc:"Button is the one of Actions that takes it, as its row's button says it; absent when there's only a setting to show or something to do elsewhere. For add, let me choose among \"providers offers\" rather than run it."`
+}
+
 type SetupOutput struct {
-	Problems []SetupProblem   `json:"problems" desc:"Problems are the setup problems still open, in the status's order;\nsetup is done when there are none."`
+	Problems []SetupStep      `json:"problems" desc:"Problems are the setup problems still open, in the status's order;\nsetup is done when there are none."`
 	Badge    string           `json:"badge,omitempty" desc:"Badge says how many are left in a word or two (\"2 to do\"), for a frontend\nto show beside its setup; absent with none."`
 	Open     runstatus.Target `json:"open" desc:"Open is what opening the app shows: setup while a setup problem is open\n(show-setup), else the page the app is built to open on: the automations\n(show-app) unless it chose another, which counts only while it's installed."`
 }

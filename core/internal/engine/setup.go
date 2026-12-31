@@ -45,7 +45,7 @@ func leftToSetUp(is *wholeStatus, pages []product.Page) *ToSetUp {
 		if target, ok := opens[p.On]; ok {
 			why.Target = target
 		}
-		out = append(out, SetupProblem{Reason: why, FixSaid: p.Fix})
+		out = append(out, SetupProblem{Reason: why, FixSaid: p.Fix, Step: p.Step})
 	}
 	if is.grey && len(out) == 0 {
 		return nil

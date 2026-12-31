@@ -112,6 +112,10 @@
         "state": {
           "type": "string"
         },
+        "needs": {
+          "type": "string",
+          "description": "Needs says what I have to do first, when it's to install it myself."
+        },
         "ready": {
           "type": "boolean",
           "description": "Ready is true when prompts could run on it as soon as it's added."
@@ -128,6 +132,18 @@
           },
           "type": "array"
         },
+        "choice": {
+          "type": "string",
+          "description": "Choice is what a list to choose from calls it: its title, and the automations it's for among those with no provider they can run on."
+        },
+        "fits": {
+          "type": "string",
+          "description": "Fits says which of those automations can run on it, and what the others accept; absent when none is without a provider."
+        },
+        "suggested": {
+          "type": "boolean",
+          "description": "Suggested is true for the one to show first: one that's ready and that those automations can run on, when there is one."
+        },
         "added": {
           "items": {
             "type": "string"
@@ -137,7 +153,11 @@
         },
         "canAdd": {
           "type": "boolean",
-          "description": "CanAdd is false while adding it (again) makes no sense: State says why. Anthropic's API can be added more than once, each with a name, key and budgets of its own."
+          "description": "CanAdd is false while adding it (again) makes no sense: State says why. Anthropic's API can be added more than once, each with a name, key and budgets of its own, and any other when it's there under another name than the one those automations accept."
+        },
+        "nameTaken": {
+          "type": "boolean",
+          "description": "NameTaken is true when something else has the only name it could have: it can't be added until that goes, as State and Needs say."
         },
         "asksURL": {
           "type": "boolean",
@@ -193,6 +213,7 @@
       "required": [
         "title",
         "about",
+        "choice",
         "added",
         "canAdd",
         "settings"

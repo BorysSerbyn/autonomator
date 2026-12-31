@@ -29,10 +29,15 @@ const (
 	Attention Severity = "attention"
 )
 
+type Step struct {
+	Title, Detail, Button string
+}
+
 type Problem struct {
 	On          Thing `json:"-"`
 	What        said.Text
 	Fix         said.Text
+	Step        Step
 	Severity    Severity
 	Setup       bool
 	PassesPause bool

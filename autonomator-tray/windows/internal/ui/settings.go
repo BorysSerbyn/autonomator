@@ -40,7 +40,7 @@ func NewSettings(c cli.CLI, win fyne.Window, follow Follow, async, aside Async, 
 		errors: map[string]string{}, expanded: map[string]bool{}}
 	s.scroll = container.NewVScroll(container.NewVBox())
 	resized := func() { s.scroll.Refresh() }
-	s.providers, s.remotes = newProviders(c, win, async, aside, resized), newRemotes(c, win, async, resized)
+	s.providers, s.remotes = newProviders(c, win, async, resized), newRemotes(c, win, async, resized)
 	s.pages = newOptionalPages(c, win, async, aside, resized)
 	s.providers.draw()
 	s.remotes.draw()

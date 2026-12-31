@@ -180,9 +180,9 @@ func (f *followed) whatChanged(state []string, said map[string]string) (name, wh
 		}
 	}
 	if most == headKey {
-		return "the app", listed(whats)
+		return "the app", words.Listed(whats, "and")
 	}
-	return f.thing(most).Name, listed(whats)
+	return f.thing(most).Name, words.Listed(whats, "and")
 }
 
 func matters(thing string, parts []string) int {
@@ -298,17 +298,6 @@ func (f *followed) update(u UpdateStatus) followedlayout.Update {
 }
 
 func nameOf(n runstatus.Node) string { return cmp.Or(n.Name, drawnKind(n).Title) }
-
-func listed(all []string) string {
-	switch n := len(all); {
-	case n < 2:
-		return strings.Join(all, "")
-	case n > 5:
-		return strings.Join(all[:4], ", ") + fmt.Sprintf(" and %d more", n-4)
-	default:
-		return strings.Join(all[:n-1], ", ") + " and " + all[n-1]
-	}
-}
 
 const evenMilliseconds = 10
 

@@ -16,7 +16,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
-func (g *graph) providerOffers(ctx context.Context) []ProviderOffer {
+func (g *graph) providerOffers(ctx context.Context) ProviderOffers {
 	_ = g.settle(ctx)
 	each := make([]ProviderOffer, 0, len(registry.Names())+len(api.KnownAPIs))
 	var looks []func(*ProviderOffer)
@@ -66,7 +66,8 @@ func (g *graph) providerOffers(ctx context.Context) []ProviderOffer {
 		g.usesTheLoginPath(ctx)
 		lookAt(notInstalled)
 	}
-	return each
+	_, unfit := g.lackingAProvider().apart(g.offeredProviders())
+	return ProviderOffers{each, unfit}
 }
 
 func servedWithNoKey(ctx context.Context, name, url string) llm.Served {

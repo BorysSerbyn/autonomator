@@ -21,8 +21,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 const readAgain = time.Minute
@@ -231,14 +233,16 @@ func (c *conversion) problems() (out []problem.Problem) {
 		return nil
 	}
 	if c.failed != nil {
-		fix := fixAndRestart()
+		fix, then := fixAndRestart(), "Fix that, then restart "+product.Name+"."
 		if c.waitsToSee() {
-			fix = said.T("fix what it says, and it goes on by itself within a minute")
+			fix, then = said.T("fix what it says, and it goes on by itself within a minute"), "Fix that, and it goes on by itself within a minute."
 		}
-		out = append(out, setupProblem(said.T("the data folder can't be converted: "+c.failed.Error()), fix, problem.Error))
+		out = append(out, setupProblem(said.T("the data folder can't be converted: "+c.failed.Error()), fix, problem.Error,
+			problem.Step{Title: "The data folder can't be converted", Detail: words.Capitalize(c.failed.Error()) + ". " + then}))
 	}
 	for _, left := range c.leftAsIs {
-		out = append(out, setupProblem(said.T("left as it was when converting what an earlier version left: "+left), fixAndRestart(), problem.Error))
+		out = append(out, setupProblem(said.T("left as it was when converting what an earlier version left: "+left), fixAndRestart(), problem.Error,
+			problem.Step{Title: "Something of an earlier version wasn't converted", Detail: words.Capitalize(left) + ". Fix that, then restart " + product.Name + "."}))
 	}
 	return out
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 func (a *App) trustWith(approvals map[string]trust.Approval) error {
@@ -57,7 +58,11 @@ func reviewWith(x Installation, rec *trust.Record) review {
 		}
 	}
 	if !r.Trusted {
-		r.Problem = &problem.Problem{What: said.T("isn't trusted (", r.Why, ")"), Fix: TrustCommand(x), Severity: problem.Error, Setup: true}
+		r.Problem = &problem.Problem{What: said.T("isn't trusted (", r.Why, ")"), Fix: TrustCommand(x), Severity: problem.Error, Setup: true,
+			Step: problem.Step{Title: "Review " + x.Name(), Detail: "It doesn't run until you trust it."}}
+		if rec != nil {
+			r.Problem.Step.Detail = words.Capitalize(r.Why.String()) + "."
+		}
 	}
 	return r
 }

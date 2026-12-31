@@ -6,12 +6,14 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 type providerOffer struct {
@@ -82,7 +84,7 @@ func titleOf(name string, to api.Connection) string {
 }
 
 func ProviderTitle(name string) string {
-	return cmp.Or(knownAs(name).Title, titleOf(name, api.Connection{}))
+	return cmp.Or(knownAs(name).Title, api.NotHere(name), titleOf(name, api.Connection{}))
 }
 
 func addsProvider(name string) said.Part {
@@ -91,6 +93,10 @@ func addsProvider(name string) said.Part {
 		add = append(add, cmp.Or(knownAs(name).URL, "<url>"))
 	}
 	return said.Cmd("providers", add...)
+}
+
+func listsProviders(of string) said.Part {
+	return said.Cmd("settings", "set", automations.Key(of, settings.LLMProvidersField), "<providers>")
 }
 
 func knownAs(name string) api.KnownAPI {

@@ -361,6 +361,11 @@ func CLIProblem(name string, err, notFound error, install ...string) said.Text {
 	return said.F("%s can't be used: %s", name, err)
 }
 
+func WithoutItsCommand(problem said.Text) string {
+	says, _, _ := strings.Cut(problem.String(), " with `")
+	return says
+}
+
 func SignsInWith(ctx context.Context, says io.Writer, path string, env []string, args ...string) error {
 	cmd := exec.CommandContext(ctx, path, args...)
 	cmd.Env, cmd.Stdout, cmd.Stderr = env, says, says

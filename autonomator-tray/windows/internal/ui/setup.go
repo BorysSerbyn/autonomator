@@ -1,13 +1,14 @@
 package ui
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
@@ -22,7 +23,7 @@ type Setup struct {
 	async  Async
 	open   func(contract.RunStatusTarget)
 
-	problems   []contract.SetupProblem
+	problems   []contract.SetupStep
 	settings   []contract.SettingState
 	loaded     bool
 	loadError  string
@@ -59,10 +60,22 @@ func (s *Setup) checkAgain() {
 func (s *Setup) show(out contract.SetupOutput, err error) {
 	s.loaded, s.loadError = true, errText(err)
 	if err == nil {
+		s.forgetGone(out.Problems)
 		s.problems = out.Problems
 	}
 	s.refresh()
 	s.loadSettings()
+}
+
+func (s *Setup) forgetGone(left []contract.SetupStep) {
+	for _, p := range s.problems {
+		if id := workOf(p); !slices.ContainsFunc(left, func(l contract.SetupStep) bool { return workOf(l) == id }) {
+			delete(s.errors, id)
+			if permission := allowed(p); permission != "" {
+				s.granter.forget(permission)
+			}
+		}
+	}
 }
 
 func (s *Setup) loadSettings() {
@@ -83,7 +96,7 @@ func (s *Setup) loadSettings() {
 	})
 }
 
-func setsASetting(p contract.SetupProblem) bool {
+func setsASetting(p contract.SetupStep) bool {
 	return slices.ContainsFunc(p.Actions, func(a contract.Action) bool { return a.Setting != "" })
 }
 
@@ -126,8 +139,12 @@ func (s *Setup) render() fyne.CanvasObject {
 	if s.loadError != "" {
 		box.Add(banner("Couldn't read setup", s.loadError))
 	}
+	var rows []fyne.CanvasObject
 	for _, p := range s.problems {
-		box.Add(card(false, s.problemView(p)))
+		rows = append(rows, s.problemView(p))
+	}
+	if len(rows) > 0 {
+		box.Add(dividedCard(rows))
 	}
 	return box
 }
@@ -151,53 +168,70 @@ func (s *Setup) header() fyne.CanvasObject {
 	return container.NewBorder(nil, nil, container.NewCenter(padded(0, 0, 2, 4, sized(30, icon))), container.NewCenter(again), titles)
 }
 
-func (s *Setup) problemView(p contract.SetupProblem) fyne.CanvasObject {
-	id := p.Text
-	busy := s.working[id]
-	words := lines(newCopyArea(heading(p.Text, false), copyItem{"Copy Problem", p.Text}))
-	if p.Fix != "" {
-		words.Add(secondary(p.Fix))
+func (s *Setup) problemView(p contract.SetupStep) fyne.CanvasObject {
+	id := workOf(p)
+	words := lines(newCopyArea(heading(p.Title, false), copyItem{"Copy Problem", p.Text}))
+	if p.Detail != "" {
+		words.Add(secondary(p.Detail))
 	}
-	fixes, buttons := container.NewVBox(), container.NewHBox()
-	for _, a := range p.Actions {
-		switch {
-		case a.Setting != "":
-			for _, st := range s.settings {
-				if st.Key == a.Setting {
-					key := st.Key
-					fixes.Add(card(true, settingRow(s.win, asListed(st, key), "", busy,
-						func(v string) { s.setting(id, key, v, false) }, func() { s.setting(id, key, "", true) })))
-				}
-			}
-		case a.Review:
-			buttons.Add(widget.NewButton(a.Label, func() { s.open(p.RunStatusTarget) }))
-		case a.Name == "allow":
-			permission := a.Command[len(a.Command)-1]
-			b := widget.NewButton(a.Label, func() { s.granter.grant(permission) })
-			if s.granter.granting != "" {
-				b.Disable()
-			}
-			buttons.Add(b)
-			if note := s.granter.notes[permission]; note != "" {
+	var controls []fyne.CanvasObject
+	if p.Button != nil {
+		button := widget.NewButton(p.Button.Label, func() { s.take(p) })
+		if p.Button.Name == "allow" {
+			enableIf(button, s.granter.granting == "")
+			if note := s.granter.notes[allowed(p)]; note != "" {
 				words.Add(secondary(note))
 			}
-		default:
-			b := widget.NewButton(a.Label, func() { s.run(id, func() error { return s.cli.Take(nil, a) }) })
-			if busy {
-				b.Disable()
+		}
+		if s.working[id] {
+			button.Disable()
+		}
+		controls = append(controls, button)
+	}
+	if s.working[id] {
+		controls = append([]fyne.CanvasObject{spinner()}, controls...)
+	}
+	if err := cmp.Or(s.errors[id], s.granter.errors[allowed(p)]); err != "" {
+		words.Add(errorRow(err))
+	}
+	row := container.New(&stackLayout{}, padded(0, 0, 0, 8, controlRow(words, controls...)))
+	for _, a := range p.Actions {
+		for _, st := range s.settings {
+			if key := st.Key; key == a.Setting {
+				row.Add(padded(0, 8, 10, 10, card(true, settingRow(s.win, asListed(st, key), "", s.working[id],
+					func(v string) { s.setting(id, key, v, false) }, func() { s.setting(id, key, "", true) }))))
 			}
-			buttons.Add(b)
 		}
 	}
-	if busy {
-		buttons.Add(spinner())
+	return row
+}
+
+func allowed(p contract.SetupStep) string {
+	if p.Button == nil || p.Button.Name != "allow" {
+		return ""
 	}
-	if len(buttons.Objects) > 0 {
-		fixes.Add(buttons)
+	return p.Button.Command[len(p.Button.Command)-1]
+}
+
+func workOf(p contract.SetupStep) string {
+	if p.Button != nil {
+		return workOfAction(*p.Button)
 	}
-	if err := s.errors[id]; err != "" {
-		fixes.Add(errorRow(err))
+	return p.Text
+}
+
+func workOfAction(a contract.Action) string { return strings.Join(a.Command, " ") }
+
+func (s *Setup) take(p contract.SetupStep) {
+	runs := func(a contract.Action) { s.run(workOfAction(a), func() error { return s.cli.Take(nil, a) }) }
+	switch {
+	case p.Button.Review:
+		s.open(p.RunStatusTarget)
+	case p.Button.Name == "add":
+		addsAProvider(s.cli, s.win, s.async, func(_ string, in contract.Action) { runs(in) })
+	case p.Button.Name == "allow":
+		s.granter.grant(allowed(p))
+	default:
+		runs(*p.Button)
 	}
-	inset := theme.InnerPadding()
-	return container.NewVBox(words, padded(0, inset, inset, inset, fixes))
 }

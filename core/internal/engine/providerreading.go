@@ -20,6 +20,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 type providerReading struct {
@@ -187,8 +188,13 @@ func (n *providerNode) setFix(field, value string) said.Text {
 	return said.T(said.Cmd("settings", "set", settings.OfProvider(n.name, field), value))
 }
 
+func (n *providerNode) signsItselfIn(to api.Connection) bool {
+	_, own := registry.Of(n.name, to, llm.Env{}).(llm.SignsItselfIn)
+	return own
+}
+
 func (n *providerNode) signInFix(to api.Connection) said.Text {
-	if _, own := registry.Of(n.name, to, llm.Env{}).(llm.SignsItselfIn); own && !product.Server() {
+	if n.signsItselfIn(to) && !product.Server() {
 		return said.T(said.Cmd("auth", "login", n.name, "--browser"))
 	}
 	return SignInFix(n.name)
@@ -196,21 +202,28 @@ func (n *providerNode) signInFix(to api.Connection) said.Text {
 
 func (n *providerNode) connectionProblem(def *providerDefinition, r *providerReading, served *servedRead) []problem.Problem {
 	to := def.API
-	is := served.readOf(to.URL)
+	is, title := served.readOf(to.URL), ProviderTitle(n.name)
+	addsKey := problem.Step{Title: "Add a key for " + title, Detail: "Nothing can run on it without one.", Button: "Add Key…"}
 	switch server := (api.OpenAICompat{BaseURL: to.URL}); {
 	case r.state.SignIn != "":
-		return []problem.Problem{blockingSetup(r.state.Problem, n.signInFix(to))}
+		step := addsKey
+		if n.signsItselfIn(to) {
+			step = problem.Step{Title: "Sign in to " + title, Detail: "Nothing can run on it until you do."}
+		}
+		return []problem.Problem{blockingSetup(r.state.Problem, n.signInFix(to), step)}
 	case to.URL != "" && server.CheckURL() != nil:
-		return []problem.Problem{blockingSetup(r.state.Problem, n.setFix(api.URLField, "<url>"))}
+		return []problem.Problem{blockingSetup(r.state.Problem, n.setFix(api.URLField, "<url>"),
+			problem.Step{Title: "Correct the URL of " + title, Detail: words.Capitalize(r.state.Problem.String()) + "."})}
 	case !r.state.Problem.IsZero():
-		return []problem.Problem{blockingSetup(r.state.Problem, said.T("once that's done, check again: `", said.Cmd("providers", "check", n.name), "`, or disable it: `", said.Cmd("providers", "disable", n.name), "`"))}
+		return []problem.Problem{blockingSetup(r.state.Problem, said.T("once that's done, check again: `", said.Cmd("providers", "check", n.name), "`, or disable it: `", said.Cmd("providers", "disable", n.name), "`"),
+			problem.Step{Title: title + " isn't ready", Detail: words.Capitalize(llm.WithoutItsCommand(r.state.Problem)) + "."})}
 	case to.URL == "":
 	case is.NeedsKey:
 		what := "needs an API key"
 		if is.KeyRefused {
-			what = "refuses its API key"
+			what, addsKey.Title, addsKey.Detail = "refuses its API key", "Replace the key for "+title, "The server refuses the one it has."
 		}
-		return []problem.Problem{blockingSetup(said.T("the server at "+server.Host()+" "+what), SignInFix(n.name))}
+		return []problem.Problem{blockingSetup(said.T("the server at "+server.Host()+" "+what), SignInFix(n.name), addsKey)}
 	case is.Problem != "" && r.app == "":
 		fix, look, url := said.T("start the server there"), said.Cmd("providers", "check", n.name), n.setFix(api.URLField, "<url>")
 		if !is.Unreachable {
@@ -242,7 +255,8 @@ func usageProblems(r *providerReading, read *stamped[measured]) (out []problem.P
 	}
 	u := read.Value.Report
 	if u.CantRead && r.statusLineMissing {
-		out = append(out, setupProblem(said.T("the plan's usage can't be read: "+u.ReadError), said.T("read it from the Claude Code status line instead: `", said.Cmd("usage", "statusline", "install"), "`"), problem.Attention))
+		out = append(out, setupProblem(said.T("the plan's usage can't be read: "+u.ReadError), said.T("read it from the Claude Code status line instead: `", said.Cmd("usage", "statusline", "install"), "`"), problem.Attention,
+			problem.Step{Title: "Read the plan's usage from Claude Code", Detail: "Its usage can't be read: " + u.ReadError + "."}))
 	}
 	if u.Over {
 		out = append(out, problem.Problem{What: said.T("scheduled runs don't start: " + u.Reason), Fix: said.T("they start again "+startsAgain(u)+", or once you raise the limit: `", said.Cmd("settings", "set", u.Raise, "<value>"), "`"), Severity: problem.Attention})

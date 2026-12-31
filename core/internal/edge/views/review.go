@@ -6,6 +6,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 func HookReview(f engine.HookFacts, unmet []runstatus.Reason, now time.Time) HookView {
@@ -60,7 +61,7 @@ func trustedWith(name string, needs []DependencyRow) []DependencyRow {
 }
 
 func trustedTooText(r DependencyRow, users []string) string {
-	by := listed(users)
+	by := words.Listed(users, "and")
 	switch {
 	case r.Automation != nil && len(users) == 1:
 		return by + " relies on it."

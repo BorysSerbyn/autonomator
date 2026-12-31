@@ -2832,10 +2832,16 @@ components:
           description: AsksURL is true when adding it takes a URL first.
           type: boolean
         canAdd:
-          description: 'CanAdd is false while adding it (again) makes no sense: State says why. Anthropic''s API can be added more than once, each with a name, key and budgets of its own.'
+          description: 'CanAdd is false while adding it (again) makes no sense: State says why. Anthropic''s API can be added more than once, each with a name, key and budgets of its own, and any other when it''s there under another name than the one those automations accept.'
           type: boolean
+        choice:
+          description: 'Choice is what a list to choose from calls it: its title, and the automations it''s for among those with no provider they can run on.'
+          type: string
         experimental:
           type: boolean
+        fits:
+          description: Fits says which of those automations can run on it, and what the others accept; absent when none is without a provider.
+          type: string
         keyHelp:
           type: string
         models:
@@ -2847,6 +2853,12 @@ components:
           type: string
         nameHelp:
           description: NameHelp and KeyHelp say what its name is for and how its key is asked for, where it takes one.
+          type: string
+        nameTaken:
+          description: 'NameTaken is true when something else has the only name it could have: it can''t be added until that goes, as State and Needs say.'
+          type: boolean
+        needs:
+          description: Needs says what I have to do first, when it's to install it myself.
           type: string
         needsKey:
           type: boolean
@@ -2874,6 +2886,9 @@ components:
           items:
             $ref: '#/components/schemas/ProviderStep'
           type: array
+        suggested:
+          description: 'Suggested is true for the one to show first: one that''s ready and that those automations can run on, when there is one.'
+          type: boolean
         title:
           type: string
         url:
@@ -2881,6 +2896,7 @@ components:
       required:
         - title
         - about
+        - choice
         - added
         - canAdd
         - settings
@@ -6082,7 +6098,7 @@ components:
             Problems are the setup problems still open, in the status's order;
             setup is done when there are none.
           items:
-            $ref: '#/components/schemas/SetupProblem'
+            $ref: '#/components/schemas/SetupStep'
           type: array
       required:
         - problems
@@ -6193,6 +6209,121 @@ components:
         - text
         - health
         - actions
+      type: object
+    SetupStep:
+      additionalProperties: false
+      description: 'SetupStep is one row of `setup --json`: a setup problem, with what a window says of it.'
+      properties:
+        action:
+          description: |-
+            Action is what choosing it shows, worked out by the core: open-url
+            (open URL with the system's default handler), show-run (Hook's
+            window, on Run if there's one, on its gaps with Gaps), show-stream
+            (Stream's window), show-updates (the app's updates), show-setup
+            (setup), show-notifications (the notifications waiting for me to
+            acknowledge them), show-remotes (Remote, among the remotes, with
+            its problems), show-page (Page) or show-app (the
+            app). show-updates, show-setup, show-page and show-app are this app's own pages: a problem or a thing on a remote gives show-remotes
+            instead. Frontends map it one to one.
+          enum:
+            - open-url
+            - show-run
+            - show-stream
+            - show-updates
+            - show-setup
+            - show-notifications
+            - show-remotes
+            - show-page
+            - show-app
+          type: string
+        actions:
+          description: |-
+            Actions are the commands in Fix that a frontend can take: a button
+            each, but one with Setting, which is that setting's row. One with
+            Review trusts something: show its review first, on its Target.
+          items:
+            $ref: '#/components/schemas/Action'
+          type: array
+        button:
+          $ref: '#/components/schemas/Action'
+          description: Button is the one of Actions that takes it, as its row's button says it; absent when there's only a setting to show or something to do elsewhere. For add, let me choose among "providers offers" rather than run it.
+        detail:
+          type: string
+        fix:
+          type: string
+        gaps:
+          description: |-
+            Gaps is true, with show-run, when it's about its gaps: show its window
+            on them.
+          type: boolean
+        health:
+          description: |-
+            Health is its severity: error, or attention (gaps to catch up,
+            notifications to acknowledge).
+          enum:
+            - error
+            - attention
+          type: string
+        node:
+          description: Node is the key of the node in the status tree it's a problem of.
+          type: string
+        page:
+          description: |-
+            Page is, with show-page, the ID of the page to show, one of those that
+            paths lists: a page this app adds.
+          type: string
+        quiet:
+          description: 'Quiet is true for a problem that''s only shown: no notification tells of it.'
+          type: boolean
+        remote:
+          description: Remote is the remote it's about, or the one it comes from.
+          type: string
+        review:
+          description: |-
+            Review is true, with show-run, when it's about neither a run nor gaps:
+            show its window on its review.
+          type: boolean
+        routine:
+          description: Hook and Run (a history ID, as `runs show` takes it) are what it's about.
+          type: string
+        run:
+          type: string
+        section:
+          description: Section is the section Hook is shown in.
+          enum:
+            - routines
+            - hooks
+          type: string
+        setup:
+          description: |-
+            Setup is true for a one-time step only I can take (trust it, sign in,
+            allow a permission), which setup lists.
+          type: boolean
+        stoppedBy:
+          description: |-
+            StoppedBy is the key of the node whose problem stopped what this one is
+            of, when that's why: it's told there, once for everything it stopped.
+          type: string
+        stream:
+          description: Stream is the stream it's about.
+          type: string
+        text:
+          description: |-
+            Text says what's wrong ("standup failed", "the app mail isn't installed");
+            Fix how to fix it, when there's a fix, for frontends to show on demand.
+          type: string
+        title:
+          description: 'Title says it in a few words, and Detail explains it in a line, for a window: neither has a command in it.'
+          type: string
+        url:
+          description: 'URL, for open-url: an http or https link.'
+          type: string
+      required:
+        - action
+        - text
+        - health
+        - actions
+        - title
       type: object
     SignInView:
       additionalProperties: false

@@ -233,7 +233,8 @@ func (p *Plugin) judged(file fileSays[pluginDefinition], reach *pluginReach, hoo
 	switch {
 	case v.NotTakenIn, file.unusable != nil, r == nil, r.outdated:
 	case r.signIn:
-		v.Problems = []problem.Problem{blockingSetup(said.T("the plugin "+p.name+" isn't signed in"), SignInFix(p.name))}
+		v.Problems = []problem.Problem{blockingSetup(said.T("the plugin "+p.name+" isn't signed in"), SignInFix(p.name),
+			problem.Step{Title: "Sign in to " + p.name, Detail: "Its tools can't be used until you do."})}
 	case r.unreachable != "":
 		v.Problems = []problem.Problem{{What: said.T("the plugin " + p.name + " can't be reached: " + r.unreachable), Severity: problem.Error}}
 	case len(r.broken) > 0:

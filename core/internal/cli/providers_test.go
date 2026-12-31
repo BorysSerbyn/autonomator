@@ -218,6 +218,11 @@ func TestProvidersInstall(t *testing.T) {
 	if out := mustCLI(t, cfg, "providers", "install", "here", "--yes", "--watch"); strings.Count(out, "\n") != 5 || !strings.Contains(out, `"running"`) {
 		t.Errorf("followed:\n%s", out)
 	}
+	mustCLI(t, cfg, "providers", "remove", "here")
+	mustCLI(t, cfg, "providers", "add", "mine", "http://localhost:1/v1")
+	if is, err := install(); err != nil || is.Name != "here" || len(offer().Added) != 2 {
+		t.Errorf("beside one with another name: %+v, %v", is, err)
+	}
 }
 
 func TestInstallTrustsOnlyTheScriptsThatComeWithIt(t *testing.T) {

@@ -92,7 +92,7 @@ type TooOldError struct {
 }
 
 func (e *TooOldError) Error() string {
-	return fmt.Sprintf("%s %s is too old: this app needs %s or later (update it with %s)", e.CLI, e.Have, e.Need, e.Update)
+	return fmt.Sprintf("%s %s is too old: this app needs %s or later, so update it with %s", e.CLI, e.Have, e.Need, e.Update)
 }
 
 type InstalledCLI struct {

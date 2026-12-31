@@ -55,7 +55,7 @@ func TestACLIInstalledWhileTheAppRunsIsFoundThroughTheLoginShell(t *testing.T) {
 		t.Fatalf("missing %v, %+v, %v", missing(), n.reading.Load(), err)
 	}
 	offered := func() ProviderOffer {
-		all := a.graph.providerOffers(t.Context())
+		all := a.graph.providerOffers(t.Context()).Each
 		return all[slices.IndexFunc(all, func(o ProviderOffer) bool { return o.Name == "codex" })]
 	}
 	if !offered().NotInstalled {

@@ -102,12 +102,12 @@ func (n *appNode) Implies() (says desired.Says) {
 	return says
 }
 
-func setupProblem(what, fix said.Text, severity problem.Severity) problem.Problem {
-	return problem.Problem{What: what, Fix: fix, Severity: severity, Setup: true, Opens: runstatus.Target{Action: "show-setup"}}
+func setupProblem(what, fix said.Text, severity problem.Severity, step problem.Step) problem.Problem {
+	return problem.Problem{What: what, Fix: fix, Step: step, Severity: severity, Setup: true, Opens: runstatus.Target{Action: "show-setup"}}
 }
 
-func blockingSetup(what, fix said.Text) problem.Problem {
-	p := setupProblem(what, fix, problem.Error)
+func blockingSetup(what, fix said.Text, step problem.Step) problem.Problem {
+	p := setupProblem(what, fix, problem.Error, step)
 	p.HidesBelow = true
 	return p
 }

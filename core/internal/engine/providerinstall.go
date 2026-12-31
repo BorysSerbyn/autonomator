@@ -74,15 +74,16 @@ func unpacked(from fs.FS, folder string) error {
 }
 
 func (c *Client) AddKnownProvider(ctx context.Context, known api.KnownAPI) (name string, err error) {
-	offers, err := c.ProviderOffers(ctx)
+	found, err := c.ProviderOffers(ctx)
 	if err != nil {
 		return "", err
 	}
+	offers := found.Each
 	i := slices.IndexFunc(offers, func(o ProviderOffer) bool { return o.App == known.Needs() })
 	if i < 0 {
 		return "", fmt.Errorf("%s isn't offered any more", known.Title)
 	}
-	if there := offers[i].Added; len(there) > 0 {
+	if there := offers[i].Added; len(there) > 0 && offers[i].Name != known.Connection {
 		return there[0], nil
 	}
 	_, err = c.AddProvider(offers[i].Name, known.Fields(), false)

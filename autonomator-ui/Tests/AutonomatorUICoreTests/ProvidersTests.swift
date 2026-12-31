@@ -11,6 +11,10 @@ private func setting(_ key: String, _ label: String, _ value: String, askedAs fl
         """
 }
 
+private let takenName = """
+    [{"title":"Codex","choice":"Codex","suggested":true,"about":"","added":[],"canAdd":false,"nameTaken":true,"state":"There's already a sign-in called codex","settings":[]}]
+    """
+
 private func added(_ name: String) -> String {
     """
     {"name":"\(name)","title":"\(name)","subtitle":"","path":"/p","enabled":true,"health":"attention",
@@ -29,10 +33,11 @@ private func tried(_ url: String, _ name: String, needsKey: Bool, model: String 
 }
 
 private let offers = """
-    [{"title":"Anthropic's API","about":"","added":[],"canAdd":true,"needsKey":true,
+    [{"title":"Claude Code","choice":"Claude Code","about":"","added":["claude-code"],"canAdd":false,"settings":[]},
+     {"title":"Anthropic's API","choice":"Anthropic's API","suggested":true,"about":"","added":[],"canAdd":true,"needsKey":true,
       "name":"anthropic","url":"https://api.anthropic.com","add":["providers","add","https://api.anthropic.com"],
       "settings":[\(setting("providers.anthropic.budget", "Budget", "", askedAs: "--budget-window-usd"))]},
-     {"title":"Another server","about":"","added":[],"canAdd":true,"asksURL":true,"settings":[]}]
+     {"title":"Another server","choice":"Another server","about":"","added":[],"canAdd":true,"asksURL":true,"settings":[]}]
     """
 
 @MainActor
@@ -44,11 +49,19 @@ private let offers = """
     var signsIn: [String: Action?] = [:]
     let adding = AddProvider(cli: cli) { signsIn[$0] = $1 }
     await adding.look()
-    await adding.ask(try #require(adding.offers?.first))
+    #expect(adding.offers?.map(\.title) == ["Anthropic's API", "Another server"])
+    #expect(adding.offer?.title == "Anthropic's API" && adding.ready)
     adding.answers["--budget-window-usd"] = "5"
     await adding.add()
     #expect(adding.error == nil && signsIn["anthropic"]??.label == "Add Key…")
     #expect(try !String(contentsOf: log, encoding: .utf8).contains("try"))
+}
+
+@MainActor
+@Test func oneWhoseNameIsTakenIsShownButCantBeAdded() async throws {
+    let adding = AddProvider(cli: try scriptedCLI(["providers offers --json": takenName]).0) { _, _ in }
+    await adding.look()
+    #expect(adding.offer?.title == "Codex" && !adding.ready)
 }
 
 @MainActor
@@ -78,8 +91,8 @@ private let offers = """
 @MainActor
 @Test func anInstallShowsItsStepsUntilOneFailsOrAllAreDone() async throws {
     let offer = """
-        [{"title":"Apple Intelligence","about":"","name":"apple","added":[],"canAdd":true,"settings":[],
-          "add":["providers","install","apple","--yes"],"steps":[{"title":"Install it","state":"waiting"}]}]
+        [{"title":"Apple Intelligence","choice":"Apple Intelligence","about":"","name":"apple","added":[],"canAdd":true,"settings":[],
+          "asksURL":true,"url":"http://localhost:1/v1","add":["providers","install","apple","--yes"],"steps":[{"title":"Install it","state":"waiting"}]}]
         """
     let line = { (state: String, done: Bool, failed: Bool) in
         #"{"name":"apple","done":\#(done),"failed":\#(failed),"text":"","steps":[{"title":"Install it","state":"\#(state)"}]}"#
@@ -94,6 +107,7 @@ private let offers = """
         let adding = AddProvider(cli: cli) { name, _ in installed.append(name) }
         await adding.look()
         await adding.ask(try #require(adding.offers?.first))
+        #expect(adding.error == nil)
         adding.installAndAdd()
         for _ in 0..<300 where adding.doing != nil { try await Task.sleep(for: .milliseconds(10)) }
         #expect(adding.install?.steps.first?.state.rawValue == state && adding.error == nil)

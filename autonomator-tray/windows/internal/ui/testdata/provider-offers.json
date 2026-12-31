@@ -2,6 +2,9 @@
   {
     "name": "claude-code",
     "title": "Claude Code",
+    "choice": "Claude Code (works with standup)",
+    "fits": "standup can run on it.",
+    "suggested": true,
     "about": "Runs on your Claude plan.",
     "state": "Installed, signed in",
     "ready": true,
@@ -35,6 +38,8 @@
   {
     "name": "codex",
     "title": "Codex",
+    "choice": "Codex",
+    "fits": "standup accepts only Claude Code.",
     "about": "OpenAI's Codex CLI, on its own sign-in.",
     "state": "Installed, not signed in",
     "experimental": true,
@@ -61,6 +66,8 @@
   {
     "name": "anthropic",
     "title": "Anthropic's API",
+    "choice": "Anthropic's API",
+    "fits": "standup accepts only Claude Code.",
     "about": "Claude models, paid per token.",
     "state": "Needs a key",
     "url": "https://api.anthropic.com",
@@ -138,6 +145,8 @@
   {
     "name": "ollama",
     "title": "Ollama",
+    "choice": "Ollama",
+    "fits": "standup accepts only Claude Code.",
     "about": "Models of your own, on this computer.",
     "state": "Running, 3 models",
     "ready": true,
@@ -236,6 +245,7 @@
   },
   {
     "title": "Another server",
+    "choice": "Another server",
     "about": "Any OpenAI-compatible one, by its URL: hosted, or your own.",
     "experimental": true,
     "added": [],

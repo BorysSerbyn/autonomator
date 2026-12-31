@@ -20,7 +20,7 @@ func setupAbout(t *testing.T, cfg, text string) *views.SetupProblem {
 	t.Helper()
 	for _, p := range cliJSON[views.SetupOutput](t, cfg, "setup").Problems {
 		if strings.Contains(p.Text, text) {
-			return &p
+			return &p.SetupProblem
 		}
 	}
 	return nil

@@ -63,9 +63,18 @@ func (s *permissionState) is() permissions.Status {
 
 func (p *Permission) judged(is *permissionState, hooks hooksGo) (v statustree.Verdict) {
 	if is.is().Blocks() {
-		v.Problems = []problem.Problem{{Fix: p.fix(), What: said.T("the " + permissions.Label(p.id) + " permission isn't allowed for " + product.Name), Severity: problem.Error, Setup: true}}
+		v.Problems = []problem.Problem{{Fix: p.fix(), What: said.T("the " + permissions.Label(p.id) + " permission isn't allowed for " + product.Name), Severity: problem.Error, Setup: true, Step: p.step()}}
 	}
 	return hooks.shownIn(v)
+}
+
+func (p *Permission) step() problem.Step {
+	means, _, _ := strings.Cut(permissions.Means(p.id), " (")
+	step := problem.Step{Title: "Allow " + permissions.Label(p.id), Detail: product.Name + " needs it for " + means + "."}
+	if where, url := permissionPane(p.id); url == "" {
+		step.Detail += " " + strings.TrimSpace("Turn it on "+where) + "."
+	}
+	return step
 }
 
 func (p *Permission) fix() said.Text {

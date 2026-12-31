@@ -54,7 +54,7 @@ func Hook(f engine.HookFacts, now time.Time) HookView {
 		case ac.Name == "turn-on" && ac.Review:
 			v.Actions[i].Confirm = &Confirm{Title: turnsOn(ac.Name, v.Trusted), Text: said.turnOnNote}
 		case ac.Name == "turn-on-all":
-			v.Actions[i].Confirm = &Confirm{Title: turnsOn(ac.Name, v.Trusted), Text: "“" + turnsOn(ac.Name, v.Trusted) + "” also turns on " + listed(f.PausedBelow) + "."}
+			v.Actions[i].Confirm = &Confirm{Title: turnsOn(ac.Name, v.Trusted), Text: "“" + turnsOn(ac.Name, v.Trusted) + "” also turns on " + words.Listed(f.PausedBelow, "and") + "."}
 		case ac.Name == "delete":
 			v.Actions[i].Confirm = &Confirm{Title: "Delete " + v.Name + "?", Text: deleteText(v.Program != nil)}
 		}
