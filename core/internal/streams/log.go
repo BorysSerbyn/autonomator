@@ -92,7 +92,7 @@ func (w *whatWaits) now(e logEntry) {
 	case e.waits():
 		lined := w.each[at].Waits.lined
 		w.each[at] = inShort(e)
-		w.each[at].Waits.lined = append(e.Waits.lined, lined...)
+		w.each[at].Waits.lined = slices.Concat(e.Waits.lined, lined)
 	default:
 		w.each = slices.Delete(w.each, at, at+1)
 	}
