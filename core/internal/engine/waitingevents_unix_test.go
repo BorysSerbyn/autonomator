@@ -327,7 +327,10 @@ func TestARunWhoseEndCantBeSavedStaysUntilItIsWithoutHoldingUpTheOthers(t *testi
 	waitUntil(t, "its end can't be saved", func() bool { return has(n, runstatus.OutcomeSuccess) })
 	p.prints("cal", []occurrence.Observed{event("2", "meeting.started", time.Now())})
 	queued := make(chan error, 1)
-	go func() { _, err := p.runAsked(t.Context(), RunAsked{Name: "open-meet", Event: new(event("3", "meeting.started", time.Now()))}, io.Discard); queued <- err }()
+	go func() {
+		_, err := p.runAsked(t.Context(), RunAsked{Name: "open-meet", Event: new(event("3", "meeting.started", time.Now()))}, io.Discard)
+		queued <- err
+	}()
 	select {
 	case err := <-queued:
 		if err == nil || !strings.Contains(err.Error(), "its run history can't be saved") {
