@@ -225,7 +225,7 @@ func (f *followed) seen(m *followedlayout.Model, end engine.EndFacts) {
 			seen.Remotes = append(seen.Remotes, f.remote(r))
 		}
 	case engine.EndSetup:
-		for _, p := range shownIn[[]engine.SetupProblem](end) {
+		for _, p := range shownIn[engine.ToSetUp](end).Problems {
 			seen.Setup = append(seen.Setup, followedlayout.ToSetUp{Title: words.Capitalize(p.Text), Fix: words.Capitalize(Fix(p.FixSaid))})
 		}
 	case engine.EndProviders:

@@ -280,7 +280,7 @@
     },
     "open": {
       "$ref": "#/$defs/RunStatusTarget",
-      "description": "Open is what opening the app shows: setup while a setup problem is open\n(show-setup), else the page the app is built to open on: the automations\n(show-app) unless it chose another."
+      "description": "Open is what opening the app shows: setup while a setup problem is open\n(show-setup), else the page the app is built to open on: the automations\n(show-app) unless it chose another, which counts only while it's installed."
     }
   },
   "additionalProperties": false,

@@ -252,7 +252,7 @@ type SetupProblem struct {
 type SetupOutput struct {
 	Problems []SetupProblem   `json:"problems" desc:"Problems are the setup problems still open, in the status's order;\nsetup is done when there are none."`
 	Badge    string           `json:"badge,omitempty" desc:"Badge says how many are left in a word or two (\"2 to do\"), for a frontend\nto show beside its setup; absent with none."`
-	Open     runstatus.Target `json:"open" desc:"Open is what opening the app shows: setup while a setup problem is open\n(show-setup), else the page the app is built to open on: the automations\n(show-app) unless it chose another."`
+	Open     runstatus.Target `json:"open" desc:"Open is what opening the app shows: setup while a setup problem is open\n(show-setup), else the page the app is built to open on: the automations\n(show-app) unless it chose another, which counts only while it's installed."`
 }
 
 type RemotesView struct {

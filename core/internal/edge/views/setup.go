@@ -2,19 +2,17 @@ package views
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
-func Setup(ps []engine.SetupProblem, shown []product.Page) SetupOutput {
-	out := SetupOutput{Problems: append([]SetupProblem{}, problemsSaid(ps)...), Open: landing(shown)}
-	if len(ps) > 0 {
-		out.Open, out.Badge = runstatus.Target{Action: "show-setup"}, fmt.Sprintf("%d to do", len(ps))
+func Setup(left engine.ToSetUp) SetupOutput {
+	out := SetupOutput{Problems: append([]SetupProblem{}, problemsSaid(left.Problems)...), Open: landing(left.Landing)}
+	if len(left.Problems) > 0 {
+		out.Open, out.Badge = runstatus.Target{Action: "show-setup"}, fmt.Sprintf("%d to do", len(left.Problems))
 	}
 	return out
 }
@@ -26,11 +24,11 @@ func problemsSaid(problems []engine.SetupProblem) (out []SetupProblem) {
 	return out
 }
 
-func landing(shown []product.Page) runstatus.Target {
-	if slices.ContainsFunc(shown, func(p product.Page) bool { return p.ID == product.Landing }) {
-		return runstatus.Target{Action: "show-page", Page: product.Landing}
+func landing(page string) runstatus.Target {
+	if page == "" {
+		return runstatus.Target{Action: "show-app"}
 	}
-	return runstatus.Target{Action: "show-app"}
+	return runstatus.Target{Action: "show-page", Page: page}
 }
 
 var fixVerbs = map[string]string{
