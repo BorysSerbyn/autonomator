@@ -122,7 +122,7 @@ func (r *automationRun) begins(ctx context.Context) (release func(), err error) 
 	if r.n.isGone() {
 		return nil, cantRunAnyMore{errNotInstalled(r.n.name)}
 	}
-	if settled := r.byHand() || untilFullyAwake(ctx, r.n.name) && r.g.app.untilSettled(ctx, r.n.name); !settled {
+	if settled := r.byHand() || untilFullyAwake(ctx, r.n.name, r.waits) && r.g.app.untilSettled(ctx, r.n.name, r.waits); !settled {
 		return nil, context.Cause(ctx)
 	}
 	for {
@@ -169,15 +169,22 @@ func (r *automationRun) prepares(ctx context.Context) (release func(), err error
 		return nil, err
 	}
 	if n.history().cantBeSaved() {
-		if err := r.g.writer.apply(&changeOf[*runHistory]{n.history(), func(n *runHistory) error { return n.triesToSave() }}); err != nil {
-			return nil, notRecorded{err}
+		if err := n.canBeRecorded(); err != nil {
+			return nil, err
 		}
 	}
-	if err := n.canStart(ctx, acts); err != nil {
-		return nil, err
+	if !n.isReady() {
+		r.waits()
+		if err := n.canStart(ctx, acts); err != nil {
+			return nil, err
+		}
 	}
 	r.entry.Folder, r.entry.Extra, r.needs = r.def.Config.WorkFolder, r.extra, n.actionNeeds(r.def)
-	if release, err = r.g.takeTurn(ctx, claimFor(needsOf(edgesTo(n, r.needs)), n, !r.dryRun), r.waitsFor); err != nil {
+	needs := claimFor(needsOf(edgesTo(n, r.needs)), n, !r.dryRun)
+	if len(needs.apps()) > 0 {
+		r.waits()
+	}
+	if release, err = r.g.takeTurn(ctx, needs, r.waitsFor); err != nil {
 		return nil, appsNotAsNeeded{err}
 	}
 	if r.def.Prompt != nil {
@@ -185,6 +192,13 @@ func (r *automationRun) prepares(ctx context.Context) (release func(), err error
 	}
 	r.prepared = err == nil
 	return release, err
+}
+
+func (n *automation) canBeRecorded() error {
+	if err := n.g.writer.apply(&changeOf[*runHistory]{n.history(), func(n *runHistory) error { return n.triesToSave() }}); err != nil {
+		return notRecorded{err}
+	}
+	return nil
 }
 
 func (r *automationRun) isPrepared() bool {
@@ -353,10 +367,20 @@ func (r *automationRun) Queued(since time.Time) {
 	r.shows(runstatus.Run{StartedAt: since, Outcome: runstatus.OutcomeQueued})
 }
 
+func (r *automationRun) waits() {
+	if r.queuedAt == nil {
+		r.showsItWaits("")
+	}
+}
+
 func (r *automationRun) waitsFor(app string) {
-	r.queuedAt = cmp.Or(r.queuedAt, &r.called)
-	r.applies(&runShown{r, runstatus.Run{StartedAt: *r.queuedAt, Outcome: runstatus.OutcomeQueued, Reason: app}})
+	r.showsItWaits(app)
 	r.ask.begin()
+}
+
+func (r *automationRun) showsItWaits(why string) {
+	r.queuedAt = cmp.Or(r.queuedAt, &r.called)
+	r.applies(&runShown{r, runstatus.Run{StartedAt: *r.queuedAt, Outcome: runstatus.OutcomeQueued, Reason: why}})
 }
 
 func (r *automationRun) Dropped(why error) {

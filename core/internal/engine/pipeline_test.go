@@ -811,3 +811,38 @@ func TestATimeComesDueOnceTheClockHasGoneBackToBeforeIt(t *testing.T) {
 		t.Fatalf("ran %q", runs)
 	}
 }
+
+func TestARunWhoseAppIsBeingOpenedShowsAsQueuedAndCanBeStopped(t *testing.T) {
+	for what, comes := range map[string]func(a *App) occurrence.Actual{
+		"by hand": func(*App) occurrence.Actual { return occurrence.At("sheet", occurrence.Manual, time.Now()) },
+		"due": func(a *App) occurrence.Actual {
+			return waitsInLine(a, occurrence.Of("sheet", occurrence.OnEvent, event("1", "meeting.started", time.Now()))).Why
+		},
+	} {
+		t.Run(what, func(t *testing.T) {
+			a, in := testApp(t), t.TempDir()
+			open, slowly, opening, goOn := filepath.Join(in, "open"), filepath.Join(in, "slowly"), filepath.Join(in, "opening"), filepath.Join(in, "go")
+			addApp(t, a, "slow", "[ -e '"+open+"' ]\n", "[ ! -e '"+slowly+"' ] || { touch '"+opening+"'\n"+untilExists(goOn)+"}\ntouch '"+open+"'\n", true)
+			addOnEvents(t, a, "sheet", "program.yaml", "executable: ./act\nwrites: false\nneeds: [slow]\n", "echo >> ran\n")
+			p, n := pipelineOf(t, a), a.graph.automation("sheet")
+			t.Cleanup(func() { writeFile(t, goOn, "") })
+			writeFile(t, slowly, "")
+			must(t, os.RemoveAll(open))
+			why := comes(a)
+			_ = p.disp.Take(t.Context(), *n.jobFor(why, newRunAsk(t.Context(), why, false, "", io.Discard)))
+			waitUntil(t, "its app is being opened", func() bool { _, err := os.Stat(opening); return err == nil })
+			if last := n.lastRun(); last == nil || last.Outcome != runstatus.OutcomeQueued {
+				t.Fatalf("while its app is being opened: %+v", last)
+			}
+			if out, err := p.stopAsked(t.Context(), "sheet"); err != nil || out.Outcome != runstatus.OutcomeStopped {
+				t.Fatalf("stopped: %+v %v", out, err)
+			}
+			if last := n.lastRun(); last == nil || last.Outcome != runstatus.OutcomeStopped || len(n.itsJobs()) > 0 {
+				t.Fatalf("once stopped: %+v", last)
+			}
+			if _, err := os.Stat(filepath.Join(a.Layout.ProgramData("sheet"), "ran")); err == nil {
+				t.Fatal("it ran")
+			}
+		})
+	}
+}

@@ -24,12 +24,15 @@ func (w wontStart) Error() string { return w.Unwrap().Error() }
 
 func (w wontStart) Unwrap() error { return w.because[len(w.because)-1].Err() }
 
+func (n *automation) isReady() bool {
+	return len(n.assess().keepsItFromRunning()) == 0 && n.knowsItsModel()
+}
+
 func (n *automation) canStart(ctx context.Context, acts runsHooks) error {
-	why := n.assess().keepsItFromRunning()
-	if len(why) > 0 || !n.knowsItsModel() {
+	if !n.isReady() {
 		n.looksAgain(ctx, acts)
-		why = n.assess().keepsItFromRunning()
 	}
+	why := n.assess().keepsItFromRunning()
 	switch {
 	case ctx.Err() != nil:
 		return ctx.Err()
