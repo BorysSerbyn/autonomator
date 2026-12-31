@@ -14,6 +14,11 @@ func TestValidate(t *testing.T) {
 	if err := good.Validate(); err != nil {
 		t.Fatal(err)
 	}
+	unreleased := good
+	unreleased.ReleaseRepo = ""
+	if err := unreleased.Validate(); err != nil {
+		t.Fatal(err)
+	}
 	paged := good
 	paged.Pages, paged.Landing = []Page{{ID: "today", Title: "Today", Icon: "clock", Menu: true}}, "today"
 	if err := paged.Validate(); err != nil {

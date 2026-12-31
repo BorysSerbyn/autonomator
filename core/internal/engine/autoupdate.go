@@ -44,6 +44,9 @@ var readLatestRelease = func(ctx context.Context, a *App) (*releaseRead, error) 
 }
 
 func readRelease(ctx context.Context, a *App, _ mainloop.Fired) (ownChange[*appUpdate], error) {
+	if product.ReleaseRepo == "" {
+		return nil, nil
+	}
 	if r := a.graph.appUpdate().release.Load(); r != nil && time.Since(r.At) < releaseKept {
 		return nil, r.Err()
 	}

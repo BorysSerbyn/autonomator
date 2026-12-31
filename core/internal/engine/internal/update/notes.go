@@ -3,7 +3,6 @@ package update
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/url"
@@ -22,7 +21,7 @@ const maxNotes = 1 << 20
 
 func (s Source) Notes(ctx context.Context, tag string) (Notes, error) {
 	if s.Repo == "" {
-		return Notes{}, errors.New("this build doesn't know where its releases are")
+		return Notes{}, ErrNoReleases
 	}
 	if !semver.IsValid(tag) {
 		return Notes{}, fmt.Errorf("%q isn't a release (vX.Y.Z)", tag)

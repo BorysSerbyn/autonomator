@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -42,6 +43,27 @@ func updatingDaemon(t *testing.T) (*App, *atomic.Int32) {
 	addOnEvents(t, a, "backup", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 2 * * *\"\n", "true\n")
 	startDaemon(t, a, "backup")
 	return a, started
+}
+
+func TestAnAppWithNoReleasesLooksForNone(t *testing.T) {
+	a := testApp(t)
+	origRepo, origRead := product.ReleaseRepo, readLatestRelease
+	t.Cleanup(func() { product.ReleaseRepo, readLatestRelease = origRepo, origRead })
+	looked := 0
+	readLatestRelease = func(context.Context, *App) (*releaseRead, error) {
+		looked++
+		return nil, errors.New("404 Not Found")
+	}
+	if _, err := readRelease(context.Background(), a, mainloop.Fired{}); err == nil || looked != 1 {
+		t.Fatalf("with releases, looked %d times: %v", looked, err)
+	}
+	product.ReleaseRepo = ""
+	if _, err := readRelease(context.Background(), a, mainloop.Fired{}); err != nil || looked != 1 {
+		t.Fatalf("with none, looked %d times: %v", looked-1, err)
+	}
+	if why := autoBlocked(); why != update.ErrNoReleases.Error() {
+		t.Fatalf("why it doesn't update itself: %q", why)
+	}
 }
 
 func TestTheDaemonStartsAnUpdateOnceHoweverSoonItsTriggeredAgain(t *testing.T) {

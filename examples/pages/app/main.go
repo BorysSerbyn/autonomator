@@ -11,7 +11,6 @@ var app = autonomator.App{
 	Command:      "pages-example",
 	Folder:       "pages-example",
 	BundlePrefix: "dev",
-	ReleaseRepo:  "example/pages",
 	Pages: []autonomator.Page{
 		{ID: "today", Title: "Today", Icon: "home", Menu: true},
 		{ID: "about", Title: "About", Icon: "person"},
