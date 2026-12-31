@@ -30,6 +30,8 @@ type Entry struct {
 	PlanLimit     *usage.LimitHit       `json:"planLimit,omitempty" desc:"PlanLimit is the limit of the Claude plan a prompt's run was stopped by."`
 	Unpriced      string                `json:"unpriced,omitempty" desc:"Unpriced is the model a prompt's run used that has no price, so its cost isn't known."`
 	Counted       bool                  `json:"counted,omitempty" desc:"Counted is true for a run its rate counts: one the daemon let through\non its schedule or its events, or dropped for its rate or for the runs\nof it waiting already."`
+	StandsAlone   bool                  `json:"standsAlone,omitempty" desc:"StandsAlone is true when each run of the automation counted (each-run:\nstands-alone) as this one was queued."`
+	AskedAt       *time.Time            `json:"askedAt,omitempty" desc:"AskedAt is when the catch-up was asked for, for a run that catches up on a gap."`
 }
 
 func (e Entry) Filed() (id string, at time.Time) {

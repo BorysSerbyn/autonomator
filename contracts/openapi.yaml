@@ -3157,6 +3157,10 @@ components:
       additionalProperties: false
       description: Entry is one run's record.
       properties:
+        askedAt:
+          description: AskedAt is when the catch-up was asked for, for a run that catches up on a gap.
+          format: date-time
+          type: string
         backend:
           description: Backend is the provider running it, or that ran it, by its name, once it got as far as the model.
           type: string
@@ -3293,6 +3297,11 @@ components:
             session: save): set when the run starts if the app picks its ID, when
             it ends if the CLI does (Backend says which CLI resumes it).
           type: string
+        standsAlone:
+          description: |-
+            StandsAlone is true when each run of the automation counted (each-run:
+            stands-alone) as this one was queued.
+          type: boolean
         startedAt:
           format: date-time
           type: string

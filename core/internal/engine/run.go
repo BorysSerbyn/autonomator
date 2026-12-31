@@ -56,11 +56,13 @@ type automationRun struct {
 	on       attachment
 	started  time.Time
 	entry    history.Entry
+	unfiled  *history.Entry
 	res      *RunResult
 }
 
 func (n *automation) runFor(why occurrence.Actual, ask *runAsk) *automationRun {
 	r := &automationRun{g: n.g, n: n, ask: ask, occ: why, log: logWriter{n.name}}
+	_, r.entry.StandsAlone = n.standsAlone()
 	if ask != nil {
 		r.dryRun, r.extra, r.log = ask.dryRun, ask.extra, ask.log
 	}
@@ -69,7 +71,7 @@ func (n *automation) runFor(why occurrence.Actual, ask *runAsk) *automationRun {
 
 func (r *automationRun) byHand() bool { return r.occ.Origin() == occurrence.Manual }
 
-func (r *automationRun) Does(ctx context.Context) {
+func (r *automationRun) Does(ctx context.Context) (left func(ctx context.Context)) {
 	ctx = mainloop.OnItsOwn(ctx)
 	if ask := r.ask; ask != nil {
 		var cancel context.CancelCauseFunc
@@ -89,7 +91,10 @@ func (r *automationRun) Does(ctx context.Context) {
 	default:
 		logf("%s: done [%s]", r.n.name, r.res.Line)
 	}
-	r.ask.answer(r.res, err)
+	if r.ask.answer(r.res, err); r.unfiled != nil {
+		return r.filesItsEnd
+	}
+	return nil
 }
 
 func (r *automationRun) run(ctx context.Context) error {
@@ -140,7 +145,7 @@ func (r *automationRun) begins(ctx context.Context) (release func(), err error) 
 var errPrepareAnew = errors.New("what it was prepared for changed")
 
 func (r *automationRun) prepares(ctx context.Context) (release func(), err error) {
-	r.prepared = false
+	r.prepared, r.entry.AskedAt = false, nil
 	if err := r.g.loop.OnceBuilt(ctx); err != nil {
 		return nil, err
 	}
@@ -151,6 +156,7 @@ func (r *automationRun) prepares(ctx context.Context) (release func(), err error
 			return nil, nil
 		}
 		if r.occ, acts = r.due.For(n.name), r.g.runInTheirPace; r.due.CatchesUp() {
+			r.entry.AskedAt = &r.due.Gap.CatchUp.StartedAt
 			if r.occ, err = r.due.Recall(n.name, r.g.app.runEntry); err != nil {
 				return nil, notRecalled{err}
 			}
@@ -161,6 +167,11 @@ func (r *automationRun) prepares(ctx context.Context) (release func(), err error
 	}
 	if err := n.mayRun(r.def, r.dryRun); err != nil {
 		return nil, err
+	}
+	if n.history().cantBeSaved() {
+		if err := r.g.writer.apply(&changeOf[*runHistory]{n.history(), func(n *runHistory) error { return n.triesToSave() }}); err != nil {
+			return nil, notRecorded{err}
+		}
 	}
 	if err := n.canStart(ctx, acts); err != nil {
 		return nil, err
@@ -215,10 +226,15 @@ func (r *runStarts) apply(g *graph) error {
 	case !g.theApp().shouldExist(n):
 		return cantRunAnyMore{errNotInstalled(n.name)}
 	}
-	r.started = now
-	r.shows(r.running())
-	if !r.dryRun {
-		n.goesWith.Store(&runningVersion{r.entry.ID, r.def})
+	if r.started = now; !r.dryRun {
+		line, err := n.history().files(r.live(r.running()))
+		if err != nil {
+			r.started = time.Time{}
+			return notRecorded{err}
+		}
+		r.entry.ID = line.ID
+		n.goesWith.Store(&runningVersion{line.ID, r.def})
+		r.nowShows(&line)
 	}
 	r.ask.begin()
 	return nil
@@ -226,19 +242,18 @@ func (r *runStarts) apply(g *graph) error {
 
 func (r *automationRun) takesWhatsNext(now time.Time) error {
 	n := r.n
-	if n.history().cantBeSaved() {
-		logf("%s: waits until its run history can be saved: %s", n.name, r.occ.ForText())
-		r.shownNoMore()
-		return errNotDue
-	}
 	next, unread := n.toDo().next(n)
 	if next.IsOver() || next.CatchesUp() && n.runnable() == nil {
 		r.shownNoMore()
 		return errNotDue
 	}
-	if turnsAway := n.whyNot(next, unread, r.queuedAt); turnsAway != nil {
+	if away := n.whyNot(next, unread, r.queuedAt); away != nil {
 		r.shownNoMore()
-		return errors.Join(turnsAway(n), errNotDue)
+		err := n.history().turnsAway(away)
+		if err == nil && away.paused != nil {
+			n.paused.Store(away.paused)
+		}
+		return errors.Join(err, errNotDue)
 	}
 	if next.CatchesUp() != r.due.CatchesUp() || next.CatchesUp() && next.ID() != r.due.ID() {
 		return errPrepareAnew
@@ -252,7 +267,7 @@ func (r *automationRun) takesWhatsNext(now time.Time) error {
 		return nil
 	}
 	r.occ = fresh
-	return n.turnsAway(old, droppedRun(nil, "not run: it went stale waiting for its turn"))
+	return n.history().turnsAway(notRun(old, droppedRun(nil, "not run: it went stale waiting for its turn")))
 }
 
 func daemonStops(ctx context.Context) bool {
@@ -268,15 +283,28 @@ type (
 	appsNotAsNeeded struct{ error }
 	cantRunAnyMore  struct{ error }
 	notRecalled     struct{ error }
+	notRecorded     struct{ error }
 )
+
+func (is notRecorded) Error() string {
+	return "its run history can't be saved: " + innermost(is.error)
+}
 
 func (r *automationRun) neverBegan(ctx context.Context, err error) error {
 	var apps appsNotAsNeeded
 	var gone cantRunAnyMore
 	var forgotten notRecalled
+	var unsaved notRecorded
 	switch {
 	case errors.Is(err, errNotDue), r.n.isGone():
 		return err
+	case errors.As(err, &unsaved) && r.byHand():
+		r.applies(&runForgotten{r})
+		return err
+	case errors.As(err, &unsaved):
+		logf("%s: waits until its run history can be saved: %s", r.n.name, r.occ.ForText())
+		r.applies(&runForgotten{r})
+		return errNotDue
 	case daemonStops(ctx) && !r.byHand():
 		r.applies(&runForgotten{r})
 		return errNextStart
@@ -333,7 +361,9 @@ func (r *automationRun) waitsFor(app string) {
 
 func (r *automationRun) Dropped(why error) {
 	if r.byHand() && r.queuedAt != nil && !r.dryRun {
-		r.n.notes(r.live(stoppedWaiting(r.queuedAt, why.Error())))
+		if _, err := r.n.history().files(r.live(stoppedWaiting(r.queuedAt, why.Error()))); err != nil {
+			logf("%s: %v", r.n.name, err)
+		}
 	}
 	r.shownNoMore()
 	r.ask.answer(nil, why)
@@ -352,7 +382,7 @@ func (r *automationRun) shows(run runstatus.Run) {
 	if r.dryRun {
 		return
 	}
-	e := r.n.named(r.live(run))
+	e := r.n.history().named(r.live(run))
 	r.entry.ID = e.ID
 	r.nowShows(&e)
 }
@@ -390,7 +420,11 @@ type runShown struct {
 
 func (r *runShown) apply(*graph) error {
 	r.shows(r.run)
-	return nil
+	if r.run.Outcome != runstatus.OutcomeRunning {
+		return nil
+	}
+	_, err := r.n.history().files(r.live(r.run))
+	return err
 }
 
 type runForgotten struct{ *automationRun }
@@ -409,9 +443,12 @@ func (r *runEnds) apply(*graph) error {
 	if r.n.isGone() {
 		return errNotInstalled(r.n.name)
 	}
-	r.shownNoMore()
-	r.entry.ID = r.n.notes(r.as).ID
-	return nil
+	line, err := r.n.history().files(r.as)
+	r.entry.ID = line.ID
+	if r.shownNoMore(); err != nil {
+		r.nowShows(&line)
+	}
+	return err
 }
 
 func (r *automationRun) finish(run runstatus.Run) {
@@ -421,12 +458,31 @@ func (r *automationRun) finish(run runstatus.Run) {
 		}
 		return
 	}
-	recorded, err := r.g.writer.applied(context.Background(), &runEnds{r, r.live(run)})
+	as := r.live(run)
+	recorded, err := r.g.writer.applied(context.Background(), &runEnds{r, as})
 	if err != nil {
+		if !r.n.isGone() {
+			as.ID = r.entry.ID
+			r.unfiled = &as
+		}
 		fmt.Fprintln(os.Stderr, "warning: could not record run status:", err)
 	}
 	if r.ask != nil {
 		r.ask.recorded = recorded
+	}
+}
+
+func (r *automationRun) filesItsEnd(ctx context.Context) {
+	for !r.n.isGone() {
+		changed := r.g.writer.changes()
+		if !r.n.history().cantBeSaved() && r.g.writer.apply(&runEnds{r, *r.unfiled}) == nil {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-changed:
+		}
 	}
 }
 
@@ -492,7 +548,11 @@ func (r *automationRun) tellsAs(id, section string) func(Notification) error {
 }
 
 func (r *automationRun) runsAs(backend, sessionID string) {
-	r.entry.Backend, r.entry.SessionID = cmp.Or(backend, r.entry.Backend), cmp.Or(sessionID, r.entry.SessionID)
+	was := r.entry
+	r.entry.Backend, r.entry.SessionID = cmp.Or(backend, was.Backend), cmp.Or(sessionID, was.SessionID)
+	if r.dryRun || r.entry.Backend == was.Backend && r.entry.SessionID == was.SessionID {
+		return
+	}
 	r.applies(&runShown{r, r.running()})
 }
 

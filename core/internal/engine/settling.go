@@ -47,11 +47,6 @@ func (n *toDoList) whatRan() (all []settled) {
 		}
 	}
 	its := of.history()
-	if its.cantBeSaved() {
-		for _, e := range of.unwritten.Load().each() {
-			look(e)
-		}
-	}
 	if from.After(recent) {
 		its.runs.EachKept(look)
 	} else if err := its.runs.Since(from, look); err != nil {

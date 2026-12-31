@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"context"
 	"slices"
 	"time"
 
@@ -39,45 +38,17 @@ func (n *automation) saysItMayGo() {
 	}
 }
 
-func (n *automation) runsNow() []*history.Entry {
-	return slices.Concat(n.itsJobs(), n.unwritten.Load().each())
-}
-
 func (n *automation) hasNow(is func(e *history.Entry) bool) bool {
-	return slices.ContainsFunc(n.runsNow(), is)
+	return slices.ContainsFunc(n.itsJobs(), is)
 }
 
 func (g *graph) runsNow() (now []history.Entry) {
 	for n := range all[*automation](g) {
-		for _, e := range n.runsNow() {
+		for _, e := range n.itsJobs() {
 			now = append(now, *e)
 		}
 	}
 	return now
-}
-
-func (n *automation) named(e history.Entry) history.Entry {
-	if e.Hook = n.name; e.ID != "" {
-		id, _ := e.Filed()
-		return e.FiledAs(id)
-	}
-	return n.history().runs.Named(e, func(id string) bool {
-		return n.hasNow(func(r *history.Entry) bool { return r.ID == n.name+"/"+id })
-	})
-}
-
-func (n *automation) notes(e history.Entry) history.Entry {
-	if r := e.Result; r != nil {
-		e.Unpriced = r.Unpriced()
-	}
-	e = n.named(e)
-	n.nowUnwritten(append(slices.Clone(n.unwritten.Load().each()), &e))
-	return e
-}
-
-func (n *automation) nowUnwritten(ended []*history.Entry) {
-	n.unwritten.Store(new(pointers[*history.Entry](ended)))
-	n.saysItMayGo()
 }
 
 type runsRead struct {
@@ -95,12 +66,10 @@ func (n *runHistory) runsRead() evaluating.Input[runsRead] {
 }
 
 func (n *automation) runsRead() evaluating.Input[runsRead] {
-	return evaluating.Of3(n.jobsRead(), &n.unwritten, alongLines(&n.lines, (*runHistory).runsRead), func(jobs pointers[*history.Entry], ended *pointers[*history.Entry], recorded []runsRead) runsRead {
-		return latestOf(slices.Concat(jobs, ended.each()), recorded)
-	})
+	return evaluating.Of2(n.jobsRead(), alongLines(&n.lines, (*runHistory).runsRead), latestOf)
 }
 
-func latestOf(now []*history.Entry, recorded []runsRead) (is runsRead) {
+func latestOf(now pointers[*history.Entry], recorded []runsRead) (is runsRead) {
 	for _, r := range recorded {
 		is = r
 	}
@@ -129,15 +98,10 @@ func later(than, run *runstatus.Run) *runstatus.Run {
 }
 
 func (n *automation) lastRun() *runstatus.Run {
-	return latestOf(n.runsNow(), []runsRead{n.history().read()}).last
+	return latestOf(n.itsJobs(), []runsRead{n.history().read()}).last
 }
 
 func (n *automation) ranSince(at time.Time, each func(*history.Entry)) error {
-	for _, r := range n.runsNow() {
-		if r.Began() && !r.StartedAt.Before(at) {
-			each(r)
-		}
-	}
 	return n.history().runs.Since(at, each)
 }
 
@@ -149,29 +113,11 @@ func (n *automation) leftOf(i todo.Item) (left todo.Item, err error) {
 
 func (n *automation) hadItsTurn(i todo.Item) bool {
 	left, _ := n.leftOf(i)
-	return left.IsOver() || n.hasItsTurn(i)
-}
-
-func (n *automation) hasItsTurn(i todo.Item) bool {
-	return n.hasNow(func(r *history.Entry) bool {
-		ran, _ := i.RanIn(r)
-		return (r.Counted || r.Ended()) && !ran.IsOver()
-	})
+	return left.IsOver()
 }
 
 func (n *automation) runsSomethingBut(i todo.Item) bool {
 	return n.hasNow(func(r *history.Entry) bool { return !r.Ended() && r.Occurrence != i.Key() })
-}
-
-func (n *automation) letsGoOfWhatsWritten(context.Context, *App, tryAgain) (ownChange[*automation], error) {
-	written := n.history().hasItsEnd
-	if !slices.ContainsFunc(n.unwritten.Load().each(), written) {
-		return nil, nil
-	}
-	return func(n *automation) error {
-		n.nowUnwritten(slices.DeleteFunc(slices.Clone(n.unwritten.Load().each()), written))
-		return nil
-	}, nil
 }
 
 func isATimesRun(e history.Entry) bool { return e.Origin == occurrence.StoredClock && e.For != nil }

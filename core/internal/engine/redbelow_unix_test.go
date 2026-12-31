@@ -27,14 +27,16 @@ func (w listening) due(name string, at time.Time) (goes func() error) {
 		why = occurrence.Of(name, occurrence.OnEvent, event(at.Format(time.RFC3339Nano), def.On.Type, at))
 	}
 	j := waitsInLine(w.a, why)
-	return func() error {
-		ctx, cancel := context.WithTimeout(w.t.Context(), 20*time.Second)
-		defer cancel()
-		ask := newRunAsk(w.t.Context(), j.Why, false, "", io.Discard)
-		_ = w.a.graph.disp.Take(ctx, *n.jobFor(j.Why, ask))
-		_, err := ask.wait(ctx)
-		return err
-	}
+	return func() error { return w.goes(n, j.Why) }
+}
+
+func (w listening) goes(n *automation, why occurrence.Actual) error {
+	ctx, cancel := context.WithTimeout(w.t.Context(), 20*time.Second)
+	defer cancel()
+	ask := newRunAsk(w.t.Context(), why, false, "", io.Discard)
+	_ = w.a.graph.disp.Take(ctx, *n.jobFor(why, ask))
+	_, err := ask.wait(ctx)
+	return err
 }
 
 func promptInAFolder(t *testing.T, a *App, name string) (folder string) {

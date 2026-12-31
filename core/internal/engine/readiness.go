@@ -177,7 +177,7 @@ func (n *automation) wrongAs(def *automationDefinition, why *unloaded, present b
 }
 
 func (n *automation) Implies() desired.Says {
-	says := itself(n, len(n.runsNow()) > 0).Needing(n.saysItNeeds()...).Hearing(streamKey + whatsAskedFor).Needing(desired.Line{To: configKey})
+	says := itself(n, len(n.itsJobs()) > 0).Needing(n.saysItNeeds()...).Hearing(streamKey + whatsAskedFor).Needing(desired.Line{To: configKey})
 	for _, part := range whatComesTo(automationKey) {
 		says = says.Needing(desired.Line{To: part + n.name})
 	}
@@ -220,7 +220,6 @@ func keepsTime(def *automationDefinition) bool {
 type automation struct {
 	installedWith[automationDefinition, *automationDefinition]
 	goesWith   namedValue[runningVersion]
-	unwritten  namedValue[pointers[*history.Entry]]
 	settings   value[map[string]string]
 	memories   value[memory.List]
 	paused     value[pause]
@@ -259,7 +258,7 @@ func (a *App) runEntry(id string) (*history.Entry, error) {
 		return nil, err
 	}
 	if n := a.graph.automation(hook); n != nil {
-		for _, r := range n.runsNow() {
+		for _, r := range n.itsJobs() {
 			if r.ID == id {
 				return new(r.Shown()), nil
 			}

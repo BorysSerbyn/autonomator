@@ -192,15 +192,12 @@ func TestABurstPausesItOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	q.loop.Going.Wait()
-	runs, _ := history.List(b.Layout.History(), history.Filter{Hook: "open-meet"})
-	pauses := 0
-	for _, r := range runs {
-		if r.Outcome == runstatus.OutcomeSkipped && strings.HasPrefix(r.Reason, "paused:") {
-			pauses++
-		}
+	outcomes, _ := ranFor(t, b, "open-meet")
+	if b.graph.automation("open-meet").pastRate() == nil || outcomes[runstatus.OutcomeSuccess] > 1 || outcomes[runstatus.OutcomeSuccess]+outcomes[runstatus.OutcomeStopped] != len(burst) {
+		t.Fatalf("one burst left %v", outcomes)
 	}
-	if pauses != 1 {
-		t.Fatalf("one burst paused it %d times", pauses)
+	if last := b.graph.automation("open-meet").lastRun(); !strings.Contains(last.Reason, "it was paused while it waited for its turn, as it was due to run ") {
+		t.Fatalf("why it didn't run: %s", last.Reason)
 	}
 }
 
@@ -313,6 +310,7 @@ type fakeModel struct {
 	jobs          []llm.Job
 	wrong         string
 	calls         string
+	costs         float64
 }
 
 func (*fakeModel) Name() string { return "fake" }
@@ -342,7 +340,7 @@ func (f *fakeModel) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 			_, _ = tool.Call(ctx, map[string]any{"outcome": "done"})
 		}
 	}
-	return &llm.Output{Text: "ok"}, nil
+	return &llm.Output{Text: "ok", CostUSD: f.costs}, nil
 }
 
 type modelBackend struct {

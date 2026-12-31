@@ -69,7 +69,7 @@ func (n *toDoList) itsLastTime(of *automation, since time.Time) time.Time {
 	if ran {
 		since = occurrence.Later(since, *last.For)
 	}
-	for _, r := range of.runsNow() {
+	for _, r := range of.itsJobs() {
 		if isATimesRun(*r) {
 			since = occurrence.Later(since, *r.For)
 		}

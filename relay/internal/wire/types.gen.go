@@ -342,6 +342,8 @@ type RunRecord struct {
 	PlanLimit     *LimitHit         `json:"planLimit,omitempty"`
 	Unpriced      string            `json:"unpriced,omitempty"`
 	Counted       bool              `json:"counted,omitempty"`
+	StandsAlone   bool              `json:"standsAlone,omitempty"`
+	AskedAt       *time.Time        `json:"askedAt,omitempty"`
 }
 
 type RunStatus struct {

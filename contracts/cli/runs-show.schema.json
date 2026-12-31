@@ -457,6 +457,15 @@
     "counted": {
       "type": "boolean",
       "description": "Counted is true for a run its rate counts: one the daemon let through\non its schedule or its events, or dropped for its rate or for the runs\nof it waiting already."
+    },
+    "standsAlone": {
+      "type": "boolean",
+      "description": "StandsAlone is true when each run of the automation counted (each-run:\nstands-alone) as this one was queued."
+    },
+    "askedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "AskedAt is when the catch-up was asked for, for a run that catches up on a gap."
     }
   },
   "additionalProperties": false,

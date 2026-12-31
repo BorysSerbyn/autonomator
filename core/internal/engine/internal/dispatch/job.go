@@ -23,7 +23,7 @@ type Job struct {
 }
 
 type Work interface {
-	Does(ctx context.Context)
+	Does(ctx context.Context) (left func(ctx context.Context))
 	Queued(since time.Time)
 	Dropped(why error)
 }
