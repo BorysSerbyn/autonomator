@@ -22,8 +22,8 @@ func TestWithTheClockSetBackWhatWaitsAndWhatsCaughtUpOnRunsOnce(t *testing.T) {
 		comes   func(t *testing.T, c *onTheClock) (keys []string)
 	}{
 		"a time": {"schedule: \"0 * * * *\"\n", func(_ *testing.T, c *onTheClock) []string {
-			c.at(ahead.Add(-time.Minute))
-			c.at(ahead.Add(time.Minute))
+			c.at(ahead.Add(-occurrence.TickEvery))
+			c.at(ahead)
 			return []string{occurrence.Key(ahead)}
 		}},
 		"an event": {"on: {stream: cal, type: meeting.started}\nrate: 100\n", func(t *testing.T, c *onTheClock) []string {
