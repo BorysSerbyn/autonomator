@@ -97,6 +97,11 @@ func (c *forgotten) apply(g *graph) error {
 	if hasFile(c.of) {
 		return nil
 	}
+	if s, is := c.of.(*Stream); is {
+		if err := g.turnsAwayWhatWaitsOn(s); err != nil {
+			return err
+		}
+	}
 	return errors.Join(holdNothing(c.of), g.notifyTool().notices().Drop(waited...))
 }
 

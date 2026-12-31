@@ -22,6 +22,7 @@ type backfilled struct {
 
 type askedCatchUp struct {
 	Asked time.Time `json:"asked"`
+	Since time.Time `json:"since"`
 	Of    []string  `json:"of"`
 }
 
@@ -125,7 +126,7 @@ func (t toldOfGaps) dismissing(keys []string) toldOfGaps {
 	of := func(key string) bool { return slices.Contains(keys, key) }
 	t = t.withoutBackfilled(of)
 	if t.CatchUp != nil {
-		t.CatchUp = &askedCatchUp{t.CatchUp.Asked, slices.DeleteFunc(slices.Clone(t.CatchUp.Of), of)}
+		t.CatchUp = &askedCatchUp{t.CatchUp.Asked, t.CatchUp.Since, slices.DeleteFunc(slices.Clone(t.CatchUp.Of), of)}
 	}
 	t.Dismissed = append(slices.DeleteFunc(slices.Clone(t.Dismissed), of), keys...)
 	return t
@@ -160,7 +161,7 @@ func (t toldOfGaps) since(from time.Time) time.Time {
 		from = occurrence.Earlier(from, b.Asked)
 	}
 	if t.CatchUp != nil {
-		from = occurrence.Earlier(from, t.CatchUp.Asked)
+		from = occurrence.Earlier(from, t.CatchUp.Since)
 	}
 	return from
 }

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"errors"
 	"context"
 	"fmt"
 	"time"
@@ -165,6 +166,19 @@ func (n *automation) turnsAwayWhatWaits(why string) (some bool, err error) {
 	return some, err
 }
 
+func (g *graph) turnsAwayWhatWaitsOn(s *Stream) error {
+	var errs []error
+	s.log().EachWaiting(func(ev occurrence.Observed, whoFor []string) {
+		for _, name := range whoFor {
+			if n := g.automation(name); n != nil && !n.isOver(ev) {
+				away := notRun(occurrence.Of(name, occurrence.OnEvent, ev), stoppedWaiting(nil, "not run: the stream "+s.name+" was deleted while it waited for its turn"))
+				errs = append(errs, n.history().turnsAway(away))
+			}
+		}
+	})
+	return errors.Join(errs...)
+}
+
 func (n *runHistory) turnsAwayEach(away []*turnedAway) error {
 	for _, is := range away {
 		if err := n.turnsAway(is); err != nil {
@@ -177,6 +191,9 @@ func (n *runHistory) turnsAwayEach(away []*turnedAway) error {
 func (n *runHistory) turnsAway(is *turnedAway) error {
 	logf("%s: %s: %s", n.name, is.occ.ID(), is.log)
 	e := is.asALine()
+	whole, lost, _ := n.g.withTheirContent(e.Events)
+	e.Events = whole
+	e.OnlyNames(lost...)
 	if of := n.g.automation(n.name); of != nil && !e.StandsAlone {
 		_, alone := of.standsAlone()
 		e.StandsAlone = alone || of.runnable() == nil

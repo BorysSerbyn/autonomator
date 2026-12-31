@@ -4,6 +4,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
@@ -29,6 +30,19 @@ func (g *graph) streamRead(name string) streams.StreamState {
 func (g *graph) streamLog(name string) streams.Log {
 	_, read := g.streamCalled(name)
 	return read.log()
+}
+
+func (g *graph) withTheirContent(evs []occurrence.Observed) (whole, lost []occurrence.Observed, why error) {
+	for _, ev := range evs {
+		if ev.Data != nil {
+			whole = append(whole, ev)
+		} else if is, err := g.streamLog(ev.Stream).Whole(ev); err == nil {
+			whole = append(whole, is)
+		} else {
+			lost, why = append(lost, ev), err
+		}
+	}
+	return whole, lost, why
 }
 
 func (g *graph) eachLog(do func(stream string, log streams.Log)) {

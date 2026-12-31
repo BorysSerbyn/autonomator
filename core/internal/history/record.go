@@ -95,15 +95,19 @@ func (e Entry) Cut() Entry {
 	for i := len(e.Events) - 1; i >= 0; i-- {
 		b, _ := json.Marshal(e.Events[i])
 		if size += len(b); size > EventsCap && i < len(e.Events)-1 {
-			e.EventsNamed = slices.Clone(e.EventsNamed)
-			for _, ev := range e.Events[:i+1] {
-				e.EventsNamed = append(e.EventsNamed, ev.Key())
-			}
-			e.Events, e.EventsNotKept = e.Events[i+1:], e.EventsNotKept+i+1
+			e.OnlyNames(e.Events[:i+1]...)
+			e.Events = e.Events[i+1:]
 			return e
 		}
 	}
 	return e
+}
+
+func (e *Entry) OnlyNames(evs ...occurrence.Observed) {
+	e.EventsNamed, e.EventsNotKept = slices.Clone(e.EventsNamed), e.EventsNotKept+len(evs)
+	for _, ev := range evs {
+		e.EventsNamed = append(e.EventsNamed, ev.Key())
+	}
 }
 
 func (e *Entry) Qualify(remote string) {

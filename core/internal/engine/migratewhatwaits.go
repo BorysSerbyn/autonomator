@@ -49,12 +49,12 @@ func (l Layout) whatWaitsIsWhereItCame(name string) error {
 	if err != nil {
 		return err
 	}
-	runs, err := history.Runs(l.History(), name, archive.Keep[history.Entry]{})
+	runs, err := history.Runs(l.History(), name, archive.Keep[history.Entry]{While: func(e history.Entry) bool { return !e.Ended() }})
 	if err != nil {
 		return err
 	}
 	was := whatWaited{l, name, runs, place, l.eachOfItsRunsCounts(name)}
-	errs := []error{unread}
+	errs := []error{unread, was.countsWhatWasCutOff()}
 	var done []formerItem
 	for _, i := range slices.Backward(items.Kept()) {
 		if i.Gap != nil {
@@ -73,6 +73,17 @@ func (l Layout) whatWaitsIsWhereItCame(name string) error {
 		errs = append(errs, l.isConverted(name, i))
 	}
 	_ = os.Remove(l.formerToDo(name))
+	return errors.Join(errs...)
+}
+
+func (w *whatWaited) countsWhatWasCutOff() error {
+	var errs []error
+	for _, e := range w.runs.Kept() {
+		if w.eachCounts && e.IsDue() && !e.StandsAlone {
+			e.StandsAlone = true
+			errs = append(errs, w.runs.Change(e))
+		}
+	}
 	return errors.Join(errs...)
 }
 
@@ -125,7 +136,7 @@ func (w *whatWaited) stillWaits(i formerItem) error {
 		if !ranLater && w.place.StillOwes(w.name, *left.Time) {
 			return nil
 		}
-		return w.isNotRun(occurrence.At(w.name, occurrence.OnEvent, left.Time.Local()))
+		return w.isNotRun(occurrence.At(w.name, occurrence.OnEvent, left.Time.Local()), "not run")
 	}
 	for _, ev := range left.Events {
 		if w.place.StillOwesThatNothingCame(ev) {
@@ -133,7 +144,7 @@ func (w *whatWaited) stillWaits(i formerItem) error {
 		}
 		waits, err := w.waitsOnItsStream(w.name, ev, i.Since)
 		if err == nil && !waits {
-			err = w.isNotRun(occurrence.Of(w.name, occurrence.OnEvent, ev))
+			err = w.isNotRun(occurrence.Of(w.name, occurrence.OnEvent, ev), "not run: its stream "+ev.Stream+" isn't installed")
 		}
 		if err != nil {
 			return err
@@ -162,15 +173,15 @@ func (w *whatWaited) whatHasNoLine(i formerItem) (left history.WhatFor, ranLater
 	return left, ranLater, errors.Join(append(errs, unread)...)
 }
 
-func (w *whatWaited) isNotRun(why occurrence.Actual) error {
+func (w *whatWaited) isNotRun(why occurrence.Actual, reason string) error {
 	now := time.Now()
-	run := runstatus.Run{StartedAt: why.At(), FinishedAt: &now, Outcome: runstatus.OutcomeMissed, Reason: "not run"}
+	run := runstatus.Run{StartedAt: why.At(), FinishedAt: &now, Outcome: runstatus.OutcomeMissed, Reason: reason}
 	_, err := w.runs.Append(history.Entry{Run: forOccurrence(run, why), Events: why.Observed(), StandsAlone: w.eachCounts})
 	return err
 }
 
 func (l Layout) waitsOnItsStream(name string, ev occurrence.Observed, since time.Time) (waits bool, err error) {
-	if !exists(l.StreamLog(ev.Stream)) {
+	if _, own := builtIn(ev.Stream); !own && !exists(Streams.file(l, ev.Stream)) || !exists(l.StreamLog(ev.Stream)) {
 		return false, nil
 	}
 	log, _ := streams.OpenLog(l.StreamLog(ev.Stream))

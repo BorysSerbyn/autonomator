@@ -179,7 +179,7 @@ func (c *catchUpRequested) apply(g *graph) error {
 	}
 	told := n.toldOfGaps().backfilling(c.Backfill, c.At)
 	if open := n.openGapsAs(told, c.At); len(open) > 0 {
-		told.CatchUp = &askedCatchUp{Asked: c.At}
+		told.CatchUp = &askedCatchUp{Asked: c.At, Since: occurrence.Earlier(c.At, open[0].At())}
 		for _, gap := range open[:min(len(open), CatchUpMax)] {
 			told.CatchUp.Of = append(told.CatchUp.Of, gap.Key())
 		}

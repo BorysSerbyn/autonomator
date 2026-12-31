@@ -126,6 +126,15 @@ func (l Layout) itsGapsAreLines(name string) error {
 	return errors.Join(errs...)
 }
 
+func (i formerItem) wasTriedIn(e *history.Entry) bool {
+	c := i.Gap.CatchUp
+	if c == nil || !occurrence.CatchesUp(e.Origin) || e.StartedAt.Before(c.StartedAt) {
+		return false
+	}
+	ran, _ := i.RanIn(e)
+	return !ran.IsOver()
+}
+
 func (l Layout) haveLines(name string, gaps []formerItem) error {
 	runs, err := history.Runs(l.History(), name, archive.Keep[history.Entry]{})
 	if err != nil {
@@ -141,6 +150,10 @@ func (l Layout) haveLines(name string, gaps []formerItem) error {
 		was, changed := *e, false
 		for at := range left {
 			i := &left[at]
+			if gaps[at].wasTriedIn(e) {
+				e.AskedAt, changed = &i.Gap.CatchUp.StartedAt, true
+				continue
+			}
 			ran, rest := i.RanIn(e)
 			switch {
 			case ran.IsOver() || !e.Ended():
@@ -148,8 +161,6 @@ func (l Layout) haveLines(name string, gaps []formerItem) error {
 				e.StandsAlone, changed = true, true
 				getsBack(e, i.Events)
 				i.WhatFor = rest
-			case i.Gap.CatchUp != nil && i.Gap.CatchUp.Ran && i.Gap.Run == e.ID:
-				e.AskedAt, changed = &i.Gap.CatchUp.StartedAt, true
 			}
 		}
 		if changed {
@@ -169,7 +180,15 @@ func (l Layout) haveLines(name string, gaps []formerItem) error {
 			why = occurrence.At(name, occurrence.OnEvent, i.Time.Local())
 		}
 		run := runstatus.Run{StartedAt: i.at(), FinishedAt: &now, Outcome: cmp.Or(i.Gap.Outcome, runstatus.OutcomeMissed), Reason: i.Gap.Reason, ReasonSays: i.Gap.ReasonSays}
-		_, err := runs.Append(history.Entry{Run: forOccurrence(run, why), Events: i.Events, StandsAlone: true})
+		line := history.Entry{Run: forOccurrence(run, why), StandsAlone: true}
+		for _, ev := range i.Events {
+			if ev.Data != nil || i.Gap.Run == "" {
+				line.Events = append(line.Events, ev)
+			} else {
+				line.OnlyNames(ev)
+			}
+		}
+		_, err := runs.Append(line)
 		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
@@ -198,8 +217,9 @@ func (l Layout) isTold(name string, gaps []formerItem) error {
 		}
 		if c := i.Gap.CatchUp; c != nil && !i.Gap.Dismissed {
 			if told.CatchUp == nil {
-				told.CatchUp = &askedCatchUp{Asked: c.StartedAt}
+				told.CatchUp = &askedCatchUp{Asked: c.StartedAt, Since: c.StartedAt}
 			}
+			told.CatchUp.Since = occurrence.Earlier(told.CatchUp.Since, i.at())
 			told.CatchUp.Of = append(told.CatchUp.Of, key)
 		}
 	}
@@ -244,6 +264,7 @@ func (t toldOfGaps) with(more toldOfGaps) toldOfGaps {
 	case t.CatchUp == nil:
 		t.CatchUp = more.CatchUp
 	case more.CatchUp != nil:
+		t.CatchUp.Since = occurrence.Earlier(t.CatchUp.Since, more.CatchUp.Since)
 		for _, key := range more.CatchUp.Of {
 			if !slices.Contains(t.CatchUp.Of, key) {
 				t.CatchUp.Of = append(t.CatchUp.Of, key)

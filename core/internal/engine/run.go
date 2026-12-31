@@ -295,17 +295,9 @@ func (n *automation) whole(due occurrence.Actual) (whole occurrence.Actual, unre
 	if due.IsATime() {
 		return due, nil
 	}
-	evs := due.Observed()
-	each := evs[:0]
-	for _, ev := range evs {
-		if ev.Data == nil {
-			var err error
-			if ev, err = n.g.streamLog(ev.Stream).Whole(ev); err != nil {
-				unread = append(unread, notRun(occurrence.Of(n.name, occurrence.OnEvent, ev), droppedRun(nil, "not run: its event can't be read: "+innermost(err))))
-				continue
-			}
-		}
-		each = append(each, ev)
+	each, lost, why := n.g.withTheirContent(due.Observed())
+	for _, ev := range lost {
+		unread = append(unread, notRun(occurrence.Of(n.name, occurrence.OnEvent, ev), droppedRun(nil, "not run: its event can't be read: "+innermost(why))))
 	}
 	return occurrence.Of(n.name, occurrence.OnEvent, each...), unread
 }
