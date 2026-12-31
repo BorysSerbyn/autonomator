@@ -80,7 +80,7 @@ func anyOf[T statustree.Node](each iter.Seq[T], is func(T) bool) bool {
 
 func (g *graph) needsTakenIn(n statustree.Node) error {
 	if of, needs := n.(needing); needs {
-		return needsAre(n, of.needs(), takenIn)
+		return needsAreTakenIn(n, of.needs())
 	}
 	return nil
 }
@@ -92,7 +92,7 @@ func takenIn(n statustree.Node) bool {
 
 func isChecked(n statustree.Node) bool { return verdictNow(n).Checked() }
 
-func needsAre(n statustree.Node, needed Dependencies, is func(statustree.Node) bool) error {
+func needsAreTakenIn(n statustree.Node, needed Dependencies) error {
 	seen := map[string]bool{}
 	var in func(n statustree.Node, needed Dependencies) error
 	in = func(n statustree.Node, needed Dependencies) error {
@@ -102,7 +102,7 @@ func needsAre(n statustree.Node, needed Dependencies, is func(statustree.Node) b
 			}
 			seen[d.To] = true
 			to := edgesTo(n, Dependencies{d})
-			if len(to) == 0 || !is(to[0].to) {
+			if len(to) == 0 || !takenIn(to[0].to) {
 				return fmt.Errorf("the %s isn't read yet", calledByKey(d.To))
 			}
 			if of, needs := to[0].to.(needing); needs {

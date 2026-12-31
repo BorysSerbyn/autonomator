@@ -135,8 +135,11 @@ func (n *Dataset) convertFix() said.Text {
 
 func (n *Dataset) converts(*App) task {
 	is, file := n.files.Load(), evaluating.Now(n.file)
-	if !is.readBy(file) || is.held == nil || is.held.Empty || is.held.Version >= file.def.Version || file.def.Migrate == "" || is.held.Rules != nil && !is.look.AllFits(*is.held.Rules) {
+	if !is.readBy(file) || is.held == nil || is.held.Empty || is.held.Version >= file.def.Version || file.def.Migrate == "" {
 		return task{}
+	}
+	if is.held.Rules != nil && !is.look.AllFits(*is.held.Rules) {
+		return task{first: n.tidier}
 	}
 	from, to := is.held.Version, file.def
 	return task{request: programs.ChecksumText(fmt.Sprint(from, is.held.ConvertedAt.UnixNano(), to.Checksum, to.Source())), do: func(ctx context.Context) error {

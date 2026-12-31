@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -89,8 +90,12 @@ func TestAStreamNotReadYetHoldsNeitherARunByHandNorACatchUp(t *testing.T) {
 		if err := g.needsTakenIn(n); err == nil {
 			t.Fatalf("%s: everything is read, so this tests nothing", name)
 		}
+		if unmet := ok(asked(g.app).HookView(name))(t).Unmet; unread == "" && len(unmet) > 0 || unread != "" && (len(unmet) != 1 || unmet[0].String() != unread) {
+			t.Errorf("%s: it won't run for %v, not %q", name, unmet, unread)
+		}
 		run := (&automationRun{g: g, n: n, def: n.runnable(), dryRun: true, log: os.Stderr}).run(ctx)
-		for asked, err := range map[string]error{"a run by hand": run, "a catch-up": g.mayCatchUp(n.runnable())} {
+		_, catchesUp := (&catchUpAct{Name: name}).act(ctx, &daemon{live: g}, io.Discard)
+		for asked, err := range map[string]error{"a run by hand": run, "a catch-up": catchesUp} {
 			if unread == "" && err != nil && strings.Contains(err.Error(), "read yet") || unread != "" && (err == nil || err.Error() != unread) {
 				t.Errorf("%s: %s: %v, not %q", name, asked, err, unread)
 			}

@@ -117,7 +117,7 @@ func readConfig(path string) (is *configRead, again bool) {
 		}
 	}
 	if why := cmp.Or(unread, now.wrong); why != nil {
-		now.problem = &problem.Problem{What: said.T("the config file can't be read: " + why.Error()), Severity: problem.Error, Quiet: true}
+		now.problem = &problem.Problem{What: said.T("the config file can't be read: " + why.Error()), Severity: problem.Error}
 	}
 	return now, err != nil && !errors.Is(err, fs.ErrNotExist)
 }

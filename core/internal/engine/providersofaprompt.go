@@ -71,7 +71,7 @@ func (is *PromptProviders) easiestToUse() said.Text {
 	return is.Each[0].Use
 }
 
-func (is *PromptProviders) KeepItFromRunning() []SetupProblem {
+func (is *PromptProviders) Blocking() []SetupProblem {
 	var out []SetupProblem
 	for _, p := range is.Each {
 		if p.RunsOn {

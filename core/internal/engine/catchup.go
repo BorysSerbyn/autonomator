@@ -144,16 +144,7 @@ func (g *graph) mayCatchUp(def *automationDefinition) error {
 	case n.toDo().catchesUp():
 		return errCatchingUp(name)
 	}
-	if err := n.mayRun(def, false); err != nil {
-		return err
-	}
-	if err := needsAre(n, n.actionNeeds(def), takenIn); err != nil {
-		return err
-	}
-	if err := n.assess().Err(); err != nil {
-		return fmt.Errorf("%s can't run: %w", name, err)
-	}
-	return nil
+	return n.mayRun(def, false)
 }
 
 const CatchUpMax = 20

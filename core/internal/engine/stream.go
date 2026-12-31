@@ -268,8 +268,6 @@ func (g *graph) streamAsOfNow(is *StreamFacts) {
 
 func (s *Stream) pausing() *value[pause] { return &s.paused }
 
-func (s *Stream) enabled() bool { return s.paused.Load() == nil }
-
 func (s *Stream) unusable() *problem.Problem {
 	return s.unusableWith(evaluating.Now(s.file), s.unmoved.Load(), s.paused.Load())
 }

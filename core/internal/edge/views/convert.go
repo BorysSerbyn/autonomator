@@ -17,7 +17,7 @@ func hookView(f engine.HookFacts) HookView {
 		EachRunText:   eachRunText(f),
 		RateText:      rateText(f.Rate),
 		StalenessText: stalenessText(f.Staleness),
-		WontRun:       wontRun(f.Unmet),
+		WontRun:       wontRun(f.Name, f.Unmet),
 		Batch:         f.Batch,
 		Tools:         f.Tools,
 		BuiltinTools:  f.BuiltinTools,
@@ -135,7 +135,7 @@ func streamView(f engine.StreamFacts) StreamView {
 		Events:       streamEvents(f.Events),
 		Hint:         streamHint(f.Undeclared),
 		ModeText:     modeText(f),
-		WontRun:      wontRun(f.Unmet),
+		WontRun:      wontRun(f.Name, f.Unmet),
 	}
 }
 

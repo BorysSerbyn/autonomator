@@ -639,7 +639,7 @@
         },
         "wontRun": {
           "type": "string",
-          "description": "WontRun says, while something it needs keeps it from running (a\npermission, a sign-in, an app, a stream, an automation it relies on),\nthat it won't run, and why."
+          "description": "WontRun says, while something keeps it from running (its own file, folder\nor provider, or anything it needs: a permission, a sign-in, an app, a\nstream, an automation it relies on), that it won't run, and why."
         },
         "batch": {
           "type": "boolean",
@@ -2269,7 +2269,7 @@
     },
     "wontRun": {
       "type": "string",
-      "description": "WontRun says, while something it needs keeps it from running (a\npermission, a sign-in, an app, a stream, an automation it relies on),\nthat it won't run, and why."
+      "description": "WontRun says, while something keeps it from running (its own file, folder\nor provider, or anything it needs: a permission, a sign-in, an app, a\nstream, an automation it relies on), that it won't run, and why."
     },
     "batch": {
       "type": "boolean",
