@@ -221,6 +221,21 @@ func TestALiveStreamSkipsWhatIsntAnEventAndKeepsItsCursor(t *testing.T) {
 	}
 }
 
+func TestALiveStreamStoppedMidLineIsntFailing(t *testing.T) {
+	r, h := testRunner(t)
+	startAll(r, []streams.Run{{Stream: streams.Stream{Name: "mail", Mode: streams.ModeLive,
+		Open: streams.Reading(func(ctx context.Context, _ string, w io.Writer) error {
+			_, _ = io.WriteString(w, `{"id":"s1","type":"email.received"}`+"\n"+`{"id":"s2","ty`)
+			<-ctx.Done()
+			return ctx.Err()
+		})}}})
+	waitUntil(t, "its event", func() bool { return len(h.Events()) == 1 })
+	r.Stop()
+	if got := failing(h, "mail"); got != "" {
+		t.Fatalf("it fails of %q", got)
+	}
+}
+
 func TestUndeclaredEventsAreDropped(t *testing.T) {
 	r, h := testRunner(t)
 	startAll(r, []streams.Run{{Stream: streams.Stream{Name: "keys", Mode: streams.ModeLive, Events: streams.Events{{Type: "key.end", Label: "End"}},
