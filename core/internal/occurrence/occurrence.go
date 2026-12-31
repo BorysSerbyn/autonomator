@@ -155,15 +155,17 @@ func (e Expected) Act(origin string) Actual {
 	return Actual{o}
 }
 
+func ByTheClock(t time.Time) time.Time { return t.Round(0) }
+
 func Later(a, b time.Time) time.Time {
-	if a.After(b) {
+	if a, b = ByTheClock(a), ByTheClock(b); a.After(b) {
 		return a
 	}
 	return b
 }
 
 func Earlier(a, b time.Time) time.Time {
-	if a.Before(b) {
+	if a, b = ByTheClock(a), ByTheClock(b); a.Before(b) {
 		return a
 	}
 	return b

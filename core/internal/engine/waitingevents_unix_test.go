@@ -251,6 +251,37 @@ func TestAnEventLoggedBeforeACrashIsHandedOnAfterIt(t *testing.T) {
 	}
 }
 
+func TestAnEventThatEndedInALineWhileItsStreamWasAwayDoesntRunOnceItsBack(t *testing.T) {
+	a := testApp(t)
+	cal := filepath.Dir(addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n").Path())
+	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook+"each-run: stands-alone\n", "cat >> got.jsonl\n"+untilExists("go")+"exit 1\n")
+	p := listen(t, a)
+	n, tick := a.graph.automation("open-meet"), ticksOn(t, p)
+	began := time.Now()
+	evs := []occurrence.Observed{event("1", "meeting.started", began), event("2", "meeting.started", began)}
+	p.prints("cal", evs)
+	waitUntil(t, "the first run", func() bool { return len(gotEvents(a, "open-meet")) == 1 })
+	must(t, os.Rename(cal, cal+".aside"))
+	waitUntil(t, "its stream is gone", func() bool { return !loaded(a).streamLog("cal").WaitsFor("open-meet") })
+	must(t, a.graph.writer.apply(&changeOf[*runHistory]{n.history(), func(its *runHistory) error {
+		return its.turnsAway(itMissed(occurrence.Of("open-meet", occurrence.OnEvent, event("2", "meeting.started", began.Add(-time.Hour))), time.Hour, nil))
+	}}))
+	writeFile(t, filepath.Join(a.Layout.ProgramData("open-meet"), "go"), "")
+	waitUntil(t, "the first run over", func() bool { return !a.graph.runsOrWillRun("open-meet") })
+	must(t, os.Rename(cal+".aside", cal))
+	waitUntil(t, "its stream is back", func() bool { return loaded(a).at(Streams, "cal") != nil })
+	waitUntil(t, "nothing of it waits", func() bool { return !a.graph.streamLog("cal").WaitsFor("open-meet") })
+	for range 2 {
+		tick(time.Now())
+		p.loop.Going.Wait()
+	}
+	b := whatACrashLeaves(t, a)
+	startedAgain(t, b, "open-meet")
+	if got := gotEvents(b, "open-meet"); !slices.Equal(got, []string{"1"}) {
+		t.Fatalf("it ran for %v", got)
+	}
+}
+
 func TestABuiltInStreamHandsAnEventOnOnceAcrossARestart(t *testing.T) {
 	a := testApp(t)
 	addOnEvents(t, a, "tells", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: app-events, type: status}\n", "true\n")

@@ -37,7 +37,7 @@ func (n *automation) hasMissed() (missed occurrence.Actual) {
 	if def.Config.Batch && len(asks) > 0 {
 		return missed
 	}
-	is, now := n.owes(), time.Now()
+	is, now := n.owes(), occurrence.ByTheClock(time.Now())
 	for _, what := range is.each(n.name, false) {
 		heardAt := what.At()
 		for _, ev := range what.Observed() {
