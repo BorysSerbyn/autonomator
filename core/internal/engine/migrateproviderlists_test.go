@@ -5,6 +5,7 @@ package engine
 import (
 	"encoding/json"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -109,5 +110,25 @@ func TestTheUpgradeWaitsForTheAutomationsFolderAndGoesOnByItself(t *testing.T) {
 				t.Fatalf("converted up to %d: %q", migratedUpTo(c.Layout), set)
 			}
 		})
+	}
+}
+
+func TestPromptsThatWereAwayInAnEmptyFolderAtTheUpgradeAreConvertedOnceTheyAreBack(t *testing.T) {
+	a := testApp(t)
+	addOnEvents(t, a, "brief", "brief.prompt", "---\nautonomator.llmProviders: [codex]\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
+	a.graph.savedAtStop()
+	writeFile(t, Hooks.file(a.Layout, "brief"), "---\nmodel: opus\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n")
+	back := awayFor["missing"](t, a)
+	must(t, os.MkdirAll(a.Layout.Automations(), 0o700))
+	b := asIfBefore(t, a, eachPromptListsItsProviders)
+	if left := b.Layout.leftUnconverted(); len(left) != 1 || !strings.Contains(left[0], a.Layout.Automations()+" is empty") {
+		t.Fatalf("while it's empty, what's left: %q", left)
+	}
+	b.graph.savedAtStop()
+	must(t, os.Remove(a.Layout.Automations()))
+	back()
+	c := a.reloaded(t)
+	if set := c.graph.automation("brief").chosen(); !strings.HasPrefix(set[settings.LLMProvidersField], "claude-code") || len(c.Layout.leftUnconverted()) > 0 {
+		t.Fatalf("once they're back: %q, left %q", set, c.Layout.leftUnconverted())
 	}
 }

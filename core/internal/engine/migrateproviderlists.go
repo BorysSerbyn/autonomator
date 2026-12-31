@@ -40,8 +40,11 @@ func eachPromptListsItsProviders(a *App, _ secrets.Store) error {
 		return leftAsIs(fmt.Errorf("the provider prompts run on, which the config file sets: %w", unread))
 	}
 	names, err := Hooks.names(l)
-	if err != nil {
+	switch {
+	case err != nil:
 		return err
+	case len(names) == 0 && l.hadSome(Hooks):
+		return leftAsIs(fmt.Errorf("the providers prompts run on: the folder %s is empty, and it had some. If you didn't delete them, put them back", l.Automations()))
 	}
 	setUp, err := providers.Names(l.Providers())
 	if err != nil {

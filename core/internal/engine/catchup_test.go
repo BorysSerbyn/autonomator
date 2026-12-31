@@ -435,6 +435,23 @@ func TestACatchUpWhoseEndWasToldBeforeTheDaemonDiedIsToldOnce(t *testing.T) {
 	}
 }
 
+func TestACatchUpAskedForBeforeTheClockWasSetBackIsToldOnce(t *testing.T) {
+	a := testApp(t)
+	addOnEvents(t, a, "sheet", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\neach-run: stands-alone\n", "exit 0\n")
+	occ := hourlyGaps(t, a, "sheet", 3)
+	n := a.graph.automation("sheet")
+	n.history().looksForItsGaps(t.Context())
+	must(t, a.change(&catchUpRequested{Name: "sheet", At: time.Now().Add(2 * time.Hour)}))
+	must(t, a.change(&dismissedGaps{Name: "sheet", Occurrences: occ}))
+	must(t, decidedNow(a, n, n.settlesItsGaps))
+	for range 3 {
+		must(t, decidedNow(a, a.graph.notifyTool(), saysHowCatchUpsWent))
+	}
+	if told := len(notificationsOf(t, a)); n.catchesUp() || told != 1 {
+		t.Fatalf("it still catches up: %v, told %d times", n.catchesUp(), told)
+	}
+}
+
 func TestACatchUpIsOverWithItsLastGapWhateverElseRuns(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "sheet", "autonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\n")

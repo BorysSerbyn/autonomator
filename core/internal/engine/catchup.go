@@ -262,7 +262,7 @@ func saysHowCatchUpsWent(_ context.Context, a *App, _ tryAgain) (ownChange[*noti
 		}
 		notice := n.catchUpNotice(*is).notified().Notice
 		if !slices.ContainsFunc(a.graph.notifyTool().notices().Kept(), func(was reporters.Notice) bool {
-			return was.Title == notice.Title && !was.At.Before(is.StartedAt)
+			return was.Title == notice.Title && !was.At.Before(occurrence.Earlier(is.StartedAt, is.at))
 		}) {
 			news = append(news, notice)
 		}
