@@ -67,7 +67,8 @@ program dependencies: programdependencies.go
 daemon: daemon.go daemonsocket.go pipeline.go asked.go permissionrequests.go daemonstop_*.go
 runs: run.go runask.go admission.go turn.go
 an automation's history: runhistory.go
-what an automation hears and owes: hearswhatsinitsfile.go placeontheclock.go owed.go missed.go
+what an automation owes: placeontheclock.go owed.go
+what an automation hears: hearswhatsinitsfile.go missed.go
 what's asked for: whatsaskedfor.go
 what it was told of its gaps: toldofgaps.go
 gaps: gaps.go findinggaps.go catchup.go

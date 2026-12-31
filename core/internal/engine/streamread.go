@@ -4,7 +4,6 @@ import (
 	"errors"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
@@ -32,25 +31,17 @@ func (g *graph) streamLog(name string) streams.Log {
 	return read.log()
 }
 
-type streamReading struct {
-	Name  string
-	Read  streams.Read
-	fresh []occurrence.Observed
-}
-
-func (c *streamReading) apply(g *graph) (err error) {
-	of, read := g.streamCalled(c.Name)
-	if of == nil {
-		return nil
+func (g *graph) eachLog(do func(stream string, log streams.Log)) {
+	for n := range all[thing](g) {
+		if s, is := n.(*Stream); is {
+			do(s.name, s.log())
+		}
+		for _, s := range n.tendedBy().streams {
+			if !s.inMemory {
+				do(s.Name, s.log())
+			}
+		}
 	}
-	read.openLog(g, of, c.Name)
-	if read.ended.Load() != nil {
-		read.ended.Store(nil)
-	}
-	is := read.state()
-	c.fresh, err = c.Read.To(&is, read.log(), g.whoTakes(c.Name))
-	read.held.Store(&is)
-	return err
 }
 
 type streamEnded struct{ name string }

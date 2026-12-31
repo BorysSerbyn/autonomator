@@ -264,7 +264,7 @@ func TestAnEventThatEndedInALineWhileItsStreamWasAwayDoesntRunOnceItsBack(t *tes
 	must(t, os.Rename(cal, cal+".aside"))
 	waitUntil(t, "its stream is gone", func() bool { return loaded(a).at(Streams, "cal") == nil })
 	must(t, a.graph.writer.apply(&changeOf[*runHistory]{n.history(), func(its *runHistory) error {
-		return its.turnsAway(itMissed(occurrence.Of("open-meet", occurrence.OnEvent, event("2", "meeting.started", began.Add(-time.Hour))), time.Hour, nil))
+		return its.turnsAway(notRun(occurrence.Of("open-meet", occurrence.OnEvent, evs[1]), droppedRun(nil, "not run")))
 	}}))
 	writeFile(t, filepath.Join(a.Layout.ProgramData("open-meet"), "go"), "")
 	waitUntil(t, "the first run over", func() bool { return !a.graph.runsOrWillRun("open-meet") })
@@ -399,12 +399,14 @@ func TestARunWhoseEndCantBeSavedStaysUntilItIsWithoutHoldingUpTheOthers(t *testi
 }
 
 func TestAnEventThatCouldntRunYetRunsAfterACrashOnlyForWhoTookIt(t *testing.T) {
-	p, _, history := onAFullDisk(t, "", "cat >> got.jsonl\n")
+	p, n, history := onAFullDisk(t, "", "cat >> got.jsonl\n")
 	a := p.a
 	setEnabled(t, a, "greet", false)
 	writeFile(t, history, "")
 	p.prints("cal", []occurrence.Observed{event("1", "meeting.started", time.Now())})
-	p.loop.Going.Wait()
+	waitUntil(t, "its history not being saved", func() bool {
+		return n.history().cantBeSaved() && len(n.waits()) == 1 && !n.g.runsOrWillRun("open-meet")
+	})
 	must(t, os.Remove(history))
 	setEnabled(t, a, "greet", true)
 	waitUntil(t, "its resuming saved", func() bool {

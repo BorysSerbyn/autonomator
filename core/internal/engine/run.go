@@ -291,13 +291,30 @@ func (r *automationRun) mayTakeWhatsDue() (may bool, err error) {
 	return !whole.Empty(), err
 }
 
+func (n *automation) whole(due occurrence.Actual) (whole occurrence.Actual, unread []*turnedAway) {
+	if due.IsATime() {
+		return due, nil
+	}
+	evs := due.Observed()
+	each := evs[:0]
+	for _, ev := range evs {
+		if ev.Data == nil {
+			var err error
+			if ev, err = n.g.streamLog(ev.Stream).Whole(ev); err != nil {
+				unread = append(unread, notRun(occurrence.Of(n.name, occurrence.OnEvent, ev), droppedRun(nil, "not run: its event can't be read: "+innermost(err))))
+				continue
+			}
+		}
+		each = append(each, ev)
+	}
+	return occurrence.Of(n.name, occurrence.OnEvent, each...), unread
+}
+
 func (r *automationRun) takesWhatsDue(now time.Time) error {
 	n := r.n
 	due, unread := n.stillOwed(r.occ), error(nil)
 	if !due.Empty() {
-		if due = n.withItsBatch(due); r.missed {
-			due, unread = n.whatItsLinesLeave(due)
-		}
+		due, unread = n.whatItsLinesLeave(n.withItsBatch(due))
 	}
 	if due.Empty() || n.off() != "" {
 		r.shownNoMore()

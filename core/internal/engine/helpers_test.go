@@ -417,7 +417,7 @@ func recordMissed(a *App, why occurrence.Actual, run runstatus.Run) {
 
 func (n *automation) waits() []occurrence.Actual { return n.owes().each(n.name, false) }
 
-func (n *automation) waitsForNothing() bool { return !n.owesSomething() }
+func (n *automation) waitsForNothing() bool { return n.owes().nothing() }
 
 func (g *graph) runsOrWillRun(automation string) bool {
 	return g.loop.Busy(automation) || g.disp.Busy(automation)
@@ -511,7 +511,10 @@ func ticksOn(t testing.TB, p *pipeline) func(now time.Time) {
 	var since time.Time
 	return func(now time.Time) {
 		t.Helper()
-		loaded(p.a)
+		g := loaded(p.a)
+		if since.IsZero() {
+			g.writer.betweenChanges(func() { g.clock().ticked.Store(&timeRead{at: now}) })
+		}
 		tick := occurrence.Tick{Since: since, At: now}
 		since = now
 		p.heard(theClock, []occurrence.Observed{{ID: now.Format(time.RFC3339Nano), Type: occurrence.Ticked, At: now, Stream: theClock, Data: tick.Data()}})
@@ -776,4 +779,24 @@ func trusts(t *testing.T, a *App, s Store, name string) {
 func dryRunOf(ctx context.Context, n *automation) *automationRun {
 	occ := occurrence.At(n.name, occurrence.Manual, time.Now())
 	return n.runFor(occ, newRunAsk(ctx, occ, true, "", io.Discard))
+}
+
+func timesOf(t *testing.T, a *App, name string) []string {
+	t.Helper()
+	runs, err := history.List(a.Layout.History(), history.Filter{Hook: name})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, r := range slices.Backward(runs) {
+		out = append(out, r.For.Local().Format("15:04 ")+string(r.Outcome))
+	}
+	return out
+}
+
+func must[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return v
 }

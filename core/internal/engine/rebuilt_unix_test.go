@@ -14,25 +14,11 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
-	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
-
-func timesOf(t *testing.T, a *App, name string) []string {
-	t.Helper()
-	runs, err := history.List(a.Layout.History(), history.Filter{Hook: name})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out []string
-	for _, r := range slices.Backward(runs) {
-		out = append(out, r.For.Local().Format("15:04 ")+string(r.Outcome))
-	}
-	return out
-}
 
 func TestARestartMissesWhatCameDueWhileItWasDownAndNothingTwice(t *testing.T) {
 	a := testApp(t)

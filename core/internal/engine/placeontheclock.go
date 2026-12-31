@@ -49,13 +49,6 @@ func (n *automation) movesOn(t occurrence.Tick) ownChange[*automation] {
 	return func(n *automation) error { return n.place.holds(is) }
 }
 
-func (n *automation) isAt() occurrence.Place {
-	if p := n.place.Load(); p != nil {
-		return *p
-	}
-	return occurrence.Place{}
-}
-
 func (n *automation) listener() occurrence.Listener {
 	l := occurrence.Listener{Name: n.name, Back: n.g.clock().read().back, Listens: n.listens, Ran: n.latestTimeSince, Heard: n.heardSince, Owed: func(missed occurrence.Observed) bool { return !n.isOver(missed) }}
 	if def := n.runnable(); def != nil {

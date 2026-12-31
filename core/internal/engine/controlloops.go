@@ -52,11 +52,7 @@ func (n *automation) automates(g *graph) {
 func (n *automation) makesUpForWhatItMissed(g *graph) {
 	its := &runHistory{name: n.name}
 	g.actuator(n, does("run what automation "+n.name+" missed").shortly("run what it missed"), said.Text{}, pace{}, n.runsWhatItMissed,
-		changeToIts(&clockStream{}, theTick).onlyWhile(n.whileItOwes()), changeToIts(n, theJobs), changeToIts(its, theRuns), changeToIts(its, theUnfiled))
-}
-
-func (n *automation) whileItOwes() evaluating.Input[bool] {
-	return evaluating.State(theLastTick, n.owesSomething)
+		changeToIts(&clockStream{}, theTick).bringing(n.owesSomething), changeToIts(n, theJobs), changeToIts(its, theRuns), changeToIts(its, theUnfiled))
 }
 
 func (n *automation) catchesUpWhenAsked(g *graph) {
@@ -71,7 +67,7 @@ func (n *runHistory) tend(g *graph) {
 	of := &automation{}
 	of.name = n.name
 	g.controller(n, does("turn away what automation "+n.name+" passes over, or still had to run as it's turned off").shortly("turn away what's passed over or turned off"), n.turnsAwayWhatWontRun(false), changeTo(of), changeToIts(of, itsPlace))
-	g.controller(n, does("turn away what waited too long for automation "+n.name).shortly("turn away what waited too long"), n.turnsAwayWhatWontRun(true), changeToIts(&clockStream{}, theTick).onlyWhile(evaluating.State(theLastTick, func() bool { of := g.automation(n.name); return of != nil && of.owesSomething() })))
+	g.controller(n, does("turn away what waited too long for automation "+n.name).shortly("turn away what waited too long"), n.turnsAwayWhatWontRun(true), changeToIts(&clockStream{}, theTick).bringing(n.owesSomething))
 	g.controller(n, does("end the runs of automation "+n.name+" that a crash cut off").shortly("end what a crash cut off"), n.endsWhatACrashCutOff, changeToIts(n, theRuns))
 	g.controller(n, does("look whether the history of automation "+n.name+" can be saved again").shortly("look whether it can be saved"), n.looksWhetherItCanBeSaved, changeToIts(n, theUnfiled)).pace = pace{atMostEvery: fileAgain}
 	g.prunes(n, does("prune the history of automation "+n.name).shortly("prune it"), n.prune)

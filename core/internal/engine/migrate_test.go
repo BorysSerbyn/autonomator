@@ -800,13 +800,6 @@ func TestAStreamsCursorMovesToItsLogThoughAnEarlierStepStopsTheUpgrade(t *testin
 	}
 }
 
-func must[T any](v T, err error) T {
-	if err != nil {
-		panic(err)
-	}
-	return v
-}
-
 func TestAPromptThatNamedTheNotifyServerStaysTrustedAndNeedsTheNotifyTool(t *testing.T) {
 	a := testApp(t)
 	outcome := "autonomator.outcome:\n  done: Told.\n  nothingToDo: []\n"

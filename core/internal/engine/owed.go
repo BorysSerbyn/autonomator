@@ -32,7 +32,8 @@ func (is owed) each(hook string, inBatches bool) (each []occurrence.Actual) {
 
 func (n *automation) owes() (is owed) {
 	l := n.listener()
-	is.times, is.events = l.Owes(n.isAt()), n.withoutALine(append(n.waitForIt(), l.NothingCame(n.isAt())...))
+	is.times = l.Owes(n.isAt())
+	is.events, _ = n.withoutALine(append(n.waitForIt(), l.NothingCame(n.isAt())...))
 	for _, why := range n.asksToRun() {
 		if why.IsATime() && !slices.ContainsFunc(is.times, why.At().Equal) {
 			is.times = append(is.times, why.At())
@@ -48,7 +49,12 @@ func (n *automation) owes() (is owed) {
 	return is
 }
 
-func (n *automation) owesSomething() bool { return !n.owes().nothing() }
+func (n *automation) owesSomething(string) bool { return !n.owes().nothing() }
+
+func (n *runHistory) owesSomething(part string) bool {
+	of := n.g.automation(n.name)
+	return of != nil && of.owesSomething(part)
+}
 
 func (n *automation) asksToRun() (whys []occurrence.Actual) {
 	for _, why := range n.g.disp.Whys(n.name) {
@@ -69,7 +75,8 @@ func (n *automation) stillOwed(why occurrence.Actual) occurrence.Actual {
 		}
 		return why
 	}
-	return occurrence.Of(n.name, occurrence.OnEvent, slices.DeleteFunc(n.withoutALine(why.Observed()), n.isOver)...)
+	left, _ := n.withoutALine(why.Observed())
+	return occurrence.Of(n.name, occurrence.OnEvent, left...)
 }
 
 func (n *automation) withItsBatch(due occurrence.Actual) occurrence.Actual {
@@ -83,25 +90,6 @@ func (n *automation) withItsBatch(due occurrence.Actual) occurrence.Actual {
 		}
 	}
 	return occurrence.Of(n.name, occurrence.OnEvent, each...)
-}
-
-func (n *automation) whole(due occurrence.Actual) (whole occurrence.Actual, unread []*turnedAway) {
-	if due.IsATime() {
-		return due, nil
-	}
-	evs := due.Observed()
-	each := evs[:0]
-	for _, ev := range evs {
-		if ev.Data == nil {
-			var err error
-			if ev, err = n.g.streamLog(ev.Stream).Whole(ev); err != nil {
-				unread = append(unread, notRun(occurrence.Of(n.name, occurrence.OnEvent, ev), droppedRun(nil, "not run: its event can't be read: "+innermost(err))))
-				continue
-			}
-		}
-		each = append(each, ev)
-	}
-	return occurrence.Of(n.name, occurrence.OnEvent, each...), unread
 }
 
 func (n *automation) timesUpTo(due occurrence.Actual) []time.Time {
@@ -118,41 +106,29 @@ func (n *automation) timesUpTo(due occurrence.Actual) []time.Time {
 }
 
 func (n *automation) isOver(ev occurrence.Observed) bool {
-	waits, logged := n.g.streamLog(ev.Stream).IsFor(ev.ID, n.name)
-	if logged {
-		return !waits
-	}
-	had := false
-	_ = n.ranSince(occurrence.Earlier(ev.At, ev.Heard), func(e *history.Entry) { had = had || e.IsFor(ev) })
-	return had
-}
-
-func (n *automation) withoutALine(evs []occurrence.Observed) []occurrence.Observed {
-	left, _ := withoutLines(evs, func(since time.Time, each func(*history.Entry)) error {
-		n.history().runs.KeptSince(since, each)
-		return nil
-	})
-	return left
+	left, _ := n.withoutALine([]occurrence.Observed{ev})
+	return len(left) == 0
 }
 
 func (n *automation) whatItsLinesLeave(due occurrence.Actual) (occurrence.Actual, error) {
 	if due.IsATime() {
 		return due, n.ranSince(due.At(), func(*history.Entry) {})
 	}
-	left, unread := withoutLines(due.Observed(), n.ranSince)
+	left, unread := n.withoutALine(due.Observed())
 	return occurrence.Of(n.name, occurrence.OnEvent, left...), unread
 }
 
-func withoutLines(evs []occurrence.Observed, ranSince func(time.Time, func(*history.Entry)) error) ([]occurrence.Observed, error) {
-	if len(evs) == 0 {
-		return evs, nil
-	}
+func (n *automation) withoutALine(evs []occurrence.Observed) (left []occurrence.Observed, unread error) {
 	since := time.Now()
 	for _, ev := range evs {
-		since = occurrence.Earlier(since, occurrence.Earlier(ev.At, ev.Heard))
+		if waits, logged := n.g.streamLog(ev.Stream).IsFor(ev.ID, n.name); waits || !logged {
+			left, since = append(left, ev), occurrence.Earlier(since, occurrence.Earlier(ev.At, ev.Heard))
+		}
 	}
-	err := ranSince(since, func(e *history.Entry) { evs = slices.DeleteFunc(evs, e.IsFor) })
-	return evs, err
+	if len(left) > 0 {
+		unread = n.ranSince(since, func(e *history.Entry) { left = slices.DeleteFunc(left, e.IsFor) })
+	}
+	return left, unread
 }
 
 func (n *automation) waitForIt() (evs []occurrence.Observed) {

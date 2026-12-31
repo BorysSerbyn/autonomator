@@ -282,6 +282,13 @@ func (x *automationDefinition) runs() bool { return x != nil && x.BadSetting == 
 
 func (n *automation) pausing() *value[pause] { return &n.paused }
 
+func (n *automation) isAt() occurrence.Place {
+	if p := n.place.Load(); p != nil {
+		return *p
+	}
+	return occurrence.Place{}
+}
+
 func (n *automation) enabled() bool { return hasFile(n) && n.paused.Load() == nil }
 
 func (n *automation) pastRate() *said.Text {
