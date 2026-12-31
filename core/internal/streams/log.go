@@ -209,6 +209,7 @@ func (l Log) New(events []occurrence.Observed, cursor string, now time.Time, who
 	if l.a == nil {
 		return events, nil
 	}
+	now = occurrence.ByTheClock(now)
 	var fresh []occurrence.Observed
 	for _, e := range events {
 		if !l.has(e.ID, now) && !slices.ContainsFunc(fresh, func(f occurrence.Observed) bool { return f.ID == e.ID }) {

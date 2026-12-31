@@ -129,7 +129,7 @@ func (n *toDoList) takesIn(ev occurrence.Observed, of *automation, l occurrence.
 	if is.Due.Empty() || ev.Stream != theClock && !n.isFor(ev, of) {
 		return nil
 	}
-	return n.takesOn(is.Due, cmp.Or(ev.Heard, time.Now()), of, l)
+	return n.takesOn(is.Due, cmp.Or(ev.Heard, occurrence.ByTheClock(time.Now())), of, l)
 }
 
 func (n *toDoList) takes(ev occurrence.Observed) bool { return n.whose() != nil && n.whose().takes(ev) }
