@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 func (n *runHistory) looksForItsGaps(ctx context.Context) {
@@ -17,7 +18,7 @@ func (n *runHistory) looksForItsGaps(ctx context.Context) {
 
 func (n *runHistory) lookedBackFrom(now time.Time) (from time.Time, looks bool) {
 	of := n.g.automation(n.name)
-	if of == nil {
+	if of == nil || of.runnable() == nil {
 		return from, false
 	}
 	c, alone := of.standsAlone()
@@ -72,5 +73,5 @@ func (n *runHistory) letsGoOfGaps(from time.Time) error {
 		errs = append(errs, err)
 	}
 	n.gaps.Store(new(is.Cut()))
-	return errors.Join(errs...)
+	return errors.Join(append(errs, n.gapsFrom.holds(occurrence.Later(from, *n.gapsFrom.Load())))...)
 }

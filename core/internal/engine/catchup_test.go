@@ -208,10 +208,47 @@ func TestALargeBatchThatFailedIsKeptWholeAcrossARestartUntilItWorks(t *testing.T
 	if why.Len() != len(batch) || keeps() != len(batch) {
 		t.Fatalf("it would run again for %d, and keeps %d, of %d", why.Len(), keeps(), len(batch))
 	}
+	path := ok(a.InstalledAutomation("triage"))(t).Path()
+	was := mustRead(t, path)
+	for what, change := range map[string]func(){
+		"its file can't be read": func() { writeFile(t, path, "---\nautonomator.on: [\n---\nGo.\n") },
+		"its file is taken out":  func() { must(t, os.Remove(path)) },
+	} {
+		change()
+		loaded(a)
+		if left := keeps(); left != len(batch) {
+			t.Errorf("while %s, it keeps %d of %d", what, left, len(batch))
+		}
+		writeFile(t, path, was)
+		loaded(a)
+		if open := n.openGaps(time.Now()); len(open) != 1 {
+			t.Errorf("once that's over, after %s, its gaps are %+v", what, open)
+		}
+	}
 	recordRun(a, why, runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess})
 	if left := keeps(); left != 1 {
 		t.Fatalf("once it worked, it still keeps %d", left)
 	}
+}
+
+func TestAGapOutsideAShorterWindowIsBackOnceTheWindowIsLongAgain(t *testing.T) {
+	a := testApp(t)
+	addOnEvents(t, a, "sheet", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 0 1 1 *\"\neach-run: stands-alone\n", "true\n")
+	missedAt(t, a, "sheet", hoursAgo(5))
+	n := loaded(a).automation("sheet")
+	gapsAre := func(window string, want int) {
+		t.Helper()
+		changeSetting(t, a, "automations.sheet.catch-up-window", window)
+		loaded(a)
+		must(t, decidedNow(a, n.history(), n.history().prune))
+		must(t, ranByHand(a, n.history().looker))
+		if open := ok(asked(a).Gaps("sheet", time.Now()))(t); len(open) != want {
+			t.Fatalf("in the last %s its gaps are %+v", window, open)
+		}
+	}
+	gapsAre("24h", 1)
+	gapsAre("1h", 0)
+	gapsAre("24h", 1)
 }
 
 func TestABackfillFromBeforeTheWindowStaysAGapAcrossRestartsUntilItWorks(t *testing.T) {
