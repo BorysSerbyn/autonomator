@@ -48,7 +48,7 @@ what's told of the evaluators: evaluatorfacts.go
 remembering the last changes: lastchanges.go
 rows: rows.go
 the lists: lists.go
-automations: automation.go unwrittenruns.go pingid.go hookstore.go runconfig.go trigger.go attached.go llm.go cantdo.go providersofaprompt.go program.go readiness.go lastrun.go automationjudged.go reliedon.go
+automations: automation.go runsofone.go pingid.go hookstore.go runconfig.go trigger.go attached.go llm.go cantdo.go providersofaprompt.go program.go readiness.go lastrun.go automationjudged.go reliedon.go
 the app's node: appnode.go desiredgraph.go realgraph.go
 the main loop: mainloop.go
 the status: status.go

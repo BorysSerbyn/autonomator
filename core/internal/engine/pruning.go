@@ -37,7 +37,7 @@ func (n *runHistory) prune(_ context.Context, a *App, _ tryAgain) (ownChange[*ru
 	}
 	stays := map[string]bool{}
 	for _, e := range n.runs.Kept() {
-		stays[e.ID] = !n.isDoneWith(e)
+		stays[e.ID] = !e.Ended()
 	}
 	aged = slices.DeleteFunc(aged, func(id string) bool { return stays[n.name+"/"+id] })
 	if len(aged) == 0 {

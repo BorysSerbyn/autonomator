@@ -18,7 +18,6 @@ const (
 var stateWords = map[string]string{
 	"runs":            "its runs",
 	"jobs":            "what it's running now",
-	"unwritten":       "what it just ran",
 	"goesWith":        "which version of it is running",
 	"paused":          "whether it's paused",
 	"definition":      "what's in its file",
@@ -68,7 +67,7 @@ var stateWords = map[string]string{
 
 var heardElsewhere = map[string]string{"config: content": "the settings"}
 
-var firstSaid = []string{"runs", "jobs", "unwritten", "paused", "definition", "unloaded", "taken"}
+var firstSaid = []string{"runs", "jobs", "paused", "definition", "unloaded", "taken"}
 
 var stateOfKind = map[string]string{
 	remotePrefix: "what was last heard of it",

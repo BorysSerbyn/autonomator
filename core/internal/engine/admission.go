@@ -20,86 +20,123 @@ const LoopFactor = 3
 const awakePoll = 15 * time.Second
 
 func (n *automation) wouldRun(i todo.Item, unread error) bool {
-	return !n.history().cantBeSaved() && !i.IsOver() && (!i.CatchesUp() || n.runnable() != nil) && n.whyNot(i, unread, nil) == nil
+	return !i.IsOver() && (!i.CatchesUp() || n.runnable() != nil) && n.whyNot(i, unread, nil) == nil
 }
 
-func (n *automation) whyNot(i todo.Item, unread error, queuedAt *time.Time) (turnsAway ownChange[*automation]) {
+type turnedAway struct {
+	occ    occurrence.Actual
+	line   history.Entry
+	log    string
+	paused *pause
+}
+
+func notRun(occ occurrence.Actual, run runstatus.Run) *turnedAway {
+	return &turnedAway{occ: occ, line: history.Entry{Run: run}, log: run.Reason}
+}
+
+func (t *turnedAway) counts() *turnedAway {
+	t.line.Counted = true
+	return t
+}
+
+func itMissed(occ occurrence.Actual, late time.Duration, queuedAt *time.Time) *turnedAway {
+	log, reason := occ.MissedText(late)
+	is := notRun(occ, droppedRun(queuedAt, reason))
+	if is.log = log; queuedAt == nil {
+		is.line.StartedAt = occ.At()
+	}
+	return is
+}
+
+func (n *automation) whyNot(i todo.Item, unread error, queuedAt *time.Time) *turnedAway {
 	occ, now, rd := i.For(n.name), time.Now(), n.assess()
 	late, stale := occ.Stale(now, rd.Config.Staleness)
 	switch {
 	case unread != nil:
-		reason := "not run: it may have run already, as the run history since then can't be read"
-		return func(n *automation) error {
-			logf("%s: %s: %v", n.name, reason, unread)
-			return n.turnsAway(occ, droppedRun(queuedAt, reason))
-		}
+		is := notRun(occ, droppedRun(queuedAt, "not run: it may have run already, as the run history since then can't be read"))
+		is.log += ": " + unread.Error()
+		return is
 	case i.CatchesUp():
 		return nil
 	case rd.off() != "":
-		return func(n *automation) error {
-			return n.turnsAway(occ, stoppedWaiting(queuedAt, "not run: "+rd.off()+" while it waited for its turn"))
+		reason := "not run: " + rd.off() + " while it waited for its turn"
+		if past := n.pastRate(); past != nil {
+			reason += ", as " + past.String()
 		}
+		return notRun(occ, stoppedWaiting(queuedAt, reason))
 	case stale:
-		return func(n *automation) error { return n.missesIt(occ, late, queuedAt) }
+		return itMissed(occ, late, queuedAt)
 	}
-	attempts, started := n.counted(now)
+	attempts, started := n.history().counted(now)
 	rate, over := rd.Config.Rate, n.overLimit()
 	switch {
-	case n.isFarPast(rate, attempts):
-		return func(n *automation) error {
-			return n.pausesFor(occ, rate, attempts, queuedAt, "; its action may be setting it off again (a loop)")
-		}
+	case isFarPast(rate, attempts+1):
+		why := dueTooOften(rate, attempts+1, "; its action may be setting it off again (a loop)")
+		is := notRun(occ, skippedRun(queuedAt, said.T("paused: ", why, ". Resume it with `", said.Cmd(Hooks.Name(), "resume", n.name), "`").String()))
+		is.paused = &pause{PastRate: &why}
+		return is
 	case rate > 0 && started >= rate:
-		return func(n *automation) error {
-			return n.turnsAwayCounted(occ, queuedAt, fmt.Sprintf("it already ran %d times in the last hour (its rate)", rate))
-		}
+		return notRun(occ, droppedRun(queuedAt, fmt.Sprintf("not run: it already ran %d times in the last hour (its rate)", rate))).counts()
 	case rd.Config.UsesModel && over != "":
-		skipped := droppedRun(queuedAt, over)
-		skipped.Outcome = runstatus.OutcomeSkipped
-		return func(n *automation) error {
-			logf("%s: skipped: %s", n.name, over)
-			return n.puts(occ, history.Entry{Run: skipped, Counted: true})
-		}
+		return notRun(occ, skippedRun(queuedAt, over)).counts()
 	}
 	return nil
 }
 
-func (n *automation) isFarPast(rate, attempts int) bool {
-	return rate > 0 && attempts+1 > LoopFactor*rate
-}
+func isFarPast(rate, times int) bool { return rate > 0 && times > LoopFactor*rate }
 
-func (n *automation) pausesFor(occ occurrence.Actual, rate, attempts int, queuedAt *time.Time, perhaps string) error {
-	why := said.T(said.F("it was due to run %d times in the last hour, more than %d times its rate (%d an hour)", attempts+1, LoopFactor, rate), perhaps)
-	reason := said.T("paused: ", why, ". Resume it with `", said.Cmd(Hooks.Name(), "resume", n.name), "`").String()
-	n.paused.Store(&pause{PastRate: &why})
-	run := droppedRun(queuedAt, reason)
-	run.Outcome = runstatus.OutcomeSkipped
-	return n.turnsAway(occ, run)
+func dueTooOften(rate, times int, perhaps string) said.Text {
+	return said.T(said.F("it was due to run %d times in the last hour, more than %d times its rate (%d an hour)", times, LoopFactor, rate), perhaps)
 }
 
 const MaxWaiting = 50
 
-func (n *automation) turnsAwayWhatCantWait(context.Context, *App, tryAgain) (ownChange[*automation], error) {
-	if late, tooMany := n.whatCantWait(time.Now()); len(late)+len(tooMany) == 0 {
+func (n *runHistory) turnsAwayWhatCantWait(context.Context, *App, tryAgain) (ownChange[*runHistory], error) {
+	of := n.g.automation(n.name)
+	if of == nil {
 		return nil, nil
 	}
-	return func(n *automation) error {
+	if late, tooMany := of.whatCantWait(time.Now()); len(late)+len(tooMany) == 0 {
+		return nil, nil
+	}
+	return func(n *runHistory) error {
 		var errs []error
 		now := time.Now()
-		late, tooMany := n.whatCantWait(now)
+		late, tooMany := of.whatCantWait(now)
 		for _, occ := range late {
 			ago, _ := occ.Stale(now, 0)
-			errs = append(errs, n.missesIt(occ, ago, nil))
+			errs = append(errs, n.turnsAway(itMissed(occ, ago, nil)))
+		}
+		if of.pausesFor(tooMany, now) != nil {
+			return errors.Join(errs...)
 		}
 		for _, occ := range tooMany {
-			rate := n.runnable().Config.Rate
-			if attempts, _ := n.counted(now); n.isFarPast(rate, attempts) {
-				return errors.Join(append(errs, n.pausesFor(occ, rate, attempts, nil, ""))...)
-			}
-			errs = append(errs, n.turnsAwayCounted(occ, nil, fmt.Sprintf("%d runs of it were waiting already", MaxWaiting)))
+			errs = append(errs, n.turnsAway(notRun(occ, droppedRun(nil, fmt.Sprintf("not run: %d runs of it were waiting already", MaxWaiting))).counts()))
 		}
 		return errors.Join(errs...)
 	}, nil
+}
+
+func (n *automation) pausesWhenDueTooOften(context.Context, *App, tryAgain) (ownChange[*automation], error) {
+	now := time.Now()
+	_, tooMany := n.whatCantWait(now)
+	is := n.pausesFor(tooMany, now)
+	if is == nil || !n.enabled() {
+		return nil, nil
+	}
+	return func(n *automation) error { return n.paused.holds(*is) }, nil
+}
+
+func (n *automation) pausesFor(tooMany []occurrence.Actual, now time.Time) *pause {
+	if len(tooMany) == 0 {
+		return nil
+	}
+	attempts, _ := n.history().counted(now)
+	rate, times := n.runnable().Config.Rate, attempts+len(tooMany)
+	if !isFarPast(rate, times) {
+		return nil
+	}
+	return &pause{PastRate: new(dueTooOften(rate, times, ""))}
 }
 
 func (n *automation) whatCantWait(now time.Time) (late, tooMany []occurrence.Actual) {
@@ -118,7 +155,7 @@ func (n *automation) whatCantWait(now time.Time) (late, tooMany []occurrence.Act
 		}
 		left, unread := n.leftOf(i)
 		switch {
-		case left.IsOver() || unread != nil || n.hasItsTurn(i):
+		case left.IsOver() || unread != nil:
 		case stale:
 			late = append(late, left.For(n.name))
 		case room == 0:
@@ -133,31 +170,11 @@ func (n *automation) whatCantWait(now time.Time) (late, tooMany []occurrence.Act
 	return late, tooMany
 }
 
-func (n *automation) missesIt(occ occurrence.Actual, late time.Duration, queuedAt *time.Time) error {
-	log, reason := occ.MissedText(late)
-	logf("%s: %s", n.name, log)
-	run := droppedRun(queuedAt, reason)
-	if queuedAt == nil {
-		run.StartedAt = occ.At()
-	}
-	return n.puts(occ, history.Entry{Run: run})
-}
-
-func (n *automation) turnsAway(occ occurrence.Actual, run runstatus.Run) error {
-	logf("%s: %s: %s", n.name, occ.ID(), run.Reason)
-	return n.puts(occ, history.Entry{Run: run})
-}
-
-func (n *automation) turnsAwayCounted(occ occurrence.Actual, queuedAt *time.Time, why string) error {
-	logf("%s: dropped %s: %s", n.name, occ.ID(), why)
-	return n.puts(occ, history.Entry{Run: droppedRun(queuedAt, "not run: "+why), Counted: true})
-}
-
 func (n *automation) turnsAwayWhatWaits(why string) (some bool, err error) {
-	err = n.g.writer.apply(&changeOf[*automation]{n, func(n *automation) (err error) {
+	err = n.g.writer.apply(&changeOf[*runHistory]{n.history(), func(of *runHistory) (err error) {
 		for _, i := range n.toDo().items.Waiting() {
 			if left, _ := n.leftOf(i); !left.IsOver() {
-				err = errors.Join(err, n.turnsAway(left.For(n.name), stoppedWaiting(&i.Since, why)))
+				err = errors.Join(err, of.turnsAway(notRun(left.For(n.name), stoppedWaiting(&i.Since, why))))
 				some = true
 			}
 		}
@@ -166,27 +183,24 @@ func (n *automation) turnsAwayWhatWaits(why string) (some bool, err error) {
 	return some, err
 }
 
-func (n *automation) puts(occ occurrence.Actual, e history.Entry) error {
-	e.Run, e.Events = forOccurrence(e.Run, occ), occ.Observed()
-	n.notes(e)
-	return nil
+func (n *runHistory) turnsAway(is *turnedAway) error {
+	logf("%s: %s: %s", n.name, is.occ.ID(), is.log)
+	e := is.line
+	e.Run, e.Events = forOccurrence(e.Run, is.occ), is.occ.Observed()
+	if of := n.g.automation(n.name); of != nil {
+		_, e.StandsAlone = of.standsAlone()
+	}
+	_, err := n.files(e)
+	return err
 }
 
-func (n *automation) counted(now time.Time) (attempts, started int) {
-	count := func(e *history.Entry) {
+func (n *runHistory) counted(now time.Time) (attempts, started int) {
+	n.runs.EachKept(func(e *history.Entry) {
 		if e.Counted && now.Sub(e.StartedAt) < rateWindow {
 			attempts++
 			if e.Outcome.Started() {
 				started++
 			}
-		}
-	}
-	for _, r := range n.runsNow() {
-		count(r)
-	}
-	n.history().runs.EachKept(func(e *history.Entry) {
-		if !n.hasNow(func(r *history.Entry) bool { return r.ID == e.ID }) {
-			count(e)
 		}
 	})
 	return attempts, started
@@ -208,6 +222,12 @@ func untilFullyAwake(ctx context.Context, name string) bool {
 func droppedRun(queuedAt *time.Time, reason string) runstatus.Run {
 	now := time.Now()
 	return runstatus.Run{StartedAt: now, FinishedAt: &now, QueuedAt: queuedAt, Outcome: runstatus.OutcomeMissed, Reason: reason}
+}
+
+func skippedRun(queuedAt *time.Time, reason string) runstatus.Run {
+	run := droppedRun(queuedAt, reason)
+	run.Outcome = runstatus.OutcomeSkipped
+	return run
 }
 
 func stoppedWaiting(queuedAt *time.Time, reason string) runstatus.Run {

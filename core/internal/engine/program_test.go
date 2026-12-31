@@ -224,7 +224,7 @@ func TestAFailedRunRecordsItsReasonInWords(t *testing.T) {
 	}
 }
 
-func TestARunWhoseHistoryCantBeSavedRunsAndTheDataFolderSaysSoUntilItCan(t *testing.T) {
+func TestNothingRunsWhileItsHistoryCantBeSavedAndTheStatusSaysSoUntilItCan(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	enginetest.Daemon(t, a.Layout.Config())
 	enginetest.AddProgram(t, a, "p", "executable: ./prog\nwrites: false\n", "true\n", true)
@@ -265,8 +265,8 @@ func TestARunWhoseHistoryCantBeSavedRunsAndTheDataFolderSaysSoUntilItCan(t *test
 		}
 		return false
 	}
-	if err := <-enginetest.RunByDaemon(a, "p"); err != nil {
-		t.Fatalf("a run whose history can't be saved failed: %v", err)
+	if err := <-enginetest.RunByDaemon(a, "p"); err == nil || !strings.Contains(err.Error(), "its run history can't be saved") {
+		t.Fatalf("run while its history can't be saved: %v", err)
 	}
 	if !unsaved() {
 		t.Fatal("the status doesn't say the run's history can't be saved")

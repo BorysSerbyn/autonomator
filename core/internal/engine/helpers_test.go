@@ -308,16 +308,18 @@ func ok[T any](v T, err error) func(testing.TB) T {
 
 type madeUp struct {
 	of   *automation
+	line string
 	over chan struct{}
 }
 
-func (m *madeUp) Does(ctx context.Context) {
+func (m *madeUp) Does(ctx context.Context) (left func(ctx context.Context)) {
 	m.of.g.disp.Going.Ends()
 	defer m.of.g.disp.Going.Begins()
 	select {
 	case <-m.over:
 	case <-ctx.Done():
 	}
+	return nil
 }
 
 func (m *madeUp) Queued(time.Time) {}
@@ -328,8 +330,17 @@ func (m *madeUp) shows(run *runstatus.Run, with *automationDefinition) error {
 		var line *history.Entry
 		var goes *runningVersion
 		if run != nil {
-			line = new(n.named(history.Entry{Run: *run}))
+			line = new(n.history().named(history.Entry{Run: *run}))
+			if run.Outcome == runstatus.OutcomeRunning {
+				if _, err := n.history().files(*line); err != nil {
+					return err
+				}
+				_, m.line, _ = history.Split(line.ID)
+			}
 			goes = &runningVersion{line.ID, with}
+		}
+		if run == nil && m.line != "" {
+			_ = n.history().runs.Drop(m.line)
 		}
 		n.goesWith.Store(goes)
 		n.g.disp.Shows(n.name, m, line)
@@ -374,9 +385,9 @@ func ends(a *App, e history.Entry, name string) error {
 }
 
 func itEnds(a *App, e history.Entry, name string) Mutation {
-	return &changeOf[*automation]{a.graph.automation(name), func(n *automation) error {
-		n.notes(e)
-		return nil
+	return &changeOf[*runHistory]{a.graph.automation(name).history(), func(n *runHistory) error {
+		_, err := n.files(e)
+		return err
 	}}
 }
 
@@ -394,10 +405,11 @@ func recordRun(a *App, occ occurrence.Actual, run runstatus.Run) {
 
 func recordMissed(a *App, why occurrence.Actual, run runstatus.Run) {
 	waitsInLine(a, why)
-	_ = a.graph.writer.apply(&changeOf[*automation]{a.graph.automation(why.Hook()), func(n *automation) error {
+	n := a.graph.automation(why.Hook())
+	_ = a.graph.writer.apply(&changeOf[*runHistory]{n.history(), func(its *runHistory) error {
 		for _, i := range n.toDo().items.Waiting() {
 			if left, _ := n.leftOf(i); left.Key() == why.Key() {
-				return n.turnsAway(why, run)
+				return its.turnsAway(notRun(why, run))
 			}
 		}
 		return nil
@@ -458,10 +470,8 @@ func hearsWhatRan(a *App, name string) {
 	if n == nil {
 		return
 	}
-	its, list := n.history(), n.toDo()
-	_ = decidedNow(a, its, its.writesDown)
+	list := n.toDo()
 	_ = decidedNow(a, list, list.settlesWhatRan)
-	_ = decidedNow(a, n, n.letsGoOfWhatsWritten)
 }
 
 func started(a *App, stream string) streams.Log {

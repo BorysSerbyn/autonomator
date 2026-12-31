@@ -5,6 +5,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -20,6 +21,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 func copyOfTheData(t *testing.T, a *App) *App {
@@ -302,8 +304,8 @@ func TestATimeThatComesAsTheDaemonStopsWaitsOnRecord(t *testing.T) {
 	stop()
 	n := a.graph.automation("acts")
 	waitsInLine(a, occurrence.At("acts", occurrence.OnEvent, hoursAgo(0))).Work.Does(ctx)
-	if waits := n.toDo().items.Waiting(); len(n.runsNow()) > 0 || len(waits) != 1 || !waits[0].Time.Equal(hoursAgo(0)) {
-		t.Fatalf("it ran as %+v, on record: %+v", n.runsNow(), waits)
+	if waits := n.toDo().items.Waiting(); len(n.itsJobs()) > 0 || len(waits) != 1 || !waits[0].Time.Equal(hoursAgo(0)) {
+		t.Fatalf("it ran as %+v, on record: %+v", n.itsJobs(), waits)
 	}
 }
 
@@ -437,4 +439,29 @@ func TestAnEventIsActedOnThoughTheKeyringNeverAnswersAsTheDaemonStarts(t *testin
 		}
 		return acted
 	})
+}
+
+func TestALineSaysWhetherEachRunCountedAsItWasQueuedAndWhichCatchUpItWasFor(t *testing.T) {
+	a := testApp(t)
+	front := "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\nstaleness: 100h\n"
+	addOnEvents(t, a, "sheet", "program.yaml", front+"each-run: stands-alone\n", untilExists("go"))
+	hourlyGaps(t, a, "sheet", 1)
+	setEnabled(t, a, "sheet", true)
+	p, n, asked := pipelineOf(t, a), a.graph.automation("sheet"), time.Now()
+	must(t, a.change(&catchUpRequested{Name: "sheet", At: asked}))
+	waitUntil(t, "it runs", func() bool { return has(n, runstatus.OutcomeRunning) })
+	byHand := newRunAsk(t.Context(), occurrence.At("sheet", occurrence.Manual, time.Now()), false, "", io.Discard)
+	_ = p.disp.Take(t.Context(), *n.jobFor(byHand.occ, byHand))
+	changeSetting(t, a, "automations.sheet.each-run", settings.EachRunSupersedes)
+	writeFile(t, filepath.Join(a.Layout.ProgramData("sheet"), "go"), "")
+	_, err := byHand.wait(t.Context())
+	must(t, err)
+	kept := n.history().runs.Kept()
+	caughtUp, manual := kept[len(kept)-2], kept[len(kept)-1]
+	if !caughtUp.StandsAlone || caughtUp.AskedAt == nil || !caughtUp.AskedAt.Equal(asked) {
+		t.Errorf("the catch-up's line: %+v", caughtUp)
+	}
+	if !manual.StandsAlone || manual.AskedAt != nil {
+		t.Errorf("the line of a run by hand, queued while each run counted: %+v", manual)
+	}
 }

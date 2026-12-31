@@ -104,8 +104,7 @@ func (d *Dispatcher) start(t *target, j *Job, ownTurn bool) (is Change) {
 	if !j.Way.OneAtATime {
 		d.begins(t, j)
 		d.Going.Go(func() {
-			d.run(t)
-			d.changes(context.Background(), func() Change { return d.finished(t, false) })
+			d.settles(t, d.run(t))
 		})
 		return is
 	}
@@ -126,14 +125,31 @@ func (d *Dispatcher) begins(t *target, j *Job) {
 	t.under, t.halt = context.WithCancelCause(d.under())
 }
 
-func (d *Dispatcher) run(t *target) {
+func (d *Dispatcher) run(t *target) (left func(ctx context.Context)) {
 	defer t.halt(nil)
-	t.goes.Work.Does(t.under)
+	return t.goes.Work.Does(t.under)
+}
+
+func (d *Dispatcher) settles(t *target, left func(ctx context.Context)) {
+	if left != nil {
+		d.mu.Lock()
+		t.isOver()
+		ctx := d.under()
+		d.mu.Unlock()
+		left(ctx)
+	}
+	d.changes(context.Background(), func() Change { return d.finished(t, false) })
 }
 
 func (d *Dispatcher) work() {
-	for t := d.next(nil); t != nil; t = d.next(t) {
-		d.run(t)
+	for t := d.next(nil); t != nil; {
+		over := t
+		if left := d.run(t); left != nil {
+			d.Going.Go(func() { d.settles(over, left) })
+			t = d.next(nil)
+		} else {
+			t = d.next(over)
+		}
 	}
 }
 
@@ -155,11 +171,8 @@ func (d *Dispatcher) next(after *target) (t *target) {
 }
 
 func (d *Dispatcher) finished(t *target, byWorker bool) (is Change) {
-	t.under, t.halt, t.goes = nil, nil, nil
-	if t.idle != nil {
-		close(t.idle)
-		t.idle = nil
-	}
+	t.isOver()
+	t.goes = nil
 	if len(t.pending) == 0 {
 		delete(d.targets, t.of)
 		return is
@@ -167,6 +180,13 @@ func (d *Dispatcher) finished(t *target, byWorker bool) (is Change) {
 	next := t.pending[0]
 	t.pending = slices.Delete(t.pending, 0, 1)
 	return d.start(t, next, byWorker)
+}
+
+func (t *target) isOver() {
+	if t.under, t.halt = nil, nil; t.idle != nil {
+		close(t.idle)
+		t.idle = nil
+	}
 }
 
 func (t *target) jobs() []*Job {

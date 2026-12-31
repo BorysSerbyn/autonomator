@@ -80,6 +80,21 @@ func Nowhere[E Entry[E]](why error) *Archive[E] { return &Archive[E]{nowhere: wh
 
 func (a *Archive[E]) Writable() error { return a.nowhere }
 
+func (a *Archive[E]) TriesToWrite() error {
+	if a.nowhere != nil || a.dir == "" {
+		return a.nowhere
+	}
+	if err := os.MkdirAll(a.dir, 0o700); err != nil {
+		return err
+	}
+	tried := filepath.Join(a.dir, ".tried")
+	err := os.WriteFile(tried, make([]byte, aBlock), 0o600)
+	_ = os.Remove(tried)
+	return err
+}
+
+const aBlock = 4 << 10
+
 func (a *Archive[E]) Tells(says func()) { a.says = append(a.says, says) }
 
 func (a *Archive[E]) changed() {

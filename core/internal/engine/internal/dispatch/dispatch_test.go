@@ -27,11 +27,15 @@ type recorder struct {
 type work struct {
 	r         *recorder
 	of, label string
+	left      func(ctx context.Context)
 }
 
-func (w *work) Does(ctx context.Context) { w.r.does(ctx, w) }
-func (w *work) Queued(time.Time)         { w.r.notes(&w.r.queued, w.of) }
-func (w *work) Dropped(error)            { w.r.notes(&w.r.dropped, w.label) }
+func (w *work) Does(ctx context.Context) (left func(ctx context.Context)) {
+	w.r.does(ctx, w)
+	return w.left
+}
+func (w *work) Queued(time.Time) { w.r.notes(&w.r.queued, w.of) }
+func (w *work) Dropped(error)    { w.r.notes(&w.r.dropped, w.label) }
 
 func newRecorder() *recorder {
 	r := &recorder{gates: map[string]chan struct{}{}}
@@ -287,5 +291,21 @@ func TestAJobAskedForAgainAsItEndsGetsAnotherTurn(t *testing.T) {
 	r.d.Going.Wait()
 	if turns != 2 {
 		t.Fatalf("%d turns", turns)
+	}
+}
+
+func TestWhatARunLeavesToDoHoldsUpItsOwnTargetButNotTheOthers(t *testing.T) {
+	r, over := newRecorder(), make(chan struct{})
+	first := job("h", "first", inLine)
+	first.Work.(*work).left = func(context.Context) { <-over }
+	r.takes(first, job("h", "again", inLine), job("other", "other", inLine))
+	waitFor(t, func() bool { ran, _ := r.got(); return slices.Equal(ran, []string{"first", "other"}) })
+	if r.d.Stop(context.Background(), "h", context.Canceled) || !r.d.Busy("h") {
+		t.Fatal("a run that's over was stopped, or its target let go of")
+	}
+	close(over)
+	r.d.Going.Wait()
+	if ran, _ := r.got(); !slices.Equal(ran, []string{"first", "other", "again"}) {
+		t.Fatalf("ran %v", ran)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
@@ -116,7 +117,7 @@ func catchesUp(n *automation) bool {
 }
 
 func (n *automation) busyWith() string {
-	open := len(n.itsJobs()) > 0
+	open := n.hasNow(func(r *history.Entry) bool { return !r.Ended() })
 	switch {
 	case catchesUp(n):
 		return n.name + " is catching up"

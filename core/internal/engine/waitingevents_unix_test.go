@@ -275,27 +275,62 @@ func TestAnEventForAnAutomationThatAlreadyActsWaitsBesideItsRunOrNotAtAll(t *tes
 	}
 }
 
-func TestWhileItsHistoryCantBeSavedARunGoesOnToItsEndOnceAndWhatComesAfterItWaits(t *testing.T) {
+func onAFullDisk(t *testing.T, front, body string) (p *pipeline, n *automation, history string) {
+	t.Helper()
 	a := testApp(t)
 	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
-	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook, "cat >> got.jsonl\n")
-	p, n := listen(t, a), a.graph.automation("open-meet")
-	its := n.history()
-	inTheWay := filepath.Join(a.Layout.History(), "open-meet")
-	writeFile(t, inTheWay, "")
+	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook+front, body)
+	addOnEvents(t, a, "greet", "routine.yaml", recordingHook, "cat >> got.jsonl\n")
+	p, n = listen(t, a), a.graph.automation("open-meet")
+	return p, n, filepath.Join(a.Layout.History(), "open-meet")
+}
+
+func fits(t *testing.T, n *automation, history string) {
+	t.Helper()
+	must(t, os.Remove(history))
+	must(t, decidedNow(n.g.app, n.history(), n.history().looksWhetherItCanBeSaved))
+}
+
+func TestWhileItsHistoryCantBeSavedNothingStartsAndWhatCameRunsOnceItCan(t *testing.T) {
+	p, n, history := onAFullDisk(t, "each-run: stands-alone\n", "cat >> got.jsonl\n")
+	writeFile(t, history, "")
 	for i, id := range []string{"1", "2"} {
 		p.prints("cal", []occurrence.Observed{event(id, "meeting.started", time.Now())})
 		waitUntil(t, "its history not being saved", func() bool {
-			return its.cantBeSaved() && len(n.toDo().items.Waiting()) == i && !p.a.graph.runsOrWillRun("open-meet")
+			return n.history().cantBeSaved() && len(n.toDo().items.Waiting()) == i+1 && !n.g.runsOrWillRun("open-meet")
 		})
-		if got := gotEvents(a, "open-meet"); !slices.Equal(got, []string{"1"}) {
-			t.Fatalf("it ran for %v", got)
+	}
+	for what, err := range map[string]error{"by hand": listening{t, p.a}.runs("open-meet"), "a dry run": dryRunOf(t.Context(), n).run(t.Context())} {
+		if err == nil || !strings.Contains(err.Error(), "its run history can't be saved") {
+			t.Fatalf("%s: %v", what, err)
 		}
 	}
-	must(t, os.Remove(inTheWay))
-	must(t, decidedNow(a, its, its.writesDown))
-	waitUntil(t, "both written down", func() bool { return len(n.toDo().items.Waiting())+len(n.runsNow()) == 0 })
-	if outcomes, ran := ranFor(t, a, "open-meet"); outcomes[runstatus.OutcomeSuccess] != 2 || !slices.Equal(ran, []string{"1", "2"}) {
+	if got := gotEvents(p.a, "open-meet"); len(got) > 0 {
+		t.Fatalf("it ran for %v", got)
+	}
+	fits(t, n, history)
+	waitUntil(t, "both ran", func() bool { return len(n.toDo().items.Waiting())+len(n.itsJobs()) == 0 })
+	if outcomes, ran := ranFor(t, p.a, "open-meet"); outcomes[runstatus.OutcomeSuccess] != 2 || !slices.Equal(ran, []string{"1", "2"}) {
+		t.Fatalf("once it can be saved: %v for %v", outcomes, ran)
+	}
+}
+
+func TestARunWhoseEndCantBeSavedStaysUntilItIsWithoutHoldingUpTheOthers(t *testing.T) {
+	p, n, history := onAFullDisk(t, "", "cat >> got.jsonl\n"+untilExists("go"))
+	p.prints("cal", []occurrence.Observed{event("1", "meeting.started", time.Now())})
+	waitUntil(t, "it runs", func() bool { return has(n, runstatus.OutcomeRunning) && len(gotEvents(p.a, "open-meet")) == 1 })
+	aside := history + ".aside"
+	must(t, os.Rename(history, aside))
+	writeFile(t, history, "")
+	writeFile(t, filepath.Join(p.a.Layout.ProgramData("open-meet"), "go"), "")
+	waitUntil(t, "its end can't be saved", func() bool { return has(n, runstatus.OutcomeSuccess) })
+	p.prints("cal", []occurrence.Observed{event("2", "meeting.started", time.Now())})
+	waitUntil(t, "another runs meanwhile", func() bool { return slices.Equal(gotEvents(p.a, "greet"), []string{"1", "2"}) })
+	must(t, os.Remove(history))
+	must(t, os.Rename(aside, history))
+	must(t, decidedNow(p.a, n.history(), n.history().looksWhetherItCanBeSaved))
+	waitUntil(t, "both are written down", func() bool { return len(n.toDo().items.Waiting())+len(n.itsJobs()) == 0 })
+	if outcomes, ran := ranFor(t, p.a, "open-meet"); outcomes[runstatus.OutcomeSuccess] != 2 || !slices.Equal(ran, []string{"1", "2"}) {
 		t.Fatalf("once it can be saved: %v for %v", outcomes, ran)
 	}
 }
@@ -353,28 +388,22 @@ func TestFiftyWaitBehindARunAndMoreAreMissed(t *testing.T) {
 	}
 }
 
-func TestWhatWaitsForItsHistoryToBeSavedCanBeStopped(t *testing.T) {
-	a := testApp(t)
-	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
-	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook, "cat >> got.jsonl\n")
-	p, n := listen(t, a), a.graph.automation("open-meet")
-	its := n.history()
-	inTheWay := filepath.Join(a.Layout.History(), "open-meet")
-	writeFile(t, inTheWay, "")
-	for i, id := range []string{"1", "2"} {
-		p.prints("cal", []occurrence.Observed{event(id, "meeting.started", time.Now())})
-		waitUntil(t, "its history not being saved", func() bool {
-			return its.cantBeSaved() && len(n.toDo().items.Waiting()) == i && !p.a.graph.runsOrWillRun("open-meet")
-		})
+func TestWhatWaitsForItsHistoryToBeSavedCanBeStoppedOnceItIs(t *testing.T) {
+	p, n, history := onAFullDisk(t, "", "cat >> got.jsonl\n")
+	writeFile(t, history, "")
+	p.prints("cal", []occurrence.Observed{event("1", "meeting.started", time.Now())})
+	waitUntil(t, "its history not being saved", func() bool {
+		return n.history().cantBeSaved() && len(n.toDo().items.Waiting()) == 1 && !n.g.runsOrWillRun("open-meet")
+	})
+	if _, err := p.stopAsked(t.Context(), "open-meet"); err == nil {
+		t.Fatal("said to be stopped, though that couldn't be written down")
 	}
+	must(t, os.Remove(history))
 	if out, err := p.stopAsked(t.Context(), "open-meet"); err != nil || out.Outcome != runstatus.OutcomeStopped {
 		t.Fatalf("stopped: %+v %v", out, err)
 	}
 	waitUntil(t, "nothing waiting any more", func() bool { return len(n.toDo().items.Waiting()) == 0 })
-	must(t, os.Remove(inTheWay))
-	must(t, decidedNow(a, its, its.writesDown))
-	waitUntil(t, "both written down", func() bool { return len(n.runsNow()) == 0 })
-	if outcomes, _ := ranFor(t, a, "open-meet"); outcomes[runstatus.OutcomeSuccess] != 1 || outcomes[runstatus.OutcomeStopped] != 1 {
+	if outcomes, _ := ranFor(t, p.a, "open-meet"); len(outcomes) != 1 || outcomes[runstatus.OutcomeStopped] != 1 {
 		t.Fatalf("once it can be saved: %v", outcomes)
 	}
 }
@@ -394,7 +423,7 @@ func TestNothingComesByItselfBeforeItsHistoryIsThere(t *testing.T) {
 	}
 	a.graph.writer.betweenChanges(func() { exist.Becomes(but) })
 	first.Work.Does(t.Context())
-	if len(n.runsNow()) > 0 || len(n.toDo().items.Waiting()) != 1 {
-		t.Fatalf("it ran as %+v, with %d waiting", n.runsNow(), len(n.toDo().items.Waiting()))
+	if len(n.itsJobs()) > 0 || len(n.toDo().items.Waiting()) != 1 {
+		t.Fatalf("it ran as %+v, with %d waiting", n.itsJobs(), len(n.toDo().items.Waiting()))
 	}
 }
