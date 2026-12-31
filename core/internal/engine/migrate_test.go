@@ -599,10 +599,10 @@ func TestTheClocksFileMovesIntoState(t *testing.T) {
 	writeFile(t, file, fmt.Sprintf(`{"version": 2, "ticked": %q, "routines": {"sheet": {"heard": %q}}, "on": {"sheet": {"schedule": "0 9 * * *", "since": %q}}}`,
 		ticked.Format(time.RFC3339), ticked.Format(time.RFC3339), since.Format(time.RFC3339)))
 	a = a.asIfEarlier(t)
-	if m := a.graph.toDo("sheet").isAt(); exists(file) || m.Heard == nil || !m.Heard.Equal(ticked) {
-		t.Fatalf("file left %v, marks %+v", exists(file), m)
+	if exists(file) {
+		t.Fatal("the file is left")
 	}
-	if l := a.graph.toDo("sheet").isAt().Listening; l == nil || !l.Since.Equal(ticked) {
+	if l := a.graph.automation("sheet").isAt().Listening; l == nil || !l.Since.Equal(ticked) {
 		t.Fatalf("it listens from %+v, want the last tick", l)
 	}
 	var missed []string
@@ -798,13 +798,6 @@ func TestAStreamsCursorMovesToItsLogThoughAnEarlierStepStopsTheUpgrade(t *testin
 	if saved := must(atomicfile.ReadStates(path)); log.Cursor() != "c" || saved["read"] != nil || saved["paused"] == nil {
 		t.Fatalf("reads from %q, saved %s", log.Cursor(), saved)
 	}
-}
-
-func must[T any](v T, err error) T {
-	if err != nil {
-		panic(err)
-	}
-	return v
 }
 
 func TestAPromptThatNamedTheNotifyServerStaysTrustedAndNeedsTheNotifyTool(t *testing.T) {

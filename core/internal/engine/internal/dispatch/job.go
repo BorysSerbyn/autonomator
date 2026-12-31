@@ -11,7 +11,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
-var errFull = fmt.Errorf("not run: %d runs of it are waiting already", MaxPending)
+var ErrFull = fmt.Errorf("not run: %d runs of it are waiting already", MaxPending)
 
 type Job struct {
 	Why    occurrence.Actual

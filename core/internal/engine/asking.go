@@ -24,6 +24,7 @@ func (c *Client) Status(ctx context.Context, v StatusQuery) (*StatusFacts, error
 func (c *Client) WatchStatus(ctx context.Context, v StatusQuery, each func(*StatusFacts)) error {
 	ctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
+	v.Follow = true
 	follow(ctx, c, asksFor(v.Detail), v, aHangingDaemonIsDown, func(why error) {
 		if errors.Is(why, errDaemonDown) {
 			each(daemonDown())

@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -44,7 +45,7 @@ func promptInAFolder(t *testing.T, a *App, name string) (folder string) {
 	answers := make(chan struct{})
 	close(answers)
 	useModel(t, a, &fakeModel{gate: answers})
-	addOnEvents(t, a, name, name+".prompt", "---\nautonomator.llmProviders: [claude-code]\nautonomator.schedule: \"0 0 1 1 *\"\nautonomator.each-run: stands-alone\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
+	addOnEvents(t, a, name, name+".prompt", "---\nautonomator.llmProviders: [claude-code]\nautonomator.schedule: \"0 0 1 1 *\"\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
 	folder = t.TempDir()
 	changeSetting(t, a, "automations."+name+".folder", folder)
 	worked(t, a.TrustNow(name))
@@ -112,10 +113,10 @@ func TestWhatComesWhileSomethingIsRedNeitherHurriesAnActuatorNorPausesIt(t *test
 		came++
 		p.prints("cal", []occurrence.Observed{event(fmt.Sprint(came), "meeting.started", time.Now())})
 	}
-	letPass := func() bool { return n.toDo().items.Empty() }
+	letPass := func() bool { return !a.graph.runsOrWillRun("notes") && len(n.owes().events) == came }
 	for range LoopFactor * 2 {
 		comes()
-		eventually(t, "it wasn't let pass", letPass)
+		eventually(t, "it isn't left waiting", letPass)
 	}
 	if got := starts(log); got != 1 || n.lastRun() != nil {
 		t.Errorf("its app was started %d times within minutes, and it's recorded as %+v", got, n.lastRun())
@@ -127,7 +128,7 @@ func TestWhatComesWhileSomethingIsRedNeitherHurriesAnActuatorNorPausesIt(t *test
 	comes()
 	time.Sleep(200 * time.Millisecond)
 	touch(t, over)
-	eventually(t, "it wasn't let pass", letPass)
+	eventually(t, "it isn't left waiting", letPass)
 	if err := <-byHand; err == nil || starts(log) != 2 {
 		t.Errorf("run by hand: %v, and due meanwhile, its app was started %d times", err, starts(log))
 	}
@@ -162,8 +163,8 @@ func TestWhatStopsARunThatWaitsDoesTheSameWheneverItsNoticed(t *testing.T) {
 		record string
 		gaps   int
 	}{
-		"its stream was paused": {func(t *testing.T, a *App) { ok(asked(a).SetEnabled(Streams, "cal", false))(t) }, "", 1},
-		"it was paused":         {func(t *testing.T, a *App) { setEnabled(t, a, "acts", false) }, "not run: it was paused while it waited for its turn", 0},
+		"its stream was paused": {func(t *testing.T, a *App) { ok(asked(a).SetEnabled(Streams, "cal", false))(t) }, "", 0},
+		"it was paused":         {func(t *testing.T, a *App) { setEnabled(t, a, "acts", false) }, "not run: it was paused while it waited for its turn", 1},
 	} {
 		for _, noticed := range []string{"as its turn comes", "while it waits for an app"} {
 			t.Run(what+", "+noticed, func(t *testing.T) {
@@ -194,6 +195,7 @@ func TestWhatStopsARunThatWaitsDoesTheSameWheneverItsNoticed(t *testing.T) {
 						t.Error("it ran")
 					}
 				}
+				hearsWhatRan(w.a, "acts")
 				recorded := ""
 				if r := n.lastRun(); r != nil {
 					recorded = r.Reason
@@ -203,6 +205,36 @@ func TestWhatStopsARunThatWaitsDoesTheSameWheneverItsNoticed(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestWhatWaitsAsItsStreamIsPausedRunsOnceItsResumed(t *testing.T) {
+	a := testApp(t)
+	photosApp(t, a)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
+	addOnEvents(t, a, "acts", "program.yaml", recordingHook+"needs: [photos]\neach-run: stands-alone\n", "cat >> got.jsonl\n")
+	p := listen(t, a)
+	n, tick := a.graph.automation("acts"), ticksOn(t, p)
+	streamIs := func(on bool) { ok(asked(a).SetEnabled(Streams, "cal", on))(t) }
+	holds := &appsClaimed{by: newAutomation("backup"), hold: []*ExternalApp{a.graph.externalApp("photos")}}
+	must(t, a.graph.writer.apply(holds))
+	p.prints("cal", []occurrence.Observed{event("1", "meeting.started", time.Now())})
+	waitUntil(t, "it waiting for its app", func() bool { return has(n, runstatus.OutcomeQueued) })
+	streamIs(false)
+	must(t, a.graph.writer.apply(appsReleased{holds}))
+	waitUntil(t, "it no longer in line", func() bool { return !a.graph.runsOrWillRun("acts") })
+	tick(time.Now())
+	p.loop.Going.Wait()
+	if gaps := ok(asked(a).Gaps("acts", time.Now()))(t); len(gotEvents(a, "acts")) != 0 || n.lastRun() != nil || len(gaps) != 0 || len(n.waits()) != 1 {
+		t.Fatalf("its stream paused, it ran for %v, with the gaps %v, and %v waits", gotEvents(a, "acts"), gaps, n.waits())
+	}
+	streamIs(true)
+	for range 2 {
+		tick(time.Now())
+		p.loop.Going.Wait()
+	}
+	if got := gotEvents(a, "acts"); !slices.Equal(got, []string{"1"}) || !n.waitsForNothing() {
+		t.Fatalf("its stream resumed, it ran for %v", got)
 	}
 }
 

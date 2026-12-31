@@ -123,7 +123,7 @@ func (d *daemon) keepRefusing(ctx context.Context) error {
 		if why := d.refuses(); errors.Is(why, errNoLongerRefuses) {
 			return why
 		}
-		return d.live.writer.apply(&changeOf[*clockStream]{d.live.clock(), func(n *clockStream) error { return n.ticked.holds(at) }})
+		return d.live.writer.apply(&changeOf[*clockStream]{d.live.clock(), func(n *clockStream) error { return n.ticked.holds(timeRead{at: at}) }})
 	})
 }
 

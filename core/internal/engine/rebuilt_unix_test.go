@@ -3,7 +3,6 @@
 package engine
 
 import (
-	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -15,30 +14,16 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
-	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-func timesOf(t *testing.T, a *App, name string) []string {
-	t.Helper()
-	runs, err := history.List(a.Layout.History(), history.Filter{Hook: name})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out []string
-	for _, r := range slices.Backward(runs) {
-		out = append(out, r.For.Local().Format("15:04 ")+string(r.Outcome))
-	}
-	return out
-}
-
 func TestARestartMissesWhatCameDueWhileItWasDownAndNothingTwice(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "sheet", "autonomator.schedule: \"20 * * * *\"\nautonomator.staleness: 1m\nautonomator.each-run: stands-alone\n")
-	day := time.Now().AddDate(0, 0, -1)
+	day := time.Now().AddDate(0, 0, -2)
 	at := func(h, m int) time.Time { return time.Date(day.Year(), day.Month(), day.Day(), h, m, 0, 0, time.Local) }
 	tick := ticksOf(t, a)
 	tick(at(9, 0))
@@ -47,7 +32,7 @@ func TestARestartMissesWhatCameDueWhileItWasDownAndNothingTwice(t *testing.T) {
 	tick = ticksOf(t, a)
 	tick(at(12, 40))
 	tick(at(12, 41))
-	if got, want := timesOf(t, a, "sheet"), []string{"09:20 missed", "12:20 missed"}; !slices.Equal(got, want) {
+	if got, want := timesOf(t, a, "sheet"), []string{"09:20 missed", "10:20 missed", "11:20 missed", "12:20 missed"}; !slices.Equal(got, want) {
 		t.Fatalf("runs %q, want %q", got, want)
 	}
 	var gaps []string
@@ -58,17 +43,19 @@ func TestARestartMissesWhatCameDueWhileItWasDownAndNothingTwice(t *testing.T) {
 		t.Fatalf("gaps %q, want %q", gaps, want)
 	}
 
+	aDayLater := at(12, 45).AddDate(0, 0, 1)
+	tick(aDayLater)
+	tick(aDayLater.Add(time.Minute))
 	filed := ok(ok(a.runsOf("sheet"))(t).Listed())(t)
 	var ids []string
 	for _, f := range filed {
 		ids = append(ids, f.ID)
 	}
 	n := a.graph.automation("sheet")
-	if err := errors.Join(decidedNow(a, n.toDo(), n.toDo().prune), n.history().runs.Drop(ids...)); err != nil {
-		t.Fatal(err)
-	}
+	must(t, n.history().runs.Drop(ids...))
+	a.graph.savedAtStop()
 	a = a.reloaded(t)
-	ticksOf(t, a)(at(12, 45))
+	ticksOf(t, a)(aDayLater.Add(2 * time.Minute))
 	if got := timesOf(t, a, "sheet"); len(got) != 0 {
 		t.Fatalf("a time whose run is no longer kept came due again: %q", got)
 	}
@@ -181,7 +168,7 @@ func TestWhatStateHeldThatIsRecordedElsewhereMovesThere(t *testing.T) {
 	a = beforeStateFiles(t, a)
 	for range 2 {
 		for name, since := range map[string]time.Time{"backup": ticked, "sheet": due} {
-			if l := a.graph.toDo(name).isAt().Listening; l == nil || !l.Since.Equal(since) {
+			if l := a.graph.automation(name).isAt().Listening; l == nil || !l.Since.Equal(since) {
 				t.Fatalf("%s listens from %+v, want %s", name, l, since)
 			}
 		}

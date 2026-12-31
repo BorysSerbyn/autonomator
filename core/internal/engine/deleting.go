@@ -89,6 +89,8 @@ func (a *App) forgets(o definedByFile, unsettled error) error {
 
 type forgotten struct{ of savedFromFile }
 
+type waitedOn interface{ turnsAwayWhatWaits(g *graph) error }
+
 func (c *forgotten) apply(g *graph) error {
 	var waited []string
 	if asker, asks := c.of.(keepsWaitingNotices); asks {
@@ -96,6 +98,11 @@ func (c *forgotten) apply(g *graph) error {
 	}
 	if hasFile(c.of) {
 		return nil
+	}
+	if is, may := c.of.(waitedOn); may {
+		if err := is.turnsAwayWhatWaits(g); err != nil {
+			return err
+		}
 	}
 	return errors.Join(holdNothing(c.of), g.notifyTool().notices().Drop(waited...))
 }

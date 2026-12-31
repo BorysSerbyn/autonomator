@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -35,8 +36,22 @@ type Entry struct {
 }
 
 func (e Entry) Filed() (id string, at time.Time) {
-	_, id, _ = strings.Cut(e.ID, "/")
-	return id, e.StartedAt
+	if _, id, _ = strings.Cut(e.ID, "/"); id != "" {
+		at, _ = archive.Stamped(id)
+		return id, occurrence.Later(at, e.StartedAt)
+	}
+	return "", e.notBefore()
+}
+
+func (e *Entry) notBefore() (at time.Time) {
+	at = occurrence.Later(e.StartedAt, *cmp.Or(e.AskedAt, &e.StartedAt))
+	if is, _ := e.WhatFor(); is.Time != nil {
+		at = occurrence.Later(at, *is.Time)
+	}
+	for _, ev := range e.Events {
+		at = occurrence.Later(at, ev.Heard)
+	}
+	return at
 }
 
 func (e Entry) FiledAs(id string) Entry {
@@ -65,19 +80,34 @@ func (e Entry) summary() Summary {
 }
 
 func (e Entry) withinTheCap() Entry {
+	if e.mayBeAGap() {
+		return e
+	}
+	return e.Cut()
+}
+
+func (e *Entry) mayBeAGap() bool {
+	return e.StandsAlone && e.IsDue() && e.Outcome != runstatus.OutcomeSuccess
+}
+
+func (e Entry) Cut() Entry {
 	size := 0
 	for i := len(e.Events) - 1; i >= 0; i-- {
 		b, _ := json.Marshal(e.Events[i])
 		if size += len(b); size > EventsCap && i < len(e.Events)-1 {
-			e.EventsNamed = slices.Clone(e.EventsNamed)
-			for _, ev := range e.Events[:i+1] {
-				e.EventsNamed = append(e.EventsNamed, ev.Key())
-			}
-			e.Events, e.EventsNotKept = e.Events[i+1:], e.EventsNotKept+i+1
+			e.OnlyNames(e.Events[:i+1]...)
+			e.Events = e.Events[i+1:]
 			return e
 		}
 	}
 	return e
+}
+
+func (e *Entry) OnlyNames(evs ...occurrence.Observed) {
+	e.EventsNamed, e.EventsNotKept = slices.Clone(e.EventsNamed), e.EventsNotKept+len(evs)
+	for _, ev := range evs {
+		e.EventsNamed = append(e.EventsNamed, ev.Key())
+	}
 }
 
 func (e *Entry) Qualify(remote string) {

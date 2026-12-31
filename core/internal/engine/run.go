@@ -15,9 +15,9 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
@@ -44,7 +44,8 @@ type automationRun struct {
 	n           *automation
 	ask         *runAsk
 	occ         occurrence.Actual
-	due         todo.Item
+	missed      bool
+	gap         *gapToRun
 	dryRun      bool
 	extra       string
 	log         io.Writer
@@ -146,21 +147,25 @@ func (r *automationRun) begins(ctx context.Context) (release func(), err error) 
 var errPrepareAnew = errors.New("what it was prepared for changed")
 
 func (r *automationRun) prepares(ctx context.Context) (release func(), err error) {
-	r.prepared, r.entry.AskedAt = false, nil
+	r.prepared = false
 	if err := r.g.loop.OnceBuilt(ctx); err != nil {
 		return nil, err
 	}
 	n, acts := r.n, r.g.run
 	if !r.byHand() {
-		var unread error
-		if r.due, unread = n.toDo().next(n); !n.wouldRun(r.due, unread) {
+		acts = r.g.runInTheirPace
+	}
+	switch {
+	case r.gap != nil:
+		if !n.isStillToRun(*r.gap) {
 			return nil, nil
 		}
-		if r.occ, acts = r.due.For(n.name), r.g.runInTheirPace; r.due.CatchesUp() {
-			r.entry.AskedAt = &r.due.Gap.CatchUp.StartedAt
-			if r.occ, err = r.due.Recall(n.name, r.g.app.runEntry); err != nil {
-				return nil, notRecalled{err}
-			}
+		if r.occ, err = n.recall(*r.gap); err != nil {
+			return nil, notRecalled{err}
+		}
+	case r.isDue():
+		if may, err := r.mayTakeWhatsDue(); !may {
+			return nil, err
 		}
 	}
 	if r.def = n.runnable(); r.def == nil {
@@ -226,12 +231,16 @@ type runStarts struct {
 }
 
 func (r *runStarts) apply(g *graph) error {
-	n, now := r.n, time.Now()
+	n := r.n
 	if r.ctx.Err() != nil {
 		return context.Cause(r.ctx)
 	}
-	if !r.byHand() {
-		if err := r.takesWhatsNext(now); err != nil {
+	switch {
+	case r.gap != nil && (n.runnable() == nil || !n.isStillToRun(*r.gap)):
+		r.shownNoMore()
+		return errNotDue
+	case r.isDue():
+		if err := r.takesWhatsDue(time.Now()); err != nil {
 			return err
 		}
 	}
@@ -241,7 +250,7 @@ func (r *runStarts) apply(g *graph) error {
 	case !g.theApp().shouldExist(n):
 		return cantRunAnyMore{errNotInstalled(n.name)}
 	}
-	if r.started = now; !r.dryRun {
+	if r.started = time.Now(); !r.dryRun {
 		line, err := r.files(r.live(r.running()))
 		if err != nil {
 			r.started = time.Time{}
@@ -265,41 +274,88 @@ func (r *automationRun) files(e history.Entry) (line history.Entry, err error) {
 	return line, nil
 }
 
-func (r *automationRun) takesWhatsNext(now time.Time) error {
+func (r *automationRun) mayTakeWhatsDue() (may bool, err error) {
 	n := r.n
-	next, unread := n.toDo().next(n)
-	if next.IsOver() || next.CatchesUp() && n.runnable() == nil {
+	due := n.stillOwed(r.occ)
+	if due.Empty() {
+		return false, nil
+	}
+	takes, _ := n.withItsBatch(due).Latest(occurrence.MaxBatch)
+	if away, waits := r.whyNot(takes, nil); away != nil || waits {
+		return false, nil
+	}
+	whole, unread := n.whole(takes)
+	if r.occ = whole; len(unread) > 0 {
+		err = n.g.writer.apply(&changeOf[*runHistory]{n.history(), func(n *runHistory) error { return n.turnsAwayEach(unread) }})
+	}
+	return !whole.Empty(), err
+}
+
+func (n *automation) whole(due occurrence.Actual) (whole occurrence.Actual, unread []*turnedAway) {
+	if due.IsATime() {
+		return due, nil
+	}
+	each, lost, why := n.g.withTheirContent(due.Observed())
+	for _, ev := range lost {
+		unread = append(unread, notRun(occurrence.Of(n.name, occurrence.OnEvent, ev), droppedRun(nil, "not run: its event can't be read: "+innermost(why))))
+	}
+	return occurrence.Of(n.name, occurrence.OnEvent, each...), unread
+}
+
+func (r *automationRun) takesWhatsDue(now time.Time) error {
+	n := r.n
+	due, unread := n.stillOwed(r.occ), error(nil)
+	if !due.Empty() {
+		due, unread = n.whatItsLinesLeave(n.withItsBatch(due))
+	}
+	if due.Empty() || n.off() != "" {
 		r.shownNoMore()
 		return errNotDue
 	}
-	if away := n.whyNot(next, unread, r.queuedAt); away != nil {
-		r.shownNoMore()
-		err := n.history().turnsAway(away)
-		if err == nil && away.paused != nil {
-			n.paused.Store(away.paused)
-		}
-		return errors.Join(err, errNotDue)
+	fresh, old := due.Split(now, n.runnable().Config.Staleness)
+	if fresh.Empty() {
+		fresh, old = due, fresh
 	}
-	if next.CatchesUp() != r.due.CatchesUp() || next.CatchesUp() && next.ID() != r.due.ID() {
-		return errPrepareAnew
-	}
-	if next.CatchesUp() {
-		return nil
-	}
-	if r.due, r.occ = next, next.For(n.name); r.occ.IsATime() {
-		return nil
-	}
-	fresh, old := r.occ.Split(now, n.runnable().Config.Staleness)
 	takes, tooMany := fresh.Latest(occurrence.MaxBatch)
-	r.occ = takes
-	var errs []error
+	away, waits := r.whyNot(takes, unread)
+	if waits {
+		r.shownNoMore()
+		return errNotDue
+	}
+	before := n.passesOver(n.timesUpTo(due))
 	if !old.Empty() {
-		errs = append(errs, n.history().turnsAway(notRun(old, droppedRun(nil, "not run: it went stale waiting for its turn"))))
+		before = append(before, notRun(old, droppedRun(nil, "not run: it went stale waiting for its turn")))
 	}
 	if !tooMany.Empty() {
-		errs = append(errs, n.history().turnsAway(notRun(tooMany, oneTooMany(occurrence.MaxBatch, "events"))))
+		before = append(before, notRun(tooMany, oneTooMany(occurrence.MaxBatch, "events")))
 	}
-	return errors.Join(errs...)
+	if err := n.history().turnsAwayEach(before); err != nil {
+		return notRecorded{err}
+	}
+	if away == nil {
+		r.occ, _ = n.whole(takes)
+		return nil
+	}
+	r.shownNoMore()
+	err := n.history().turnsAway(away)
+	if err == nil && away.paused != nil {
+		n.paused.Store(away.paused)
+	}
+	return errors.Join(err, errNotDue)
+}
+
+func (r *automationRun) isOneTooMany() {
+	n := r.n
+	if n.stillOwed(r.occ).Empty() || n.runnable() == nil {
+		return
+	}
+	if err := n.history().turnsAway(notRun(r.occ, oneTooMany(dispatch.MaxPending, "runs")).counts()); err != nil {
+		logf("%s: %v", n.name, err)
+		return
+	}
+	if rate, attempts := n.runnable().Config.Rate, n.history().attempts(time.Now()); isFarPast(rate, attempts) && n.enabled() {
+		n.paused.Store(&pause{PastRate: new(dueTooOften(rate, attempts, ""))})
+	}
 }
 
 func daemonStops(ctx context.Context) bool {
@@ -360,7 +416,7 @@ func (r *automationRun) neverBegan(ctx context.Context, err error) error {
 	case !r.dryRun:
 		var wont wontStart
 		errors.As(err, &wont)
-		if failed := r.g.writer.apply(&notStarted{r, "not run: " + err.Error(), wont.because}); failed != nil {
+		if failed := r.g.writer.apply(&notStarted{r, wont.because}); failed != nil {
 			logf("%s: %v", r.n.name, failed)
 		}
 	}
@@ -368,19 +424,17 @@ func (r *automationRun) neverBegan(ctx context.Context, err error) error {
 }
 
 func (r *automationRun) wasTurnedAway() bool {
-	left, _ := r.n.leftOf(r.due)
-	return !r.byHand() && !r.occ.CatchesUp() && left.IsOver()
+	return r.isDue() && r.n.stillOwed(r.occ).Empty()
 }
+
+func (r *automationRun) isDue() bool { return r.gap == nil && !r.byHand() }
 
 func (r *automationRun) Queued(since time.Time) {
 	logf("%s: queued behind another run %s", r.n.name, r.occ.ForText())
 	r.ask.begin()
-	if r.queuedAt = &since; !r.byHand() {
-		next, _ := r.n.toDo().next(r.n)
-		if next.IsOver() || next.CatchesUp() {
-			return
-		}
-		r.occ = next.For(r.n.name)
+	r.queuedAt = &since
+	if r.gap != nil || r.wasTurnedAway() {
+		return
 	}
 	r.shows(runstatus.Run{StartedAt: since, Outcome: runstatus.OutcomeQueued})
 }
@@ -402,6 +456,9 @@ func (r *automationRun) showsItWaits(why string) {
 }
 
 func (r *automationRun) Dropped(why error) {
+	if r.isDue() && !r.missed && errors.Is(why, dispatch.ErrFull) {
+		r.isOneTooMany()
+	}
 	if r.byHand() && r.queuedAt != nil && !r.dryRun {
 		if _, err := r.n.history().files(r.live(stoppedWaiting(r.queuedAt, why.Error()))); err != nil {
 			logf("%s: %v", r.n.name, err)

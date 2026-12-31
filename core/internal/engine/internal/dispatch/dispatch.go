@@ -9,6 +9,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/going"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 const MaxPending = 50
@@ -47,6 +48,12 @@ func (d *Dispatcher) RunsUnder(ctx context.Context) {
 	d.ctx = ctx
 }
 
+func (d *Dispatcher) Stops() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.under().Err() != nil
+}
+
 func (d *Dispatcher) under() context.Context { return cmp.Or(d.ctx, context.Background()) }
 
 func (d *Dispatcher) changes(ctx context.Context, change func() Change) {
@@ -83,9 +90,12 @@ func (d *Dispatcher) place(j *Job) (is Change) {
 		d.targets[t.of] = t
 		return d.start(t, j, false)
 	}
-	for _, waiting := range slices.Backward(t.waits()) {
+	for _, waiting := range t.waits() {
 		if waiting.Way.OnlyLatest && j.Way.OnlyLatest {
-			waiting.Why, waiting.Way = j.Why, j.Way
+			waiting.Why, waiting.Way, waiting.Work = j.Why, j.Way, j.Work
+			if waiting == t.queued {
+				is = Change{Waits: j.Work, Since: waiting.at}
+			}
 			return is
 		}
 	}
@@ -94,7 +104,7 @@ func (d *Dispatcher) place(j *Job) (is Change) {
 		at = last
 	}
 	if at >= MaxPending && !j.Way.OnlyLatest {
-		return Change{Dropped: []Work{j.Work}, Why: errFull}
+		return Change{Dropped: []Work{j.Work}, Why: ErrFull}
 	}
 	t.pending = slices.Insert(t.pending, at, j)
 	return is
@@ -203,6 +213,31 @@ func (d *Dispatcher) Busy(of string) bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return d.targets[of] != nil
+}
+
+func (d *Dispatcher) Waits(of string, is func(Work) bool) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	t := d.targets[of]
+	return t != nil && slices.ContainsFunc(t.waits(), func(j *Job) bool { return is(j.Work) })
+}
+
+func (d *Dispatcher) Whys(of string) (each []occurrence.Actual) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, j := range d.targets[of].jobs() {
+		each = append(each, j.Why)
+	}
+	return each
+}
+
+func (d *Dispatcher) Goes(of string) (why occurrence.Actual, goes bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if t := d.targets[of]; t != nil && t.goes != nil {
+		return t.goes.Why, true
+	}
+	return why, false
 }
 
 func (d *Dispatcher) Shows(of string, work Work, line *history.Entry) (changed bool) {

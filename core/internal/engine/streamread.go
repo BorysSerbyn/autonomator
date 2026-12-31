@@ -9,7 +9,7 @@ import (
 )
 
 func (g *graph) streamCalled(name string) (of thing, read *stateAndLog) {
-	if s, ok := g.at(Streams, name).(*Stream); ok {
+	if s, ok := g.keptIn(Streams, name).(*Stream); ok {
 		return s, &s.stateAndLog
 	}
 	for n := range installed[thing](g) {
@@ -32,25 +32,30 @@ func (g *graph) streamLog(name string) streams.Log {
 	return read.log()
 }
 
-type streamReading struct {
-	Name  string
-	Read  streams.Read
-	fresh []occurrence.Observed
+func (g *graph) withTheirContent(evs []occurrence.Observed) (whole, lost []occurrence.Observed, why error) {
+	for _, ev := range evs {
+		if ev.Data != nil {
+			whole = append(whole, ev)
+		} else if is, err := g.streamLog(ev.Stream).Whole(ev); err == nil {
+			whole = append(whole, is)
+		} else {
+			lost, why = append(lost, ev), err
+		}
+	}
+	return whole, lost, why
 }
 
-func (c *streamReading) apply(g *graph) (err error) {
-	of, read := g.streamCalled(c.Name)
-	if of == nil {
-		return nil
+func (g *graph) eachLog(do func(stream string, log streams.Log)) {
+	for n := range all[thing](g) {
+		if s, is := n.(*Stream); is {
+			do(s.name, s.log())
+		}
+		for _, s := range n.tendedBy().streams {
+			if !s.inMemory {
+				do(s.Name, s.log())
+			}
+		}
 	}
-	read.openLog(g, of, c.Name)
-	if read.ended.Load() != nil {
-		read.ended.Store(nil)
-	}
-	is := read.state()
-	c.fresh, err = c.Read.To(&is, read.log(), g.whoTakes(c.Name))
-	read.held.Store(&is)
-	return err
 }
 
 type streamEnded struct{ name string }

@@ -12,7 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func TestATimeThatPassesWhileWhatItReliesOnIsRedIsAGapOnlyIfEachRunCounts(t *testing.T) {
+func TestWhatComesDueWhileWhatItReliesOnIsRedRunsOnceItsWellAgain(t *testing.T) {
 	a := testApp(t)
 	const hourly = "schedule: \"0 * * * *\"\nstaleness: 100h\nrelies-on: [analysis]\n"
 	trustedProgram(t, a, "analysis", "", "true\n")
@@ -21,38 +21,42 @@ func TestATimeThatPassesWhileWhatItReliesOnIsRedIsAGapOnlyIfEachRunCounts(t *tes
 	for _, name := range []string{"analysis", "sheet", "report"} {
 		setEnabled(t, a, name, true)
 	}
-	hour := time.Now().Truncate(time.Hour)
-	due := func(h int) time.Time { return hour.Add(time.Duration(h) * time.Hour) }
-	ran := func(name string, h int, o runstatus.Outcome) {
-		recordRun(a, occurrence.At(name, occurrence.OnEvent, due(h)), runstatus.Run{StartedAt: due(h), Outcome: o})
-	}
 	tick := ticksOf(t, a)
-	tick(due(-4).Add(-time.Minute))
-	recordRan(t, a, "analysis", runstatus.Run{StartedAt: due(-4), Outcome: runstatus.OutcomeFailed})
-	tick(due(-4).Add(time.Minute))
-	tick(time.Now())
-	for _, name := range []string{"sheet", "report"} {
-		if e := entryOf(t, a, name); e.Health != runstatus.HealthError || e.NextRunAt != nil || !a.graph.toDo(name).items.Empty() && name == "report" {
-			t.Fatalf("held back: %+v", e)
+	tick(hoursAgo(4).Add(-time.Minute))
+	recordRan(t, a, "analysis", runstatus.Run{StartedAt: hoursAgo(4), Outcome: runstatus.OutcomeFailed})
+	for h := range 5 {
+		tick(hoursAgo(4 - h).Add(time.Second))
+	}
+	tookTimeFor := func(name string) (times []string) {
+		for _, r := range ok(history.List(a.Layout.History(), history.Filter{Hook: name}))(t) {
+			if r.Outcome != runstatus.OutcomeMissed {
+				times = append(times, r.Occurrence)
+			}
 		}
-		if runs, _ := history.List(a.Layout.History(), history.Filter{Hook: name}); len(runs) != 0 {
-			t.Fatalf("held back, %s ran, or says it didn't: %+v", name, runs)
+		return times
+	}
+	passedOver := map[string]int{"sheet": 4, "report": 0}
+	for name, gaps := range passedOver {
+		if e := entryOf(t, a, name); e.Health != runstatus.HealthError || e.NextRunAt != nil || e.Gaps != gaps || len(tookTimeFor(name)) != 0 || len(a.graph.automation(name).waits()) != 1 {
+			t.Fatalf("held back: %+v, waits for %v", e, a.graph.automation(name).waits())
 		}
 	}
 	recordRan(t, a, "analysis", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess})
-	if e := entryOf(t, a, "report"); e.Health != runstatus.HealthOK || e.Gaps != 0 {
-		t.Fatalf("well again, what it was held back from leaves nothing: %+v", e)
+	for range 2 {
+		tick(time.Now())
 	}
-	if e := entryOf(t, a, "sheet"); e.Health != runstatus.HealthAttention || e.Gaps != 5 || !e.OldestGap.At.Equal(due(-4)) {
-		t.Fatalf("well again, each time it was held back is a gap: %+v", e)
+	for name, gaps := range passedOver {
+		if e := entryOf(t, a, name); e.Gaps != gaps || gaps > 0 && !e.OldestGap.At.Equal(hoursAgo(4)) || !slices.Equal(tookTimeFor(name), []string{occurrence.Key(hoursAgo(0))}) {
+			t.Fatalf("well again, it ran for %v: %+v", tookTimeFor(name), e)
+		}
 	}
-	ran("sheet", -4, runstatus.OutcomeSuccess)
-	if e := entryOf(t, a, "sheet"); e.Gaps != 4 {
+	recordRun(a, occurrence.At("sheet", occurrence.OnEvent, hoursAgo(4)), runstatus.Run{StartedAt: hoursAgo(4), Outcome: runstatus.OutcomeSuccess})
+	if e := entryOf(t, a, "sheet"); e.Gaps != 3 {
 		t.Fatalf("one gap ran: %+v", e)
 	}
 }
 
-func TestAnEventThatComesWhileItsHeldBackIsAGapToCatchUpOnIfEachRunCounts(t *testing.T) {
+func TestAnEventThatComesWhileItsHeldBackRunsOnceOnceItCan(t *testing.T) {
 	a := testApp(t)
 	trustedProgram(t, a, "analysis", "", "true\n")
 	setEnabled(t, a, "analysis", true)
@@ -62,19 +66,22 @@ func TestAnEventThatComesWhileItsHeldBackIsAGapToCatchUpOnIfEachRunCounts(t *tes
 	recordRan(t, a, "analysis", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeFailed})
 	hear(listen(t, a), "cal", event("m1", "meeting.started", time.Now()))
 	told := len(notificationsOf(t, a))
-	for name, want := range map[string]int{"sheet": 1, "report": 0} {
-		if gaps, err := asked(a).Gaps(name, time.Now()); err != nil || len(gaps) != want || !a.graph.toDo(name).items.Empty() && want == 0 || len(gotEvents(a, name)) != 0 {
-			t.Fatalf("held back, %s has the gaps %+v, %v", name, gaps, err)
+	for _, name := range []string{"sheet", "report"} {
+		if gaps := ok(asked(a).Gaps(name, time.Now()))(t); len(gaps) != 0 || len(a.graph.automation(name).waits()) != 1 || len(gotEvents(a, name)) != 0 {
+			t.Fatalf("held back, %s has the gaps %+v, and ran for %v", name, gaps, gotEvents(a, name))
 		}
 	}
 	recordRan(t, a, "analysis", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess})
-	a = a.reloaded(t)
-	caughtUpBy(t, a, "sheet")
-	if got := gotEvents(a, "sheet"); !slices.Equal(got, []string{"m1"}) {
-		t.Fatalf("caught up on %v", got)
+	b := whatACrashLeaves(t, a)
+	startedAgain(t, b, "sheet")
+	waitUntil(t, "report ran too", func() bool { return b.graph.automation("report").waitsForNothing() && !b.graph.runsOrWillRun("report") })
+	for _, name := range []string{"sheet", "report"} {
+		if got := gotEvents(b, name); !slices.Equal(got, []string{"m1"}) {
+			t.Fatalf("%s ran for %v", name, got)
+		}
 	}
-	for _, n := range notificationsOf(t, a)[told:] {
-		if n.Hook != "analysis" && !n.Gaps {
+	for _, n := range notificationsOf(t, b)[told:] {
+		if n.Hook != "analysis" {
 			t.Fatalf("being held back was told: %+v", n)
 		}
 	}
@@ -128,7 +135,7 @@ func TestARunWaitingAsWhatItReliesOnTurnsRedLeavesNothing(t *testing.T) {
 	if err := j.Work.(*automationRun).run(t.Context()); err == nil {
 		t.Fatal("it ran while what it relies on is red")
 	}
-	waitUntil(t, "nothing recorded, and nothing left to run", func() bool { return n.lastRun() == nil && n.toDo().items.Empty() })
+	waitUntil(t, "nothing recorded, and nothing left to run", func() bool { return n.lastRun() == nil && n.waitsForNothing() })
 }
 
 func TestWhatAnAutomationNeedsIsntNeededByTheOneThatReliesOnIt(t *testing.T) {

@@ -136,7 +136,7 @@ func TestRecordsFromBeforeOriginsStillMatch(t *testing.T) {
 	for _, h := range []int{10, 12} {
 		recordMissed(a, occurrence.At("sheet", occurrence.OnEvent, at(h)), droppedRun(nil, "not run"))
 	}
-	if runs, err := history.List(a.Layout.History(), history.Filter{Hook: "sheet"}); err != nil || len(runs) != 3 {
+	if runs, err := history.List(a.Layout.History(), history.Filter{Hook: "sheet"}); err != nil || len(runs) != 5 {
 		t.Fatalf("recorded again: %+v %v", runs, err)
 	}
 	gaps := fmt.Sprintf("%s/schedule/missed %s/schedule/failed %s/schedule/missed %s/schedule/missed",
@@ -146,7 +146,7 @@ func TestRecordsFromBeforeOriginsStillMatch(t *testing.T) {
 	}
 	started := at(13).Add(time.Minute)
 	recordRun(a, occurrence.At("sheet", occurrence.OnEvent, at(13)), runstatus.Run{StartedAt: started, FinishedAt: &started, Outcome: runstatus.OutcomeSuccess})
-	if b, err := os.ReadFile(filepath.Join(dir, day+"T130100Z.json")); err != nil || string(b) != strings.Replace(written(13, runstatus.OutcomeSuccess), "T130100", "T130100Z", 1) {
+	if b, err := os.ReadFile(filepath.Join(dir, day+"T130100Z.json")); err != nil || string(b) != strings.NewReplacer("T130100", "T130100Z", `"success"`, "\"success\",\n  \"standsAlone\": true").Replace(written(13, runstatus.OutcomeSuccess)) {
 		t.Fatalf("written:\n%s %v", b, err)
 	}
 	if run := entryOf(t, a, "sheet").LastRun; run == nil || run.Origin != occurrence.StoredClock {
@@ -158,9 +158,9 @@ func TestRecordsFromBeforeOriginsStillMatch(t *testing.T) {
 }
 
 const wantPlans = `sheet
-gaps: 11-17T06/schedule/missed 11-17T07/schedule/failed 11-17T09/schedule/stopped 11-17T10/schedule/missed 11-17T11/schedule/missed 11-17T12/schedule/missed 11-17T13/schedule/missed 11-17T14/schedule/missed 11-17T19/schedule/missed 11-17T22/schedule/missed 11-17T23/schedule/missed 11-18T00/schedule/missed 11-18T01/schedule/missed 11-18T02/schedule/missed 11-18T03/schedule/missed 11-18T04/schedule/missed 11-18T05/schedule/missed 11-18T06/schedule/missed 11-18T07/schedule/missed 11-18T08/schedule/missed 11-18T09/schedule/missed 11-18T11/schedule/failed
-take: 11-17T06/schedule/missed 11-17T07/schedule/failed 11-17T09/schedule/stopped 11-17T10/schedule/missed 11-17T11/schedule/missed 11-17T12/schedule/missed 11-17T13/schedule/missed 11-17T14/schedule/missed 11-17T19/schedule/missed 11-17T22/schedule/missed 11-17T23/schedule/missed 11-18T00/schedule/missed 11-18T01/schedule/missed 11-18T02/schedule/missed 11-18T03/schedule/missed 11-18T04/schedule/missed 11-18T05/schedule/missed 11-18T06/schedule/missed 11-18T07/schedule/missed 11-18T08/schedule/missed
-left: 2
+gaps: 11-17T06/schedule/missed 11-17T07/schedule/failed 11-17T09/schedule/stopped 11-17T10/schedule/missed 11-17T11/schedule/missed 11-17T12/schedule/missed 11-17T13/schedule/missed 11-17T14/schedule/missed 11-17T15/schedule/missed 11-17T19/schedule/missed 11-17T22/schedule/missed 11-17T23/schedule/missed 11-18T00/schedule/missed 11-18T01/schedule/missed 11-18T02/schedule/missed 11-18T03/schedule/missed 11-18T04/schedule/missed 11-18T05/schedule/missed 11-18T06/schedule/missed 11-18T07/schedule/missed 11-18T08/schedule/missed 11-18T09/schedule/missed 11-18T11/schedule/failed 11-18T12/schedule/missed
+take: 11-17T06/schedule/missed 11-17T07/schedule/failed 11-17T09/schedule/stopped 11-17T10/schedule/missed 11-17T11/schedule/missed 11-17T12/schedule/missed 11-17T13/schedule/missed 11-17T14/schedule/missed 11-17T15/schedule/missed 11-17T19/schedule/missed 11-17T22/schedule/missed 11-17T23/schedule/missed 11-18T00/schedule/missed 11-18T01/schedule/missed 11-18T02/schedule/missed 11-18T03/schedule/missed 11-18T04/schedule/missed 11-18T05/schedule/missed 11-18T06/schedule/missed 11-18T07/schedule/missed
+left: 4
 daily
 gaps: 11-05T09/schedule/missed 11-06T09/schedule/missed 11-09T09/schedule/missed 11-10T09/schedule/missed 11-11T09/schedule/missed 11-12T09/schedule/missed 11-13T09/schedule/missed 11-17T09/schedule/missed 11-18T09/schedule/missed
 take: 11-05T09/schedule/missed 11-06T09/schedule/missed 11-09T09/schedule/missed 11-10T09/schedule/missed 11-11T09/schedule/missed 11-12T09/schedule/missed 11-13T09/schedule/missed 11-17T09/schedule/missed 11-18T09/schedule/missed

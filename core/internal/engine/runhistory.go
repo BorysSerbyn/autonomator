@@ -21,6 +21,7 @@ const (
 	historyKey = "history:"
 	theRuns    = "runs"
 	theUnfiled = "unfiled"
+	theGaps    = "gaps"
 
 	fileAgain  = time.Minute
 	rateWindow = time.Hour
@@ -34,6 +35,9 @@ type runHistory struct {
 	unfiled  unsaved
 	costing  value[string]
 	onEvents value[string]
+	gaps     namedValue[history.Gaps]
+	gapsFrom ownValue[time.Time]
+	looker   *Controller
 }
 
 type whatRuns interface {
@@ -88,7 +92,7 @@ func costMoney(e *history.Entry) bool { return e.Result != nil && e.Result.CostU
 func isAHistory(key string) bool { return strings.HasPrefix(key, historyKey) }
 
 func tookTime(e history.Entry) bool {
-	return e.Outcome.Started() && (e.FinishedAt == nil || e.FinishedAt.After(e.StartedAt))
+	return e.Outcome.Started() && (e.FinishedAt == nil || !e.FinishedAt.Equal(e.StartedAt))
 }
 
 func inShort(e history.Entry) history.Entry {
@@ -171,7 +175,9 @@ func (n *runHistory) files(e history.Entry) (history.Entry, error) {
 	} else {
 		_, err = n.runs.Append(e)
 	}
-	n.unfiled.saved(n.name+"'s run history", err)
+	if n.unfiled.saved(n.name+"'s run history", err); err == nil && n.knowsItsGaps() {
+		n.gaps.Store(new(n.itsGaps().After(&e)))
+	}
 	return e, err
 }
 
@@ -229,3 +235,12 @@ func (g *graph) eachRun(do func(*history.Entry)) {
 func settlesHowItGoes(e history.Entry) bool {
 	return isALastRun(e) && e.Ended() && e.Outcome != runstatus.OutcomeStopped
 }
+
+func (n *runHistory) itsGaps() history.Gaps {
+	if is := n.gaps.Load(); is != nil {
+		return *is
+	}
+	return history.Gaps{}
+}
+
+func (n *runHistory) knowsItsGaps() bool { return n.gapsFrom.Load() != nil }

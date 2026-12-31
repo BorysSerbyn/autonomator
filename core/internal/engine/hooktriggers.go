@@ -28,7 +28,6 @@ type input interface {
 type fromOutside struct {
 	Stream string
 	Event  string
-	For    string
 	gate
 	noOutput
 	brings func(ev occurrence.Observed) bool
@@ -127,7 +126,7 @@ func (t fromOutside) hears(hook string, ev occurrence.Observed) bool {
 		_, came := occurrence.Schedule(t.Event).Within(hook, tick)
 		return came
 	}
-	return ev.Reaches(cmp.Or(t.For, hook)) && (automations.On{Stream: t.Stream, Type: t.Event}).Matches(ev.Type)
+	return ev.Reaches(hook) && (automations.On{Stream: t.Stream, Type: t.Event}).Matches(ev.Type)
 }
 
 func (t fromStateChange) hears(_ string, ev occurrence.Observed) bool {
@@ -157,6 +156,8 @@ type trigger struct {
 }
 
 type wanted struct{ stream, part, event string }
+
+func (t *trigger) endsInALine() bool { return t.takes != nil }
 
 func (t *trigger) is(as *trigger) bool { return t.hook == as.hook && t.wanted == as.wanted }
 

@@ -164,9 +164,7 @@ func (q *hookAsked) answer(_ context.Context, g *graph) (any, error) {
 	g.asOfNow(v.Dependencies)
 	if q.Shown {
 		v.PingURL, v.Source = g.app.pingURL(rd.node), rd.def.Source()
-		if its := lineTo[aToDoList](rd.node); its != nil {
-			v.GapList = its.openGaps(time.Now())
-		}
+		v.GapList = rd.node.gapsShown(time.Now())
 	}
 	return v, nil
 }

@@ -111,7 +111,7 @@ func TestEachEventIsNewOnceForAWeekAcrossARestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fresh, err := log.New([]occurrence.Observed{{ID: "1"}, {ID: "2"}, {ID: "1"}}, "", now, heardBy("acts")); err != nil || len(fresh) != 2 {
+	if fresh, err := log.New([]occurrence.Observed{{ID: "1"}, {ID: "2"}, {ID: "1"}}, "", now, heardBy("acts")); err != nil || len(fresh) != 2 || !fresh[1].Heard.Equal(now) {
 		t.Fatalf("fresh %+v %v", fresh, err)
 	}
 	if log, err = streams.OpenLog(dir); err != nil {

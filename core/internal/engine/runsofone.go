@@ -6,7 +6,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -54,15 +53,21 @@ func (g *graph) runsNow() (now []history.Entry) {
 type runsRead struct {
 	last, ended, settled *runstatus.Run
 	priced               history.Entry
+	gaps                 history.Gaps
 }
 
 func (n *runHistory) read() runsRead {
 	priced, _ := n.runs.Newest(func(e history.Entry) bool { return e.Result != nil })
-	return runsRead{n.newest(isALastRun), n.newest(func(e history.Entry) bool { return isALastRun(e) && e.Ended() }), n.newest(settlesHowItGoes), priced}
+	return runsRead{n.newest(isALastRun), n.newest(func(e history.Entry) bool { return isALastRun(e) && e.Ended() }), n.newest(settlesHowItGoes), priced, history.Gaps{}}
 }
 
 func (n *runHistory) runsRead() evaluating.Input[runsRead] {
-	return evaluating.State(partOf(n.Key(), theRuns), n.read)
+	return evaluating.Of2(evaluating.State(partOf(n.Key(), theRuns), n.read), &n.gaps, func(is runsRead, gaps *history.Gaps) runsRead {
+		if gaps != nil {
+			is.gaps = *gaps
+		}
+		return is
+	})
 }
 
 func (n *automation) runsRead() evaluating.Input[runsRead] {
@@ -105,19 +110,17 @@ func (n *automation) ranSince(at time.Time, each func(*history.Entry)) error {
 	return n.history().runs.Since(at, each)
 }
 
-func (n *automation) leftOf(i todo.Item) (left todo.Item, err error) {
-	left = i
-	err = n.ranSince(i.DueSince(), func(e *history.Entry) { _, left = left.RanIn(e) })
-	return left, err
-}
-
-func (n *automation) hadItsTurn(i todo.Item) bool {
-	left, _ := n.leftOf(i)
-	return left.IsOver()
-}
-
-func (n *automation) runsSomethingBut(i todo.Item) bool {
-	return n.hasNow(func(r *history.Entry) bool { return !r.Ended() && r.Occurrence != i.Key() })
-}
-
 func isATimesRun(e history.Entry) bool { return e.Origin == occurrence.StoredClock && e.For != nil }
+
+func (n *runHistory) newestTime(since, upTo time.Time) (last, began time.Time, err error) {
+	last = since
+	looks := func(e *history.Entry) {
+		if isATimesRun(*e) && e.For.After(last) && !e.For.After(upTo) {
+			last, began = *e.For, e.StartedAt
+		}
+	}
+	if n.runs.EachKept(looks); began.IsZero() {
+		err = n.runs.Back(func() time.Time { return last }, looks)
+	}
+	return last, began, err
+}

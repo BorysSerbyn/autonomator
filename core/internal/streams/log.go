@@ -209,9 +209,11 @@ func (l Log) New(events []occurrence.Observed, cursor string, now time.Time, who
 	if l.a == nil {
 		return events, nil
 	}
+	now = occurrence.ByTheClock(now)
 	var fresh []occurrence.Observed
 	for _, e := range events {
 		if !l.has(e.ID, now) && !slices.ContainsFunc(fresh, func(f occurrence.Observed) bool { return f.ID == e.ID }) {
+			e.Heard = now
 			fresh = append(fresh, e)
 		}
 	}
@@ -248,6 +250,20 @@ func (l Log) Waiting() (evs []occurrence.Observed, err error) {
 	return evs, errors.Join(errs...)
 }
 
+func (l Log) Whole(ev occurrence.Observed) (occurrence.Observed, error) {
+	e, waits := l.waiting.of(ev.ID)
+	if !waits {
+		return ev, nil
+	}
+	whole, err := l.whole(e)
+	if err != nil {
+		return ev, err
+	}
+	is := whole.Waits.Observed
+	is.Heard = e.At
+	return is, nil
+}
+
 func (l Log) EachWaiting(do func(ev occurrence.Observed, whoFor []string)) {
 	for _, e := range l.waiting.all() {
 		ev := e.Waits.Observed
@@ -281,6 +297,27 @@ func (l Log) IsFor(event, name string) (is, logged bool) {
 
 func (l Log) WaitsForThese(event string, names []string) error {
 	return l.changesWaiting(event, func(w *waiting) { w.For = names })
+}
+
+func (l Log) WaitsAlsoFor(ev occurrence.Observed, name string) error {
+	if l.a == nil {
+		return nil
+	}
+	if _, waits := l.waiting.of(ev.ID); waits {
+		return l.changesWaiting(ev.ID, func(w *waiting) {
+			if len(w.For) > 0 && !slices.Contains(w.For, name) {
+				w.For = append(slices.Clone(w.For), name)
+			}
+		})
+	}
+	e, logged := l.a.Newest(func(e logEntry) bool { return e.Event == ev.ID })
+	if e.Waits = (&waiting{Observed: ev, For: []string{name}}); logged {
+		return l.changes(e)
+	}
+	e.Event, e.At = ev.ID, ev.Heard
+	e, err := l.a.Append(e)
+	l.waiting.now(e)
+	return err
 }
 
 func (l Log) WaitsNoMore(event string, forThese ...string) error {

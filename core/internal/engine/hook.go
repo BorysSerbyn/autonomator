@@ -107,7 +107,7 @@ func (f *flow[In, Out]) Fire(ctx context.Context, by mainloop.Fired) error {
 		by.Again(f.pace.retryAfter)
 	}
 	if f.failures != nil && (did || err != nil || f.whyFailed() != "") {
-		f.record(asked, notSaidYet(err))
+		f.record(asked, err)
 	}
 	return err
 }

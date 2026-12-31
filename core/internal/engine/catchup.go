@@ -5,9 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -118,19 +121,24 @@ func backfillOccurrences(name string, b Backfill, c RunConfig, configErr error, 
 	return at, nil
 }
 
-func (a *App) requestCatchUp(name string, backfill []time.Time) error {
+func (a *App) requestCatchUp(ctx context.Context, name string, backfill []time.Time) error {
 	n, err := a.graph.automationNamed(name)
 	if err != nil {
 		return err
 	}
-	if n.toDo().catchesUp() {
+	if n.catchesUp() {
 		return errCatchingUp(name)
 	}
-	opened, err := a.backfillGaps(name, backfill)
+	n.history().looksForItsGaps(ctx)
+	opened, err := a.toBackfill(name, backfill)
 	if err != nil {
 		return err
 	}
-	return a.change(&catchUpRequested{Name: name, At: time.Now(), Backfill: opened})
+	var times []time.Time
+	for _, gap := range opened {
+		times = append(times, *gap.Time)
+	}
+	return a.graph.appliesAndSaves(context.Background(), &catchUpRequested{Name: name, At: time.Now(), Backfill: times})
 }
 
 func (g *graph) mayCatchUp(def *automationDefinition) error {
@@ -141,7 +149,7 @@ func (g *graph) mayCatchUp(def *automationDefinition) error {
 		return def.BadSetting
 	case !def.Config.StandsAlone:
 		return errSupersedes(name)
-	case n.toDo().catchesUp():
+	case n.catchesUp():
 		return errCatchingUp(name)
 	}
 	return n.mayRun(def, false)
@@ -156,25 +164,117 @@ func errCatchingUp(name string) error {
 type catchUpRequested struct {
 	Name     string
 	At       time.Time
-	Backfill []todo.Item
+	Backfill []time.Time
 }
+
+func (c *catchUpRequested) savedIn() string { return automationKey + c.Name }
 
 func (c *catchUpRequested) apply(g *graph) error {
 	n, err := g.automationNamed(c.Name)
 	if err != nil {
 		return err
 	}
-	its := n.toDo()
-	if its.catchesUp() {
+	if n.catchesUp() {
 		return errCatchingUp(c.Name)
 	}
-	var errs []error
-	for _, gap := range c.Backfill {
-		errs = append(errs, its.items.Add(gap))
+	told := n.toldOfGaps().backfilling(c.Backfill, c.At)
+	if open := n.openGapsAs(told, c.At); len(open) > 0 {
+		told.CatchUp = &askedCatchUp{Asked: c.At, Since: occurrence.Earlier(c.At, open[0].At())}
+		for _, gap := range open[:min(len(open), CatchUpMax)] {
+			told.CatchUp.Of = append(told.CatchUp.Of, gap.Key())
+		}
 	}
-	var take []string
-	for _, g := range its.openGaps(c.At) {
-		take = append(take, g.Occurrence)
+	return n.told.holds(told)
+}
+
+type catchUpEnded struct {
+	Name    string
+	Stopped bool
+}
+
+func (c *catchUpEnded) savedIn() string { return automationKey + c.Name }
+
+func (c *catchUpEnded) apply(g *graph) error {
+	if n := g.automation(c.Name); n != nil {
+		return n.endsCatchUp(c.Stopped)
 	}
-	return errors.Join(append(errs, its.items.CatchUp(take[:min(len(take), CatchUpMax)], c.At))...)
+	return nil
+}
+
+type gapToRun struct {
+	openGap
+	asked time.Time
+}
+
+func (g openGap) occurrence(hook string) occurrence.Actual {
+	origin := occurrence.CatchUp
+	if g.backfilled {
+		origin = occurrence.Backfill
+	}
+	if g.Time != nil {
+		return occurrence.At(hook, origin, g.At())
+	}
+	return occurrence.Of(hook, origin, g.Events...)
+}
+
+func (n *automation) isStillToRun(gap gapToRun) bool {
+	told := n.toldOfGaps()
+	return told.CatchUp != nil && told.CatchUp.Asked.Equal(gap.asked) && isOpen(n.toCatchUpOn(), gap.Key())
+}
+
+var errNotKept = errors.New("its event wasn't kept")
+
+func (n *automation) recall(gap gapToRun) (occurrence.Actual, error) {
+	why := gap.occurrence(n.name)
+	if gap.Time != nil {
+		return why, nil
+	}
+	first, err := history.Read(n.history().runs, gap.First)
+	if err != nil {
+		return why, err
+	}
+	kept := gap.Kept(first)
+	if len(kept) == 0 {
+		return why, fmt.Errorf("%s: %w", why.Key(), errNotKept)
+	}
+	return occurrence.Of(n.name, why.Origin(), kept...), nil
+}
+
+func isAnAutomation(key string) bool { return strings.HasPrefix(key, automationKey) }
+
+func saysHowCatchUpsWent(_ context.Context, a *App, _ tryAgain) (ownChange[*notifyTool], error) {
+	var toldUntil time.Time
+	if at := a.graph.notifyTool().toldOfCatchUps.Load(); at != nil {
+		toldUntil = *at
+	}
+	var told []reporters.Notice
+	latest, before := toldUntil, announced(a.graph.notifyTool().notices().Kept())
+	for n := range all[*automation](a.graph) {
+		if is := n.caughtUp.Load(); is != nil && is.at.After(toldUntil) {
+			latest = occurrence.Later(latest, is.at)
+			notice := n.catchUpNotice(*is).notified().Notice
+			if !slices.ContainsFunc(before, func(was notifications.Notification) bool {
+				return was.Title == notice.Title && !was.At.Before(is.StartedAt)
+			}) {
+				told = append(told, notice)
+			}
+		}
+	}
+	if latest.Equal(toldUntil) {
+		return nil, nil
+	}
+	return func(n *notifyTool) error { return errors.Join(n.files(told), n.toldOfCatchUps.holds(latest)) }, nil
+}
+
+func (n *automation) catchUpNotice(c caughtUp) Notification {
+	took := c.Done + c.Failed + c.Left
+	title := fmt.Sprintf("Caught up %d of %d", c.Done, took)
+	if c.stopped {
+		title = fmt.Sprintf("Stopped: caught up %d of %d, %d not run", c.Done, took, c.Left)
+	}
+	if c.Failed > 0 {
+		title += fmt.Sprintf("; %d failed", c.Failed)
+	}
+	return Notification{Notice: reporters.Notice{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: n.name + ": " + title,
+		Body: runstatus.GapCount(len(n.openGaps(time.Now()))) + " gaps left.", Target: runstatus.Target{Hook: n.name, Section: n.section(), Gaps: true}}}}
 }

@@ -47,7 +47,7 @@ func (c *onTheClock) dies() {
 func (c *onTheClock) at(now time.Time) {
 	c.t.Helper()
 	c.tick(now)
-	waitUntil(c.t, "its place noted", func() bool { return !c.p.loop.Busy("take in what automation sheet has to run") })
+	waitUntil(c.t, "its place noted", func() bool { return !c.p.loop.Busy("keep the place of automation sheet on the clock") })
 }
 
 func (c *onTheClock) goes() {
@@ -95,12 +95,48 @@ func hours(ago ...int) string {
 
 const hourly = "schedule: \"0 * * * *\"\nstaleness: 100h\n"
 
+func TestAPlaceNotedBeforeOrAfterTheTimeIsReadKeepsWhatCameDue(t *testing.T) {
+	for what, readsTheTime := range map[string]func(c *onTheClock, at time.Time, notes func()){
+		"before": func(c *onTheClock, at time.Time, notes func()) {
+			notes()
+			if err := ranNamed(c.a, "keep the place of automation sheet as it's turned off or edited"); err != nil {
+				c.t.Fatal(err)
+			}
+			c.reads(at)
+		},
+		"after": func(c *onTheClock, at time.Time, notes func()) {
+			c.reads(at)
+			c.p.loop.Going.Wait()
+			notes()
+		},
+	} {
+		t.Run(what, func(t *testing.T) {
+			c := runsHourly(t, hourly)
+			c.goes()
+			c.at(hoursAgo(1).Add(-time.Minute))
+			c.p.loop.Going.Wait()
+			due := hoursAgo(1).Add(time.Minute)
+			readsTheTime(c, due, func() { c.a.graph.automation("sheet").isAsOf(c.a, due) })
+			waitUntil(t, "it to run", func() bool { return len(c.ran()) == 1 })
+			c.has(hours(1), "")
+		})
+	}
+}
+
+func (c *onTheClock) reads(at time.Time) {
+	c.t.Helper()
+	clock := c.a.graph.clock()
+	if err := c.a.change(&changeOf[*clockStream]{clock, func(n *clockStream) error { return n.ticked.holds(timeRead{at: at, hadItsTurn: at}) }}); err != nil {
+		c.t.Fatal(err)
+	}
+}
+
 func TestATimeHandedOverBeforeTheDaemonDiesRunsOnceItsBack(t *testing.T) {
 	c := runsHourly(t, hourly)
 	c.at(hoursAgo(5).Add(-time.Minute))
 	c.p.stop()
-	takesIn(c.a, "sheet", occurrence.Observed{Type: occurrence.Ticked, Stream: theClock, Data: occurrence.Tick{Since: hoursAgo(5).Add(-time.Minute), At: hoursAgo(3).Add(time.Minute)}.Data()})
-	waits := c.a.graph.toDo("sheet").items.Waiting()
+	c.a.graph.automation("sheet").isAsOf(c.a, hoursAgo(3).Add(time.Minute))
+	waits := c.a.graph.automation("sheet").waits()
 	if len(waits) != 1 {
 		t.Fatalf("it took in %+v", waits)
 	}
@@ -109,7 +145,7 @@ func TestATimeHandedOverBeforeTheDaemonDiesRunsOnceItsBack(t *testing.T) {
 	c.at(hoursAgo(3).Add(2 * time.Minute))
 	c.p.loop.Going.Wait()
 	c.has(hours(3), hours(5, 4))
-	_ = c.p.disp.Take(t.Context(), jobFor(c.a, "sheet", waits[0]))
+	_ = c.p.disp.Take(t.Context(), *c.a.graph.automation("sheet").jobFor(waits[0], nil))
 	c.p.loop.Going.Wait()
 	c.at(hoursAgo(3).Add(3 * time.Minute))
 	c.dies()
@@ -221,7 +257,7 @@ func TestATimeThatGoesStaleIsOneGapAcrossARestart(t *testing.T) {
 		c.p.loop.Going.Wait()
 	}
 	c.has("", hours(5, 4, 3))
-	if runs := timesOf(t, c.a, "sheet"); len(runs) != 2 {
+	if runs := timesOf(t, c.a, "sheet"); len(runs) != 3 {
 		t.Fatalf("recorded %q", runs)
 	}
 }
@@ -238,17 +274,17 @@ func TestAWindowMissedAsTheDaemonDiesIsToldOnce(t *testing.T) {
 		}
 	}
 	through(hoursAgo(5).Add(5 * time.Minute))
-	place := a.graph.toDo("check").isAt()
+	place := a.graph.automation("check").isAt()
 	through(hoursAgo(5).Add(12 * time.Minute))
 	if got := gotEvents(a, "check"); len(got) != 1 {
 		t.Fatalf("told %q", got)
 	}
-	a.graph.toDo("check").moveTo(place)
+	a.graph.automation("check").place.Store(&place)
 	through(hoursAgo(5).Add(14 * time.Minute))
 	if got := gotEvents(a, "check"); len(got) != 1 {
 		t.Fatalf("told again: %q", got)
 	}
-	if now := a.graph.toDo("check").isAt(); now.Expected.Equal(*place.Expected) {
+	if now := a.graph.automation("check").isAt(); now.Expected.Equal(*place.Expected) {
 		t.Fatal("its place isn't noted again")
 	}
 }

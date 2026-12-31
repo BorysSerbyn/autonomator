@@ -1,1 +1,1 @@
-toDoList.hearsWhatComes: what it puts out is triggers, and a trigger looks for itself when an event comes
+automation.hearsWhatsInItsFile: what it puts out is triggers, and a trigger looks for itself when an event comes

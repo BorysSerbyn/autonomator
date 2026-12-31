@@ -148,7 +148,7 @@ func (d *daemon) answer(ctx context.Context, x any, log io.Writer) (any, error) 
 	}
 	switch x := x.(type) {
 	case Mutation:
-		return x, d.live.writer.applyAndAwait(ctx, x)
+		return x, d.live.appliesAndSaves(ctx, x)
 	case act:
 		return x.act(ctx, d, log)
 	}

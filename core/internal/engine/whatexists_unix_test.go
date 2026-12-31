@@ -58,10 +58,11 @@ func TestANeedNotReadYetLetsNothingRunOrBeTrusted(t *testing.T) {
 	if err := g.mayCatchUp(n.runnable()); err == nil || !strings.Contains(err.Error(), "catching up already") {
 		t.Errorf("asked to catch up while it does: %v", err)
 	}
-	gap := n.toDo().items.Due()[0]
 	readable()
 	_ = g.settle(ctx)
-	j := jobFor(a, n.name, gap)
+	n.history().looksForItsGaps(ctx)
+	gap := n.toCatchUpOn()[0]
+	j := n.jobForGap(gapToRun{gap, n.toldOfGaps().CatchUp.Asked})
 	if err := j.Work.(*automationRun).run(ctx); err != nil {
 		t.Errorf("its catch-up doesn't have the app it needs read, and go on: %v", err)
 	}

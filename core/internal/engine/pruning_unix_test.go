@@ -3,7 +3,6 @@
 package engine
 
 import (
-	"errors"
 	"testing"
 	"time"
 
@@ -30,21 +29,20 @@ func TestATimeWhoseRunGoesBeforeTheFirstTickDoesntComeDueAgain(t *testing.T) {
 	a = a.reloaded(t)
 	n := loaded(a).automation("monthly")
 	ran := func() []archive.Filing { return ok(n.history().runs.Listed())(t) }
-	if len(ran()) != 1 {
-		t.Fatalf("before: %+v", ran())
-	}
-	for range 2 {
-		if err := errors.Join(decidedNow(a, n.history(), n.history().prune), decidedNow(a, n.toDo(), n.toDo().prune)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if len(ran()) != 0 {
-		t.Fatalf("kept past its days: %+v", ran())
+	prunes := func() { must(t, decidedNow(a, n.history(), n.history().prune)) }
+	if prunes(); len(ran()) != 1 {
+		t.Fatalf("its place on the clock is before it, and what shows it ran is gone: %+v", ran())
 	}
 	p := pipelineOf(t, a)
-	ticksOn(t, p)(time.Now())
-	p.loop.Going.Wait()
-	if len(ran()) != 0 {
+	ticks := func() {
+		ticksOn(t, p)(time.Now())
+		p.loop.Going.Wait()
+	}
+	ticks()
+	if prunes(); len(ran()) != 0 {
+		t.Fatalf("kept past its days: %+v", ran())
+	}
+	if ticks(); len(ran()) != 0 {
 		t.Fatalf("it came due again: %+v", timesOf(t, a, "monthly"))
 	}
 }

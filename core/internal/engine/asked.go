@@ -62,16 +62,16 @@ func (p *pipeline) stopAsked(ctx context.Context, name string) (Stopped, error) 
 		return Stopped{}, err
 	}
 	asked := time.Now()
-	catching := x.toDo().catchesUp()
+	catching := x.catchesUp()
 	if catching {
-		if err := p.a.graph.writer.apply(&catchUpEnded{Name: name, Stopped: true}); err != nil {
+		if err := p.a.graph.appliesAndSaves(ctx, &catchUpEnded{Name: name, Stopped: true}); err != nil {
 			return Stopped{}, err
 		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, stopWait+p.stopGrace(name))
 	defer cancel()
-	dropped := p.disp.Drop(ctx, name, errors.New(stoppedWhileWaiting))
 	waiting, err := x.turnsAwayWhatWaits(stoppedWhileWaiting)
+	dropped := p.disp.Drop(ctx, name, errors.New(stoppedWhileWaiting))
 	running := p.disp.Stop(ctx, name, ErrStopped)
 	if err != nil {
 		return Stopped{}, err
@@ -192,7 +192,7 @@ func (x *catchUpAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, erro
 	if err != nil {
 		return nil, err
 	}
-	return nil, d.live.app.requestCatchUp(x.Name, x.Backfill)
+	return nil, d.live.app.requestCatchUp(ctx, x.Name, x.Backfill)
 }
 
 func (c *Client) StartCatchUp(ctx context.Context, name string, backfill []time.Time) error {
