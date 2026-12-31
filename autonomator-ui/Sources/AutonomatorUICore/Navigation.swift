@@ -133,34 +133,30 @@ public struct NavigationState: Equatable, Sendable {
     }
 
     public mutating func removed(_ destination: Destination) {
-        var kept: [Place] = []
-        var keptAt = 0
-        for (i, place) in history.enumerated() {
-            let place = place.without(destination)
-            if kept.last != place { kept.append(place) }
-            if i == at { keptAt = kept.count - 1 }
-        }
-        history = kept
-        at = keptAt
+        rewrite { $0.without(destination) }
     }
 
     @discardableResult
     public mutating func listed(_ pages: [String]) -> Bool {
+        var changed = false
+        rewrite { place in
+            guard case .page(let id) = place.section, !pages.contains(id) else { return place }
+            changed = true
+            return Place(section: .automations)
+        }
+        return changed
+    }
+
+    private mutating func rewrite(_ rewritten: (Place) -> Place) {
         var kept: [Place] = []
         var keptAt = 0
-        var changed = false
         for (i, place) in history.enumerated() {
-            var place = place
-            if case .page(let id) = place.section, !pages.contains(id) {
-                place = Place(section: .automations)
-                changed = true
-            }
+            let place = rewritten(place)
             if kept.last != place { kept.append(place) }
             if i == at { keptAt = kept.count - 1 }
         }
         history = kept
         at = keptAt
-        return changed
     }
 
     private mutating func go(to place: Place) {

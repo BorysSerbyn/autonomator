@@ -355,7 +355,7 @@ type RunRecord struct {
 type RunStatus struct {
 	SchemaVersion int             `json:"schemaVersion"`
 	ValidUntil    *time.Time      `json:"validUntil,omitempty"`
-	Pages         []Page          `json:"pages,omitempty"`
+	Pages         []Page          `json:"pages,omitzero"`
 	Nodes         []RunStatusNode `json:"nodes"`
 	Graph         *RunStatusGraph `json:"graph,omitempty"`
 }

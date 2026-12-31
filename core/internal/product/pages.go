@@ -20,14 +20,16 @@ type Page struct {
 
 func (p Page) Optional() bool { return len(p.Templates) > 0 }
 
-func (p Page) Setting() string { return "pages." + p.ID }
-
 func (Page) JSONSchemaExtend(s *jsonschema.Schema) { icons.OnlyNamed(s, "icon") }
 
 var Pages []Page
 
 var Landing = ""
 
-func PagesShown(installed func(setting string) bool) []Page {
-	return slices.DeleteFunc(slices.Clone(Pages), func(p Page) bool { return p.Optional() && !installed(p.Setting()) })
+func PagesShown(installed []string) []Page {
+	return slices.DeleteFunc(slices.Clone(Pages), func(p Page) bool { return p.Optional() && !slices.Contains(installed, p.ID) })
+}
+
+func OfAPage(template string) bool {
+	return slices.ContainsFunc(Pages, func(p Page) bool { return slices.Contains(p.Templates, template) })
 }

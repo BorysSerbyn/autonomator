@@ -268,7 +268,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
     func update(_ status: RunStatus?, _ rows: [HookView]?) {
         self.status = status
         self.rows = rows
-        if let status, status.validUntil != nil { list(status.pages ?? []) }
+        if let pages = status?.pages { list(pages) }
         for case let page as any RowsFollower in pages.values {
             page.reveal.hold { page.update(status, rows) }
         }

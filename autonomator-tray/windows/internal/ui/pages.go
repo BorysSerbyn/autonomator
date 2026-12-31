@@ -48,7 +48,7 @@ func (o *optionalPages) install(p contract.OptionalPage) {
 }
 
 func (o *optionalPages) uninstall(p contract.OptionalPage) {
-	o.confirm("Uninstall "+p.Title+"?", "Its page and its automations are removed, with their settings. What they saved and their run history are kept.", "Uninstall", func() {
+	o.confirm("Uninstall "+p.Title+"?", "Its page and the automations added with it are removed, with their settings and any changes you made to them. What they saved and their run history are kept.", "Uninstall", func() {
 		o.change(p.ID, "Uninstalling…", func(c cli.CLI) error { _, err := c.PagesUninstall(p.ID); return err })
 	})
 }
@@ -83,16 +83,32 @@ func (o *optionalPages) row(p contract.OptionalPage) fyne.CanvasObject {
 	if p.Description != "" {
 		left.Add(secondary(p.Description))
 	}
+	if p.Note != "" {
+		left.Add(secondary(p.Note))
+	}
 	if problem := o.problems[p.ID]; problem != "" {
 		left.Add(errorRow(problem))
 	}
-	button := widget.NewButton("Install", func() { o.install(p) })
-	if p.Installed {
-		button = widget.NewButton("Uninstall…", func() { o.uninstall(p) })
-	}
+	return padded(6, 6, rowInset-8, rowInset-8, container.NewBorder(nil, nil, nil, container.NewCenter(container.NewHBox(o.buttons(p)...)), left))
+}
+
+func (o *optionalPages) buttons(p contract.OptionalPage) []fyne.CanvasObject {
 	if doing := o.doing[p.ID]; doing != "" {
-		button.SetText(doing)
+		button := widget.NewButton(doing, nil)
 		button.Disable()
+		return []fyne.CanvasObject{button}
 	}
-	return padded(6, 6, rowInset-8, rowInset-8, container.NewBorder(nil, nil, nil, container.NewCenter(button), left))
+	install := widget.NewButton("Install", func() { o.install(p) })
+	if !p.CanInstall {
+		install.Disable()
+	}
+	if !p.Installed {
+		return []fyne.CanvasObject{install}
+	}
+	uninstall := widget.NewButton("Uninstall…", func() { o.uninstall(p) })
+	if !p.CanInstall {
+		return []fyne.CanvasObject{uninstall}
+	}
+	install.SetText("Add what's missing")
+	return []fyne.CanvasObject{install, uninstall}
 }

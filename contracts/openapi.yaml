@@ -1821,6 +1821,12 @@ components:
     OptionalPage:
       additionalProperties: false
       properties:
+        canInstall:
+          description: |-
+            CanInstall is whether installing it would do something: it isn't installed,
+            or something it works with isn't there any more, or is new. False while something is in
+            the way, which note then says.
+          type: boolean
         description:
           description: Description says in a sentence what it's for, where it's offered.
           type: string
@@ -1862,6 +1868,11 @@ components:
         menu:
           description: Menu is true when it has a row of its own in the menu, above Automations.
           type: boolean
+        note:
+          description: |-
+            Note says what there is to know about installing it, or of it as it's
+            installed: what's in the way, what it lacks, and what of mine it uses instead of its own.
+          type: string
         templates:
           description: |-
             Templates are the ones it works with. A page that has any is there only
@@ -1876,6 +1887,7 @@ components:
         - title
         - icon
         - installed
+        - canInstall
       type: object
     OtherLLMProvider:
       additionalProperties: false
@@ -2009,9 +2021,9 @@ components:
         kept:
           description: |-
             Kept is what was left as it is: on installing, what was there already;
-            on uninstalling, what something else uses.
+            on uninstalling, what I installed myself, or something else needs.
           items:
-            type: string
+            $ref: '#/components/schemas/KeptInstalled'
           type: array
         removed:
           description: Removed is what uninstalling it removed.
@@ -3418,7 +3430,7 @@ components:
         pages:
           description: |-
             Pages are the ones the app adds to the window that are there now, as
-            paths lists them. Without validUntil there's no telling, so whatever is shown stays.
+            paths lists them. Absent when there's no telling: whatever is shown stays.
           items:
             $ref: '#/components/schemas/Page'
           type: array

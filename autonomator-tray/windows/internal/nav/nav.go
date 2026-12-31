@@ -145,13 +145,28 @@ func (s *State) Forward() {
 }
 
 func (s *State) Removed(d Destination) {
+	s.rewrite(func(p Place) Place { return p.without(d) })
+}
+
+func (s *State) Listed(pages func(id string) bool) (changed bool) {
+	s.rewrite(func(p Place) Place {
+		if p.Section.Kind != tray.PageWindow || pages(p.Section.Name) {
+			return p
+		}
+		changed = true
+		return Place{Section: Sections[0]}
+	})
+	return changed
+}
+
+func (s *State) rewrite(as func(Place) Place) {
 	if len(s.history) == 0 {
 		return
 	}
 	var kept []Place
 	at := 0
 	for i, p := range s.history {
-		p = p.without(d)
+		p = as(p)
 		if len(kept) == 0 || !kept[len(kept)-1].equal(p) {
 			kept = append(kept, p)
 		}
@@ -160,25 +175,6 @@ func (s *State) Removed(d Destination) {
 		}
 	}
 	s.history, s.at = kept, at
-}
-
-func (s *State) Listed(pages func(id string) bool) (changed bool) {
-	var kept []Place
-	at := 0
-	for i, p := range s.history {
-		if p.Section.Kind == tray.PageWindow && !pages(p.Section.Name) {
-			changed = true
-			p = Place{Section: Sections[0]}
-		}
-		if len(kept) == 0 || !kept[len(kept)-1].equal(p) {
-			kept = append(kept, p)
-		}
-		if i == s.at {
-			at = len(kept) - 1
-		}
-	}
-	s.history, s.at = kept, at
-	return changed
 }
 
 func (s *State) goTo(p Place) {

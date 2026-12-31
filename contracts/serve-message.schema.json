@@ -198,7 +198,7 @@
             "$ref": "#/$defs/Page"
           },
           "type": "array",
-          "description": "Pages are the ones the app adds to the window that are there now, as\npaths lists them. Without validUntil there's no telling, so whatever is shown stays."
+          "description": "Pages are the ones the app adds to the window that are there now, as\npaths lists them. Absent when there's no telling: whatever is shown stays."
         },
         "nodes": {
           "items": {

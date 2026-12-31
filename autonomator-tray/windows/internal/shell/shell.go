@@ -221,7 +221,7 @@ func (s *Shell) Update(st *contract.RunStatus) {
 		st = missedStatus
 	}
 	s.status = st
-	if st.ValidUntil != nil {
+	if st.Pages != nil {
 		s.list(st.Pages)
 	}
 	for _, p := range s.pages {

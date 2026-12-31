@@ -216,8 +216,7 @@ func TestTheAppsOwnPagesInTheMenu(t *testing.T) {
 	if !w.has(today) {
 		t.Fatalf("opening the app opened %+v", w.opened)
 	}
-	until := time.Now()
-	tr.Show(&contract.RunStatus{ValidUntil: &until, Nodes: make([]contract.RunStatusNode, 1)})
+	tr.Show(&contract.RunStatus{Pages: []contract.Page{}, Nodes: make([]contract.RunStatusNode, 1)})
 	if _, menu, _, _ := v.last(); slices.ContainsFunc(menu, func(it MenuItem) bool { return it.Text == "Today" }) {
 		t.Fatal("a page that was uninstalled keeps its row")
 	}

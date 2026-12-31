@@ -80,7 +80,7 @@ type CatchingUp struct {
 type Status struct {
 	SchemaVersion int            `json:"schemaVersion"`
 	ValidUntil    *time.Time     `json:"validUntil,omitempty" desc:"ValidUntil is the daemon's heartbeat: the status holds until then.\nPast it (or absent), the core isn't responding."`
-	Pages         []product.Page `json:"pages,omitempty" desc:"Pages are the ones the app adds to the window that are there now, as\npaths lists them. Without validUntil there's no telling, so whatever is shown stays."`
+	Pages         []product.Page `json:"pages,omitzero" desc:"Pages are the ones the app adds to the window that are there now, as\npaths lists them. Absent when there's no telling: whatever is shown stays."`
 	Nodes         []Node         `json:"nodes" desc:"Nodes are the tree: the one asked about first (core, the app, unless\na head is named), then with any other detail than minimum every node below it,\neach once. Each has its status and a summary; with all, graph, loops or evaluators also its own\nproblems and those below it that reach it."`
 	Graph         *Graph         `json:"graph,omitempty" desc:"Graph is how to draw Nodes, with detail graph, loops or evaluators: each node's Drawn\nis its place in it."`
 }

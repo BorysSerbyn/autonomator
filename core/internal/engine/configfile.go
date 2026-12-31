@@ -54,6 +54,7 @@ func takeConfig(_ context.Context, a *App, later tryAgain) (ownChange[*configFil
 type configRead struct {
 	values    settings.Values
 	wrong     error
+	unread    error
 	misplaced []string
 	former    []config.FormerSection
 	problem   *problem.Problem
@@ -109,7 +110,7 @@ func readConfig(path string) (is *configRead, again bool) {
 	if bad != nil {
 		bad = fmt.Errorf("config %s: %w", path, bad)
 	}
-	now.values, now.wrong = values, cmp.Or(wrong, bad)
+	now.values, now.wrong, now.unread = values, cmp.Or(wrong, bad), wrong
 	now.former = append(now.former, config.FormerSettings(saved)...)
 	for _, key := range slices.Sorted(maps.Keys(saved)) {
 		if _, _, own := automations.KeyOf(key); own {
@@ -131,6 +132,10 @@ func (n *configFile) read() *configRead {
 	c := &configRead{}
 	c.values, _ = settings.ValuesOf(settings.Registry, nil)
 	return c
+}
+
+func (is *configRead) installedPages() ([]string, error) {
+	return is.values.List(settings.InstalledPages), is.unread
 }
 
 func (a *App) Settings() settings.Values { return a.graph.config().read().values }

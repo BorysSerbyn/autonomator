@@ -51,7 +51,7 @@ struct OptionalPagesCards: View {
                 Button("Cancel", role: .cancel) {}
             } message: { _ in
                 Text(
-                    "Its page and its automations are removed, with their settings. What they saved and their run history are kept."
+                    "Its page and the automations added with it are removed, with their settings and any changes you made to them. What they saved and their run history are kept."
                 )
             }
     }
@@ -60,21 +60,34 @@ struct OptionalPagesCards: View {
         HStack(alignment: .center, spacing: 16) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(page.title)
-                if let description = page.description {
-                    Text(description)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                if let description = page.description { secondary(description) }
+                if let note = page.note { secondary(note) }
                 if let error = model.errors[page.id] { RowError(message: error) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button(model.doing[page.id] ?? (page.installed ? "Uninstall…" : "Install")) {
-                if page.installed { uninstalling = page } else { model.install(page) }
-            }
-            .disabled(model.doing[page.id] != nil)
+            buttons(page)
         }
         .padding(.horizontal, SettingsMetrics.rowInset)
         .padding(.vertical, 12)
+    }
+
+    @ViewBuilder
+    private func buttons(_ page: OptionalPage) -> some View {
+        if let doing = model.doing[page.id] {
+            Button(doing) {}.disabled(true)
+        } else {
+            if page.canInstall || !page.installed {
+                Button(page.installed ? "Add what's missing" : "Install") { model.install(page) }
+                    .disabled(!page.canInstall)
+            }
+            if page.installed { Button("Uninstall…") { uninstalling = page } }
+        }
+    }
+
+    private func secondary(_ text: String) -> some View {
+        Text(text)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }

@@ -140,7 +140,7 @@ func (w watched) Health() runstatus.Health { return w.whole.Health() }
 
 func (w watched) Same(as watched) bool {
 	return w.whole == as.whole && w.until.Equal(as.until) && w.devMode == as.devMode &&
-		slices.EqualFunc(w.pages, as.pages, func(p, q product.Page) bool { return p.ID == q.ID })
+		(w.pages == nil) == (as.pages == nil) && slices.EqualFunc(w.pages, as.pages, func(p, q product.Page) bool { return p.ID == q.ID })
 }
 
 type pushedStatus struct {

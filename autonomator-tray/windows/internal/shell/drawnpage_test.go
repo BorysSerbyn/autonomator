@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
-	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
@@ -67,13 +66,12 @@ esac
 	if len(visits) != 2 || visits[1].Err() != nil || !slices.Contains(labels(s.body), "Everything today") {
 		t.Fatalf("Back to the page, visited %d times, shows %q", len(visits), labels(s.body))
 	}
-	until := time.Now()
-	s.Update(&contract.RunStatus{ValidUntil: &until, Nodes: make([]contract.RunStatusNode, 1), Pages: s.listedPages[1:]})
+	s.Update(&contract.RunStatus{Nodes: make([]contract.RunStatusNode, 1), Pages: s.listedPages[1:]})
 	if _, ok := s.Shown().(*ui.Hooks); !ok || visits[1].Err() == nil || buttons(s.sidebar)["Today"] != nil || buttons(s.sidebar)["Team"] == nil {
 		t.Fatalf("with its page uninstalled, the window shows %T", s.Shown())
 	}
-	s.Update(nil)
+	s.Update(&contract.RunStatus{Nodes: make([]contract.RunStatusNode, 1)})
 	if buttons(s.sidebar)["Team"] == nil {
-		t.Fatal("the pages go while the daemon doesn't answer")
+		t.Fatal("the pages go while there's no telling which are there")
 	}
 }

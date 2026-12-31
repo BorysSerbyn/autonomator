@@ -270,7 +270,7 @@ func pickTemplates(cmd *cobra.Command, client *engine.Client, _ []string) error 
 	if err != nil {
 		return err
 	}
-	rows := withoutThePages(views.Templates(facts))
+	rows := views.Templates(slices.DeleteFunc(facts, func(t engine.TemplateFacts) bool { return t.OfAPage }))
 	list := make([]templates.Template, 0, len(rows))
 	for _, t := range rows {
 		list = append(list, t.Template)
@@ -307,22 +307,6 @@ func pickTemplates(cmd *cobra.Command, client *engine.Client, _ []string) error 
 		self("templates", "install", offer[n].ID)
 	}
 	return nil
-}
-
-func withoutThePages(rows []views.TemplateInfo) []views.TemplateInfo {
-	ofAPage := map[string]bool{}
-	for _, p := range product.Pages {
-		for _, id := range p.Templates {
-			ofAPage[id] = true
-		}
-	}
-	brought := map[string]bool{}
-	for _, t := range rows {
-		for _, w := range t.With {
-			brought[w.ID] = brought[w.ID] || ofAPage[t.ID]
-		}
-	}
-	return slices.DeleteFunc(rows, func(t views.TemplateInfo) bool { return ofAPage[t.ID] || brought[t.ID] })
 }
 
 func pickNumbers(w io.Writer, answer string, n int) []int {

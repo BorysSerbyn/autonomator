@@ -445,7 +445,9 @@ type On struct {
 
 type OptionalPage struct {
 	Page
-	Installed bool `json:"installed"`
+	Installed  bool   `json:"installed"`
+	CanInstall bool   `json:"canInstall"`
+	Note       string `json:"note,omitempty"`
 }
 
 type OtherLLMProvider struct {
@@ -477,10 +479,10 @@ type Page struct {
 }
 
 type PageChanged struct {
-	ID      string   `json:"id"`
-	Added   []string `json:"added,omitempty"`
-	Removed []string `json:"removed,omitempty"`
-	Kept    []string `json:"kept,omitempty"`
+	ID      string          `json:"id"`
+	Added   []string        `json:"added,omitempty"`
+	Removed []string        `json:"removed,omitempty"`
+	Kept    []KeptInstalled `json:"kept,omitempty"`
 }
 
 type Parameter struct {
@@ -752,7 +754,7 @@ type RunRecord struct {
 type RunStatus struct {
 	SchemaVersion int             `json:"schemaVersion"`
 	ValidUntil    *time.Time      `json:"validUntil,omitempty"`
-	Pages         []Page          `json:"pages,omitempty"`
+	Pages         []Page          `json:"pages,omitzero"`
 	Nodes         []RunStatusNode `json:"nodes"`
 	Graph         *RunStatusGraph `json:"graph,omitempty"`
 }
