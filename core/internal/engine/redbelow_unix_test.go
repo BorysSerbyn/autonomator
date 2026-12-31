@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -204,6 +205,36 @@ func TestWhatStopsARunThatWaitsDoesTheSameWheneverItsNoticed(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestWhatWaitsAsItsStreamIsPausedRunsOnceItsResumed(t *testing.T) {
+	a := testApp(t)
+	photosApp(t, a)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
+	addOnEvents(t, a, "acts", "program.yaml", recordingHook+"needs: [photos]\neach-run: stands-alone\n", "cat >> got.jsonl\n")
+	p := listen(t, a)
+	n, tick := a.graph.automation("acts"), ticksOn(t, p)
+	streamIs := func(on bool) { ok(asked(a).SetEnabled(Streams, "cal", on))(t) }
+	holds := &appsClaimed{by: newAutomation("backup"), hold: []*ExternalApp{a.graph.externalApp("photos")}}
+	must(t, a.graph.writer.apply(holds))
+	p.prints("cal", []occurrence.Observed{event("1", "meeting.started", time.Now())})
+	waitUntil(t, "it waiting for its app", func() bool { return has(n, runstatus.OutcomeQueued) })
+	streamIs(false)
+	must(t, a.graph.writer.apply(appsReleased{holds}))
+	waitUntil(t, "it no longer in line", func() bool { return !a.graph.runsOrWillRun("acts") })
+	tick(time.Now())
+	p.loop.Going.Wait()
+	if gaps := ok(asked(a).Gaps("acts", time.Now()))(t); len(gotEvents(a, "acts")) != 0 || n.lastRun() != nil || len(gaps) != 0 || len(n.waits()) != 1 {
+		t.Fatalf("its stream paused, it ran for %v, with the gaps %v, and %v waits", gotEvents(a, "acts"), gaps, n.waits())
+	}
+	streamIs(true)
+	for range 2 {
+		tick(time.Now())
+		p.loop.Going.Wait()
+	}
+	if got := gotEvents(a, "acts"); !slices.Equal(got, []string{"1"}) || !n.waitsForNothing() {
+		t.Fatalf("its stream resumed, it ran for %v", got)
 	}
 }
 

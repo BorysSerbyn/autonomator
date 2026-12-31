@@ -339,7 +339,11 @@ func (a *Archive[E]) Get(id string) (E, error) {
 }
 
 func (a *Archive[E]) From(at time.Time) (out []E, err error) {
-	err = a.eachOnDisk(at, func(e *E) { out = append(out, *e) })
+	err = a.eachOnDisk(at, func(e *E) {
+		if _, when := (*e).Filed(); !when.Before(at) {
+			out = append(out, *e)
+		}
+	})
 	return out, err
 }
 
