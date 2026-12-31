@@ -87,7 +87,7 @@ help: ## Show targets
 version: ## Print the build version
 	@echo $(VERSION)
 
-package-linux: ## Release artifact for Linux (build/dist), for LINUX_ARCH=amd64|arm64: the core, the tray, the windows app (Docker), templates, installer
+package-linux: ## Release artifact for Linux (build/dist), for LINUX_ARCH=amd64|arm64: the core, the tray, the windows app (Docker or Podman), templates, installer
 	@mkdir -p "$(BUILD)/linux-$(LINUX_ARCH)"
 	cd "$(GO_DIR)" && CGO_ENABLED=0 GOOS=linux GOARCH=$(LINUX_ARCH) go build -trimpath -ldflags '$(LINUX_LDFLAGS)' \
 	  -o "$(BUILD)/linux-$(LINUX_ARCH)/$(CLI)" $(MAIN)
@@ -96,7 +96,7 @@ package-linux: ## Release artifact for Linux (build/dist), for LINUX_ARCH=amd64|
 	rm -rf "$(BUILD)/linux-$(LINUX_ARCH)/tray" "$(BUILD)/linux-$(LINUX_ARCH)/autonomator-windows"
 	cd "$(TRAY_DIR)" && go run ./cmd/trayicons "$(LOGO)" "$(BUILD)/linux-$(LINUX_ARCH)/tray"
 	@case "$(LINUX_WINDOWS)" in \
-	  docker) $(TIMED) "· windows app, linux $(LINUX_ARCH) (docker)" 'scripts/build-linux-windows.sh "$(TRAY_DIR)" $(LINUX_ARCH) "$(BUILD)/linux-$(LINUX_ARCH)/autonomator-windows" "$(WINDOW_DIR)"' ;; \
+	  docker) $(TIMED) "· windows app, linux $(LINUX_ARCH) (container)" 'scripts/build-linux-windows.sh "$(TRAY_DIR)" $(LINUX_ARCH) "$(BUILD)/linux-$(LINUX_ARCH)/autonomator-windows" "$(WINDOW_DIR)"' ;; \
 	  native) GOOS=linux GOARCH=$(LINUX_ARCH) scripts/build-window.sh "$(TRAY_DIR)" "$(WINDOW_DIR)" \
 	    "$(BUILD)/linux-$(LINUX_ARCH)/autonomator-windows" -ldflags '-s -w' ;; \
 	  *) echo "package-linux: LINUX_WINDOWS is docker or native, not $(LINUX_WINDOWS)"; exit 1 ;; \
@@ -131,7 +131,7 @@ package-windows: ## Release artifact for Windows amd64 (build/dist; experimental
 	cd "$(TRAY_DIR)" && go run ./cmd/trayicons "$(LOGO)" "$(BUILD)/windows-amd64/tray"
 	rm -f "$(BUILD)/windows-amd64/autonomator-windows.exe"
 	@case "$(WINDOWS_APP)" in \
-	  docker) $(TIMED) "· windows app, windows amd64 (docker)" 'scripts/build-linux-windows.sh "$(TRAY_DIR)" windows-amd64 "$(BUILD)/windows-amd64/autonomator-windows.exe" "$(WINDOW_DIR)"' ;; \
+	  docker) $(TIMED) "· windows app, windows amd64 (container)" 'scripts/build-linux-windows.sh "$(TRAY_DIR)" windows-amd64 "$(BUILD)/windows-amd64/autonomator-windows.exe" "$(WINDOW_DIR)"' ;; \
 	  *) [ -f "$(WINDOWS_APP)" ] || { echo "package-windows: WINDOWS_APP is docker or a built autonomator-windows.exe, not $(WINDOWS_APP)"; exit 1; }; \
 	     cp "$(WINDOWS_APP)" "$(BUILD)/windows-amd64/autonomator-windows.exe" ;; \
 	esac
@@ -194,7 +194,7 @@ CI_STEPS := ci-test-core ci-test-tray ci-test-windows ci-test-relay ci-lint ci-c
 .PHONY: $(CI_STEPS)
 
 ci: export TIMINGS = $(BUILD)/timings.tsv
-ci: ## The checks CI runs, here: tests, lint, the other OSes' builds, shellcheck, the Linux package (Docker, for the windows app), and this machine's artifact's install test; in parallel, each step timed
+ci: ## The checks CI runs, here: tests, lint, the other OSes' builds, shellcheck, the Linux package (Docker or Podman, for the windows app), and this machine's artifact's install test; in parallel, each step timed
 	@mkdir -p "$(BUILD)" && : > "$(TIMINGS)" && rm -rf "$(BUILD)/ci"
 	@$(TIMED) "· make ci (wall time: the steps run in parallel)" 'TIMED_HOLD=1 $(MAKE) --no-print-directory -j$(CI_JOBS) $(CI_STEPS)'; \
 	  status=$$?; scripts/timed.sh --summary "$(TIMINGS)"; exit $$status

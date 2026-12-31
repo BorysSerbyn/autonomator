@@ -5,9 +5,9 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 die() { echo "perf.sh: $*" >&2; exit 2; }
 
-engine=${CONTAINER:-$(command -v docker || command -v podman || true)}
-[ -n "$engine" ] || die "it runs in a container: install Docker or Podman (on a Mac, OrbStack, Docker Desktop or Colima), or name one with CONTAINER="
-"$engine" info >/dev/null 2>&1 || die "$engine isn't running"
+# shellcheck source=scripts/container-engine.sh
+. "$root/scripts/container-engine.sh"
+engine=$(container_engine) || die "it runs in a container"
 
 working_tree() {
   local index
@@ -50,7 +50,7 @@ measured=0
   git archive --prefix=harness/ "$here" tools/perf
 } | "$engine" run --name "$container" -i --init \
   -v autonomator-perf-gomod:/go/pkg/mod -v autonomator-perf-gocache:/root/.cache/go-build -e GOTOOLCHAIN=auto \
-  "golang:$go_version-bookworm" bash -c '
+  "docker.io/library/golang:$go_version-bookworm" bash -c '
     set -e
     mkdir -p /perf/src /perf/bin /perf/homes && cd /perf/src && tar -x --ignore-zeros
     echo "Building both builds and the harness"
