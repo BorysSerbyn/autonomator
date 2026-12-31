@@ -167,6 +167,8 @@ type catchUpRequested struct {
 	Backfill []time.Time
 }
 
+func (c *catchUpRequested) savedIn() string { return automationKey + c.Name }
+
 func (c *catchUpRequested) apply(g *graph) error {
 	n, err := g.automationNamed(c.Name)
 	if err != nil {
@@ -189,6 +191,8 @@ type catchUpEnded struct {
 	Name    string
 	Stopped bool
 }
+
+func (c *catchUpEnded) savedIn() string { return automationKey + c.Name }
 
 func (c *catchUpEnded) apply(g *graph) error {
 	if n := g.automation(c.Name); n != nil {

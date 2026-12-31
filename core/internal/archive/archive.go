@@ -38,6 +38,7 @@ type Archive[E Entry[E]] struct {
 	mu      sync.RWMutex
 	kept    []E
 	lost    []Filing
+	letGo   time.Time
 	says    []func()
 	nowhere error
 }
@@ -57,6 +58,7 @@ func Open[E Entry[E]](dir string, keep Keep[E]) (*Archive[E], error) {
 	for i, f := range slices.Backward(filed) {
 		recent := a.recent(len(filed)-1-i, f.At, now)
 		if !recent && reached && keep.While == nil {
+			a.letsGoOf(f.At)
 			continue
 		}
 		e, err := a.read(f.ID)
@@ -67,6 +69,9 @@ func Open[E Entry[E]](dir string, keep Keep[E]) (*Archive[E], error) {
 		reached = reached || keep.BackTo(e)
 		if recent || a.passes(e) {
 			a.kept = append(a.kept, a.held(e))
+		} else {
+			_, at := e.Filed()
+			a.letsGoOf(at)
 		}
 	}
 	slices.SortFunc(a.kept, order)
@@ -215,10 +220,18 @@ func (a *Archive[E]) forget(now time.Time) {
 		_, at := e.Filed()
 		if a.recent(len(a.kept)-1-i, at, now) || a.passes(e) {
 			kept = append(kept, e)
+		} else {
+			a.letsGoOf(at)
 		}
 	}
 	clear(a.kept[len(kept):])
 	a.kept = kept
+}
+
+func (a *Archive[E]) letsGoOf(at time.Time) {
+	if at.After(a.letGo) {
+		a.letGo = at
+	}
 }
 
 func (a *Archive[E]) passes(e E) bool {
@@ -359,7 +372,7 @@ func (a *Archive[E]) eachOnDisk(at time.Time, each func(*E)) error {
 func (a *Archive[E]) eachKeptSince(at time.Time, each func(*E)) (all bool) {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	if time.Since(at) >= a.keep.Within || slices.ContainsFunc(a.lost, func(f Filing) bool { return !f.At.Before(at.Truncate(time.Second)) }) {
+	if a.keep.Within == 0 || !a.letGo.Before(at.Truncate(time.Second)) || slices.ContainsFunc(a.lost, func(f Filing) bool { return !f.At.Before(at.Truncate(time.Second)) }) {
 		return false
 	}
 	from, _ := slices.BinarySearchFunc(a.kept, at, func(e E, at time.Time) int {

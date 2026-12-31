@@ -92,7 +92,7 @@ func costMoney(e *history.Entry) bool { return e.Result != nil && e.Result.CostU
 func isAHistory(key string) bool { return strings.HasPrefix(key, historyKey) }
 
 func tookTime(e history.Entry) bool {
-	return e.Outcome.Started() && (e.FinishedAt == nil || e.FinishedAt.After(e.StartedAt))
+	return e.Outcome.Started() && (e.FinishedAt == nil || !e.FinishedAt.Equal(e.StartedAt))
 }
 
 func inShort(e history.Entry) history.Entry {

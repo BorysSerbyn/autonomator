@@ -178,3 +178,24 @@ func TestWhatWasFiledSinceATimeIsAllFoundHoweverLittleIsKeptAndSaysWhatItCantRea
 		t.Errorf("once that's gone: %v %v", ids(since), err)
 	}
 }
+
+func TestWhatItLetGoOfIsReadFromTheDiskThoughTheClockIsSetBack(t *testing.T) {
+	a, err := archive.Open(t.TempDir(), archive.Keep[note]{Newest: 1, Within: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	halfAnHourAgo := time.Now().Add(-30 * time.Minute)
+	filed, _ := a.Append(note{At: time.Now().Add(-90 * time.Minute)})
+	if _, err := a.Append(note{At: time.Now()}); err != nil || len(a.Kept()) != 1 {
+		t.Fatalf("it keeps %v: %v", ids(a.Kept()), err)
+	}
+	var read []note
+	for _, since := range []time.Time{filed.At, halfAnHourAgo} {
+		if err := a.Since(since, func(n *note) { read = append(read, *n) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(read) != 3 {
+		t.Fatalf("read %v", ids(read))
+	}
+}

@@ -187,6 +187,8 @@ type dismissedGaps struct {
 	At          time.Time
 }
 
+func (c *dismissedGaps) savedIn() string { return automationKey + c.Name }
+
 func (c *dismissedGaps) apply(g *graph) error {
 	n, err := g.automationNamed(c.Name)
 	if err != nil {
