@@ -9,7 +9,7 @@ import (
 )
 
 func (g *graph) streamCalled(name string) (of thing, read *stateAndLog) {
-	if s, ok := g.at(Streams, name).(*Stream); ok {
+	if s, ok := g.keptIn(Streams, name).(*Stream); ok {
 		return s, &s.stateAndLog
 	}
 	for n := range installed[thing](g) {

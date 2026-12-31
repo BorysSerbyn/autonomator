@@ -46,12 +46,6 @@ func (g *graph) handsOn(ctx context.Context, stream string, evs []occurrence.Obs
 }
 
 func (g *graph) handsOnAgain(ctx context.Context, stream string, evs []occurrence.Observed) {
-	now := time.Now()
-	for i := range evs {
-		if evs[i].Heard.IsZero() {
-			evs[i].Heard = now
-		}
-	}
 	if sysenv.Wait(ctx, fileAgain) {
 		g.handsOn(ctx, stream, evs)
 	}

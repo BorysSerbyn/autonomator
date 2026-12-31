@@ -1,6 +1,7 @@
 package todo
 
 import (
+	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
@@ -32,7 +33,13 @@ func (i Item) For(hook string) occurrence.Actual {
 	if i.Time != nil {
 		return occurrence.At(hook, occurrence.OnEvent, i.Time.Local())
 	}
-	return occurrence.Of(hook, occurrence.OnEvent, i.Events...)
+	evs := slices.Clone(i.Events)
+	for n := range evs {
+		if evs[n].Heard.IsZero() {
+			evs[n].Heard = i.Since
+		}
+	}
+	return occurrence.Of(hook, occurrence.OnEvent, evs...)
 }
 
 func (i Item) DueSince() time.Time {
