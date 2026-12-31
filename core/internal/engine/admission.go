@@ -76,7 +76,7 @@ func (n *automation) letsRun(i todo.Item, unread error, queuedAt *time.Time) (oc
 		n.puts(occ, history.Entry{Run: runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeRunning}})
 		return occ, true
 	case rd.off() != "":
-		n.turnsAway(occ, stoppedWaiting(queuedAt, "not run: "+rd.off()+" while it waited for its turn"))
+		n.turnsAway(occ, stoppedWaiting(queuedAt, turnedOff(rd.off()).Error()))
 		return occ, false
 	case stale:
 		n.missesIt(occ, late, queuedAt)

@@ -54,6 +54,7 @@ func (w Way) awaited() bool { return w.Turn != Anytime && !w.Unawaited }
 type Job struct {
 	Why        occurrence.Actual
 	Ask        any
+	InItsPace  bool
 	At         time.Time
 	QueuedAt   *time.Time
 	hook       *Hook

@@ -15,8 +15,6 @@ const (
 	Ollama    = "ollama"
 )
 
-var KnownNames = []string{Anthropic, Apple, Ollama}
-
 type Connection struct {
 	URL, Model, App, KeepAlive string
 	Context                    int

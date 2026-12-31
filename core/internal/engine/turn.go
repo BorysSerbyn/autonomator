@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"time"
 
@@ -15,48 +14,59 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
-func (n *automation) canStart(ctx context.Context, def *automationDefinition, needed Dependencies) error {
-	if n.assess().Err() != nil || n.folderUnchecked() || needsAre(n, needed, isChecked) != nil || !n.knowsItsModel() {
-		n.goesThroughItsLoops(ctx)
+type runsHooks func(ctx context.Context, hooks ...Hook) error
+
+func onlyLooks(context.Context, ...Hook) error { return nil }
+
+type wontStart struct{ because []problem.Problem }
+
+func (w wontStart) Error() string { return w.Unwrap().Error() }
+
+func (w wontStart) Unwrap() error { return w.because[len(w.because)-1].Err() }
+
+func (n *automation) canStart(ctx context.Context, acts runsHooks) error {
+	why := n.assess().keepsItFromRunning()
+	if len(why) > 0 || !n.knowsItsModel() {
+		n.looksAgain(ctx, acts)
+		why = n.assess().keepsItFromRunning()
 	}
-	is := statusNow(n)
-	red := statustree.DeepestRed(is.Below...)
-	switch folder, unread := n.folderProblem(), needsAre(n, needed, isChecked); {
+	switch {
 	case ctx.Err() != nil:
 		return ctx.Err()
-	case folder != nil:
-		return cantStart{folder.Err(), nil}
-	case n.folderUnchecked():
-		return refusal{fmt.Errorf("its folder %s %s", n.folder(), noAnswer)}
-	case red != nil:
-		return cantStart{red.Red().Err(), red}
-	case unread != nil:
-		return refusal{unread}
-	}
-	for _, cant := range problem.Errors(automationAndItsNeeds{n.name, def, inACircle(n.name, n.circles.Load())}.cantAct(statustree.Offered(is.Below))) {
-		return cantStart{cant.Err(), nil}
+	case len(why) > 0:
+		return wontStart{why}
 	}
 	return nil
 }
 
-type cantStart struct {
-	error
-	red *statustree.Status
-}
-
 type notStarted struct {
-	of  *automation
-	run history.Entry
-	red *statustree.Status
+	of      *automation
+	run     history.Entry
+	because []problem.Problem
 }
 
 func (c *notStarted) apply(g *graph) error {
 	c.of.forgetsRuns(func(u *unwrittenRun) bool { return u.ID == c.run.ID })
-	err := c.of.toDo().letsPass(c.run, c.of)
-	if c.red == nil || g.notifyTool().told().Red(c.red.Of.Key()) {
-		return err
+	errs := []error{c.of.toDo().letsPass(c.run, c.of)}
+	for _, p := range c.because {
+		if p.Quiet || p.Failed != nil {
+			continue
+		}
+		broken := whatsBroken(p)
+		if key := broken.On.(statustree.Node).Key(); !g.notifyTool().told().Red(key) {
+			errs = append(errs, Notification{reporters.RedNotice(key, broken.Reason(), time.Now())}.apply(g))
+		}
 	}
-	return errors.Join(err, Notification{reporters.RedNotice(c.red.Of.Key(), c.red.Red().Reason(), time.Now())}.apply(g))
+	return errors.Join(errs...)
+}
+
+func whatsBroken(p problem.Problem) problem.Problem {
+	if p.HidesBelow {
+		if red := statustree.DeepestRed(statusNow(p.On.(statustree.Node))); red != nil {
+			return *red.Red()
+		}
+	}
+	return p
 }
 
 func (n *toDoList) letsPass(run history.Entry, of *automation) error {
@@ -74,7 +84,7 @@ func (n *toDoList) letsPass(run history.Entry, of *automation) error {
 	return errors.Join(errs...)
 }
 
-func (n *automation) goesThroughItsLoops(ctx context.Context) {
+func (n *automation) looksAgain(ctx context.Context, acts runsHooks) {
 	var checks, sensors, controllers, actuators []Hook
 	add := func(to *[]Hook, hooks ...Hook) {
 		for _, h := range hooks {
@@ -89,9 +99,10 @@ func (n *automation) goesThroughItsLoops(ctx context.Context) {
 		add(&controllers, of.tendedBy().controllers...)
 		add(&actuators, of.tendedBy().actuators...)
 	}
-	for _, hooks := range [][]Hook{checks, sensors, controllers, actuators} {
+	for _, hooks := range [][]Hook{checks, sensors, controllers} {
 		_ = n.g.run(ctx, hooks...)
 	}
+	_ = acts(ctx, actuators...)
 }
 
 func claimFor(ns []need, by statustree.Node, holds bool) *appsClaimed {

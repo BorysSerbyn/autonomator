@@ -83,7 +83,7 @@ func TestCatchUpOnEventsReplaysAndStaysGreen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{"m1", "m2", "m3"} {
+	for _, id := range []string{"m0", "m1", "m2", "m3"} {
 		ev := occurrence.Observed{ID: id, Type: "meeting.started", Stream: "cal", At: time.Now().Add(-time.Hour), Data: map[string]any{"title": id}}
 		outcome := runstatus.OutcomeFailed
 		if id == "m3" {
@@ -91,26 +91,29 @@ func TestCatchUpOnEventsReplaysAndStaysGreen(t *testing.T) {
 		}
 		recordRun(a, occurrence.Of("notes", occurrence.OnEvent, ev), runstatus.Run{StartedAt: time.Now(), Outcome: outcome})
 	}
-	if e := entryOf(t, a, "notes"); e.Gaps != 2 || e.Health != runstatus.HealthAttention {
+	if e := entryOf(t, a, "notes"); e.Gaps != 3 || e.Health != runstatus.HealthAttention {
 		t.Fatalf("before: %+v", e)
 	}
+	contentGone := ok(asked(a).Gaps(x.Name(), time.Now()))(t)[0]
+	kept := filepath.Join(a.Layout.History(), contentGone.Run+".json")
+	writeFile(t, kept, strings.Replace(mustRead(t, kept), `"events"`, `"formerly"`, 1))
 	told := len(notificationsOf(t, a))
-	if told := caughtUpBy(t, a, "notes"); told != "notes: Caught up 1 of 2; 1 failed" {
+	if told := caughtUpBy(t, a, "notes"); told != "notes: Caught up 1 of 3; 2 failed" {
 		t.Fatalf("told %q", told)
 	}
 	if got := gotEvents(a, "notes"); !slices.Equal(got, []string{"m1", "m2"}) {
 		t.Fatalf("replayed %v", got)
 	}
 	gaps, _ := asked(a).Gaps(x.Name(), time.Now())
-	if len(gaps) != 1 || gaps[0].Occurrence != "cal:m2" {
+	if len(gaps) != 2 || gaps[0].Occurrence != "cal:m0" || gaps[0].Outcome != runstatus.OutcomeMissed || gaps[1].Occurrence != "cal:m2" {
 		t.Fatalf("gaps after: %+v", gaps)
 	}
-	rec, _ := asked(a).RunEntry(gaps[0].Run)
+	rec, _ := asked(a).RunEntry(gaps[1].Run)
 	if rec.Origin != occurrence.CatchUp || len(rec.Events) != 1 || rec.Events[0].Data["title"] != "m2" {
 		t.Fatalf("its catch-up record: %+v", rec)
 	}
 	e := entryOf(t, a, "notes")
-	if e.LastRun.Outcome != runstatus.OutcomeSuccess || e.Gaps != 1 {
+	if e.LastRun.Outcome != runstatus.OutcomeSuccess || e.Gaps != 2 {
 		t.Fatalf("after: %+v", e)
 	}
 	for _, n := range notificationsOf(t, a)[told:] {

@@ -66,7 +66,7 @@ func TestARunKeepsTheVersionItStartedWithAndOneWaitingRunsTheEdit(t *testing.T) 
 			if trusted && (err != nil || string(out) != "old\nnew\n") {
 				t.Fatalf("they ran %q: %v", out, err)
 			}
-			if r := lastRunOf(a, "albums"); !trusted && (err == nil || !strings.Contains(err.Error(), "changed since you trusted it") || string(out) != "old\n" || r.Outcome != runstatus.OutcomeFailed) {
+			if r := lastRunOf(a, "albums"); !trusted && (err == nil || !strings.Contains(err.Error(), "changed since you trusted it") || string(out) != "old\n" || r != nil) {
 				t.Fatalf("not trusted, they ran %q: %v, %+v", out, err, r)
 			}
 		})

@@ -13,6 +13,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
+	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -20,7 +21,7 @@ import (
 
 const formerEffort = "effort"
 
-var givenToEveryPrompt = append([]string{formerClaudeCode, formerCodex}, api.KnownNames...)
+var givenToEveryPrompt = append([]string{formerClaudeCode, formerCodex}, prompts.FormerAPIs...)
 
 type formerPrompt struct {
 	Model    string   `yaml:"model"`
