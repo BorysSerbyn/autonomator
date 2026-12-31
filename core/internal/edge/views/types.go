@@ -39,7 +39,7 @@ type HookView struct {
 	EachRunText   string                `json:"eachRunText,omitempty" desc:"EachRunText says EachRun in words."`
 	RateText      string                `json:"rateText,omitempty" desc:"RateText says Rate in words."`
 	StalenessText string                `json:"stalenessText,omitempty" desc:"StalenessText says Staleness in words."`
-	WontRun       string                `json:"wontRun,omitempty" desc:"WontRun says, while something it needs keeps it from running (a\npermission, a sign-in, an app, a stream, an automation it relies on),\nthat it won't run, and why."`
+	WontRun       string                `json:"wontRun,omitempty" desc:"WontRun says, while something keeps it from running (its own file, folder\nor provider, or anything it needs: a permission, a sign-in, an app, a\nstream, an automation it relies on), that it won't run, and why."`
 	Batch         bool                  `json:"batch,omitempty" desc:"Batch (a prompt's on events) gives one run every event that waited for it."`
 	Tools         []string              `json:"tools"`
 	BuiltinTools  []string              `json:"builtinTools" desc:"BuiltinTools are the agent CLI built-in tools its runs may use."`

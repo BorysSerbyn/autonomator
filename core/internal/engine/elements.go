@@ -106,14 +106,19 @@ func (g *graph) builder[T thing](of T, d deed, decide deciding[T], first fromSta
 type acting func(a *App) task
 
 type task struct {
+	first   *Actuator
 	request string
 	do      func(ctx context.Context) error
 	noting  Mutation
 }
 
 func (g *graph) actuator(of thing, d deed, fix said.Text, p pace, act acting, first fromStateChange, more ...fromStateChange) *Actuator {
-	h := own(g, of, runstatus.Actuator, d, append([]fromStateChange{first}, more...), func(_ context.Context, a *App, _ dispatch.Job) (toOutside, error) {
+	h := own(g, of, runstatus.Actuator, d, append([]fromStateChange{first}, more...), func(ctx context.Context, a *App, _ dispatch.Job) (toOutside, error) {
 		t := act(a)
+		if t.first != nil {
+			_ = g.runInTheirPace(ctx, t.first)
+			t = act(a)
+		}
 		if t.noting != nil {
 			return toOutside{t.request, func(_ context.Context, tell func(news) error) (bool, error) {
 				return true, tell(news{noting: t.noting})

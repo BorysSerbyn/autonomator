@@ -22,15 +22,15 @@ type readiness struct {
 	Config RunConfig
 	Tools  []mcp.Tool
 
-	node      *automation
-	def       *automationDefinition
-	enabled   bool
-	wrong     *problem.Problem
-	is        *statustree.Status
-	shown     automationShown
-	found     []problem.Problem
-	untrusted []problem.Problem
-	lacks     error
+	node       *automation
+	def        *automationDefinition
+	enabled    bool
+	wrong      *problem.Problem
+	is         *statustree.Status
+	shown      automationShown
+	found      []problem.Problem
+	untrusted  []problem.Problem
+	notTakenIn error
 }
 
 func (rd readiness) Problems() []problem.Problem { return problem.Errors(rd.found) }
@@ -45,13 +45,15 @@ func (rd readiness) Err() error {
 func (rd readiness) broken() bool { return rd.wrong != nil }
 
 func (rd readiness) isOn() bool {
-	return rd.enabled && !rd.broken() && rd.lacks == nil && len(rd.untrusted) == 0
+	return rd.enabled && !rd.broken() && rd.notTakenIn == nil && len(rd.untrusted) == 0
 }
 
-func (rd readiness) unfit() []problem.Problem { return problem.Errors(rd.is.Combined) }
-
 func (rd readiness) keepsItFromRunning() []problem.Problem {
-	return problem.EachOnce(append(rd.unfit(), statustree.AllRed(rd.is.Below...)...))
+	return problem.EachOnce(append(rd.lacksItself(), statustree.AllRed(rd.is.Below...)...))
+}
+
+func (rd readiness) lacksItself() []problem.Problem {
+	return problem.Errors(slices.Concat(rd.shown.notRead(rd.is), rd.is.ItsOwn(rd.shown.lacksItself), rd.is.Combined))
 }
 
 func (rd readiness) off() (why string) {
@@ -63,10 +65,8 @@ func (rd readiness) off() (why string) {
 		return "its file stopped loading"
 	case !n.enabled():
 		return "it was paused"
-	case n.streamPaused():
-		return "its stream was paused"
-	case len(rd.untrusted) > 0:
-		return "it, or something it needs, lost its trust"
+	case rd.shown.set.untrusted != nil:
+		return "it lost its trust"
 	}
 	return ""
 }
@@ -90,7 +90,7 @@ func (g *graph) assess(name string) (readiness, error) {
 func (n *automation) assess() readiness {
 	is := statusNow(n)
 	rd := is.Shows.(automationShown).readiness(is)
-	rd.node, rd.lacks = n, n.g.needsTakenIn(n)
+	rd.node, rd.notTakenIn = n, n.g.needsTakenIn(n)
 	return rd
 }
 
@@ -209,10 +209,14 @@ func (n *automation) saysItNeeds() Dependencies {
 	return needs
 }
 
-func (n *automation) actionNeeds(def *automationDefinition) (needs Dependencies) {
+func (n *automation) actionNeeds(def *automationDefinition) Dependencies {
+	return actionNeeds(def, itsProviderAmong(n.lines.Load()).provider)
+}
+
+func actionNeeds(def *automationDefinition, provider string) (needs Dependencies) {
 	needs = actionDependencies(def.Definition)
-	if on := n.provider(); on != nil {
-		needs.Add(on.Key(), false)
+	if provider != "" {
+		needs.Add(providerKey+provider, false)
 	}
 	return needs
 }
@@ -370,9 +374,6 @@ func (n *automation) standsAlone() (RunConfig, bool) {
 }
 
 func (n *automation) mayRun(def *automationDefinition, dryRun bool) error {
-	if def.Prompt != nil && n.provider() == nil {
-		return withoutAProvider(def).Err()
-	}
 	if def.BadSetting != nil || (dryRun && !def.Config.DryRunsNeedTrust) {
 		return nil
 	}
@@ -386,13 +387,4 @@ func (n *automation) mayRun(def *automationDefinition, dryRun bool) error {
 		return said.Errorf("%s isn't trusted to run, even as a dry run: %s", n.name, why)
 	}
 	return said.Errorf("%s isn't trusted to run for real: %s (a dry run needs no trust)", n.name, why)
-}
-
-func (n *automation) streamPaused() bool {
-	def := n.runnable()
-	if def == nil || def.On == nil {
-		return false
-	}
-	s := lineTo[*Stream](n)
-	return s != nil && !s.enabled()
 }

@@ -62,13 +62,13 @@ func stalenessText(staleness string) string {
 	return "Runs up to " + staleness + " late"
 }
 
-func wontRun(unmet []said.Text) string {
+func wontRun(name string, unmet []said.Text) string {
 	if len(unmet) == 0 {
 		return ""
 	}
 	whats := make([]string, len(unmet))
 	for i, what := range unmet {
-		whats[i] = what.String()
+		whats[i] = strings.TrimPrefix(what.String(), name+": ")
 	}
 	return "It won't run: " + strings.Join(whats, "; ") + "."
 }

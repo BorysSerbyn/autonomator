@@ -42,6 +42,7 @@ func (p *pipeline) runAsked(ctx context.Context, q RunAsked, log io.Writer) (*Ru
 	a.graph.asks(ctx, ask)
 	select {
 	case <-ask.begun:
+		return nil, ask.neverBegan
 	case <-time.After(StartShows):
 	case <-ctx.Done():
 	}
@@ -171,7 +172,14 @@ type catchUpAct struct {
 	Backfill []time.Time
 }
 
-func (x *catchUpAct) act(_ context.Context, d *daemon, _ io.Writer) (any, error) {
+func (x *catchUpAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	n, err := d.live.automationNamed(x.Name)
+	if err == nil {
+		err = n.canStart(ctx, onlyLooks)
+	}
+	if err != nil {
+		return nil, err
+	}
 	return nil, d.live.app.requestCatchUp(x.Name, x.Backfill)
 }
 
