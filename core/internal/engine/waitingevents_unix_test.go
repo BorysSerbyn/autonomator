@@ -5,6 +5,7 @@ package engine
 import (
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -293,6 +294,66 @@ func TestWhatWaitsOrComesWhileTheAutomationsCantBeReadRunsOnceTheyCan(t *testing
 				t.Fatalf("once it can: %v for %v", outcomes, ran)
 			}
 		})
+	}
+}
+
+func TestThatNothingCameRunsOnceThoughTheAutomationsWereAwayAtALaterStart(t *testing.T) {
+	opened := time.Now().Truncate(time.Minute).Add(-13 * time.Minute)
+	hourly := fmt.Sprintf("%d * * * *", opened.Minute())
+	missed := occurrence.Expectation{Schedule: occurrence.Schedule(hourly), Grace: 10 * time.Minute}.MissedEvent("cal", opened)
+	ways := maps.Clone(awayFor)
+	ways["empty"] = func(t *testing.T, a *App) func() {
+		back := awayFor["missing"](t, a)
+		must(t, os.Mkdir(a.Layout.Automations(), 0o700))
+		return func() {
+			must(t, os.Remove(a.Layout.Automations()))
+			back()
+		}
+	}
+	for how, away := range ways {
+		for _, ranBefore := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s, it ran before: %t", how, ranBefore), func(t *testing.T) {
+				a := testApp(t)
+				addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
+				addOnEvents(t, a, "expects", "program.yaml", recordingHook+"expect: {schedule: \""+hourly+"\", grace: 10m}\neach-run: stands-alone\n", "cat >> got.jsonl\n")
+				must(t, a.change(&changeOf[*automation]{a.graph.automation("expects"), func(n *automation) error {
+					return n.place.holds(occurrence.Place{Missed: []time.Time{opened}})
+				}}))
+				if ranBefore {
+					recordRun(a, occurrence.Of("expects", occurrence.OnEvent, missed), runstatus.Run{StartedAt: time.Now(), FinishedAt: new(time.Now()), Outcome: runstatus.OutcomeSuccess})
+				}
+				a.graph.savedAtStop()
+				writeFile(t, a.Layout.Migrated(), strconv.Itoa(len(migrations)))
+				ticks := func(b *App) {
+					tick := ticksOn(t, pipelineOf(t, b))
+					for i := range 4 {
+						tick(time.Now().Add(time.Duration(i-4) * time.Second))
+						time.Sleep(100 * time.Millisecond)
+					}
+					waitUntil(t, "nothing running", func() bool { return !b.graph.runsOrWillRun("expects") })
+				}
+				back := away(t, a)
+				b := a.reloaded(t)
+				ticks(b)
+				b.graph.savedAtStop()
+				back()
+				c := a.reloaded(t)
+				ticks(c)
+				n := c.graph.automation("expects")
+				n.history().looksForItsGaps(t.Context())
+				worked := 0
+				for _, e := range ok(history.List(c.Layout.History(), history.Filter{Hook: "expects"}))(t) {
+					if e.Occurrence != missed.Key() {
+						t.Errorf("a line of something else: %s %s", e.Occurrence, e.Reason)
+					} else if e.Outcome == runstatus.OutcomeSuccess {
+						worked++
+					}
+				}
+				if gaps, turnedAway := len(n.openGaps(time.Now())), how == "empty" && !ranBefore; turnedAway && (gaps != 1 || worked != 0) || !turnedAway && (gaps != 0 || worked != 1) {
+					t.Errorf("%d gaps, worked %d times", gaps, worked)
+				}
+			})
+		}
 	}
 }
 
