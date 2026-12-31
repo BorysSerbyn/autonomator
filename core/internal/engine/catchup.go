@@ -138,7 +138,7 @@ func (a *App) requestCatchUp(ctx context.Context, name string, backfill []time.T
 	for _, gap := range opened {
 		times = append(times, *gap.Time)
 	}
-	return a.change(&catchUpRequested{Name: name, At: time.Now(), Backfill: times})
+	return a.graph.appliesAndSaves(context.Background(), &catchUpRequested{Name: name, At: time.Now(), Backfill: times})
 }
 
 func (g *graph) mayCatchUp(def *automationDefinition) error {

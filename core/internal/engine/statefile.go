@@ -60,6 +60,18 @@ func (g *graph) unsaved(key string) (is []byte, differs bool, err error) {
 	return is, unread != nil || !bytes.Equal(was, is), nil
 }
 
+type savedAtOnce interface{ savedIn() (key string) }
+
+func (g *graph) appliesAndSaves(ctx context.Context, m Mutation) error {
+	if err := g.writer.applyAndAwait(ctx, m); err != nil {
+		return err
+	}
+	if s, is := m.(savedAtOnce); is {
+		return g.saveState(s.savedIn())
+	}
+	return nil
+}
+
 func (g *graph) saveState(key string) error {
 	g.saving.Lock()
 	defer g.saving.Unlock()

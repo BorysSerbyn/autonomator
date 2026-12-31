@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"slices"
 )
 
@@ -18,19 +17,7 @@ func (w *writer) applyAndAwait(ctx context.Context, ms ...Mutation) error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(heeded(ctx), w.savesAtOnce(ms))
-}
-
-type savedAtOnce interface{ savedIn() (key string) }
-
-func (w *writer) savesAtOnce(ms []Mutation) error {
-	var errs []error
-	for _, m := range ms {
-		if s, is := m.(savedAtOnce); is {
-			errs = append(errs, w.g.saveState(s.savedIn()))
-		}
-	}
-	return errors.Join(errs...)
+	return heeded(ctx)
 }
 
 func (w *writer) applied(by context.Context, ms ...Mutation) (heeded func(context.Context) error, err error) {
