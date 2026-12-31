@@ -3,6 +3,8 @@ set -euo pipefail
 scripts="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=scripts/host.sh
 . "$scripts/host.sh"
+# shellcheck source=scripts/container-engine.sh
+. "$scripts/container-engine.sh"
 tray=${1:?usage: build-linux-windows.sh <tray-dir> <amd64|arm64|windows-amd64> <output-binary> [window-dir]}
 arch=${2:?usage: build-linux-windows.sh <tray-dir> <amd64|arm64|windows-amd64> <output-binary> [window-dir]}
 out=${3:?usage: build-linux-windows.sh <tray-dir> <amd64|arm64|windows-amd64> <output-binary> [window-dir]}
@@ -40,10 +42,13 @@ if [[ -z ${NO_BUILD_CACHE:-} && -f $cache/$key/autonomator-windows ]]; then
   exit 0
 fi
 
-command -v docker >/dev/null ||
-  die "Docker is needed to build the Linux windows app (install OrbStack, Docker Desktop or Colima; see docs/Guides/Developing.md), or, on Linux, build it here: LINUX_WINDOWS=native"
-docker info >/dev/null 2>&1 ||
-  die "Docker isn't running: start it (OrbStack, Docker Desktop, Colima), or, on Linux, build it here: LINUX_WINDOWS=native"
+engine=$(container_engine) ||
+  die "the windows app is built in a container (see docs/Guides/Developing.md); or, on Linux, build it here: LINUX_WINDOWS=native"
+owner=$(id -u):$(id -g) options=()
+case $engine in *podman*)
+  options=(--security-opt label=disable)
+  [[ $("$engine" info --format '{{.Host.Security.Rootless}}') != true ]] || owner=0:0 ;;
+esac
 
 image="autonomator-windows-build:go$go_version"
 if [[ -n ${LINUX_WINDOWS_GO_CACHE:-} ]]; then
@@ -51,24 +56,24 @@ if [[ -n ${LINUX_WINDOWS_GO_CACHE:-} ]]; then
   gomod=$(cd "$LINUX_WINDOWS_GO_CACHE/mod" && pwd) gocache=$(cd "$LINUX_WINDOWS_GO_CACHE/build" && pwd)
 else
   gomod="autonomator-windows-gomod-go$go_version" gocache="autonomator-windows-gocache-go$go_version"
-  for v in $(docker volume ls -q --filter name=autonomator-windows-go); do
-    [[ $v == "$gomod" || $v == "$gocache" ]] || docker volume rm "$v" >/dev/null 2>&1 || true
+  for v in $("$engine" volume ls -q --filter name=autonomator-windows-go); do
+    [[ $v == "$gomod" || $v == "$gocache" ]] || "$engine" volume rm "$v" >/dev/null 2>&1 || true
   done
 fi
-for i in $(docker image ls --format '{{.Repository}}:{{.Tag}}' autonomator-windows-build); do
-  [[ $i == "$image" ]] || docker image rm "$i" >/dev/null 2>&1 || true
+for i in $("$engine" image ls --format '{{.Repository}}:{{.Tag}}' autonomator-windows-build); do
+  [[ ${i#localhost/} == "$image" ]] || "$engine" image rm "$i" >/dev/null 2>&1 || true
 done
-docker build -q -t "$image" --build-arg "GO_IMAGE=golang:$go_version-bookworm" - < "$scripts/linux-windows.Dockerfile" >/dev/null ||
+"$engine" build -q -t "$image" --build-arg "GO_IMAGE=docker.io/library/golang:$go_version-bookworm" - < "$scripts/linux-windows.Dockerfile" >/dev/null ||
   die "couldn't make the build image $image"
 
 out_dir=$(cd "$(dirname "$out")" && pwd)
 name=$(basename "$out")
-docker run --rm \
+"$engine" run --rm ${options[@]+"${options[@]}"} \
   -v "$tray:/src:ro" ${mounts[@]+"${mounts[@]}"} -v "$scripts/build-window.sh:/build-window.sh:ro" -v "$out_dir:/out" \
   -v "$gomod:/go/pkg/mod" -v "$gocache:/root/.cache/go-build" \
   -e GOOS="$goos" -e GOARCH="$goarch" -e CC="$triplet-gcc" \
   -e PKG_CONFIG_PATH= -e PKG_CONFIG_LIBDIR="/usr/lib/$triplet/pkgconfig:/usr/share/pkgconfig" \
-  "$image" sh -c "/build-window.sh /src $own '/out/$name' -ldflags '$ldflags' && chown $(id -u):$(id -g) '/out/$name'"
+  "$image" sh -c "/build-window.sh /src $own '/out/$name' -ldflags '$ldflags' && chown $owner '/out/$name'"
 
 mkdir -p "$cache/$key.tmp"
 cp "$out" "$cache/$key.tmp/autonomator-windows"

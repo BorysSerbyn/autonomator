@@ -440,7 +440,10 @@ func TestANotificationSentDuringARunIsPushedAtOnceAndNothingElseIs(t *testing.T)
 	if f := <-heard; len(f.Notifications) != 0 {
 		t.Fatalf("before it's sent: %+v", f.Notifications)
 	}
-	before := shownRight(t, a, "the run to be shown", func(is *pushedStatus) bool { return !is.whole.all.drawn().Head().Status.Idling })
+	before := shownRight(t, a, "the run and its provider to be shown", func(is *pushedStatus) bool {
+		all := is.whole.all.drawn()
+		return !all.Head().Status.Idling && all.Rows[0].LastRun.Backend != ""
+	})
 	close(m.told)
 	select {
 	case f := <-heard:

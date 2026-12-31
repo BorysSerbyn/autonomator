@@ -3,13 +3,13 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 die() { echo "in-container.sh: $*" >&2; exit 2; }
 
-engine=${CONTAINER:-$(command -v docker || command -v podman || true)}
-[ -n "$engine" ] || die "install Docker or Podman, or name one with CONTAINER="
-"$engine" info >/dev/null 2>&1 || die "$engine isn't running"
+# shellcheck source=scripts/container-engine.sh
+. "$root/scripts/container-engine.sh"
+engine=$(container_engine) || die "it needs a container engine"
 
 go_version=$(sed -n 's/^go //p' "$root/core/go.mod")
 image=autonomator-checks:go$go_version
-"$engine" build -q -t "$image" --build-arg "GO_IMAGE=golang:$go_version-bookworm" --build-arg GOLANGCI_LINT=v2.16.0 --build-arg "USER_ID=$(id -u)" - \
+"$engine" build -q -t "$image" --build-arg "GO_IMAGE=docker.io/library/golang:$go_version-bookworm" --build-arg GOLANGCI_LINT=v2.16.0 --build-arg "USER_ID=$(id -u)" - \
   < "$root/scripts/checks.Dockerfile" >/dev/null || die "couldn't make the image $image"
 
 git_dir=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)

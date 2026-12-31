@@ -1,5 +1,5 @@
 ARG GO_IMAGE
-FROM koalaman/shellcheck:v0.11.0 AS shellcheck
+FROM docker.io/koalaman/shellcheck:v0.11.0 AS shellcheck
 
 FROM ${GO_IMAGE}
 ARG GOLANGCI_LINT
