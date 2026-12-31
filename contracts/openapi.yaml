@@ -1865,6 +1865,7 @@ components:
             - get
             - gauge
             - done
+            - database
           type: string
         id:
           type: string
@@ -1991,6 +1992,7 @@ components:
             - get
             - gauge
             - done
+            - database
           type: string
         id:
           type: string
@@ -2101,6 +2103,7 @@ components:
             - get
             - gauge
             - done
+            - database
           type: string
         id:
           type: string
@@ -3653,6 +3656,7 @@ components:
             - get
             - gauge
             - done
+            - database
           type: string
         key:
           description: 'Key names it among all that''s drawn: a node''s is the node''s own.'
@@ -4039,6 +4043,7 @@ components:
             - get
             - gauge
             - done
+            - database
           type: string
         press:
           $ref: '#/components/schemas/RunStatusFollowedAsked'
@@ -4110,6 +4115,7 @@ components:
             - get
             - gauge
             - done
+            - database
           type: string
         of:
           description: 'Of is the mark or the row it''s part of: it moves and dims with it.'
@@ -4855,6 +4861,7 @@ components:
             - get
             - gauge
             - done
+            - database
           type: string
         title:
           description: |-
@@ -4906,6 +4913,7 @@ components:
             - get
             - gauge
             - done
+            - database
           type: string
         title:
           description: |-
@@ -4985,6 +4993,7 @@ components:
             - get
             - gauge
             - done
+            - database
           type: string
         shown:
           description: |-
