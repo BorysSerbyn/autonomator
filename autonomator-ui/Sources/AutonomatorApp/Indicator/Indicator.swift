@@ -46,6 +46,7 @@ final class Indicator: NSObject, NSMenuDelegate {
         self.openAutomations = openAutomations
         super.init()
         statusItem.autosaveName = "indicator"
+        statusItem.isVisible = true
         configureIcon()
         let menu = NSMenu()
         menu.delegate = self
