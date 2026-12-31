@@ -225,6 +225,9 @@ func TestWhatWasTriedCutOffOrLeftWithoutItsContentIsConvertedAsWhatItIs(t *testi
 			t.Errorf("%s: a gap %t, %v", key, open, err)
 		}
 	}
+	if shown := ok(asked(b).Gaps("sheet", time.Now()))(t); !slices.ContainsFunc(shown, func(g runstatus.Gap) bool { return g.Run == lost }) {
+		t.Errorf("the gap whose line couldn't be read isn't shown with its run %s: %+v", lost, shown)
+	}
 	var next []string
 	for _, gap := range n.toCatchUpOn() {
 		next = append(next, gap.Key())

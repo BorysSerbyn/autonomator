@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
@@ -179,7 +180,8 @@ func (l Layout) haveLines(name string, gaps []formerItem) error {
 		if i.Time != nil {
 			why = occurrence.At(name, occurrence.OnEvent, i.Time.Local())
 		}
-		run := runstatus.Run{StartedAt: i.at(), FinishedAt: &now, Outcome: cmp.Or(i.Gap.Outcome, runstatus.OutcomeMissed), Reason: i.Gap.Reason, ReasonSays: i.Gap.ReasonSays}
+		errs = append(errs, l.setsAsideIfUnreadable(name, runs, i.Gap.Run))
+		run := runstatus.Run{ID: i.Gap.Run, StartedAt: i.at(), FinishedAt: &now, Outcome: cmp.Or(i.Gap.Outcome, runstatus.OutcomeMissed), Reason: i.Gap.Reason, ReasonSays: i.Gap.ReasonSays}
 		line := history.Entry{Run: forOccurrence(run, why), StandsAlone: true}
 		for _, ev := range i.Events {
 			if ev.Data != nil || i.Gap.Run == "" {
@@ -192,6 +194,14 @@ func (l Layout) haveLines(name string, gaps []formerItem) error {
 		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
+}
+
+func (l Layout) setsAsideIfUnreadable(name string, runs *archive.Archive[history.Entry], run string) error {
+	_, id, _ := strings.Cut(run, "/")
+	if _, err := runs.Get(id); err == nil || errors.Is(err, archive.ErrNone) {
+		return nil
+	}
+	return movesTo(filepath.Join(l.convertedToDo(name), "unreadable"), filepath.Join(l.History(), name, id+".json"))
 }
 
 func getsBack(e *history.Entry, had []occurrence.Observed) {
