@@ -31,7 +31,7 @@ func pathsOf(l engine.Layout) PathsOutput {
 	p := PathsOutput{
 		Config: l.Config(), Data: l.Data(), Automations: l.Automations(), Streams: l.Streams(),
 		History: l.History(), State: l.State(), MCPChanges: l.MCPChanges(),
-		FrontendLog: l.FrontendLog(), Sections: views.Sections(), Pages: product.Pages,
+		FrontendLog: l.FrontendLog(), Sections: views.Sections(), Pages: engine.PagesShown(l),
 	}
 	p.Templates, _ = product.Templates()
 	return p

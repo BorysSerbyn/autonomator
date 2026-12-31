@@ -454,6 +454,26 @@ extension CLI {
         return call(Components.Schemas.ClickOutput.self, arguments, trailing: trailing)
     }
 
+    public func pagesInstall(_ page: String? = nil) -> Result<Components.Schemas.PageChanged, Failure> {
+        var arguments: [String] = ["pages", "install"]
+        var trailing: [String] = []
+        if let value = page { trailing.append(value) }
+        return call(Components.Schemas.PageChanged.self, arguments, trailing: trailing)
+    }
+
+    public func pagesList() -> Result<[Components.Schemas.OptionalPage], Failure> {
+        var arguments: [String] = ["pages", "list"]
+        var trailing: [String] = []
+        return callEach(Components.Schemas.OptionalPage.self, arguments, trailing: trailing)
+    }
+
+    public func pagesUninstall(_ page: String) -> Result<Components.Schemas.PageChanged, Failure> {
+        var arguments: [String] = ["pages", "uninstall"]
+        var trailing: [String] = []
+        trailing.append(page)
+        return call(Components.Schemas.PageChanged.self, arguments, trailing: trailing)
+    }
+
     public func paths() -> Result<Components.Schemas.PathsOutput, Failure> {
         var arguments: [String] = ["paths"]
         var trailing: [String] = []

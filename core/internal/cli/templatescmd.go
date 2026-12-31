@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -269,7 +270,7 @@ func pickTemplates(cmd *cobra.Command, client *engine.Client, _ []string) error 
 	if err != nil {
 		return err
 	}
-	rows := views.Templates(facts)
+	rows := views.Templates(slices.DeleteFunc(facts, func(t engine.TemplateFacts) bool { return t.OfAPage }))
 	list := make([]templates.Template, 0, len(rows))
 	for _, t := range rows {
 		list = append(list, t.Template)

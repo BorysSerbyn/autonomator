@@ -22,6 +22,7 @@ type fromTemplate struct {
 	as       string
 	values   map[string]string
 	replaces *installs.Record
+	page     string
 }
 
 func (f fromTemplate) id() string { return formStore(f.Template).key(f.as) }
@@ -153,7 +154,7 @@ func (a *App) notes(p *prepared, taken *templatesTaken) error {
 	if err != nil {
 		return err
 	}
-	rec := installs.Record{Template: p.ID, Version: p.Version, Hash: p.Hash}
+	rec := installs.Record{Template: p.ID, Version: p.Version, Hash: p.Hash, Page: p.page}
 	if rec.Installed, err = a.installedHash(id); err != nil {
 		return err
 	}

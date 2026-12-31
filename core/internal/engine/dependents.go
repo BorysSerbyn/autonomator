@@ -3,6 +3,7 @@ package engine
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -97,6 +98,26 @@ func (d dependents) on(thing Dependency) (out []DependentFacts) {
 		out = append(out, DependentFacts{r.by.Name(), r.off})
 	}
 	return out
+}
+
+type standsOnMore interface{ standsOn() []string }
+
+func (g *graph) usersOf(o definedByFile, besides []definedByFile) (by []string) {
+	for x := range installed[definedByFile](g) {
+		used := slices.ContainsFunc(edgesOf(x), func(e edge) bool { return e.to.Key() == o.Key() })
+		if more, does := x.(standsOnMore); does {
+			used = used || slices.Contains(more.standsOn(), o.Key())
+		}
+		if used && !slices.Contains(besides, x) {
+			by = append(by, calledByKey(x.Key()))
+		}
+	}
+	slices.Sort(by)
+	return by
+}
+
+func usedBy(o definedByFile, by []string) error {
+	return fmt.Errorf("%s is used by the %s: change them first", o.Name(), strings.Join(by, ", the "))
 }
 
 type dependentsAsked struct{ Name string }

@@ -20,6 +20,7 @@ type Record struct {
 	Values    map[string]string `json:"values,omitempty"`
 	Skipped   string            `json:"skipped,omitempty"`
 	Matched   bool              `json:"matched,omitempty"`
+	Page      string            `json:"page,omitempty"`
 }
 
 type File struct {

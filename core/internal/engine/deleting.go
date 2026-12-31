@@ -22,42 +22,69 @@ func (c *Client) Delete(s fileStore, name string) (Deleted, error) {
 type deleteAct struct{ Store, Name string }
 
 func (a *App) deleteHere(ctx context.Context, x deleteAct) (Deleted, error) {
-	s, l := fileStoreNamed(x.Store), a.Layout
+	s := fileStoreNamed(x.Store)
 	o, err := a.graph.deletable(s, x.Name)
 	if err != nil {
 		return Deleted{}, err
 	}
-	putBack, err := takeOutSecrets(a.Plugins.Secrets, secretKeysOf(o))
-	if err != nil {
-		return Deleted{}, fmt.Errorf("%s isn't deleted, as its secrets can't be: %w", x.Name, err)
+	done := Deleted{Path: s.file(a.Layout, x.Name), Text: s.deleted(a, o)}
+	gone, err := a.deletes(ctx, []definedByFile{o}, func(g *graph) error { _, err := g.deletable(s, x.Name); return err })
+	if len(gone) == 0 {
+		return Deleted{}, err
 	}
-	done := Deleted{Path: s.file(l, x.Name), Text: s.deleted(a, o)}
-	removed, err := a.removesItsFile(ctx, s, x.Name, func(g *graph) error { _, err := g.deletable(s, x.Name); return err })
-	if !removed {
-		return Deleted{}, errors.Join(err, putBack())
+	return done, err
+}
+
+func (a *App) deletes(ctx context.Context, all []definedByFile, unless func(g *graph) error) (gone []definedByFile, err error) {
+	if len(all) == 0 {
+		return nil, nil
 	}
-	if err != nil {
-		return done, err
+	var putBack []func() error
+	putsBack := func(from int) (failed error) {
+		for _, one := range putBack[from:] {
+			failed = errors.Join(failed, one())
+		}
+		return failed
+	}
+	for _, o := range all {
+		one, err := takeOutSecrets(a.Plugins.Secrets, secretKeysOf(o))
+		if err != nil {
+			return nil, errors.Join(fmt.Errorf("%s isn't deleted, as its secrets can't be: %w", o.Name(), err), putsBack(0))
+		}
+		putBack = append(putBack, one)
+	}
+	err = a.graph.writer.apply(&fileWritten{unless: unless, write: func() error {
+		for _, o := range all {
+			if err := o.fromFile().store.remove(a.Layout, o.Name()); err != nil {
+				return err
+			}
+			gone = append(gone, o)
+		}
+		return nil
+	}})
+	err = errors.Join(err, putsBack(len(gone)))
+	if len(gone) == 0 {
+		return nil, err
+	}
+	unsettled := a.graph.settle(ctx)
+	for _, o := range gone {
+		err = errors.Join(err, a.forgets(o, unsettled))
+	}
+	return gone, err
+}
+
+func (a *App) forgets(o definedByFile, unsettled error) error {
+	s := o.fromFile().store
+	path := s.file(a.Layout, o.Name())
+	if a.graph.fromFileAt(s, o.Name()) != nil {
+		return fmt.Errorf("deleted %s, but it couldn't be taken in: %w", path, cmp.Or(unsettled, errors.New("it's still there")))
 	}
 	if o, keeps := o.(savedFromFile); keeps {
 		if err := a.change(&forgotten{o}); err != nil {
-			return done, fmt.Errorf("deleted %s, but not all it kept: %w", done.Path, err)
+			return fmt.Errorf("deleted %s, but not all it kept: %w", path, err)
 		}
 	}
-	return done, nil
-}
-
-func (a *App) removesItsFile(ctx context.Context, s fileStore, name string, unless func(g *graph) error) (removed bool, err error) {
-	l := a.Layout
-	path := s.file(l, name)
-	if err := a.graph.writer.apply(&fileWritten{unless: unless, write: func() error { return s.remove(l, name) }}); err != nil {
-		return false, err
-	}
-	unsettled := a.graph.settle(ctx)
-	if a.graph.fromFileAt(s, name) != nil {
-		return true, fmt.Errorf("deleted %s, but it couldn't be taken in: %w", path, cmp.Or(unsettled, errors.New("it's still there")))
-	}
-	return true, nil
+	return nil
 }
 
 type forgotten struct{ of savedFromFile }
@@ -78,12 +105,34 @@ func (g *graph) deletable(s fileStore, name string) (definedByFile, error) {
 	if o == nil {
 		return nil, g.missing(s, name)
 	}
-	for _, why := range whyNotDeletable {
-		if err := why(o); err != nil {
-			return nil, err
-		}
+	if err := cannotGoNow(o); err != nil {
+		return nil, err
 	}
 	return o, s.inUse(g, name)
+}
+
+func (g *graph) canAllGo(all []definedByFile) error {
+	for _, o := range all {
+		if !hasFile(o) {
+			return fmt.Errorf("the %s has just been deleted: try again", calledByKey(o.Key()))
+		}
+		if err := cannotGoNow(o); err != nil {
+			return err
+		}
+		if by := g.usersOf(o, all); len(by) > 0 {
+			return usedBy(o, by)
+		}
+	}
+	return nil
+}
+
+func cannotGoNow(o definedByFile) error {
+	for _, why := range whyNotDeletable {
+		if err := why(o); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 var whyNotDeletable []func(o definedByFile) error

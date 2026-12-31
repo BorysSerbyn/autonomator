@@ -214,6 +214,13 @@ func (p *Plugin) needs() Dependencies {
 	return ds
 }
 
+func (p *Plugin) standsOn() []string {
+	if def := p.definedAs(); def != nil && def.AccountOf != "" {
+		return []string{Plugins.key(def.AccountOf)}
+	}
+	return nil
+}
+
 func (p *Plugin) Implies() desired.Says { return itself(p, false).Needing(p.needs()...) }
 
 func (p *Plugin) judged(file fileSays[pluginDefinition], reach *pluginReach, hooks hooksGo) statustree.Verdict {
