@@ -185,6 +185,15 @@
       "type": "boolean",
       "x-type": "bool"
     },
+    "app.pages": {
+      "default": [],
+      "description": "Which of the pages this app can add to its window are installed. `pages install` and `pages uninstall` change it, along with what each page works with.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "x-type": "list"
+    },
     "apps.keep-open": {
       "default": true,
       "description": "Keep open the apps that automations and streams need (iMCP, say): the daemon runs an app's start script when it isn't running and something that's on needs it. Off, a closed one stays closed until a run opens the apps it needs first. A provider's app is kept open while the provider is enabled, on or off.",
@@ -281,6 +290,7 @@
     "apps.keep-open",
     "remotes.other-apps",
     "app.dev-mode",
+    "app.pages",
     "update.auto",
     "update.source-dir",
     "memories.max-chars"

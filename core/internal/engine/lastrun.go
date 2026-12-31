@@ -104,7 +104,7 @@ func gapsText(n int, oldest time.Time) string {
 func stoppedFirst(o definedByFile) error {
 	if n, ok := o.(interface{ busyWith() string }); ok {
 		if what := n.busyWith(); what != "" {
-			return said.Errorf("%s: stop it first (`%s`), then delete it", what, said.Cmd("stop", o.Name()))
+			return said.Errorf("%s: stop it first (`%s`)", what, said.Cmd("stop", o.Name()))
 		}
 	}
 	return nil

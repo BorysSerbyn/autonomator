@@ -199,6 +199,7 @@ first_run() {
   local cli=$1 steps="a provider, sign-ins, trusting what's installed" answer
   if ! provider_chosen "$cli"; then
     "$cli" setup --provider < /dev/tty > /dev/tty 2>&1 || true
+    "$cli" pages install < /dev/tty > /dev/tty 2>&1 || true
     "$cli" templates install < /dev/tty > /dev/tty 2>&1 || true
     steps="sign-ins, trusting what's installed"
   fi

@@ -2,9 +2,7 @@ package engine
 
 import (
 	"context"
-	"fmt"
 	"io"
-	"slices"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/datasets"
@@ -92,15 +90,12 @@ func (s *datasetStore) deleted(a *App, o definedByFile) said.Text {
 }
 
 func (s *datasetStore) inUse(g *graph, name string) error {
-	var by []string
-	for x := range installed[needsTrust](g) {
-		if slices.ContainsFunc(edgesOf(x), func(e edge) bool { return e.to.Key() == s.key(name) }) {
-			by = append(by, calledByKey(x.Key()))
-		}
-	}
-	if len(by) == 0 {
+	o := g.at(s, name)
+	if o == nil {
 		return nil
 	}
-	slices.Sort(by)
-	return fmt.Errorf("%s is used by the %s: change them first", name, strings.Join(by, ", the "))
+	if by := g.usersOf(o, nil); len(by) > 0 {
+		return usedBy(o, by)
+	}
+	return nil
 }

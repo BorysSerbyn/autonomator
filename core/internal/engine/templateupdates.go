@@ -304,7 +304,7 @@ func (a *App) updatesWith(u *TemplateUpdate, list []templates.Template, recs map
 				u.Blocked = cmp.Or(u.Blocked, calledByKey(id)+": "+why)
 			}
 		case !a.hasInstalled(w.Form, w.Name):
-			u.Adds, u.takes = append(u.Adds, id), append(u.takes, fromTemplate{Template: w, as: w.Name, values: fitting(w.Params, known)})
+			u.Adds, u.takes = append(u.Adds, id), append(u.takes, fromTemplate{Template: w, as: w.Name, values: fitting(w.Params, known), page: u.rec.Page})
 			why := needsValues(w, known)
 			if err := a.runsNoPrompts(); err != nil && w.Model {
 				why = err.Error()
@@ -324,7 +324,7 @@ func (a *App) takesUpdate(u *TemplateUpdate, is TemplateUpdate, known map[string
 			values[p.Name] = known[p.Name]
 		}
 	}
-	u.takes = append(u.takes, fromTemplate{Template: is.of, as: is.Name, values: values, replaces: &is.rec})
+	u.takes = append(u.takes, fromTemplate{Template: is.of, as: is.Name, values: values, replaces: &is.rec, page: is.rec.Page})
 	return cmp.Or(is.Blocked, needsValues(is.of, values))
 }
 

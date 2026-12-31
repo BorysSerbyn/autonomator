@@ -13,6 +13,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
@@ -51,6 +52,7 @@ type TemplateFacts struct {
 	RunsHere         bool            `json:"runsHere"`
 	Installed        bool            `json:"installed"`
 	InstalledVersion string          `json:"installedVersion,omitempty"`
+	OfAPage          bool            `json:"ofAPage,omitempty"`
 	With             []TemplateFacts `json:"with,omitempty"`
 }
 
@@ -77,7 +79,7 @@ func (a *App) templates(all bool) ([]TemplateFacts, error) {
 	}
 	records, noPrompts := a.installRecords(list), a.runsNoPrompts() != nil
 	info := func(t templates.Template) TemplateFacts {
-		row := TemplateFacts{Template: t, RunsHere: t.RunsHere(), Installed: a.hasInstalled(t.Form, t.Name)}
+		row := TemplateFacts{Template: t, RunsHere: t.RunsHere(), Installed: a.hasInstalled(t.Form, t.Name), OfAPage: product.OfAPage(t.ID)}
 		if rec, ok := records[formStore(t).key(t.Name)]; ok && row.Installed && rec.Template == t.ID {
 			row.InstalledVersion = rec.Version
 		}
@@ -171,15 +173,11 @@ func (a *App) planTemplate(id, as string) (TemplatePlan, error) {
 	}
 	records := a.installRecords(all)
 	with, err := t.Brought(all, func(form templates.Form, name string) bool {
-		if !a.hasInstalled(form, name) {
-			return false
-		}
-		of := records[form.(Store).key(name)].Template
-		kept := KeptInstalled{Kind: form.Noun(), Name: name, id: form.(Store).key(name), Another: slices.ContainsFunc(all, func(o templates.Template) bool { return o.Form == form && o.Name == name && o.ID != of })}
-		if !slices.Contains(plan.Kept, kept) {
+		kept, there := a.keptIfThere(form, name, all, records)
+		if there && !slices.Contains(plan.Kept, kept) {
 			plan.Kept = append(plan.Kept, kept)
 		}
-		return true
+		return there
 	})
 	if err != nil {
 		return TemplatePlan{}, err
@@ -201,6 +199,22 @@ func (a *App) planTemplate(id, as string) (TemplatePlan, error) {
 	}
 	plan.Params = templateParams(t.Params, plan.With...)
 	return plan, nil
+}
+
+func keptAs(o needsTrust) KeptInstalled {
+	return KeptInstalled{Kind: o.kind().Noun(), Name: o.Name(), id: o.Key()}
+}
+
+func (a *App) keptIfThere(form templates.Form, name string, all []templates.Template, records map[string]installs.Record) (is KeptInstalled, there bool) {
+	o := a.graph.at(form.(Store), name)
+	if o == nil {
+		return is, false
+	}
+	is = keptAs(o)
+	is.Another = slices.ContainsFunc(all, func(t templates.Template) bool {
+		return t.Form == form && t.Name == name && t.ID != records[is.id].Template
+	})
+	return is, true
 }
 
 func (a *App) hasInstalled(form templates.Form, name string) bool {

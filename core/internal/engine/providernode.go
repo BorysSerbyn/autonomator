@@ -185,6 +185,8 @@ func (n *providerNode) appThatServesIt() string {
 	return ""
 }
 
+func (n *providerNode) standsOn() []string { return []string{appKey + n.appThatServesIt()} }
+
 func (n *providerNode) needs() (out Dependencies) {
 	if app := n.appThatServesIt(); app != "" && n.enabled() {
 		out.Add(appKey+app, false)
