@@ -52,6 +52,9 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 	if err := live.settle(ctx); err != nil {
 		logf("loading what's installed: %v", err)
 	}
+	if err := a.undoesHalfInstalledPages(ctx); err != nil {
+		logf("undoing a page that was being installed as the daemon stopped: %v", err)
+	}
 	d.pl = newPipeline(ctx, a)
 	live.mcpEndpoint().servesEarly(d.pl.runner)
 	asked.daemon = d

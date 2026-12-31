@@ -12,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -230,6 +231,66 @@ func TestAnUpdateIsTakenWholeWithTheValuesAlreadyThereOrNotAtAll(t *testing.T) {
 		t.Errorf("what was in the dataset isn't converted: %q", is)
 	}
 	stop()
+}
+
+func TestAPageIsInstalledWithOneReviewAndOneYes(t *testing.T) {
+	cfg := enginetest.Fixture(t, nil, nil).Layout.Config()
+	started := filepath.Join(t.TempDir(), "started")
+	files := diaryTemplates(t, started)
+	files["acme/ticks/template.yaml"] = "version: \"1\"\nbuild: {command: [cp, tick.sh, '{{output}}']}\n"
+	files["acme/ticks/stream.yaml"] = "description: Time\nexecutable: ./tick\nmode: poll\ninterval: 5m\nevents: {tick: A tick}\n"
+	files["acme/ticks/tick.sh"] = "#!/bin/sh\ntrue\n"
+	useTemplates(t, files)
+	was := product.Pages
+	t.Cleanup(func() { product.Pages = was })
+	product.Pages = []product.Page{{ID: "days", Title: "Days", Icon: "clock", Description: "Keeps my days", Templates: []string{"acme/plan", "acme/ticks"}}}
+	enginetest.Daemon(t, cfg)
+
+	refused, err := cli(t, cfg, "pages", "install", "days")
+	for _, says := range []string{"Days: Keeps my days", "The automation collect is trusted with it.", "sha-256", "write_thing", "The plugin diary is trusted with it.", "The dataset diary is trusted with it.",
+		"The stream ticks is trusted with it.", "streams/ticks/tick"} {
+		if !strings.Contains(refused, says) {
+			t.Errorf("the review doesn't say %q:\n%s", says, refused)
+		}
+	}
+	if err == nil || !strings.Contains(err.Error(), "trusting is your decision") {
+		t.Fatalf("without a yes: %v", err)
+	}
+	if rows := cliJSON[[]views.HookView](t, cfg, "automations", "list"); len(rows) > 0 {
+		t.Fatalf("installed without a yes: %+v", rows)
+	}
+
+	swap(t, &askable, func() bool { return true })
+	if said, err := cliIn(t, cfg, "\n", "pages", "install", "days"); err == nil || !strings.Contains(said, "[y/N]") || !strings.Contains(err.Error(), "nothing changed") {
+		t.Fatalf("Enter is taken for a yes: %v\n%s", err, said)
+	}
+	if rows := cliJSON[[]views.HookView](t, cfg, "automations", "list"); len(rows) > 0 {
+		t.Fatalf("installed by pressing Enter: %+v", rows)
+	}
+	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(cfg), "built-for-review", "*")); len(left) > 0 {
+		t.Errorf("a no left %v", left)
+	}
+
+	review := cliJSON[views.PageReview](t, cfg, "pages", "review", "days")
+	if _, err := os.Stat(filepath.Join(filepath.Dir(cfg), "built-for-review", "days")); err != nil {
+		t.Errorf("a review keeps nothing it built: %v", err)
+	}
+	i := slices.IndexFunc(review.Actions, func(a views.Action) bool { return a.Name == "install" })
+	done := cliJSON[engine.PageChanged](t, cfg, review.Actions[i].Command...)
+	if len(done.Added) != 5 {
+		t.Fatalf("%+v", done)
+	}
+	for _, name := range []string{"plan", "collect"} {
+		if v := cliJSON[views.HookView](t, cfg, "automations", "show", name); !v.Trusted || !v.Enabled {
+			t.Errorf("%s: trusted %v, on %v", name, v.Trusted, v.Enabled)
+		}
+	}
+	if _, err := cli(t, cfg, "pages", "install", "days", "--yes", "--shown", "another"); err == nil || !strings.Contains(err.Error(), "review it again") {
+		t.Errorf("installed by another review's yes: %v", err)
+	}
+	if again := mustCLI(t, cfg, "pages", "install", "days"); !strings.Contains(again, "Installed days.") {
+		t.Errorf("again, with nothing left to agree to: %s", again)
+	}
 }
 
 func TestAPluginThatCantRunHereIsLeftOutWithWhatOnlyItNeeds(t *testing.T) {

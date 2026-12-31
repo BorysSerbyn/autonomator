@@ -454,8 +454,10 @@ extension CLI {
         return call(Components.Schemas.ClickOutput.self, arguments, trailing: trailing)
     }
 
-    public func pagesInstall(_ page: String? = nil) -> Result<Components.Schemas.PageChanged, Failure> {
+    public func pagesInstall(_ page: String? = nil, shown: String? = nil, yes: Bool = false) -> Result<Components.Schemas.PageChanged, Failure> {
         var arguments: [String] = ["pages", "install"]
+        if let value = shown { arguments += ["--shown", value] }
+        if yes { arguments.append("--yes") }
         var trailing: [String] = []
         if let value = page { trailing.append(value) }
         return call(Components.Schemas.PageChanged.self, arguments, trailing: trailing)
@@ -465,6 +467,13 @@ extension CLI {
         var arguments: [String] = ["pages", "list"]
         var trailing: [String] = []
         return callEach(Components.Schemas.OptionalPage.self, arguments, trailing: trailing)
+    }
+
+    public func pagesReview(_ page: String) -> Result<Components.Schemas.PageReview, Failure> {
+        var arguments: [String] = ["pages", "review"]
+        var trailing: [String] = []
+        trailing.append(page)
+        return call(Components.Schemas.PageReview.self, arguments, trailing: trailing)
     }
 
     public func pagesUninstall(_ page: String) -> Result<Components.Schemas.PageChanged, Failure> {

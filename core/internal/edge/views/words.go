@@ -27,6 +27,9 @@ func hookSays(h hookWording) hookSaid {
 		out.extra = ExtraView{Label: "Run with Arguments…", Title: "Extra arguments",
 			Note: "Added after its own arguments, for this run alone. They're split at spaces; quotes keep spaces in one."}
 	}
+	if h.description != "" && !strings.HasSuffix(h.description, ".") {
+		h.description += "."
+	}
 	if !h.onEvents {
 		out.about = h.description
 		if h.schedule != "" {

@@ -9,16 +9,23 @@ final class OptionalPagesModel: ObservableObject {
     @Published var doing: [String: String] = [:]
     @Published var errors: [String: String] = [:]
     let cli: CLI
+    private var installs: [String: TurnOn<PageReview>] = [:]
     private static let installWait: TimeInterval = 600
 
-    init(cli: CLI) { self.cli = cli }
+    init(cli: CLI) { self.cli = cli.within(Self.installWait) }
 
     func load() async {
         if case .success(let pages) = await cli.background({ $0.pagesList() }) { list = pages }
     }
 
-    func install(_ page: OptionalPage) {
-        change(page.id, "Installing…") { $0.pagesInstall(page.id).failureMessage }
+    func install(_ page: OptionalPage) -> TurnOn<PageReview> {
+        if let install = installs[page.id] { return install }
+        let install = TurnOn<PageReview>(name: page.title, cli: cli, verb: "install") { [id = page.id] in
+            $0.pagesReview(id)
+        }
+        install.turnedOn = { [weak self] in await self?.load() }
+        installs[page.id] = install
+        return install
     }
 
     func uninstall(_ page: OptionalPage) {
@@ -29,7 +36,7 @@ final class OptionalPagesModel: ObservableObject {
         doing[id] = what
         errors[id] = nil
         Task {
-            errors[id] = await cli.within(Self.installWait).background(change)
+            errors[id] = await cli.background(change)
             doing[id] = nil
             await load()
         }
@@ -41,22 +48,33 @@ struct OptionalPagesCards: View {
     @State private var uninstalling: OptionalPage?
 
     var body: some View {
-        ForEach(model.list, id: \.id) { page in SettingsCard { row(page) } }
-            .alert(
-                "Uninstall \(uninstalling?.title ?? "")?",
-                isPresented: Binding(get: { uninstalling != nil }, set: { if !$0 { uninstalling = nil } }),
-                presenting: uninstalling
-            ) { page in
-                Button("Uninstall", role: .destructive) { model.uninstall(page) }
-                Button("Cancel", role: .cancel) {}
-            } message: { _ in
-                Text(
-                    "Its page and the automations added with it are removed, with their settings and any changes you made to them. What they saved and their run history are kept."
-                )
+        ForEach(model.list, id: \.id) { page in
+            SettingsCard {
+                OptionalPageRow(page: page, model: model, install: model.install(page)) { uninstalling = page }
             }
+        }
+        .alert(
+            "Uninstall \(uninstalling?.title ?? "")?",
+            isPresented: Binding(get: { uninstalling != nil }, set: { if !$0 { uninstalling = nil } }),
+            presenting: uninstalling
+        ) { page in
+            Button("Uninstall", role: .destructive) { model.uninstall(page) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text(
+                "Its page and the automations added with it are removed, with their settings and any changes you made to them. What they saved and their run history are kept."
+            )
+        }
     }
+}
 
-    private func row(_ page: OptionalPage) -> some View {
+struct OptionalPageRow: View {
+    let page: OptionalPage
+    @ObservedObject var model: OptionalPagesModel
+    @ObservedObject var install: TurnOn<PageReview>
+    let uninstall: () -> Void
+
+    var body: some View {
         HStack(alignment: .center, spacing: 16) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(page.title)
@@ -65,22 +83,24 @@ struct OptionalPagesCards: View {
                 if let error = model.errors[page.id] { RowError(message: error) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            buttons(page)
+            buttons
         }
         .padding(.horizontal, SettingsMetrics.rowInset)
         .padding(.vertical, 12)
+        .modifier(TurnOnPresenter(turnOn: install, summary: summary))
     }
 
-    @ViewBuilder
-    private func buttons(_ page: OptionalPage) -> some View {
-        if let doing = model.doing[page.id] {
+    private var summary: String { [page.description, install.review?.note].compactMap { $0 }.joined(separator: "\n") }
+
+    @ViewBuilder private var buttons: some View {
+        if let doing = install.working ? "Installing…" : model.doing[page.id] {
             Button(doing) {}.disabled(true)
         } else {
-            if page.canInstall || !page.installed {
-                Button(page.installed ? "Add what's missing" : "Install") { model.install(page) }
-                    .disabled(!page.canInstall)
+            let action = page.actions?.first { $0.name == .install }
+            if action != nil || !page.installed {
+                Button(action?.label ?? "Install…") { install.open() }.disabled(action == nil)
             }
-            if page.installed { Button("Uninstall…") { uninstalling = page } }
+            if page.installed { Button("Uninstall…", action: uninstall) }
         }
     }
 

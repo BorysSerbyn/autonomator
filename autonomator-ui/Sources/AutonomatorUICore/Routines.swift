@@ -3,6 +3,7 @@ import OpenAPIRuntime
 
 public typealias HookView = Components.Schemas.HookView
 public typealias StreamView = Components.Schemas.StreamView
+public typealias PageReview = Components.Schemas.PageReview
 public typealias DependencyRow = Components.Schemas.DependencyRow
 
 extension HookView {

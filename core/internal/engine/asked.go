@@ -130,7 +130,15 @@ func (x *templateInstallAct) act(ctx context.Context, d *daemon, log io.Writer) 
 }
 
 func (x *pageInstallAct) act(ctx context.Context, d *daemon, log io.Writer) (any, error) {
-	return d.live.app.installPageHere(ctx, x.ID, log)
+	return d.live.app.installPageHere(ctx, x.ID, x.Shown, log)
+}
+
+func (x *pageReviewAct) act(ctx context.Context, d *daemon, log io.Writer) (any, error) {
+	return d.live.app.reviewPageAnew(ctx, x.ID, log)
+}
+
+func (x *pageDeclinedAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	return struct{}{}, d.live.app.declinePageHere(ctx, x.ID)
 }
 
 func (x *pageUninstallAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {

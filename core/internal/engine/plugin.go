@@ -205,12 +205,16 @@ func builtAt(found plugins.Plugin) string {
 }
 
 func (p *Plugin) needs() Dependencies {
-	is := p.runs()
+	ds := whatAPluginNeeds(p.runs())
+	ds.Add(signInKey+p.name, false)
+	return ds
+}
+
+func whatAPluginNeeds(is plugins.Plugin) Dependencies {
 	ds := permissionsNeeded(is.Permissions)
 	for _, name := range is.Datasets {
 		ds.Add(datasetKey+name, false)
 	}
-	ds.Add(signInKey+p.name, false)
 	return ds
 }
 

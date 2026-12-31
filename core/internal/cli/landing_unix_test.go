@@ -57,9 +57,7 @@ func TestTheAppOpensOnItsLandingPageWhileItsInstalled(t *testing.T) {
 		}
 	}
 	opensOn(runstatus.Target{Action: "show-app"})
-	mustCLI(t, cfg, "pages", "install", "work")
-	opensOn(runstatus.Target{Action: "show-setup"})
-	mustCLI(t, cfg, "automations", "trust", "counts", "--yes")
+	mustCLI(t, cfg, "pages", "install", "work", "--yes")
 	opensOn(runstatus.Target{Action: "show-page", Page: "work"})
 	mustCLI(t, cfg, "pages", "uninstall", "work")
 	opensOn(runstatus.Target{Action: "show-app"})

@@ -10,6 +10,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
@@ -36,6 +39,28 @@ func (s *hookStore) read(l Layout, name string) (Definition, error) {
 func (x *automationDefinition) placed(l Layout, staged string) (Installation, error) {
 	d, err := automations.Placed(l.Automations(), x.Definition, staged)
 	return withPartials(l, d, err)
+}
+
+func (x *automationDefinition) coming(a *App) coming {
+	n := a.graph.automation(x.Name())
+	if n == nil {
+		n = newAutomation(x.Name())
+	}
+	def := n.settled(a, x)
+	c := coming{Installation: def, needs: slices.Concat(actionDependencies(def.Definition), whatItReliesOn(def.Definition), triggerDependencies(a, def.Definition))}
+	if def.Prompt != nil && a.graph.firstUsable(def.providers()) == nil {
+		none := *withoutAProvider(def)
+		none.What = said.T(def.Name()+": ", none.What)
+		c.lacks = []problem.Problem{none}
+	}
+	c.says = func(ctx context.Context, is *statustree.Status, needs []dependsOn) DependencyFacts {
+		shown := automationShown{name: def.Name(), section: def.Section(), set: automationSet{def: def}}
+		v := shown.readiness(is).view(needs, evaluating.Now(a.graph.theApp().listable))
+		v.Trusted, v.Actions, v.Unmet = false, nil, nil
+		a.inspect(ctx, def, v)
+		return DependencyFacts{Automation: v}
+	}
+	return c
 }
 
 func withPartials(l Layout, d automations.Definition, err error) (Installation, error) {

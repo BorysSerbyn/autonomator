@@ -3,7 +3,6 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
@@ -39,8 +38,6 @@ func describeProgress(p engine.UpdateProgress) string {
 	}
 	return text
 }
-
-var askable = func() bool { return isTerminal(os.Stdin) }
 
 func askFirst(cmd *cobra.Command, own *engine.CommandsOwn) (install bool, err error) {
 	if !askable() {

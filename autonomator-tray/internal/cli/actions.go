@@ -37,7 +37,7 @@ func (c CLI) Await(out any, actions []contract.Action, name string, extra ...str
 }
 
 func (c CLI) Take(out any, a contract.Action, extra ...string) error {
-	return c.take(Timeout, out, a, extra)
+	return c.take(c.timeout(), out, a, extra)
 }
 
 func (c CLI) take(limit time.Duration, out any, a contract.Action, extra []string) error {

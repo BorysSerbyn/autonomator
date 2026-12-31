@@ -445,9 +445,10 @@ type On struct {
 
 type OptionalPage struct {
 	Page
-	Installed  bool   `json:"installed"`
-	CanInstall bool   `json:"canInstall"`
-	Note       string `json:"note,omitempty"`
+	Installed  bool     `json:"installed"`
+	CanInstall bool     `json:"canInstall"`
+	Note       string   `json:"note,omitempty"`
+	Actions    []Action `json:"actions,omitempty"`
 }
 
 type OtherLLMProvider struct {
@@ -479,10 +480,23 @@ type Page struct {
 }
 
 type PageChanged struct {
-	ID      string          `json:"id"`
-	Added   []string        `json:"added,omitempty"`
-	Removed []string        `json:"removed,omitempty"`
-	Kept    []KeptInstalled `json:"kept,omitempty"`
+	ID      string            `json:"id"`
+	Added   []string          `json:"added,omitempty"`
+	Trusted []string          `json:"trusted,omitempty"`
+	Paused  []string          `json:"paused,omitempty"`
+	Removed []string          `json:"removed,omitempty"`
+	Kept    []KeptInstalled   `json:"kept,omitempty"`
+	Unmet   []RunStatusReason `json:"unmet,omitempty"`
+}
+
+type PageReview struct {
+	Page
+	Installed    bool            `json:"installed"`
+	Note         string          `json:"note,omitempty"`
+	Warnings     []string        `json:"warnings,omitempty"`
+	Dependencies []DependencyRow `json:"dependencies"`
+	Review       *ReviewView     `json:"review,omitempty"`
+	Actions      []Action        `json:"actions,omitempty"`
 }
 
 type Parameter struct {

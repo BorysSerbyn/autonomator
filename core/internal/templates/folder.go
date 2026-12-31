@@ -185,8 +185,11 @@ func (t Template) Fill(values map[string]string) string {
 	return text
 }
 
+func (t Template) StagedIn(tmp string) string { return filepath.Join(tmp, "stage", t.DescFile) }
+
 func (t Template) Stage(ctx context.Context, values map[string]string, tmp string, log io.Writer) (string, error) {
-	stage := filepath.Join(tmp, "stage")
+	desc := t.StagedIn(tmp)
+	stage := filepath.Dir(desc)
 	if err := os.MkdirAll(stage, 0o700); err != nil {
 		return "", err
 	}
@@ -196,7 +199,6 @@ func (t Template) Stage(ctx context.Context, values map[string]string, tmp strin
 	if err := os.Remove(filepath.Join(stage, ManifestFile)); err != nil {
 		return "", err
 	}
-	desc := filepath.Join(stage, t.DescFile)
 	if err := os.WriteFile(desc, []byte(t.Fill(values)), 0o600); err != nil {
 		return "", err
 	}

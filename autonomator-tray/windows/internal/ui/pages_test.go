@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
 
@@ -25,23 +26,48 @@ func TestAPageIsInstalledAndUninstalledFromSettings(t *testing.T) {
 		return texts
 	}
 	notes := contract.Page{ID: "notes", Title: "Notes"}
+	offers := func(label string) []contract.Action {
+		return []contract.Action{{Name: "review", Command: []string{"pages", "review", "notes"}},
+			{Name: "install", Label: label, Review: true, Command: []string{"pages", "install", "notes", "--yes"}}}
+	}
 	for want, p := range map[string]contract.OptionalPage{
-		"Install":                        {Page: notes, CanInstall: true},
-		"Uninstall…":                     {Page: notes, Installed: true},
-		"Add what's missing, Uninstall…": {Page: notes, Installed: true, CanInstall: true},
+		"Install…":                        {Page: notes, CanInstall: true, Actions: offers("Install…")},
+		"Uninstall…":                      {Page: notes, Installed: true},
+		"Add what's missing…, Uninstall…": {Page: notes, Installed: true, CanInstall: true, Actions: offers("Add what's missing…")},
 	} {
 		if got := strings.Join(texts(p), ", "); got != want {
 			t.Errorf("offers %s, not %s", got, want)
 		}
 	}
-	o.list = []contract.OptionalPage{{Page: notes, CanInstall: true}}
-	o.draw()
-	o.install(o.list[0])
-	if o.problems["notes"] == "" || len(o.doing) != 0 {
-		t.Fatalf("a failed install shows %v, still doing %v", o.problems, o.doing)
+	o.uninstall(contract.OptionalPage{Page: notes})
+	if !strings.Contains(asked, "Uninstall Notes?") || o.problems["notes"] == "" || len(o.doing) != 0 {
+		t.Fatalf("asked %q; a failure shows %v, still doing %v", asked, o.problems, o.doing)
 	}
-	o.uninstall(o.list[0])
-	if !strings.Contains(asked, "Uninstall Notes?") {
-		t.Fatalf("asked %q", asked)
+}
+
+func TestInstallingAPageIsOneReviewAndOneYes(t *testing.T) {
+	test.NewTempApp(t)
+	win := test.NewTempWindow(t, nil)
+	win.Resize(fyne.NewSize(900, 900))
+	list := `[{"id":"days","title":"Days","canInstall":true,"actions":[{"name":"review","command":["pages","review","days"]},{"name":"install","label":"Install…","review":true,"command":["pages","install","days","--yes"]}]}]`
+	f := newFakeCLI(t, map[string]string{
+		"pages list --json":                              list,
+		"pages review days --json":                       "@page-review.json",
+		"pages install days --yes --shown abc123 --json": "!the disk is full",
+	})
+	now := func(work func() func()) { work()() }
+	o := newOptionalPages(f.CLI, win, now, now, func() {})
+	o.read(func() {})
+	install := o.install(o.list[0])
+	test.Tap(button(t, o.view, "Install…"))
+	mustShow(t, review(t, install), "Install Days", "Notes what you did every few minutes", "The automation collect", "Every minute", "The plugin diary",
+		"The dataset diary", "none of its providers is set up")
+	test.Tap(button(t, review(t, install), "Install, Trust and Turn On"))
+	mustShow(t, review(t, install), "the disk is full")
+	f.answer(t, "pages install days --yes --shown abc123 --json", "{}")
+	f.answer(t, "pages list --json", `[{"id":"days","title":"Days","installed":true}]`)
+	test.Tap(button(t, review(t, install), "Install, Trust and Turn On"))
+	if install.dialog != nil || len(buttons(o.view, "Uninstall…")) != 1 {
+		t.Fatalf("once it's installed: %s", strings.Join(texts(o.view), "\n"))
 	}
 }
