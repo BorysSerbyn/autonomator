@@ -13,7 +13,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
@@ -40,6 +42,21 @@ type Installation interface {
 	stage(l Layout) (string, error)
 	write(l Layout, staged string) error
 	define(ctx context.Context, a *App, how howDefined, log io.Writer) (Defined, error)
+	coming(a *App) coming
+}
+
+type coming struct {
+	Installation
+	needs Dependencies
+	lacks []problem.Problem
+	offer any
+	says  func(ctx context.Context, is *statustree.Status, needs []dependsOn) DependencyFacts
+}
+
+var notTrustedYet = &problem.Problem{What: said.T("isn't trusted (not trusted yet)"), Severity: problem.Error, Setup: true}
+
+func (x coming) status(below []*statustree.Status) *statustree.Status {
+	return statustree.StatusOf(x.Store().node(x.Name()), statustree.Verdict{Untrusted: true, Problems: []problem.Problem{*notTrustedYet}, Offers: &statustree.Offer{Of: x.offer}}, below)
 }
 
 type howDefined struct {

@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
@@ -23,6 +25,7 @@ type fromTemplate struct {
 	values   map[string]string
 	replaces *installs.Record
 	page     string
+	builtIn  string
 }
 
 func (f fromTemplate) id() string { return formStore(f.Template).key(f.as) }
@@ -50,22 +53,37 @@ type triedFirst interface {
 }
 
 func (a *App) takeFromTemplates(ctx context.Context, all []fromTemplate, log io.Writer) (*templatesTaken, error) {
-	var ready []*prepared
-	defer func() {
-		for _, p := range ready {
-			p.x.unstage()
-			_ = os.RemoveAll(p.wasStaged)
-			_ = os.RemoveAll(p.tmp)
-		}
-	}()
+	ready, err := a.prepareAll(ctx, all, log)
+	defer ready.unstage()
+	if err != nil {
+		return nil, err
+	}
+	return a.takeIn(ctx, ready, map[string]trust.Approval{}, false)
+}
+
+type allPrepared []*prepared
+
+func (all allPrepared) unstage() {
+	for _, p := range all {
+		p.x.unstage()
+		_ = os.RemoveAll(p.wasStaged)
+		_ = os.RemoveAll(p.tmp)
+	}
+}
+
+func (a *App) prepareAll(ctx context.Context, all []fromTemplate, log io.Writer) (ready allPrepared, err error) {
 	for _, f := range all {
 		p := &prepared{fromTemplate: f}
 		ready = append(ready, p)
 		if err := a.prepare(ctx, p, log); err != nil {
-			return nil, f.failed(err)
+			return ready, f.failed(err)
 		}
 	}
-	taken := &templatesTaken{Approvals: map[string]trust.Approval{}, Records: map[string]installs.Record{}, Chosen: map[string]map[string]string{}}
+	return ready, nil
+}
+
+func (a *App) takeIn(ctx context.Context, ready allPrepared, approved map[string]trust.Approval, turnOn bool) (*templatesTaken, error) {
+	taken := &templatesTaken{Approvals: approved, TurnOn: turnOn, Records: map[string]installs.Record{}, Chosen: map[string]map[string]string{}}
 	var there []*prepared
 	for _, p := range ready {
 		err := a.putIn(ctx, p)
@@ -119,11 +137,8 @@ func (a *App) prepare(ctx context.Context, p *prepared, log io.Writer) (err erro
 		}
 		return err
 	}
-	if p.tmp, err = os.MkdirTemp("", "template-"); err != nil {
-		return err
-	}
 	p.x = defineAct{Store: s.Name(), Name: p.as, howDefined: howDefined{Replace: p.replaces != nil, Unapproved: true}}
-	if p.x.From, err = p.Stage(ctx, p.values, p.tmp, log); err != nil {
+	if p.x.From, err = p.staged(ctx, log); err != nil {
 		return err
 	}
 	if err := p.x.readFrom(a.Layout, s); err != nil {
@@ -137,6 +152,31 @@ func (a *App) prepare(ctx context.Context, p *prepared, log io.Writer) (err erro
 		return first.tried(ctx, a, p.x.Staged, log)
 	}
 	return nil
+}
+
+func (p *prepared) staged(ctx context.Context, log io.Writer) (from string, err error) {
+	if p.builtIn == "" || p.Build == nil {
+		if p.tmp, err = os.MkdirTemp("", "template-"); err != nil {
+			return "", err
+		}
+		return p.Stage(ctx, p.values, p.tmp, log)
+	}
+	built := filepath.Join(p.builtIn, strings.TrimPrefix(p.Hash, templates.HashOf("")))
+	if _, err := os.Stat(built); err != nil {
+		if err := os.MkdirAll(p.builtIn, 0o700); err != nil {
+			return "", err
+		}
+		if p.tmp, err = os.MkdirTemp(p.builtIn, "building-"); err != nil {
+			return "", err
+		}
+		if _, err := p.Stage(ctx, p.values, p.tmp, log); err != nil {
+			return "", err
+		}
+		if err := os.Rename(p.tmp, built); err != nil {
+			return "", err
+		}
+	}
+	return p.StagedIn(built), nil
 }
 
 func (a *App) putIn(ctx context.Context, p *prepared) (err error) {
@@ -210,6 +250,7 @@ func (a *App) putBack(ctx context.Context, p *prepared) error {
 
 type templatesTaken struct {
 	Approvals map[string]trust.Approval
+	TurnOn    bool
 	Records   map[string]installs.Record
 	Chosen    map[string]map[string]string
 	At        time.Time
@@ -231,6 +272,13 @@ func (c *templatesTaken) apply(g *graph) error {
 	}
 	if err := (&trusted{c.Approvals, c.At}).apply(g); err != nil {
 		return err
+	}
+	if c.TurnOn {
+		for id := range c.Approvals {
+			if n, pauses := g.exists.At(id).(pausable); pauses {
+				n.pausing().Store(nil)
+			}
+		}
 	}
 	for name, values := range c.Chosen {
 		n, _ := g.configurable(name)

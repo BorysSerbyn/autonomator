@@ -18,6 +18,7 @@ type reviewed struct {
 	dependencies []contract.DependencyRow
 	contract.ReviewView
 	details []fyne.CanvasObject
+	actions []contract.Action
 }
 
 func hookReviewed(v contract.HookView) reviewed {
@@ -37,6 +38,14 @@ func streamReviewed(v contract.StreamView) reviewed {
 		r.details = executableRows(*v.Program, nil, false)
 	}
 	r.details = append(r.details, changedRows(v.Changes)...)
+	return r
+}
+
+func pageReviewed(v contract.PageReview) reviewed {
+	r := reviewed{about: strings.TrimSpace(v.Description + "\n" + v.Note), warnings: v.Warnings, dependencies: v.Dependencies, actions: append([]contract.Action{}, v.Actions...)}
+	if v.Review != nil {
+		r.ReviewView = *v.Review
+	}
 	return r
 }
 
@@ -110,11 +119,21 @@ func (t *turnOn) signInButton(v contract.SignInView) fyne.CanvasObject {
 	return b
 }
 
-func (t *turnOn) action() (contract.Action, bool) { return cli.Find(t.actions(), t.verb) }
+func (t *turnOn) offers() []contract.Action {
+	if t.review != nil && t.review.actions != nil {
+		return t.review.actions
+	}
+	return t.actions()
+}
+
+func (t *turnOn) action() (contract.Action, bool) { return cli.Find(t.offers(), t.verb) }
 
 func (t *turnOn) busyText() string {
-	if t.verb == "turn-on" {
+	switch t.verb {
+	case "turn-on":
 		return "Turning On…"
+	case installs:
+		return "Installing…"
 	}
 	return "Trusting…"
 }
@@ -144,7 +163,10 @@ func (t *turnOn) button() *widget.Button {
 	return b
 }
 
-const turnOnAll = "turn-on-all"
+const (
+	turnOnAll = "turn-on-all"
+	installs  = "install"
+)
 
 func (t *turnOn) working() bool {
 	return t.pending.action == t.verb || t.pending.action == turnOnAll
@@ -165,7 +187,7 @@ func (t *turnOn) update() {
 	t.dialog.show(t.view())
 	a, _ := t.action()
 	t.confirmB.SetText(confirms(a))
-	if all, offered := cli.Find(t.actions(), turnOnAll); offered {
+	if all, offered := cli.Find(t.offers(), turnOnAll); offered {
 		t.allB.SetText(confirms(all))
 		t.allB.Show()
 	} else {
@@ -187,7 +209,9 @@ func (t *turnOn) open() {
 		t.allB = widget.NewButton("", func() { t.take(turnOnAll) })
 		t.confirmB.Importance = widget.HighImportance
 		title := "Turn on " + t.name
-		if a, _ := t.action(); t.verb != "turn-on" {
+		if a, _ := t.action(); t.verb == installs {
+			t.review, title = nil, "Install "+t.name
+		} else if t.verb != "turn-on" {
 			title = strings.TrimSuffix(a.Label, "…") + " " + t.name
 		}
 		t.dialog = showModal(t.win, title, []fyne.CanvasObject{widget.NewButton("Cancel", t.cancel), t.allB, t.confirmB},
@@ -253,8 +277,9 @@ func (t *turnOn) confirm() { t.take(t.verb) }
 
 func (t *turnOn) take(verb string) {
 	t.err = ""
+	offered := t.offers()
 	t.pending.run(verb, t.busyText(), func() error {
-		return t.cli.Act(nil, t.actions(), verb)
+		return t.cli.Act(nil, offered, verb)
 	}, t.turnedOn, func(err error) {
 		if err != nil {
 			t.err = err.Error()
@@ -310,7 +335,7 @@ func (t *turnOn) view() fyne.CanvasObject {
 			title.Importance = widget.WarningImportance
 			objects = append(objects, inset(container.NewVBox(append([]fyne.CanvasObject{title}, problemLines(r.Unmet)...)...)))
 		}
-		if all, offered := cli.Find(t.actions(), turnOnAll); offered && all.Confirm != nil {
+		if all, offered := cli.Find(t.offers(), turnOnAll); offered && all.Confirm != nil {
 			objects = append(objects, inset(secondary(all.Confirm.Text)))
 		}
 		objects = append(objects, newDisclosure(t.detailsOpen, false, func() {

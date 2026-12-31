@@ -791,8 +791,19 @@ func (c CLI) NotificationsOpen(id string) (contract.ClickOutput, error) {
 	return out, c.answer(&out, args, trailing)
 }
 
-func (c CLI) PagesInstall(page string) (contract.PageChanged, error) {
+type PagesInstallFlags struct {
+	Shown string
+	Yes   bool
+}
+
+func (c CLI) PagesInstall(page string, f PagesInstallFlags) (contract.PageChanged, error) {
 	args := []string{"pages", "install"}
+	if f.Shown != "" {
+		args = append(args, "--shown", f.Shown)
+	}
+	if f.Yes {
+		args = append(args, "--yes")
+	}
 	var trailing []string
 	if page != "" {
 		trailing = append(trailing, page)
@@ -805,6 +816,14 @@ func (c CLI) PagesList() ([]contract.OptionalPage, error) {
 	args := []string{"pages", "list"}
 	var trailing []string
 	var out []contract.OptionalPage
+	return out, c.answer(&out, args, trailing)
+}
+
+func (c CLI) PagesReview(page string) (contract.PageReview, error) {
+	args := []string{"pages", "review"}
+	var trailing []string
+	trailing = append(trailing, page)
+	var out contract.PageReview
 	return out, c.answer(&out, args, trailing)
 }
 

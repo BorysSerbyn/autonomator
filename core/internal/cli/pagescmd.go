@@ -3,12 +3,16 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"slices"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -20,7 +24,7 @@ func newPagesCmd() *cobra.Command {
 		Use:   "pages",
 		Short: "Pages this app can add to its window, each installed or uninstalled with all it works with",
 	}
-	cmd.AddCommand(newPagesListCmd(), newPagesInstallCmd(), newPagesUninstallCmd())
+	cmd.AddCommand(newPagesListCmd(), newPagesReviewCmd(), newPagesInstallCmd(), newPagesUninstallCmd())
 	return cmd
 }
 
@@ -72,41 +76,119 @@ func newPagesListCmd() *cobra.Command {
 	return cmd
 }
 
-func newPagesInstallCmd() *cobra.Command {
+func newPagesReviewCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "install [<page>]",
-		Short: "Install a page: adds the templates it works with, and shows it in the window and the menu",
-		Long: "Installs every template the page works with, with all that they need, each off and untrusted as `templates install` leaves it, " +
-			"then shows the page. If one can't be installed, none is. What's there already is kept as it is, and stays when the page is uninstalled. " +
-			"Run it again for what the page has come to work with since, or what you deleted. " +
-			"With no page, in a terminal, it asks about each that isn't installed (the installer runs it on a first install).",
-		Args: cobra.MaximumNArgs(1),
+		Use:   "review <page>",
+		Short: "Show what installing a page would install, trust and turn on; install nothing",
+		Long: "Shows what the page is for, and what each " + edge.Noun + ", stream, app, plugin and dataset it works with runs or can reach: all that isn't there yet, " +
+			"and what's there but isn't trusted. What a template builds is built, to show it. The install action in --json installs exactly this (--shown).",
+		Args: cobra.ExactArgs(1),
 		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
-			if len(args) == 0 {
-				return offerPages(cmd, client)
-			}
-			done, err := client.InstallPage(cmd.Context(), args[0], cmd.ErrOrStderr())
+			v, _, err := reviewPage(cmd, client, args[0])
 			if err != nil {
 				return err
 			}
-			for _, k := range done.Kept {
-				if k.Another {
-					warn(cmd, said.T(views.NotItsOwn(k, args[0])))
-				}
-			}
-			return emitPage(cmd, done, "Installed "+args[0]+".", "Added, off until you trust and turn them on", "There already, and kept as it was")
+			return emit(cmd, v, "\nNothing installed or trusted (this only reviews).")
 		}),
 	}
+	jsonFlag(cmd.Flags(), views.PageReview{})
+	return cmd
+}
+
+func reviewPage(cmd *cobra.Command, client *engine.Client, id string) (v views.PageReview, shown string, err error) {
+	r, err := client.ReviewPage(cmd.Context(), id, cmd.ErrOrStderr())
+	if err != nil {
+		return v, "", err
+	}
+	v = views.ReviewOfPage(r, time.Now())
+	if !wantsJSON(cmd) {
+		showPageReview(cmd, v)
+	}
+	return v, r.Shown, nil
+}
+
+func showPageReview(cmd *cobra.Command, v views.PageReview) {
+	w := cmd.OutOrStdout()
+	fmt.Fprintln(w, strings.TrimSuffix(v.Title+": "+v.Description, ": "))
+	if v.Note != "" {
+		fmt.Fprintln(w, v.Note)
+	}
+	showTrusts(cmd, v.Review.Trusts)
+	for _, row := range v.Review.Trusts {
+		if row.Stream != nil && !slices.ContainsFunc(v.Review.Trusts, listensTo(row.Name)) {
+			fmt.Fprintf(w, "\n%s is trusted with it.\n", row.Title)
+			describeStream(cmd, *row.Stream)
+		}
+	}
+	describeUnmet(w, *v.Review)
+}
+
+func listensTo(stream string) func(views.DependencyRow) bool {
+	return func(row views.DependencyRow) bool {
+		return row.Automation != nil && row.Automation.On != nil && row.Automation.On.Stream == stream
+	}
+}
+
+func newPagesInstallCmd() *cobra.Command {
+	var yes bool
+	var shown string
+	cmd := &cobra.Command{
+		Use:   "install [<page>]",
+		Short: "Install a page: review what it works with, then install, trust and turn on all of it with one yes",
+		Long: "Shows what `pages review` shows, then asks. The yes adds every template the page works with, with all that they need, trusts exactly what was shown, turns it on, " +
+			"and shows the page. If one can't be installed, none is. What's there already is kept as it is, and stays when the page is uninstalled: one that isn't trusted " +
+			"is shown, trusted and turned on with the rest, and one you trusted and paused stays paused. " +
+			"Run it again for what the page has come to work with since, or what you deleted. " +
+			"With no page, in a terminal, it asks about each that isn't installed (the installer runs it on a first install).",
+		Example: "  " + product.Command + " pages install work        # shows what it can do, and asks\n" +
+			"  " + product.Command + " pages install work --yes  # after reviewing it with `pages review work`",
+		Args: cobra.MaximumNArgs(1),
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
+			switch {
+			case shown != "" && (!yes || len(args) == 0):
+				return errors.New("--shown says which review the yes is to: give it with the page and --yes")
+			case len(args) == 0:
+				return offerPages(cmd, client)
+			case shown != "":
+				return installPage(cmd, client, args[0], shown)
+			}
+			return reviewAndInstallPage(cmd, client, args[0], yes)
+		}),
+	}
+	cmd.Flags().BoolVar(&yes, "yes", false, "don't ask (after reviewing what it can do)")
+	cmd.Flags().StringVar(&shown, "shown", "", "with --yes: only if it's still what `pages review` showed, by the mark in its install action")
 	jsonFlag(cmd.Flags(), engine.PageChanged{})
 	return cmd
 }
 
-func emitPage(cmd *cobra.Command, done engine.PageChanged, text, changed, kept string) error {
-	var names []string
-	for _, k := range done.Kept {
-		names = append(names, k.Kind+" "+k.Name)
+func reviewAndInstallPage(cmd *cobra.Command, client *engine.Client, id string, yes bool) error {
+	v, shown, err := reviewPage(cmd, client, id)
+	if err != nil {
+		return err
 	}
-	return emit(cmd, done, text+listed(changed, append(done.Added, done.Removed...))+listed(kept, names))
+	if v.Actions.Has("install") {
+		if err := confirmTrust(cmd, yes, "\nDo you want "+v.Title+"? Yes installs it, trusts what's listed above and turns it on"); err != nil {
+			return err
+		}
+	}
+	return installPage(cmd, client, id, shown)
+}
+
+func installPage(cmd *cobra.Command, client *engine.Client, id, shown string) error {
+	done, err := client.InstallPage(cmd.Context(), id, shown, cmd.ErrOrStderr())
+	if err != nil {
+		return err
+	}
+	for _, k := range done.Kept {
+		if k.Another {
+			warn(cmd, said.T(views.NotItsOwn(k, id)))
+		}
+	}
+	text := "Installed " + id + "." + listed("Added, trusted and turned on", done.Added) + listed("There already, now trusted and turned on", done.Trusted)
+	for _, p := range done.Unmet {
+		text += "\nBefore all of it runs, " + problemSaid(p)
+	}
+	return emit(cmd, done, text)
 }
 
 func listed(what string, names []string) string {
@@ -124,23 +206,21 @@ func offerPages(cmd *cobra.Command, client *engine.Client) error {
 	if err != nil {
 		return err
 	}
-	askAboutPages(newPrompt(cmd), pages, func(id string) { runSelf(cmd, "pages", "install", id) })
+	offerEachPage(cmd.OutOrStdout(), pages, func(id string) error { return reviewAndInstallPage(cmd, client, id, false) })
 	return nil
 }
 
-func askAboutPages(p *prompt, pages []views.OptionalPage, install func(id string)) {
+func offerEachPage(out io.Writer, pages []views.OptionalPage, install func(id string) error) {
 	for _, page := range pages {
 		if page.Installed {
 			continue
 		}
-		if page.Description != "" {
-			fmt.Fprintf(p.out, "%s: %s\n", page.Title, page.Description)
+		if !page.CanInstall {
+			fmt.Fprintf(out, "%s: %s\n", page.Title, page.Note)
+			continue
 		}
-		if page.Note != "" {
-			fmt.Fprintf(p.out, "%s: %s\n", page.Title, page.Note)
-		}
-		if page.CanInstall && p.Confirm("Do you want "+page.Title+"?", true) {
-			install(page.ID)
+		if err := install(page.ID); err != nil {
+			fmt.Fprintln(out, err)
 		}
 	}
 }
@@ -158,7 +238,11 @@ func newPagesUninstallCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return emitPage(cmd, done, "Uninstalled "+args[0]+".", "Removed", "Kept, as you installed it yourself or something else needs it")
+			var kept []string
+			for _, k := range done.Kept {
+				kept = append(kept, k.Kind+" "+k.Name)
+			}
+			return emit(cmd, done, "Uninstalled "+args[0]+"."+listed("Removed", done.Removed)+listed("Kept, as you installed it yourself or something else needs it", kept))
 		}),
 	}
 	jsonFlag(cmd.Flags(), engine.PageChanged{})

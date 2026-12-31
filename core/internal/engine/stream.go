@@ -37,6 +37,16 @@ func (x *streamDefinition) secrets() []programs.Secret        { return x.Secrets
 func (x *streamDefinition) turnOn(*App) (TurnOn, error)       { return TurnOn{}, nil }
 func (x *streamDefinition) approved() (trust.Approval, error) { return x.Approval, nil }
 
+func (x *streamDefinition) coming(*App) coming {
+	s := &Stream{}
+	s.store, s.name = Streams, x.Name()
+	return coming{Installation: x, needs: s.needsOf(x), offer: s.offers(x), says: func(_ context.Context, is *statustree.Status, needs []dependsOn) DependencyFacts {
+		says := s.described(is, fileSays[streamDefinition]{def: x, untrusted: true}, nil, streamReads{}, needs)
+		says.Stream.Actions = nil
+		return says
+	}}
+}
+
 func streamApproval(d streams.Definition) trust.Approval {
 	tp := &trust.Stream{Program: trust.Program{Executable: d.Checksum, Description: programs.ChecksumText(d.Source())}}
 	for _, s := range d.Secrets {

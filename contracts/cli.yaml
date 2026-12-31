@@ -661,11 +661,20 @@ commands:
     jsonOutput: cli/notifications-open.schema.json
   - command: pages install
     usage: autono pages install [<page>] [flags]
-    summary: 'Install a page: adds the templates it works with, and shows it in the window and the menu'
+    summary: 'Install a page: review what it works with, then install, trust and turn on all of it with one yes'
+    example: |-
+      autono pages install work        # shows what it can do, and asks
+      autono pages install work --yes  # after reviewing it with `pages review work`
     flags:
       - name: --json
         type: bool
         usage: machine-readable output
+      - name: --shown
+        type: string
+        usage: 'with --yes: only if it''s still what `pages review` showed, by the mark in its install action'
+      - name: --yes
+        type: bool
+        usage: don't ask (after reviewing what it can do)
     jsonOutput: cli/pages-install.schema.json
   - command: pages list
     usage: autono pages list [flags]
@@ -675,6 +684,14 @@ commands:
         type: bool
         usage: machine-readable output
     jsonOutput: cli/pages-list.schema.json
+  - command: pages review
+    usage: autono pages review <page> [flags]
+    summary: Show what installing a page would install, trust and turn on; install nothing
+    flags:
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/pages-review.schema.json
   - command: pages uninstall
     usage: autono pages uninstall <page> [flags]
     summary: 'Uninstall a page: removes what installing it added, and takes it out of the window and the menu'

@@ -14,6 +14,12 @@ extension StreamView: Reviewable {
     public var rows: [DependencyRow] { dependencies ?? [] }
 }
 
+extension PageReview: Reviewable {
+    public var name: String { title }
+    public var remote: String? { nil }
+    public var rows: [DependencyRow] { dependencies }
+}
+
 extension Components.Schemas.SignInView {
     public var signInAction: Action? { actions?.first { $0.name == .sign_hyphen_in } }
 }
@@ -41,12 +47,13 @@ public final class SignIns: ObservableObject {
 public final class TurnOn<Row: Reviewable>: ObservableObject {
     public let name: String
     let cli: CLI
+    let verb: String
     let read: @Sendable (CLI) -> Result<Row, CLI.Failure>
     @Published public var showing = false
     @Published public private(set) var review: Row?
     @Published public private(set) var loadError: String?
     public let pending: PendingAction
-    public var working: Bool { pending.isPending("turn-on") || pending.isPending("turn-on-all") }
+    public var working: Bool { pending.isPending(verb) || pending.isPending("turn-on-all") }
     @Published public private(set) var error: String?
     public let signIns: SignIns
     public var afterSignIn: () -> Void = {}
@@ -58,11 +65,12 @@ public final class TurnOn<Row: Reviewable>: ObservableObject {
     public let granter: PermissionGranter
 
     public init(
-        name: String, cli: CLI, pending: PendingAction = PendingAction(),
+        name: String, cli: CLI, pending: PendingAction = PendingAction(), verb: String = "turn-on",
         read: @escaping @Sendable (CLI) -> Result<Row, CLI.Failure>
     ) {
         self.name = name
         self.cli = cli
+        self.verb = verb
         self.read = read
         self.pending = pending
         granter = PermissionGranter(cli: cli)
@@ -73,14 +81,20 @@ public final class TurnOn<Row: Reviewable>: ObservableObject {
         signIns.signedIn = { [weak self] in await self?.signedIn() }
     }
 
-    public var action: Action? { (review ?? view())?.action("turn-on") }
+    private var installs: Bool { verb == "install" }
+
+    public var title: String { installs ? "Install \(name)" : "Turn on \(name)" }
+
+    public var action: Action? { (review ?? view())?.action(verb) }
 
     public var allBelow: Action? { (review ?? view())?.action("turn-on-all") }
 
-    public func confirmTitle(_ action: Action?) -> String { action.map { $0.confirm?.title ?? $0.label } ?? "" }
+    public func confirmTitle(_ action: Action?) -> String {
+        action.map { $0.confirm?.title ?? $0.label } ?? (installs ? "Install" : "")
+    }
 
     public func start() {
-        guard let view = view(), let turnOn = view.action("turn-on") else { return }
+        guard let view = view(), let turnOn = view.action(verb) else { return }
         guard turnOn.review != true else { return open() }
         guard !working else { return }
         Task {
@@ -96,6 +110,7 @@ public final class TurnOn<Row: Reviewable>: ObservableObject {
     }
 
     private func show() {
+        if installs { review = nil }
         showing = true
         Task { await load() }
     }
@@ -106,9 +121,10 @@ public final class TurnOn<Row: Reviewable>: ObservableObject {
 
     public func load() async {
         loadError = nil
-        let (view, read) = (view(), read)
+        let (view, read, readsReview) = (view(), read, installs)
         let result = await cli.background { cli in
-            (view.map { .success($0) } ?? read(cli)).flatMap { cli.take(Row.self, $0.action("review")) }
+            if readsReview { return read(cli) }
+            return (view.map { .success($0) } ?? read(cli)).flatMap { cli.take(Row.self, $0.action("review")) }
         }
         switch result {
         case .success(let review):
@@ -121,7 +137,8 @@ public final class TurnOn<Row: Reviewable>: ObservableObject {
     public func confirm(allBelowToo: Bool = false) async {
         error = nil
         let turnOn = allBelowToo ? allBelow : action
-        error = await pending.run(allBelowToo ? "turn-on-all" : "turn-on", label: "Turning On…", then: turnedOn) { [cli] in
+        let label = installs ? "Installing…" : "Turning On…"
+        error = await pending.run(allBelowToo ? "turn-on-all" : verb, label: label, then: turnedOn) { [cli] in
             await cli.background { $0.take(turnOn)?.message }
         }
         if error == nil { showing = false }

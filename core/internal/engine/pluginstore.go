@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -33,6 +34,13 @@ func (x *pluginDefinition) approved() (trust.Approval, error) {
 		return x.Approval, &said.Error{Text: x.Stopped}
 	}
 	return x.Approval, nil
+}
+
+func (x *pluginDefinition) coming(*App) coming {
+	p := newPlugin(x.Name())
+	return coming{Installation: x, needs: whatAPluginNeeds(x.Plugin()), says: func(_ context.Context, is *statustree.Status, _ []dependsOn) DependencyFacts {
+		return p.described(is, fileSays[pluginDefinition]{def: x, unusable: notTrustedYet}, nil)
+	}}
 }
 
 func approvedPlugin(d plugins.Definition, err error) (Installation, error) {

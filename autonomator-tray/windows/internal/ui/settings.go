@@ -59,7 +59,7 @@ func (s *Settings) Load() {
 		s.follow(ctx, s.providers.followed, "providers", "list", "--watch")
 		s.follow(ctx, s.remotes.followed, "remotes", "list", "--watch")
 	})
-	s.pages.read()
+	s.pages.read(func() {})
 	s.read()
 }
 

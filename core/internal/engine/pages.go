@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
@@ -61,18 +62,20 @@ func (*pagesListed) answer(_ context.Context, g *graph) (any, error) {
 }
 
 type PageChanged struct {
-	ID      string          `json:"id"`
-	Added   []string        `json:"added,omitempty" desc:"Added is what installing it added, each its kind and name. All of it is\noff and not trusted."`
-	Removed []string        `json:"removed,omitempty" desc:"Removed is what uninstalling it removed."`
-	Kept    []KeptInstalled `json:"kept,omitempty" desc:"Kept is what was left as it is: on installing, what was there already;\non uninstalling, what I installed myself, or something else needs."`
+	ID      string             `json:"id"`
+	Added   []string           `json:"added,omitempty" desc:"Added is what installing it added, each its kind and name. All of it is\ntrusted and on."`
+	Trusted []string           `json:"trusted,omitempty" desc:"Trusted is what was there already, not trusted, and is trusted and on now."`
+	Removed []string           `json:"removed,omitempty" desc:"Removed is what uninstalling it removed."`
+	Kept    []KeptInstalled    `json:"kept,omitempty" desc:"Kept is what was left as it is: on installing, what was there already;\non uninstalling, what I installed myself, or something else needs."`
+	Unmet   []runstatus.Reason `json:"unmet,omitempty" desc:"Unmet is what still keeps its automations from running, each with its fix."`
 }
 
-type pageInstallAct struct{ ID string }
+type pageInstallAct struct{ ID, Shown string }
 
 type pageUninstallAct struct{ ID string }
 
-func (c *Client) InstallPage(ctx context.Context, id string, log io.Writer) (PageChanged, error) {
-	return requested[PageChanged](ctx, c, &pageInstallAct{id}, log)
+func (c *Client) InstallPage(ctx context.Context, id, shown string, log io.Writer) (PageChanged, error) {
+	return requested[PageChanged](ctx, c, &pageInstallAct{id, shown}, log)
 }
 
 func (c *Client) UninstallPage(ctx context.Context, id string) (PageChanged, error) {
@@ -88,29 +91,6 @@ func optionalPage(id string) (product.Page, error) {
 		return p, nil
 	}
 	return product.Page{}, fmt.Errorf("the page %s is always there: it has nothing to install", id)
-}
-
-func (a *App) installPageHere(ctx context.Context, id string, log io.Writer) (PageChanged, error) {
-	p, err := optionalPage(id)
-	if err != nil {
-		return PageChanged{}, err
-	}
-	_ = a.graph.settle(ctx)
-	_, unread := a.graph.config().read().installedPages()
-	plan, err := a.planPage(p)
-	if err := cmp.Or(unread, err, plan.blocked); err != nil {
-		return PageChanged{}, fmt.Errorf("%s can't be installed: %w", p.Title, err)
-	}
-	done := PageChanged{ID: id, Kept: plan.kept}
-	if len(plan.adds) > 0 {
-		if _, err := a.takeFromTemplates(ctx, plan.adds, log); err != nil {
-			return PageChanged{}, fmt.Errorf("%s isn't installed: %w", p.Title, err)
-		}
-	}
-	for _, t := range plan.adds {
-		done.Added = append(done.Added, calledByKey(t.id()))
-	}
-	return done, a.pageIsInstalled(ctx, id, true)
 }
 
 func (a *App) uninstallPageHere(ctx context.Context, id string) (PageChanged, error) {
@@ -201,7 +181,7 @@ func (a *App) planPage(p product.Page) (plan pagePlan, err error) {
 		case there && k.Another && slices.Contains(p.Templates, t.ID):
 			blocked = cmp.Or(blocked, fmt.Errorf("the %s %s isn't the one it comes with: give yours another name, or delete it, first", k.Kind, k.Name))
 		case !there:
-			plan.adds = append(plan.adds, fromTemplate{Template: t, as: t.Name, page: p.ID})
+			plan.adds = append(plan.adds, fromTemplate{Template: t, as: t.Name, page: p.ID, builtIn: a.Layout.BuiltForReview(p.ID)})
 			blocked = cmp.Or(blocked, a.canInstall(t), asksForAValue(t))
 			if why := a.graph.nameTaken(formStore(t), t.Name); !why.IsZero() {
 				blocked = cmp.Or(blocked, error(&said.Error{Text: why}))

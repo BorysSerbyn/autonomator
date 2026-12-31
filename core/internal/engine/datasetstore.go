@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/datasets"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
@@ -28,6 +29,13 @@ func (x *datasetDefinition) executables() map[string]string {
 		return nil
 	}
 	return map[string]string{x.Migrate: x.Checksum}
+}
+
+func (x *datasetDefinition) coming(*App) coming {
+	n := newDataset(x.Name())
+	return coming{Installation: x, says: func(_ context.Context, is *statustree.Status, _ []dependsOn) DependencyFacts {
+		return n.described(is, fileSays[datasetDefinition]{def: x, unusable: notTrustedYet}, nil)
+	}}
 }
 
 func approvedDataset(d datasets.Definition, err error) (Installation, error) {
