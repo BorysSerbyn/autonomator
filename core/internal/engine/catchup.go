@@ -216,27 +216,36 @@ func (g openGap) occurrence(hook string) occurrence.Actual {
 	return occurrence.Of(hook, origin, g.Events...)
 }
 
-func (n *automation) isStillToRun(gap gapToRun) bool {
+func (n *automation) stillToRun(gap gapToRun) (as openGap, is bool) {
 	told := n.toldOfGaps()
-	return told.CatchUp != nil && told.CatchUp.Asked.Equal(gap.asked) && isOpen(n.toCatchUpOn(), gap.Key())
+	if told.CatchUp == nil || !told.CatchUp.Asked.Equal(gap.asked) {
+		return as, false
+	}
+	left := n.toCatchUpOn()
+	i := slices.IndexFunc(left, func(open openGap) bool { return open.Key() == gap.Key() })
+	if i < 0 {
+		return as, false
+	}
+	return left[i], true
 }
 
 var errNotKept = errors.New("its event wasn't kept")
 
-func (n *automation) recall(gap gapToRun) (occurrence.Actual, error) {
+func (n *automation) recall(gap openGap) (whole, lost occurrence.Actual, err error) {
 	why := gap.occurrence(n.name)
 	if gap.Time != nil {
-		return why, nil
+		return why, lost, nil
 	}
 	first, err := history.Read(n.history().runs, gap.First)
 	if err != nil {
-		return why, err
+		return why, lost, err
 	}
 	kept := gap.Kept(first)
 	if len(kept) == 0 {
-		return why, fmt.Errorf("%s: %w", why.Key(), errNotKept)
+		return why, lost, fmt.Errorf("%s: %w", why.Key(), errNotKept)
 	}
-	return occurrence.Of(n.name, why.Origin(), kept...), nil
+	gone := slices.DeleteFunc(slices.Clone(gap.Events), func(ev occurrence.Observed) bool { return slices.ContainsFunc(kept, ev.Is) })
+	return occurrence.Of(n.name, why.Origin(), kept...), occurrence.Of(n.name, why.Origin(), gone...), nil
 }
 
 func (n *automation) tellsHowItCaughtUp(c runstatus.CatchingUp, stopped bool) error {

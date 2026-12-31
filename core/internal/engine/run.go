@@ -46,6 +46,7 @@ type automationRun struct {
 	occ         occurrence.Actual
 	missed      bool
 	gap         *gapToRun
+	lost        occurrence.Actual
 	dryRun      bool
 	extra       string
 	log         io.Writer
@@ -157,10 +158,11 @@ func (r *automationRun) prepares(ctx context.Context) (release func(), err error
 	}
 	switch {
 	case r.gap != nil:
-		if !n.isStillToRun(*r.gap) {
+		gap, is := n.stillToRun(*r.gap)
+		if !is {
 			return nil, nil
 		}
-		if r.occ, err = n.recall(*r.gap); err != nil {
+		if r.occ, r.lost, err = n.recall(gap); err != nil {
 			return nil, notRecalled{err}
 		}
 	case r.isDue():
@@ -241,9 +243,11 @@ func (r *runStarts) apply(g *graph) error {
 		return context.Cause(r.ctx)
 	}
 	switch {
-	case r.gap != nil && (n.runnable() == nil || !n.isStillToRun(*r.gap)):
-		r.shownNoMore()
-		return errNotDue
+	case r.gap != nil:
+		if _, is := n.stillToRun(*r.gap); !is || n.runnable() == nil {
+			r.shownNoMore()
+			return errNotDue
+		}
 	case r.isDue():
 		if err := r.takesWhatsDue(time.Now()); err != nil {
 			return err
@@ -255,6 +259,9 @@ func (r *runStarts) apply(g *graph) error {
 	case !g.theApp().shouldExist(n):
 		return cantRunAnyMore{errNotInstalled(n.name)}
 	}
+	if err := r.saysWhatWasLost(); err != nil {
+		return err
+	}
 	if r.started = time.Now(); !r.dryRun {
 		line, err := r.files(r.live(r.running()))
 		if err != nil {
@@ -264,6 +271,19 @@ func (r *runStarts) apply(g *graph) error {
 		r.nowShows(&line)
 	}
 	r.ask.begin()
+	return nil
+}
+
+func (r *automationRun) saysWhatWasLost() error {
+	if r.lost.Empty() {
+		return nil
+	}
+	is := notRun(r.lost, droppedRun(nil, fmt.Sprintf("not run: %d events of its batch weren't kept", r.lost.Len())))
+	is.line.AskedAt = &r.gap.asked
+	if err := r.n.history().turnsAway(is); err != nil {
+		return notRecorded{err}
+	}
+	r.lost = occurrence.Actual{}
 	return nil
 }
 

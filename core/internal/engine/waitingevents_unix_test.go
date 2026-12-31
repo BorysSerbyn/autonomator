@@ -606,7 +606,7 @@ func TestWhatNeverRanIsAGapWithWhatItsEventHeld(t *testing.T) {
 			if len(gaps) != 1 {
 				t.Fatalf("its gaps: %+v", gaps)
 			}
-			if why, err := n.recall(gapToRun{openGap: gaps[0]}); err != nil || why.Observed()[0].Data["link"] != "it held this" {
+			if why, _, err := n.recall(gaps[0]); err != nil || why.Observed()[0].Data["link"] != "it held this" {
 				t.Fatalf("it would be caught up on for %+v %v", why.Observed(), err)
 			}
 		})

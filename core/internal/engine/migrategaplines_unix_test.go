@@ -102,7 +102,7 @@ func TestTheToDoListOfAnEarlierVersionIsWhereItAllCameFromWhereverItWasCutOff(t 
 		}
 		for _, gap := range n.openGaps(time.Now()) {
 			if gap.Key() == kept.Key() {
-				if why, err := n.recall(gapToRun{openGap: gap}); err != nil || why.Len() != 2 || len(why.Observed()[0].Data["notes"].(string)) != history.EventsCap {
+				if why, _, err := n.recall(gap); err != nil || why.Len() != 2 || len(why.Observed()[0].Data["notes"].(string)) != history.EventsCap {
 					t.Errorf("its batch can't run again whole: %+v %v", why.Key(), err)
 				}
 			}
@@ -282,7 +282,7 @@ func TestWhatWasTriedCutOffOrLeftWithoutItsContentIsConvertedAsWhatItIs(t *testi
 	ok(asked(b).Gaps("sheet", time.Now()))(t)
 	kept := map[string]error{}
 	for _, gap := range n.openGaps(time.Now()) {
-		why, err := n.recall(gapToRun{openGap: gap})
+		why, _, err := n.recall(gap)
 		if kept[gap.Key()] = err; err == nil && why.Observed()[0].Data["notes"] != why.Observed()[0].ID {
 			t.Errorf("%s is caught up on without its content: %+v", gap.Key(), why.Observed())
 		}
