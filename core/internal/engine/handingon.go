@@ -44,7 +44,8 @@ func (g *graph) handsOn(ctx context.Context, stream string, evs []occurrence.Obs
 		to = slices.DeleteFunc(slices.Clone(to), (*trigger).endsInALine)
 	}
 	var unnamed error
-	if some := g.waitForNoOneYet(stream, evs); len(some) > 0 {
+	log := g.streamLog(stream)
+	if some := slices.DeleteFunc(slices.Clone(evs), func(ev occurrence.Observed) bool { return !log.MoreMayHear(ev.ID) }); len(some) > 0 {
 		unnamed = g.sayWhoTheyWaitFor(ctx, whoTheyWaitFor{stream, some})
 	}
 	errs := []error{unnamed}
@@ -71,15 +72,6 @@ func (g *graph) handsOnAgain(ctx context.Context, stream string, evs []occurrenc
 	if sysenv.Wait(ctx, fileAgain) {
 		g.handsOn(ctx, stream, evs, true)
 	}
-}
-
-func (g *graph) waitForNoOneYet(stream string, evs []occurrence.Observed) (some []occurrence.Observed) {
-	g.streamLog(stream).EachWaiting(func(ev occurrence.Observed, whoFor []string) {
-		if len(whoFor) == 0 && slices.ContainsFunc(evs, ev.Is) {
-			some = append(some, ev)
-		}
-	})
-	return some
 }
 
 type whoTheyWaitFor struct {

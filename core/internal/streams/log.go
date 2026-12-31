@@ -26,9 +26,12 @@ type logEntry struct {
 
 type waiting struct {
 	occurrence.Observed
-	For   []string `json:"heardBy,omitempty"`
-	lined []string
+	For        []string `json:"heardBy,omitempty"`
+	MoreMay bool     `json:"moreMayHear,omitempty"`
+	lined      []string
 }
+
+func (w *waiting) isOver() bool { return !w.MoreMay && len(w.left()) == 0 }
 
 func (w *waiting) left() []string {
 	return slices.DeleteFunc(slices.Clone(w.For), func(name string) bool { return slices.Contains(w.lined, name) })
@@ -52,7 +55,7 @@ func inShort(e logEntry) logEntry {
 	if e.waits() {
 		ev := e.Waits.Observed
 		ev.Data = nil
-		e.Waits = &waiting{ev, e.Waits.For, e.Waits.lined}
+		e.Waits = &waiting{ev, e.Waits.For, e.Waits.MoreMay || len(e.Waits.For) == 0, e.Waits.lined}
 	}
 	return e
 }
@@ -222,7 +225,7 @@ func (l Log) New(events []occurrence.Observed, cursor string, now time.Time, who
 		entry := logEntry{Event: e.ID, At: now, Cursor: l.Cursor()}
 		if !l.inMemory {
 			if names, known := whoTakes(e); len(names) > 0 || !known {
-				entry.Waits = &waiting{Observed: e, For: names}
+				entry.Waits = &waiting{Observed: e, For: names, MoreMay: !known}
 			}
 		}
 		if i == len(fresh)-1 {
@@ -295,8 +298,15 @@ func (l Log) IsFor(event, name string) (is, logged bool) {
 	return false, logged
 }
 
+func (l Log) MoreMayHear(event string) bool {
+	e, waits := l.waiting.of(event)
+	return waits && e.Waits.MoreMay
+}
+
 func (l Log) WaitsForThese(event string, names []string) error {
-	return l.changesWaiting(event, func(w *waiting) { w.For = names })
+	return l.changesWaiting(event, func(w *waiting) {
+		w.For, w.MoreMay = union(w.For, names), false
+	})
 }
 
 func (l Log) WaitsAlsoFor(ev occurrence.Observed, name string) error {
@@ -305,9 +315,7 @@ func (l Log) WaitsAlsoFor(ev occurrence.Observed, name string) error {
 	}
 	if _, waits := l.waiting.of(ev.ID); waits {
 		return l.changesWaiting(ev.ID, func(w *waiting) {
-			if len(w.For) > 0 && !slices.Contains(w.For, name) {
-				w.For = append(slices.Clone(w.For), name)
-			}
+			w.For = union(w.For, []string{name})
 		})
 	}
 	e, logged := l.a.Newest(func(e logEntry) bool { return e.Event == ev.ID })
@@ -320,10 +328,8 @@ func (l Log) WaitsAlsoFor(ev occurrence.Observed, name string) error {
 	return err
 }
 
-func (l Log) WaitsNoMore(event string, forThese ...string) error {
-	return l.changesWaiting(event, func(w *waiting) {
-		w.For = slices.DeleteFunc(slices.Clone(w.For), func(name string) bool { return slices.Contains(forThese, name) })
-	})
+func union(names, more []string) []string {
+	return slices.Concat(names, slices.DeleteFunc(slices.Clone(more), func(name string) bool { return slices.Contains(names, name) }))
 }
 
 func (l Log) HasLinesOf(event string, these ...string) error {
@@ -332,13 +338,18 @@ func (l Log) HasLinesOf(event string, these ...string) error {
 		return nil
 	}
 	is := *e.Waits
-	if is.lined = append(slices.Clone(is.lined), these...); len(is.left()) == 0 {
-		return l.WaitsNoMore(event, is.For...)
+	if is.lined = append(slices.Clone(is.lined), these...); is.isOver() {
+		return l.isOver(e)
 	}
 	is.lined = these
 	e.Waits = &is
 	l.waiting.now(e)
 	return nil
+}
+
+func (l Log) isOver(e logEntry) error {
+	e.Waits = nil
+	return l.changes(e)
 }
 
 func (l Log) changesWaiting(event string, change func(*waiting)) error {
@@ -347,15 +358,14 @@ func (l Log) changesWaiting(event string, change func(*waiting)) error {
 		return nil
 	}
 	is := *e.Waits
-	if change(&is); len(is.left()) == 0 {
-		e.Waits = nil
-		return l.changes(e)
+	if change(&is); is.isOver() {
+		return l.isOver(e)
 	}
 	whole, err := l.whole(e)
 	if err != nil {
 		return err
 	}
-	whole.Waits.For = is.For
+	whole.Waits.For, whole.Waits.MoreMay = is.For, is.MoreMay
 	return l.changes(whole)
 }
 

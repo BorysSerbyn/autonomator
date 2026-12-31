@@ -171,6 +171,38 @@ func TestTheToDoListOfAnEarlierVersionIsWhereItAllCameFromWhereverItWasCutOff(t 
 	}
 }
 
+func TestAnEventAnEarlierVersionWasStillHandingOnRunsForEachThatHearsItOnce(t *testing.T) {
+	a := testApp(t)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
+	names := []string{"took-it", "didnt-yet", "paused-since"}
+	for _, name := range names {
+		addOnEvents(t, a, name, "routine.yaml", recordingHook, "cat >> got.jsonl\n")
+	}
+	now := time.Now()
+	ev := event("1", "meeting.started", now)
+	ev.Stream, ev.Data = "cal", map[string]any{"link": "it held this"}
+	formerly(t, a.Layout.StreamLog("cal"), now, map[string]any{"event": ev.ID, "at": now, "handsOn": ev})
+	for _, name := range []string{"took-it", "paused-since"} {
+		formerly(t, a.Layout.formerToDo(name), now, map[string]any{"since": now, "events": []any{ev}})
+	}
+	setEnabled(t, a, "paused-since", false)
+	a.graph.savedAtStop()
+	must(t, theToDoListIsGone(&App{Layout: a.Layout}, nil))
+	b := a.reloaded(t)
+	startDaemon(t, b, names[0])
+	for _, name := range names[:2] {
+		waitOutcome(t, b, name, runstatus.OutcomeSuccess)
+	}
+	waitOutcome(t, b, "paused-since", runstatus.OutcomeStopped)
+	waitUntil(t, "nothing waiting", func() bool { return len(stillWaiting(t, b, "cal")) == 0 })
+	for _, name := range names[:2] {
+		got := mustRead(t, filepath.Join(b.Layout.ProgramData(name), "got.jsonl"))
+		if ran := gotEvents(b, name); !slices.Equal(ran, []string{"1"}) || !strings.Contains(got, "it held this") {
+			t.Errorf("%s ran for %q: %s", name, ran, got)
+		}
+	}
+}
+
 func TestWhatCantBeConvertedIsTriedAgainWithoutRewritingWhatIsKept(t *testing.T) {
 	a := testApp(t)
 	addOnEvents(t, a, "sheet", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\n", "true\n")

@@ -99,7 +99,7 @@ func waiting(t *testing.T, log streams.Log) []occurrence.Observed {
 func endAll(t *testing.T, log streams.Log, names ...string) {
 	t.Helper()
 	for _, ev := range waiting(t, log) {
-		if err := log.WaitsNoMore(ev.ID, names...); err != nil {
+		if err := log.HasLinesOf(ev.ID, names...); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -159,13 +159,13 @@ func TestAnEventIsKeptUntilItsOverForAllWhoTookIt(t *testing.T) {
 		return is
 	}
 	log := reopened()
-	if err := errors.Join(log.WaitsNoMore("1", "notes"), log.MoveTo("further", now), log.Failed("it broke", now)); err != nil {
+	if err := errors.Join(log.HasLinesOf("1", "notes"), log.MoveTo("further", now), log.Failed("it broke", now)); err != nil {
 		t.Fatal(err)
 	}
-	if left := waiting(t, reopened()); len(left) != 1 || left[0].Data["link"] != "x" || !isFor(reopened(), "1", "greets") || isFor(reopened(), "1", "notes") {
+	if left := waiting(t, reopened()); len(left) != 1 || left[0].Data["link"] != "x" || !isFor(log, "1", "greets") || isFor(log, "1", "notes") {
 		t.Fatalf("while one still waits for it: %+v", left)
 	}
-	if err := reopened().WaitsNoMore("1", "greets"); err != nil || len(waiting(t, reopened())) != 0 {
+	if err := log.HasLinesOf("1", "greets"); err != nil || len(waiting(t, reopened())) != 0 {
 		t.Fatalf("once it's over for both: %+v %v", waiting(t, reopened()), err)
 	}
 	files, err := os.ReadDir(dir)
@@ -182,8 +182,30 @@ func TestAnEventIsKeptUntilItsOverForAllWhoTookIt(t *testing.T) {
 	if left := waiting(t, reopened()); len(left) != 1 || left[0].ID != "2" || left[0].Data["link"] != "y" || isFor(reopened(), "2", "greets") {
 		t.Fatalf("logged by an older version, it waits for no one yet: %+v", left)
 	}
-	if err := reopened().WaitsForThese("2", []string{"greets"}); err != nil || !isFor(reopened(), "2", "greets") || waiting(t, reopened())[0].Data["link"] != "y" {
-		t.Fatalf("once it's known who hears it: %+v %v", waiting(t, reopened()), err)
+	heldFor := func(event string, more bool, names ...string) {
+		t.Helper()
+		log := reopened()
+		left := waiting(t, log)
+		if len(left) != 1 || left[0].Data["link"] != "y" || log.MoreMayHear(event) != more {
+			t.Fatalf("held: %+v, and more may hear it: %v", left, log.MoreMayHear(event))
+		}
+		for _, name := range names {
+			if !isFor(log, event, name) {
+				t.Fatalf("it doesn't wait for %s", name)
+			}
+		}
+	}
+	log = reopened()
+	if err := errors.Join(log.HasLinesOf("2", "notes"), log.WaitsAlsoFor(waiting(t, log)[0], "sorts"), log.HasLinesOf("2", "sorts")); err != nil {
+		t.Fatal(err)
+	}
+	heldFor("2", true, "sorts")
+	if err := reopened().WaitsForThese("2", []string{"greets"}); err != nil {
+		t.Fatal(err)
+	}
+	heldFor("2", false, "sorts", "greets")
+	if err := reopened().HasLinesOf("2", "greets", "sorts"); err != nil || len(waiting(t, reopened())) != 0 {
+		t.Fatalf("once each has its line: %+v %v", waiting(t, reopened()), err)
 	}
 }
 
