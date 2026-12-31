@@ -22,6 +22,12 @@ extension StreamView: ReviewShown {
     @MainActor var reviewDetails: some View { StreamReviewRows(stream: self) }
 }
 
+extension PageReview: ReviewShown {
+    var reviewWarnings: [String] { warnings ?? [] }
+
+    @MainActor var reviewDetails: some View { EmptyView() }
+}
+
 struct StreamReviewRows: View {
     let stream: StreamView
 
@@ -135,7 +141,9 @@ struct TrustedTooRows: View {
             PluginReviewRows(plugin: plugin)
         }
         if let automation = row.automation {
-            TrustReviewView(routine: automation)
+            TrustReviewView(
+                routine: automation,
+                error: automation.toolsError.map { "Couldn't check which of its tools write: \($0)" })
         }
         if let dataset = row.dataset {
             DatasetReviewRows(dataset: dataset)
@@ -210,7 +218,7 @@ struct TurnOnSheet<Row: ReviewShown>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Turn on \(turnOn.name)").font(.title3.weight(.semibold))
+            Text(turnOn.title).font(.title3.weight(.semibold))
             FittingScrollView(maxHeight: 520) {
                 TurnOnReview(summary: summary, turnOn: turnOn)
                     .frame(maxWidth: .infinity, alignment: .leading)

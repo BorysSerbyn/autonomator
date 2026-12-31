@@ -13,7 +13,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
@@ -40,6 +42,21 @@ type Installation interface {
 	stage(l Layout) (string, error)
 	write(l Layout, staged string) error
 	define(ctx context.Context, a *App, how howDefined, log io.Writer) (Defined, error)
+	coming(a *App) coming
+}
+
+type coming struct {
+	Installation
+	needs Dependencies
+	lacks []problem.Problem
+	offer any
+	says  func(ctx context.Context, is *statustree.Status, needs []dependsOn) DependencyFacts
+}
+
+var notTrustedYet = &problem.Problem{What: said.T("isn't trusted (not trusted yet)"), Severity: problem.Error, Setup: true}
+
+func (x coming) status(below []*statustree.Status) *statustree.Status {
+	return statustree.StatusOf(x.Store().node(x.Name()), statustree.Verdict{Untrusted: true, Problems: []problem.Problem{*notTrustedYet}, Offers: &statustree.Offer{Of: x.offer}}, below)
 }
 
 type howDefined struct {
@@ -257,12 +274,26 @@ func contentsAt(path string) (string, error) {
 }
 
 func dirHash(dir string) (string, error) {
+	return hashOfFolder(dir, func(name string) bool { return strings.HasPrefix(name, ".") })
+}
+
+func hashOfFolder(dir string, without func(name string) bool) (string, error) {
+	files, err := hashesIn(dir, without)
+	if err != nil {
+		return "", err
+	}
+	return hashOfFiles(files), nil
+}
+
+func everyFile(string) (without bool) { return false }
+
+func hashesIn(dir string, without func(name string) bool) (map[string]string, error) {
 	files := map[string]string{}
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if strings.HasPrefix(d.Name(), ".") && path != dir {
+		if path != dir && without(d.Name()) {
 			if d.IsDir() {
 				return filepath.SkipDir
 			}
@@ -279,8 +310,5 @@ func dirHash(dir string) (string, error) {
 		files[filepath.ToSlash(rel)] = h
 		return nil
 	})
-	if err != nil {
-		return "", err
-	}
-	return hashOfFiles(files), nil
+	return files, err
 }

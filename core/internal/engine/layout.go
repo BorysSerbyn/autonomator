@@ -96,6 +96,10 @@ func (l Layout) SessionFolder(hook string) string { return l.in("session-folders
 
 func (l Layout) LoginPath() string { return l.in("login-path") }
 
+func (l Layout) Reviewed() string { return l.in("built-for-review") }
+
+func (l Layout) BuiltForReview(page string) string { return filepath.Join(l.Reviewed(), page) }
+
 func (l Layout) Reports() string { return l.in("reports") }
 
 func (l Layout) FrontendLog() string { return l.in("frontend.log") }

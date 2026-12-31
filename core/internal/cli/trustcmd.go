@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -174,7 +173,7 @@ func confirmTrust(cmd *cobra.Command, yes bool, question string) error {
 	switch {
 	case yes:
 		return nil
-	case !isTerminal(os.Stdin):
+	case !askable():
 		return errors.New("trusting is your decision: run it in a terminal, or add --yes after reviewing the above")
 	case !newPrompt(cmd).Confirm(question, false):
 		return errors.New("nothing changed")
@@ -183,9 +182,14 @@ func confirmTrust(cmd *cobra.Command, yes bool, question string) error {
 }
 
 func showReview(cmd *cobra.Command, out views.HookView) {
-	w := cmd.OutOrStdout()
 	showTrust(cmd, out)
-	for _, row := range out.Review.Trusts {
+	showTrusts(cmd, out.Review.Trusts)
+	describeUnmet(cmd.OutOrStdout(), *out.Review)
+}
+
+func showTrusts(cmd *cobra.Command, trusts []views.DependencyRow) {
+	w := cmd.OutOrStdout()
+	for _, row := range trusts {
 		if row.Stream != nil {
 			continue
 		}
@@ -201,7 +205,6 @@ func showReview(cmd *cobra.Command, out views.HookView) {
 			describeDataset(w, *row.Dataset)
 		}
 	}
-	describeUnmet(w, *out.Review)
 }
 
 func describeUnmet(w io.Writer, r views.ReviewView) {

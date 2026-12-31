@@ -100,17 +100,25 @@ type trusted struct {
 	At        time.Time
 }
 
-func (c *trusted) apply(g *graph) error {
+func (c *trusted) owners(g *graph) (map[string]needsTrust, error) {
 	owners := map[string]needsTrust{}
 	for key := range c.Approvals {
 		o, _ := g.exists.At(key).(needsTrust)
 		if o == nil || !hasFile(o) {
-			return fmt.Errorf("%s isn't installed", calledByKey(key))
+			return nil, fmt.Errorf("%s isn't installed", calledByKey(key))
 		}
 		if err := g.needsTakenIn(o); err != nil {
-			return err
+			return nil, err
 		}
 		owners[key] = o
+	}
+	return owners, nil
+}
+
+func (c *trusted) apply(g *graph) error {
+	owners, err := c.owners(g)
+	if err != nil {
+		return err
 	}
 	for key, ap := range c.Approvals {
 		owners[key].installed().trusted.Store(&trust.Record{Approval: ap.Normalized(), TrustedAt: c.At})

@@ -1,0 +1,537 @@
+{
+  "id": "days",
+  "title": "Days",
+  "icon": "clock",
+  "description": "Notes what you did every few minutes, and writes it up each evening",
+  "templates": [
+    "trial/collect",
+    "trial/brief"
+  ],
+  "installed": false,
+  "dependencies": [],
+  "review": {
+    "trustsTitle": "Trusted with it",
+    "trusts": [
+      {
+        "name": "brief",
+        "called": "automation",
+        "by": [],
+        "trustedToo": true,
+        "title": "The automation brief",
+        "trustedTooText": "Writes up the day. Runs: At 18:05.",
+        "automation": {
+          "name": "brief",
+          "section": "routines",
+          "sectionTitle": "Routine",
+          "noun": "routine",
+          "icon": "clock",
+          "enabled": false,
+          "problems": [
+            {
+              "action": "show-app",
+              "text": "isn't trusted (not trusted yet)",
+              "health": "error",
+              "setup": true
+            },
+            {
+              "action": "show-app",
+              "text": "isn't trusted (not trusted yet)",
+              "health": "error",
+              "setup": true
+            },
+            {
+              "action": "show-app",
+              "text": "isn't trusted (not trusted yet)",
+              "health": "error",
+              "setup": true
+            }
+          ],
+          "health": "error",
+          "summary": "isn't trusted (not trusted yet)",
+          "target": {
+            "action": "show-run",
+            "routine": "brief",
+            "section": "routines",
+            "review": true
+          },
+          "called": "prompt",
+          "path": "/home/me/.config/acme/automations/prompts/brief.prompt",
+          "description": "Writes up the day",
+          "listText": "At 18:05",
+          "about": "Writes up the day. Runs: At 18:05.",
+          "accessTitle": "What it can reach",
+          "nextRunText": "None",
+          "fileTitle": "Prompt file",
+          "facts": [
+            {
+              "label": "Schedule",
+              "text": "At 18:05"
+            },
+            {
+              "label": "Next run",
+              "text": "None"
+            }
+          ],
+          "modelText": "No provider this automation can run on",
+          "modelDefault": true,
+          "readOnlyNote": "Read-only: the app's copy. Update it from a terminal (`acme-auto automations update brief --from <file>`).",
+          "extra": {
+            "label": "Run with Instructions…",
+            "title": "Extra instructions",
+            "note": "Added after its prompt, for this run alone. Where they conflict with it, they win."
+          },
+          "when": "At 18:05",
+          "eachRunText": "Replaces the last",
+          "stalenessText": "Runs up to 1h late",
+          "tools": [
+            "read_notes",
+            "save_report"
+          ],
+          "builtinTools": [],
+          "llmProviders": {
+            "about": "It runs on the first one that's set up and enabled.",
+            "setting": "automations.brief.llmProviders",
+            "own": false,
+            "inFile": true,
+            "canReset": false,
+            "list": [
+              {
+                "name": "claude-code",
+                "title": "Claude Code",
+                "text": "claude-code",
+                "uses": "default model",
+                "efforts": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ],
+                "runsOn": false,
+                "skipped": "Not set up",
+                "skippedFix": "acme-auto providers add claude-code",
+                "health": "none",
+                "modelHelp": "When unset, its default.",
+                "change": {
+                  "name": "edit",
+                  "label": "Change",
+                  "command": [
+                    "automations",
+                    "provider",
+                    "brief",
+                    "claude-code"
+                  ]
+                },
+                "actions": []
+              }
+            ],
+            "others": [],
+            "noOthers": "All those in Settings are listed.",
+            "effortHelp": "How hard the model thinks. When unset, the model's own default."
+          },
+          "schedule": "5 18 * * *",
+          "scheduleText": "At 18:05",
+          "staleness": "1h",
+          "timeout": "20m",
+          "eachRun": "supersedes-previous",
+          "session": "discard",
+          "trusted": false,
+          "toolsError": "diary isn't asked before it's trusted",
+          "dependencies": [
+            {
+              "name": "diary",
+              "called": "plugin",
+              "by": [
+                "it"
+              ],
+              "trustedToo": true,
+              "title": "Its plugin, diary",
+              "plugin": {
+                "name": "diary",
+                "kind": "local",
+                "endpoint": "/home/me/.config/acme/plugins/diary/diary",
+                "description": "The notes and reports",
+                "path": "/home/me/.config/acme/plugins/diary/plugin.yaml",
+                "trusted": false,
+                "reach": [
+                  {
+                    "label": "Command",
+                    "text": "/home/me/.config/acme/plugins/diary/diary"
+                  },
+                  {
+                    "label": "File",
+                    "text": "/home/me/.config/acme/plugins/diary/diary\nsha-256 3b2fd72faf90003bf4fb7db06a5ace522f2843fe3193f81f197250067e945bc8"
+                  }
+                ],
+                "problems": [
+                  {
+                    "action": "show-app",
+                    "text": "isn't trusted (not trusted yet)",
+                    "health": "error",
+                    "setup": true
+                  },
+                  {
+                    "action": "show-app",
+                    "text": "isn't trusted (not trusted yet)",
+                    "health": "error",
+                    "setup": true
+                  }
+                ]
+              }
+            },
+            {
+              "name": "diary",
+              "called": "dataset",
+              "by": [
+                "its plugin diary",
+                "the automation collect"
+              ],
+              "trustedToo": true,
+              "title": "Its dataset, diary",
+              "dataset": {
+                "name": "diary",
+                "path": "/home/me/.config/acme/datasets/diary/dataset.yaml",
+                "version": 1,
+                "keeps": [
+                  {
+                    "label": "day",
+                    "text": "days/*.json, kept forever"
+                  }
+                ],
+                "trusted": false,
+                "problems": [
+                  {
+                    "action": "show-app",
+                    "text": "isn't trusted (not trusted yet)",
+                    "health": "error",
+                    "setup": true
+                  }
+                ]
+              }
+            },
+            {
+              "name": "collect",
+              "called": "automation",
+              "by": [
+                "it"
+              ],
+              "trustedToo": true,
+              "title": "Its automation, collect",
+              "automation": {
+                "name": "collect",
+                "section": "routines",
+                "sectionTitle": "Routine",
+                "noun": "routine",
+                "icon": "clock",
+                "enabled": false,
+                "problems": [
+                  {
+                    "action": "show-app",
+                    "text": "isn't trusted (not trusted yet)",
+                    "health": "error",
+                    "setup": true
+                  }
+                ],
+                "health": "error",
+                "summary": "isn't trusted (not trusted yet)",
+                "target": {
+                  "action": "show-run",
+                  "routine": "collect",
+                  "section": "routines",
+                  "review": true
+                },
+                "called": "program",
+                "path": "/home/me/.config/acme/automations/programs/collect/automation.yaml",
+                "description": "Notes what you did",
+                "listText": "Every minute",
+                "about": "Notes what you did. Runs: Every minute.",
+                "accessTitle": "What it runs",
+                "nextRunText": "None",
+                "fileTitle": "Program file",
+                "facts": [
+                  {
+                    "label": "Schedule",
+                    "text": "Every minute"
+                  },
+                  {
+                    "label": "Next run",
+                    "text": "None"
+                  }
+                ],
+                "readOnlyNote": "Read-only: the app's copy. Update it from a terminal (`acme-auto automations update collect --from <file>`).",
+                "extra": {
+                  "label": "Run with Arguments…",
+                  "title": "Extra arguments",
+                  "note": "Added after its own arguments, for this run alone. They're split at spaces; quotes keep spaces in one."
+                },
+                "when": "Every minute",
+                "eachRunText": "Replaces the last",
+                "stalenessText": "Runs up to 1h late",
+                "tools": [],
+                "builtinTools": [],
+                "schedule": "*/1 * * * *",
+                "scheduleText": "Every minute",
+                "staleness": "1h",
+                "timeout": "20m",
+                "eachRun": "supersedes-previous",
+                "folder": "/home/me/.config/acme/program-data/collect",
+                "session": "",
+                "trusted": false,
+                "program": {
+                  "executable": "/home/me/.config/acme/automations/programs/collect/collect",
+                  "checksum": "fa69b11af31d2452eaeee4ae8d6de2eef45e62e8ab898eeafcd36704f4e7ad60",
+                  "args": [],
+                  "writes": true,
+                  "writesText": "Writes: a dry run passes it --dry-run",
+                  "secrets": []
+                },
+                "dependencies": [
+                  {
+                    "name": "diary",
+                    "called": "dataset",
+                    "by": [
+                      "it"
+                    ],
+                    "trustedToo": true,
+                    "title": "Its dataset, diary",
+                    "dataset": {
+                      "name": "diary",
+                      "path": "/home/me/.config/acme/datasets/diary/dataset.yaml",
+                      "version": 1,
+                      "keeps": [
+                        {
+                          "label": "day",
+                          "text": "days/*.json, kept forever"
+                        }
+                      ],
+                      "trusted": false,
+                      "problems": [
+                        {
+                          "action": "show-app",
+                          "text": "isn't trusted (not trusted yet)",
+                          "health": "error",
+                          "setup": true
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "diary",
+        "called": "plugin",
+        "by": [
+          "it"
+        ],
+        "trustedToo": true,
+        "title": "The plugin diary",
+        "trustedTooText": "It gives brief tools.",
+        "plugin": {
+          "name": "diary",
+          "kind": "local",
+          "endpoint": "/home/me/.config/acme/plugins/diary/diary",
+          "description": "The notes and reports",
+          "path": "/home/me/.config/acme/plugins/diary/plugin.yaml",
+          "trusted": false,
+          "reach": [
+            {
+              "label": "Command",
+              "text": "/home/me/.config/acme/plugins/diary/diary"
+            },
+            {
+              "label": "File",
+              "text": "/home/me/.config/acme/plugins/diary/diary\nsha-256 3b2fd72faf90003bf4fb7db06a5ace522f2843fe3193f81f197250067e945bc8"
+            }
+          ],
+          "problems": [
+            {
+              "action": "show-app",
+              "text": "isn't trusted (not trusted yet)",
+              "health": "error",
+              "setup": true
+            },
+            {
+              "action": "show-app",
+              "text": "isn't trusted (not trusted yet)",
+              "health": "error",
+              "setup": true
+            }
+          ]
+        }
+      },
+      {
+        "name": "diary",
+        "called": "dataset",
+        "by": [
+          "its plugin diary",
+          "the automation collect"
+        ],
+        "trustedToo": true,
+        "title": "The dataset diary",
+        "trustedTooText": "Used by brief and collect. It decides what can be written to it, and how long that's kept.",
+        "dataset": {
+          "name": "diary",
+          "path": "/home/me/.config/acme/datasets/diary/dataset.yaml",
+          "version": 1,
+          "keeps": [
+            {
+              "label": "day",
+              "text": "days/*.json, kept forever"
+            }
+          ],
+          "trusted": false,
+          "problems": [
+            {
+              "action": "show-app",
+              "text": "isn't trusted (not trusted yet)",
+              "health": "error",
+              "setup": true
+            }
+          ]
+        }
+      },
+      {
+        "name": "collect",
+        "called": "automation",
+        "by": [
+          "it"
+        ],
+        "trustedToo": true,
+        "title": "The automation collect",
+        "trustedTooText": "Notes what you did. Runs: Every minute.",
+        "automation": {
+          "name": "collect",
+          "section": "routines",
+          "sectionTitle": "Routine",
+          "noun": "routine",
+          "icon": "clock",
+          "enabled": false,
+          "problems": [
+            {
+              "action": "show-app",
+              "text": "isn't trusted (not trusted yet)",
+              "health": "error",
+              "setup": true
+            }
+          ],
+          "health": "error",
+          "summary": "isn't trusted (not trusted yet)",
+          "target": {
+            "action": "show-run",
+            "routine": "collect",
+            "section": "routines",
+            "review": true
+          },
+          "called": "program",
+          "path": "/home/me/.config/acme/automations/programs/collect/automation.yaml",
+          "description": "Notes what you did",
+          "listText": "Every minute",
+          "about": "Notes what you did. Runs: Every minute.",
+          "accessTitle": "What it runs",
+          "nextRunText": "None",
+          "fileTitle": "Program file",
+          "facts": [
+            {
+              "label": "Schedule",
+              "text": "Every minute"
+            },
+            {
+              "label": "Next run",
+              "text": "None"
+            }
+          ],
+          "readOnlyNote": "Read-only: the app's copy. Update it from a terminal (`acme-auto automations update collect --from <file>`).",
+          "extra": {
+            "label": "Run with Arguments…",
+            "title": "Extra arguments",
+            "note": "Added after its own arguments, for this run alone. They're split at spaces; quotes keep spaces in one."
+          },
+          "when": "Every minute",
+          "eachRunText": "Replaces the last",
+          "stalenessText": "Runs up to 1h late",
+          "tools": [],
+          "builtinTools": [],
+          "schedule": "*/1 * * * *",
+          "scheduleText": "Every minute",
+          "staleness": "1h",
+          "timeout": "20m",
+          "eachRun": "supersedes-previous",
+          "folder": "/home/me/.config/acme/program-data/collect",
+          "session": "",
+          "trusted": false,
+          "program": {
+            "executable": "/home/me/.config/acme/automations/programs/collect/collect",
+            "checksum": "fa69b11af31d2452eaeee4ae8d6de2eef45e62e8ab898eeafcd36704f4e7ad60",
+            "args": [],
+            "writes": true,
+            "writesText": "Writes: a dry run passes it --dry-run",
+            "secrets": []
+          },
+          "dependencies": [
+            {
+              "name": "diary",
+              "called": "dataset",
+              "by": [
+                "it"
+              ],
+              "trustedToo": true,
+              "title": "Its dataset, diary",
+              "dataset": {
+                "name": "diary",
+                "path": "/home/me/.config/acme/datasets/diary/dataset.yaml",
+                "version": 1,
+                "keeps": [
+                  {
+                    "label": "day",
+                    "text": "days/*.json, kept forever"
+                  }
+                ],
+                "trusted": false,
+                "problems": [
+                  {
+                    "action": "show-app",
+                    "text": "isn't trusted (not trusted yet)",
+                    "health": "error",
+                    "setup": true
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "unmetTitle": "After this, it still won't run, because:",
+    "unmet": [
+      {
+        "action": "show-app",
+        "text": "brief: none of its providers is set up and enabled",
+        "fix": "enable or add one (`acme-auto automations show brief` says how), or list another: `acme-auto settings set automations.brief.llmProviders <providers>`",
+        "health": "error"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "name": "install",
+      "label": "Install…",
+      "command": [
+        "pages",
+        "install",
+        "days",
+        "--yes",
+        "--shown",
+        "abc123"
+      ],
+      "confirm": {
+        "title": "Install, Trust and Turn On",
+        "text": "It installs, trusts and turns on what's listed above."
+      },
+      "review": true
+    }
+  ]
+}

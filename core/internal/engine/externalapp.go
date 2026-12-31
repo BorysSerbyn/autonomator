@@ -32,6 +32,13 @@ func (x *appDefinition) secrets() []programs.Secret        { return nil }
 func (x *appDefinition) turnOn(*App) (TurnOn, error)       { return TurnOn{}, nil }
 func (x *appDefinition) approved() (trust.Approval, error) { return x.Approval, nil }
 
+func (x *appDefinition) coming(*App) coming {
+	e := newExternalApp(x.Name())
+	return coming{Installation: x, says: func(_ context.Context, is *statustree.Status, _ []dependsOn) DependencyFacts {
+		return e.described(is, fileSays[appDefinition]{def: x, unusable: notTrustedYet}, nil, nil)
+	}}
+}
+
 func appApproval(d apps.Definition) trust.Approval {
 	return trust.Approval{ExternalApp: &trust.ExternalApp{Running: d.Checksums[d.Running], Start: d.Checksums[d.Start], Stop: d.Checksums[d.Stop],
 		Description: programs.ChecksumText(d.Source())}}

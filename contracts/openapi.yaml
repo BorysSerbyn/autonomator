@@ -1821,6 +1821,11 @@ components:
     OptionalPage:
       additionalProperties: false
       properties:
+        actions:
+          $ref: '#/components/schemas/Actions'
+          description: |-
+            Actions are what can be done to install it, while canInstall: review, whose
+            output is what to agree to, and install.
         canInstall:
           description: |-
             CanInstall is whether installing it would do something: it isn't installed,
@@ -2012,7 +2017,7 @@ components:
         added:
           description: |-
             Added is what installing it added, each its kind and name. All of it is
-            off and not trusted.
+            trusted and on.
           items:
             type: string
           type: array
@@ -2025,13 +2030,115 @@ components:
           items:
             $ref: '#/components/schemas/KeptInstalled'
           type: array
+        paused:
+          description: |-
+            Paused is what was there already, no longer trusted, and is trusted now, but
+            stays off as I had paused it.
+          items:
+            type: string
+          type: array
         removed:
           description: Removed is what uninstalling it removed.
           items:
             type: string
           type: array
+        trusted:
+          description: Trusted is what was there already, not trusted, and is trusted and on now.
+          items:
+            type: string
+          type: array
+        unmet:
+          description: Unmet is what still keeps its automations from running, each with its fix.
+          items:
+            $ref: '#/components/schemas/RunStatusReason'
+          type: array
       required:
         - id
+      type: object
+    PageReview:
+      additionalProperties: false
+      properties:
+        actions:
+          $ref: '#/components/schemas/Actions'
+          description: |-
+            Actions has install, which installs exactly what's reviewed here, trusts it
+            and turns it on, or nothing if any of it has changed since. Absent when there's nothing left to install, trust or turn on.
+        dependencies:
+          description: Dependencies are the permissions its automations need from the OS.
+          items:
+            $ref: '#/components/schemas/DependencyRow'
+          type: array
+        description:
+          description: Description says in a sentence what it's for, where it's offered.
+          type: string
+        icon:
+          description: |-
+            Icon names the symbol it's shown with, one the graph draws its nodes
+            as; each frontend maps it, one to one, to a symbol of its own.
+          enum:
+            - home
+            - clock
+            - bolt
+            - wave
+            - gear
+            - key
+            - plug
+            - lock
+            - window
+            - server
+            - wrench
+            - circle
+            - eye
+            - sliders
+            - hand
+            - person
+            - arrow
+            - graph
+            - loop
+            - history
+            - bell
+            - checklist
+            - get
+            - gauge
+            - done
+          type: string
+        id:
+          type: string
+        installed:
+          type: boolean
+        menu:
+          description: Menu is true when it has a row of its own in the menu, above Automations.
+          type: boolean
+        note:
+          description: |-
+            Note says what's there already and is trusted with it, which of that stays
+            off as I had paused it, and what of mine it uses instead of its own.
+          type: string
+        review:
+          $ref: '#/components/schemas/ReviewView'
+          description: |-
+            Review is what a yes trusts, each with what it runs or can reach, and what
+            still keeps its automations from running afterwards.
+        templates:
+          description: |-
+            Templates are the ones it works with. A page that has any is there only
+            while it's installed, along with what they add; one with none always is.
+          items:
+            type: string
+          type: array
+        title:
+          type: string
+        warnings:
+          description: Warnings are what to know of its automations before they're turned on.
+          items:
+            type: string
+          type: array
+      required:
+        - id
+        - title
+        - icon
+        - installed
+        - dependencies
       type: object
     Parameter:
       additionalProperties: false

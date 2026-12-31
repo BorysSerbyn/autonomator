@@ -66,9 +66,9 @@ func (x *automationDefinition) turnOn(a *App) (TurnOn, error) {
 	return t, nil
 }
 
-func (n *automation) settled(def *automationDefinition) *automationDefinition {
+func (n *automation) settled(a *App, def *automationDefinition) *automationDefinition {
 	now := *def
-	now.Config, now.BadSetting = n.g.app.runConfig(def.Definition, n.chosen())
+	now.Config, now.BadSetting = a.runConfig(def.Definition, n.chosen())
 	if now.Prompt != nil {
 		now.Memories = slices.Clone(n.remembered())
 		now.Approval = promptApproval(*now.Prompt, now.Config.LLM)

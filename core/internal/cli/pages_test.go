@@ -1,8 +1,8 @@
 package cli
 
 import (
-	"bufio"
 	"bytes"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -19,13 +19,15 @@ func TestTheInstallerAsksAboutEachPageOnce(t *testing.T) {
 	blocked.CanInstall, blocked.Note = false, "It runs on macOS only."
 	var said bytes.Buffer
 	var took []string
-	askAboutPages(&prompt{in: bufio.NewReader(strings.NewReader("n\n\n")), out: &said},
-		[]views.OptionalPage{page("notes", "Notes", false), page("there", "There", true), blocked, page("today", "Today", false)},
-		func(id string) { took = append(took, id) })
-	if !slices.Equal(took, []string{"today"}) {
-		t.Fatalf("installed %v", took)
+	offerEachPage(&said, []views.OptionalPage{page("notes", "Notes", false), page("there", "There", true), blocked, page("today", "Today", false)},
+		func(id string) error {
+			took = append(took, id)
+			return errors.New("nothing changed")
+		})
+	if !slices.Equal(took, []string{"notes", "today"}) {
+		t.Fatalf("asked about %v", took)
 	}
-	if s := said.String(); !strings.Contains(s, "Do you want Notes?") || !strings.Contains(s, "What Today does") || strings.Contains(s, "There") || !strings.Contains(s, "macOS only") || strings.Contains(s, "want Elsewhere") {
+	if s := said.String(); !strings.Contains(s, "nothing changed") || strings.Contains(s, "There") || !strings.Contains(s, "macOS only") {
 		t.Fatalf("asked %q", s)
 	}
 }

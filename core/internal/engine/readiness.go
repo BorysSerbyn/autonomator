@@ -143,7 +143,7 @@ func (n *automation) take(x Definition, why *unloaded) {
 		n.startsPaused()
 	}
 	if def != nil {
-		def = n.settled(def)
+		def = n.settled(n.g.app, def)
 		if onPings(def.On) {
 			n.heardPings.Store(new(true))
 		}

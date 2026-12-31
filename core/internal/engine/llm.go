@@ -164,6 +164,23 @@ func reachOf(ctx context.Context, a *App, d *automationDefinition) (r reached) {
 	return r
 }
 
+func (a *App) inspect(ctx context.Context, d *automationDefinition, v *HookFacts) {
+	if d.Prompt == nil {
+		return
+	}
+	r := reachOf(ctx, a, d)
+	var untrusted []string
+	for _, on := range v.Dependencies {
+		if on.Plugin != nil && !on.Plugin.Trusted {
+			untrusted = append(untrusted, on.Name)
+		}
+	}
+	if len(untrusted) > 0 {
+		r.ToolsError = strings.Join(untrusted, ", ") + " isn't asked before it's trusted"
+	}
+	v.CheckedTools, v.ToolsError, v.Warnings = r.CheckedTools, r.ToolsError, append(slices.Clone(v.Warnings), r.Warnings...)
+}
+
 type folderRead struct{ path, wrong string }
 
 func (n *automation) folder() string { return n.definition.Load().folder() }
