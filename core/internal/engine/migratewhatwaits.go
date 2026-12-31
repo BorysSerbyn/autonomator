@@ -49,7 +49,7 @@ func (l Layout) whatWaitsIsWhereItCame(name string) error {
 	if err != nil {
 		return err
 	}
-	runs, err := history.Runs(l.History(), name, archive.Keep[history.Entry]{While: func(e history.Entry) bool { return !e.Ended() }})
+	runs, err := history.Runs(l.History(), name, archive.Keep[history.Entry]{})
 	if err != nil {
 		return err
 	}
@@ -77,14 +77,23 @@ func (l Layout) whatWaitsIsWhereItCame(name string) error {
 }
 
 func (w *whatWaited) countsWhatWasCutOff() error {
-	var errs []error
-	for _, e := range w.runs.Kept() {
-		if w.eachCounts && e.IsDue() && !e.StandsAlone {
-			e.StandsAlone = true
-			errs = append(errs, w.runs.Change(e))
-		}
+	if !w.eachCounts {
+		return nil
 	}
+	var errs []error
+	w.tellsUnread(w.runs.Since(time.Time{}, func(e *history.Entry) {
+		if e.IsDue() && !e.Ended() && !e.StandsAlone {
+			e.StandsAlone = true
+			errs = append(errs, w.runs.Change(*e))
+		}
+	}))
 	return errors.Join(errs...)
+}
+
+func (w *whatWaited) tellsUnread(err error) {
+	if err != nil {
+		logf("%s: its runs can't all be read, for what it still has to run: %v", w.name, err)
+	}
 }
 
 func (l Layout) eachOfItsRunsCounts(name string) bool {
@@ -156,7 +165,7 @@ func (w *whatWaited) stillWaits(i formerItem) error {
 func (w *whatWaited) whatHasNoLine(i formerItem) (left history.WhatFor, ranLater bool, err error) {
 	left = i.WhatFor
 	var errs []error
-	unread := w.runs.Since(i.from(), func(e *history.Entry) {
+	w.tellsUnread(w.runs.Since(i.from(), func(e *history.Entry) {
 		if !e.IsDue() {
 			return
 		}
@@ -169,10 +178,7 @@ func (w *whatWaited) whatHasNoLine(i formerItem) (left history.WhatFor, ranLater
 			e.StandsAlone = true
 			errs = append(errs, w.runs.Change(*e))
 		}
-	})
-	if unread != nil {
-		logf("%s: its runs can't all be read, for what it still has to run: %v", w.name, unread)
-	}
+	}))
 	return left, ranLater, errors.Join(errs...)
 }
 
