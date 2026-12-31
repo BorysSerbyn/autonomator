@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"iter"
 	"maps"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -34,6 +36,7 @@ type dataFolder struct {
 	partsLeft         value[[]string]
 	newer             value[error]
 	converted         value[conversion]
+	canGoOn           value[bool]
 	looker, versioner *Sensor
 }
 
@@ -72,6 +75,9 @@ func lookAtFiles(_ context.Context, a *App, by mainloop.Fired) (ownChange[*dataF
 	if err != nil {
 		by.Again(readAgain)
 	}
+	if held := a.graph.dataFolder().converted.Load(); held != nil && held.waitsToSee() && len(is.unread) == 0 {
+		return func(n *dataFolder) error { return n.canGoOn.holds(true) }, nil
+	}
 	if evaluating.Same(was, is) {
 		return nil, err
 	}
@@ -100,10 +106,7 @@ func (l Layout) look(was filesOnDisk, untaken atomicfile.States) (filesOnDisk, e
 	}
 	is, errs := filesOnDisk{config: config, things: map[string]string{}}, []error{err}
 	for _, s := range fileStores {
-		names, err := s.names(l)
-		if _, trusted := s.(Store); trusted && err == nil && !exists(s.folder(l)) && (len(keyedIn(s, maps.Keys(was.things))) > 0 || len(hadAFile(s, untaken)) > 0) {
-			err = fmt.Errorf("the folder %s isn't there: put it back, or make an empty one if you deleted what it had", s.folder(l))
-		}
+		names, err := l.namesIn(s, func() bool { return len(keyedIn(s, maps.Keys(was.things))) > 0 || hadAFile(s, untaken) })
 		if err != nil {
 			names, errs = keyedIn(s, maps.Keys(was.things)), append(errs, fmt.Errorf("%s: %w", s.Name(), err))
 			is.unread = append(is.unread, s.key(""))
@@ -123,10 +126,21 @@ func (l Layout) look(was filesOnDisk, untaken atomicfile.States) (filesOnDisk, e
 	return is, errors.Join(errs...)
 }
 
-func hadAFile(s fileStore, states atomicfile.States) []string {
-	return slices.DeleteFunc(keyedIn(s, maps.Keys(states)), func(name string) bool {
-		is, err := atomicfile.Load[savedInstallation](states, s.key(name))
-		return err != nil || is.Trust == nil || is.FileGone != nil
+func (l Layout) namesIn(s fileStore, hadSome func() bool) ([]string, error) {
+	names, err := s.names(l)
+	if _, trusted := s.(Store); !trusted || err != nil {
+		return names, err
+	}
+	if _, missing := os.Stat(s.folder(l)); errors.Is(missing, fs.ErrNotExist) && hadSome() {
+		return nil, fmt.Errorf("the folder %s isn't there: put it back, or make an empty one if you deleted what it had", s.folder(l))
+	}
+	return names, nil
+}
+
+func hadAFile(s fileStore, saved atomicfile.States) bool {
+	return slices.ContainsFunc(keyedIn(s, maps.Keys(saved)), func(name string) bool {
+		is, err := atomicfile.Load[savedInstallation](saved, s.key(name))
+		return err == nil && is.Trust != nil && is.FileGone == nil
 	})
 }
 
@@ -203,7 +217,12 @@ type conversion struct {
 	leftAsIs []string
 }
 
+type notSeen struct{ error }
+
+func (c *conversion) waitsToSee() bool { return errors.As(c.failed, new(notSeen)) }
+
 func (g *graph) startsFrom(is conversion) {
+	_ = g.loop.OnceBuilt(context.Background())
 	_ = g.writer.apply(&changeOf[*dataFolder]{g.dataFolder(), func(n *dataFolder) error { return n.converted.holds(is) }})
 }
 
@@ -212,7 +231,11 @@ func (c *conversion) problems() (out []problem.Problem) {
 		return nil
 	}
 	if c.failed != nil {
-		out = append(out, setupProblem(said.T("the data folder can't be converted: "+c.failed.Error()), fixAndRestart(), problem.Error))
+		fix := fixAndRestart()
+		if c.waitsToSee() {
+			fix = said.T("fix what it says, and it goes on by itself within a minute")
+		}
+		out = append(out, setupProblem(said.T("the data folder can't be converted: "+c.failed.Error()), fix, problem.Error))
 	}
 	for _, left := range c.leftAsIs {
 		out = append(out, setupProblem(said.T("left as it was when converting what an earlier version left: "+left), fixAndRestart(), problem.Error))

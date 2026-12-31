@@ -167,3 +167,9 @@ func (t toldOfGaps) since(from time.Time) time.Time {
 	}
 	return from
 }
+
+type caughtUp struct {
+	runstatus.CatchingUp
+	stopped bool
+	at      time.Time
+}

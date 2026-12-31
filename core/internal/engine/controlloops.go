@@ -107,6 +107,7 @@ func (n *notifyTool) tend(g *graph) {
 	g.prunes(n, does("prune the notifications"), pruneNotices)
 	app := g.theApp()
 	g.controller(n, does(NotifiesOfTheStatus), notifiesOfTheStatus, outputOf(app.whole).onlyWhile(evaluating.Of1(&app.running, isKept)))
+	g.controller(n, does("say how a catch-up went"), saysHowCatchUpsWent, anyThing(isAnAutomation))
 	g.controller(n, does("say the app was updated"), fileUpdateNotice, changeTo(&appUpdate{}))
 	g.controller(n, does("forget what was last told of what's gone"), forgetToldOfGone, changeTo(&dataFolder{}).bringing(func(string) bool { return len(n.toldOfGone()) > 0 }), changeTo(&appNode{}))
 	g.judges(n, evaluating.Of2(&n.why, g.hooksGoing(n), notifyToolJudged))
@@ -222,7 +223,7 @@ func (n *providerNode) tend(g *graph) {
 func (n *dataFolder) tend(g *graph) {
 	g.stream(n, watchingMyFiles, always(watchMyFiles(g.app.Layout)))
 	n.versioner = g.sensor(n, does("read which version converted the data folder").shortly("read which version converted it"), readConvertedBy, every(occurrence.TickEvery))
-	g.actuator(n, does("stop for the newer version that converted the data folder").shortly("stop for the newer version that converted it"), said.Text{}, pace{}, n.stopForTheNewer, changeTo(n).onlyWhile(evaluating.Of1(&n.newer, isKept)))
+	g.actuator(n, does("stop, to start again once the data folder can be converted, or as the version that did").shortly("stop, to start again converted"), said.Text{}, pace{}, n.stopToStartAgain, changeTo(n).onlyWhile(evaluating.Of2(&n.newer, &n.canGoOn, func(newer *error, goes *bool) bool { return newer != nil || goes != nil })))
 	g.check(n, does("check the data folder"), readDataFolder, every(5*time.Minute))
 	n.looker = g.sensor(n, does("look at which files are there"), lookAtFiles, onStream(watchingMyFiles))
 	g.actuator(n, does("delete the state files of what's gone"), said.Text{}, pace{retryAfter: savingRetry}, deleteGoneStateFiles, changeTo(&appNode{}))

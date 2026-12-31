@@ -60,6 +60,11 @@ func (n *automation) listener() occurrence.Listener {
 		if def.Config.StandsAlone {
 			l.Keeps = runstatus.MaxGaps
 		}
+	} else if rec := n.trusted.Load(); rec != nil && rec.Trigger != nil {
+		l.Stream = rec.Trigger.Stream
+		if rec.Trigger.Expect != nil {
+			l.Trigger.Expect, _ = rec.Trigger.Expect.Expectation("expect")
+		}
 	}
 	return l
 }

@@ -3,11 +3,15 @@
 package engine
 
 import (
+	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/providers"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
@@ -69,5 +73,41 @@ func TestAPromptThatDoesntLoadKeepsWhatItRanOnUntilItDoes(t *testing.T) {
 	a = a.reloaded(t)
 	if set := a.graph.automation("brief").chosen(); !strings.Contains(set[settings.LLMProvidersField], "codex model=gpt-6-luna") || len(a.Layout.leftUnconverted()) > 0 {
 		t.Fatalf("mended: %q, left %q", set, a.Layout.leftUnconverted())
+	}
+}
+
+func TestTheUpgradeWaitsForTheAutomationsFolderAndGoesOnByItself(t *testing.T) {
+	for how, away := range awayFor {
+		t.Run(how, func(t *testing.T) {
+			a := testApp(t)
+			addOnEvents(t, a, "brief", "brief.prompt", "---\nautonomator.llmProviders: [codex]\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
+			a.graph.savedAtStop()
+			writeFile(t, Hooks.file(a.Layout, "brief"), "---\nmodel: opus\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n")
+			writeFile(t, a.Layout.Migrated(), "62")
+			back := away(t, a)
+			b := NewApp(a.Layout, a.Plugins.Secrets)
+			ended := make(chan error, 1)
+			go func() { ended <- b.Daemon(t.Context(), nil) }()
+			waitUntil(t, "the data folder red", func() bool {
+				s, err := NewClient(a.Layout).Status(t.Context(), StatusQuery{Detail: runstatus.DetailAll})
+				return err == nil && strings.Contains(string(ok(json.Marshal(s))(t)), "can't be converted: converting what an earlier version left: the folder ") || err == nil && strings.Contains(string(ok(json.Marshal(s))(t)), "permission denied")
+			})
+			if upTo := migratedUpTo(a.Layout); upTo == len(migrations) {
+				t.Fatal("the upgrade counts as done")
+			}
+			back()
+			select {
+			case err := <-ended:
+				if !errors.Is(err, errConvertsNow) {
+					t.Fatal(err)
+				}
+			case <-time.After(20 * time.Second):
+				t.Fatal("it doesn't go on")
+			}
+			c := a.reloaded(t)
+			if set := c.graph.automation("brief").chosen(); migratedUpTo(c.Layout) != len(migrations) || !strings.HasPrefix(set[settings.LLMProvidersField], "claude-code") {
+				t.Fatalf("converted up to %d: %q", migratedUpTo(c.Layout), set)
+			}
+		})
 	}
 }

@@ -123,6 +123,7 @@ func (n *automation) withoutALine(evs []occurrence.Observed) (left []occurrence.
 	for _, ev := range evs {
 		log := n.g.streamLog(ev.Stream)
 		waits, logged := log.IsFor(ev.ID, n.name)
+		waits = waits && !n.history().hasALineOf(ev)
 		if waits || !logged {
 			left = append(left, ev)
 		}
@@ -134,6 +135,11 @@ func (n *automation) withoutALine(evs []occurrence.Observed) (left []occurrence.
 		unread = n.ranSince(since, func(e *history.Entry) { left = slices.DeleteFunc(left, e.IsFor) })
 	}
 	return left, unread
+}
+
+func (n *automation) stillWaitsFor(ev occurrence.Observed) bool {
+	is, _ := n.g.streamLog(ev.Stream).IsFor(ev.ID, n.name)
+	return is
 }
 
 func (n *automation) waitForIt() (evs []occurrence.Observed) {

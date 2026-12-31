@@ -4,7 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
@@ -24,6 +26,9 @@ func (w formerWait) Filed() (string, time.Time)   { return w.id, w.Since }
 func (w formerWait) FiledAs(id string) formerWait { w.id = id; return w }
 
 func whatWaitedIsAList(a *App, _ secrets.Store) error {
+	if err := a.Layout.sees(Hooks); err != nil {
+		return err
+	}
 	l := a.Layout
 	names, errs := l.eachHookIn(l.formerWaits(""))
 	for _, name := range names {
@@ -38,6 +43,9 @@ func whatWaitedIsAList(a *App, _ secrets.Store) error {
 func (l Layout) eachHookIn(folders ...string) (names []string, errs []error) {
 	names, err := Hooks.names(l)
 	errs = []error{err}
+	for _, path := range glob(filepath.Dir(l.formerPlace("")), "*.json") {
+		names = append(names, strings.TrimSuffix(filepath.Base(path), ".json"))
+	}
 	for _, folder := range folders {
 		of, err := history.Hooks(folder)
 		names, errs = append(names, of...), append(errs, err)

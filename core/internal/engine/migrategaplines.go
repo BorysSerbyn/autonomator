@@ -83,6 +83,9 @@ func (g formerGap) asAnItem() formerItem {
 func (l Layout) formerGaps(name string) string { return l.in("gaps", name) }
 
 func theToDoListIsGone(a *App, _ secrets.Store) error {
+	if err := a.Layout.sees(Hooks, Streams); err != nil {
+		return err
+	}
 	l := a.Layout
 	names, errs := l.eachHookIn(l.formerGaps(""), l.formerToDo(""))
 	if a.graph != nil && len(names) > 0 {

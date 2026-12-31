@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 )
@@ -17,10 +18,17 @@ func readConvertedBy(_ context.Context, a *App, _ mainloop.Fired) (ownChange[*da
 	}, nil
 }
 
-func (n *dataFolder) stopForTheNewer(a *App) toOutside {
-	newer := n.newer.Load()
-	if newer == nil {
+var errConvertsNow = errors.New("what an earlier version left can be converted now")
+
+func (n *dataFolder) stopToStartAgain(a *App) toOutside {
+	var why error
+	if newer := n.newer.Load(); newer != nil {
+		why = *newer
+	} else if n.canGoOn.Load() != nil {
+		why = errConvertsNow
+	}
+	if why == nil {
 		return toOutside{}
 	}
-	return doing(func(context.Context) error { a.graph.stopsFor(*newer); return nil })
+	return doing(func(context.Context) error { a.graph.stopsFor(why); return nil })
 }

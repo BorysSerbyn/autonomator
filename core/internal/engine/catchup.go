@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
@@ -248,19 +249,39 @@ func (n *automation) recall(gap openGap) (whole, lost occurrence.Actual, err err
 	return occurrence.Of(n.name, why.Origin(), kept...), occurrence.Of(n.name, why.Origin(), gone...), nil
 }
 
-func (n *automation) tellsHowItCaughtUp(c runstatus.CatchingUp, stopped bool) error {
-	title := fmt.Sprintf("Caught up %d of %d", c.Done, c.Done+c.Failed+c.Left)
-	if stopped {
-		title = fmt.Sprintf("Stopped: caught up %d of %d, %d not run", c.Done, c.Done+c.Failed+c.Left, c.Left)
+func isAnAutomation(key string) bool { return strings.HasPrefix(key, automationKey) }
+
+const isNewsFor = 24 * time.Hour
+
+func saysHowCatchUpsWent(_ context.Context, a *App, _ tryAgain) (ownChange[*notifyTool], error) {
+	var news []reporters.Notice
+	for n := range all[*automation](a.graph) {
+		is := n.caughtUp.Load()
+		if is == nil || time.Since(is.at) > isNewsFor {
+			continue
+		}
+		notice := n.catchUpNotice(*is).notified().Notice
+		if !slices.ContainsFunc(a.graph.notifyTool().notices().Kept(), func(was reporters.Notice) bool {
+			return was.Title == notice.Title && !was.At.Before(is.StartedAt)
+		}) {
+			news = append(news, notice)
+		}
+	}
+	if len(news) == 0 {
+		return nil, nil
+	}
+	return func(n *notifyTool) error { return n.files(news) }, nil
+}
+
+func (n *automation) catchUpNotice(c caughtUp) Notification {
+	took := c.Done + c.Failed + c.Left
+	title := fmt.Sprintf("Caught up %d of %d", c.Done, took)
+	if c.stopped {
+		title = fmt.Sprintf("Stopped: caught up %d of %d, %d not run", c.Done, took, c.Left)
 	}
 	if c.Failed > 0 {
 		title += fmt.Sprintf("; %d failed", c.Failed)
 	}
-	is := notifications.Notification{Source: notifications.SourceSystem, Title: n.name + ": " + title,
-		Body: runstatus.GapCount(len(n.openGaps(time.Now()))) + " gaps left.", Target: runstatus.Target{Hook: n.name, Section: n.section(), Gaps: true}}
-	toldBeforeACrash := func(was reporters.Notice) bool { return was.Title == is.Title && !was.At.Before(c.StartedAt) }
-	if slices.ContainsFunc(n.g.notifyTool().notices().Kept(), toldBeforeACrash) {
-		return nil
-	}
-	return Notification{Notice: reporters.Notice{Notification: is}}.apply(n.g)
+	return Notification{Notice: reporters.Notice{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: n.name + ": " + title,
+		Body: runstatus.GapCount(len(n.openGaps(time.Now()))) + " gaps left.", Target: runstatus.Target{Hook: n.name, Section: n.section(), Gaps: true}}}}
 }

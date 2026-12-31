@@ -350,7 +350,7 @@ func (n *automation) whole(due occurrence.Actual) (whole occurrence.Actual, unre
 
 func (r *automationRun) takesWhatsDue(now time.Time) error {
 	goes, lines := r.whatGoes(now)
-	if err := r.n.history().turnsAwayEach(lines); err != nil {
+	if err := r.n.turnsAwayAndPauses(lines...); err != nil {
 		return notRecorded{err}
 	}
 	if goes.Empty() {
@@ -371,7 +371,7 @@ func (r *automationRun) isOneTooMany() {
 	if attempts := n.history().attempts(time.Now()) + 1; isFarPast(def.Config.Rate, attempts) && n.enabled() {
 		is.paused = &pause{PastRate: new(dueTooOften(def.Config.Rate, attempts, ""))}
 	}
-	if err := n.history().turnsAway(is); err != nil {
+	if err := n.turnsAwayAndPauses(is); err != nil {
 		logf("%s: %v", n.name, err)
 	}
 }

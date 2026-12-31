@@ -31,7 +31,7 @@ type graph struct {
 	loop          *mainloop.Loop
 	disp          *dispatch.Dispatcher
 	runner        atomic.Pointer[streams.Runner]
-	stopsFor      func(newer error)
+	stopsFor      func(why error)
 }
 
 type ServeMCP func(ctx context.Context, servesAt func(url string)) error

@@ -11,6 +11,9 @@ import (
 )
 
 func whichHeardPings(a *App, s secrets.Store) error {
+	if err := a.Layout.sees(Hooks); err != nil {
+		return err
+	}
 	l := a.Layout
 	names, _ := Hooks.names(l)
 	for key := range l.savedOfThings() {

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -251,21 +252,24 @@ func TestAnEventLoggedBeforeACrashIsHandedOnAfterIt(t *testing.T) {
 	}
 }
 
+var awayFor = map[string]func(t *testing.T, a *App) (back func()){
+	"unreadable": func(t *testing.T, a *App) func() { return unreadable(t, a, Hooks) },
+	"missing": func(t *testing.T, a *App) func() {
+		folder := a.Layout.Automations()
+		must(t, os.Rename(folder, folder+".aside"))
+		return func() { must(t, os.Rename(folder+".aside", folder)) }
+	},
+}
+
 func TestWhatWaitsOrComesWhileTheAutomationsCantBeReadRunsOnceTheyCan(t *testing.T) {
-	for how, away := range map[string]func(t *testing.T, a *App) (back func()){
-		"unreadable": func(t *testing.T, a *App) func() { return unreadable(t, a, Hooks) },
-		"missing": func(t *testing.T, a *App) func() {
-			folder := a.Layout.Automations()
-			must(t, os.Rename(folder, folder+".aside"))
-			return func() { must(t, os.Rename(folder+".aside", folder)) }
-		},
-	} {
+	for how, away := range awayFor {
 		t.Run(how, func(t *testing.T) {
 			a := testApp(t)
 			addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
 			addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook, "cat >> got.jsonl\n")
 			must(t, a.graph.streamLog("cal").WaitsAlsoFor(event("waited", "meeting.started", time.Now()), "open-meet"))
 			a.graph.savedAtStop()
+			writeFile(t, a.Layout.Migrated(), strconv.Itoa(len(migrations)))
 			back := away(t, a)
 			b := a.reloaded(t)
 			p := pipelineOf(t, b)

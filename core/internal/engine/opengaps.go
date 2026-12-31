@@ -65,7 +65,7 @@ func (n *automation) endsCatchUp(stopped bool) error {
 	told := n.toldNow()
 	told.CatchUp = nil
 	n.told.Store(&told)
-	return n.tellsHowItCaughtUp(*was, stopped)
+	return n.caughtUp.holds(caughtUp{*was, stopped, time.Now()})
 }
 
 func (n *automation) catchesUp() bool { return n.toldOfGaps().CatchUp != nil }

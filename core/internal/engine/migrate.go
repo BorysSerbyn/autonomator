@@ -105,6 +105,19 @@ var migrations = []migration{
 
 func retired(*App, secrets.Store) error { return nil }
 
+func (l Layout) sees(those ...Store) error {
+	saved := atomicfile.States{}
+	for key, raw := range l.savedOfThings() {
+		saved[key] = raw
+	}
+	for _, of := range those {
+		if _, err := l.namesIn(of, func() bool { return hadAFile(of, saved) }); err != nil {
+			return notSeen{err}
+		}
+	}
+	return nil
+}
+
 func (l Layout) Migrated() string { return l.in("migrated") }
 
 func (l Layout) migrate(s secrets.Store, state *graph) error {

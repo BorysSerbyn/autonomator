@@ -32,7 +32,7 @@ func (c *streamReading) apply(g *graph) (err error) {
 	is := read.state()
 	c.fresh, err = c.Read.To(&is, read.log(), g.whoTakes(c.Name))
 	if read.held.Store(&is); len(c.fresh) > 0 && !g.loop.StillBuilds() {
-		err = errors.Join(err, g.haveTheirLines(c.Name))
+		err = errors.Join(err, g.haveTheirLines(c.Name, read.log()))
 	}
 	return err
 }
@@ -107,15 +107,15 @@ func (c *whoTheyWaitFor) apply(g *graph) error {
 		}
 		errs = append(errs, log.WaitsForThese(ev.ID, names))
 	}
-	return errors.Join(append(errs, g.haveTheirLines(c.stream))...)
+	return errors.Join(append(errs, g.haveTheirLines(c.stream, log))...)
 }
 
-func (g *graph) whatEndedInALine(stream string) (ended map[string][]string, unread error) {
-	log, mayBe := g.streamLog(stream), map[*automation][]occurrence.Observed{}
+func (g *graph) whatEndedInALine(log streams.Log) (ended map[string][]string, unread error) {
+	mayBe := map[*automation][]occurrence.Observed{}
 	ended = map[string][]string{}
 	log.EachWaiting(func(ev occurrence.Observed, whoFor []string) {
 		for _, name := range whoFor {
-			if g.automation(name) == nil {
+			if n := g.automation(name); n == nil || n.history().hasALineOf(ev) {
 				ended[ev.ID] = append(ended[ev.ID], name)
 			}
 		}
@@ -141,9 +141,8 @@ func (g *graph) whatEndedInALine(stream string) (ended map[string][]string, unre
 	return ended, unread
 }
 
-func (g *graph) haveTheirLines(stream string) error {
-	log := g.streamLog(stream)
-	ended, unread := g.whatEndedInALine(stream)
+func (g *graph) haveTheirLines(stream string, log streams.Log) error {
+	ended, unread := g.whatEndedInALine(log)
 	if unread == nil {
 		log.NoneIsOver()
 	} else {
@@ -156,21 +155,13 @@ func (g *graph) haveTheirLines(stream string) error {
 	return errors.Join(errs...)
 }
 
-func (g *graph) haveALineOf(name string, evs []occurrence.Observed) error {
-	var errs []error
-	for _, ev := range evs {
-		errs = append(errs, g.streamLog(ev.Stream).HasLinesOf(ev.ID, name))
-	}
-	return errors.Join(errs...)
-}
-
 func (g *graph) letsGoOfWhatEnded[T thing](of T, stream string, log func(T) *stateAndLog) {
 	g.controller(of, does("let go of the events of "+stream+" that ended in a line").shortly("let go of what ended in a line"), func(_ context.Context, _ *App, again tryAgain) (ownChange[T], error) {
-		if ended, unread := g.whatEndedInALine(stream); len(ended) == 0 && (unread != nil || !log(of).log().SomeMayBeOver()) {
+		if ended, unread := g.whatEndedInALine(log(of).log()); len(ended) == 0 && (unread != nil || !log(of).log().SomeMayBeOver()) {
 			return nil, nil
 		}
-		return func(T) error {
-			if err := g.haveTheirLines(stream); err != nil {
+		return func(of T) error {
+			if err := g.haveTheirLines(stream, log(of).log()); err != nil {
 				again(fileAgain)
 				return err
 			}
@@ -194,7 +185,7 @@ func (asItsLogsSay) apply(g *graph) error {
 		}
 	}
 	var errs []error
-	g.eachLog(func(stream string, _ streams.Log) { errs = append(errs, g.haveTheirLines(stream)) })
+	g.eachLog(func(stream string, log streams.Log) { errs = append(errs, g.haveTheirLines(stream, log)) })
 	return errors.Join(errs...)
 }
 

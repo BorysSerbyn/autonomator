@@ -252,6 +252,7 @@ type automation struct {
 	waiting    waitingNotices
 	place      ownValue[occurrence.Place]
 	told       value[toldOfGaps]
+	caughtUp   value[caughtUp]
 }
 
 func newAutomation(name string) *automation {

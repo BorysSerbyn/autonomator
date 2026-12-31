@@ -426,6 +426,7 @@ func TestACatchUpWhoseEndWasToldBeforeTheDaemonDiedIsToldOnce(t *testing.T) {
 			n.history().looksForItsGaps(t.Context())
 			must(t, b.change(&dismissedGaps{Name: "sheet", Occurrences: occ}))
 			must(t, decidedNow(b, n, n.settlesItsGaps))
+			must(t, decidedNow(b, b.graph.notifyTool(), saysHowCatchUpsWent))
 			if told := len(notificationsOf(t, b)); n.catchesUp() || told != round+1 {
 				t.Fatalf("catch-up %d, after %d crashes: it still catches up: %v, told %d times", round, died, n.catchesUp(), told)
 			}

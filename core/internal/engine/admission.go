@@ -184,16 +184,23 @@ func (n *runHistory) turnsAway(is *turnedAway) error {
 	whole, lost, _ := n.g.withTheirContent(e.Events)
 	e.Events = whole
 	e.OnlyNames(lost...)
-	of := n.g.automation(n.name)
-	if of != nil && !e.StandsAlone {
+	if of := n.g.automation(n.name); of != nil && !e.StandsAlone {
 		_, alone := of.standsAlone()
 		e.StandsAlone = alone || of.runnable() == nil
 	}
-	err := n.filesAnEnd(e)
-	if err == nil && of != nil && is.paused != nil {
-		of.paused.Store(is.paused)
+	return n.filesAnEnd(e)
+}
+
+func (n *automation) turnsAwayAndPauses(away ...*turnedAway) error {
+	for _, is := range away {
+		if err := n.history().turnsAway(is); err != nil {
+			return err
+		}
+		if is.paused != nil {
+			n.paused.Store(is.paused)
+		}
 	}
-	return err
+	return nil
 }
 
 func (t *turnedAway) asALine() history.Entry {

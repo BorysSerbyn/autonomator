@@ -31,6 +31,9 @@ type formerPrompt struct {
 }
 
 func eachPromptListsItsProviders(a *App, _ secrets.Store) error {
+	if err := a.Layout.sees(Hooks); err != nil {
+		return err
+	}
 	l := a.Layout
 	saved, unread := (settings.Store{Path: l.Config()}).Saved()
 	if raw, _ := os.ReadFile(l.Config()); unread != nil && formerAPILine.Match(raw) {
