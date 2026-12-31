@@ -40,14 +40,14 @@ func (n *automation) canStart(ctx context.Context, acts runsHooks) error {
 }
 
 type notStarted struct {
-	of      *automation
-	run     history.Entry
+	run     *automationRun
+	why     string
 	because []problem.Problem
 }
 
 func (c *notStarted) apply(g *graph) error {
-	c.of.forgetsRuns(func(u *unwrittenRun) bool { return u.ID == c.run.ID })
-	errs := []error{c.of.toDo().letsPass(c.run, c.of)}
+	c.run.shownNoMore()
+	errs := []error{c.run.n.toDo().letsPass(c.run.live(droppedRun(c.run.queuedAt, c.why)), c.run.n)}
 	for _, p := range c.because {
 		if p.Quiet || p.Failed != nil {
 			continue

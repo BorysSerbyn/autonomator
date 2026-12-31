@@ -18,7 +18,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
-	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -49,7 +49,7 @@ func TestANeedNotReadYetLetsNothingRunOrBeTrusted(t *testing.T) {
 	g, ctx := a.reloaded(t).graph, t.Context()
 	n, byHand := g.automation("backup"), g.automation("report")
 	_, trusts := g.review(Hooks, "backup")
-	runs := (&automationRun{g: g, n: byHand, def: byHand.runnable(), log: os.Stderr}).run(ctx)
+	runs := byHand.runFor(occurrence.At(byHand.name, occurrence.Manual, time.Now()), nil).run(ctx)
 	for asked, err := range map[string]error{"trusted": trusts, "run": runs} {
 		if err == nil || !strings.Contains(err.Error(), "bridge isn't read yet") {
 			t.Errorf("%s before the app it needs is read: %v", asked, err)
@@ -62,10 +62,7 @@ func TestANeedNotReadYetLetsNothingRunOrBeTrusted(t *testing.T) {
 	readable()
 	_ = g.settle(ctx)
 	j := jobFor(a, n.name, gap)
-	if _, admitted := (admission{n}).Admits(ctx, j); !admitted {
-		t.Error("its catch-up isn't let through")
-	}
-	if err := n.carriesOut(ctx, j); err != nil {
+	if err := j.Work.(*automationRun).run(ctx); err != nil {
 		t.Errorf("its catch-up doesn't have the app it needs read, and go on: %v", err)
 	}
 	if _, err := g.review(Hooks, "backup"); err != nil || !n.assess().isOn() {
@@ -93,7 +90,7 @@ func TestAStreamNotReadYetHoldsNeitherARunByHandNorACatchUp(t *testing.T) {
 		if unmet := ok(asked(g.app).HookView(name))(t).Unmet; unread == "" && len(unmet) > 0 || unread != "" && (len(unmet) != 1 || unmet[0].String() != unread) {
 			t.Errorf("%s: it won't run for %v, not %q", name, unmet, unread)
 		}
-		run := (&automationRun{g: g, n: n, def: n.runnable(), dryRun: true, log: os.Stderr}).run(ctx)
+		run := dryRunOf(ctx, n).run(ctx)
 		_, catchesUp := (&catchUpAct{Name: name}).act(ctx, &daemon{live: g}, io.Discard)
 		for asked, err := range map[string]error{"a run by hand": run, "a catch-up": catchesUp} {
 			if unread == "" && err != nil && strings.Contains(err.Error(), "read yet") || unread != "" && (err == nil || err.Error() != unread) {
@@ -354,10 +351,7 @@ func TestWhatOnlyADeletedAutomationsRunNeededGoesAsTheRunEnds(t *testing.T) {
 	a := testApp(t)
 	path := trustedProgram(t, a, "backup", "needs: [ghost]\n", "true\n").Path()
 	g, n := a.graph, a.graph.automation("backup")
-	run := history.Entry{Run: runstatus.Run{ID: "backup/2026-01-01T000000Z", Hook: "backup", StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess}}
-	going := run
-	going.Outcome = runstatus.OutcomeRunning
-	n.notes(going, n.definition.Load())
+	run := ok(goes(n, runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning}))(t)
 	if err := os.RemoveAll(filepath.Dir(path)); err != nil {
 		t.Fatal(err)
 	}
@@ -369,9 +363,12 @@ func TestWhatOnlyADeletedAutomationsRunNeededGoesAsTheRunEnds(t *testing.T) {
 	g.afterEachChange(func(changed []string, _ bool) {
 		heard = append(heard, changed...)
 	})
-	if err := g.writer.apply(&ranEnded{Entry: run}); err != nil || !slices.Contains(heard, n.Key()) {
-		t.Fatalf("its end told %q: %v", heard, err)
-	}
+	worked(t, run.ends())
+	g.writer.betweenChanges(func() {
+		if !slices.Contains(heard, n.Key()) {
+			t.Errorf("its end told %q", heard)
+		}
+	})
 	hearsWhatRan(a, "backup")
 	if err := g.settle(t.Context()); err != nil || g.has("app:ghost") {
 		t.Fatalf("what only it needed is still there: %v", err)

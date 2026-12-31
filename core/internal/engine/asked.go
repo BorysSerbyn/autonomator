@@ -66,7 +66,7 @@ func (p *pipeline) stopAsked(ctx context.Context, name string) (Stopped, error) 
 	}
 	ctx, cancel := context.WithTimeout(ctx, stopWait+p.stopGrace(name))
 	defer cancel()
-	dropped := p.a.graph.drop(name, stoppedWhileWaiting)
+	dropped := p.disp.Drop(ctx, name, errors.New(stoppedWhileWaiting))
 	waiting, err := x.turnsAwayWhatWaits(stoppedWhileWaiting)
 	if err != nil {
 		return Stopped{}, err

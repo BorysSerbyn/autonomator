@@ -217,7 +217,7 @@ func TestPausingAStreamLeavesARoutineQueuedBehindItsWork(t *testing.T) {
 	p := listen(t, a)
 	p.prints("inbox", []occurrence.Observed{{ID: "1", Type: "email.received", At: time.Now(), Stream: "inbox"}})
 	<-m.started
-	waitsInLine(a, dispatch.Job{Why: occurrence.At("standup", occurrence.OnEvent, time.Now())})
+	waitsInLine(a, occurrence.At("standup", occurrence.OnEvent, time.Now()))
 	if _, err := asked(a).SetEnabled(Streams, "inbox", false); err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +294,7 @@ func TestStoppingARunWaitingForItsTurn(t *testing.T) {
 	if out, err := p.stopAsked(context.Background(), "second"); err != nil || out.Outcome != runstatus.OutcomeStopped || !strings.Contains(out.Reason, "while waiting for its turn") {
 		t.Fatalf("stopped: %+v %v", out, err)
 	}
-	if d := p.disp.Drop("second"); len(d) != 0 {
+	if p.disp.Busy("second") {
 		t.Fatal("still queued after being stopped")
 	}
 	if _, err := p.stopAsked(context.Background(), "second"); err == nil {
@@ -652,10 +652,9 @@ func TestSayingARunWaitsAfterItRanLeavesItAsItRan(t *testing.T) {
 	addStream(t, a, "inbox", "executable: ./watch\nmode: live\n", "true\n")
 	addOnEvents(t, a, "triage", "triage.prompt", "---\nautonomator.on: {stream: inbox}\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
 	p := listen(t, a)
-	j := waitsInLine(a, dispatch.Job{Why: occurrence.Of("triage", occurrence.OnEvent, occurrence.Observed{ID: "1", Type: "email.received", At: time.Now(), Stream: "inbox"})})
-	j.QueuedAt = new(time.Now())
+	j := waitsInLine(a, occurrence.Of("triage", occurrence.OnEvent, occurrence.Observed{ID: "1", Type: "email.received", At: time.Now(), Stream: "inbox"}))
 	p.loop.Going.Wait()
-	admission{a.graph.automation("triage")}.Queued(j)
+	p.disp.Applies(t.Context(), func() dispatch.Change { return dispatch.Change{Waits: j.Work, Since: time.Now()} })
 	if runs := ok(history.List(a.Layout.History(), history.Filter{Hook: "triage"}))(t); len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeSuccess {
 		t.Fatalf("it's left as %+v", runs)
 	}

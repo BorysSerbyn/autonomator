@@ -69,8 +69,8 @@ func (n *toDoList) itsLastTime(of *automation, since time.Time) time.Time {
 	if ran {
 		since = occurrence.Later(since, *last.For)
 	}
-	for _, r := range of.itsUnwritten() {
-		if isATimesRun(r.Entry) {
+	for _, r := range of.runsNow() {
+		if isATimesRun(*r) {
 			since = occurrence.Later(since, *r.For)
 		}
 	}

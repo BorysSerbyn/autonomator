@@ -95,7 +95,7 @@ func TestAHistoryEndsTheRunACrashCutOffAndLeavesTheOneGoingAlone(t *testing.T) {
 	leaves := func(name string, outcome runstatus.Outcome) {
 		run := runstatus.Run{Hook: name, StartedAt: time.Now(), Outcome: outcome, Deadline: new(time.Now().Add(time.Hour))}
 		if name == "going" {
-			recordRan(t, a, name, run)
+			nowGoes(t, a, name, run)
 		} else if err := a.change(&changeOf[*runHistory]{of(name), func(n *runHistory) error { return n.files(history.Entry{Run: run}) }}); err != nil {
 			t.Fatal(err)
 		}

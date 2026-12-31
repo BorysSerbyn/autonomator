@@ -2,7 +2,6 @@ package engine
 
 import (
 	"fmt"
-	"maps"
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
@@ -98,29 +97,22 @@ func (n *automation) present() bool { return hasFile(n) || n.gone() }
 
 func (n *automation) belowTheApp() placeBelowTheApp { return amongMyAutomations.onlyIf(n.present()) }
 
-func (n *automation) gone() bool { return !hasFile(n) && len(n.going()) > 0 }
-
-func (n *automation) going() map[string]*automationDefinition { return goingAmong(n.itsUnwritten()) }
-
-func goingAmong(runs []*unwrittenRun) map[string]*automationDefinition {
-	going := map[string]*automationDefinition{}
-	for _, r := range runs {
-		if r.with != nil && !r.Ended() {
-			going[r.ID] = r.with
-		}
-	}
-	return going
+type runningVersion struct {
+	run string
+	def *automationDefinition
 }
+
+func (n *automation) gone() bool { return !hasFile(n) && n.goesWith.Load() != nil }
 
 func (n *automation) shown() *automationDefinition {
-	return shownOf(n.definition.Load(), n.gone(), n.going())
+	return shownOf(n.definition.Load(), n.gone(), n.goesWith.Load())
 }
 
-func shownOf(def *automationDefinition, gone bool, going map[string]*automationDefinition) *automationDefinition {
-	if !gone {
-		return def
+func shownOf(def *automationDefinition, gone bool, going *runningVersion) *automationDefinition {
+	if gone {
+		return going.def
 	}
-	return going[slices.Max(slices.Collect(maps.Keys(going)))]
+	return def
 }
 
 func (n *automation) take(x Definition, why *unloaded) {
@@ -185,7 +177,7 @@ func (n *automation) wrongAs(def *automationDefinition, why *unloaded, present b
 }
 
 func (n *automation) Implies() desired.Says {
-	says := itself(n, len(n.itsUnwritten()) > 0).Needing(n.saysItNeeds()...).Hearing(streamKey + whatsAskedFor).Needing(desired.Line{To: configKey})
+	says := itself(n, len(n.runsNow()) > 0).Needing(n.saysItNeeds()...).Hearing(streamKey + whatsAskedFor).Needing(desired.Line{To: configKey})
 	for _, part := range whatComesTo(automationKey) {
 		says = says.Needing(desired.Line{To: part + n.name})
 	}
@@ -227,7 +219,8 @@ func keepsTime(def *automationDefinition) bool {
 
 type automation struct {
 	installedWith[automationDefinition, *automationDefinition]
-	unwritten  namedValue[pointers[*unwrittenRun]]
+	goesWith   namedValue[runningVersion]
+	unwritten  namedValue[pointers[*history.Entry]]
 	settings   value[map[string]string]
 	memories   value[memory.List]
 	paused     value[pause]
@@ -266,7 +259,7 @@ func (a *App) runEntry(id string) (*history.Entry, error) {
 		return nil, err
 	}
 	if n := a.graph.automation(hook); n != nil {
-		for _, r := range n.itsUnwritten() {
+		for _, r := range n.runsNow() {
 			if r.ID == id {
 				return new(r.Shown()), nil
 			}

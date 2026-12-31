@@ -116,7 +116,7 @@ func catchesUp(n *automation) bool {
 }
 
 func (n *automation) busyWith() string {
-	open := n.hasUnwritten(func(r *unwrittenRun) bool { return !r.Ended() })
+	open := len(n.itsJobs()) > 0
 	switch {
 	case catchesUp(n):
 		return n.name + " is catching up"

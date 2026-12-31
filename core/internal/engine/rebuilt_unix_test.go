@@ -169,7 +169,7 @@ func TestWhatStateHeldThatIsRecordedElsewhereMovesThere(t *testing.T) {
 	}
 	ticked := time.Now().Add(-6 * time.Hour).Truncate(time.Second)
 	due := ticked.Add(-time.Hour)
-	recordRan(t, a, "sheet", runstatus.Run{Origin: occurrence.StoredClock, For: &due, StartedAt: due, Outcome: runstatus.OutcomeRunning, Deadline: &due})
+	nowGoes(t, a, "sheet", runstatus.Run{Origin: occurrence.StoredClock, For: &due, StartedAt: due, Outcome: runstatus.OutcomeRunning, Deadline: &due})
 	formerState(t, a, "", map[string]string{
 		"stream:the clock":                  fmt.Sprintf(`{"ticked": %q}`, ticked.Format(time.RFC3339)),
 		"reporter:notify of status changes": `{"told": ["automation:backup", "plugin:cal"]}`,

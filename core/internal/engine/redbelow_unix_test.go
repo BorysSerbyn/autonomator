@@ -4,8 +4,8 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,8 +13,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/datasets"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -28,19 +26,14 @@ func (w listening) due(name string, at time.Time) (goes func() error) {
 	if def := n.runnable(); def.On != nil {
 		why = occurrence.Of(name, occurrence.OnEvent, event(at.Format(time.RFC3339Nano), def.On.Type, at))
 	}
-	j := waitsInLine(w.a, dispatch.Job{Why: why})
+	j := waitsInLine(w.a, why)
 	return func() error {
-		ended := make(chan error, 1)
-		_ = w.a.graph.disp.Take(w.t.Context(), *j.InTurn(func(ctx context.Context, j dispatch.Job) error {
-			ended <- n.carriesOut(mainloop.OnItsOwn(ctx), j)
-			return nil
-		}))
-		select {
-		case err := <-ended:
-			return err
-		case <-time.After(20 * time.Second):
-			return errors.New("it never had its turn")
-		}
+		ctx, cancel := context.WithTimeout(w.t.Context(), 20*time.Second)
+		defer cancel()
+		ask := newRunAsk(w.t.Context(), j.Why, false, "", io.Discard)
+		_ = w.a.graph.disp.Take(ctx, *n.jobFor(j.Why, ask))
+		_, err := ask.wait(ctx)
+		return err
 	}
 }
 
@@ -191,7 +184,7 @@ func TestWhatStopsARunThatWaitsDoesTheSameWheneverItsNoticed(t *testing.T) {
 					due := w.due("acts", time.Now())
 					go func() { ran <- due() }()
 					waitUntil(t, "it waiting for its app", func() bool {
-						return n.hasUnwritten(func(r *unwrittenRun) bool { return r.Outcome == runstatus.OutcomeQueued })
+						return has(n, runstatus.OutcomeQueued)
 					})
 					c.goes(t, w.a)
 					worked(t, g.writer.apply(appsReleased{holds}))

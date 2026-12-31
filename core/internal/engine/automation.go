@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -280,8 +279,8 @@ type runContext struct {
 	def      *automationDefinition
 	on       attachment
 	id       string
-	note     func(backend, sessionID string) error
-	produced func(*RunResult) error
+	note     func(backend, sessionID string)
+	produced func(*RunResult)
 	tell     func(Notification) error
 }
 
@@ -297,7 +296,7 @@ func carryOut(ctx context.Context, a *App, rc runContext) error {
 	}
 	res, err := run(ctx, a, rc)
 	if res != nil {
-		err = errors.Join(err, rc.produced(res))
+		rc.produced(res)
 	}
 	return err
 }

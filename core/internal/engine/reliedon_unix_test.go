@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -123,11 +122,10 @@ func TestARunWaitingAsWhatItReliesOnTurnsRedLeavesNothing(t *testing.T) {
 	trustedProgram(t, a, "sheet", "on: {stream: app-events}\nrelies-on: [analysis]\n", "true\n")
 	setEnabled(t, a, "analysis", true)
 	setEnabled(t, a, "sheet", true)
-	j := waitsInLine(a, dispatch.Job{Why: occurrence.Of("sheet", occurrence.OnEvent, occurrence.Observed{ID: "1", At: time.Now(), Stream: "app-events"})})
+	j := waitsInLine(a, occurrence.Of("sheet", occurrence.OnEvent, occurrence.Observed{ID: "1", At: time.Now(), Stream: "app-events"}))
 	recordRan(t, a, "analysis", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeFailed})
 	n := a.graph.automation("sheet")
-	j.Why, _ = admission{n}.Admits(t.Context(), j)
-	if err := n.carriesOut(t.Context(), j); err == nil {
+	if err := j.Work.(*automationRun).run(t.Context()); err == nil {
 		t.Fatal("it ran while what it relies on is red")
 	}
 	if last := n.lastRun(); last != nil || !n.toDo().items.Empty() {

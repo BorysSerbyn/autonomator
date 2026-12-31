@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -96,7 +95,8 @@ func TestARefusedDeleteLeavesEverySecret(t *testing.T) {
 			return nil
 		},
 		"it starts running meanwhile": func(a *App, _ string) error {
-			return a.change(&ranRun{Name: "backup", Entry: history.Entry{Run: runstatus.Run{Origin: occurrence.Manual, StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning}}})
+			_, err := goes(a.graph.automation("backup"), runstatus.Run{Origin: occurrence.Manual, StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning})
+			return err
 		},
 	} {
 		t.Run(how, func(t *testing.T) {

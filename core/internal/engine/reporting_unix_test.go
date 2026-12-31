@@ -79,16 +79,11 @@ func TestARunChangesTheVerdictOnlyOnceItEnds(t *testing.T) {
 			t.Helper()
 			now, id := time.Now(), fmt.Sprint("m", runs)
 			runs++
-			recordRan(t, a, "notes", runstatus.Run{ID: "notes/waits", StartedAt: now, QueuedAt: &now, Outcome: runstatus.OutcomeQueued})
+			waits := nowGoes(t, a, "notes", runstatus.Run{ID: "notes/waits", StartedAt: now, QueuedAt: &now, Outcome: runstatus.OutcomeQueued})
 			p.loop.Going.Wait()
 			shows("while a run waits", false)
 			x := a.graph.automation("notes")
-			if err := a.change(&changeOf[*automation]{x, func(n *automation) error {
-				n.forgetsRuns(func(r *unwrittenRun) bool { return r.ID == "notes/waits" })
-				return nil
-			}}); err != nil {
-				t.Fatal(err)
-			}
+			worked(t, waits.ends())
 			p.prints("cal", []occurrence.Observed{event(id, "meeting.started", now)})
 			until(t, "ran", func() bool {
 				last := x.lastRun()
@@ -272,7 +267,7 @@ func (w listening) says(health map[string]runstatus.Health, want ...string) {
 
 func (w listening) runs(name string) error {
 	n := w.a.graph.automation(name)
-	return (&automationRun{g: w.a.graph, n: n, def: n.runnable(), occ: occurrence.At(name, occurrence.Manual, time.Now()), log: io.Discard}).run(w.t.Context())
+	return n.runFor(occurrence.At(name, occurrence.Manual, time.Now()), nil).run(w.t.Context())
 }
 
 func (w listening) checks(things ...statustree.Node) {

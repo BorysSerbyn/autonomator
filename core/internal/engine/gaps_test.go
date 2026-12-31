@@ -19,7 +19,7 @@ func ticked(t testing.TB, a *App, name string, at time.Time) {
 	for _, i := range n.toDo().items.Waiting() {
 		j := jobFor(a, name, i)
 		if _, stale := j.Why.Stale(at, n.runnable().Config.Staleness); stale {
-			recordMissed(a, j, droppedRun(nil, "not run"))
+			recordMissed(a, j.Why, droppedRun(nil, "not run"))
 		} else if err := n.toDo().items.Drop(i.ID()); err != nil {
 			t.Fatal(err)
 		}
@@ -58,7 +58,7 @@ func TestGapsByEachRun(t *testing.T) {
 		e.OldestGap.Run != "" || e.Health != runstatus.HealthAttention {
 		t.Fatalf("stands alone: %+v %+v", e, e.OldestGap)
 	}
-	recordRan(t, a, "timesheet", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning})
+	nowGoes(t, a, "timesheet", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning})
 	s := judgedStatus(t, a, time.Now())
 	if e, n := s.Row("timesheet"), published(&s.Status, "automation:timesheet"); !e.Running || e.Gaps != 3 || e.Health != runstatus.HealthAttention || n.Status.Health != e.Health {
 		t.Fatalf("running with gaps, its row isn't its node's colour: %+v, %+v", e, n.Status)

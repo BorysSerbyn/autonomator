@@ -26,7 +26,7 @@ const (
 )
 
 func (g *graph) judgesAutomation(n *automation) {
-	set := g.evaluator(n, HowItsSet, evaluating.Of5(&n.definition, &n.unloaded, &n.unwritten, &n.trusted, &n.paused, n.howItsSet))
+	set := g.evaluator(n, HowItsSet, evaluating.Of5(&n.definition, &n.unloaded, &n.goesWith, &n.trusted, &n.paused, n.howItsSet))
 	n.runsGo = g.evaluator(n, HowItsRunsGo, evaluating.Of4(set, n.runsRead(), n.toDoRead(), g.theTime(), n.howItsRunsGo))
 	facts := g.evaluator(n, WhatElseItKnows, evaluating.Of6(set, &n.folderIs, &n.ping, &n.waiting.held, &n.stuck, &n.lines, n.whatElseItKnows))
 	g.judges(n, evaluating.Of6(set, n.runsGo, facts, &n.circles, &n.taken, g.hooksGoing(n), n.judged))
@@ -53,18 +53,15 @@ func (is automationSet) runnable() *automationDefinition {
 	return is.def
 }
 
-func (n *automation) howItsSet(def *automationDefinition, why *unloaded, unwritten *pointers[*unwrittenRun], rec *trust.Record, paused *pause) automationSet {
-	going := goingAmong(unwritten.each())
+func (n *automation) howItsSet(def *automationDefinition, why *unloaded, going *runningVersion, rec *trust.Record, paused *pause) automationSet {
 	there := def != nil || why != nil
-	is := automationSet{gone: !there && len(going) > 0, installed: there, enabled: there && paused == nil, neverTrusted: rec == nil, outdated: map[string]string{}}
+	is := automationSet{gone: !there && going != nil, installed: there, enabled: there && paused == nil, neverTrusted: rec == nil, outdated: map[string]string{}}
 	is.def = shownOf(def, is.gone, going)
-	for id, with := range going {
-		switch {
-		case is.gone:
-			is.outdated[id] = "though its file is deleted"
-		case !evaluating.Same(with, def):
-			is.outdated[id] = "on the version before your edit"
-		}
+	switch {
+	case is.gone:
+		is.outdated[going.run] = "though its file is deleted"
+	case going != nil && !evaluating.Same(going.def, def):
+		is.outdated[going.run] = "on the version before your edit"
 	}
 	if paused != nil {
 		is.pastRate = paused.PastRate
