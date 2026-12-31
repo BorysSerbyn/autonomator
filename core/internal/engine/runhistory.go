@@ -28,11 +28,11 @@ const (
 
 type runHistory struct {
 	tending
-	name    string
-	of      string
-	runs    *archive.Archive[history.Entry]
-	unfiled unsaved
-	costing value[string]
+	name     string
+	of       string
+	runs     *archive.Archive[history.Entry]
+	unfiled  unsaved
+	costing  value[string]
 	onEvents value[string]
 }
 
