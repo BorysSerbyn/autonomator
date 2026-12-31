@@ -524,3 +524,34 @@ func TestAnEventStaysOnItsStreamUntilEachThatTookItHasALine(t *testing.T) {
 		t.Fatalf("the slow one ran for %v", got)
 	}
 }
+
+func TestWhatNeverRanIsAGapWithWhatItsEventHeld(t *testing.T) {
+	for what, happens := range map[string]func(t *testing.T, a *App, n *automation){
+		"it went stale": func(t *testing.T, a *App, n *automation) {
+			must(t, decidedNow(a, n.history(), n.history().turnsAwayWhatWontRun(true)))
+		},
+		"its stream was deleted": func(t *testing.T, a *App, _ *automation) {
+			_, err := asked(a).Delete(Streams, "cal")
+			must(t, err)
+		},
+	} {
+		t.Run(what, func(t *testing.T) {
+			a := testApp(t)
+			addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
+			addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook+"each-run: stands-alone\nstaleness: 1h\n", "cat >> got.jsonl\n")
+			ev := event("1", "meeting.started", time.Now().Add(-3*time.Hour))
+			ev.Heard, ev.Data = ev.At, map[string]any{"link": "it held this"}
+			must(t, a.graph.streamLog("cal").WaitsAlsoFor(ev, "open-meet"))
+			n := a.graph.automation("open-meet")
+			happens(t, a, n)
+			gaps := n.openGaps(time.Now())
+			if len(gaps) != 1 {
+				t.Fatalf("its gaps: %+v", gaps)
+			}
+			if why, err := n.recall(gapToRun{openGap: gaps[0]}); err != nil || why.Observed()[0].Data["link"] != "it held this" {
+				t.Fatalf("it would be caught up on for %+v %v", why.Observed(), err)
+			}
+			waitUntil(t, "nothing left of it on its stream", func() bool { return !a.graph.streamLog("cal").WaitsFor("open-meet") })
+		})
+	}
+}

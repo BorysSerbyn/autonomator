@@ -57,7 +57,7 @@ func (rd readiness) lacksItself() []problem.Problem {
 }
 
 func (n *automation) off() (why string) {
-	is := statusNow(n).Shows.(automationShown).set
+	is := evaluating.Now(n.set)
 	switch {
 	case !hasFile(n):
 		return "it was deleted"
@@ -221,6 +221,7 @@ type automation struct {
 	memories   value[memory.List]
 	paused     value[pause]
 	automator  *Automator
+	set        *evaluating.Output[automationSet]
 	runsGo     *evaluating.Output[runsGo]
 	row        *evaluating.Output[row[HookFacts]]
 	ping       value[pingKept]

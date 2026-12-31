@@ -170,7 +170,10 @@ func (w *whatWaited) whatHasNoLine(i formerItem) (left history.WhatFor, ranLater
 			errs = append(errs, w.runs.Change(*e))
 		}
 	})
-	return left, ranLater, errors.Join(append(errs, unread)...)
+	if unread != nil {
+		logf("%s: its runs can't all be read, for what it still has to run: %v", w.name, unread)
+	}
+	return left, ranLater, errors.Join(errs...)
 }
 
 func (w *whatWaited) isNotRun(why occurrence.Actual, reason string) error {

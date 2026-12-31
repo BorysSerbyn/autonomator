@@ -4,6 +4,7 @@ package engine
 
 import (
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -165,5 +166,69 @@ func TestTheToDoListOfAnEarlierVersionIsWhereItAllCameFromWhereverItWasCutOff(t 
 		}
 		must(t, theToDoListIsGone(cut, nil))
 		check(t, cut)
+	}
+}
+
+func TestWhatWasTriedCutOffOrLeftWithoutItsContentIsConvertedAsWhatItIs(t *testing.T) {
+	a := testApp(t)
+	now := time.Now().Truncate(time.Second)
+	ago := func(h int) time.Time { return now.Add(-time.Duration(h) * time.Hour) }
+	came := func(id, stream string, h int) occurrence.Observed {
+		return occurrence.Observed{ID: id, Type: "started", Stream: stream, At: ago(h), Data: map[string]any{"notes": id}}
+	}
+	addOnEvents(t, a, "sheet", "program.yaml", "executable: ./act\nwrites: false\non: {stream: cal}\neach-run: stands-alone\n", "true\n")
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
+	runs := ok(history.Runs(a.Layout.History(), "sheet", archive.Keep[history.Entry]{}))(t)
+	record := func(origin string, h int, ended bool, ev occurrence.Observed) string {
+		run := runstatus.Run{StartedAt: ago(h), Outcome: runstatus.OutcomeRunning}
+		if ended {
+			run.FinishedAt, run.Outcome = new(ago(h).Add(time.Minute)), runstatus.OutcomeFailed
+		}
+		return ok(runs.Append(entryFor(occurrence.Of("sheet", origin, ev), run)))(t).ID
+	}
+	gap := func(ev occurrence.Observed, run string, ran bool) {
+		ev.Data = nil
+		g := map[string]any{"origin": occurrence.OnEvent, "outcome": "failed", "reason": "it broke", "run": run}
+		if ev.ID != "its line is lost" {
+			g["catchUp"] = map[string]any{"startedAt": ago(3), "ran": ran}
+		}
+		formerly(t, a.Layout.formerToDo("sheet"), ev.At, map[string]any{"since": ev.At, "events": []any{ev}, "gap": g})
+	}
+	tried, trying, left := came("tried", "cal", 9), came("trying", "cal", 8), came("not tried", "cal", 400)
+	record(occurrence.OnEvent, 9, true, tried)
+	gap(tried, record(occurrence.CatchUp, 2, true, tried), true)
+	gap(trying, record(occurrence.OnEvent, 8, true, trying), false)
+	record(occurrence.CatchUp, 1, false, trying)
+	gap(left, record(occurrence.OnEvent, 400, true, left), false)
+	record(occurrence.OnEvent, 1, false, came("cut off", "cal", 1))
+	lost := record(occurrence.OnEvent, 7, true, came("its line is lost", "cal", 7))
+	_, file, _ := strings.Cut(lost, "/")
+	writeFile(t, filepath.Join(a.Layout.History(), "sheet", file+".json"), "{")
+	gap(came("its line is lost", "cal", 7), lost, false)
+	must(t, os.MkdirAll(a.Layout.StreamLog("deleted"), 0o700))
+	formerly(t, a.Layout.formerToDo("sheet"), ago(0), map[string]any{"since": ago(0), "events": []any{came("waits", "deleted", 0)}})
+	must(t, theToDoListIsGone(a, nil))
+	b := a.reloaded(t)
+	_ = b.graph.settle(t.Context())
+	n := b.graph.automation("sheet")
+	must(t, decidedNow(b, n.history(), n.history().endsWhatACrashCutOff))
+	kept := map[string]error{}
+	for _, gap := range n.openGaps(time.Now()) {
+		why, err := n.recall(gapToRun{openGap: gap})
+		if kept[gap.Key()] = err; err == nil && why.Observed()[0].Data["notes"] != why.Observed()[0].ID {
+			t.Errorf("%s is caught up on without its content: %+v", gap.Key(), why.Observed())
+		}
+	}
+	for key, want := range map[string]error{"cal:tried": nil, "cal:trying": nil, "cal:not tried": nil, "cal:cut off": nil, "deleted:waits": nil, "cal:its line is lost": errNotKept} {
+		if err, open := kept[key]; !open || !errors.Is(err, want) {
+			t.Errorf("%s: a gap %t, %v", key, open, err)
+		}
+	}
+	var next []string
+	for _, gap := range n.toCatchUpOn() {
+		next = append(next, gap.Key())
+	}
+	if !slices.Equal(next, []string{"cal:not tried"}) {
+		t.Errorf("still to catch up on: %q", next)
 	}
 }
