@@ -232,6 +232,8 @@ type automation struct {
 	heardPings value[bool]
 	here       value[bool]
 	waiting    waitingNotices
+	told       value[toldOfGaps]
+	caughtUp   value[caughtUp]
 }
 
 func newAutomation(name string) *automation {
@@ -299,11 +301,15 @@ type savedAutomation struct {
 	Waiting    []string          `json:"waiting,omitempty"`
 	HeardPings *bool             `json:"heardPings,omitempty"`
 	Here       *bool             `json:"here,omitempty"`
+	Gaps       *toldOfGaps       `json:"gaps,omitempty"`
 }
 
 func (n *automation) saved() any {
 	v := savedAutomation{savedInstallation: n.kept(), Paused: n.paused.Load(), Settings: n.chosen(), Memories: n.remembered(), Waiting: n.waiting.ids(), HeardPings: n.heardPings.Load(), Here: n.here.Load()}
-	if v.empty() && v.Paused == nil && len(v.Settings) == 0 && len(v.Memories) == 0 && len(v.Waiting) == 0 && v.HeardPings == nil && v.Here == nil {
+	if told := n.toldOfGaps(); !told.empty() {
+		v.Gaps = &told
+	}
+	if v.empty() && v.Paused == nil && len(v.Settings) == 0 && len(v.Memories) == 0 && len(v.Waiting) == 0 && v.HeardPings == nil && v.Here == nil && v.Gaps == nil {
 		return nil
 	}
 	return v
@@ -318,6 +324,7 @@ func (n *automation) restore(states atomicfile.States, key string) error {
 	n.waiting.held.Store(&v.Waiting)
 	n.heardPings.Store(v.HeardPings)
 	n.here.Store(v.Here)
+	n.told.Store(v.Gaps)
 	return err
 }
 

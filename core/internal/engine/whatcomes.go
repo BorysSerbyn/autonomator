@@ -62,19 +62,17 @@ func (n *toDoList) resumes(of *automation) func(since time.Time) time.Time {
 }
 
 func (n *toDoList) itsLastTime(of *automation, since time.Time) time.Time {
-	last, ran, err := of.history().runs.NewestSince(since, isATimesRun)
+	last, _, err := of.history().newestTime(since)
 	if err != nil {
 		logf("%s: its runs since %s can't all be read, for the times it missed: %v", n.name, since.Format(time.RFC3339), err)
 	}
-	if ran {
-		since = occurrence.Later(since, *last.For)
-	}
+	since = last
 	for _, r := range of.itsJobs() {
 		if isATimesRun(*r) {
 			since = occurrence.Later(since, *r.For)
 		}
 	}
-	for _, i := range n.items.Waiting() {
+	for _, i := range n.items.All() {
 		if i.Time != nil {
 			since = occurrence.Later(since, *i.Time)
 		}
@@ -161,7 +159,9 @@ func (n *toDoList) isFor(ev occurrence.Observed, of *automation) bool {
 func (n *toDoList) misses(times []time.Time) error {
 	var errs []error
 	for _, at := range times {
-		errs = append(errs, n.items.Add(todo.Missed(at, time.Now(), occurrence.StoredClock)))
+		i := todo.ForTime(at, time.Now())
+		i.PassedOver = true
+		errs = append(errs, n.items.Add(i))
 	}
 	return errors.Join(errs...)
 }
@@ -207,7 +207,7 @@ func (n *toDoList) replacesWhatWaits(by time.Time, of *automation, eachCounts bo
 			first = false
 			continue
 		}
-		errs = append(errs, n.items.Passed(i, eachCounts))
+		errs = append(errs, n.items.Passes(i, eachCounts))
 	}
 	return errors.Join(errs...)
 }

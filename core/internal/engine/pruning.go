@@ -2,6 +2,8 @@ package engine
 
 import (
 	"context"
+	"errors"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"slices"
 	"time"
 
@@ -32,7 +34,8 @@ func (n *runHistory) prune(_ context.Context, a *App, _ tryAgain) (ownChange[*ru
 	vals, now := a.Settings(), time.Now()
 	keep := history.Retention{Before: now.AddDate(0, 0, -vals.Int("history.retention-days")), Most: vals.Int("history.max-runs"), NeededFrom: n.neededFrom(now)}
 	aged, err := history.Pruned(n.runs, keep)
-	if len(aged) == 0 {
+	from, _ := n.lookedBackFrom(now)
+	if is := n.itsGaps(); len(aged) == 0 && len(is.TooLong()) == 0 && evaluating.Same(is, is.Since(from, n.staysOpen)) {
 		return nil, err
 	}
 	stays := map[string]bool{}
@@ -40,10 +43,7 @@ func (n *runHistory) prune(_ context.Context, a *App, _ tryAgain) (ownChange[*ru
 		stays[e.ID] = !e.Ended()
 	}
 	aged = slices.DeleteFunc(aged, func(id string) bool { return stays[n.name+"/"+id] })
-	if len(aged) == 0 {
-		return nil, err
-	}
-	return func(n *runHistory) error { return n.runs.Drop(aged...) }, err
+	return func(n *runHistory) error { return errors.Join(n.runs.Drop(aged...), n.letsGoOfGaps(from)) }, err
 }
 
 func (n *runHistory) neededFrom(now time.Time) time.Time {

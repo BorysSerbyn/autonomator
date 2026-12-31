@@ -111,15 +111,10 @@ func stoppedFirst(o definedByFile) error {
 	return nil
 }
 
-func catchesUp(n *automation) bool {
-	its := lineTo[aToDoList](n)
-	return its != nil && its.catchesUp()
-}
-
 func (n *automation) busyWith() string {
 	open := n.hasNow(func(r *history.Entry) bool { return !r.Ended() })
 	switch {
-	case catchesUp(n):
+	case n.catchesUp():
 		return n.name + " is catching up"
 	case open:
 		return n.name + " has a run going"

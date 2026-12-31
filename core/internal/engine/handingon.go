@@ -120,7 +120,7 @@ func (g *graph) isOverFor(name string, ev occurrence.Observed, looks func(n *aut
 	return over
 }
 
-func amongTheLatest(n *automation, _ time.Time, each func(*history.Entry)) error {
+func (n *automation) ranAmongTheLatest(_ time.Time, each func(*history.Entry)) error {
 	n.history().runs.EachKept(each)
 	return nil
 }
@@ -143,11 +143,11 @@ func (g *graph) waitNoMoreFor(name string, evs []occurrence.Observed) error {
 
 func (g *graph) letsGoOfWhatEnded[T thing](of T, stream string, log func(T) *stateAndLog) {
 	g.controller(of, does("let go of the events of "+stream+" that ended in a line").shortly("let go of what ended in a line"), func(_ context.Context, _ *App, again tryAgain) (ownChange[T], error) {
-		if len(g.whatEndedInALine(stream, amongTheLatest)) == 0 {
+		if len(g.whatEndedInALine(stream, (*automation).ranAmongTheLatest)) == 0 {
 			return nil, nil
 		}
 		return func(of T) error {
-			if err := waitsNoMore(log(of).log(), g.whatEndedInALine(stream, amongTheLatest)); err != nil {
+			if err := waitsNoMore(log(of).log(), g.whatEndedInALine(stream, (*automation).ranAmongTheLatest)); err != nil {
 				again(fileAgain)
 				return err
 			}

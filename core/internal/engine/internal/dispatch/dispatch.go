@@ -205,6 +205,13 @@ func (d *Dispatcher) Busy(of string) bool {
 	return d.targets[of] != nil
 }
 
+func (d *Dispatcher) Waits(of string, is func(Work) bool) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	t := d.targets[of]
+	return t != nil && slices.ContainsFunc(t.waits(), func(j *Job) bool { return is(j.Work) })
+}
+
 func (d *Dispatcher) Shows(of string, work Work, line *history.Entry) (changed bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()

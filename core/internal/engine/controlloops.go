@@ -36,6 +36,7 @@ func (n *automation) tend(g *graph) {
 	n.automates(g)
 	g.tendInstalled(n)
 	g.controller(n, does("pause automation "+n.name+" if it's due far more often than its rate").shortly("pause it if it's due too often"), n.pausesWhenDueTooOften, changeToIts(&toDoList{name: n.name}, theItems))
+	n.catchesUpWhenAsked(g)
 	n.pinger = g.sensor(n, does("read the ping address of automation "+n.name).shortly("read its ping address"), n.readPing, every(time.Minute).onlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hearsPings)))
 	g.check(n, does("check the folder automation "+n.name+" runs in").shortly("check its folder").forAtMost(folderAnswersWithin).stuckInItsThingsWords(), n.checkFolder, every(time.Minute).onlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hasAFolder)))
 	g.actuator(n, does("make the ping address of automation "+n.name).shortly("make its ping address"), said.Text{}, pace{retryAfter: pingIDRetry}, makePing(n), changeTo(n).onlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hearsPings)))
@@ -47,15 +48,21 @@ func (n *toDoList) tend(g *graph) {
 	of := "automation " + n.name
 	g.sensor(n, does("take in what "+of+" has to run").shortly("take in what comes"), n.takesInWhatComes, onStream(theClock)).triggers = evaluating.Of1(n.itsDefinition(), n.hearsWhatComes)
 	g.actuator(n, does("ask for what "+of+" has to run").shortly("ask for what's due"), said.Text{}, pace{}, n.asksForWhatsDue, changeToIts(n, theItems), changeToIts(itsHistory, theRuns), changeToIts(itsHistory, theUnfiled))
-	catchesUp := evaluating.Of1(n.toDoRead(), toDoRead.catchesUp)
-	g.controller(n, does("end the catch-up of "+of).shortly("end the catch-up"), n.endsItsCatchUp, changeToIts(n, theItems).onlyWhile(catchesUp), its.onlyWhile(catchesUp)).pace = pace{retryAfter: fileAgain}
 	g.controller(n, does("settle what "+of+" ran").shortly("settle what ran"), n.settlesWhatRan, changeToIts(itsHistory, theRuns), its.bringing(func(string) bool { return n.isLeftOver() }))
 	g.prunes(n, does("prune the to-do list of "+of).shortly("prune it"), n.prune)
 	g.keepsStateFile(n, "the to-do list of "+of)
 	g.judges(n, evaluating.Of2(&n.unfiled.why, g.hooksGoing(n), n.judged))
 }
 
+func (n *automation) catchesUpWhenAsked(g *graph) {
+	its, asked := &runHistory{name: n.name}, evaluating.Of1(&n.told, (*toldOfGaps).toCatchUp)
+	g.controller(n, does("settle the gaps of automation "+n.name).shortly("settle its gaps"), n.settlesItsGaps, changeToIts(its, theGaps), changeTo(n))
+	g.actuator(n, does("catch up on the gaps of automation "+n.name).shortly("catch up on its gaps"), said.Text{}, pace{}, n.catchesUpOnItsGaps,
+		changeTo(n).onlyWhile(asked), changeToIts(n, theJobs).onlyWhile(asked), changeToIts(its, theGaps).onlyWhile(asked), changeToIts(its, theUnfiled).onlyWhile(asked), changeToIts(&clockStream{}, theTick).onlyWhile(asked))
+}
+
 func (n *runHistory) tend(g *graph) {
+	g.controller(n, does("look back for the gaps of automation "+n.name).shortly("look back for its gaps"), n.looksBackForGaps, fromStateChange{part: automationKey + n.name, of: automationKey + n.name})
 	g.controller(n, does("turn away what waits too long or is one too many for automation "+n.name).shortly("turn away what can't wait"), n.turnsAwayWhatCantWait, changeToIts(&toDoList{name: n.name}, theItems))
 	g.controller(n, does("end the runs of automation "+n.name+" that a crash cut off").shortly("end what a crash cut off"), n.endsWhatACrashCutOff, changeToIts(n, theRuns))
 	g.controller(n, does("look whether the history of automation "+n.name+" can be saved again").shortly("look whether it can be saved"), n.looksWhetherItCanBeSaved, changeToIts(n, theUnfiled)).pace = pace{atMostEvery: fileAgain}
@@ -96,7 +103,7 @@ func (n *notifyTool) tend(g *graph) {
 	g.prunes(n, does("prune the notifications"), pruneNotices)
 	app := g.theApp()
 	g.controller(n, does(NotifiesOfTheStatus), notifiesOfTheStatus, outputOf(app.whole).onlyWhile(evaluating.Of1(&app.running, isKept)))
-	g.controller(n, does("say how a catch-up went"), saysHowCatchUpsWent, anyThing(isAToDoList))
+	g.controller(n, does("say how a catch-up went"), saysHowCatchUpsWent, anyThing(isAnAutomation))
 	g.controller(n, does("say the app was updated"), fileUpdateNotice, changeTo(&appUpdate{}))
 	g.controller(n, does("forget what was last told of what's gone"), forgetToldOfGone, changeTo(&dataFolder{}).bringing(func(string) bool { return len(n.toldOfGone()) > 0 }), changeTo(&appNode{}))
 	g.judges(n, evaluating.Of2(&n.why, g.hooksGoing(n), notifyToolJudged))

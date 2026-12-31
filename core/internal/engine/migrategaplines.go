@@ -1,0 +1,240 @@
+package engine
+
+import (
+	"cmp"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"slices"
+	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/archive"
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+)
+
+type formerCatchUp struct {
+	StartedAt time.Time `json:"startedAt"`
+	Ran       bool      `json:"ran"`
+}
+
+type formerItem struct {
+	id    string
+	Since time.Time `json:"since"`
+	history.WhatFor
+	Gap *formerItemGap `json:"gap"`
+}
+
+type formerItemGap struct {
+	Origin     string            `json:"origin"`
+	Outcome    runstatus.Outcome `json:"outcome"`
+	Reason     string            `json:"reason"`
+	ReasonSays said.Text         `json:"reasonSays"`
+	Run        string            `json:"run"`
+	Closed     *time.Time        `json:"closed"`
+	Dismissed  bool              `json:"dismissed"`
+	CatchUp    *formerCatchUp    `json:"catchUp"`
+}
+
+func (i formerItem) Filed() (string, time.Time) {
+	if i.Gap != nil {
+		return i.id, i.at()
+	}
+	return i.id, i.Since
+}
+
+func (i formerItem) FiledAs(id string) formerItem { i.id = id; return i }
+
+func (i formerItem) at() time.Time { return history.Gap{WhatFor: i.WhatFor}.At() }
+
+type formerGap struct {
+	runstatus.Gap
+	id        string
+	Closed    *time.Time     `json:"closed"`
+	Dismissed bool           `json:"dismissed"`
+	CatchUp   *formerCatchUp `json:"catchUp"`
+}
+
+func (g formerGap) Filed() (string, time.Time)  { return g.id, g.At }
+func (g formerGap) FiledAs(id string) formerGap { g.id = id; return g }
+
+func (g formerGap) asAnItem() formerItem {
+	i := formerItem{Since: g.At, Gap: &formerItemGap{g.Origin, g.Outcome, g.Reason, g.ReasonSays, g.Run, g.Closed, g.Dismissed, g.CatchUp}}
+	if g.Occurrence == occurrence.Key(g.At) {
+		i.Time = &g.At
+	} else {
+		i.Events = history.NamedAs(g.Occurrence, g.At)
+	}
+	return i
+}
+
+func (l Layout) formerGaps(name string) string { return l.in("gaps", name) }
+
+func aGapIsALine(a *App, _ secrets.Store) error {
+	l := a.Layout
+	names, errs := l.eachHookIn(l.formerGaps(""), l.ToDos())
+	for _, name := range names {
+		if err := l.itsGapsAreLines(name); err != nil {
+			errs = append(errs, leftAsIs(fmt.Errorf("the gaps of %s: %w", name, err)))
+		}
+	}
+	_ = os.Remove(l.formerGaps(""))
+	return errors.Join(errs...)
+}
+
+func (l Layout) itsGapsAreLines(name string) error {
+	former, unread := archive.Open(l.formerGaps(name), archive.Keep[formerGap]{While: func(formerGap) bool { return true }})
+	listed, unlisted := archive.Open(l.ToDo(name), archive.Keep[formerItem]{While: func(i formerItem) bool { return i.Gap != nil }})
+	var gaps []formerItem
+	for _, g := range former.Kept() {
+		gaps = append(gaps, g.asAnItem())
+	}
+	for _, i := range listed.Kept() {
+		if i.Gap != nil {
+			gaps = append(gaps, i)
+		}
+	}
+	unread = errors.Join(unread, unlisted)
+	if len(gaps) == 0 {
+		return unread
+	}
+	if err := errors.Join(l.haveLines(name, gaps), l.isTold(name, gaps)); err != nil {
+		return errors.Join(unread, err)
+	}
+	errs := []error{unread, former.DropAll()}
+	for _, i := range listed.Kept() {
+		if i.Gap != nil {
+			errs = append(errs, listed.Drop(i.id))
+		}
+	}
+	_ = os.Remove(l.formerGaps(name))
+	return errors.Join(errs...)
+}
+
+func (l Layout) haveLines(name string, gaps []formerItem) error {
+	runs, err := history.Runs(l.History(), name, archive.Keep[history.Entry]{})
+	if err != nil {
+		return err
+	}
+	from := time.Now()
+	for _, i := range gaps {
+		from = occurrence.Earlier(from, occurrence.Earlier(i.Since, i.at()))
+	}
+	left := slices.Clone(gaps)
+	var errs []error
+	unread := runs.Since(from, func(e *history.Entry) {
+		was, changed := *e, false
+		for at := range left {
+			i := &left[at]
+			ran, rest := i.RanIn(e)
+			switch {
+			case ran.IsOver() || !e.Ended():
+			case e.IsDue() && e.Outcome != runstatus.OutcomeSuccess:
+				e.StandsAlone, changed = true, true
+				getsBack(e, i.Events)
+				i.WhatFor = rest
+			case i.Gap.CatchUp != nil && i.Gap.CatchUp.Ran && i.Gap.Run == e.ID:
+				e.AskedAt, changed = &i.Gap.CatchUp.StartedAt, true
+			}
+		}
+		if changed {
+			e.Run = was.Run
+			errs = append(errs, runs.Change(*e))
+		}
+	})
+	if unread != nil {
+		logf("%s: its runs can't all be read, for its gaps: %v", name, unread)
+	}
+	for _, i := range left {
+		if i.IsOver() || i.Gap.Closed != nil || i.Gap.Origin == occurrence.Backfill {
+			continue
+		}
+		why, now := occurrence.Of(name, occurrence.OnEvent, i.Events...), time.Now()
+		if i.Time != nil {
+			why = occurrence.At(name, occurrence.OnEvent, i.Time.Local())
+		}
+		run := runstatus.Run{StartedAt: i.at(), FinishedAt: &now, Outcome: cmp.Or(i.Gap.Outcome, runstatus.OutcomeMissed), Reason: i.Gap.Reason, ReasonSays: i.Gap.ReasonSays}
+		_, err := runs.Append(history.Entry{Run: forOccurrence(run, why), Events: i.Events, StandsAlone: true})
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
+}
+
+func getsBack(e *history.Entry, had []occurrence.Observed) {
+	var back []occurrence.Observed
+	for _, ev := range had {
+		if ev.Data != nil && !slices.ContainsFunc(e.Events, ev.Is) {
+			back = append(back, ev)
+			e.EventsNamed = slices.DeleteFunc(e.EventsNamed, func(name string) bool { return name == ev.Key() })
+		}
+	}
+	e.Events, e.EventsNotKept = append(back, e.Events...), max(0, e.EventsNotKept-len(back))
+}
+
+func (l Layout) isTold(name string, gaps []formerItem) error {
+	var told toldOfGaps
+	for _, i := range gaps {
+		key := i.Key()
+		switch {
+		case i.Gap.Dismissed:
+			told.Dismissed = append(told.Dismissed, key)
+		case i.Gap.Origin == occurrence.Backfill && i.Time != nil && i.Gap.Closed == nil:
+			told.Backfilled = append(told.Backfilled, backfilled{*i.Time, i.Since})
+		}
+		if c := i.Gap.CatchUp; c != nil && !i.Gap.Dismissed {
+			if told.CatchUp == nil {
+				told.CatchUp = &askedCatchUp{Asked: c.StartedAt}
+			}
+			told.CatchUp.Of = append(told.CatchUp.Of, key)
+		}
+	}
+	if told.empty() {
+		return nil
+	}
+	path := l.StateOf(automationKey + name)
+	was := atomicfile.States{}
+	raw, err := os.ReadFile(path)
+	if err == nil {
+		err = json.Unmarshal(raw, &was)
+	}
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	before, err := atomicfile.Load[toldOfGaps](was, "gaps")
+	if err != nil {
+		return err
+	}
+	if was["gaps"], err = json.Marshal(before.with(told)); err != nil {
+		return err
+	}
+	return atomicfile.WriteJSON(path, was)
+}
+
+func (t toldOfGaps) with(more toldOfGaps) toldOfGaps {
+	for _, key := range more.Dismissed {
+		if !slices.Contains(t.Dismissed, key) {
+			t.Dismissed = append(t.Dismissed, key)
+		}
+	}
+	for _, b := range more.Backfilled {
+		if !t.hasBackfilled(occurrence.Key(b.For)) {
+			t.Backfilled = append(t.Backfilled, b)
+		}
+	}
+	switch {
+	case t.CatchUp == nil:
+		t.CatchUp = more.CatchUp
+	case more.CatchUp != nil:
+		for _, key := range more.CatchUp.Of {
+			if !slices.Contains(t.CatchUp.Of, key) {
+				t.CatchUp.Of = append(t.CatchUp.Of, key)
+			}
+		}
+	}
+	return t
+}

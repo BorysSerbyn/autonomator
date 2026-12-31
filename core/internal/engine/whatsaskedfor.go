@@ -10,11 +10,10 @@ import (
 const whatsAskedFor = "what's asked for"
 
 const (
-	aRun     = "run"
-	whatDue  = "due"
-	aCatchUp = "catch up"
-	theRun   = "for"
-	theAsk   = "ask"
+	aRun    = "run"
+	whatDue = "due"
+	theRun  = "for"
+	theAsk  = "ask"
 )
 
 func asking(kind, id string, at time.Time, why occurrence.Actual, ask any) occurrence.Observed {
@@ -22,11 +21,8 @@ func asking(kind, id string, at time.Time, why occurrence.Actual, ask any) occur
 }
 
 func askingFor(hook string, i todo.Item) occurrence.Observed {
-	why, kind := i.For(hook), whatDue
-	if i.CatchesUp() {
-		kind = aCatchUp
-	}
-	return asking(kind, i.ID(), why.At(), why, nil)
+	why := i.For(hook)
+	return asking(whatDue, i.ID(), why.At(), why, nil)
 }
 
 func whatsAsked(ev occurrence.Observed) (why occurrence.Actual, ask any) {

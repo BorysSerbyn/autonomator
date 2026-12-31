@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/BorysSerbyn/autonomator/core/internal/archive"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"os"
 	"path/filepath"
 	"slices"
@@ -147,8 +149,10 @@ func TestADeletedAutomationLeavesNoToDoList(t *testing.T) {
 	a := testApp(t)
 	addOnEvents(t, a, "backup", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 2 1 1 *\"\neach-run: stands-alone\n", "true\n")
 	missed := time.Now().Add(-time.Hour).Truncate(time.Hour)
+	runs := ok(history.Runs(a.Layout.History(), "backup", archive.Keep[history.Entry]{}))(t)
+	ok(runs.Append(wasPassedOver(occurrence.At("backup", occurrence.OnEvent, missed)).asALine()))(t)
 	items := ok(todo.Open(a.Layout.ToDo("backup")))(t)
-	must(t, items.Add(todo.Missed(missed, missed, occurrence.StoredClock)))
+	must(t, items.Add(todo.ForTime(missed.Add(time.Hour), missed)))
 	startDaemon(t, a, "backup")
 	if h := statusHook(a, "backup"); h == nil || h.Gaps != 1 {
 		t.Fatalf("its gap: %+v", h)
@@ -156,7 +160,7 @@ func TestADeletedAutomationLeavesNoToDoList(t *testing.T) {
 	if _, err := asked(a).Delete(Hooks, "backup"); err != nil {
 		t.Fatal(err)
 	}
-	if left := ok(ok(todo.Open(a.Layout.ToDo("backup")))(t).All())(t); len(left) != 0 {
+	if left := ok(todo.Open(a.Layout.ToDo("backup")))(t).All(); len(left) != 0 {
 		t.Fatalf("still on its list: %+v", left)
 	}
 }

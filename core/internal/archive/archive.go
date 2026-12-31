@@ -285,24 +285,31 @@ func (a *Archive[E]) Newest(passes func(E) bool) (E, bool) {
 	return none, false
 }
 
-func (a *Archive[E]) NewestSince(at time.Time, passes func(E) bool) (E, bool, error) {
-	if e, ok := a.Newest(passes); ok {
-		return e, true, nil
-	}
+func (a *Archive[E]) Back(to func() time.Time, do func(*E)) error {
 	filed, err := a.Listed()
 	errs := []error{err}
 	for _, f := range slices.Backward(filed) {
-		if f.At.Before(at.Truncate(time.Second)) {
+		if f.At.Before(to().Truncate(time.Second)) {
 			break
 		}
-		e, err := a.Get(f.ID)
-		if err == nil && passes(e) {
-			return e, true, errors.Join(errs...)
+		e, err := a.inMemoryOrOnDisk(f.ID)
+		if err == nil {
+			do(&e)
 		}
 		errs = append(errs, err)
 	}
-	var none E
-	return none, false, errors.Join(errs...)
+	return errors.Join(errs...)
+}
+
+func (a *Archive[E]) inMemoryOrOnDisk(id string) (E, error) {
+	a.mu.RLock()
+	i := a.index(id)
+	if i >= 0 {
+		defer a.mu.RUnlock()
+		return a.kept[i], nil
+	}
+	a.mu.RUnlock()
+	return a.Get(id)
 }
 
 func (a *Archive[E]) Get(id string) (E, error) {
@@ -318,10 +325,21 @@ func (a *Archive[E]) Get(id string) (E, error) {
 	return none, fmt.Errorf("%w: %s", ErrNone, id)
 }
 
-func (a *Archive[E]) From(at time.Time) ([]E, error) {
+func (a *Archive[E]) From(at time.Time) (out []E, err error) {
+	err = a.eachOnDisk(at, func(e *E) { out = append(out, *e) })
+	return out, err
+}
+
+func (a *Archive[E]) Since(at time.Time, each func(*E)) error {
+	if a.eachKeptSince(at, each) {
+		return nil
+	}
+	return a.eachOnDisk(at, each)
+}
+
+func (a *Archive[E]) eachOnDisk(at time.Time, each func(*E)) error {
 	filed, err := a.Listed()
 	errs := []error{err}
-	var out []E
 	for _, f := range filed {
 		if f.At.Before(at.Truncate(time.Second)) {
 			continue
@@ -330,23 +348,12 @@ func (a *Archive[E]) From(at time.Time) ([]E, error) {
 		_, when := e.Filed()
 		switch {
 		case err == nil && !when.Before(at):
-			out = append(out, e)
+			each(&e)
 		case err != nil && !errors.Is(err, ErrNone):
 			errs = append(errs, err)
 		}
 	}
-	return out, errors.Join(errs...)
-}
-
-func (a *Archive[E]) Since(at time.Time, each func(*E)) error {
-	if a.eachKeptSince(at, each) {
-		return nil
-	}
-	filed, err := a.From(at)
-	for i := range filed {
-		each(&filed[i])
-	}
-	return err
+	return errors.Join(errs...)
 }
 
 func (a *Archive[E]) eachKeptSince(at time.Time, each func(*E)) (all bool) {

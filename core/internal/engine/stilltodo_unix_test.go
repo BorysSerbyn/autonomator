@@ -16,7 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -63,7 +62,7 @@ func TestWhereverTheDaemonDiesATimeRunsOnceAndItsGapStays(t *testing.T) {
 		if err := a.change(&catchUpRequested{Name: "sheet", At: time.Now()}); err != nil {
 			t.Fatal(err)
 		}
-		waitUntil(t, "it caught up", func() bool { return a.graph.toDo("sheet").items.CatchingUp() == nil })
+		waitUntil(t, "it caught up", func() bool { return !a.graph.automation("sheet").catchesUp() })
 	}
 	comesDue := func(t *testing.T, a *App) {
 		tick := ticksOf(t, a)
@@ -112,7 +111,7 @@ func TestWhereverTheDaemonDiesATimeRunsOnceAndItsGapStays(t *testing.T) {
 					startDaemon(t, b, "sheet")
 					n := b.graph.automation("sheet")
 					waitUntil(t, "nothing left to do", func() bool {
-						return n.toDo().items.CatchingUp() == nil && !b.graph.runsOrWillRun("sheet") && !slices.ContainsFunc(n.history().runs.Kept(), func(e history.Entry) bool { return !e.Ended() })
+						return !n.catchesUp() && !b.graph.runsOrWillRun("sheet") && !slices.ContainsFunc(n.history().runs.Kept(), func(e history.Entry) bool { return !e.Ended() })
 					})
 					ran := map[string]int{}
 					written, _ := os.ReadFile(filepath.Join(b.Layout.ProgramData("sheet"), "ran"))
@@ -122,7 +121,7 @@ func TestWhereverTheDaemonDiesATimeRunsOnceAndItsGapStays(t *testing.T) {
 					runs := ok(history.List(b.Layout.History(), history.Filter{Hook: "sheet"}))(t)
 					for _, at := range times {
 						worked := slices.ContainsFunc(runs, func(r history.Summary) bool { return r.Occurrence == at && r.Outcome == runstatus.OutcomeSuccess })
-						open := slices.ContainsFunc(n.toDo().items.Gaps(), func(g runstatus.Gap) bool { return g.Occurrence == at })
+						open := slices.ContainsFunc(n.gapsShown(time.Now()), func(g runstatus.Gap) bool { return g.Occurrence == at })
 						if ran[at] > 1 || worked == open || yetToBegin && ran[at] == 0 {
 							t.Errorf("%s ran %d times; it worked: %v, it's a gap: %v", at, ran[at], worked, open)
 						}
@@ -220,7 +219,7 @@ func TestWhatWaitedAsTheDaemonStoppedRunsOnceOrIsRecordedWithItsGapWhateverChang
 				waitUntil(t, "it waiting for its turn", func() bool {
 					return has(a.graph.automation("acts"), runstatus.OutcomeQueued)
 				})
-				waitUntil(t, "it being on the list", func() bool { return len(a.graph.toDo("acts").items.Due()) == 1 })
+				waitUntil(t, "it being on the list", func() bool { return len(a.graph.toDo("acts").items.Waiting()) == 1 })
 				if c.waiting != nil {
 					c.waiting(t, a)
 				}
@@ -243,13 +242,12 @@ func TestWhatWaitedAsTheDaemonStoppedRunsOnceOrIsRecordedWithItsGapWhateverChang
 						}
 					}
 					if turnedAway {
-						return len(its) == 0 && ok(todo.Open(b.Layout.ToDo("acts")))(t).CatchingUp() == nil
+						return len(its) == 1 && its[0].Outcome == runstatus.OutcomeMissed && !b.graph.automation("acts").catchesUp()
 					}
 					return len(its) == 1 && its[0].Ended() && (its[0].Outcome == runstatus.OutcomeSuccess) == c.runs
 				})
 				ran, _ := os.ReadFile(filepath.Join(b.Layout.ProgramData("acts"), "ran"))
-				left := ok(todo.Open(b.Layout.ToDo("acts")))(t)
-				gap := slices.ContainsFunc(left.Gaps(), func(g runstatus.Gap) bool { return g.Occurrence == k.key })
+				gap := slices.ContainsFunc(b.graph.automation("acts").gapsShown(time.Now()), func(g runstatus.Gap) bool { return g.Occurrence == k.key })
 				times := 0
 				if c.runs {
 					times = 1

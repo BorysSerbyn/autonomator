@@ -20,7 +20,7 @@ const LoopFactor = 3
 const awakePoll = 15 * time.Second
 
 func (n *automation) wouldRun(i todo.Item, unread error) bool {
-	return !i.IsOver() && (!i.CatchesUp() || n.runnable() != nil) && n.whyNot(i, unread, nil) == nil
+	return !i.IsOver() && n.whyNot(i, unread, nil) == nil
 }
 
 type turnedAway struct {
@@ -56,8 +56,6 @@ func (n *automation) whyNot(i todo.Item, unread error, queuedAt *time.Time) *tur
 		is := notRun(occ, droppedRun(queuedAt, "not run: it may have run already, as the run history since then can't be read"))
 		is.log += ": " + unread.Error()
 		return is
-	case i.CatchesUp():
-		return nil
 	case rd.off() != "":
 		reason := "not run: " + rd.off() + " while it waited for its turn"
 		if past := n.pastRate(); past != nil {
@@ -137,36 +135,56 @@ func (n *automation) pausesFor(tooMany []*turnedAway, now time.Time) *pause {
 
 func (n *automation) whatCantWait(now time.Time) (away, tooMany []*turnedAway) {
 	def, waiting := n.runnable(), n.toDo().items.Waiting()
-	if def == nil || len(waiting) == 0 || n.history().cantBeSaved() {
+	if n.history().cantBeSaved() {
 		return nil, nil
 	}
+	away = n.passedOver()
+	if def == nil || len(waiting) == 0 {
+		return away, nil
+	}
+	var stale []*turnedAway
 	room := MaxWaiting
 	if !n.hasNow(func(r *history.Entry) bool { return r.Began() && !r.Ended() }) {
 		room++
 	}
 	for _, i := range waiting {
-		late, stale := i.For(n.name).Stale(now, def.Config.Staleness)
-		if !stale && len(waiting) <= MaxWaiting && len(i.Events) <= occurrence.MaxBatch {
+		late, isStale := i.For(n.name).Stale(now, def.Config.Staleness)
+		if !isStale && len(waiting) <= MaxWaiting && len(i.Events) <= occurrence.MaxBatch {
 			continue
 		}
 		left, unread := n.leftOf(i)
 		_, pastBatch := left.For(n.name).Latest(occurrence.MaxBatch)
 		switch {
 		case left.IsOver() || unread != nil:
-		case stale:
-			away = append(away, itMissed(left.For(n.name), late, nil))
+		case isStale:
+			stale = append(stale, itMissed(left.For(n.name), late, nil))
 		case room == 0:
 			tooMany = append(tooMany, notRun(left.For(n.name), oneTooMany(MaxWaiting, "runs")).counts())
 		default:
 			if room--; !pastBatch.Empty() {
-				away = append(away, notRun(pastBatch, oneTooMany(occurrence.MaxBatch, "events")))
+				stale = append(stale, notRun(pastBatch, oneTooMany(occurrence.MaxBatch, "events")))
 			}
 		}
 	}
-	if len(away)+len(tooMany) > 0 && n.assess().off() != "" {
-		return nil, nil
+	if len(stale)+len(tooMany) > 0 && n.assess().off() != "" {
+		return away, nil
 	}
-	return away, tooMany
+	return append(away, stale...), tooMany
+}
+
+func (n *automation) passedOver() (away []*turnedAway) {
+	for _, i := range n.toDo().items.All() {
+		if left, _ := n.leftOf(i); i.PassedOver && !left.IsOver() {
+			away = append(away, wasPassedOver(left.For(n.name)))
+		}
+	}
+	return away
+}
+
+func wasPassedOver(occ occurrence.Actual) *turnedAway {
+	is := notRun(occ, droppedRun(nil, "not run"))
+	is.line.StartedAt, is.line.StandsAlone = occ.At(), true
+	return is
 }
 
 func oneTooMany(most int, of string) runstatus.Run {
@@ -188,12 +206,17 @@ func (n *automation) turnsAwayWhatWaits(why string) (some bool, err error) {
 
 func (n *runHistory) turnsAway(is *turnedAway) error {
 	logf("%s: %s: %s", n.name, is.occ.ID(), is.log)
-	e := is.line
-	e.Run, e.Events = forOccurrence(e.Run, is.occ), is.occ.Observed()
-	if of := n.g.automation(n.name); of != nil {
+	e := is.asALine()
+	if of := n.g.automation(n.name); of != nil && !e.StandsAlone {
 		_, e.StandsAlone = of.standsAlone()
 	}
 	return n.filesAnEnd(e)
+}
+
+func (is *turnedAway) asALine() history.Entry {
+	e := is.line
+	e.Run, e.Events = forOccurrence(e.Run, is.occ), is.occ.Observed()
+	return e
 }
 
 func (n *runHistory) counted(now time.Time) (attempts, started int) {
@@ -244,7 +267,7 @@ func (n *automation) jobFor(why occurrence.Actual, asked any) *dispatch.Job {
 }
 
 func (n *automation) way(why occurrence.Actual) dispatch.Way {
-	w := dispatch.Way{OnlyLatest: why.Origin() != occurrence.Manual}
+	w := dispatch.Way{OnlyLatest: why.Origin() == occurrence.OnEvent}
 	if def := n.runnable(); def != nil {
 		w.OneAtATime = def.Config.Queued
 		if why.Origin() == occurrence.OnEvent {

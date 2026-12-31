@@ -3,15 +3,12 @@ package todo
 import (
 	"errors"
 	"slices"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
-	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-var kept = archive.Keep[Item]{While: func(i Item) bool { return i.Waits() || i.open() || i.Gap.CatchUp != nil }, OnDisk: true}
+var kept = archive.Keep[Item]{While: func(Item) bool { return true }, OnDisk: true}
 
 type List struct{ a *archive.Archive[Item] }
 
@@ -20,37 +17,25 @@ func Open(dir string) (List, error) {
 	return List{a}, err
 }
 
-func InMemory() List { return List{archive.InMemory(kept)} }
-
 func Nowhere(why error) List { return List{archive.Nowhere[Item](why)} }
 
 func (l List) Tells(says func()) { l.a.Tells(says) }
 
 func (l List) Empty() bool { return l.a.Empty() }
 
-func (l List) those(are func(Item) bool) []Item {
-	return slices.DeleteFunc(l.a.Kept(), func(i Item) bool { return !are(i) })
+func (l List) All() []Item { return l.a.Kept() }
+
+func (l List) Waiting() []Item {
+	return slices.DeleteFunc(l.a.Kept(), func(i Item) bool { return i.PassedOver })
 }
 
-func (l List) Waiting() []Item { return l.those(Item.Waits) }
-
-func (l List) Due() []Item { return append(l.Waiting(), l.those(Item.CatchesUp)...) }
-
-func (l List) Unsettled() []Item { return l.those(func(i Item) bool { return i.Waits() || i.open() }) }
-
-func (l List) All() ([]Item, error) { return l.a.From(time.Time{}) }
-
 func (l List) NewestForEvents() (Item, bool) {
-	return l.a.Newest(func(i Item) bool { return i.Waits() && i.Time == nil })
+	return l.a.Newest(func(i Item) bool { return i.Time == nil })
 }
 
 func (l List) Holds(o Item) bool {
-	_, holds := l.a.Newest(func(i Item) bool { return (i.Waits() || i.open()) && i.HasAnyOf(o.WhatFor) })
+	_, holds := l.a.Newest(func(i Item) bool { return i.HasAnyOf(o.WhatFor) })
 	return holds
-}
-
-func (l List) CatchesUpOn(occurrence string) (Item, bool) {
-	return l.a.Newest(func(i Item) bool { return i.CatchesUp() && i.Key() == occurrence })
 }
 
 func (l List) Add(i Item) error {
@@ -58,21 +43,7 @@ func (l List) Add(i Item) error {
 		return nil
 	}
 	_, err := l.a.Append(i)
-	return errors.Join(err, l.keepsTheLatestGaps())
-}
-
-func (l List) Adopt(i Item) error {
-	_, err := l.a.Append(i)
 	return err
-}
-
-func (l List) keepsTheLatestGaps() error {
-	open := l.those(Item.open)
-	var over []string
-	for _, i := range open[:max(0, len(open)-runstatus.MaxGaps)] {
-		over = append(over, i.id)
-	}
-	return l.a.Drop(over...)
 }
 
 func (l List) Grow(i Item, ev occurrence.Observed) error {
@@ -80,128 +51,27 @@ func (l List) Grow(i Item, ev occurrence.Observed) error {
 	return l.a.Change(i)
 }
 
-func (l List) Passed(i Item, counts bool) error {
+func (l List) Passes(i Item, counts bool) error {
 	if !counts {
 		return l.a.Drop(i.id)
 	}
-	i.Gap = Missed(*i.Time, i.Since, occurrence.StoredClock).Gap
-	return errors.Join(l.a.Change(i), l.keepsTheLatestGaps())
+	i.PassedOver = true
+	return l.a.Change(i)
 }
 
-func (l List) Ran(i Item, e *history.Entry, counts bool) (is Item, err error) {
-	ran, left := i.RanIn(e)
-	done, stays := ran.Without(l.gapsOf(e.ID)).after(e, counts)
-	stays = stays && !done.IsOver()
-	switch {
-	case left.IsOver() && !stays:
-		return left, l.a.Drop(i.id)
-	case left.IsOver():
-		return done, errors.Join(l.a.Change(done), l.keepsTheLatestGaps())
-	case stays:
-		_, err = l.a.Append(done.FiledAs(""))
+func (l List) Leaves(left Item) error {
+	if left.IsOver() {
+		return l.a.Drop(left.id)
 	}
-	if err != nil {
-		return i, err
-	}
-	return left, l.a.Change(left)
+	return l.a.Change(left)
 }
 
-func (l List) gapsOf(run string) []Item {
-	return l.those(func(i Item) bool { return !i.Waits() && i.Gap.Run == run })
-}
-
-func (l List) Gaps() []runstatus.Gap {
-	shown := []runstatus.Gap{}
-	for _, i := range l.those(Item.open) {
-		shown = append(shown, i.Shown())
-	}
-	return shown
-}
-
-func GapsSince(shown []runstatus.Gap, from time.Time) []runstatus.Gap {
-	return slices.DeleteFunc(slices.Clone(shown), func(g runstatus.Gap) bool { return g.Origin != occurrence.Backfill && g.At.Before(from) })
-}
-
-func (l List) eachGap(of []string, change func(*Gap)) error {
-	errs := []error{l.a.Writable()}
-	for _, i := range l.those(Item.open) {
-		if slices.Contains(of, i.Key()) {
-			gap := *i.Gap
-			change(&gap)
-			i.Gap = &gap
-			errs = append(errs, l.a.Change(i))
-		}
-	}
-	return errors.Join(errs...)
-}
-
-func (l List) Dismiss(occurrences []string, at time.Time) error {
-	return l.eachGap(occurrences, func(g *Gap) { g.Closed, g.Dismissed = &at, true })
-}
-
-func (l List) CatchUp(occurrences []string, at time.Time) error {
-	return l.eachGap(occurrences, func(g *Gap) { g.CatchUp = &CatchUp{StartedAt: at} })
-}
-
-func (l List) EndCatchUp() error {
+func (l List) Drop(items ...Item) error {
 	var errs []error
-	for _, i := range l.a.Kept() {
-		switch {
-		case i.Waits() || i.Gap.CatchUp == nil:
-		case !i.open() && !i.Gap.Dismissed:
-			errs = append(errs, l.a.Drop(i.id))
-		default:
-			gap := *i.Gap
-			gap.CatchUp = nil
-			i.Gap = &gap
-			errs = append(errs, l.a.Change(i))
-		}
+	for _, i := range items {
+		errs = append(errs, l.a.Drop(i.id))
 	}
 	return errors.Join(errs...)
 }
-
-func (l List) CatchingUp() *runstatus.CatchingUp {
-	var c *runstatus.CatchingUp
-	for _, i := range l.a.Kept() {
-		if i.Waits() || i.Gap.CatchUp == nil {
-			continue
-		}
-		if c == nil {
-			c = &runstatus.CatchingUp{StartedAt: i.Gap.CatchUp.StartedAt}
-		}
-		switch {
-		case i.Gap.CatchUp.Ran && i.Gap.Closed != nil && !i.Gap.Dismissed:
-			c.Done++
-		case i.Gap.CatchUp.Ran:
-			c.Failed++
-		case i.open():
-			c.Left++
-		}
-	}
-	return c
-}
-
-func (l List) Stale(from time.Time) ([]string, error) {
-	stays := map[string]bool{}
-	for _, i := range l.a.Kept() {
-		_, at := i.Filed()
-		stays[i.id] = i.Waits() || i.Gap.CatchUp != nil || i.open() && (i.Gap.Origin == occurrence.Backfill || !at.Before(from))
-	}
-	listed, err := l.a.Listed()
-	var stale []string
-	for _, f := range listed {
-		stay, held := stays[f.ID]
-		if stay = stay || !held && !f.At.Before(from); !stay && !held {
-			_, unread := l.a.Get(f.ID)
-			stay = unread != nil
-		}
-		if !stay {
-			stale = append(stale, f.ID)
-		}
-	}
-	return stale, err
-}
-
-func (l List) Drop(ids ...string) error { return l.a.Drop(ids...) }
 
 func (l List) DropAll() error { return l.a.DropAll() }

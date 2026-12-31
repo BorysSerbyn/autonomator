@@ -385,7 +385,11 @@ func ends(a *App, e history.Entry, name string) error {
 }
 
 func itEnds(a *App, e history.Entry, name string) Mutation {
-	return &changeOf[*runHistory]{a.graph.automation(name).history(), func(n *runHistory) error {
+	of := a.graph.automation(name)
+	if _, alone := of.standsAlone(); e.IsDue() {
+		e.StandsAlone = alone
+	}
+	return &changeOf[*runHistory]{of.history(), func(n *runHistory) error {
 		_, err := n.files(e)
 		return err
 	}}
@@ -470,8 +474,17 @@ func hearsWhatRan(a *App, name string) {
 	if n == nil {
 		return
 	}
-	list := n.toDo()
+	its, list := n.history(), n.toDo()
+	_ = decidedNow(a, its, its.looksBackForGaps)
+	_ = a.graph.writer.apply(&changeOf[*runHistory]{its, func(its *runHistory) error {
+		var errs []error
+		for _, is := range n.passedOver() {
+			errs = append(errs, its.turnsAway(is))
+		}
+		return errors.Join(errs...)
+	}})
 	_ = decidedNow(a, list, list.settlesWhatRan)
+	_ = decidedNow(a, n, n.settlesItsGaps)
 }
 
 func started(a *App, stream string) streams.Log {

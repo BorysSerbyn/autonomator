@@ -45,6 +45,7 @@ type automationRun struct {
 	ask         *runAsk
 	occ         occurrence.Actual
 	due         todo.Item
+	gap         *gapToRun
 	dryRun      bool
 	extra       string
 	log         io.Writer
@@ -146,22 +147,28 @@ func (r *automationRun) begins(ctx context.Context) (release func(), err error) 
 var errPrepareAnew = errors.New("what it was prepared for changed")
 
 func (r *automationRun) prepares(ctx context.Context) (release func(), err error) {
-	r.prepared, r.entry.AskedAt = false, nil
+	r.prepared = false
 	if err := r.g.loop.OnceBuilt(ctx); err != nil {
 		return nil, err
 	}
 	n, acts := r.n, r.g.run
 	if !r.byHand() {
+		acts = r.g.runInTheirPace
+	}
+	switch {
+	case r.gap != nil:
+		if !n.isStillToRun(*r.gap) {
+			return nil, nil
+		}
+		if r.occ, err = n.recall(*r.gap); err != nil {
+			return nil, notRecalled{err}
+		}
+	case r.isDue():
 		var unread error
 		if r.due, unread = n.toDo().next(n); !n.wouldRun(r.due, unread) {
 			return nil, nil
 		}
-		if r.occ, acts = r.due.For(n.name), r.g.runInTheirPace; r.due.CatchesUp() {
-			r.entry.AskedAt = &r.due.Gap.CatchUp.StartedAt
-			if r.occ, err = r.due.Recall(n.name, r.g.app.runEntry); err != nil {
-				return nil, notRecalled{err}
-			}
-		}
+		r.occ = r.due.For(n.name)
 	}
 	if r.def = n.runnable(); r.def == nil {
 		return nil, cantRunAnyMore{n.notRunnable()}
@@ -230,7 +237,11 @@ func (r *runStarts) apply(g *graph) error {
 	if r.ctx.Err() != nil {
 		return context.Cause(r.ctx)
 	}
-	if !r.byHand() {
+	switch {
+	case r.gap != nil && (n.runnable() == nil || !n.isStillToRun(*r.gap)):
+		r.shownNoMore()
+		return errNotDue
+	case r.isDue():
 		if err := r.takesWhatsNext(now); err != nil {
 			return err
 		}
@@ -268,7 +279,7 @@ func (r *automationRun) files(e history.Entry) (line history.Entry, err error) {
 func (r *automationRun) takesWhatsNext(now time.Time) error {
 	n := r.n
 	next, unread := n.toDo().next(n)
-	if next.IsOver() || next.CatchesUp() && n.runnable() == nil {
+	if next.IsOver() {
 		r.shownNoMore()
 		return errNotDue
 	}
@@ -279,12 +290,6 @@ func (r *automationRun) takesWhatsNext(now time.Time) error {
 			n.paused.Store(away.paused)
 		}
 		return errors.Join(err, errNotDue)
-	}
-	if next.CatchesUp() != r.due.CatchesUp() || next.CatchesUp() && next.ID() != r.due.ID() {
-		return errPrepareAnew
-	}
-	if next.CatchesUp() {
-		return nil
 	}
 	if r.due, r.occ = next, next.For(n.name); r.occ.IsATime() {
 		return nil
@@ -369,15 +374,21 @@ func (r *automationRun) neverBegan(ctx context.Context, err error) error {
 
 func (r *automationRun) wasTurnedAway() bool {
 	left, _ := r.n.leftOf(r.due)
-	return !r.byHand() && !r.occ.CatchesUp() && left.IsOver()
+	return r.isDue() && left.IsOver()
 }
+
+func (r *automationRun) isDue() bool { return r.gap == nil && !r.byHand() }
 
 func (r *automationRun) Queued(since time.Time) {
 	logf("%s: queued behind another run %s", r.n.name, r.occ.ForText())
 	r.ask.begin()
-	if r.queuedAt = &since; !r.byHand() {
+	r.queuedAt = &since
+	switch {
+	case r.gap != nil:
+		return
+	case r.isDue():
 		next, _ := r.n.toDo().next(r.n)
-		if next.IsOver() || next.CatchesUp() {
+		if next.IsOver() {
 			return
 		}
 		r.occ = next.For(r.n.name)

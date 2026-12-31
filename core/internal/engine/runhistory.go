@@ -21,6 +21,7 @@ const (
 	historyKey = "history:"
 	theRuns    = "runs"
 	theUnfiled = "unfiled"
+	theGaps    = "gaps"
 
 	fileAgain  = time.Minute
 	rateWindow = time.Hour
@@ -34,6 +35,8 @@ type runHistory struct {
 	unfiled  unsaved
 	costing  value[string]
 	onEvents value[string]
+	gaps     namedValue[history.Gaps]
+	gapsFrom ownValue[time.Time]
 }
 
 type whatRuns interface {
@@ -171,7 +174,9 @@ func (n *runHistory) files(e history.Entry) (history.Entry, error) {
 	} else {
 		_, err = n.runs.Append(e)
 	}
-	n.unfiled.saved(n.name+"'s run history", err)
+	if n.unfiled.saved(n.name+"'s run history", err); err == nil && n.knowsItsGaps() {
+		n.gaps.Store(new(n.itsGaps().After(&e)))
+	}
 	return e, err
 }
 

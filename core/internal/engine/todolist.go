@@ -1,8 +1,10 @@
 package engine
 
 import (
+	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
@@ -19,11 +21,10 @@ const (
 
 type toDoList struct {
 	tending
-	name     string
-	items    todo.List
-	place    ownValue[occurrence.Place]
-	caughtUp value[caughtUp]
-	unfiled  unsaved
+	name    string
+	items   todo.List
+	place   ownValue[occurrence.Place]
+	unfiled unsaved
 }
 
 func (n *toDoList) Name() string { return n.name }
@@ -110,29 +111,7 @@ func (n *toDoList) judged(unfiled *string, hooks hooksGo) statustree.Verdict {
 	return hooks.shownIn(v)
 }
 
-func (is toDoRead) catchesUp() bool { return is.catchingUp != nil }
-
-func (n *toDoList) catchesUp() bool { return n.items.CatchingUp() != nil }
-
-func (n *toDoList) toDoRead() evaluating.Input[toDoRead] {
-	items := evaluating.State(partOf(n.Key(), theItems), func() toDoRead { return toDoRead{open: n.items.Gaps(), catchingUp: n.items.CatchingUp()} })
-	return evaluating.Of2(items, &n.place, func(is toDoRead, at *occurrence.Place) toDoRead {
-		is.place = at
-		return is
-	})
-}
-
-func (n *toDoList) openGaps(now time.Time) []runstatus.Gap {
-	of := n.whose()
-	if of == nil {
-		return []runstatus.Gap{}
-	}
-	c, alone := of.standsAlone()
-	if !alone {
-		return []runstatus.Gap{}
-	}
-	return todo.GapsSince(n.items.Gaps(), now.Add(-c.CatchUpWindow))
-}
+func (n *toDoList) placeRead() evaluating.Input[*occurrence.Place] { return &n.place }
 
 func (n *toDoList) needsItsHistoryFrom(now time.Time) (since time.Time) {
 	earliest := func(at time.Time) {
@@ -142,15 +121,21 @@ func (n *toDoList) needsItsHistoryFrom(now time.Time) (since time.Time) {
 	}
 	if of := n.whose(); of != nil {
 		if def := of.runnable(); def != nil && def.Config.gapWindow() != 0 {
-			earliest(now.Add(-def.Config.gapWindow()))
+			earliest(of.toldOfGaps().since(now.Add(-def.Config.gapWindow())))
+			for _, gap := range of.openGaps(now) {
+				if _, id, ran := strings.Cut(gap.First, "/"); ran {
+					began, _ := archive.Stamped(id)
+					earliest(began)
+				}
+			}
 		}
 		if on := n.isAt().Listening; on != nil {
-			if e, ran, _ := of.history().runs.NewestSince(on.Since, isATimesRun); ran && e.For.After(on.Since) {
-				earliest(e.StartedAt.Truncate(time.Second))
+			if last, began, _ := of.history().newestTime(on.Since); last.After(on.Since) {
+				earliest(began.Truncate(time.Second))
 			}
 		}
 	}
-	for _, i := range n.items.Due() {
+	for _, i := range n.items.All() {
 		earliest(i.DueSince())
 	}
 	return since

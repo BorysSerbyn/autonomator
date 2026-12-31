@@ -1,12 +1,12 @@
 package engine
 
 import (
+	"errors"
 	"os"
 	"slices"
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -16,11 +16,12 @@ func ticked(t testing.TB, a *App, name string, at time.Time) {
 	t.Helper()
 	n := loaded(a).automation(name)
 	takesIn(a, name, occurrence.Observed{Type: occurrence.Ticked, Stream: theClock, Data: occurrence.Tick{Since: at, At: at}.Data()})
+	hearsWhatRan(a, name)
 	for _, i := range n.toDo().items.Waiting() {
 		j := jobFor(a, name, i)
 		if _, stale := j.Why.Stale(at, n.runnable().Config.Staleness); stale {
 			recordMissed(a, j.Why, droppedRun(nil, "not run"))
-		} else if err := n.toDo().items.Drop(i.ID()); err != nil {
+		} else if err := n.toDo().items.Drop(i); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -28,11 +29,15 @@ func ticked(t testing.TB, a *App, name string, at time.Time) {
 
 func missedAt(t testing.TB, a *App, name string, at ...time.Time) {
 	t.Helper()
-	for _, at := range at {
-		if err := a.graph.toDo(name).items.Add(todo.Missed(at, time.Now(), occurrence.StoredClock)); err != nil {
-			t.Fatal(err)
+	of := a.graph.automation(name).history()
+	must(t, a.graph.writer.apply(&changeOf[*runHistory]{of, func(of *runHistory) error {
+		var errs []error
+		for _, at := range at {
+			errs = append(errs, of.turnsAway(wasPassedOver(occurrence.At(name, occurrence.OnEvent, at))))
 		}
-	}
+		return errors.Join(errs...)
+	}}))
+	hearsWhatRan(a, name)
 }
 
 func entryOf(t *testing.T, a *App, name string) runstatus.Entry {

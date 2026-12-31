@@ -76,18 +76,17 @@ func whatsBroken(p problem.Problem) problem.Problem {
 }
 
 func (n *toDoList) letsPass(run history.Entry, of *automation) error {
-	switch {
-	case run.Origin == occurrence.Manual:
+	if !run.IsDue() {
 		return nil
-	case occurrence.CatchesUp(run.Origin):
-		return (&catchUpEnded{Name: of.name, Stopped: true}).apply(n.g)
 	}
-	run.ID = ""
 	var errs []error
-	for _, i := range n.items.Waiting() {
-		errs = append(errs, n.settles(settled{i, []history.Entry{run}}, of))
+	waiting := n.items.Waiting()
+	if _, alone := of.standsAlone(); alone {
+		for _, i := range waiting {
+			errs = append(errs, of.history().turnsAway(notRun(i.For(n.name), run.Run)))
+		}
 	}
-	return errors.Join(errs...)
+	return errors.Join(append(errs, n.items.Drop(waiting...))...)
 }
 
 func (n *automation) looksAgain(ctx context.Context, acts runsHooks) {

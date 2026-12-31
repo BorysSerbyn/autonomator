@@ -54,15 +54,21 @@ func (g *graph) runsNow() (now []history.Entry) {
 type runsRead struct {
 	last, ended, settled *runstatus.Run
 	priced               history.Entry
+	gaps                 history.Gaps
 }
 
 func (n *runHistory) read() runsRead {
 	priced, _ := n.runs.Newest(func(e history.Entry) bool { return e.Result != nil })
-	return runsRead{n.newest(isALastRun), n.newest(func(e history.Entry) bool { return isALastRun(e) && e.Ended() }), n.newest(settlesHowItGoes), priced}
+	return runsRead{n.newest(isALastRun), n.newest(func(e history.Entry) bool { return isALastRun(e) && e.Ended() }), n.newest(settlesHowItGoes), priced, history.Gaps{}}
 }
 
 func (n *runHistory) runsRead() evaluating.Input[runsRead] {
-	return evaluating.State(partOf(n.Key(), theRuns), n.read)
+	return evaluating.Of2(evaluating.State(partOf(n.Key(), theRuns), n.read), &n.gaps, func(is runsRead, gaps *history.Gaps) runsRead {
+		if gaps != nil {
+			is.gaps = *gaps
+		}
+		return is
+	})
 }
 
 func (n *automation) runsRead() evaluating.Input[runsRead] {
@@ -107,7 +113,7 @@ func (n *automation) ranSince(at time.Time, each func(*history.Entry)) error {
 
 func (n *automation) leftOf(i todo.Item) (left todo.Item, err error) {
 	left = i
-	err = n.ranSince(i.DueSince(), func(e *history.Entry) { _, left = left.RanIn(e) })
+	err = n.ranSince(i.DueSince(), func(e *history.Entry) { left = left.After(e) })
 	return left, err
 }
 
@@ -121,3 +127,13 @@ func (n *automation) runsSomethingBut(i todo.Item) bool {
 }
 
 func isATimesRun(e history.Entry) bool { return e.Origin == occurrence.StoredClock && e.For != nil }
+
+func (n *runHistory) newestTime(since time.Time) (last, began time.Time, err error) {
+	last = since
+	err = n.runs.Back(func() time.Time { return last }, func(e *history.Entry) {
+		if isATimesRun(*e) && e.For.After(last) {
+			last, began = *e.For, e.StartedAt
+		}
+	})
+	return last, began, err
+}

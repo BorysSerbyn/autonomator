@@ -22,7 +22,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/wire"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
@@ -225,13 +224,8 @@ func keep[T any](path, field string, now func(was T) T) error {
 
 func SaveGap(t testing.TB, a *engine.CommandsOwn, name string, at time.Time) {
 	t.Helper()
-	savedWhileStopped(t, a, func() error {
-		items, err := todo.Open(a.Layout.ToDo(name))
-		if err != nil {
-			return err
-		}
-		return items.Add(todo.Missed(at, time.Now(), occurrence.StoredClock))
-	})
+	SaveRun(t, a, history.Entry{Run: runstatus.Run{Hook: name, Origin: occurrence.StoredClock, Occurrence: occurrence.Key(at), For: &at, StartedAt: at, FinishedAt: &at,
+		Outcome: runstatus.OutcomeMissed, Reason: "not run"}, StandsAlone: true})
 }
 
 func SaveRun(t testing.TB, a *engine.CommandsOwn, e history.Entry) string {

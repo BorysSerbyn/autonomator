@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
@@ -178,13 +177,14 @@ func TestWhatWaitedAtACrashRunsThoughTheCatchUpHasNothingLeft(t *testing.T) {
 	missedAt(t, a, "open-meet", hoursAgo(3))
 	must(t, a.change(&catchUpRequested{Name: "open-meet", At: time.Now()}))
 	now, items := time.Now(), a.graph.toDo("open-meet").items
-	gap := items.Due()[0]
-	caughtUp := entryFor(gap.For("open-meet"), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeSuccess}).FiledAs(archive.Stamp(now))
-	ok(items.Ran(gap, &caughtUp, true))(t)
+	n := a.graph.automation("open-meet")
+	caughtUp := entryFor(n.toCatchUpOn()[0].occurrence("open-meet"), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeSuccess})
+	caughtUp.AskedAt = &n.toldOfGaps().CatchUp.Asked
+	must(t, ends(a, caughtUp, "open-meet"))
 	must(t, items.Add(todo.ForEvent(event("1", "meeting.started", now), now)))
 	b := whatACrashLeaves(t, a)
 	startedAgain(t, b, "open-meet")
-	waitUntil(t, "its catch-up over", func() bool { return !b.graph.toDo("open-meet").catchesUp() })
+	waitUntil(t, "its catch-up over", func() bool { return !b.graph.automation("open-meet").catchesUp() })
 	if got := gotEvents(b, "open-meet"); !slices.Equal(got, []string{"1"}) {
 		t.Fatalf("it ran for %v", got)
 	}

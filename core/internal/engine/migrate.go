@@ -92,7 +92,7 @@ var migrations = []migration{
 	remotesAsFiles,
 	pluginsInFolders,
 	retired,
-	whatsLeftToRunIsAList,
+	whatWaitedIsAList,
 	nothingKeptBesideTheGraph,
 	statusLineCarriesMine,
 	apiAsAProvider,
@@ -100,6 +100,7 @@ var migrations = []migration{
 	limitsWithTheirProvider,
 	eachPromptListsItsProviders,
 	spendOnItsProvider,
+	aGapIsALine,
 }
 
 func retired(*App, secrets.Store) error { return nil }

@@ -65,6 +65,17 @@ func (e Entry) summary() Summary {
 }
 
 func (e Entry) withinTheCap() Entry {
+	if e.mayBeAGap() {
+		return e
+	}
+	return e.Cut()
+}
+
+func (e *Entry) mayBeAGap() bool {
+	return e.StandsAlone && e.IsDue() && e.Outcome != runstatus.OutcomeSuccess
+}
+
+func (e Entry) Cut() Entry {
 	size := 0
 	for i := len(e.Events) - 1; i >= 0; i-- {
 		b, _ := json.Marshal(e.Events[i])
