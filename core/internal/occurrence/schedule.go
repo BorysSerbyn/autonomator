@@ -76,8 +76,9 @@ func expected(hook, origin string, t time.Time) Expected {
 }
 
 type Listening struct {
-	Schedule Schedule  `json:"schedule"`
-	Since    time.Time `json:"since"`
+	Schedule Schedule   `json:"schedule"`
+	Since    time.Time  `json:"since"`
+	Until    *time.Time `json:"until,omitempty"`
 }
 
 func (l Listening) Replay(hook string, to time.Time) iter.Seq[Expected] {

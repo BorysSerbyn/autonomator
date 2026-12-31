@@ -56,13 +56,17 @@ func TestUpdatesInstallThemselves(t *testing.T) {
 
 	running := runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeRunning}
 	writeUntrusted(t, a, "standup", "")
-	recordRan(t, a, "standup", running)
+	goes := nowGoes(t, a, "standup", running)
 	install()
 	if len(started) != 0 || !strings.Contains(waiting(), "standup is running") {
 		t.Fatalf("while running: started %v, waiting %q", started, waiting())
 	}
 	finished := now
-	running.ID, running.Outcome, running.FinishedAt = lastRunOf(a, "standup").ID, runstatus.OutcomeSuccess, &finished
+	running.ID = lastRunOf(a, "standup").ID
+	if err := goes.ends(); err != nil {
+		t.Fatal(err)
+	}
+	running.Outcome, running.FinishedAt = runstatus.OutcomeSuccess, &finished
 	recordRan(t, a, "standup", running)
 
 	blocked = "a development build"
@@ -173,12 +177,16 @@ func TestRunning(t *testing.T) {
 		"going":  {StartedAt: now, Outcome: runstatus.OutcomeSuccess},
 	} {
 		writeUntrusted(t, a, name, "")
-		recordRan(t, a, name, run)
+		if run.Ended() {
+			recordRan(t, a, name, run)
+		} else {
+			nowGoes(t, a, name, run)
+		}
 	}
 	if busy := evaluating.Now(a.graph.whatRuns()); busy != "" {
 		t.Fatalf("stuck or queued: %q", busy)
 	}
-	recordRan(t, a, "going", runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeRunning})
+	nowGoes(t, a, "going", runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeRunning})
 	if busy := evaluating.Now(a.graph.whatRuns()); busy != "going is running" {
 		t.Fatalf("one running: %q", busy)
 	}

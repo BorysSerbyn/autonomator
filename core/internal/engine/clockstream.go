@@ -6,8 +6,8 @@ import (
 	"io"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
@@ -18,14 +18,31 @@ type clockStream struct {
 	tending
 	woke   ownValue[time.Time]
 	hour   theHour
-	ticked namedValue[time.Time]
+	ticked namedValue[timeRead]
+}
+
+type timeRead struct{ at, hadItsTurn, back time.Time }
+
+func (is timeRead) after(t occurrence.Tick) timeRead {
+	is.at, is.hadItsTurn = t.At, t.Since
+	if t.ComesBack() {
+		is.hadItsTurn, is.back = t.At, t.At
+	}
+	return is
 }
 
 func (g *graph) clock() *clockStream { return known(g, &clockStream{}) }
 
 func (n *clockStream) joined(g *graph) {
 	n.tending.joined(g)
-	n.ticked.Store(new(time.Now()))
+	n.ticked.Store(&timeRead{at: time.Now()})
+}
+
+func (n *clockStream) read() timeRead {
+	if n == nil {
+		return timeRead{at: time.Now()}
+	}
+	return *n.ticked.Load()
 }
 
 func (*clockStream) Name() string  { return theClock }
@@ -40,13 +57,16 @@ func ticks(ctx context.Context, _ string, w io.Writer) error {
 	})
 }
 
-func readTime(_ context.Context, _ *App, j dispatch.Job) (ownChange[*clockStream], error) {
-	now := time.Now()
-	for _, ev := range j.Why.Observed() {
-		now = ev.At
-	}
+func readTime(_ context.Context, _ *App, by mainloop.Fired) (ownChange[*clockStream], error) {
 	return func(n *clockStream) error {
-		return errors.Join(n.ticked.holds(now), n.hour.holds(now.UTC().Format("2006-01-02T15")))
+		is := n.read()
+		is.at = time.Now()
+		for _, ev := range by.Observed {
+			if t, ticked := occurrence.TickOf(ev); ticked {
+				is = is.after(t)
+			}
+		}
+		return errors.Join(n.ticked.holds(is), n.hour.holds(is.at.UTC().Format("2006-01-02T15")))
 	}, nil
 }
 
@@ -61,12 +81,7 @@ const theTick = "ticked"
 var theLastTick = partOf((&clockStream{}).Key(), theTick)
 
 func (g *graph) theTime() evaluating.Input[time.Time] {
-	return evaluating.State(theLastTick, func() time.Time {
-		if n := g.clock(); n != nil {
-			return *n.ticked.Load()
-		}
-		return time.Now()
-	})
+	return evaluating.State(theLastTick, func() time.Time { return g.clock().read().at })
 }
 
 func (n *appNode) saysWhatDayItIs(g *graph) {

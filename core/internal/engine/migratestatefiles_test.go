@@ -77,7 +77,7 @@ func TestWhatWasKeptOfEachThingMovesToAFileOfItsOwn(t *testing.T) {
 	}
 	formerState(t, a, "settings:\n  routines.backup.enabled: false\n  routines.backup.timeout: 7m\n  # mine\n  history.max-runs: 50\n  routines.awake.enabled: false\n  hooks.awake.enabled: true\n  streams.cal.enabled: false\n",
 		map[string]string{
-			"automation:backup":  `{"clock": {"heard": "2026-12-01T09:00:00Z"}}`,
+			"automation:backup":  `{"clock": {"expected": "2026-12-01T09:00:00Z"}}`,
 			"automation:looping": `{"pausedPastRate": ` + string(must(json.Marshal(said.T("too many runs")))) + `}`,
 			"automation:gone":    `{"clock": {}}`,
 			"automation:broken":  `5`,
@@ -96,7 +96,7 @@ func TestWhatWasKeptOfEachThingMovesToAFileOfItsOwn(t *testing.T) {
 	if s := ok(asked(a).StreamView("cal"))(t); s.Enabled || !s.Trusted {
 		t.Errorf("the stream: enabled %v, trusted %v", s.Enabled, s.Trusted)
 	}
-	if at := a.graph.toDo("backup").isAt().Heard; at == nil || at.Year() != 2026 {
+	if at := a.graph.automation("backup").isAt().Expected; at == nil || at.Year() != 2026 {
 		t.Errorf("what the clock knew of it: %v", at)
 	}
 	if exists(a.Layout.StateOf("automation:gone")) {

@@ -31,14 +31,20 @@ type formerPrompt struct {
 }
 
 func eachPromptListsItsProviders(a *App, _ secrets.Store) error {
+	if err := a.Layout.sees(Hooks); err != nil {
+		return err
+	}
 	l := a.Layout
 	saved, unread := (settings.Store{Path: l.Config()}).Saved()
 	if raw, _ := os.ReadFile(l.Config()); unread != nil && formerAPILine.Match(raw) {
 		return leftAsIs(fmt.Errorf("the provider prompts run on, which the config file sets: %w", unread))
 	}
 	names, err := Hooks.names(l)
-	if err != nil {
+	switch {
+	case err != nil:
 		return err
+	case len(names) == 0 && l.hadSome(Hooks):
+		return leftAsIs(fmt.Errorf("the providers prompts run on: the folder %s is empty, and it had some. If you didn't delete them, put them back", l.Automations()))
 	}
 	setUp, err := providers.Names(l.Providers())
 	if err != nil {

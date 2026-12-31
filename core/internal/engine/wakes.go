@@ -5,7 +5,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
@@ -23,9 +23,9 @@ func wakes(ctx context.Context, _ string, w io.Writer) error {
 	})
 }
 
-func readWakes(_ context.Context, _ *App, j dispatch.Job) (ownChange[*clockStream], error) {
+func readWakes(_ context.Context, _ *App, by mainloop.Fired) (ownChange[*clockStream], error) {
 	var woke *time.Time
-	for _, ev := range j.Why.Observed() {
+	for _, ev := range by.Observed {
 		logf("the computer woke up (asleep %v)", ev.Data["asleep"])
 		woke = &ev.At
 	}
@@ -37,7 +37,7 @@ func readWakes(_ context.Context, _ *App, j dispatch.Job) (ownChange[*clockStrea
 	}, nil
 }
 
-func (a *App) untilSettled(ctx context.Context, name string) bool {
+func (a *App) untilSettled(ctx context.Context, name string, waits func()) bool {
 	woke := a.graph.clock().woke.Load()
 	if woke == nil {
 		return true
@@ -47,5 +47,6 @@ func (a *App) untilSettled(ctx context.Context, name string) bool {
 		return true
 	}
 	logf("%s: waiting %s for the network, as the computer just woke", name, left.Round(time.Second))
+	waits()
 	return sysenv.Wait(ctx, left)
 }

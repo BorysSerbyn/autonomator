@@ -7,8 +7,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -43,7 +43,7 @@ var readLatestRelease = func(ctx context.Context, a *App) (*releaseRead, error) 
 	return read, err
 }
 
-func readRelease(ctx context.Context, a *App, _ dispatch.Job) (ownChange[*appUpdate], error) {
+func readRelease(ctx context.Context, a *App, _ mainloop.Fired) (ownChange[*appUpdate], error) {
 	if r := a.graph.appUpdate().release.Load(); r != nil && time.Since(r.At) < releaseKept {
 		return nil, r.Err()
 	}
@@ -96,27 +96,27 @@ func (c *updateStarting) recordedIn(a update.Attempt) bool {
 	return a.Recorded && !a.Progress.StartedAt.Before(c.At)
 }
 
-func (n *appUpdate) install(a *App) task {
+func (n *appUpdate) install(a *App) toOutside {
 	s := n.start.Load()
 	if s == nil || s.Tag == "" {
-		return task{}
+		return toOutside{}
 	}
-	t := task{request: s.Tag + " at " + s.At.Format(time.RFC3339Nano)}
-	if n.starting(time.Now(), n.attempt.Load()) == s {
-		t.do = func(context.Context) error {
-			logf("update: installing %s automatically (this is %s)", s.Tag, product.Version)
-			err := a.Layout.startUpdate(s.Tag, true)
-			if err == nil {
-				return nil
-			}
-			logf("update: %s couldn't start: %v", s.Tag, err)
-			if tried, unread := a.Layout.updateAttempt(); unread == nil && s.recordedIn(tried) {
-				return nil
-			}
-			return err
+	asked := s.Tag + " at " + s.At.Format(time.RFC3339Nano)
+	if n.starting(time.Now(), n.attempt.Load()) != s {
+		return toOutside{request: asked}
+	}
+	return doing(func(context.Context) error {
+		logf("update: installing %s automatically (this is %s)", s.Tag, product.Version)
+		err := a.Layout.startUpdate(s.Tag, true)
+		if err == nil {
+			return nil
 		}
-	}
-	return t
+		logf("update: %s couldn't start: %v", s.Tag, err)
+		if tried, unread := a.Layout.updateAttempt(); unread == nil && s.recordedIn(tried) {
+			return nil
+		}
+		return err
+	}).onceFor(asked)
 }
 
 type updateAsked struct{}
@@ -196,7 +196,7 @@ func appUpdateJudged(a *update.Attempt, now time.Time, hooks hooksGo) (v statust
 	return hooks.shownIn(v)
 }
 
-func readUpdate(_ context.Context, a *App, _ dispatch.Job) (ownChange[*appUpdate], error) {
+func readUpdate(_ context.Context, a *App, _ mainloop.Fired) (ownChange[*appUpdate], error) {
 	blocked := autoBlocked()
 	attempt, err := a.Layout.updateAttempt()
 	return func(n *appUpdate) error {

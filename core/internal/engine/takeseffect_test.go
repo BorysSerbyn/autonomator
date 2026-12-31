@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,10 +17,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
@@ -142,24 +140,6 @@ func TestAnAutomationDeletedByHandLeavesTheDaemon(t *testing.T) {
 		t.Fatal(err)
 	}
 	within(t, "it left run status", time.Now(), func() bool { return statusHook(a, "backup") == nil })
-}
-
-func TestADeletedAutomationLeavesNoToDoList(t *testing.T) {
-	a := testApp(t)
-	addOnEvents(t, a, "backup", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 2 1 1 *\"\neach-run: stands-alone\n", "true\n")
-	missed := time.Now().Add(-time.Hour).Truncate(time.Hour)
-	items := ok(todo.Open(a.Layout.ToDo("backup")))(t)
-	must(t, items.Add(todo.Missed(missed, missed, occurrence.StoredClock)))
-	startDaemon(t, a, "backup")
-	if h := statusHook(a, "backup"); h == nil || h.Gaps != 1 {
-		t.Fatalf("its gap: %+v", h)
-	}
-	if _, err := asked(a).Delete(Hooks, "backup"); err != nil {
-		t.Fatal(err)
-	}
-	if left := ok(ok(todo.Open(a.Layout.ToDo("backup")))(t).All())(t); len(left) != 0 {
-		t.Fatalf("still on its list: %+v", left)
-	}
 }
 
 func TestAStreamThatFailsIsRedBeforeTheNextPass(t *testing.T) {
@@ -306,13 +286,13 @@ func TestAFolderThatDoesntAnswerHoldsUpNothingAPersonWaitsFor(t *testing.T) {
 		waits := func(long time.Duration) {
 			t.Helper()
 			began := time.Now()
-			if err := a.graph.run(t.Context(), n.checker); !errors.Is(err, dispatch.ErrStuck) || time.Since(began) != long {
+			if err := a.graph.run(t.Context(), n.checker); !errors.Is(err, mainloop.ErrStuck) || time.Since(began) != long {
 				t.Fatalf("waited %s: %v", time.Since(began), err)
 			}
 		}
 		runs := func() error {
-			r := &automationRun{g: a.graph, n: n, def: n.runnable(), dryRun: true, log: io.Discard}
-			release, err := r.turn(t.Context(), time.Now())
+			r := dryRunOf(t.Context(), n)
+			release, err := r.prepares(t.Context())
 			if release != nil {
 				release()
 			}
@@ -352,7 +332,7 @@ func TestAFolderThatDoesntAnswerHoldsUpNothingAPersonWaitsFor(t *testing.T) {
 		}
 		time.Sleep(2 * time.Second)
 		synctest.Wait()
-		if n.folderUnchecked() || a.graph.disp.IsStuck(n.checker.Name()) {
+		if n.folderUnchecked() || a.graph.loop.IsStuck(n.checker.Name()) {
 			t.Fatalf("set to another folder: unchecked %t", n.folderUnchecked())
 		}
 	})
@@ -432,7 +412,7 @@ func TestWhatComesBeforeAnEditMadeByHandIsCheckedStillRuns(t *testing.T) {
 	p := pipelineOf(t, a)
 	tick, hour := ticksOn(t, p), time.Now().Truncate(time.Hour)
 	tick(hour.Add(-time.Minute))
-	p.disp.Wait()
+	p.loop.Going.Wait()
 
 	choosesByHand(t, a, "claude-code")
 	writeFile(t, promptPath(a.Layout, "brief", brief(is)), listingProviders(brief(is)))
@@ -445,7 +425,7 @@ func TestWhatComesBeforeAnEditMadeByHandIsCheckedStillRuns(t *testing.T) {
 	}
 	hear(p, "cal", event("standup", "meeting.started", time.Now()))
 	tick(hour.Add(time.Second))
-	p.disp.Wait()
+	p.loop.Going.Wait()
 	for _, name := range []string{"brief", "sorter"} {
 		if run := lastRunOf(a, name); run == nil || run.Outcome != runstatus.OutcomeSuccess {
 			t.Errorf("%s: %+v", name, run)

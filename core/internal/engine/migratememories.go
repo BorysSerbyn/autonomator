@@ -17,6 +17,9 @@ import (
 )
 
 func memoriesOfEach(a *App, _ secrets.Store) error {
+	if err := a.Layout.sees(Hooks); err != nil {
+		return err
+	}
 	l := a.Layout
 	dir := l.in("memories")
 	files := glob(dir, "*.md")

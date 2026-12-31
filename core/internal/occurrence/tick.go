@@ -36,6 +36,6 @@ func TickOf(ev Observed) (Tick, bool) {
 	return Tick{Since: since, At: now}, unread == nil && err == nil
 }
 
-func (t Tick) comesBack() bool { return t.Since.IsZero() || t.At.Sub(t.Since) > away }
+func (t Tick) ComesBack() bool { return t.Since.IsZero() || t.At.Sub(t.Since) > away }
 
 func (s Schedule) Within(hook string, t Tick) (Expected, bool) { return s.Latest(hook, t.Since, t.At) }

@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -185,7 +185,7 @@ func TestAServerThatRejectedASignInIsAskedAgainOnlyOnceItHasANewOne(t *testing.T
 		t.Helper()
 		before := asked.Load()
 		ownOf(a).asksToCheck(Providers.node(testProvider), &SignIn{name: "cal"})
-		p.disp.Wait()
+		p.loop.Going.Wait()
 		return asked.Load() - before
 	}
 	if err := a.graph.run(context.Background(), cal.checker); err != nil || !cal.needsSignIn() {
@@ -196,7 +196,7 @@ func TestAServerThatRejectedASignInIsAskedAgainOnlyOnceItHasANewOne(t *testing.T
 			t.Fatalf("a command that has nothing to do with it asked its server %d times", n)
 		}
 	}
-	if did, err := cal.tryReaching(context.Background(), a, dispatch.Job{}); err != nil || did != nil {
+	if did, err := cal.tryReaching(context.Background(), a, mainloop.Fired{}); err != nil || did != nil {
 		t.Fatalf("the clock asked again at once: %v %v", did, err)
 	}
 	signIn("new")
@@ -344,7 +344,7 @@ func TestAStuckRunIsToldOnce(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "backup", "autonomator.schedule: \"0 9 * * *\"\nautonomator.outcome: {done: Done, nothingToDo: []}\n")
 	setEnabled(t, a, "backup", true)
-	recordRan(t, a, "backup", runstatus.Run{StartedAt: time.Now().Add(-3 * time.Hour), Outcome: runstatus.OutcomeRunning})
+	nowGoes(t, a, "backup", runstatus.Run{StartedAt: time.Now().Add(-3 * time.Hour), Outcome: runstatus.OutcomeRunning})
 	var told []string
 	for range 2 {
 		s := a.graph.shownAt(t, time.Now())
@@ -393,7 +393,7 @@ func watchedAs(t *testing.T, a *App) (shows func(v StatusQuery) *runstatus.Statu
 	}
 	return func(v StatusQuery) *runstatus.Status {
 		t.Helper()
-		a.graph.disp.Wait()
+		a.graph.loop.Going.Wait()
 		is, _ := a.graph.watching.last()
 		part := ok(is.partFor(v))(t)
 		return decoded(t, part)
@@ -414,7 +414,7 @@ func TestOnlyATickMovesValidUntil(t *testing.T) {
 	shows := watchedAs(t, a)
 	first := shows(StatusQuery{Detail: runstatus.DetailAll})
 	tick := first.ValidUntil.Add(occurrence.TickEvery)
-	if err := a.graph.writer.apply(&changeOf[*clockStream]{a.graph.clock(), func(n *clockStream) error { return n.ticked.holds(tick) }}); err != nil {
+	if err := a.graph.writer.apply(&changeOf[*clockStream]{a.graph.clock(), func(n *clockStream) error { return n.ticked.holds(timeRead{at: tick}) }}); err != nil {
 		t.Fatal(err)
 	}
 	if s := shows(StatusQuery{Detail: runstatus.DetailAll}); !s.ValidUntil.Equal(tick.Add(HeartbeatTTL)) || !reflect.DeepEqual(s.Nodes, first.Nodes) {

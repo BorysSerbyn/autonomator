@@ -2,11 +2,12 @@ package engine
 
 import (
 	"context"
+	"errors"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 )
 
-func readConvertedBy(_ context.Context, a *App, _ dispatch.Job) (ownChange[*dataFolder], error) {
+func readConvertedBy(_ context.Context, a *App, _ mainloop.Fired) (ownChange[*dataFolder], error) {
 	newer := a.Layout.migratedByNewer()
 	return func(n *dataFolder) error {
 		if newer == nil {
@@ -17,10 +18,17 @@ func readConvertedBy(_ context.Context, a *App, _ dispatch.Job) (ownChange[*data
 	}, nil
 }
 
-func (n *dataFolder) stopForTheNewer(a *App) task {
-	newer := n.newer.Load()
-	if newer == nil {
-		return task{}
+var errConvertsNow = errors.New("what an earlier version left can be converted now")
+
+func (n *dataFolder) stopToStartAgain(a *App) toOutside {
+	var why error
+	if newer := n.newer.Load(); newer != nil {
+		why = *newer
+	} else if n.canGoOn.Load() != nil {
+		why = errConvertsNow
 	}
-	return task{do: func(context.Context) error { a.graph.stopsFor(*newer); return nil }}
+	if why == nil {
+		return toOutside{}
+	}
+	return doing(func(context.Context) error { a.graph.stopsFor(why); return nil })
 }

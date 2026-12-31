@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
@@ -15,17 +15,17 @@ func (a *App) longGone(o needsTrust) bool {
 	return o.installed().goneBefore(time.Now().AddDate(0, 0, -a.Settings().Int("history.retention-days"))) && o.saved() != nil
 }
 
-func deleteSecretsOnceGone(o needsTrust) func(a *App) task {
-	return func(a *App) task {
+func deleteSecretsOnceGone(o needsTrust) func(a *App) toOutside {
+	return func(a *App) toOutside {
 		if !a.longGone(o) {
-			return task{}
+			return toOutside{}
 		}
-		return task{do: func(context.Context) error { return deleteSecrets(a.Plugins.Secrets, secretKeysOf(o)) }}
+		return doing(func(context.Context) error { return deleteSecrets(a.Plugins.Secrets, secretKeysOf(o)) })
 	}
 }
 
 func forgetOnceGone(o needsTrust) changing[needsTrust] {
-	return func(_ context.Context, a *App, _ dispatch.Job) (ownChange[needsTrust], error) {
+	return func(_ context.Context, a *App, _ mainloop.Fired) (ownChange[needsTrust], error) {
 		if !a.longGone(o) || slices.ContainsFunc(secretKeysOf(o), func(key string) bool {
 			_, stored, err := secrets.Lookup(a.Plugins.Secrets, key)
 			return stored || err != nil

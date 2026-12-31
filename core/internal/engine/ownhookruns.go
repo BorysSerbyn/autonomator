@@ -6,9 +6,8 @@ import (
 	"maps"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
@@ -18,28 +17,28 @@ func (g *graph) run(ctx context.Context, hooks ...Hook) error {
 }
 
 func (g *graph) runInTheirPace(ctx context.Context, hooks ...Hook) error {
-	jobs := make([]dispatch.Job, len(hooks))
+	each := make([]mainloop.Given, len(hooks))
 	for i, h := range hooks {
-		jobs[i] = dispatch.Job{Why: occurrence.Of(h.Name(), occurrence.OnEvent), InItsPace: true}
+		each[i] = mainloop.Given{To: h, InItsPace: true}
 	}
-	return g.awaits(ctx, jobs)(ctx)
+	return g.awaits(ctx, each)(ctx)
 }
 
 func (g *graph) asksFor(ctx context.Context, hooks ...Hook) (ran func(ctx context.Context) error) {
 	return g.awaits(ctx, byHandNow(hooks...))
 }
 
-func (g *graph) awaits(ctx context.Context, jobs []dispatch.Job) (ran func(ctx context.Context) error) {
-	ended := g.disp.Awaiting(ctx, jobs...)
-	return func(ctx context.Context) error { return errors.Join(ended(ctx), g.disp.OnceBuilt(ctx)) }
+func (g *graph) awaits(ctx context.Context, each []mainloop.Given) (ran func(ctx context.Context) error) {
+	ended := g.loop.Gives(ctx, each...)
+	return func(ctx context.Context) error { return errors.Join(ended(ctx), g.loop.OnceBuilt(ctx)) }
 }
 
-func byHandNow(hooks ...Hook) []dispatch.Job {
-	jobs := make([]dispatch.Job, len(hooks))
+func byHandNow(hooks ...Hook) []mainloop.Given {
+	each := make([]mainloop.Given, len(hooks))
 	for i, h := range hooks {
-		jobs[i] = dispatch.Job{Why: occurrence.Of(h.Name(), occurrence.Manual)}
+		each[i] = mainloop.Given{To: h, ByHand: true}
 	}
-	return jobs
+	return each
 }
 
 type whichFailed struct{ namedValue[failedHooks] }

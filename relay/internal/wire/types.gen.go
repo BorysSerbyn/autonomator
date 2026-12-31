@@ -347,9 +347,12 @@ type RunRecord struct {
 	Program       *ProgramExecution `json:"program,omitempty"`
 	Events        []Event           `json:"events,omitempty"`
 	EventsNotKept int               `json:"eventsNotKept,omitempty"`
+	EventsNamed   []string          `json:"eventsNamed,omitempty"`
 	PlanLimit     *LimitHit         `json:"planLimit,omitempty"`
 	Unpriced      string            `json:"unpriced,omitempty"`
 	Counted       bool              `json:"counted,omitempty"`
+	StandsAlone   bool              `json:"standsAlone,omitempty"`
+	AskedAt       *time.Time        `json:"askedAt,omitempty"`
 }
 
 type RunStatus struct {

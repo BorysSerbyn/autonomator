@@ -3,7 +3,7 @@ package engine
 import "testing"
 
 func TestNoClientSubmitsWhatOnlyTheDaemonRecords(t *testing.T) {
-	for _, kind := range []string{"ranRun", "ranEnded", "gapsCameDue", "catchUpEnded"} {
+	for _, kind := range []string{"runStarts", "runEnds", "gapsCameDue", "catchUpEnded"} {
 		if _, err := requestOf(map[string]any{"kind": kind, "fields": map[string]any{}}); err == nil {
 			t.Errorf("the socket takes %s", kind)
 		}

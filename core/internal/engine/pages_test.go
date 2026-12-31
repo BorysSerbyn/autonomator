@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
@@ -155,10 +154,7 @@ func TestARefusedUninstallRemovesNothing(t *testing.T) {
 		says string
 	}{
 		"one of its automations runs": {func(t *testing.T, a *App) {
-			ok(0, a.change(&changeOf[*automation]{a.graph.automation("counts"), func(n *automation) error {
-				n.notes(history.Entry{Run: runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning}}, nil)
-				return nil
-			}}))(t)
+			nowGoes(t, a, "counts", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning})
 		}, "counts has a run going"},
 		"one of mine relies on its automation": {func(t *testing.T, a *App) {
 			writePrompt(t, a, "brief", "autonomator.outcome: {done: Done, nothingToDo: []}\nautonomator.relies-on: [counts]\n")

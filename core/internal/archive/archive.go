@@ -38,6 +38,7 @@ type Archive[E Entry[E]] struct {
 	mu      sync.RWMutex
 	kept    []E
 	lost    []Filing
+	letGo   time.Time
 	says    []func()
 	nowhere error
 }
@@ -57,6 +58,7 @@ func Open[E Entry[E]](dir string, keep Keep[E]) (*Archive[E], error) {
 	for i, f := range slices.Backward(filed) {
 		recent := a.recent(len(filed)-1-i, f.At, now)
 		if !recent && reached && keep.While == nil {
+			a.letsGoOf(f.At)
 			continue
 		}
 		e, err := a.read(f.ID)
@@ -67,6 +69,9 @@ func Open[E Entry[E]](dir string, keep Keep[E]) (*Archive[E], error) {
 		reached = reached || keep.BackTo(e)
 		if recent || a.passes(e) {
 			a.kept = append(a.kept, a.held(e))
+		} else {
+			_, at := e.Filed()
+			a.letsGoOf(at)
 		}
 	}
 	slices.SortFunc(a.kept, order)
@@ -79,6 +84,21 @@ func InMemory[E Entry[E]](keep Keep[E]) *Archive[E] { return &Archive[E]{keep: k
 func Nowhere[E Entry[E]](why error) *Archive[E] { return &Archive[E]{nowhere: why} }
 
 func (a *Archive[E]) Writable() error { return a.nowhere }
+
+func (a *Archive[E]) TriesToWrite() error {
+	if a.nowhere != nil || a.dir == "" {
+		return a.nowhere
+	}
+	if err := os.MkdirAll(a.dir, 0o700); err != nil {
+		return err
+	}
+	tried := filepath.Join(a.dir, ".tried")
+	err := os.WriteFile(tried, make([]byte, aBlock), 0o600)
+	_ = os.Remove(tried)
+	return err
+}
+
+const aBlock = 4 << 10
 
 func (a *Archive[E]) Tells(says func()) { a.says = append(a.says, says) }
 
@@ -200,10 +220,18 @@ func (a *Archive[E]) forget(now time.Time) {
 		_, at := e.Filed()
 		if a.recent(len(a.kept)-1-i, at, now) || a.passes(e) {
 			kept = append(kept, e)
+		} else {
+			a.letsGoOf(at)
 		}
 	}
 	clear(a.kept[len(kept):])
 	a.kept = kept
+}
+
+func (a *Archive[E]) letsGoOf(at time.Time) {
+	if at.After(a.letGo) {
+		a.letGo = at
+	}
 }
 
 func (a *Archive[E]) passes(e E) bool {
@@ -270,24 +298,31 @@ func (a *Archive[E]) Newest(passes func(E) bool) (E, bool) {
 	return none, false
 }
 
-func (a *Archive[E]) NewestSince(at time.Time, passes func(E) bool) (E, bool, error) {
-	if e, ok := a.Newest(passes); ok {
-		return e, true, nil
-	}
+func (a *Archive[E]) Back(to func() time.Time, do func(*E)) error {
 	filed, err := a.Listed()
 	errs := []error{err}
 	for _, f := range slices.Backward(filed) {
-		if f.At.Before(at.Truncate(time.Second)) {
+		if f.At.Before(to().Truncate(time.Second)) {
 			break
 		}
-		e, err := a.Get(f.ID)
-		if err == nil && passes(e) {
-			return e, true, errors.Join(errs...)
+		e, err := a.inMemoryOrOnDisk(f.ID)
+		if err == nil {
+			do(&e)
 		}
 		errs = append(errs, err)
 	}
-	var none E
-	return none, false, errors.Join(errs...)
+	return errors.Join(errs...)
+}
+
+func (a *Archive[E]) inMemoryOrOnDisk(id string) (E, error) {
+	a.mu.RLock()
+	i := a.index(id)
+	if i >= 0 {
+		defer a.mu.RUnlock()
+		return a.kept[i], nil
+	}
+	a.mu.RUnlock()
+	return a.Get(id)
 }
 
 func (a *Archive[E]) Get(id string) (E, error) {
@@ -303,43 +338,54 @@ func (a *Archive[E]) Get(id string) (E, error) {
 	return none, fmt.Errorf("%w: %s", ErrNone, id)
 }
 
-func (a *Archive[E]) From(at time.Time) ([]E, error) {
+func (a *Archive[E]) From(at time.Time) (out []E, err error) {
+	err = a.eachOnDisk(at, func(e *E) {
+		if _, when := (*e).Filed(); !when.Before(at) {
+			out = append(out, *e)
+		}
+	})
+	return out, err
+}
+
+func (a *Archive[E]) Since(at time.Time, each func(*E)) error {
+	if a.keepsAllSince(at) {
+		a.KeptSince(at, each)
+		return nil
+	}
+	return a.eachOnDisk(at, each)
+}
+
+func (a *Archive[E]) eachOnDisk(at time.Time, each func(*E)) error {
+	at = at.Truncate(time.Second)
 	filed, err := a.Listed()
 	errs := []error{err}
-	var out []E
 	for _, f := range filed {
-		if f.At.Before(at.Truncate(time.Second)) {
+		if f.At.Before(at) {
 			continue
 		}
 		e, err := a.Get(f.ID)
 		_, when := e.Filed()
 		switch {
 		case err == nil && !when.Before(at):
-			out = append(out, e)
+			each(&e)
 		case err != nil && !errors.Is(err, ErrNone):
 			errs = append(errs, err)
 		}
 	}
-	return out, errors.Join(errs...)
+	return errors.Join(errs...)
 }
 
-func (a *Archive[E]) Since(at time.Time, each func(*E)) error {
-	if a.eachKeptSince(at, each) {
-		return nil
-	}
-	filed, err := a.From(at)
-	for i := range filed {
-		each(&filed[i])
-	}
-	return err
-}
-
-func (a *Archive[E]) eachKeptSince(at time.Time, each func(*E)) (all bool) {
+func (a *Archive[E]) keepsAllSince(at time.Time) bool {
+	at = at.Truncate(time.Second)
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	if time.Since(at) >= a.keep.Within || slices.ContainsFunc(a.lost, func(f Filing) bool { return !f.At.Before(at.Truncate(time.Second)) }) {
-		return false
-	}
+	return time.Since(at) < a.keep.Within && a.letGo.Before(at) && !slices.ContainsFunc(a.lost, func(f Filing) bool { return !f.At.Before(at) })
+}
+
+func (a *Archive[E]) KeptSince(at time.Time, each func(*E)) {
+	at = at.Truncate(time.Second)
+	a.mu.RLock()
+	defer a.mu.RUnlock()
 	from, _ := slices.BinarySearchFunc(a.kept, at, func(e E, at time.Time) int {
 		_, when := e.Filed()
 		return when.Compare(at)
@@ -347,7 +393,6 @@ func (a *Archive[E]) eachKeptSince(at time.Time, each func(*E)) (all bool) {
 	for i := range a.kept[from:] {
 		each(&a.kept[from+i])
 	}
-	return true
 }
 
 func (a *Archive[E]) EachKept(do func(*E)) {

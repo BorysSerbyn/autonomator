@@ -439,6 +439,13 @@
       "type": "integer",
       "description": "EventsNotKept is how many of a batch's oldest events weren't kept, past EventsCap."
     },
+    "eventsNamed": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "description": "EventsNamed names the events that weren't kept, each as stream:id. A\nrun recorded by an older version has only their number."
+    },
     "planLimit": {
       "$ref": "#/$defs/LimitHit",
       "description": "PlanLimit is the limit of the Claude plan a prompt's run was stopped by."
@@ -450,6 +457,15 @@
     "counted": {
       "type": "boolean",
       "description": "Counted is true for a run its rate counts: one the daemon let through\non its schedule or its events, or dropped for its rate or for the runs\nof it waiting already."
+    },
+    "standsAlone": {
+      "type": "boolean",
+      "description": "StandsAlone is true when each run of the automation counted (each-run:\nstands-alone) as this one was queued."
+    },
+    "askedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "AskedAt is when the catch-up was asked for, for a run that catches up on a gap."
     }
   },
   "additionalProperties": false,

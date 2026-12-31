@@ -95,8 +95,8 @@ func TestAHistoryEndsTheRunACrashCutOffAndLeavesTheOneGoingAlone(t *testing.T) {
 	leaves := func(name string, outcome runstatus.Outcome) {
 		run := runstatus.Run{Hook: name, StartedAt: time.Now(), Outcome: outcome, Deadline: new(time.Now().Add(time.Hour))}
 		if name == "going" {
-			recordRan(t, a, name, run)
-		} else if err := a.change(&changeOf[*runHistory]{of(name), func(n *runHistory) error { return n.files(history.Entry{Run: run}) }}); err != nil {
+			nowGoes(t, a, name, run)
+		} else if err := a.change(&changeOf[*runHistory]{of(name), func(n *runHistory) error { _, err := n.files(history.Entry{Run: run}); return err }}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -104,7 +104,7 @@ func TestAHistoryEndsTheRunACrashCutOffAndLeavesTheOneGoingAlone(t *testing.T) {
 	leaves("sync", runstatus.OutcomeQueued)
 	leaves("going", runstatus.OutcomeRunning)
 	for name, why := range map[string]string{"backup": "during the run", "sync": "while the run waited for its turn", "going": ""} {
-		if err := decidedNow(a, of(name), of(name).writesDown); err != nil {
+		if err := decidedNow(a, of(name), of(name).endsWhatACrashCutOff); err != nil {
 			t.Fatal(err)
 		}
 		if run := of(name).newest(isALastRun); (run.Outcome == runstatus.OutcomeFailed) != (why != "") || !strings.HasSuffix(run.Reason, why) {

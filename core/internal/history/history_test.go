@@ -128,6 +128,38 @@ func TestABatchKeepsItsNewestEvents(t *testing.T) {
 	}
 }
 
+func TestALineIsForEveryEventOfItsBatchHoweverBig(t *testing.T) {
+	var evs []occurrence.Observed
+	for i := range 40 {
+		evs = append(evs, occurrence.Observed{ID: fmt.Sprint(i), Stream: "mail", At: t0, Data: map[string]any{"body": strings.Repeat("x", 10<<10)}})
+	}
+	filed := archive.Stamp(t0)
+	line := Entry{Run: runstatus.Run{Hook: "triage", StartedAt: t0, Origin: occurrence.OnEvent, Occurrence: evs[39].Key()}, Events: evs}.FiledAs(filed).FiledAs(filed)
+	if len(line.EventsNamed) != line.EventsNotKept || line.EventsNotKept == 0 || line.EventsNamed[0] != "mail:0" {
+		t.Fatalf("%d not kept, named %v", line.EventsNotKept, line.EventsNamed)
+	}
+	older := line
+	older.EventsNamed = nil
+	other := occurrence.Observed{ID: "40", Stream: "mail", At: t0}
+	for what, c := range map[string]struct {
+		line      Entry
+		of        []occurrence.Observed
+		ran, left int
+	}{
+		"its oldest event":                         {line, evs[:1], 1, 0},
+		"all of them":                              {line, evs, 40, 0},
+		"its oldest, and one that came after":      {line, []occurrence.Observed{evs[0], other}, 1, 1},
+		"one that isn't its":                       {line, []occurrence.Observed{other}, 0, 1},
+		"all of them, in an older version's line":  {older, evs, 40, 0},
+		"its newest, in an older version's line":   {older, evs[39:], 1, 0},
+		"one that isn't an older version's line's": {older, []occurrence.Observed{other}, 0, 1},
+	} {
+		if ran, left := (WhatFor{Events: c.of}).RanIn(&c.line); len(ran.Events) != c.ran || len(left.Events) != c.left {
+			t.Errorf("%s: %d ran and %d are left, want %d and %d", what, len(ran.Events), len(left.Events), c.ran, c.left)
+		}
+	}
+}
+
 func TestAPageReadsOnlyItsRuns(t *testing.T) {
 	dir := t.TempDir()
 	for i := range 50 {

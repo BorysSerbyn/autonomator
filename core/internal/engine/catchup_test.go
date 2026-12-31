@@ -7,10 +7,12 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -152,7 +154,7 @@ func TestBackfill(t *testing.T) {
 	if _, err := asked(a).PlanCatchUp("sheet", Backfill{}, true, now); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.requestCatchUp("sheet", made); err != nil {
+	if err := a.requestCatchUp(t.Context(), "sheet", made); err != nil {
 		t.Fatal(err)
 	}
 	if gaps, _ := asked(a).Gaps(x.Name(), now); len(gaps) != 4 {
@@ -173,6 +175,168 @@ func TestBackfill(t *testing.T) {
 	if _, err := ParseBackfill("", "", []string{now.Add(time.Hour).Format("2006-01-02T15:04")}, now); err == nil {
 		t.Fatal("a day after today")
 	}
+}
+
+func TestALargeBatchThatFailedIsKeptWholeAcrossARestartUntilItWorks(t *testing.T) {
+	a := testApp(t)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
+	addOnEvents(t, a, "triage", "triage.prompt", "---\nautonomator.on: {stream: cal}\nautonomator.batch: true\nautonomator.each-run: stands-alone\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
+	var batch []occurrence.Observed
+	for i := range 10 {
+		ev := event("m"+strconv.Itoa(i), "meeting.started", time.Now())
+		ev.Data = map[string]any{"notes": strings.Repeat("x", 2*history.EventsCap)}
+		batch = append(batch, ev)
+	}
+	recordRun(a, occurrence.Of("triage", occurrence.OnEvent, batch...), runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeFailed})
+	a = a.reloaded(t)
+	if gaps := ok(asked(a).Gaps("triage", time.Now()))(t); len(gaps) != 1 {
+		t.Fatalf("its gaps: %+v", gaps)
+	}
+	n := a.graph.automation("triage")
+	its := n.history()
+	keeps := func() (whole int) {
+		t.Helper()
+		must(t, decidedNow(a, its, its.prune))
+		for _, ev := range ok(its.runs.From(time.Now().Add(-time.Hour)))(t)[0].Events {
+			if ev.Data != nil {
+				whole++
+			}
+		}
+		return whole
+	}
+	why, _, err := n.recall(n.openGaps(time.Now())[0])
+	if err != nil || why.Len() != len(batch) || keeps() != len(batch) {
+		t.Fatalf("it would run again for %d, and keeps %d, of %d", why.Len(), keeps(), len(batch))
+	}
+	path := ok(a.InstalledAutomation("triage"))(t).Path()
+	was := mustRead(t, path)
+	for what, change := range map[string]func(){
+		"its file can't be read": func() { writeFile(t, path, "---\nautonomator.on: [\n---\nGo.\n") },
+		"its file is taken out":  func() { must(t, os.Remove(path)) },
+	} {
+		change()
+		loaded(a)
+		if left := keeps(); left != len(batch) {
+			t.Errorf("while %s, it keeps %d of %d", what, left, len(batch))
+		}
+		writeFile(t, path, was)
+		loaded(a)
+		if open := n.openGaps(time.Now()); len(open) != 1 {
+			t.Errorf("once that's over, after %s, its gaps are %+v", what, open)
+		}
+	}
+	recordRun(a, why, runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess})
+	if left := keeps(); left != 1 {
+		t.Fatalf("once it worked, it still keeps %d", left)
+	}
+}
+
+func TestABatchKeptInPartIsCaughtUpOnForWhatIsLeftAndSaysWhatIsLost(t *testing.T) {
+	a := testApp(t)
+	m := &fakeModel{gate: make(chan struct{}), started: make(chan struct{}, 9)}
+	close(m.gate)
+	useModel(t, a, m)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
+	addOnEvents(t, a, "sheet", "sheet.prompt", "---\nautonomator.on: {stream: cal}\nautonomator.batch: true\nautonomator.each-run: stands-alone\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
+	var batch []occurrence.Observed
+	for i := range 4 {
+		ev := event("m"+strconv.Itoa(i), "meeting.started", time.Now().Add(-2*time.Hour))
+		ev.Data = map[string]any{"notes": strings.Repeat("x", history.EventsCap/3)}
+		batch = append(batch, ev)
+	}
+	at := time.Now().Add(-2 * time.Hour)
+	recordRun(a, occurrence.Of("sheet", occurrence.OnEvent, batch...), runstatus.Run{StartedAt: at, FinishedAt: &at, Outcome: runstatus.OutcomeFailed, Reason: "it broke"})
+	n := loaded(a).automation("sheet")
+	n.history().looksForItsGaps(t.Context())
+	for _, window := range []string{"1h", "24h"} {
+		changeSetting(t, a, "automations.sheet.catch-up-window", window)
+		loaded(a)
+		must(t, decidedNow(a, n.history(), n.history().prune))
+	}
+	for _, round := range []string{"what is left", "what is lost"} {
+		t.Run(round, func(t *testing.T) {
+			b := a.reloaded(t)
+			useModel(t, b, m)
+			startDaemon(t, b, "sheet")
+			must(t, NewClient(b.Layout).StartCatchUp(t.Context(), "sheet", nil))
+			waitUntil(t, "its catch-up over", func() bool { return !b.graph.automation("sheet").catchesUp() && !b.graph.runsOrWillRun("sheet") })
+			var got []string
+			for _, r := range ok(history.List(b.Layout.History(), history.Filter{Hook: "sheet"}))(t) {
+				for _, ev := range ok(b.runEntry(r.ID))(t).Events {
+					if r.Outcome == runstatus.OutcomeSuccess {
+						got = append(got, ev.ID)
+					}
+				}
+			}
+			if !slices.Equal(got, []string{"m2", "m3"}) {
+				t.Fatalf("it's caught up on for %q", got)
+			}
+			gaps := b.graph.automation("sheet").openGaps(time.Now())
+			if len(gaps) != 1 || !gaps[0].Has(batch[0]) || !gaps[0].Has(batch[1]) || gaps[0].Has(batch[2]) || !strings.Contains(gaps[0].Last.Reason, "kept") {
+				t.Fatalf("what's lost isn't said: %+v", gaps)
+			}
+		})
+	}
+}
+
+func TestAGapOutsideAShorterWindowIsBackOnceTheWindowIsLongAgain(t *testing.T) {
+	a := testApp(t)
+	addOnEvents(t, a, "sheet", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 0 1 1 *\"\neach-run: stands-alone\n", "true\n")
+	missedAt(t, a, "sheet", hoursAgo(5))
+	n := loaded(a).automation("sheet")
+	gapsAre := func(window string, want int) {
+		t.Helper()
+		changeSetting(t, a, "automations.sheet.catch-up-window", window)
+		loaded(a)
+		must(t, decidedNow(a, n.history(), n.history().prune))
+		must(t, ranByHand(a, n.history().looker))
+		if open := ok(asked(a).Gaps("sheet", time.Now()))(t); len(open) != want {
+			t.Fatalf("in the last %s its gaps are %+v", window, open)
+		}
+	}
+	gapsAre("24h", 1)
+	gapsAre("1h", 0)
+	gapsAre("24h", 1)
+}
+
+func TestABackfillFromBeforeTheWindowStaysAGapAcrossRestartsUntilItWorks(t *testing.T) {
+	a := testApp(t)
+	addOnEvents(t, a, "sheet", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 0 1 1 *\"\neach-run: stands-alone\n", "echo ran >> ran\n[ -e works ]\n")
+	old := time.Now().AddDate(0, 0, -60).Truncate(time.Hour)
+	must(t, a.requestCatchUp(t.Context(), "sheet", []time.Time{old}))
+	gapsAre := func(want ...runstatus.Outcome) {
+		t.Helper()
+		var is []runstatus.Outcome
+		for _, g := range ok(asked(a).Gaps("sheet", time.Now()))(t) {
+			if g.Occurrence == occurrence.Key(old) {
+				is = append(is, g.Outcome)
+			}
+		}
+		if !slices.Equal(is, want) {
+			t.Fatalf("its gap: %q, want %q", is, want)
+		}
+	}
+	catchesUpUntilItRan := func(times int, asks func()) {
+		t.Helper()
+		daemonUntil(t, a, "its catch-up over", func() bool {
+			if asks != nil && statusHook(a, "sheet") != nil {
+				asks()
+				asks = nil
+			}
+			ran, _ := os.ReadFile(filepath.Join(a.Layout.ProgramData("sheet"), "ran"))
+			return asks == nil && strings.Count(string(ran), "ran") == times && !a.graph.automation("sheet").catchesUp()
+		})
+		a = a.reloaded(t)
+	}
+	gapsAre("")
+	a.graph.savedAtStop()
+	a = a.reloaded(t)
+	gapsAre("")
+	catchesUpUntilItRan(1, nil)
+	gapsAre(runstatus.OutcomeFailed)
+	touch(t, filepath.Join(a.Layout.ProgramData("sheet"), "works"))
+	catchesUpUntilItRan(2, func() { must(t, NewClient(a.Layout).StartCatchUp(t.Context(), "sheet", nil)) })
+	gapsAre()
 }
 
 func TestCatchUpTakesThe20Oldest(t *testing.T) {
@@ -248,6 +412,46 @@ func TestACatchUpTheDaemonStoppedInGoesOnWhenItStarts(t *testing.T) {
 	}
 }
 
+func TestACatchUpWhoseEndWasToldBeforeTheDaemonDiedIsToldOnce(t *testing.T) {
+	a := testApp(t)
+	addOnEvents(t, a, "sheet", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\neach-run: stands-alone\n", "exit 0\n")
+	occ := hourlyGaps(t, a, "sheet", 3)
+	for round := range 2 {
+		must(t, a.change(&changeOf[*automation]{a.graph.automation("sheet"), func(n *automation) error { return n.told.holds(toldOfGaps{}) }}))
+		must(t, a.change(&catchUpRequested{Name: "sheet", At: time.Now()}))
+		a.graph.savedAtStop()
+		for died := range 2 {
+			b := a.reloaded(t)
+			n := b.graph.automation("sheet")
+			n.history().looksForItsGaps(t.Context())
+			must(t, b.change(&dismissedGaps{Name: "sheet", Occurrences: occ}))
+			must(t, decidedNow(b, n, n.settlesItsGaps))
+			must(t, decidedNow(b, b.graph.notifyTool(), saysHowCatchUpsWent))
+			if told := len(notificationsOf(t, b)); n.catchesUp() || told != round+1 {
+				t.Fatalf("catch-up %d, after %d crashes: it still catches up: %v, told %d times", round, died, n.catchesUp(), told)
+			}
+		}
+		time.Sleep(time.Second)
+	}
+}
+
+func TestACatchUpAskedForBeforeTheClockWasSetBackIsToldOnce(t *testing.T) {
+	a := testApp(t)
+	addOnEvents(t, a, "sheet", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\neach-run: stands-alone\n", "exit 0\n")
+	occ := hourlyGaps(t, a, "sheet", 3)
+	n := a.graph.automation("sheet")
+	n.history().looksForItsGaps(t.Context())
+	must(t, a.change(&catchUpRequested{Name: "sheet", At: time.Now().Add(2 * time.Hour)}))
+	must(t, a.change(&dismissedGaps{Name: "sheet", Occurrences: occ}))
+	must(t, decidedNow(a, n, n.settlesItsGaps))
+	for range 3 {
+		must(t, decidedNow(a, a.graph.notifyTool(), saysHowCatchUpsWent))
+	}
+	if told := len(notificationsOf(t, a)); n.catchesUp() || told != 1 {
+		t.Fatalf("it still catches up: %v, told %d times", n.catchesUp(), told)
+	}
+}
+
 func TestACatchUpIsOverWithItsLastGapWhateverElseRuns(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "sheet", "autonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\n")
@@ -260,9 +464,9 @@ func TestACatchUpIsOverWithItsLastGapWhateverElseRuns(t *testing.T) {
 	askedToRun(a, "other")
 	<-m.started
 	x := a.graph.automation("sheet")
-	must(t, a.requestCatchUp("sheet", nil))
-	must(t, a.change(&dismissedGaps{Name: "sheet", Occurrences: []string{x.toDo().items.Due()[0].Key()}, At: time.Now()}))
-	waitUntil(t, "its end", func() bool { return x.toDo().items.CatchingUp() == nil })
+	must(t, a.requestCatchUp(t.Context(), "sheet", nil))
+	must(t, a.change(&dismissedGaps{Name: "sheet", Occurrences: []string{x.toCatchUpOn()[0].Key()}, At: time.Now()}))
+	waitUntil(t, "its end", func() bool { return !x.catchesUp() })
 	if told := notificationsOf(t, a); len(told) != 1 || !strings.Contains(told[0].Title, "Caught up 0 of ") {
 		t.Fatalf("told %+v", told)
 	}

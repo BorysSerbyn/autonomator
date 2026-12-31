@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -36,7 +36,7 @@ func (g *graph) buildsItself(boot []part) *graph {
 	comes := readWhatComesWithTheApp()
 	keeps := n.told.keeper.on(string(stateChanges))
 	_ = g.writer.apply(&changeOf[*appNode]{n, func(n *appNode) error {
-		n.told.list.Store(&subscribers{of: map[statustree.Node][]*trigger{n: keeps}, to: map[string][]*trigger{anyPart: keeps}})
+		n.told.list.Store(&subscribers{of: map[statustree.Node][]*trigger{n: keeps}, to: map[heardIn][]*trigger{{mainloop.Building, anyPart}: keeps}})
 		return errors.Join(n.comesWith.holds(comes), n.desired.holds(desired.Only(n.Key()).OnceTheySay(map[string]desired.Says{n.Key(): saidBy(n)})))
 	}})
 	return g
@@ -52,58 +52,43 @@ func (g *graph) begins(ctx context.Context) (settled func(ctx context.Context) e
 	return settled
 }
 
-func (l *mainLoop) heardChanges(by context.Context, said []change) (heeded func(ctx context.Context) error) {
-	state := l.g.subscribedTo(string(stateChanges))
+func (l *mainLoop) heardChanges(by context.Context, said []change, awaited bool) (heeded func(ctx context.Context) error) {
 	evaluators := l.g.theApp().tells.Load()
-	is := l.newChange(by)
-	cause := l.g.disp.NewCause(is, l.g.theApp().onceOver())
-	var shows []dispatch.Job
+	set := l.newChange(by)
+	is := mainloop.Change{Parts: partsOfWhatWasSaid(said), Newcomers: l.newOn(l.g.subscribedTo(string(stateChanges))), Is: set}
 	if evaluators != l.told {
-		l.told, shows = evaluators, dueOn(evaluators.newcomers, justSubscribed, cause)
+		l.told, is.Evaluators = evaluators, slices.Clone(evaluators.newcomers)
 	}
-	jobs := given(l.newOn(state), changed(justSubscribed))
-	var things []change
 	for _, c := range said {
-		if set := dueOn(evaluators.whoHears(c.piece), c.piece, cause); len(set) > 0 {
-			shows, is.Of = append(shows, set...), append(is.Of, c.piece)
-		}
-		of := change{c.thing(), c.to}
-		if c != of {
-			jobs = append(jobs, given(state.hearing(c.piece), changed(c.piece))...)
-		}
-		if c.to != whoeverNamesIt && !slices.Contains(things, of) {
-			things = append(things, of)
+		if hear := evaluators.whoHears(c.piece); len(hear) > 0 {
+			is.Evaluators, set.Of = append(is.Evaluators, hear...), append(set.Of, c.piece)
 		}
 	}
-	for _, c := range things {
-		jobs = append(jobs, given(state.hearing(c.piece), changed(c.piece))...)
-		if c.to == anyone {
-			jobs = append(jobs, given(state.hearing(anyPart), changed(c.piece))...)
-		}
+	if !awaited {
+		l.g.loop.Changed(by, is)
+		return nil
 	}
-	if len(shows) > 0 {
-		l.g.underWay.Begins(is, cause.IsOver)
-	}
-	ended := l.g.disp.AwaitingWhatFollows(by, jobs...)
-	l.g.disp.Take(shows...)
+	ended := l.g.loop.ChangedAndFollows(by, is)
 	return func(ctx context.Context) error {
 		_ = ended(ctx)
 		return ctx.Err()
 	}
 }
 
-func dueOn(hooks []Hook, part string, cause dispatch.Cause) (jobs []dispatch.Job) {
-	ev := changed(part)
-	ev.Data = map[string]any{theCauses: []dispatch.Cause{cause}}
-	for _, h := range hooks {
-		if j, due := h.comesDue(ev); due {
-			jobs = append(jobs, j)
+func partsOfWhatWasSaid(said []change) (parts []mainloop.Part) {
+	for _, c := range said {
+		thing := c.thing()
+		if c.piece != thing {
+			parts = append(parts, mainloop.Part{Name: c.piece})
+		}
+		if of := (mainloop.Part{Name: thing, ToAny: c.to == anyone}); c.to != whoeverNamesIt && !slices.Contains(parts, of) {
+			parts = append(parts, of)
 		}
 	}
-	return jobs
+	return parts
 }
 
-func (l *mainLoop) newOn(to *subscribedTo) (added []*trigger) {
+func (l *mainLoop) newOn(to *subscribedTo) (added []mainloop.Trigger) {
 	is, was := to.list.Load(), l.welcomed[to]
 	if is != was {
 		l.welcomed[to] = is

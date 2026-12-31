@@ -176,7 +176,7 @@ func parted(name string) (thing, part string) {
 	return name[:at], name[at+2:]
 }
 
-var besidesAnAutomation = []string{"history", "to-do"}
+var besidesAnAutomation = []string{"history"}
 
 func isBesideOne(t *Thing) bool { return slices.Contains(besidesAnAutomation, t.Kind) }
 

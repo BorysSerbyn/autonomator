@@ -37,7 +37,7 @@ func newStatusCmd() *cobra.Command {
 			"goes or waits its turn. A node with nothing wrong of its own is red when something below it is. --detail picks how much: minimum, " +
 			"the node asked about alone, with its status and a summary; tree (the default), also every node below it, each with its status, " +
 			"its summary and the keys of the nodes directly below it; all, also each node's own problems, each with its fix, and the " +
-			"problems below it that reach it, and in --json what tends it (each check and fix in force, what it does and what triggers it, whether or not one fails) and whether it judges itself; graph, all's nodes each also drawn (its icon, its place, a label and a summary for pointing at it, " +
+			"problems below it that reach it, and in --json without --watch what tends it (each check and fix in force, what it does and what triggers it, whether or not one fails) and whether it judges itself; graph, all's nodes each also drawn (its icon, its place, a label and a summary for pointing at it, " +
 			"the route of each edge down from it), the drawing's size and a legend of the groups in it; loops, all's nodes drawn by how each is checked and kept instead: " +
 			"what tends it, what closes its loop, and the lines between them. evaluators, how each thing that's followed (the status first of all) is " +
 			"worked out: the state, the evaluators that hear it, and what's shown in the end, with the last changes that went through it. It's drawn for a room of --width by --height: " +

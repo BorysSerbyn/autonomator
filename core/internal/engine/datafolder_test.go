@@ -13,64 +13,61 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func TestAHistoryThatCantBeSavedSaysSoOnceAndWritesItAllDownWhenItCan(t *testing.T) {
+func TestAHistoryThatCantBeSavedSaysSoOnceUntilItCan(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "p", "autonomator.schedule: \"0 * * * *\"\nautonomator.outcome: {done: It went., nothingToDo: []}\n")
 	folder := filepath.Join(a.Layout.History(), "p")
-	if err := os.MkdirAll(folder, 0o700); err != nil {
-		t.Fatal(err)
-	}
+	must(t, os.MkdirAll(folder, 0o700))
 	its := loaded(a).automation("p").history()
-	ran := func() {
+	ran := func() error {
 		now := time.Now()
-		if err := a.graph.writer.apply(&ranRun{Name: "p", Entry: history.Entry{Run: runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeSuccess}}}); err != nil {
-			t.Fatal(err)
-		}
-		_ = decidedNow(a, its, its.writesDown)
+		return ends(a, history.Entry{Run: runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeSuccess}}, "p")
 	}
-	if err := os.Chmod(folder, 0o500); err != nil {
-		t.Fatal(err)
-	}
+	must(t, os.Chmod(folder, 0o500))
 	t.Cleanup(func() { _ = os.Chmod(folder, 0o700) })
-	ran()
-	ran()
+	for range 2 {
+		if ran() == nil {
+			t.Fatal("a line that can't be written says nothing")
+		}
+	}
+	must(t, decidedNow(a, its, its.looksWhetherItCanBeSaved))
 	const says = "the run history of p can't be saved"
 	s := judgedStatus(t, a, time.Now())
 	if notices := reporters.Told(s, reporters.Memory{}); problemSaying(s.Row("p").Problems, says) == nil || len(notices) != 1 || !strings.HasPrefix(notices[0].Title, says) {
 		t.Fatalf("its row says %+v, and I'm told %+v", s.Row("p").Problems, notices)
 	}
-	if err := os.Chmod(folder, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	ran()
-	if runs := ok(its.runs.Listed())(t); len(runs) != 3 || its.cantBeSaved() {
-		t.Fatalf("written down once it can be: %+v", runs)
+	must(t, os.Chmod(folder, 0o700))
+	must(t, decidedNow(a, its, its.looksWhetherItCanBeSaved))
+	if left := ok(os.ReadDir(folder))(t); its.cantBeSaved() || len(left) > 0 {
+		t.Fatalf("it can be saved again, and trying it left %v", left)
 	}
 }
 
-func TestWhatARunCostIsCountedOnceThoughItsHistoryCantBeSaved(t *testing.T) {
+func TestWhatARunCostIsCountedOnceThoughItsEndCantBeSaved(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "p", "")
+	answers, asked := make(chan struct{}), make(chan struct{})
+	useModel(t, a, &fakeModel{gate: answers, started: asked, costs: 2})
 	listen(t, a)
-	its, now, folder := a.graph.automation("p").history(), time.Now(), filepath.Join(a.Layout.History(), "p")
-	must(t, os.MkdirAll(filepath.Dir(folder), 0o700))
-	must(t, os.WriteFile(folder, nil, 0o600))
-	for i := range 2 {
-		at := now.Add(time.Duration(i) * time.Second)
-		must(t, a.graph.writer.applyAndAwait(t.Context(), &ranEnded{history.Entry{Run: runstatus.Run{Hook: "p", StartedAt: at, FinishedAt: &at, Outcome: runstatus.OutcomeSuccess}, Result: &llm.Result{Backend: "api", CostUSD: 2}}}))
-		if spent := a.graph.spending().kept(); !its.cantBeSaved() || len(spent) != i+1 {
-			t.Fatalf("after run %d: %+v", i+1, spent)
-		}
-	}
-	must(t, os.Remove(folder))
-	must(t, a.graph.writer.applyAndAwait(t.Context(), &changeOf[*runHistory]{its, ok(its.writesDown(t.Context(), a, func(time.Duration) {}))(t)}))
-	if spent := a.graph.spending().kept(); its.cantBeSaved() || len(spent) != 2 {
-		t.Fatalf("once written down: %+v", spent)
+	n, folder := a.graph.automation("p"), filepath.Join(a.Layout.History(), "p")
+	done := make(chan error, 1)
+	go func() { done <- listening{t, a}.runs("p") }()
+	<-asked
+	must(t, os.Chmod(folder, 0o500))
+	t.Cleanup(func() { _ = os.Chmod(folder, 0o700) })
+	close(answers)
+	must(t, <-done)
+	spent := func() int { return len(a.graph.spending().kept()) }
+	waitUntil(t, "its cost is counted", func() bool { return n.history().cantBeSaved() && spent() == 1 })
+	must(t, os.Chmod(folder, 0o700))
+	must(t, decidedNow(a, n.history(), n.history().looksWhetherItCanBeSaved))
+	waitUntil(t, "its end is saved", func() bool { return !has(n, runstatus.OutcomeSuccess) && n.lastRun().Ended() })
+	if spent() != 1 {
+		t.Fatalf("once written down: %+v", a.graph.spending().kept())
 	}
 }
 

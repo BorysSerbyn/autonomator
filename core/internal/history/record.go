@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -25,20 +27,36 @@ type Entry struct {
 	Program       *programs.Execution   `json:"program,omitempty" desc:"Program is how a program's run went, for runs that got as far as\nstarting it."`
 	Events        []occurrence.Observed `json:"events,omitempty" desc:"Events are what a run on events was for: the event (a batch: the\nevents) its stream printed, or the sample it was run with; a batch's\nnewest, up to EventsCap of them."`
 	EventsNotKept int                   `json:"eventsNotKept,omitempty" desc:"EventsNotKept is how many of a batch's oldest events weren't kept, past EventsCap."`
+	EventsNamed   []string              `json:"eventsNamed,omitempty" desc:"EventsNamed names the events that weren't kept, each as stream:id. A\nrun recorded by an older version has only their number."`
 	PlanLimit     *usage.LimitHit       `json:"planLimit,omitempty" desc:"PlanLimit is the limit of the Claude plan a prompt's run was stopped by."`
 	Unpriced      string                `json:"unpriced,omitempty" desc:"Unpriced is the model a prompt's run used that has no price, so its cost isn't known."`
 	Counted       bool                  `json:"counted,omitempty" desc:"Counted is true for a run its rate counts: one the daemon let through\non its schedule or its events, or dropped for its rate or for the runs\nof it waiting already."`
+	StandsAlone   bool                  `json:"standsAlone,omitempty" desc:"StandsAlone is true when each run of the automation counted (each-run:\nstands-alone) as this one was queued."`
+	AskedAt       *time.Time            `json:"askedAt,omitempty" desc:"AskedAt is when the catch-up was asked for, for a run that catches up on a gap."`
 }
 
 func (e Entry) Filed() (id string, at time.Time) {
-	_, id, _ = strings.Cut(e.ID, "/")
-	return id, e.StartedAt
+	if _, id, _ = strings.Cut(e.ID, "/"); id != "" {
+		at, _ = archive.Stamped(id)
+		return id, occurrence.Later(at, e.StartedAt)
+	}
+	return "", e.notBefore()
+}
+
+func (e *Entry) notBefore() (at time.Time) {
+	at = occurrence.Later(e.StartedAt, *cmp.Or(e.AskedAt, &e.StartedAt))
+	if is, _ := e.WhatFor(); is.Time != nil {
+		at = occurrence.Later(at, *is.Time)
+	}
+	for _, ev := range e.Events {
+		at = occurrence.Later(at, ev.Heard)
+	}
+	return at
 }
 
 func (e Entry) FiledAs(id string) Entry {
 	e.ID = e.Hook + "/" + id
-	e.Events, e.EventsNotKept = newest(e.Events, e.EventsNotKept)
-	return e
+	return e.withinTheCap()
 }
 
 type Summary struct {
@@ -61,15 +79,35 @@ func (e Entry) summary() Summary {
 	return s
 }
 
-func newest(events []occurrence.Observed, notKept int) ([]occurrence.Observed, int) {
+func (e Entry) withinTheCap() Entry {
+	if e.mayBeAGap() {
+		return e
+	}
+	return e.Cut()
+}
+
+func (e *Entry) mayBeAGap() bool {
+	return e.StandsAlone && e.IsDue() && e.Outcome != runstatus.OutcomeSuccess
+}
+
+func (e Entry) Cut() Entry {
 	size := 0
-	for i := len(events) - 1; i >= 0; i-- {
-		b, _ := json.Marshal(events[i])
-		if size += len(b); size > EventsCap && i < len(events)-1 {
-			return events[i+1:], notKept + i + 1
+	for i := len(e.Events) - 1; i >= 0; i-- {
+		b, _ := json.Marshal(e.Events[i])
+		if size += len(b); size > EventsCap && i < len(e.Events)-1 {
+			e.OnlyNames(e.Events[:i+1]...)
+			e.Events = e.Events[i+1:]
+			return e
 		}
 	}
-	return events, notKept
+	return e
+}
+
+func (e *Entry) OnlyNames(evs ...occurrence.Observed) {
+	e.EventsNamed, e.EventsNotKept = slices.Clone(e.EventsNamed), e.EventsNotKept+len(evs)
+	for _, ev := range evs {
+		e.EventsNamed = append(e.EventsNamed, ev.Key())
+	}
 }
 
 func (e *Entry) Qualify(remote string) {

@@ -8,49 +8,42 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/stories"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func (g *graph) reporter[V any](of thing, d deed, tells func(evaluating.Moved[V], []passing.Change) news, on fromOutput) {
-	r := own(g, of, "", d, []fromOutput{on}, func(_ context.Context, _ *App, j dispatch.Job) (toOutside, error) {
-		return toOutside{do: func(_ context.Context, tell func(news) error) (told bool, err error) {
-			for _, ev := range j.Why.Observed() {
-				is, there := outputIn[V](ev)
-				if !there {
-					continue
-				}
-				n := tells(is, changesSoFar(ev))
-				if len(n.lines)+len(n.notices) > 0 {
-					told, n.because = true, changesOf(causesOf(ev))
-				}
-				if err = tell(n); err != nil {
-					break
+type telling[V any] func(is evaluating.Moved[V], soFar []passing.Change) (does func())
+
+func (g *graph) reporter[V any](of thing, d deed, tells telling[V], on fromOutput) *Reporter {
+	return own(g, of, "", d, []fromOutput{on}, func(_ context.Context, _ *App, by mainloop.Fired) (toOutside, error) {
+		var each []func()
+		for _, ev := range by.Observed {
+			if is, there := outputIn[V](ev); there {
+				if does := tells(is, changesSoFar(ev)); does != nil {
+					each = append(each, does)
 				}
 			}
-			return told, err
-		}}, nil
-	})
-	due := r.due
-	r.due = func(ev occurrence.Observed) (j dispatch.Job, wanted bool) {
-		if !on.inForce() {
-			return j, false
 		}
-		return due(ev)
-	}
-	t := of.tendedBy()
-	t.reporters = append(t.reporters, r)
+		if each == nil {
+			return toOutside{}, nil
+		}
+		return doing(func(context.Context) error {
+			for _, does := range each {
+				does()
+			}
+			return nil
+		}), nil
+	})
 }
 
-func (g *graph) toLog(is evaluating.Moved[*wholeStatus], through []passing.Change) news {
+func (g *graph) toLog(is evaluating.Moved[*wholeStatus], through []passing.Change) (does func()) {
 	if is.Is.grey {
-		return news{}
+		return nil
 	}
 	var was *runstatus.Snapshot
 	var since time.Time
@@ -62,7 +55,15 @@ func (g *graph) toLog(is evaluating.Moved[*wholeStatus], through []passing.Chang
 	now, statuses := is.Is.all.drawn().Snapshot, sync.OnceValue(g.statuses)
 	red := reporters.WhatTurnedRed(was, now, func(key string) bool { return statuses()[key] != nil })
 	lines := reporters.Logged(was, now, red)
-	return news{lines: append(lines, stories.Of(red, since, through, func(key string) evaluating.Tree { return evaluating.TreeOf(statuses()[key]) })...)}
+	lines = append(lines, stories.Of(red, since, through, func(key string) evaluating.Tree { return evaluating.TreeOf(statuses()[key]) })...)
+	if len(lines) == 0 {
+		return nil
+	}
+	return func() {
+		for _, line := range lines {
+			logf("%s", line)
+		}
+	}
 }
 
 func (g *graph) statuses() map[string]evaluating.Heard {
@@ -84,9 +85,25 @@ func (g *graph) whatTurnedThemRed() (changes []passing.Change) {
 	return changes
 }
 
-func (g *graph) toNotify(is evaluating.Moved[*wholeStatus], _ []passing.Change) news {
-	told := reporters.Told(is.Is.all.drawn().at(is.At), g.notifyTool().told())
-	return news{notices: slices.DeleteFunc(told, func(n reporters.Notice) bool { return n.Red && !g.app.failureNotifications() })}
+func notifiesOfTheStatus(_ context.Context, a *App, _ tryAgain) (ownChange[*notifyTool], error) {
+	is, at, known := a.graph.theApp().whole.Last()
+	if !known {
+		return nil, nil
+	}
+	told := slices.DeleteFunc(reporters.Told(is.all.drawn().at(at), a.graph.notifyTool().told()), func(n reporters.Notice) bool { return n.Red && !a.failureNotifications() })
+	if len(told) == 0 {
+		return nil, nil
+	}
+	return func(n *notifyTool) error {
+		for i := range told {
+			told[i] = Notification{told[i]}.notified().Notice
+		}
+		err := n.files(told)
+		for _, notice := range told {
+			logf("notified: %s", notice.Says())
+		}
+		return err
+	}, nil
 }
 
 func (g *graph) letsFollow[V, Q, Part any](what string, of thing, is *evaluating.Output[V], part func(V, Q) (Part, error)) *followed[V, Q, Part] {
@@ -103,11 +120,8 @@ func (g *graph) letsFollow[V, Q, Part any](what string, of thing, is *evaluating
 	return who
 }
 
-func toWhoFollows[V any](g *graph, what string) func(evaluating.Moved[V], []passing.Change) news {
-	return func(evaluating.Moved[V], []passing.Change) news {
-		g.showsNext(what)
-		return news{}
-	}
+func toWhoFollows[V any](g *graph, what string) telling[V] {
+	return func(evaluating.Moved[V], []passing.Change) (does func()) { return func() { g.showsNext(what) } }
 }
 
 func (g *graph) appEventLines(ctx context.Context, cursor string, out io.Writer) error {

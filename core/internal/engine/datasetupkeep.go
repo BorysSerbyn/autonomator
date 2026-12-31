@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/datasets"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -47,7 +47,7 @@ func rulesToLookBy(file fileSays[datasetDefinition], held *datasets.Held) *datas
 	return held.Rules
 }
 
-func (n *Dataset) checkFiles(ctx context.Context, _ *App, _ dispatch.Job) (ownChange[*Dataset], error) {
+func (n *Dataset) checkFiles(ctx context.Context, _ *App, _ mainloop.Fired) (ownChange[*Dataset], error) {
 	is, file := datasetFiles{in: n.folder()}, evaluating.Now(n.file)
 	writesTo := 1
 	if file.unusable == nil && !file.unread {
@@ -133,16 +133,16 @@ func (n *Dataset) convertFix() said.Text {
 	return said.T("correct its `migrate` script, or put the earlier version back: `", said.Cmd("datasets", "update", n.name, "--from", "<folder>/"+datasets.File), "`")
 }
 
-func (n *Dataset) converts(*App) task {
+func (n *Dataset) converts(*App) toOutside {
 	is, file := n.files.Load(), evaluating.Now(n.file)
 	if !is.readBy(file) || is.held == nil || is.held.Empty || is.held.Version >= file.def.Version || file.def.Migrate == "" {
-		return task{}
+		return toOutside{}
 	}
 	if is.held.Rules != nil && !is.look.AllFits(*is.held.Rules) {
-		return task{first: n.tidier}
+		return toOutside{first: n.tidier}
 	}
 	from, to := is.held.Version, file.def
-	return task{request: programs.ChecksumText(fmt.Sprint(from, is.held.ConvertedAt.UnixNano(), to.Checksum, to.Source())), do: func(ctx context.Context) error {
+	return doing(func(ctx context.Context) error {
 		within, cancel := context.WithTimeoutCause(ctx, ConvertsWithin, fmt.Errorf("it didn't finish within %s", settings.DurationText(ConvertsWithin)))
 		defer cancel()
 		c, err := is.in.Convert(within, from, to.Definition)
@@ -160,7 +160,7 @@ func (n *Dataset) converts(*App) task {
 		}
 		_ = n.g.run(ctx, n.checker)
 		return err
-	}}
+	}).onceFor(programs.ChecksumText(fmt.Sprint(from, is.held.ConvertedAt.UnixNano(), to.Checksum, to.Source())))
 }
 
 func (is *datasetFiles) readBy(file fileSays[datasetDefinition]) bool {
@@ -178,10 +178,10 @@ func (n *Dataset) moves(files func() error) error {
 	return files()
 }
 
-func (n *Dataset) tidies(*App) task {
+func (n *Dataset) tidies(*App) toOutside {
 	is, file := n.files.Load(), evaluating.Now(n.file)
 	if !is.readBy(file) || is.unwritable != "" {
-		return task{}
+		return toOutside{}
 	}
 	def, needsRules := file.def, is.held.NeedsRules(file.def.Definition, is.look)
 	var moves []datasets.Move
@@ -189,9 +189,9 @@ func (n *Dataset) tidies(*App) task {
 		moves = is.look.Moves
 	}
 	if !needsRules && len(moves) == 0 {
-		return task{}
+		return toOutside{}
 	}
-	return task{do: func(ctx context.Context) error {
+	return doing(func(ctx context.Context) error {
 		var failed error
 		if needsRules {
 			failed = n.moves(func() error {
@@ -209,5 +209,5 @@ func (n *Dataset) tidies(*App) task {
 		}
 		_ = n.g.run(ctx, n.checker)
 		return failed
-	}}
+	})
 }

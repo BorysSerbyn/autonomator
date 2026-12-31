@@ -5,13 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"slices"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
@@ -111,43 +112,31 @@ func (a *App) gapsFromHistory(g *graph, n *automation, on formerListening, ticke
 		}
 	}
 	from := now.Add(-def.Config.CatchUpWindow)
-	scratch := todo.InMemory()
-	var errs []error
+	errs := []error{n.linesStandAlone(from)}
 	if c := def.Config; def.On == nil && on.Schedule == c.Schedule {
+		var ran []history.Entry
+		errs = append(errs, n.ranSince(from, func(e *history.Entry) { ran = append(ran, *e) }))
 		for e := range (occurrence.Listening{Schedule: c.Schedule, Since: occurrence.Later(on.Since, from)}).Replay(n.name, ticked) {
-			if !on.off(e.At()) {
-				errs = append(errs, scratch.Add(todo.Missed(e.At(), now, occurrence.StoredClock)))
-			}
-		}
-	}
-	for _, at := range marks.Backfilled {
-		errs = append(errs, scratch.Add(todo.Missed(at, now, occurrence.Backfill)))
-		from = occurrence.Earlier(from, at)
-	}
-	ran, err := n.history().runs.From(from)
-	errs = append(errs, err)
-	for _, e := range ran {
-		if i, some := todo.WhatRanIn(&e); some && e.Ended() && e.Origin != occurrence.Manual && !occurrence.CatchesUp(e.Origin) {
-			errs = append(errs, scratch.Add(i))
-		}
-		for _, i := range scratch.Unsettled() {
-			if ran, _ := i.RanIn(&e); e.Ended() && !ran.IsOver() {
-				_, err := scratch.Ran(i, &e, true)
+			if !on.off(e.At()) && !slices.ContainsFunc(ran, func(r history.Entry) bool { return r.Occurrence == e.Key() }) {
+				_, err := n.history().runs.Append(wasPassedOver(e.Act(occurrence.OnEvent)).asALine())
 				errs = append(errs, err)
 			}
 		}
 	}
-	had, err := n.toDo().items.All()
-	if err != nil {
-		return errors.Join(append(errs, err)...)
-	}
-	for _, i := range scratch.Unsettled() {
-		if !slices.ContainsFunc(had, i.HasAnyOf) {
-			errs = append(errs, n.toDo().items.Adopt(i))
+	told := n.toldOfGaps().backfilling(slices.DeleteFunc(marks.Backfilled, func(at time.Time) bool { return !marks.Dismissed[occurrence.Key(at)].IsZero() }), now)
+	n.told.Store(new(told.with(toldOfGaps{Dismissed: slices.Collect(maps.Keys(marks.Dismissed))})))
+	return errors.Join(errs...)
+}
+
+func (n *automation) linesStandAlone(from time.Time) error {
+	runs := n.history().runs
+	ran, err := runs.From(from)
+	errs := []error{err}
+	for _, e := range ran {
+		if e.Ended() && e.IsDue() && e.Outcome != runstatus.OutcomeSuccess && !e.StandsAlone {
+			e.StandsAlone = true
+			errs = append(errs, runs.Change(e))
 		}
-	}
-	for occ, at := range marks.Dismissed {
-		errs = append(errs, (&dismissedGaps{Name: n.name, Occurrences: []string{occ}, At: at}).apply(g))
 	}
 	return errors.Join(errs...)
 }

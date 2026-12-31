@@ -599,10 +599,10 @@ func TestTheClocksFileMovesIntoState(t *testing.T) {
 	writeFile(t, file, fmt.Sprintf(`{"version": 2, "ticked": %q, "routines": {"sheet": {"heard": %q}}, "on": {"sheet": {"schedule": "0 9 * * *", "since": %q}}}`,
 		ticked.Format(time.RFC3339), ticked.Format(time.RFC3339), since.Format(time.RFC3339)))
 	a = a.asIfEarlier(t)
-	if m := a.graph.toDo("sheet").isAt(); exists(file) || m.Heard == nil || !m.Heard.Equal(ticked) {
-		t.Fatalf("file left %v, marks %+v", exists(file), m)
+	if exists(file) {
+		t.Fatal("the file is left")
 	}
-	if l := a.graph.toDo("sheet").isAt().Listening; l == nil || !l.Since.Equal(ticked) {
+	if l := a.graph.automation("sheet").isAt().Listening; l == nil || !l.Since.Equal(ticked) {
 		t.Fatalf("it listens from %+v, want the last tick", l)
 	}
 	var missed []string
@@ -738,10 +738,10 @@ func TestWhatAStreamHadReadMovesToItsLogOnce(t *testing.T) {
 			t.Fatalf("%s's archive: %v", stream, files)
 		}
 	}
-	if left := a.graph.streamLog("cal").ToHandOn(); len(left) != 0 {
+	if left := stillWaiting(t, a, "cal"); len(left) != 0 {
 		t.Fatalf("what it had seen is handed on again: %v", left)
 	}
-	if fresh, _ := a.graph.streamLog("cal").New([]occurrence.Observed{{ID: "a"}, {ID: "old"}}, "", time.Now(), streams.NotWanted); len(fresh) != 1 || fresh[0].ID != "old" {
+	if fresh, _ := a.graph.streamLog("cal").New([]occurrence.Observed{{ID: "a"}, {ID: "old"}}, "", time.Now(), streams.NoOne); len(fresh) != 1 || fresh[0].ID != "old" {
 		t.Fatalf("what the stream saw before is still seen, and only within a week: %+v", fresh)
 	}
 }
@@ -798,13 +798,6 @@ func TestAStreamsCursorMovesToItsLogThoughAnEarlierStepStopsTheUpgrade(t *testin
 	if saved := must(atomicfile.ReadStates(path)); log.Cursor() != "c" || saved["read"] != nil || saved["paused"] == nil {
 		t.Fatalf("reads from %q, saved %s", log.Cursor(), saved)
 	}
-}
-
-func must[T any](v T, err error) T {
-	if err != nil {
-		panic(err)
-	}
-	return v
 }
 
 func TestAPromptThatNamedTheNotifyServerStaysTrustedAndNeedsTheNotifyTool(t *testing.T) {
@@ -905,7 +898,7 @@ func TestADaemonThatRefusesANewerVersionsDataStartsAgainOnceItCanUseIt(t *testin
 	writeFile(t, a.Layout.Migrated(), "1000")
 	ctx, stop := context.WithCancel(context.Background())
 	d := refusing(ctx, a)
-	t.Cleanup(func() { stop(); d.live.disp.Close() })
+	t.Cleanup(func() { stop(); d.live.loop.Close() })
 	if err := d.refuses(); err == nil || !strings.Contains(err.Error(), "converted by a newer version") {
 		t.Fatalf("a newer version's data: %v", err)
 	}

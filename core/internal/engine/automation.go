@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -165,9 +164,7 @@ func (q *hookAsked) answer(_ context.Context, g *graph) (any, error) {
 	g.asOfNow(v.Dependencies)
 	if q.Shown {
 		v.PingURL, v.Source = g.app.pingURL(rd.node), rd.def.Source()
-		if its := lineTo[aToDoList](rd.node); its != nil {
-			v.GapList = its.openGaps(time.Now())
-		}
+		v.GapList = rd.node.gapsShown(time.Now())
 	}
 	return v, nil
 }
@@ -280,8 +277,8 @@ type runContext struct {
 	def      *automationDefinition
 	on       attachment
 	id       string
-	note     func(backend, sessionID string) error
-	produced func(*RunResult) error
+	note     func(backend, sessionID string)
+	produced func(*RunResult)
 	tell     func(Notification) error
 }
 
@@ -297,7 +294,7 @@ func carryOut(ctx context.Context, a *App, rc runContext) error {
 	}
 	res, err := run(ctx, a, rc)
 	if res != nil {
-		err = errors.Join(err, rc.produced(res))
+		rc.produced(res)
 	}
 	return err
 }

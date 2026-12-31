@@ -13,13 +13,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
@@ -38,11 +37,11 @@ func slowed(t *testing.T, a *App, by time.Duration, hooks ...string) *pipeline {
 	t.Helper()
 	p := newPipeline(t.Context(), a)
 	t.Cleanup(p.stop)
-	p.disp.Hook = func(name string) *dispatch.Hook {
-		if p.disp.Busy(name) && slices.ContainsFunc(hooks, func(slow string) bool { return strings.HasPrefix(name, slow) }) {
+	p.loop.Stands = func(h mainloop.Hook) bool {
+		if slices.ContainsFunc(hooks, func(slow string) bool { return strings.HasPrefix(h.Name(), slow) }) {
 			time.Sleep(by)
 		}
-		return a.graph.named(name)
+		return a.graph.stands(h)
 	}
 	return begun(t, p)
 }
@@ -56,15 +55,13 @@ func TestTheAppBuildsTheRestFromItselfAlone(t *testing.T) {
 	g, asked, held := newGraph(), make(chan struct{}), make(chan struct{})
 	once := sync.OnceFunc(func() { close(asked) })
 	var ran sync.Map
-	g.disp.Hook = func(name string) *dispatch.Hook {
-		if g.disp.Busy(name) {
-			ran.Store(name, true)
-		}
-		if name == "make "+whatShouldExist {
+	g.loop.Stands = func(h mainloop.Hook) bool {
+		ran.Store(h.Name(), true)
+		if h.Name() == "make "+whatShouldExist {
 			once()
 			<-held
 		}
-		return g.named(name)
+		return g.stands(h)
 	}
 	built := make(chan struct{})
 	go func() { a.hold(g); close(built) }()
@@ -82,7 +79,7 @@ func TestTheAppBuildsTheRestFromItselfAlone(t *testing.T) {
 			t.Errorf("%s isn't there: %q", key, keysOf(g))
 		}
 	}
-	g.disp.Wait()
+	g.loop.Going.Wait()
 	for h := range g.hooks {
 		if _, did := ran.Load(h.Name()); did && !h.builds() && h != Hook(g.dataFolder().looker) && len(h.listensTo()) == 0 {
 			t.Errorf("%s ran before the app began", h.Name())
@@ -228,27 +225,27 @@ func TestATickThatComesWhileAPlaceIsKeptIsKeptToo(t *testing.T) {
 	trustedProgram(t, a, "backup", "schedule: \"0 9 * * *\"\n", "true\n")
 	setEnabled(t, a, "backup", true)
 	n, p := a.graph.automation("backup"), pipelineOf(t, a)
-	p.disp.Wait()
+	p.loop.Going.Wait()
 	runs, held := make(chan struct{}), make(chan struct{})
 	var holds atomic.Bool
-	p.disp.Hook = func(name string) *dispatch.Hook {
-		if strings.HasPrefix(name, "take in what") && p.disp.Busy(name) && !holds.Swap(true) {
+	p.loop.Stands = func(h mainloop.Hook) bool {
+		if strings.HasPrefix(h.Name(), "keep the place of automation backup on") && !holds.Swap(true) {
 			close(runs)
 			<-held
 		}
-		return a.graph.named(name)
+		return a.graph.stands(h)
 	}
-	for h := range n.toDo().itsHooks {
-		if strings.HasPrefix(h.Name(), "take in what") {
-			p.disp.Take(byHandNow(h)...)
+	for h := range n.itsHooks {
+		if strings.HasPrefix(h.Name(), "keep the place of automation backup on") {
+			p.loop.Gives(t.Context(), byHandNow(h)...)
 		}
 	}
 	<-runs
 	now := time.Now()
-	p.disp.Take(given(a.graph.subscribedTo(theClock).hearing(anyPart), occurrence.Observed{ID: "tick", Type: occurrence.Ticked, At: now, Stream: theClock, Data: occurrence.Tick{At: now}.Data()})...)
+	p.loop.Gives(t.Context(), given(a.graph.subscribedTo(theClock).hearing(fromTheOutside), occurrence.Observed{ID: "tick", Type: occurrence.Ticked, At: now, Stream: theClock, Data: occurrence.Tick{At: now}.Data()})...)
 	close(held)
-	p.disp.Wait()
-	if n.toDo().isAt().Listening == nil {
+	p.loop.Going.Wait()
+	if n.isAt().Listening == nil {
 		t.Fatal("the tick that came while it ran was dropped")
 	}
 }
@@ -272,7 +269,7 @@ func TestNothingBeginsOnAThingThatsToGo(t *testing.T) {
 	x := trustedProgram(t, a, "backup", "", "true\n")
 	setEnabled(t, a, "backup", true)
 	p, g := pipelineOf(t, a), a.graph
-	p.disp.Wait()
+	p.loop.Going.Wait()
 	n, e := g.automation("backup"), g.externalApp("photos")
 	forgotten := func(o needsTrust) error {
 		return errors.Join(o.restore(nil, o.Key()), o.installed().fileGone.holds(time.Now()))
@@ -281,18 +278,18 @@ func TestNothingBeginsOnAThingThatsToGo(t *testing.T) {
 	letsGo := sync.OnceFunc(func() { close(held) })
 	defer letsGo()
 	var holds atomic.Bool
-	p.disp.Hook = func(name string) *dispatch.Hook {
-		if name == "make "+whatShouldExist && p.disp.Busy(name) && !holds.Swap(true) {
+	p.loop.Stands = func(h mainloop.Hook) bool {
+		if h.Name() == "make "+whatShouldExist && !holds.Swap(true) {
 			<-held
 		}
-		return g.named(name)
+		return g.stands(h)
 	}
 	for _, path := range []string{Hooks.file(a.Layout, "backup"), Apps.file(a.Layout, "photos")} {
 		if err := os.RemoveAll(filepath.Dir(path)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	p.disp.Take(byHandNow(g.dataFolder().looker)...)
+	p.loop.Gives(t.Context(), byHandNow(g.dataFolder().looker)...)
 	eventually(t, "their files weren't taken in as gone", func() bool { return !hasFile(n) && !hasFile(e) })
 	if err := errors.Join(g.writer.apply(&changeOf[needsTrust]{n, forgotten}), g.writer.apply(&changeOf[needsTrust]{e, forgotten})); err != nil {
 		t.Fatal(err)
@@ -301,13 +298,13 @@ func TestNothingBeginsOnAThingThatsToGo(t *testing.T) {
 	if g.exists.At(n.Key()) == nil || g.exists.At(e.Key()) == nil {
 		t.Fatal("they're gone already, so this tests nothing")
 	}
-	runs := g.writer.apply(&ranRun{Name: "backup", Entry: history.Entry{Run: runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning}}, with: x})
+	runs := g.writer.apply(&runStarts{t.Context(), &automationRun{g: g, n: n, def: x, needs: n.actionNeeds(x), prepared: true, occ: occurrence.At("backup", occurrence.Manual, time.Now())}})
 	claims := g.writer.apply(&appsClaimed{by: n, hold: []*ExternalApp{e}})
 	letsGo()
-	if err := g.disp.OnceBuilt(t.Context()); err != nil {
+	if err := g.loop.OnceBuilt(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if runs == nil || claims == nil || g.has(n.Key()) || g.has(e.Key()) || len(n.going()) > 0 || e.claimed() {
+	if runs == nil || claims == nil || g.has(n.Key()) || g.has(e.Key()) || n.goesWith() != nil || e.claimed() {
 		t.Fatalf("begun on what was to go: %v, %v, and there's %q", runs, claims, keysOf(g))
 	}
 }

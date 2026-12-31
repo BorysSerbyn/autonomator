@@ -43,12 +43,12 @@ func TestARunOnAProviderThatIsBrokenDoesntStart(t *testing.T) {
 	comes := func(id string) *runstatus.Run {
 		t.Helper()
 		p.prints("inbox", []occurrence.Observed{{ID: id, Type: "email.received", At: time.Now(), Stream: "inbox"}})
-		p.disp.Wait()
+		p.loop.Going.Wait()
 		return a.graph.automation("triage").lastRun()
 	}
 	down := llm.Served{Problem: "nothing answers at it", Unreachable: true}
 	read(down)
-	if run := comes("down"); len(m.jobs) != 0 || run != nil || !a.graph.toDo("triage").items.Empty() {
+	if run := comes("down"); len(m.jobs) != 0 || run != nil || len(a.graph.automation("triage").waits()) != 1 {
 		t.Fatalf("nothing answers: %d runs started, and it's recorded as %+v", len(m.jobs), run)
 	}
 	has := func(name string, on int) llm.ServedModel {
@@ -58,9 +58,14 @@ func TestARunOnAProviderThatIsBrokenDoesntStart(t *testing.T) {
 	if run := comes("back"); len(m.jobs) != 1 || run.Outcome != runstatus.OutcomeSuccess || m.jobs[0].Model != "acme-small-3" {
 		t.Fatalf("it answers again since it was last asked: %d runs started, and it's recorded as %+v", len(m.jobs), run)
 	}
+	ticksOn(t, p)(time.Now())
+	p.loop.Going.Wait()
+	if len(m.jobs) != 2 || !a.graph.automation("triage").waitsForNothing() {
+		t.Fatalf("what came while nothing answered hasn't run: %d runs started", len(m.jobs))
+	}
 	lacks := map[string]llm.AskedByName{"small": {Lacks: true}}
 	read(llm.Served{Listed: true, Models: []llm.ServedModel{has("acme-large-4", 4)}, Named: lacks})
-	if run := comes("without"); len(m.jobs) != 1 || run.Outcome != runstatus.OutcomeSuccess {
+	if run := comes("without"); len(m.jobs) != 2 || run.Outcome != runstatus.OutcomeSuccess {
 		t.Fatalf("it has no such model: %d runs started, and it's recorded as %+v", len(m.jobs), run)
 	}
 	shown := a.graph.shownAt(t, time.Now())
@@ -68,16 +73,16 @@ func TestARunOnAProviderThatIsBrokenDoesntStart(t *testing.T) {
 		t.Fatalf("its automation doesn't say so: %+v", shown.Reaching())
 	}
 	is.Store(&llm.Served{Listed: true, Models: []llm.ServedModel{has("acme-small-4", 5)}})
-	if run := comes("pulled"); len(m.jobs) != 2 || run.Outcome != runstatus.OutcomeSuccess || m.jobs[1].Model != "acme-small-4" {
+	if run := comes("pulled"); len(m.jobs) != 3 || run.Outcome != runstatus.OutcomeSuccess || m.jobs[2].Model != "acme-small-4" {
 		t.Fatalf("it has one again since it was last asked: %d runs started, and it's recorded as %+v", len(m.jobs), run)
 	}
 	read(llm.Served{Listed: true, Models: []llm.ServedModel{has("acme-large-4", 4)}, Named: map[string]llm.AskedByName{"small": {ID: "acme-small-2026"}}})
-	if run := comes("alias"); len(m.jobs) != 3 || run.Outcome != runstatus.OutcomeSuccess || m.jobs[2].Model != "acme-small-2026" {
+	if run := comes("alias"); len(m.jobs) != 4 || run.Outcome != runstatus.OutcomeSuccess || m.jobs[3].Model != "acme-small-2026" {
 		t.Fatalf("it has one its list doesn't: %d runs started, and it's recorded as %+v", len(m.jobs), run)
 	}
 	read(llm.Served{Listed: true, Models: []llm.ServedModel{has("acme-small-5", 6)}})
 	read(llm.Served{Unlisted: "it answers, but not in time"})
-	if run := comes("slow"); len(m.jobs) != 4 || run.Outcome != runstatus.OutcomeSuccess || m.jobs[3].Model != "acme-small-5" {
+	if run := comes("slow"); len(m.jobs) != 5 || run.Outcome != runstatus.OutcomeSuccess || m.jobs[4].Model != "acme-small-5" {
 		t.Fatalf("it doesn't say which models it has any more: %d runs started, and it's recorded as %+v", len(m.jobs), run)
 	}
 }

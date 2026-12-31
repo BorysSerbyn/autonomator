@@ -38,13 +38,13 @@ func TestWhatTurnsRedAndRecoversAtOnceIsToldBoth(t *testing.T) {
 	ended := func(name string, outcome runstatus.Outcome) {
 		now := time.Now()
 		recordRun(a, occurrence.At(name, occurrence.Manual, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: outcome})
-		p.disp.Wait()
+		p.loop.Going.Wait()
 	}
 	ended("one", runstatus.OutcomeSuccess)
 	ended("one", runstatus.OutcomeFailed)
 	ended("two", runstatus.OutcomeFailed)
 	ended("one", runstatus.OutcomeSuccess)
-	p.disp.Wait()
+	p.loop.Going.Wait()
 	var told []string
 	for _, n := range notificationsOf(t, a) {
 		told = append(told, n.Title)
@@ -62,7 +62,7 @@ func TestARunChangesTheVerdictOnlyOnceItEnds(t *testing.T) {
 		addOnEvents(t, a, "notes", "program.yaml", recordingHook+"each-run: "+eachRun+"\n",
 			"read ev; id=${ev#*'\"id\":\"'}; id=${id%%'\"'*}\nwhile [ ! -e '"+gate+"'$id ]; do sleep 0.01; done\nexit $(cat '"+gate+"'$id)\n")
 		p := listen(t, a)
-		p.disp.Wait()
+		p.loop.Going.Wait()
 		verdict, told, runs := runstatus.HealthOK, []string(nil), 0
 		shows := func(when string, running bool) {
 			t.Helper()
@@ -79,16 +79,11 @@ func TestARunChangesTheVerdictOnlyOnceItEnds(t *testing.T) {
 			t.Helper()
 			now, id := time.Now(), fmt.Sprint("m", runs)
 			runs++
-			recordRan(t, a, "notes", runstatus.Run{ID: "notes/waits", StartedAt: now, QueuedAt: &now, Outcome: runstatus.OutcomeQueued})
-			p.disp.Wait()
+			waits := nowGoes(t, a, "notes", runstatus.Run{ID: "notes/waits", StartedAt: now, QueuedAt: &now, Outcome: runstatus.OutcomeQueued})
+			p.loop.Going.Wait()
 			shows("while a run waits", false)
 			x := a.graph.automation("notes")
-			if err := a.change(&changeOf[*automation]{x, func(n *automation) error {
-				n.forgetsRuns(func(r *unwrittenRun) bool { return r.ID == "notes/waits" })
-				return nil
-			}}); err != nil {
-				t.Fatal(err)
-			}
+			worked(t, waits.ends())
 			p.prints("cal", []occurrence.Observed{event(id, "meeting.started", now)})
 			until(t, "ran", func() bool {
 				last := x.lastRun()
@@ -98,7 +93,7 @@ func TestARunChangesTheVerdictOnlyOnceItEnds(t *testing.T) {
 			if err := os.WriteFile(gate+id, []byte(exits), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			p.disp.Wait()
+			p.loop.Going.Wait()
 			verdict, told = becomes, append(told, tells...)
 			shows("once a run exited with "+exits, false)
 		}
@@ -115,10 +110,10 @@ func TestANotificationKnowsWhichChangeItTellsOf(t *testing.T) {
 	a := testApp(t)
 	trustedProgram(t, a, "one", "", "true\n")
 	p := pipelineOf(t, a)
-	p.disp.Wait()
+	p.loop.Going.Wait()
 	now := time.Now()
 	recordRun(a, occurrence.At("one", occurrence.Manual, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeFailed})
-	p.disp.Wait()
+	p.loop.Going.Wait()
 	changes := a.graph.evaluatorsFacts().Changes
 	notified := slices.IndexFunc(changes, func(c ChangeFacts) bool { return slices.Contains(c.State, partOf(notifyToolKey, theNotices)) })
 	if notified < 0 || changes[notified].Because == nil {
@@ -141,16 +136,16 @@ func TestTheLogSaysWhatTurnedEachOneRed(t *testing.T) {
 	}
 	p := pipelineOf(t, a)
 	ended := func(name string, outcome runstatus.Outcome) string {
-		p.disp.Wait()
+		p.loop.Going.Wait()
 		before, now := len(logged()), time.Now()
 		recordRun(a, occurrence.At(name, occurrence.Manual, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: outcome})
-		p.disp.Wait()
+		p.loop.Going.Wait()
 		return logged()[before:]
 	}
 	whatsAbove := map[string][]string{"one": {", core: status → red\n", "core: status with the remotes → red\n"}, "two": {": status → red\n", " more ran\n"}}
 	for _, name := range []string{"one", "two"} {
 		said, at := ended(name, runstatus.OutcomeFailed), 0
-		for _, next := range append([]string{"status: automation:" + name, "turned red: automation:" + name + ", once automation:" + name + ": unwritten changed at ",
+		for _, next := range append([]string{"status: automation:" + name, "turned red: automation:" + name + ", once history:" + name + ": runs changed at ",
 			"\n    +", ": how its runs go → something new\n", ": verdict → something new\n", "automation:" + name}, whatsAbove[name]...) {
 			found := strings.Index(said[at:], next)
 			if found < 0 {
@@ -158,8 +153,7 @@ func TestTheLogSaysWhatTurnedEachOneRed(t *testing.T) {
 			}
 			at += found
 		}
-		told, filed := strings.Index(said, "notifying: automation:"+name+" is red\n"), strings.Index(said, "notified: automation:"+name+" is red\n")
-		if told < 0 || filed < told {
+		if !strings.Contains(said, "notified: automation:"+name+" is red\n") {
 			t.Errorf("which notifications it reached isn't there:\n%s", said)
 		}
 	}
@@ -178,7 +172,7 @@ func TestNothingIsLoggedRedBeforeTheAppShowsIt(t *testing.T) {
 	ended := func(name string, outcome runstatus.Outcome) {
 		now := time.Now()
 		recordRun(a, occurrence.At(name, occurrence.Manual, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: outcome})
-		g.disp.Wait()
+		g.loop.Going.Wait()
 	}
 	p := newPipeline(t.Context(), a)
 	t.Cleanup(p.stop)
@@ -191,8 +185,8 @@ func TestNothingIsLoggedRedBeforeTheAppShowsIt(t *testing.T) {
 		t.Errorf("while the app is grey, it's logged that something is red:\n%s", said)
 	}
 	g.hasHeardAll()
-	g.disp.Wait()
-	if said := logged(); !strings.Contains(said, "turned red: automation:one, once automation:one: unwritten") || strings.Contains(said, "automation:two") {
+	g.loop.Going.Wait()
+	if said := logged(); !strings.Contains(said, "turned red: automation:one, once history:one: runs") || strings.Contains(said, "automation:two") {
 		t.Errorf("once it isn't grey, one is red and two isn't:\n%s", said)
 	}
 }
@@ -214,38 +208,35 @@ func TestARemotesRedIsPutDownToWhatTheRemoteSaid(t *testing.T) {
 	}
 	broke := runstatus.Reason{Text: "gmail can't be reached", Health: runstatus.HealthError, Node: "plugin:gmail"}
 	hears(remote.Heard{Message: remote.Message{Type: "connected"}})
-	g.disp.Wait()
+	g.loop.Going.Wait()
 	now := time.Now()
 	recordRun(a, occurrence.At("one", occurrence.OnEvent, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeSuccess})
 	hears(remote.Heard{Message: remote.Message{Type: "status", Status: &runstatus.Status{Nodes: []runstatus.Node{
 		{Key: "core", Status: runstatus.NodeStatus{Health: runstatus.HealthError}, ProblemsBelow: []runstatus.Reason{broke}, Below: []string{"plugin:gmail"}},
 		{Key: "plugin:gmail", Name: "gmail", Status: runstatus.NodeStatus{Health: runstatus.HealthError}, Problems: []runstatus.Reason{broke}},
 	}}}})
-	g.disp.Wait()
+	g.loop.Going.Wait()
 	_, said, _ := strings.Cut(logged(), "turned red: ")
 	if !strings.HasPrefix(said, "plugin:homelab:gmail, once remote:homelab: ") || strings.Contains(said, "automation:one") {
 		t.Errorf("what turned a remote's plugin red:\n%s", said)
 	}
 }
 
-func TestAReporterThatFailsShowsOnTheAppAlone(t *testing.T) {
-	for _, telling := range []string{"true", "false"} {
-		a := testApp(t)
-		writeFile(t, a.Layout.Config(), "settings:\n  "+failureNotificationsSetting+": "+telling+"\n")
-		a.LoadInstallations()
-		worked(t, a.graph.begins(t.Context())(t.Context()))
-		a.graph.disp.Close()
-		for _, name := range []string{"log status changes", "notify of status changes"} {
-			h, _ := hookNamed(a.graph, name).(*Reporter)
-			h.record("", errors.New("no"))
-		}
-		var shown []string
-		for _, r := range judgedStatus(t, a, time.Now()).Reaching() {
-			shown = append(shown, r.Node+": "+r.Text)
-		}
-		if want := []string{"core: can't log status changes: no", "core: can't notify of status changes: no"}; !slices.Equal(shown, want) {
-			t.Errorf("failure notifications %s: shown %q, want %q", telling, shown, want)
-		}
+func TestAHookThatTellsOfTheStatusAndFailsShowsWhereItBelongs(t *testing.T) {
+	a := testApp(t)
+	a.LoadInstallations()
+	worked(t, a.graph.begins(t.Context())(t.Context()))
+	a.graph.loop.Close()
+	logs, _ := hookNamed(a.graph, LogsTheStatus).(*Reporter)
+	logs.record("", errors.New("no"))
+	notifies, _ := hookNamed(a.graph, NotifiesOfTheStatus).(*Controller)
+	notifies.record("", errors.New("no"))
+	var shown []string
+	for _, r := range judgedStatus(t, a, time.Now()).Reaching() {
+		shown = append(shown, r.Node+": "+r.Text)
+	}
+	if want := []string{"core: can't log status changes: no", "tool:notify_me: can't notify of status changes: no"}; !slices.Equal(shown, want) {
+		t.Errorf("shown %q, want %q", shown, want)
 	}
 }
 
@@ -276,7 +267,7 @@ func (w listening) says(health map[string]runstatus.Health, want ...string) {
 
 func (w listening) runs(name string) error {
 	n := w.a.graph.automation(name)
-	return (&automationRun{g: w.a.graph, n: n, def: n.runnable(), occ: occurrence.At(name, occurrence.Manual, time.Now()), log: io.Discard}).run(w.t.Context())
+	return w.goes(n, occurrence.At(name, occurrence.Manual, time.Now()))
 }
 
 func (w listening) checks(things ...statustree.Node) {

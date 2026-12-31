@@ -3265,6 +3265,10 @@ components:
       additionalProperties: false
       description: Entry is one run's record.
       properties:
+        askedAt:
+          description: AskedAt is when the catch-up was asked for, for a run that catches up on a gap.
+          format: date-time
+          type: string
         backend:
           description: Backend is the provider running it, or that ran it, by its name, once it got as far as the model.
           type: string
@@ -3290,6 +3294,13 @@ components:
             newest, up to EventsCap of them.
           items:
             $ref: '#/components/schemas/Event'
+          type: array
+        eventsNamed:
+          description: |-
+            EventsNamed names the events that weren't kept, each as stream:id. A
+            run recorded by an older version has only their number.
+          items:
+            type: string
           type: array
         eventsNotKept:
           description: EventsNotKept is how many of a batch's oldest events weren't kept, past EventsCap.
@@ -3394,6 +3405,11 @@ components:
             session: save): set when the run starts if the app picks its ID, when
             it ends if the CLI does (Backend says which CLI resumes it).
           type: string
+        standsAlone:
+          description: |-
+            StandsAlone is true when each run of the automation counted (each-run:
+            stands-alone) as this one was queued.
+          type: boolean
         startedAt:
           format: date-time
           type: string
@@ -5025,7 +5041,7 @@ components:
         judgesItself:
           description: |-
             JudgesItself is true for a node that has a verdict of its own, whatever
-            it says now, with detail all: a gap in it is told here, for me to close.
+            it says now, with detail all asked for once, not followed: a gap in it is told here, for me to close.
             False for one that never judges, so it's never wrong by itself.
           type: boolean
         key:
@@ -5070,7 +5086,7 @@ components:
         tendedBy:
           description: |-
             TendedBy are the control loop elements in force that check it or keep it
-            as I asked, with detail all: what one couldn't do is one of its problems.
+            as I asked, with detail all asked for once, not followed: what one couldn't do is one of its problems.
           items:
             $ref: '#/components/schemas/RunStatusElement'
           type: array

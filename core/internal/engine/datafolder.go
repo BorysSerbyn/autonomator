@@ -6,16 +6,18 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"iter"
 	"maps"
+	"os"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
@@ -34,6 +36,7 @@ type dataFolder struct {
 	partsLeft         value[[]string]
 	newer             value[error]
 	converted         value[conversion]
+	canGoOn           value[bool]
 	looker, versioner *Sensor
 }
 
@@ -66,11 +69,14 @@ func (n *dataFolder) joined(g *graph) {
 
 func (is filesOnDisk) whole() bool { return is.things != nil && len(is.unread) == 0 }
 
-func lookAtFiles(_ context.Context, a *App, j dispatch.Job) (ownChange[*dataFolder], error) {
+func lookAtFiles(_ context.Context, a *App, by mainloop.Fired) (ownChange[*dataFolder], error) {
 	was := a.graph.dataFolder().onDisk()
-	is, err := a.Layout.look(was)
+	is, err := a.Layout.look(was, a.graph.untaken.all())
 	if err != nil {
-		j.Again(readAgain)
+		by.Again(readAgain)
+	}
+	if held := a.graph.dataFolder().converted.Load(); held != nil && held.waitsToSee() && len(is.unread) == 0 {
+		return func(n *dataFolder) error { return n.canGoOn.holds(true) }, nil
 	}
 	if evaluating.Same(was, is) {
 		return nil, err
@@ -93,14 +99,14 @@ func (n *dataFolder) stillUntaken() atomicfile.States {
 	return left
 }
 
-func (l Layout) look(was filesOnDisk) (filesOnDisk, error) {
+func (l Layout) look(was filesOnDisk, untaken atomicfile.States) (filesOnDisk, error) {
 	config, err := programs.OnDisk(l.Config())
 	if err != nil {
 		config = was.config
 	}
 	is, errs := filesOnDisk{config: config, things: map[string]string{}}, []error{err}
 	for _, s := range fileStores {
-		names, err := s.names(l)
+		names, err := l.namesIn(s, func() bool { return len(keyedIn(s, maps.Keys(was.things))) > 0 || hadAFile(s, untaken) })
 		if err != nil {
 			names, errs = keyedIn(s, maps.Keys(was.things)), append(errs, fmt.Errorf("%s: %w", s.Name(), err))
 			is.unread = append(is.unread, s.key(""))
@@ -118,6 +124,24 @@ func (l Layout) look(was filesOnDisk) (filesOnDisk, error) {
 		}
 	}
 	return is, errors.Join(errs...)
+}
+
+func (l Layout) namesIn(s fileStore, hadSome func() bool) ([]string, error) {
+	names, err := s.names(l)
+	if _, trusted := s.(Store); !trusted || err != nil {
+		return names, err
+	}
+	if _, missing := os.Stat(s.folder(l)); errors.Is(missing, fs.ErrNotExist) && hadSome() {
+		return nil, fmt.Errorf("the folder %s isn't there: put it back, or make an empty one if you deleted what it had", s.folder(l))
+	}
+	return names, nil
+}
+
+func hadAFile(s fileStore, saved atomicfile.States) bool {
+	return slices.ContainsFunc(keyedIn(s, maps.Keys(saved)), func(name string) bool {
+		is, err := atomicfile.Load[savedInstallation](saved, s.key(name))
+		return err == nil && is.Trust != nil && is.FileGone == nil
+	})
 }
 
 func keyedIn(s fileStore, keys iter.Seq[string]) (names []string) {
@@ -145,7 +169,12 @@ func (n *dataFolder) versionOf(s fileStore, name string) (version string, looked
 			}
 		}
 	}
-	return version, version != "" || is != nil && !slices.Contains(n.onDisk().unread, s.key(""))
+	return version, version != "" || n.looked(s)
+}
+
+func (n *dataFolder) looked(s fileStore) bool {
+	is := n.onDisk()
+	return is.things != nil && !slices.Contains(is.unread, s.key(""))
 }
 
 func (n *dataFolder) has(key string) bool { return n.onDisk().things[key] != "" }
@@ -188,7 +217,12 @@ type conversion struct {
 	leftAsIs []string
 }
 
+type notSeen struct{ error }
+
+func (c *conversion) waitsToSee() bool { return errors.As(c.failed, new(notSeen)) }
+
 func (g *graph) startsFrom(is conversion) {
+	_ = g.loop.OnceBuilt(context.Background())
 	_ = g.writer.apply(&changeOf[*dataFolder]{g.dataFolder(), func(n *dataFolder) error { return n.converted.holds(is) }})
 }
 
@@ -197,7 +231,11 @@ func (c *conversion) problems() (out []problem.Problem) {
 		return nil
 	}
 	if c.failed != nil {
-		out = append(out, setupProblem(said.T("the data folder can't be converted: "+c.failed.Error()), fixAndRestart(), problem.Error))
+		fix := fixAndRestart()
+		if c.waitsToSee() {
+			fix = said.T("fix what it says, and it goes on by itself within a minute")
+		}
+		out = append(out, setupProblem(said.T("the data folder can't be converted: "+c.failed.Error()), fix, problem.Error))
 	}
 	for _, left := range c.leftAsIs {
 		out = append(out, setupProblem(said.T("left as it was when converting what an earlier version left: "+left), fixAndRestart(), problem.Error))

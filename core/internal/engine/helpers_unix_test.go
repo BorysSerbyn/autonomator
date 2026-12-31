@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"slices"
 	"testing"
 )
 
@@ -14,7 +15,7 @@ func judgingOnChange(t *testing.T, a *App) (judge func()) {
 	a.graph.hasHeardAll()
 	return func() {
 		t.Helper()
-		if err := a.graph.run(t.Context(), a.graph.theApp().reporters...); err != nil {
+		if err := a.graph.run(t.Context(), append(slices.Clone(a.graph.theApp().hearPipes), a.graph.notifyTool().hearPipes...)...); err != nil {
 			t.Error(err)
 		}
 	}

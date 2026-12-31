@@ -5,20 +5,15 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-type listensFor interface{ listensFor() statustree.Node }
-
 func (s *subscribedTo) listeners() (out []statustree.Node) {
 	if l := s.list.Load(); l != nil {
 		for n := range l.of {
-			if of, listens := n.(listensFor); listens {
-				n = of.listensFor()
-			}
 			out = append(out, n)
 		}
 	}
@@ -48,19 +43,20 @@ func (g *graph) triggersOn(of thing, stream string) (on []*trigger) {
 }
 
 func (g *graph) subscribersOf(stream string) *subscribers {
-	l := &subscribers{of: map[statustree.Node][]*trigger{}, to: map[string][]*trigger{}}
+	l := &subscribers{of: map[statustree.Node][]*trigger{}, to: map[heardIn][]*trigger{}}
 	for n := range all[thing](g) {
 		if on := g.triggersOn(n, stream); len(on) > 0 {
 			l.of[n] = on
 			for _, t := range on {
-				l.to[t.part] = append(l.to[t.part], t)
+				in := heardIn{t.hook.Way().Turn, t.part}
+				l.to[in] = append(l.to[in], t)
 			}
 		}
 	}
 	return l
 }
 
-func (g *graph) keepsSubscribers[T thing](of T, name string, called deed, to func(T) *subscribedTo, also ...fromStateChange) {
+func (g *graph) keepsSubscribers[T thing](of T, name string, called deed, to func(T) *subscribedTo, also ...isWithin) {
 	listensAnew := func(n thing) bool { return !sameTriggers(g.triggersOn(n, name), to(of).triggersOf(n)) }
 	to(of).keeper = g.builder(of, called, func(context.Context, *App, tryAgain) (ownChange[T], error) {
 		if to(of).list.Load() != nil && !anyOf(all[thing](g), listensAnew) && !to(of).hasLost(g) {
@@ -101,28 +97,47 @@ func (g *graph) subscribedTo(stream string) *subscribedTo {
 	return &read.subscribedTo
 }
 
-func (g *graph) heard(ctx context.Context, stream string, evs ...occurrence.Observed) (jobs int) {
-	each := slices.Concat(g.givenOnceBuilt(ctx, stream, evs)...)
-	g.disp.Take(each...)
+func (g *graph) heard(ctx context.Context, stream string, evs ...occurrence.Observed) (by int) {
+	to := g.listeningOnceBuilt(ctx, stream)
+	var each []mainloop.Given
+	for _, ev := range evs {
+		each = append(each, given(to, ev)...)
+	}
+	g.loop.Gives(ctx, each...)
 	return len(each)
 }
 
-func (g *graph) wantedOf(stream string) streams.Wanted {
-	list := g.subscribedTo(stream).list.Load()
-	return func(ev occurrence.Observed) bool {
-		return list == nil || g.disp.StillBuilds() || len(given(list.to[anyPart], ev)) > 0
+func (g *graph) lacksAutomations() bool {
+	return !g.dataFolder().looked(Hooks) && anyOf(all[*automation](g), func(n *automation) bool { return !n.TakenIn() })
+}
+
+func (g *graph) whoTakes(stream string) streams.WhoTakes {
+	return func(ev occurrence.Observed) (names []string, known bool) {
+		if g.loop.StillBuilds() || g.lacksAutomations() {
+			return nil, false
+		}
+		list := g.subscribedTo(stream).list.Load()
+		if list == nil {
+			list = g.subscribersOf(stream)
+		}
+		for _, t := range list.to[fromTheOutside] {
+			if t.endsInALine() && t.hears(ev) && t.takes(ev) {
+				names = append(names, t.hook.of().Name())
+			}
+		}
+		return names, true
 	}
 }
 
-func (g *graph) givenOnceBuilt(ctx context.Context, stream string, evs []occurrence.Observed) (each [][]dispatch.Job) {
-	var to []*trigger
-	if g.disp.OnceBuilt(ctx) != nil {
-		to = g.subscribersOf(stream).to[anyPart]
-	} else {
-		to = g.subscribedTo(stream).hearing(anyPart)
+func (g *graph) listeningOnceBuilt(ctx context.Context, stream string) []*trigger {
+	if g.loop.OnceBuilt(ctx) != nil {
+		return g.subscribersOf(stream).to[fromTheOutside]
 	}
-	for _, ev := range evs {
-		each = append(each, given(to, ev))
+	return g.subscribedTo(stream).hearing(fromTheOutside)
+}
+
+func (g *graph) hearsAChange(turn mainloop.Turn, part string, each func(t mainloop.Trigger)) {
+	for _, t := range g.subscribedTo(string(stateChanges)).hearing(heardIn{turn, part}) {
+		each(t)
 	}
-	return each
 }

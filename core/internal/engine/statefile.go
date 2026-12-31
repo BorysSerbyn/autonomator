@@ -19,33 +19,33 @@ const (
 	savingRetry = time.Minute
 )
 
-func keepStateFile(o savedThing) func(a *App) task {
-	return func(a *App) task {
+func keepStateFile(o savedThing) func(a *App) toOutside {
+	return func(a *App) toOutside {
 		if _, differs, err := a.graph.unsaved(o.Key()); err == nil && !differs {
-			return task{}
+			return toOutside{}
 		}
-		return task{do: func(context.Context) error {
+		return doing(func(context.Context) error {
 			if err := a.graph.saveState(o.Key()); err != nil {
 				return fmt.Errorf("what the daemon keeps of it is lost if it stops: %w", err)
 			}
 			return nil
-		}}
+		})
 	}
 }
 
-func deleteGoneStateFiles(a *App) task {
+func deleteGoneStateFiles(a *App) toOutside {
 	kept := a.graph.savedKeys()
 	gone := slices.DeleteFunc(a.Layout.savedKeys(), func(key string) bool { return kept[key] })
 	if len(gone) == 0 {
-		return task{}
+		return toOutside{}
 	}
-	return task{do: func(context.Context) error {
+	return doing(func(context.Context) error {
 		var errs []error
 		for _, key := range gone {
 			errs = append(errs, a.graph.saveState(key))
 		}
 		return errors.Join(errs...)
-	}}
+	})
 }
 
 func (g *graph) unsaved(key string) (is []byte, differs bool, err error) {
@@ -58,6 +58,18 @@ func (g *graph) unsaved(key string) (is []byte, differs bool, err error) {
 		return nil, !errors.Is(unread, fs.ErrNotExist), nil
 	}
 	return is, unread != nil || !bytes.Equal(was, is), nil
+}
+
+type savedAtOnce interface{ savedIn() (key string) }
+
+func (g *graph) appliesAndSaves(ctx context.Context, m Mutation) error {
+	if err := g.writer.applyAndAwait(ctx, m); err != nil {
+		return err
+	}
+	if s, is := m.(savedAtOnce); is {
+		return g.saveState(s.savedIn())
+	}
+	return nil
 }
 
 func (g *graph) saveState(key string) error {

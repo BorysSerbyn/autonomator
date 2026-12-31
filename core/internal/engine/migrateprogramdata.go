@@ -14,6 +14,9 @@ import (
 const formerHookData = "hook-data"
 
 func programDataByName(a *App, _ secrets.Store) error {
+	if err := a.Layout.sees(Hooks); err != nil {
+		return err
+	}
 	l := a.Layout
 	var left []error
 	for _, from := range folders(l.in(formerHookData)) {

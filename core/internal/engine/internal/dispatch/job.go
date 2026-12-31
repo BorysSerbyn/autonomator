@@ -1,0 +1,59 @@
+package dispatch
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+)
+
+var ErrFull = fmt.Errorf("not run: %d runs of it are waiting already", MaxPending)
+
+type Job struct {
+	Why    occurrence.Actual
+	Way    Way
+	Work   Work
+	line   *history.Entry
+	atOnce func(ctx context.Context) error
+	at     time.Time
+}
+
+type Work interface {
+	Does(ctx context.Context) (left func(ctx context.Context))
+	Queued(since time.Time)
+	Dropped(why error)
+}
+
+func AtOnce(does func(ctx context.Context) error) *Job { return &Job{atOnce: does} }
+
+type Way struct {
+	OneAtATime bool
+	OnlyLatest bool
+	StaleAfter time.Duration
+}
+
+func (j *Job) of() string { return j.Why.Hook() }
+
+func (j *Job) goesStaleAt() time.Time {
+	at := j.at
+	if happened := j.Why.Earliest(); !happened.IsZero() {
+		at = occurrence.Earlier(happened, at)
+	}
+	switch {
+	case j.Why.CatchesUp():
+		return at.Add(2 * forever)
+	case j.Way.StaleAfter == 0:
+		return j.at.Add(forever)
+	}
+	return at.Add(j.Way.StaleAfter)
+}
+
+const forever = 100 * 365 * 24 * time.Hour
+
+func order(a, b *Job) int {
+	return cmp.Or(a.goesStaleAt().Compare(b.goesStaleAt()), strings.Compare(a.of(), b.of()))
+}

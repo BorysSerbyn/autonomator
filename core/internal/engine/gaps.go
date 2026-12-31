@@ -8,9 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
@@ -26,7 +24,7 @@ type gapsAsked struct {
 	StandAlone bool
 }
 
-func (q *gapsAsked) answer(_ context.Context, g *graph) (any, error) {
+func (q *gapsAsked) answer(ctx context.Context, g *graph) (any, error) {
 	n, err := g.automationNamed(q.Name)
 	if err != nil {
 		return nil, err
@@ -37,49 +35,41 @@ func (q *gapsAsked) answer(_ context.Context, g *graph) (any, error) {
 	if _, alone := n.standsAlone(); q.StandAlone && !alone {
 		return nil, errSupersedes(q.Name)
 	}
-	shown := n.toDo().openGaps(q.Now)
+	n.history().looksForItsGaps(ctx)
+	shown := n.gapsShown(q.Now)
 	if len(q.Backfill) == 0 {
 		return shown, nil
 	}
-	backfill, err := g.app.backfillGaps(q.Name, q.Backfill)
+	backfill, err := g.app.toBackfill(q.Name, q.Backfill)
 	for _, e := range backfill {
 		if !slices.ContainsFunc(shown, func(s runstatus.Gap) bool { return s.Occurrence == e.Key() }) {
-			shown = append(shown, e.Shown())
+			shown = append(shown, e.shown())
 		}
 	}
 	slices.SortStableFunc(shown, func(x, y runstatus.Gap) int { return x.At.Compare(y.At) })
 	return shown, err
 }
 
-func (a *App) backfillGaps(hook string, at []time.Time) ([]todo.Item, error) {
+func (a *App) toBackfill(hook string, at []time.Time) (gaps []openGap, err error) {
 	if len(at) == 0 {
 		return nil, nil
 	}
-	runs, err := a.runsOf(hook)
-	var since []history.Entry
-	if err == nil {
-		since, err = runs.From(slices.MinFunc(at, time.Time.Compare))
-	}
 	ran := map[string]runstatus.Run{}
-	for _, e := range since {
-		if was, ok := ran[e.Occurrence]; !ok || was.Outcome != runstatus.OutcomeSuccess {
-			ran[e.Occurrence] = e.Run
-		}
+	runs, err := a.runsOf(hook)
+	if err == nil {
+		err = runs.Since(slices.MinFunc(at, time.Time.Compare), func(e *history.Entry) {
+			if was, ok := ran[e.Occurrence]; !ok || was.Outcome != runstatus.OutcomeSuccess {
+				ran[e.Occurrence] = e.Run
+			}
+		})
 	}
-	var out []todo.Item
 	for _, t := range at {
-		e := todo.Missed(t, time.Now(), occurrence.Backfill)
-		run, ok := ran[e.Key()]
-		switch {
-		case !ok:
-		case run.Outcome == runstatus.OutcomeSuccess:
-			continue
-		default:
-			e = e.Failed(run)
+		gap := backfills(t)
+		if gap.Last = ran[gap.Key()]; gap.Last.Outcome != runstatus.OutcomeSuccess {
+			gaps = append(gaps, gap)
 		}
-		out = append(out, e)
 	}
-	return out, err
+	return gaps, err
 }
 
 func errSupersedes(name string) error {
@@ -182,11 +172,10 @@ func (q *runEntryAsked) answer(_ context.Context, g *graph) (any, error) {
 }
 
 func (a *App) dismissedOf(name string) map[string]bool {
-	all, _ := a.graph.toDo(name).items.All()
 	dismissed := map[string]bool{}
-	for _, i := range all {
-		if i.Gap != nil && i.Gap.Dismissed {
-			dismissed[i.Key()] = true
+	if n := a.graph.automation(name); n != nil {
+		for _, key := range n.toldOfGaps().Dismissed {
+			dismissed[key] = true
 		}
 	}
 	return dismissed
@@ -198,10 +187,12 @@ type dismissedGaps struct {
 	At          time.Time
 }
 
+func (c *dismissedGaps) savedIn() string { return automationKey + c.Name }
+
 func (c *dismissedGaps) apply(g *graph) error {
 	n, err := g.automationNamed(c.Name)
 	if err != nil {
 		return err
 	}
-	return n.toDo().items.Dismiss(c.Occurrences, c.At)
+	return n.told.holds(n.toldOfGaps().dismissing(c.Occurrences))
 }

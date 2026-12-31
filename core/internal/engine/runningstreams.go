@@ -10,38 +10,38 @@ import (
 )
 
 func (g *graph) startsAndStops(of thing, name string, wanted func() (streams.Run, bool)) acting {
-	return func(*App) task {
+	return func(*App) toOutside {
 		r := g.runner.Load()
 		if is, _ := g.streamCalled(name); r == nil || is != of {
-			return task{}
+			return toOutside{}
 		}
 		run, wants := wanted()
 		key, runs := r.Running(name)
 		switch {
 		case wants && (!runs || key != run.Key):
-			return task{do: func(context.Context) error { r.Start(run); return nil }}
+			return doing(func(context.Context) error { r.Start(run); return nil })
 		case !wants && runs:
-			return task{do: func(context.Context) error { r.End(name); return nil }}
+			return doing(func(context.Context) error { r.End(name); return nil })
 		}
-		return task{}
+		return toOutside{}
 	}
 }
 
-func (g *graph) stopStreamsOfWhatsGone(*App) task {
+func (g *graph) stopStreamsOfWhatsGone(*App) toOutside {
 	r := g.runner.Load()
 	if r == nil {
-		return task{}
+		return toOutside{}
 	}
 	gone := slices.DeleteFunc(r.Names(), func(name string) bool { of, _ := g.streamCalled(name); return of != nil })
 	if len(gone) == 0 {
-		return task{}
+		return toOutside{}
 	}
-	return task{do: func(context.Context) error {
+	return doing(func(context.Context) error {
 		for _, name := range gone {
 			r.End(name)
 		}
 		return nil
-	}}
+	})
 }
 
 func (g *graph) runStreams(ctx context.Context, r *streams.Runner) error {

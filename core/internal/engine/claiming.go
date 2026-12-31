@@ -43,12 +43,10 @@ func (g *graph) claim(ctx context.Context, c *appsClaimed) (release func(), err 
 	if err := g.readApps(ctx, c.apps()); err != nil {
 		return nil, err
 	}
-	release = func() { _ = g.keptApps(context.WithoutCancel(ctx), appsReleased{c}, c.apps()) }
 	if err := g.keptApps(ctx, c, c.apps()); err != nil {
-		release()
-		return nil, err
+		return nil, errors.Join(err, g.writer.apply(appsReleased{c}))
 	}
-	return release, nil
+	return func() { _ = g.keptApps(context.WithoutCancel(ctx), appsReleased{c}, c.apps()) }, nil
 }
 
 func (g *graph) keptApps(ctx context.Context, c Mutation, apps []*ExternalApp) error {

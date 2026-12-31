@@ -3,93 +3,43 @@ package dispatch
 import (
 	"cmp"
 	"context"
-	"errors"
 	"slices"
-	"sort"
 	"sync"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/going"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 const MaxPending = 50
 
-var (
-	ErrDropped = errors.New("dropped before it ran")
-	errFull    = errors.New("too many wait already")
-	ErrStuck   = errors.New("it's stuck")
-	errGone    = errors.New("its hook isn't there any more")
-)
-
 type Dispatcher struct {
-	Hook       func(name string) *Hook
-	Gone       func(j Job)
-	StuckOrNot func(hook string)
-
-	WaitsAtMost time.Duration
+	Going   *going.Count
+	Applies func(ctx context.Context, change func() Change)
 
 	mu      sync.Mutex
 	ctx     context.Context
 	targets map[string]*target
 	queue   []*Job
 	working bool
-	closing bool
-	going   map[position]int
-	held    map[place]map[*Job]bool
-	limit   *time.Timer
-	limitAt time.Time
-	round   int
-	built   chan struct{}
-	runs    sync.WaitGroup
+}
+
+type Change struct {
+	Waits   Work
+	Since   time.Time
+	Dropped []Work
+	Why     error
 }
 
 type target struct {
-	running   *Job
-	busy      bool
-	late      bool
-	stuck     bool
-	countdown *time.Timer
-	halt      context.CancelCauseFunc
-	idle      chan struct{}
-	queued    *Job
-	pending   []*Job
-	held      *Job
-	later     chan struct{}
-}
-
-func (t *target) noLater() {
-	if t.later != nil {
-		close(t.later)
-		t.later = nil
-	}
-}
-
-func (t *target) isAtIt(j *Job) bool {
-	switch {
-	case t.later != nil:
-		j.ended(nil)
-	case t.busy && len(t.waits()) == 0:
-		t.running.awaited = append(t.running.awaited, j.awaited...)
-	default:
-		return false
-	}
-	return true
-}
-
-func (d *Dispatcher) target(name string) *target {
-	if d.targets == nil {
-		d.targets = map[string]*target{}
-	}
-	t := d.targets[name]
-	if t == nil {
-		t = &target{}
-		d.targets[name] = t
-	}
-	return t
-}
-
-func (d *Dispatcher) forgetsIfDone(hook string) {
-	if t := d.targets[hook]; t != nil && !t.busy && t.held == nil && t.later == nil {
-		delete(d.targets, hook)
-	}
+	of      string
+	under   context.Context
+	halt    context.CancelCauseFunc
+	idle    chan struct{}
+	goes    *Job
+	queued  *Job
+	pending []*Job
 }
 
 func (d *Dispatcher) RunsUnder(ctx context.Context) {
@@ -98,78 +48,29 @@ func (d *Dispatcher) RunsUnder(ctx context.Context) {
 	d.ctx = ctx
 }
 
-func (d *Dispatcher) runsUnder() context.Context { return cmp.Or(d.ctx, context.Background()) }
-
-func (d *Dispatcher) Take(jobs ...Job) {
-	var gone, full []*Job
-	var queued []Job
-	order, once := make([]*Job, 0, len(jobs)), map[string]*Job{}
-	now := time.Now()
-	for i := range jobs {
-		j := &jobs[i]
-		j.At, j.again = now, new(time.Duration)
-		if j.hook = d.Hook(j.Hook()); j.hook == nil {
-			gone = append(gone, j)
-			continue
-		}
-		j.way = j.hook.way(j.Why)
-		if j.Why.Empty() {
-			if same := once[j.Hook()]; same != nil {
-				same.absorb(j)
-				continue
-			}
-			once[j.Hook()] = j
-		}
-		order = append(order, j)
-	}
-	sort.SliceStable(order, func(a, b int) bool {
-		if x, y := order[a].way.position(), order[b].way.position(); x != y {
-			return x.before(y)
-		}
-		return first(order[a], order[b])
-	})
+func (d *Dispatcher) Stops() bool {
 	d.mu.Lock()
-	for _, j := range order {
-		t := d.target(j.Hook())
-		t.letsGoOf(j)
-		if j.way.OnlyIdle && t.busy || d.closed() {
-			j.ended(ErrDropped)
-			d.forgetsIfDone(j.Hook())
-			continue
-		}
-		if j.InItsPace && t.isAtIt(j) {
-			continue
-		}
-		t.noLater()
-		if t.busy && !t.running.way.Unawaited {
-			t.running.followedBy(j)
-		}
-		if !t.busy && d.hasToWait(j) {
-			d.hold(j)
-			continue
-		}
-		waits, isFull := d.place(j)
-		queued = append(queued, waits...)
-		if isFull {
-			full = append(full, j)
-		}
-	}
-	d.mu.Unlock()
-	for _, j := range gone {
-		d.gone(*j)
-		j.ended(errGone)
-	}
-	for _, j := range full {
-		j.hook.admission.Full(*j)
-		j.ended(errFull)
-	}
-	announce(queued)
+	defer d.mu.Unlock()
+	return d.under().Err() != nil
 }
 
-func (d *Dispatcher) gone(j Job) {
-	if d.Gone != nil {
-		d.Gone(j)
+func (d *Dispatcher) under() context.Context { return cmp.Or(d.ctx, context.Background()) }
+
+func (d *Dispatcher) changes(ctx context.Context, change func() Change) {
+	d.Applies(ctx, func() Change {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		return change()
+	})
+}
+
+func (d *Dispatcher) Take(ctx context.Context, j Job) error {
+	if j.atOnce != nil {
+		return j.atOnce(ctx)
 	}
+	j.at = time.Now()
+	d.changes(ctx, func() Change { return d.place(&j) })
+	return nil
 }
 
 func (t *target) waits() []*Job {
@@ -179,203 +80,226 @@ func (t *target) waits() []*Job {
 	return append([]*Job{t.queued}, t.pending...)
 }
 
-func (d *Dispatcher) place(j *Job) (queued []Job, full bool) {
-	t := d.target(j.Hook())
-	if !t.busy {
-		return d.start(t, j, false), false
+func (d *Dispatcher) place(j *Job) (is Change) {
+	t := d.targets[j.of()]
+	if t == nil {
+		if d.targets == nil {
+			d.targets = map[string]*target{}
+		}
+		t = &target{of: j.of()}
+		d.targets[t.of] = t
+		return d.start(t, j, false)
 	}
-	for _, waits := range slices.Backward(t.waits()) {
-		if waits.way.Merges && j.way.Merges {
-			waits.absorb(j)
-			return nil, false
+	for _, waiting := range t.waits() {
+		if waiting.Way.OnlyLatest && j.Way.OnlyLatest {
+			waiting.Why, waiting.Way, waiting.Work = j.Why, j.Way, j.Work
+			if waiting == t.queued {
+				is = Change{Waits: j.Work, Since: waiting.at}
+			}
+			return is
 		}
 	}
 	at := len(t.pending)
 	if last := at - 1; last >= 0 && t.pending[last].Why.CatchesUp() {
 		at = last
 	}
-	if at >= MaxPending && !j.way.Merges {
-		return nil, true
+	if at >= MaxPending && !j.Way.OnlyLatest {
+		return Change{Dropped: []Work{j.Work}, Why: ErrFull}
 	}
 	t.pending = slices.Insert(t.pending, at, j)
-	return nil, false
+	return is
 }
 
-func (d *Dispatcher) start(t *target, j *Job, ownTurn bool) []Job {
-	t.began(d, j)
-	if !j.way.OneAtATime {
-		d.runs.Go(func() { d.finished(j, d.runOne(j), false) })
-		return nil
+func (d *Dispatcher) start(t *target, j *Job, ownTurn bool) (is Change) {
+	if !j.Way.OneAtATime {
+		d.begins(t, j)
+		d.Going.Go(func() {
+			d.settles(t, d.run(t))
+		})
+		return is
 	}
-	var waiting []Job
 	if d.working && !ownTurn || len(d.queue) > 0 {
-		if j.QueuedAt == nil {
-			j.QueuedAt = new(time.Now())
-		}
-		waiting = append(waiting, *j)
+		is = Change{Waits: j.Work, Since: time.Now()}
 	}
 	t.queued = j
 	d.queue = append(d.queue, j)
 	if !d.working {
 		d.working = true
-		d.runs.Add(1)
-		go d.work()
+		d.Going.Go(d.work)
 	}
-	return waiting
+	return is
 }
 
-func announce(waiting []Job) {
-	for _, w := range waiting {
-		w.hook.admission.Queued(w)
-	}
+func (d *Dispatcher) begins(t *target, j *Job) {
+	t.goes = j
+	t.under, t.halt = context.WithCancelCause(d.under())
 }
 
-func (d *Dispatcher) StillQueued(j Job) bool {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	t := d.targets[j.Hook()]
-	return t != nil && t.queued != nil && t.queued.QueuedAt == j.QueuedAt
+func (d *Dispatcher) run(t *target) (left func(ctx context.Context)) {
+	defer t.halt(nil)
+	return t.goes.Work.Does(t.under)
 }
 
-func (d *Dispatcher) runOne(j *Job) error {
-	d.mu.Lock()
-	taken := *j
-	ctx, halt := context.WithCancelCause(setOffBy(d.runsUnder(), j))
-	defer halt(nil)
-	d.target(j.Hook()).halt = halt
-	d.mu.Unlock()
-	if taken.way.Turn != Building {
-		_ = d.OnceBuilt(ctx)
+func (d *Dispatcher) settles(t *target, left func(ctx context.Context)) {
+	if left != nil {
+		d.mu.Lock()
+		t.isOver()
+		ctx := d.under()
+		d.mu.Unlock()
+		left(ctx)
 	}
-	h := d.Hook(taken.Hook())
-	if h == nil {
-		d.gone(taken)
-		return errGone
-	}
-	var admitted bool
-	if taken.Why, admitted = h.admission.Admits(ctx, taken); !admitted {
-		return nil
-	}
-	d.getsStuckAfter(taken.way.AtMost, h.name, j)
-	return h.run(ctx, taken)
+	d.changes(context.Background(), func() Change { return d.finished(t, false) })
 }
 
 func (d *Dispatcher) work() {
-	defer d.runs.Done()
-	for {
-		d.mu.Lock()
-		if len(d.queue) == 0 {
-			d.working = false
-			d.mu.Unlock()
-			return
+	for t := d.next(nil); t != nil; {
+		over := t
+		if left := d.run(t); left != nil {
+			d.Going.Go(func() { d.settles(over, left) })
+			t = d.next(nil)
+		} else {
+			t = d.next(over)
 		}
-		sort.SliceStable(d.queue, func(a, b int) bool { return first(d.queue[a], d.queue[b]) })
-		j := d.queue[0]
-		d.queue = slices.Delete(d.queue, 0, 1)
-		d.target(j.Hook()).queued = nil
-		d.mu.Unlock()
-		d.finished(j, d.runOne(j), true)
 	}
 }
 
-func (d *Dispatcher) finished(j *Job, err error, byWorker bool) {
-	d.mu.Lock()
-	hook := j.Hook()
-	t := d.target(hook)
-	wasStuck := t.stuck
-	t.ended(d)
-	j.ended(err)
-	t.halt = nil
-	if t.idle != nil {
+func (d *Dispatcher) next(after *target) (t *target) {
+	d.changes(context.Background(), func() (is Change) {
+		if after != nil {
+			is = d.finished(after, true)
+		}
+		if d.working = len(d.queue) > 0; d.working {
+			goes := slices.MinFunc(d.queue, order)
+			d.queue = slices.DeleteFunc(d.queue, func(j *Job) bool { return j == goes })
+			t = d.targets[goes.of()]
+			t.queued = nil
+			d.begins(t, goes)
+		}
+		return is
+	})
+	return t
+}
+
+func (d *Dispatcher) finished(t *target, byWorker bool) (is Change) {
+	t.isOver()
+	t.goes = nil
+	if len(t.pending) == 0 {
+		delete(d.targets, t.of)
+		return is
+	}
+	next := t.pending[0]
+	t.pending = slices.Delete(t.pending, 0, 1)
+	return d.start(t, next, byWorker)
+}
+
+func (t *target) isOver() {
+	if t.under, t.halt = nil, nil; t.idle != nil {
 		close(t.idle)
 		t.idle = nil
 	}
-	var queued []Job
-	switch {
-	case len(t.pending) > 0 && d.hasToWait(t.pending[0]):
-		for _, j := range t.pending {
-			d.hold(j)
-		}
-		t.pending = nil
-	case len(t.pending) > 0:
-		next := t.pending[0]
-		t.pending = slices.Delete(t.pending, 0, 1)
-		queued = d.start(t, next, byWorker)
-	case *j.again > 0 && !d.closing:
-		d.later(t, *j, *j.again)
-	}
-	d.letGoWhatCan()
-	d.saysWhenBuilt()
-	d.forgetsIfDone(hook)
-	d.mu.Unlock()
-	announce(queued)
-	if wasStuck {
-		d.stuckOrNot(hook)
-	}
 }
 
-func (d *Dispatcher) later(t *target, j Job, after time.Duration) {
-	j.awaited = nil
-	cancelled, over := make(chan struct{}), d.runsUnder().Done()
-	t.later = cancelled
-	d.runs.Add(1)
-	go func() {
-		defer d.runs.Done()
-		select {
-		case <-time.After(after):
-			d.mu.Lock()
-			still := t.later == cancelled
-			if still {
-				t.later = nil
-				d.forgetsIfDone(j.Hook())
-			}
-			d.mu.Unlock()
-			if still {
-				d.Take(j)
-			}
-		case <-cancelled:
-		case <-over:
-		}
-	}()
-}
-
-func (d *Dispatcher) Busy(name string) bool {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	t := d.targets[name]
-	return t != nil && t.busy
-}
-
-func (d *Dispatcher) Drop(name string) (dropped []Job) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	t := d.targets[name]
+func (t *target) jobs() []*Job {
 	if t == nil {
 		return nil
 	}
-	t.noLater()
-	drop := func(j *Job) {
-		j.ended(ErrDropped)
-		dropped = append(dropped, *j)
+	if t.goes == nil {
+		return t.waits()
 	}
-	for _, j := range t.waits() {
-		drop(j)
+	return append([]*Job{t.goes}, t.waits()...)
+}
+
+func (d *Dispatcher) Busy(of string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.targets[of] != nil
+}
+
+func (d *Dispatcher) Waits(of string, is func(Work) bool) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	t := d.targets[of]
+	return t != nil && slices.ContainsFunc(t.waits(), func(j *Job) bool { return is(j.Work) })
+}
+
+func (d *Dispatcher) Whys(of string) (each []occurrence.Actual) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, j := range d.targets[of].jobs() {
+		each = append(each, j.Why)
 	}
-	if t.queued != nil {
-		d.queue = slices.DeleteFunc(d.queue, func(q *Job) bool { return q == t.queued })
-		t.ended(d)
+	return each
+}
+
+func (d *Dispatcher) Goes(of string) (why occurrence.Actual, goes bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if t := d.targets[of]; t != nil && t.goes != nil {
+		return t.goes.Why, true
 	}
-	t.queued, t.pending = nil, nil
-	if h := d.letsGo(t); h != nil {
-		drop(h)
+	return why, false
+}
+
+func (d *Dispatcher) GoesAs(of string) (work Work, line *history.Entry) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if t := d.targets[of]; t != nil && t.goes != nil {
+		return t.goes.Work, t.goes.line
 	}
-	d.forgetsIfDone(name)
+	return nil, nil
+}
+
+func (d *Dispatcher) Shows(of string, work Work, line *history.Entry) (changed bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, j := range d.targets[of].jobs() {
+		if j.Work == work {
+			changed = j.line != line
+			j.line = line
+		}
+	}
+	return changed
+}
+
+func (d *Dispatcher) Shown(of string) (lines []*history.Entry) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, j := range d.targets[of].jobs() {
+		if j.line != nil {
+			lines = append(lines, j.line)
+		}
+	}
+	return lines
+}
+
+func (d *Dispatcher) Drop(ctx context.Context, of string, why error) (dropped int) {
+	d.changes(ctx, func() Change {
+		is := Change{Dropped: d.takeOut(of), Why: why}
+		dropped = len(is.Dropped)
+		return is
+	})
 	return dropped
 }
 
-func (d *Dispatcher) Stop(ctx context.Context, name string, cause error) bool {
+func (d *Dispatcher) takeOut(of string) (dropped []Work) {
+	t := d.targets[of]
+	if t == nil {
+		return nil
+	}
+	for _, j := range t.waits() {
+		dropped = append(dropped, j.Work)
+	}
+	t.pending = nil
+	if t.queued != nil {
+		d.queue = slices.DeleteFunc(d.queue, func(q *Job) bool { return q == t.queued })
+		delete(d.targets, of)
+	}
+	return dropped
+}
+
+func (d *Dispatcher) Stop(ctx context.Context, of string, cause error) bool {
 	d.mu.Lock()
-	t := d.targets[name]
+	t := d.targets[of]
 	if t == nil || t.halt == nil {
 		d.mu.Unlock()
 		return false
@@ -389,31 +313,6 @@ func (d *Dispatcher) Stop(ctx context.Context, name string, cause error) bool {
 	select {
 	case <-idle:
 	case <-ctx.Done():
-	}
-	return true
-}
-
-func (d *Dispatcher) Wait() { d.runs.Wait() }
-
-func (d *Dispatcher) Close() {
-	d.mu.Lock()
-	d.closing = true
-	for _, t := range d.targets {
-		t.noLater()
-	}
-	d.letGoWhatCan()
-	d.mu.Unlock()
-	d.Wait()
-}
-
-func (d *Dispatcher) closed() bool {
-	if !d.closing {
-		return false
-	}
-	for _, t := range d.targets {
-		if t.busy {
-			return false
-		}
 	}
 	return true
 }

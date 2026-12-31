@@ -42,7 +42,7 @@ type tending struct {
 	actuators   []Hook
 	streams     []*heldStream
 	starters    []Hook
-	reporters   []Hook
+	hearPipes   []Hook
 	stuck       namedValue[[]string]
 	failed      whichFailed
 	lines       value[pointers[line]]
@@ -127,7 +127,7 @@ func isAmong(hook string, these *[]string) bool { return these != nil && slices.
 func (t *tending) seesWhatsStuck() {
 	var stuck []string
 	for _, h := range t.hooks {
-		if t.g.disp.IsStuck(h.Name()) {
+		if t.g.loop.IsStuck(h.Name()) {
 			stuck = append(stuck, h.Name())
 		}
 	}

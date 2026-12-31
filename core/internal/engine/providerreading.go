@@ -6,8 +6,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -31,9 +31,9 @@ type providerReading struct {
 	unreadSignIn      bool
 }
 
-func (n *providerNode) read(ctx context.Context, _ *App, j dispatch.Job) (ownChange[*providerNode], error) {
+func (n *providerNode) read(ctx context.Context, _ *App, by mainloop.Fired) (ownChange[*providerNode], error) {
 	def := n.definition.Load()
-	if def == nil || !n.enabled() && !byHand(j) {
+	if def == nil || !n.enabled() && !by.ByHand {
 		return nil, nil
 	}
 	env := n.env()
@@ -50,7 +50,7 @@ func (n *providerNode) read(ctx context.Context, _ *App, j dispatch.Job) (ownCha
 	signedOut := n.signedOut.Load()
 	r.state = llm.StateOf(b, func(own llm.SignsItselfIn) said.Text {
 		now, readFor := time.Now(), fmt.Sprint(env.KnownCLI.Path, env.KnownCLI.Version, r.keyStored)
-		if byHand(j) || !signedOut.readOf(readFor).IsZero() || signedOut.due(now, signedInStands, readFor) {
+		if by.ByHand || !signedOut.readOf(readFor).IsZero() || signedOut.due(now, signedInStands, readFor) {
 			signedOut = &stamped[said.Text]{own.SignedOut(ctx), readFor, now}
 		}
 		return signedOut.Value
@@ -80,9 +80,9 @@ var whatItServes = func(ctx context.Context, on llm.ServesModels, named ...strin
 	return on.Served(ctx, named...)
 }
 
-func (n *providerNode) asksWhatItServes(ctx context.Context, _ *App, j dispatch.Job) (ownChange[*providerNode], error) {
+func (n *providerNode) asksWhatItServes(ctx context.Context, _ *App, by mainloop.Fired) (ownChange[*providerNode], error) {
 	def, r := n.definition.Load(), n.reading.Load()
-	if def == nil || r == nil || r.state.SignIn != "" || !n.enabled() && !byHand(j) {
+	if def == nil || r == nil || r.state.SignIn != "" || !n.enabled() && !by.ByHand {
 		return nil, nil
 	}
 	on, serves := registry.Of(n.name, def.API, n.env()).(llm.ServesModels)
@@ -91,7 +91,7 @@ func (n *providerNode) asksWhatItServes(ctx context.Context, _ *App, j dispatch.
 	if last.Problem != "" {
 		every = servedAgain
 	}
-	if !serves || !byHand(j) && !was.due(time.Now(), every, readFor) && len(last.Unasked(named)) == 0 {
+	if !serves || !by.ByHand && !was.due(time.Now(), every, readFor) && len(last.Unasked(named)) == 0 {
 		return nil, nil
 	}
 	says := whatItServes(ctx, on, named...)

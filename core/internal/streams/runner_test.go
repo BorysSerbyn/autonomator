@@ -39,7 +39,7 @@ func (h *heard) change(name string, r streams.Read) []occurrence.Observed {
 	defer h.held.Unlock()
 	h.reads = append(h.reads, r)
 	st := h.states[name]
-	fresh, _ := r.To(&st, h.log(name), streams.NotWanted)
+	fresh, _ := r.To(&st, h.log(name), streams.NoOne)
 	h.states[name] = st
 	return fresh
 }
@@ -218,6 +218,21 @@ func TestALiveStreamSkipsWhatIsntAnEventAndKeepsItsCursor(t *testing.T) {
 	r.Stop()
 	if !slices.Equal(h.Events(), []string{"mail/s1", "mail/s2"}) || h.streamLog("mail").Cursor() != "c1" || !strings.Contains(h.Logged(), "skipped a line it printed") {
 		t.Fatalf("heard %v, reads from %q, logged %q", h.Events(), h.streamLog("mail").Cursor(), h.Logged())
+	}
+}
+
+func TestALiveStreamStoppedMidLineIsntFailing(t *testing.T) {
+	r, h := testRunner(t)
+	startAll(r, []streams.Run{{Stream: streams.Stream{Name: "mail", Mode: streams.ModeLive,
+		Open: streams.Reading(func(ctx context.Context, _ string, w io.Writer) error {
+			_, _ = io.WriteString(w, `{"id":"s1","type":"email.received"}`+"\n"+`{"id":"s2","ty`)
+			<-ctx.Done()
+			return ctx.Err()
+		})}}})
+	waitUntil(t, "its event", func() bool { return len(h.Events()) == 1 })
+	r.Stop()
+	if got := failing(h, "mail"); got != "" {
+		t.Fatalf("it fails of %q", got)
 	}
 }
 

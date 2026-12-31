@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -19,256 +19,219 @@ const LoopFactor = 3
 
 const awakePoll = 15 * time.Second
 
-type admission struct{ n *automation }
+const theClockIsSetBackBy = 24 * time.Hour
 
-func (is admission) Admits(ctx context.Context, j dispatch.Job) (why occurrence.Actual, admitted bool) {
-	n := is.n
-	if j.Why.Origin() == occurrence.Manual {
-		return j.Why, true
-	}
-	if ctx.Err() != nil || !untilFullyAwake(ctx, n.name) || !n.g.app.untilSettled(ctx, n.name) {
-		if daemonStops(ctx) {
-			logf("%s: the daemon stops before its turn: what it has to run waits for the next start", n.name)
-		}
-		return j.Why, false
-	}
-	turn := &turnTaken{of: n, j: j}
-	if err := n.g.writer.apply(turn); err != nil {
-		logf("%s: not run %s: %v", n.name, j.Why.ForText(), err)
-	}
-	return turn.occ, turn.admitted
+type turnedAway struct {
+	occ    occurrence.Actual
+	line   history.Entry
+	log    string
+	paused *pause
 }
 
-type turnTaken struct {
-	of       *automation
-	j        dispatch.Job
-	occ      occurrence.Actual
-	admitted bool
+func notRun(occ occurrence.Actual, run runstatus.Run) *turnedAway {
+	return &turnedAway{occ: occ, line: history.Entry{Run: run}, log: run.Reason}
 }
 
-func (c *turnTaken) apply(*graph) error {
-	n := c.of
-	if n.history().cantBeSaved() {
-		logf("%s: waits until its run history can be saved: %s", n.name, c.j.Why.ForText())
-		n.forgetsItWaits(c.j)
-		return nil
-	}
-	next, unread := n.toDo().next(n)
-	if next.IsOver() || next.CatchesUp() && n.runnable() == nil {
-		n.forgetsItWaits(c.j)
-		return nil
-	}
-	c.occ, c.admitted = n.letsRun(next, unread, c.j.QueuedAt)
-	return nil
+func (t *turnedAway) counts() *turnedAway {
+	t.line.Counted = true
+	return t
 }
 
-func (n *automation) letsRun(i todo.Item, unread error, queuedAt *time.Time) (occ occurrence.Actual, runs bool) {
-	occ = i.For(n.name)
-	now, rd := time.Now(), n.assess()
-	late, stale := occ.Stale(now, rd.Config.Staleness)
+func itMissed(occ occurrence.Actual, late time.Duration, queuedAt *time.Time) *turnedAway {
+	log, reason := occ.MissedText(late)
+	is := notRun(occ, droppedRun(queuedAt, reason))
+	if is.log = log; queuedAt == nil {
+		is.line.StartedAt = occ.At()
+	}
+	return is
+}
+
+func (r *automationRun) whyNot(def *automationDefinition, due occurrence.Actual, unread error) (away *turnedAway, waits bool) {
+	n, now, c := r.n, time.Now(), def.Config
+	late, stale := due.Stale(now, c.Staleness)
 	switch {
 	case unread != nil:
-		reason := "not run: it may have run already, as the run history since then can't be read"
-		logf("%s: %s: %v", n.name, reason, unread)
-		n.turnsAway(occ, droppedRun(queuedAt, reason))
-		return occ, false
-	case i.CatchesUp():
-		n.puts(occ, history.Entry{Run: runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeRunning}})
-		return occ, true
-	case rd.off() != "":
-		n.turnsAway(occ, stoppedWaiting(queuedAt, turnedOff(rd.off()).Error()))
-		return occ, false
+		is := notRun(due, droppedRun(r.queuedAt, "not run: it may have run already, as the run history since then can't be read"))
+		is.log += ": " + unread.Error()
+		return is, false
 	case stale:
-		n.missesIt(occ, late, queuedAt)
-		return occ, false
+		return itMissed(due, late, r.queuedAt), false
 	}
-	if fresh, old := occ.Split(now, rd.Config.Staleness); !old.Empty() && !occ.IsATime() {
-		n.turnsAway(old, droppedRun(nil, "not run: it went stale waiting for its turn"))
-		occ = fresh
-	}
-	attempts, started := n.counted(now)
-	rate := rd.Config.Rate
+	attempts, over := n.history().attempts(now), n.overLimit()
 	switch {
-	case n.isFarPast(rate, attempts):
-		n.pausesFor(occ, rate, attempts, queuedAt, "; its action may be setting it off again (a loop)")
-	case rate > 0 && started >= rate:
-		n.turnsAwayCounted(occ, queuedAt, fmt.Sprintf("it already ran %d times in the last hour (its rate)", rate))
-	default:
-		n.puts(occ, history.Entry{Run: runstatus.Run{StartedAt: now, QueuedAt: queuedAt, Outcome: runstatus.OutcomeRunning}, Counted: true})
-		return occ, true
+	case !r.missed && isFarPast(c.Rate, attempts+1):
+		why := dueTooOften(c.Rate, attempts+1, "; its action may be setting it off again (a loop)")
+		is := notRun(due, skippedRun(r.queuedAt, said.T("paused: ", why, ". Resume it with `", said.Cmd(Hooks.Name(), "resume", n.name), "`").String()))
+		is.paused = &pause{PastRate: &why}
+		return is, false
+	case !n.isWithin(c.Rate, now) && (r.missed || attempts < c.Rate):
+		return nil, true
+	case !n.isWithin(c.Rate, now):
+		return notRun(due, droppedRun(r.queuedAt, fmt.Sprintf("not run: it already ran %d times in the last hour (its rate)", c.Rate))).counts(), false
+	case c.UsesModel && over != "":
+		return notRun(due, skippedRun(r.queuedAt, over)).counts(), false
 	}
-	return occ, false
+	return nil, false
 }
 
-func (n *automation) isFarPast(rate, attempts int) bool {
-	return rate > 0 && attempts+1 > LoopFactor*rate
+func (n *automation) isWithin(rate int, now time.Time) bool {
+	return rate == 0 || n.history().started(now) < rate
 }
 
-func (n *automation) pausesFor(occ occurrence.Actual, rate, attempts int, queuedAt *time.Time, perhaps string) {
-	why := said.T(said.F("it was due to run %d times in the last hour, more than %d times its rate (%d an hour)", attempts+1, LoopFactor, rate), perhaps)
-	reason := said.T("paused: ", why, ". Resume it with `", said.Cmd(Hooks.Name(), "resume", n.name), "`").String()
-	n.paused.Store(&pause{PastRate: &why})
-	run := droppedRun(queuedAt, reason)
-	run.Outcome = runstatus.OutcomeSkipped
-	n.turnsAway(occ, run)
+func isFarPast(rate, times int) bool { return rate > 0 && times > LoopFactor*rate }
+
+func dueTooOften(rate, times int, perhaps string) said.Text {
+	return said.T(said.F("it was due to run %d times in the last hour, more than %d times its rate (%d an hour)", times, LoopFactor, rate), perhaps)
 }
 
-const MaxWaiting = 50
-
-func (n *automation) turnsAwayWhatCantWait(context.Context, *App, tryAgain) (ownChange[*automation], error) {
-	if late, tooMany := n.whatCantWait(time.Now()); len(late)+len(tooMany) == 0 {
+func (n *runHistory) turnsAwayWhatWontRun(context.Context, *App, tryAgain) (ownChange[*runHistory], error) {
+	of := n.g.automation(n.name)
+	if of == nil || n.cantBeSaved() || len(of.wontRun(time.Now())) == 0 {
 		return nil, nil
 	}
-	return func(n *automation) error {
-		now := time.Now()
-		late, tooMany := n.whatCantWait(now)
-		for _, occ := range late {
-			ago, _ := occ.Stale(now, 0)
-			n.missesIt(occ, ago, nil)
-		}
-		for _, occ := range tooMany {
-			rate := n.runnable().Config.Rate
-			if attempts, _ := n.counted(now); n.isFarPast(rate, attempts) {
-				n.pausesFor(occ, rate, attempts, nil, "")
-				return nil
-			}
-			n.turnsAwayCounted(occ, nil, fmt.Sprintf("%d runs of it were waiting already", MaxWaiting))
-		}
+	return func(n *runHistory) error { return n.turnsAwayEach(of.wontRun(time.Now())) }, nil
+}
+
+func (n *automation) wontRun(now time.Time) (away []*turnedAway) {
+	owes, is := n.owes(), evaluating.Now(n.set)
+	off, stays := n.whyOff(is)
+	if owes.nothing() || off != "" && !stays {
 		return nil
-	}, nil
-}
-
-func (n *automation) whatCantWait(now time.Time) (late, tooMany []occurrence.Actual) {
-	def, waiting := n.runnable(), n.toDo().items.Waiting()
-	if def == nil || len(waiting) == 0 || n.history().cantBeSaved() {
-		return nil, nil
 	}
-	room := MaxWaiting
-	if !n.hasUnwritten(func(r *unwrittenRun) bool { return (r.Counted || r.Began()) && !r.Ended() }) {
-		room++
-	}
-	for _, i := range waiting {
-		_, stale := i.For(n.name).Stale(now, def.Config.Staleness)
-		if !stale && len(waiting) <= MaxWaiting {
-			continue
-		}
-		left, unread := n.leftOf(i)
-		switch {
-		case left.IsOver() || unread != nil || n.hasItsTurn(i):
-		case stale:
-			late = append(late, left.For(n.name))
-		case room == 0:
-			tooMany = append(tooMany, left.For(n.name))
-		default:
-			room--
+	away = n.passesOver(owes.times)
+	def := is.runnable()
+	for _, what := range owes.each(n.name, def != nil && def.Config.Batch) {
+		if off != "" {
+			away = append(away, notRun(what, stoppedWaiting(nil, n.wasTurnedOff(off))))
+		} else if late, stale := what.Stale(now, def.Config.Staleness); stale {
+			away = append(away, itMissed(what, late, nil))
 		}
 	}
-	if len(late)+len(tooMany) > 0 && n.assess().off() != "" {
-		return nil, nil
+	return away
+}
+
+func (n *automation) wasTurnedOff(off string) string {
+	reason := "not run: " + off + " while it waited for its turn"
+	if past := n.pastRate(); past != nil {
+		reason += ", as " + past.String()
 	}
-	return late, tooMany
+	return reason
 }
 
-func (n *automation) missesIt(occ occurrence.Actual, late time.Duration, queuedAt *time.Time) {
-	log, reason := occ.MissedText(late)
-	logf("%s: %s", n.name, log)
-	run := droppedRun(queuedAt, reason)
-	if queuedAt == nil {
-		run.StartedAt = occ.At()
+func (n *automation) passesOver(times []time.Time) (away []*turnedAway) {
+	if _, alone := n.standsAlone(); !alone || len(times) == 0 {
+		return nil
 	}
-	n.puts(occ, history.Entry{Run: run})
+	goes, some := n.g.disp.Goes(n.name)
+	for _, at := range times[:len(times)-1] {
+		if some && goes.Origin() == occurrence.OnEvent && goes.IsATime() && goes.At().Equal(at) {
+			break
+		}
+		away = append(away, wasPassedOver(occurrence.At(n.name, occurrence.OnEvent, at)))
+	}
+	return away
 }
 
-func (n *automation) turnsAway(occ occurrence.Actual, run runstatus.Run) {
-	logf("%s: %s: %s", n.name, occ.ID(), run.Reason)
-	n.puts(occ, history.Entry{Run: run})
+func wasPassedOver(occ occurrence.Actual) *turnedAway {
+	is := notRun(occ, droppedRun(nil, "not run"))
+	at := occ.At()
+	is.line.StartedAt, is.line.FinishedAt, is.line.StandsAlone = at, &at, true
+	return is
 }
 
-func (n *automation) turnsAwayCounted(occ occurrence.Actual, queuedAt *time.Time, why string) {
-	logf("%s: dropped %s: %s", n.name, occ.ID(), why)
-	n.puts(occ, history.Entry{Run: droppedRun(queuedAt, "not run: "+why), Counted: true})
+func oneTooMany(most int, of string) runstatus.Run {
+	return droppedRun(nil, fmt.Sprintf("not run: %d %s of it were waiting already", most, of))
 }
 
 func (n *automation) turnsAwayWhatWaits(why string) (some bool, err error) {
-	err = n.g.writer.apply(&changeOf[*automation]{n, func(n *automation) error {
-		for _, i := range n.toDo().items.Waiting() {
-			if left, _ := n.leftOf(i); !left.IsOver() {
-				n.turnsAway(left.For(n.name), stoppedWaiting(&i.Since, why))
-				some = true
-			}
+	err = n.g.writer.apply(&changeOf[*runHistory]{n.history(), func(of *runHistory) error {
+		is := n.owes()
+		away := n.passesOver(is.times)
+		for _, what := range is.each(n.name, false) {
+			away = append(away, notRun(what, stoppedWaiting(nil, why)))
 		}
-		return nil
+		some = len(away) > 0
+		return of.turnsAwayEach(away)
 	}})
 	return some, err
 }
 
-func (n *automation) puts(occ occurrence.Actual, e history.Entry) {
-	e.Run, e.Events = forOccurrence(e.Run, occ), occ.Observed()
-	n.notes(e, nil)
-}
-
-func (n *automation) counted(now time.Time) (attempts, started int) {
-	count := func(e *history.Entry) {
-		if e.Counted && now.Sub(e.StartedAt) < rateWindow {
-			attempts++
-			if e.Outcome.Started() {
-				started++
+func (s *Stream) turnsAwayEachWaitingOnIt(g *graph) error {
+	var errs []error
+	s.log().EachWaiting(func(ev occurrence.Observed, whoFor []string) {
+		for _, name := range whoFor {
+			if n := g.automation(name); n != nil && !n.isOver(ev) {
+				away := notRun(occurrence.Of(name, occurrence.OnEvent, ev), stoppedWaiting(nil, "not run: the stream "+s.name+" was deleted while it waited for its turn"))
+				errs = append(errs, n.history().turnsAway(away))
 			}
 		}
-	}
-	for _, r := range n.itsUnwritten() {
-		count(&r.Entry)
-	}
-	n.history().runs.EachKept(func(e *history.Entry) {
-		if !n.hasUnwritten(func(r *unwrittenRun) bool { return r.ID == e.ID }) {
-			count(e)
-		}
 	})
-	return attempts, started
+	return errors.Join(errs...)
 }
 
-func (is admission) Full(j dispatch.Job) {
-	askedBy(j).answer(nil, fmt.Errorf("not run: %d runs of %s are waiting already", dispatch.MaxPending, is.n.name))
-}
-
-func (is admission) Queued(j dispatch.Job) {
-	ask := askedBy(j)
-	logf("%s: queued behind another run %s", is.n.name, j.Why.ForText())
-	ask.begin()
-	if !ask.shows(j.Why) {
-		return
-	}
-	if err := is.n.g.writer.apply(&queued{is.n, j}); err != nil {
-		logf("%s: couldn't show that it's queued: %v", is.n.name, err)
-	}
-}
-
-type queued struct {
-	of *automation
-	j  dispatch.Job
-}
-
-func (c *queued) apply(g *graph) error {
-	if !g.disp.StillQueued(c.j) {
-		return nil
-	}
-	why := c.j.Why
-	if why.Origin() != occurrence.Manual {
-		next, _ := c.of.toDo().next(c.of)
-		if next.IsOver() || next.CatchesUp() {
-			return nil
+func (n *runHistory) turnsAwayEach(away []*turnedAway) error {
+	for _, is := range away {
+		if err := n.turnsAway(is); err != nil {
+			return err
 		}
-		why = next.For(c.of.name)
 	}
-	c.of.notes(entryFor(why, runstatus.Run{StartedAt: *c.j.QueuedAt, QueuedAt: c.j.QueuedAt, Outcome: runstatus.OutcomeQueued}), nil)
 	return nil
 }
 
-func untilFullyAwake(ctx context.Context, name string) bool {
+func (n *runHistory) turnsAway(is *turnedAway) error {
+	logf("%s: %s: %s", n.name, is.occ.ID(), is.log)
+	e := is.asALine()
+	whole, lost, _ := n.g.withTheirContent(e.Events)
+	e.Events = whole
+	e.OnlyNames(lost...)
+	if of := n.g.automation(n.name); of != nil && !e.StandsAlone {
+		_, alone := of.standsAlone()
+		e.StandsAlone = alone || of.runnable() == nil
+	}
+	return n.filesAnEnd(e)
+}
+
+func (n *automation) turnsAwayAndPauses(away ...*turnedAway) error {
+	for _, is := range away {
+		if err := n.history().turnsAway(is); err != nil {
+			return err
+		}
+		if is.paused != nil {
+			n.paused.Store(is.paused)
+		}
+	}
+	return nil
+}
+
+func (t *turnedAway) asALine() history.Entry {
+	e := t.line
+	e.Run, e.Events = forOccurrence(e.Run, t.occ), t.occ.Observed()
+	return e
+}
+
+func (n *runHistory) attempts(now time.Time) int {
+	return n.withinTheHour(now, func(e *history.Entry) bool { return e.Counted })
+}
+
+func (n *runHistory) started(now time.Time) int {
+	return n.withinTheHour(now, func(e *history.Entry) bool { return e.IsDue() && tookTime(*e) })
+}
+
+func (n *runHistory) withinTheHour(now time.Time, are func(*history.Entry) bool) (times int) {
+	n.runs.EachKept(func(e *history.Entry) {
+		if ago := now.Sub(e.StartedAt); ago < rateWindow && ago > -theClockIsSetBackBy && are(e) {
+			times++
+		}
+	})
+	return times
+}
+
+func untilFullyAwake(ctx context.Context, name string, waits func()) bool {
 	if sysenv.FullyAwake() {
 		return true
 	}
 	logf("%s: waiting for the computer to wake fully (it's in a maintenance wake)", name)
+	waits()
 	for !sysenv.FullyAwake() {
 		if !sysenv.Wait(ctx, awakePoll) {
 			return false
@@ -282,34 +245,29 @@ func droppedRun(queuedAt *time.Time, reason string) runstatus.Run {
 	return runstatus.Run{StartedAt: now, FinishedAt: &now, QueuedAt: queuedAt, Outcome: runstatus.OutcomeMissed, Reason: reason}
 }
 
+func skippedRun(queuedAt *time.Time, reason string) runstatus.Run {
+	run := droppedRun(queuedAt, reason)
+	run.Outcome = runstatus.OutcomeSkipped
+	return run
+}
+
 func stoppedWaiting(queuedAt *time.Time, reason string) runstatus.Run {
 	now := time.Now()
 	return runstatus.Run{StartedAt: now, FinishedAt: &now, QueuedAt: queuedAt, Outcome: runstatus.OutcomeStopped, Reason: reason}
 }
 
+func (n *automation) jobFor(why occurrence.Actual, asked any) *dispatch.Job {
+	ask, _ := asked.(*runAsk)
+	return &dispatch.Job{Why: why, Way: n.way(why), Work: n.runFor(why, ask)}
+}
+
 func (n *automation) way(why occurrence.Actual) dispatch.Way {
-	isDue := why.Origin() != occurrence.Manual
-	w := dispatch.Way{Merges: isDue, OnlyLatest: isDue}
+	isDue := why.Origin() == occurrence.OnEvent
+	w := dispatch.Way{OnlyLatest: isDue && why.IsATime()}
 	if def := n.runnable(); def != nil {
-		w.OneAtATime = def.Config.Queued
-		if why.Origin() == occurrence.OnEvent {
-			w.StaleAfter = def.Config.Staleness
+		if w.OneAtATime = def.Config.Queued; isDue {
+			w.OnlyLatest, w.StaleAfter = why.IsATime() || def.Config.Batch, def.Config.Staleness
 		}
 	}
 	return w
-}
-
-func (g *graph) notThere(j dispatch.Job) {
-	if g.automation(j.Hook()) == nil && !j.Why.CatchesUp() && !j.Why.Empty() {
-		logf("%s: not run %s: it's no longer installed", j.Hook(), j.Why.ForText())
-		_ = notRun(g.app, j, errNotInstalled(j.Hook()))
-	}
-}
-
-func (g *graph) drop(name, why string) int {
-	dropped := g.disp.Drop(name)
-	for _, j := range dropped {
-		_ = notRun(g.app, j, errors.New(why))
-	}
-	return len(dropped)
 }

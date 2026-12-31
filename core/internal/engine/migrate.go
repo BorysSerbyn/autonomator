@@ -92,7 +92,7 @@ var migrations = []migration{
 	remotesAsFiles,
 	pluginsInFolders,
 	retired,
-	whatsLeftToRunIsAList,
+	whatWaitedIsAList,
 	nothingKeptBesideTheGraph,
 	statusLineCarriesMine,
 	apiAsAProvider,
@@ -100,9 +100,27 @@ var migrations = []migration{
 	limitsWithTheirProvider,
 	eachPromptListsItsProviders,
 	spendOnItsProvider,
+	theToDoListIsGone,
 }
 
 func retired(*App, secrets.Store) error { return nil }
+
+func (l Layout) sees(those ...Store) error {
+	for _, of := range those {
+		if _, err := l.namesIn(of, func() bool { return l.hadSome(of) }); err != nil {
+			return notSeen{err}
+		}
+	}
+	return nil
+}
+
+func (l Layout) hadSome(of Store) bool {
+	saved := atomicfile.States{}
+	for key, raw := range l.savedOfThings() {
+		saved[key] = raw
+	}
+	return hadAFile(of, saved)
+}
 
 func (l Layout) Migrated() string { return l.in("migrated") }
 
@@ -216,9 +234,12 @@ func (a *App) converts() error {
 	if err := a.Layout.migrate(a.Plugins.Secrets, nil); err != nil || !exists(a.Layout.MigrationLeft()) {
 		return err
 	}
-	apart := NewApp(a.Layout, a.Plugins.Secrets)
-	g := apart.hold(newGraph())
-	defer g.disp.Close()
+	return a.convertsWith(newGraph())
+}
+
+func (a *App) convertsWith(g *graph) error {
+	NewApp(a.Layout, a.Plugins.Secrets).hold(g)
+	defer g.loop.Close()
 	if err := errors.Join(g.settle(context.Background()), g.readSaved()); err != nil {
 		logf("loading what an earlier version left: %v", err)
 	}

@@ -9,8 +9,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -24,12 +22,15 @@ func (w wontStart) Error() string { return w.Unwrap().Error() }
 
 func (w wontStart) Unwrap() error { return w.because[len(w.because)-1].Err() }
 
+func (n *automation) isReady() bool {
+	return len(n.assess().keepsItFromRunning()) == 0 && n.knowsItsModel()
+}
+
 func (n *automation) canStart(ctx context.Context, acts runsHooks) error {
-	why := n.assess().keepsItFromRunning()
-	if len(why) > 0 || !n.knowsItsModel() {
+	if !n.isReady() {
 		n.looksAgain(ctx, acts)
-		why = n.assess().keepsItFromRunning()
 	}
+	why := n.assess().keepsItFromRunning()
 	switch {
 	case ctx.Err() != nil:
 		return ctx.Err()
@@ -40,14 +41,13 @@ func (n *automation) canStart(ctx context.Context, acts runsHooks) error {
 }
 
 type notStarted struct {
-	of      *automation
-	run     history.Entry
+	run     *automationRun
 	because []problem.Problem
 }
 
 func (c *notStarted) apply(g *graph) error {
-	c.of.forgetsRuns(func(u *unwrittenRun) bool { return u.ID == c.run.ID })
-	errs := []error{c.of.toDo().letsPass(c.run, c.of)}
+	c.run.shownNoMore()
+	var errs []error
 	for _, p := range c.because {
 		if p.Quiet || p.Failed != nil {
 			continue
@@ -67,21 +67,6 @@ func whatsBroken(p problem.Problem) problem.Problem {
 		}
 	}
 	return p
-}
-
-func (n *toDoList) letsPass(run history.Entry, of *automation) error {
-	switch {
-	case run.Origin == occurrence.Manual:
-		return nil
-	case occurrence.CatchesUp(run.Origin):
-		return (&catchUpEnded{Name: of.name, Stopped: true}).apply(n.g)
-	}
-	run.ID = ""
-	var errs []error
-	for _, i := range n.items.Waiting() {
-		errs = append(errs, n.settles(settled{i, []history.Entry{run}}, of))
-	}
-	return errors.Join(errs...)
 }
 
 func (n *automation) looksAgain(ctx context.Context, acts runsHooks) {

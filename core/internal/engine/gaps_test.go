@@ -1,12 +1,12 @@
 package engine
 
 import (
+	"errors"
 	"os"
 	"slices"
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -15,24 +15,25 @@ import (
 func ticked(t testing.TB, a *App, name string, at time.Time) {
 	t.Helper()
 	n := loaded(a).automation(name)
-	takesIn(a, name, occurrence.Observed{Type: occurrence.Ticked, Stream: theClock, Data: occurrence.Tick{Since: at, At: at}.Data()})
-	for _, i := range n.toDo().items.Waiting() {
-		j := jobAsked(askingFor(name, i))
-		if _, stale := j.Why.Stale(at, n.runnable().Config.Staleness); stale {
-			recordMissed(a, j, droppedRun(nil, "not run"))
-		} else if err := n.toDo().items.Drop(i.ID()); err != nil {
-			t.Fatal(err)
-		}
-	}
+	n.isAsOf(a, at)
+	hearsWhatRan(a, name)
+	must(t, decidedNow(a, n.history(), n.history().turnsAwayWhatWontRun))
 }
 
 func missedAt(t testing.TB, a *App, name string, at ...time.Time) {
 	t.Helper()
-	for _, at := range at {
-		if err := a.graph.toDo(name).items.Add(todo.Missed(at, time.Now(), occurrence.StoredClock)); err != nil {
-			t.Fatal(err)
+	of := a.graph.automation(name).history()
+	err := a.graph.writer.apply(&changeOf[*runHistory]{of, func(of *runHistory) error {
+		var errs []error
+		for _, at := range at {
+			errs = append(errs, of.turnsAway(wasPassedOver(occurrence.At(name, occurrence.OnEvent, at))))
 		}
+		return errors.Join(errs...)
+	}})
+	if err != nil {
+		t.Fatal(err)
 	}
+	hearsWhatRan(a, name)
 }
 
 func entryOf(t *testing.T, a *App, name string) runstatus.Entry {
@@ -55,10 +56,10 @@ func TestGapsByEachRun(t *testing.T) {
 		recordRun(a, occurrence.At(name, occurrence.OnEvent, due(-1)), runstatus.Run{StartedAt: due(-1), Outcome: runstatus.OutcomeSuccess})
 	}
 	if e := entryOf(t, a, "timesheet"); e.Gaps != 3 || !e.OldestGap.At.Equal(due(-4)) || e.OldestGap.Outcome != runstatus.OutcomeMissed ||
-		e.OldestGap.Run != "" || e.Health != runstatus.HealthAttention {
-		t.Fatalf("stands alone: %+v %+v", e, e.OldestGap)
+		e.OldestGap.Run == "" || e.Health != runstatus.HealthAttention {
+		t.Fatalf("stands alone: %+v %+v %+v", e.LastRun, timesOf(t, a, "timesheet"), e.OldestGap)
 	}
-	recordRan(t, a, "timesheet", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning})
+	nowGoes(t, a, "timesheet", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning})
 	s := judgedStatus(t, a, time.Now())
 	if e, n := s.Row("timesheet"), published(&s.Status, "automation:timesheet"); !e.Running || e.Gaps != 3 || e.Health != runstatus.HealthAttention || n.Status.Health != e.Health {
 		t.Fatalf("running with gaps, its row isn't its node's colour: %+v, %+v", e, n.Status)

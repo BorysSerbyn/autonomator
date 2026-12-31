@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 )
 
 type wiredAs struct {
@@ -38,7 +39,7 @@ func (g *graph) wiring() []wiredAs {
 		}
 	}
 	for n := range all[thing](g) {
-		for _, h := range n.tendedBy().reporters {
+		for _, h := range n.tendedBy().hearPipes {
 			for _, to := range h.listensTo() {
 				heard(to, h)
 			}
@@ -100,9 +101,8 @@ func (n *appNode) subscribesEvaluators(context.Context, *App, tryAgain) (ownChan
 			if w.of.Wired().Step == 0 {
 				now.newcomers = append(now.newcomers, w.by)
 			}
-			for _, l := range w.of.Wires(w.is) {
-				now.newcomers = append(now.newcomers, l.(Hook))
-			}
+			pipes, _ := apart(w.of.Wires(w.is))
+			now.newcomers = append(now.newcomers, pipes...)
 		}
 		return n.tells.holds(now)
 	}, nil
@@ -122,8 +122,8 @@ func piecesOf(hears []evaluating.Trigger) map[string]bool {
 	return pieces
 }
 
-func whoHearsState(all []wiredAs) map[string][]Hook {
-	of := make(map[string][]Hook, len(all)*2)
+func whoHearsState(all []wiredAs) map[string][]mainloop.Hook {
+	of := make(map[string][]mainloop.Hook, len(all)*2)
 	for _, w := range all {
 		for piece := range piecesOf(w.is.Hears) {
 			of[piece] = append(of[piece], w.by)

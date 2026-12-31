@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
@@ -110,15 +111,10 @@ func stoppedFirst(o definedByFile) error {
 	return nil
 }
 
-func catchesUp(n *automation) bool {
-	its := lineTo[aToDoList](n)
-	return its != nil && its.catchesUp()
-}
-
 func (n *automation) busyWith() string {
-	open := n.hasUnwritten(func(r *unwrittenRun) bool { return !r.Ended() })
+	open := n.hasNow(func(r *history.Entry) bool { return !r.Ended() })
 	switch {
-	case catchesUp(n):
+	case n.catchesUp():
 		return n.name + " is catching up"
 	case open:
 		return n.name + " has a run going"

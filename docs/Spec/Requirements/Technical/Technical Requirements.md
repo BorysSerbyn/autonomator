@@ -22,9 +22,10 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 | `providers/<name>.yaml` | A provider | yes |
 | `program-data/<name>/`, `stream-data/<name>/` | Where a program or a stream works | |
 | `dataset-data/<name>/` | What's in a dataset, changed only through its commands: a folder per version (`v2/`), with its files beside the `dataset.yaml` they fit. The highest is what it holds. What didn't fit is in `set-aside/` | |
-| `history/<name>/`, `to-do/<name>/`, `notifications/` | Runs, what an automation still has to run and its gaps, and notifications, a JSON file each | |
+| `history/<name>/`, `notifications/` | Runs, the gaps among them, and notifications, a JSON file each | |
 | `session-folders/<name>/`, `reports/` | Where a prompt that saves its session works, and runs written out to read | |
-| `state/`, `seen/`, `spent/` | What the daemon must know after a restart: what it keeps of each thing I installed (its trust, pause, settings and memories, and the template it came from), a file each, each stream's log (the events it gave, where it's read to and what it's failing of), and the week's spend | |
+| `state/`, `seen/`, `spent/` | What the daemon must know after a restart: what it keeps of each thing I installed (its trust, pause, settings and memories, the template it came from, up to when it has heard the clock, the times I backfilled, and which gaps I dismissed or asked to catch up on), a file each, each stream's log (the events it gave, with what they hold until each has run or is recorded as missed, where it's read to and what it's failing of), and the week's spend | |
+| `to-do-converted/` | What an upgrade replaced of the lists earlier versions kept of what's to run, as it was | |
 | `daemon.sock` | Where commands reach the daemon | |
 | `secrets.json` | A server's secrets; a desktop keeps them in the OS's store | |
 | `mcp.json` | Where the daemon serves MCP, and its token | |
@@ -133,7 +134,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 - **Records** keep the inputs, each tool call with its arguments and result (4 KiB a call, 64 KiB a run), tokens, the final text, or a program's output. What looks like a secret is removed before anything is saved
 - **Timeout**: 20 minutes unless it says, from when the run starts, not while it waits. One still going 5 minutes past it is shown as stuck
 - **After sleep**, nothing starts for 15 seconds, for the network
-- **Put on record as it begins**: a run doesn't wait for its record, which is written a moment after it began, under a millisecond at rest. A crash in that moment runs it again at the next start; otherwise a crash never runs the same occurrence twice. A run the daemon was stopped in is failed as interrupted, and one that hadn't begun runs at the next start. While a run can't be put on record, its automation lets nothing more through by itself; if the daemon stops before it can, that run's record is lost, and one that a crash cut off runs again
+- **Put on record before it begins**: a crash never runs the same occurrence twice, and a run that the daemon was stopped in is failed as interrupted, also one whose end couldn't be put on record in time. One that hadn't begun runs at the next start. Once runs can be put on record again, what waited for that goes on by itself
 
 ## Notifications
 - **`notify_me(title, body?, url?, urgent?, acknowledge?)`** is the tool, given to a prompt that lists it; programs use `PA_NOTIFY`

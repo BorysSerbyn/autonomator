@@ -74,11 +74,11 @@ func (g *graph) readOwnFile(s fileStore, name string) (x Definition, why *unload
 }
 
 func (g *graph) settle(ctx context.Context) error {
-	if err := g.disp.OnceBuilt(ctx); err != nil {
+	if err := g.loop.OnceBuilt(ctx); err != nil {
 		return err
 	}
-	looked := g.disp.AwaitingWhatFollows(ctx, byHandNow(g.dataFolder().looker)...)(ctx)
-	return errors.Join(looked, g.disp.OnceBuilt(ctx))
+	looked := g.loop.GivesAndFollows(ctx, byHandNow(g.dataFolder().looker)...)(ctx)
+	return errors.Join(looked, g.loop.OnceBuilt(ctx))
 }
 
 type fileWritten struct {

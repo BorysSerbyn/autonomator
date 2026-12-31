@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -38,24 +38,24 @@ const loginPathAgain = time.Minute
 
 var readLoginShellPath = sysenv.LoginShellPath
 
-func readLoginPath(_ context.Context, _ *App, j dispatch.Job) (ownChange[*loginShell], error) {
+func readLoginPath(_ context.Context, _ *App, by mainloop.Fired) (ownChange[*loginShell], error) {
 	var read loginPathRead
 	path, err := readLoginShellPath()
 	if err != nil {
 		read.Unread = fmt.Sprintf("%v (keeping %s)", err, os.Getenv("PATH"))
-		j.Again(loginPathAgain)
+		by.Again(loginPathAgain)
 	} else {
 		read.Path = path
 	}
 	return func(n *loginShell) error { return n.read.holds(read) }, nil
 }
 
-func (n *loginShell) use(a *App) task {
+func (n *loginShell) use(a *App) toOutside {
 	r := n.read.Load()
 	if r == nil || r.Unread != "" {
-		return task{}
+		return toOutside{}
 	}
-	return task{do: func(context.Context) error {
+	return doing(func(context.Context) error {
 		if err := sysenv.UseLoginShellPath(r.Path); err != nil {
 			return err
 		}
@@ -63,7 +63,7 @@ func (n *loginShell) use(a *App) task {
 			return fmt.Errorf("commands started from here won't have the login shell's PATH: %w", err)
 		}
 		return nil
-	}}
+	})
 }
 
 func (n *loginShell) Key() string { return n.Name() }

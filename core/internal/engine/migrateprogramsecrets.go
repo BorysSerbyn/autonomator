@@ -11,6 +11,9 @@ import (
 )
 
 func programSecretsByName(a *App, s secrets.Store) error {
+	if err := a.Layout.sees(Hooks); err != nil {
+		return err
+	}
 	if s == nil {
 		return nil
 	}

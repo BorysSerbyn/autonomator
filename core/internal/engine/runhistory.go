@@ -18,9 +18,10 @@ import (
 )
 
 const (
-	historyKey   = "history:"
-	theRuns      = "runs"
-	theUnwritten = "unwritten"
+	historyKey = "history:"
+	theRuns    = "runs"
+	theUnfiled = "unfiled"
+	theGaps    = "gaps"
 
 	fileAgain  = time.Minute
 	rateWindow = time.Hour
@@ -28,16 +29,21 @@ const (
 
 type runHistory struct {
 	tending
-	name    string
-	of      string
-	runs    *archive.Archive[history.Entry]
-	unfiled unsaved
-	costing value[string]
+	name     string
+	of       string
+	runs     *archive.Archive[history.Entry]
+	unfiled  unsaved
+	costing  value[string]
+	gaps     namedValue[history.Gaps]
+	gapsFrom ownValue[time.Time]
+	lined    value[[]occurrence.Observed]
+	looker   *Controller
 }
 
 type whatRuns interface {
 	present() bool
-	runsNow() []*history.Entry
+	itsJobs() pointers[*history.Entry]
+	stillWaitsFor(ev occurrence.Observed) bool
 }
 
 func (n *runHistory) Name() string { return n.name }
@@ -52,13 +58,13 @@ func (n *runHistory) whose() whatRuns {
 
 func (n *runHistory) itsRuns() []*history.Entry {
 	if of := n.whose(); of != nil {
-		return of.runsNow()
+		return of.itsJobs()
 	}
 	return nil
 }
 
-func (n *runHistory) isHeld(e history.Entry) bool {
-	return slices.ContainsFunc(n.itsRuns(), func(r *history.Entry) bool { return r.ID == e.ID })
+func (n *runHistory) isHeld(id string) bool {
+	return slices.ContainsFunc(n.itsRuns(), func(r *history.Entry) bool { return r.ID == id })
 }
 
 func (n *runHistory) Implies() desired.Says {
@@ -76,7 +82,7 @@ func (n *runHistory) belowTheApp() placeBelowTheApp {
 func (n *runHistory) joined(g *graph) {
 	n.tending.joined(g)
 	var err error
-	if n.runs, err = history.Runs(g.app.Layout.History(), n.name, archive.Keep[history.Entry]{Newest: 3, Within: rateWindow, Until: n.isDoneWith, BackTo: tookTime, As: inShort, OnDisk: true}); err != nil {
+	if n.runs, err = history.Runs(g.app.Layout.History(), n.name, archive.Keep[history.Entry]{Newest: 3, Within: rateWindow, Until: history.Entry.Ended, BackTo: tookTime, As: inShort, OnDisk: true}); err != nil {
 		logf("%s: its runs can't all be read: %v", n.name, err)
 	}
 	g.tells(n, theRuns, n.runs, whoeverNamesIt)
@@ -86,16 +92,12 @@ func costMoney(e *history.Entry) bool { return e.Result != nil && e.Result.CostU
 
 func isAHistory(key string) bool { return strings.HasPrefix(key, historyKey) }
 
-func (n *runHistory) isDoneWith(e history.Entry) bool {
-	return e.Ended() && !n.isHeld(e)
-}
-
 func tookTime(e history.Entry) bool {
-	return e.Outcome.Started() && (e.FinishedAt == nil || e.FinishedAt.After(e.StartedAt))
+	return e.Outcome.Started() && (e.FinishedAt == nil || !e.FinishedAt.Equal(e.StartedAt))
 }
 
 func inShort(e history.Entry) history.Entry {
-	kept := history.Entry{Run: e.Run, Unpriced: e.Unpriced, Counted: e.Counted, PlanLimit: e.PlanLimit, EventsNotKept: e.EventsNotKept}
+	kept := history.Entry{Run: e.Run, Unpriced: e.Unpriced, Counted: e.Counted, PlanLimit: e.PlanLimit, StandsAlone: e.StandsAlone, AskedAt: e.AskedAt, EventsNotKept: e.EventsNotKept, EventsNamed: e.EventsNamed}
 	for _, ev := range e.Events {
 		kept.Events = append(kept.Events, occurrence.Observed{ID: ev.ID, Stream: ev.Stream, At: ev.At})
 	}
@@ -117,33 +119,33 @@ func (n *runHistory) has(id string) (history.Entry, bool) {
 	return n.runs.Newest(func(e history.Entry) bool { return e.ID == id })
 }
 
-func (n *runHistory) lacks(e *history.Entry) bool {
-	has, kept := n.has(e.ID)
-	return e.Began() && (!kept || !has.Ended() && (e.Ended() || has.Backend != e.Backend || has.SessionID != e.SessionID))
-}
-
-func (n *runHistory) hasItsEnd(e *history.Entry) bool { return e.Ended() && !n.lacks(e) }
-
 func (n *runHistory) cantBeSaved() bool { return !n.g.has(n.Key()) || n.unfiled.why.Load() != nil }
 
-func (n *runHistory) writesDown(_ context.Context, _ *App, again tryAgain) (ownChange[*runHistory], error) {
-	if !slices.ContainsFunc(n.itsRuns(), n.lacks) && len(n.cutOff()) == 0 {
+func (n *runHistory) triesToSave() error {
+	err := n.runs.TriesToWrite()
+	n.unfiled.saved(n.name+"'s run history", err)
+	return err
+}
+
+func (n *runHistory) looksWhetherItCanBeSaved(_ context.Context, _ *App, again tryAgain) (ownChange[*runHistory], error) {
+	if n.unfiled.why.Load() == nil {
 		return nil, nil
 	}
 	return func(n *runHistory) error {
-		for _, e := range n.itsRuns() {
-			if costMoney(e) {
-				n.costing.Store(&e.ID)
-			}
+		if n.triesToSave() != nil {
+			again(fileAgain)
 		}
-		for _, e := range n.itsRuns() {
-			if n.lacks(e) && n.files(*e) != nil {
-				again(fileAgain)
-				return nil
-			}
-		}
+		return nil
+	}, nil
+}
+
+func (n *runHistory) endsWhatACrashCutOff(_ context.Context, _ *App, again tryAgain) (ownChange[*runHistory], error) {
+	if len(n.cutOff()) == 0 {
+		return nil, nil
+	}
+	return func(n *runHistory) error {
 		for _, e := range n.cutOff() {
-			if n.files(n.endedByTheCrash(e)) != nil {
+			if err := n.filesAnEnd(n.endedByTheCrash(e)); err != nil {
 				again(fileAgain)
 				return nil
 			}
@@ -152,20 +154,63 @@ func (n *runHistory) writesDown(_ context.Context, _ *App, again tryAgain) (ownC
 	}, nil
 }
 
-func (n *runHistory) files(e history.Entry) error {
+func (n *runHistory) named(e history.Entry) history.Entry {
+	if e.Hook = n.name; e.ID != "" {
+		id, _ := e.Filed()
+		return e.FiledAs(id)
+	}
+	return n.runs.Named(e, func(id string) bool { return n.isHeld(n.name + "/" + id) })
+}
+
+func (n *runHistory) files(e history.Entry) (history.Entry, error) {
+	if r := e.Result; r != nil {
+		e.Unpriced = r.Unpriced()
+	}
+	e = n.named(e)
+	if costMoney(&e) {
+		n.costing.Store(&e.ID)
+	}
 	var err error
 	if _, there := n.has(e.ID); there {
 		err = n.runs.Change(e)
 	} else {
 		_, err = n.runs.Append(e)
 	}
-	n.unfiled.saved(n.name+"'s run history", err)
+	if n.unfiled.saved(n.name+"'s run history", err); err == nil && n.knowsItsGaps() {
+		n.gaps.Store(new(n.itsGaps().After(&e)))
+	}
+	if err == nil && e.Origin == occurrence.OnEvent {
+		n.lined.Store(new(n.waitWithALineAnd(e.Covers().Events)))
+	}
+	return e, err
+}
+
+func (n *runHistory) waitWithALineAnd(these []occurrence.Observed) (still []occurrence.Observed) {
+	if before := n.lined.Load(); before != nil {
+		these = slices.Concat(*before, these)
+	}
+	of := n.whose()
+	for _, ev := range these {
+		if of != nil && of.stillWaitsFor(ev) {
+			still = append(still, occurrence.Observed{ID: ev.ID, Stream: ev.Stream})
+		}
+	}
+	return still
+}
+
+func (n *runHistory) hasALineOf(ev occurrence.Observed) bool {
+	evs := n.lined.Load()
+	return evs != nil && slices.ContainsFunc(*evs, ev.Is)
+}
+
+func (n *runHistory) filesAnEnd(e history.Entry) error {
+	_, err := n.files(e)
 	return err
 }
 
 func (n *runHistory) cutOff() (open []history.Entry) {
 	n.runs.EachKept(func(e *history.Entry) {
-		if !e.Ended() && !n.isHeld(*e) {
+		if !e.Ended() && !n.isHeld(e.ID) {
 			open = append(open, *e)
 		}
 	})
@@ -209,3 +254,12 @@ func (g *graph) eachRun(do func(*history.Entry)) {
 func settlesHowItGoes(e history.Entry) bool {
 	return isALastRun(e) && e.Ended() && e.Outcome != runstatus.OutcomeStopped
 }
+
+func (n *runHistory) itsGaps() history.Gaps {
+	if is := n.gaps.Load(); is != nil {
+		return *is
+	}
+	return history.Gaps{}
+}
+
+func (n *runHistory) knowsItsGaps() bool { return n.gapsFrom.Load() != nil }

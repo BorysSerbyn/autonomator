@@ -13,7 +13,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -121,7 +121,7 @@ func (*permissionSystem) Name() string             { return "permissions" }
 func (n *permissionSystem) Key() string            { return n.Name() }
 func (*permissionSystem) Target() runstatus.Target { return runstatus.Target{Action: "show-setup"} }
 
-func checkPermissions(_ context.Context, _ *App, _ dispatch.Job) (ownChange[*permissionSystem], error) {
+func checkPermissions(_ context.Context, _ *App, _ mainloop.Fired) (ownChange[*permissionSystem], error) {
 	started := time.Now()
 	statuses, err := checkAll()
 	return func(n *permissionSystem) error { return n.found.holds(permissionsFound{statuses, started}) }, err
@@ -195,12 +195,12 @@ var (
 	followFor  = 3 * time.Minute
 )
 
-func (p *Permission) ask(*App) task {
+func (p *Permission) ask(*App) toOutside {
 	r := p.request.Load()
 	if r == nil {
-		return task{}
+		return toOutside{}
 	}
-	return task{request: r.at.Format(time.RFC3339Nano), do: func(context.Context) error {
+	return doing(func(context.Context) error {
 		if ok, _ := canRequestPermission(p.id); ok {
 			logf("permissions: asking the OS for %s", p.id)
 			askTheOSFor(p.id)
@@ -208,7 +208,7 @@ func (p *Permission) ask(*App) task {
 			logf("permissions: can't ask the OS for %s", p.id)
 		}
 		return nil
-	}}
+	}).onceFor(r.at.Format(time.RFC3339Nano))
 }
 
 type permissionRequested struct {

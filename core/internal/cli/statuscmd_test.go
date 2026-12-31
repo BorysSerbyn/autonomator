@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"math"
 	"reflect"
 	"slices"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 )
 
@@ -159,7 +161,7 @@ func TestStatusDrawsTheAppsOwnControlLoops(t *testing.T) {
 	if _, drawn := loops["stream:cal"]; drawn {
 		t.Error("what I installed is drawn before it's asked for")
 	}
-	for from, want := range map[string][]string{"permissions": {"core", "permission:notifications"}, "stream:the clock": {"history:meet", "ping addresses", "spending", "to-do:meet", "tool:notify_me"}, "core": {"data folder", "tool:notify_me"}, "data folder": {"config", "core", "provider:claude-code"}} {
+	for from, want := range map[string][]string{"permissions": {"core", "permission:notifications"}, "stream:the clock": {"history:meet", "history:meet", "ping addresses", "spending", "tool:notify_me"}, "core": {"data folder", "tool:notify_me"}, "data folder": {"config", "core", "provider:claude-code"}} {
 		var to []string
 		for _, line := range loops[from].Lines {
 			if line.To != "" {
@@ -200,4 +202,27 @@ func TestTheGraphHidesWhatIsntInstalledUnlessAsked(t *testing.T) {
 	cliFails(t, cfg, "isn't a group", "status", "--detail", "graph", "--hide", "external")
 	cliFails(t, cfg, "both hidden and shown", "status", "--detail", "graph", "--hide", "shared", "--show", "shared")
 	cliFails(t, cfg, "--detail graph", "status", "--hide", "shared")
+}
+
+func TestAStatusThatsFollowedLeavesOutHowThingsAreTendedButForTheLoops(t *testing.T) {
+	a := enginetest.Fixture(t, nil, nil)
+	enginetest.Daemon(t, a.Layout.Config())
+	for detail, said := range map[runstatus.Detail]bool{runstatus.DetailAll: false, runstatus.DetailGraph: false, runstatus.DetailLoops: true} {
+		ctx, stop := context.WithCancel(t.Context())
+		var first *engine.StatusFacts
+		if err := engine.NewClient(a.Layout).WatchStatus(ctx, engine.StatusQuery{Detail: detail}, func(s *engine.StatusFacts) {
+			if first == nil {
+				first = s
+			}
+			stop()
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if first == nil || len(first.Nodes) < 2 {
+			t.Fatalf("followed with --detail %s: %+v", detail, first)
+		}
+		if got := slices.ContainsFunc(first.Nodes, func(n runstatus.Node) bool { return len(n.TendedBy) > 0 || n.JudgesItself }); got != said {
+			t.Errorf("followed with --detail %s, it says how things are tended: %t", detail, got)
+		}
+	}
 }

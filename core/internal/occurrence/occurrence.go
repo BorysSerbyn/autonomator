@@ -89,7 +89,7 @@ func (o facts) MissedText(late time.Duration) (log, reason string) {
 	return o.last().missedText(o.ID(), late)
 }
 
-func (o facts) Key() string { return o.last().key() }
+func (o facts) Key() string { return o.last().Key() }
 
 func (o facts) Observed() []Observed {
 	var out []Observed
@@ -112,21 +112,6 @@ func (o facts) Input() map[string]any {
 	return map[string]any{"kind": o.Stored(), "id": o.ID(), "at": o.At().Format(time.RFC3339)}
 }
 
-func (a Actual) With(next Actual) Actual {
-	origin := a.origin
-	if next.origin == Manual {
-		origin = Manual
-	}
-	events := append(a.Observed(), next.Observed()...)
-	switch {
-	case len(events) > 0:
-		return Of(a.hook, origin, events...)
-	case a.origin == Manual:
-		return a
-	}
-	return next
-}
-
 func (a Actual) IsATime() bool {
 	_, is := a.last().(Synthetic)
 	return is && len(a.events) > 0 && a.origin == OnEvent
@@ -144,21 +129,28 @@ func (a Actual) Split(now time.Time, staleness time.Duration) (fresh, stale Actu
 	return fresh, stale
 }
 
+func (a Actual) Latest(most int) (latest, older Actual) {
+	at := max(0, len(a.events)-most)
+	return Actual{a.holding(a.events[at:])}, Actual{a.holding(a.events[:at])}
+}
+
 func (e Expected) Act(origin string) Actual {
 	o := e.facts
 	o.origin = origin
 	return Actual{o}
 }
 
+func ByTheClock(t time.Time) time.Time { return t.Round(0) }
+
 func Later(a, b time.Time) time.Time {
-	if a.After(b) {
+	if a, b = ByTheClock(a), ByTheClock(b); a.After(b) {
 		return a
 	}
 	return b
 }
 
 func Earlier(a, b time.Time) time.Time {
-	if a.Before(b) {
+	if a, b = ByTheClock(a), ByTheClock(b); a.Before(b) {
 		return a
 	}
 	return b

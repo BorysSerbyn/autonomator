@@ -30,8 +30,7 @@ func init() {
 		&deleteAct{}, &stopAct{}, &checkAct{}, &exportAct{}, &catchUpAct{}, &permissionAct{}, &runAct{}, &appOpenAct{}, &datasetWriteAct{}, &datasetDeleteAct{}, &providersCheckAct{}, &providerOffersAct{}, &serverTryAct{}, &pluginsCheckAct{}, &hooksCheckAct{}, &servedAct{}, &acknowledgeAct{}, &usageAct{}, &setupAct{}, &reachAct{}, &compactAct{}, &defineAct{}, &reviewAct{}, &templateInstallAct{}, &pageInstallAct{}, &pageUninstallAct{}, &templatesOverrideAct{}, &templatesSkipAct{}}
 	templateOf = (*graph).shippedAs
 	kindsOfThings = append(kindsOfThings, kindOfThing{prefix: remoteKey, named: func(name string) thing { return Remotes.node(name) }}, kindOfThing{prefix: providerKey, named: func(name string) thing { return Providers.node(name) }, state: Providers.Name()}, kindOfThing{prefix: signInKey, named: func(name string) thing { return &SignIn{name: name} }}, kindOfThing{prefix: permissionKey, named: func(name string) thing { return &Permission{id: name} }},
-		kindOfThing{prefix: historyKey, named: func(name string) thing { return &runHistory{name: name, of: automationKey + name} }, comesTo: automationKey, folder: Layout.History},
-		kindOfThing{prefix: toDoKey, named: func(name string) thing { return &toDoList{name: name} }, comesTo: automationKey, folder: Layout.ToDos, state: "to-do"})
+		kindOfThing{prefix: historyKey, named: func(name string) thing { return &runHistory{name: name, of: automationKey + name} }, comesTo: automationKey, folder: Layout.History})
 	for _, k := range kindsOfThings {
 		if k.state != "" {
 			stateFolders = append(stateFolders, stateFolder{k.prefix, k.state})

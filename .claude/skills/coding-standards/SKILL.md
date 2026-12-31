@@ -1,6 +1,6 @@
 ---
 name: coding-standards
-description: The standards every change to autonomator is held to - simplicity first (complexity is the length of the explanation), tests, decoupling, names, no comments, and the app's axioms, rules and boundaries (the UI depends only on the CLI; the edge holds only views and their words; the CLI holds no engine logic; the daemon alone holds state and judges, the app is its graph, only the writer writes, streams push and the dispatcher runs, nodes judge only what they own, the app works by control loops and every loop closes through an actuator or a verdict, every hook the app owns is a controller, a sensor, an actuator, an evaluator or a reporter, and belongs to a node, the status is worked out by evaluators, remotes only through their protocol; what a person adds is a file or a folder of its own and none is defined in code). Use when planning, writing or reviewing a change and before calling one done, and when changing autonomator-ui/, autonomator-tray/ (and its windows/), core/ (core/internal/cli and core/internal/edge especially), core/autonomator, the MCP server, contracts/ or the CLI's output, adding anything UI-visible, or touching OS-specific APIs (macOS, launchd, Keychain, systemd, /Applications, ~/Library).
+description: The standards every change to autonomator is held to - simplicity first (complexity is the length of the explanation), tests, decoupling, names, no comments, and the app's axioms, rules and boundaries (the UI depends only on the CLI; the edge holds only views and their words; the CLI holds no engine logic; the daemon alone holds state and judges, the app is its graph, only the writer writes, streams push, a hook returns a mutation, a job or events and the dispatcher runs only jobs, nodes judge only what they own, the app works by control loops and every loop closes through an actuator or a verdict, every hook the app owns is a controller, a sensor, an actuator, an evaluator or a reporter, and belongs to a node, the status is worked out by evaluators, remotes only through their protocol; what a person adds is a file or a folder of its own and none is defined in code). Use when planning, writing or reviewing a change and before calling one done, and when changing autonomator-ui/, autonomator-tray/ (and its windows/), core/ (core/internal/cli and core/internal/edge especially), core/autonomator, the MCP server, contracts/ or the CLI's output, adding anything UI-visible, or touching OS-specific APIs (macOS, launchd, Keychain, systemd, /Applications, ~/Library).
 ---
 
 # Coding standards
@@ -58,32 +58,36 @@ An axiom says what something is: take one away, and it's a different app. Each b
 
 What must hold for the axioms to stay true.
 
-**1. Every hook is a flow.** Each type has its own kind of thing that sets it off (an evaluator has two) and one it puts out, a line of one table in the code (`hook.go`):
+**1. Every hook is a flow.** Its trigger fires its action, with nothing in between, and **the action returns a mutation, a job or events, and nothing else**: the writer applies the mutation, the dispatcher queues and runs the job, and the events go out on the stream of the hook's pipe. Each type has its own kind of thing that sets it off (a controller and an evaluator have two) and one it returns, a line of one table in the code (`hook.go`):
 
-| Hook | Triggered by | Puts out | What it does |
-|---|---|---|---|
-| **Controller** | a state change | state | bridges what's desired and what is |
-| **Sensor** | the outside | state | reads how things are |
-| **Actuator** | a state change | the outside | makes the outside match |
-| **Automator** | the outside | the outside | runs an automation |
-| **Evaluator** | a state change, or another's output | an output | turns its inputs into one output, for whoever listens |
-| **Reporter** | an evaluator's output | the outside | tells whoever follows what changed |
+| Hook | From | To | Triggered by | Its action returns | What it does |
+|---|---|---|---|---|---|
+| **Sensor** | outside | inside | the outside | a mutation | reads how things are |
+| **Controller** | inside | inside | a state change, or a pipe | a mutation | bridges what's desired and what is |
+| **Evaluator** | inside | inside | a state change, or a pipe | events, for its pipe's stream | turns its pipe's inputs into one output |
+| **Actuator** | inside | outside | a state change | a job | makes the outside match |
+| **Reporter** | inside | outside | a pipe | a job | tells whoever follows what changed |
+| **Automator** | outside | outside | the outside | a job | runs an automation |
 
-- **The state change stream** (`state changes`) says which part of the state changed, and nothing else. There's one, and it's the only stream a controller or an actuator can hear. They aren't handed the event: they act on how things are now, so they look for themselves.
+- **This is about what an action returns,** not what it does on the way: a sensor reads the outside in its action, however long that takes, and returns a mutation.
+- **A pipe is an evaluator and the stream it feeds.** The evaluator is the hook: its trigger hears state changes or other pipes, and the events its action returns go out on the pipe's stream. Whoever listens, listens to the pipe.
+- **A pipe is inside,** as state is: it's worked out from it. So what I'm told of is written down by a controller that hears the status, and sent to whoever follows by a reporter.
+- **An automator's trigger is what I wrote in the automation's file:** the clock passes a time of its schedule, or the stream I named has the event I named.
+- **The state change stream** (`state changes`) says which part of the state changed, and nothing else. There's one, and it's all an actuator can hear, and all a controller can but for pipes. They aren't handed the event: they act on how things are now, so they look for themselves.
 - **The clock is outside**, so only sensors and automators hear it. What else depends on time is triggered by what a sensor writes down, such as the hour.
 - **Reading is looser.** Any of the app's own hooks but an evaluator may read the state as it likes, a sensor to know what to check. Of those, only a sensor and an actuator read the outside, the actuator to see what differs.
-- **An automator does as it pleases outside,** and is never given the graph, so it can't change the state.
+- **An automator's job does as it pleases outside,** and is never given the graph, so it can't change the state.
 
-**2. The daemon alone holds state, each piece in one place.** What the app remembers past the execution of a flow is state, and it's held on a node, what's running now and what was looked up once and kept included. A log isn't state, as long as the app never reads it back. The only reason for a second copy is that one is desired and the other current.
+**2. The daemon alone holds state, each piece in one place.** What the app remembers past the execution of a flow is state, and it's held on a node, what's running now and what was looked up once and kept included. What's queued and running is the dispatcher's, in memory only: an automation asks it, and keeps no copy. A log isn't state, as long as the app never reads it back. The only reason for a second copy is that one is desired and the other current.
 
 - **What's bounded is in memory**, on the node it describes: trust, a pause, a sign-in that works. Its state file is outside the state: a copy for a restart, which leaves out what's already on disk.
-- **What grows without a bound is on disk**, behind an `archive.Archive`: runs, gaps, spend, notifications. What the archive can tell is never kept in memory beside it.
+- **What grows without a bound is on disk**, behind an `archive.Archive`: runs, spend, notifications. What the archive can tell is never kept in memory beside it.
 - **What a person wrote is a file**, and it's the desired state: the one part of the state I write myself. The current one is the definition on its thing's node, taken in whole by that thing's own controller. Nothing else reads the file. A definition is never edited in place, so a run keeps the one it started with.
 - **A command does what a person would do by hand.** What a file says is changed by writing that file and nothing else, then taken in as a person's edit is. What no file says is changed on the thing.
 - **What changes something waits, what reads never does.** A command that makes a change returns once it's in effect, or says why it couldn't be made. In effect means the graph matches and the app has tried what follows, such as opening an app; if that fails, the command still succeeds and the status shows it. It waits a minute at most for a hook that hangs. So whatever reads next, `autono status` included, returns at once and has the change in it.
 - **What can be worked out from state isn't state,** an evaluator's output included. Two exceptions: an automation's settings and memories are applied over its definition (`settle`), so it's everything a run starts with, and the graph is written down, so a line that moves is a state change.
 
-**3. Nothing runs beside the graph.** Everything the daemon does is a hook or a stream, and each belongs to one node, so whatever can fail shows in the status, except an evaluator, which the status is made of. A hook holds no state of its own but when it last ran and for what, and an evaluator its last output. That a hook failed is state on its thing. No goroutine, ticker or watcher beside them. What runs the main loop isn't beside the graph either, it's part of the app's own node: the writer, the dispatcher and the stream runner. Only the socket and the archive sit outside.
+**3. Nothing runs beside the graph.** Everything the daemon does is a hook or a stream, and each belongs to one node, so whatever can fail shows in the status, except an evaluator, which the status is made of. A hook holds no state of its own but when it last ran and for what, and a pipe its last output. That a hook failed is state on its thing. No goroutine, ticker or watcher beside them. What runs the main loop isn't beside the graph either, it's part of the app's own node: the writer, the dispatcher and the stream runner. Only the socket and the archive sit outside.
 
 - **The graph is kept by an internal control loop.** The app holds the **desired graph**: which things should exist, and the lines between them, by name. One controller keeps it to what each thing says (`Implies`): what should exist because of it, and where its lines go. Another makes the real graph match: the nodes, and on each its lines to the nodes it needs (`Below`), which is all that anything else reads. Only what's desired names a node: current state points at it, and what has a line to a node follows the line. A name stays where something is said from outside, saved, shown, or passed along the main loop.
 - **At first there's only the app.** Starting up is copying its **boot graph**, the parts it can't do without, onto the desired graph. The controllers build those, the data folder among them, and what's in the data folder is added to the desired graph in turn.
@@ -103,16 +107,18 @@ What must hold for the axioms to stay true.
 - **Every mutation changes the state.** One that changes nothing is a bug.
 - **Applying a mutation never starts another,** and bulk bytes stay out of the writer: they're written first, and the writer only moves them into place.
 
-**6. Nothing bypasses the main loop.** A stream pushes an event to its triggers. A trigger hands the dispatcher a **job**. The dispatcher gives the hook its turn. The hook hands the writer a mutation. The writer writes it, and says the state changed. Each knows only the next. Only a check that's asked for goes straight to the dispatcher.
+**6. Nothing bypasses the main loop.** A stream pushes an event to its triggers. A trigger fires its hook's action. The action returns a **mutation**, which the writer applies, saying the state changed, or a **job**, which the dispatcher queues and runs. Each knows only the next: the dispatcher knows nothing of triggers or actions.
 
 - **A stream is a list of subscribers and a push.** A controller of the stream's own thing keeps the list matching what the triggers ask for; the evaluators have one for all of them. A new subscriber first gets a "changed". A stream from the outside gives it nothing, and its events wait until the lists are up to date, so none is lost. When the daemon stops, they wait a second at most and go to the lists as they are.
-- **A trigger only reads.** It says whether an event is one its hook wants: which events, at which times, and only while what holds (`onlyWhile`). A hook may have several if it does the same thing whichever fires.
-- **One event is at most one job, and a job is one run,** except that one run covers all the jobs one of the app's own hooks has waiting. An automation that takes batches has its events grouped on its to-do list. A sensor or a reporter is given every event. Whoever pushes the events decides how many there are: a trigger never adds one. A tick that comes while a sensor is busy is skipped, unless its hook has to hear every one.
-- **Only the dispatcher runs a hook,** and it alone lets one through (trust, pauses, the rate cap, staleness), asking when the job comes and again at its turn. A run that had to wait for what it needs checks again before it starts.
-- **After a change, hooks go in order,** so that what's shown and done comes from a finished state: controllers until none has anything left, then evaluators, then actuators and reporters. While the graph is being built, every other hook waits, up to a minute if one that builds it hangs. For the rest, the later ones wait about a second at most, and have to be correct even if they didn't wait. Nothing waits for pruning.
-- **The stream `what's asked for` stands for a person, and for everything that's due.** It's an automation's only trigger. Its to-do list takes in its events and times and asks for its next run on that stream, as soon as the one before has begun, and running by hand is one event on it. It's the only stream in the app that an actuator pushes to, or hooks would call each other through made-up events.
-- **A run is noted on its automation:** the dispatcher notes that it began and how it ended, or why it was turned away. The automation's history hears that and writes itself, and the run doesn't wait for it.
-- **A tick is one event,** however long the computer was off. The to-do list works out whether a time of the schedule went by, and takes in the newest. It notes how far the automation got, and settles each time once the history says how it went. A time that went without a run is a **gap** if every run of the automation counts, and forgotten if only the latest does.
+- **A trigger only fires.** It says whether an event is one its hook wants: which events, at which times, and only while what holds (`onlyWhile`). It works out nothing else, and keeps nothing. A hook may have several if it does the same thing whichever fires.
+- **One event fires a hook once at most, and its action returns one job at most.** What was missed, or marked to catch up on, is taken one at a time. An automation that takes batches has its waiting jobs run as one. A sensor or a reporter is given every event. Whoever pushes the events decides how many there are: a trigger never adds one. A tick that comes while a sensor is busy is skipped, unless its hook has to hear every one.
+- **Only the dispatcher runs a job.** The job holds everything it takes to run it. The dispatcher waits for its turn and for what it needs, and checks right before it starts that it still may (trust, pauses, the rate cap, staleness).
+- **After a change, hooks go in order.** The state change stream holds its event back until it's a hook's turn and the hook isn't busy, then sends one for all that changed, so that what's shown and done comes from a finished state: controllers until none has anything left, then evaluators, then actuators and reporters. While the graph is being built, every other hook waits, up to a minute if one that builds it hangs. For the rest, the later ones wait about a second at most, and have to be correct even if they didn't wait. Nothing waits for pruning.
+- **Two hooks run an automation, and build their jobs the same way.** Its automator hears what I wrote in its file, and a run I ask for by hand, on the stream `what's asked for`, which nothing in the app pushes to. Its actuator runs what it missed, and the gaps I asked to catch up on. Pausing stops all but what I ask for.
+- **A run is in the history before it starts,** unless it's a dry run: the dispatcher writes its line, and only then is it running. It writes how it ended in the same line, and only then lets go of the job. The history never knows what's queued.
+- **Missed is what should have run, less what's queued, running or in the history.** The actuator works that out when it's triggered and keeps none of it, so a queue lost in a crash is found again. After a long time off, only the newest time runs. A time that's skipped is forgotten if only the latest run counts, and gets a line, "not run", if every run does.
+- **A gap is a line in the history that didn't work,** where every run counted then and none has worked for the same time or event since. The automation keeps only what I asked for: which ones I dismissed or want to catch up on, and the times I backfilled, which are gaps before they have a line.
+- **An automation runs unless something under it is red.** Its own colour is never asked: it says how the last run went. What comes meanwhile doesn't wait and gets no line, so it's missed, and runs once nothing under it is red, unless it's too old by then. A run that failed was tried, so it's never missed.
 - **It's bounded.** An automation runs at most its rate.
 
 **7. Every control loop closes,** one of two ways:
@@ -124,7 +130,7 @@ A reading that neither an actuator nor a verdict uses is an open loop, and it go
 
 - **The controller is where desire comes in.** What I want isn't sensed: it's in my settings and my files, and a controller takes it in. A sensor reads only how things are.
 - **An internal control loop has no outside,** so it's made of controllers alone, and they close it. The graph's is one: desired and current are both inside. So is a log over its cap.
-- **My automations aren't control loops.** They're my own work: an event, and then an action.
+- **My automations aren't control loops.** They're my own work: an event, and then an action. That none of their runs is missed is one, which the app adds to each.
 
 **8. A hook changes the state of its own thing only. The app's controllers may change any thing's.** So a failure names the thing it's about. What one thing does to another is a trigger: a change to one triggers a hook of the other, which reads the first and changes its own thing. So every relation between things is declared, and drawn in the loop view.
 
@@ -133,27 +139,27 @@ A reading that neither an actuator nor a verdict uses is an open loop, and it go
 - **An actuator declares its `pace`:** how long after a failure it's tried again, if at all, and how often at most it acts.
 - **Nothing records its own deeds in the state.** What looks like one is either a decision made before the act, a controller's, or the result in the world, which a sensor reads. A request to act is a change to the state, and it's acted on once, worked or not.
 
-**9. Bad news belongs to the thing it describes.** The status shows it there, and a reporter tells me only what shouldn't wait until I look: something turning red, and its recovery. Nothing a reporter does changes what the status shows.
+**9. Bad news belongs to the thing it describes.** The status shows it there, and I'm told only what shouldn't wait until I look: something turning red, and its recovery. Nothing a reporter does changes what the status shows.
 
 - **Whether a problem interrupts me is the problem's to say.** One that's only shown says so (`Quiet`). Every other red one is told once, on what caused it (`StoppedBy`), not on everything it stopped.
 - **When a hook fails, its thing has the problem,** unless it's an evaluator. A sensor's or a controller's is shown and never told. An actuator's is red, told, and comes with what fixes it.
-- **A hook has a minute, unless it declares another time.** Past it, it's stuck: it isn't stopped, but its thing is red and told until it finishes.
+- **A hook has a minute, unless it declares another time,** and so has its job; an automation's has its own limit. Past it, it's stuck: it isn't stopped, but its thing is red and told until it finishes.
 - **Telling of something done isn't a reporter's:** the mutation that records it files the notice.
 
-**10. Whatever is followed is a tree of evaluators,** the status first of all, from the state at the bottom to what the watch shows at the top. An **evaluator** is a pipe: inputs go in, a pure function turns them into one output, and the output goes to whoever listens. If nothing needs the output pushed to it, there's no evaluator, only the function.
+**10. Whatever is followed is a tree of pipes,** the status first of all, from the state at the bottom to what the watch shows at the top. Inputs go into a pipe, its **evaluator** turns them into one output with a pure function, and the output goes out on the pipe's stream, to whoever listens. If nothing needs the output pushed to it, there's no pipe, only the function.
 
-- **Its triggers are the source of truth.** They're listed once, and they're its inputs: pieces of state, and the outputs of other evaluators. Its function takes exactly those, or it doesn't compile, so the same inputs always give the same output. Between things, the triggers follow the lines of the graph.
-- **Nothing pulls on it.** It's a hook and a stream in one: it runs when an input changes, keeps its last output, and pushes a new one straight to its own subscribers if it's different. When one of them runs, it's given the last output of each evaluator it listens to, and keeps no copy.
+- **The evaluator's triggers are the source of truth.** They're listed once, and they're its inputs: pieces of state, and the outputs of other pipes. Its function takes exactly those, or it doesn't compile, so the same inputs always give the same output. Between things, the triggers follow the lines of the graph.
+- **Nothing pulls on it.** The evaluator runs when an input changes, and a new output goes out only if it's different. The pipe keeps the last one. Whoever listens is given the last output of each pipe it hears, and keeps no copy.
 - **What isn't listening calls the function.** It lives on its thing. Given its inputs, it uses them, as in the evaluator. Given nothing, it calls the function behind each of its inputs, all the way down to the state, as for `autono status`.
-- **It never waits.** If an input has had no output yet, the job ends without one, and the next trigger starts a new job from scratch.
+- **It never waits.** If an input has had no output yet, its action returns nothing, and the next event starts it from scratch.
 - **One controller subscribes them all,** from their triggers. An evaluator never subscribes itself.
 - **A thing's verdict is one, and its status another,** worked out from its verdict and the statuses of what's below it, which carry what those nodes offer.
-- **The watch only shows what it's pushed.** The newest output is the evaluator's; all that's kept for each follower is what it follows, and that there's something newer. It may be a split second behind. The status, asked for or watched, is grey until the app has started (the data folder has been read, and the graph is as desired) and everything at the bottom of the tree has been heard once.
+- **The watch only shows what it's pushed.** The newest output is the pipe's; all that's kept for each follower is what it follows, and that there's something newer. It may be a split second behind. The status, asked for or watched, is grey until the app has started (the data folder has been read, and the graph is as desired) and everything at the bottom of the tree has been heard once.
 - **If an evaluator fails, there's no status.** It's the machinery the status is made of, so its failure isn't a problem of its thing. It has no output any more, so nothing above it has one either, and the status the watch last showed runs out.
 
 **What checks these rules:**
 
-- **The compiler:** what each type of hook hears and puts out, that an evaluator's function takes what its triggers name, that a controller or a sensor changes only its own kind of thing, but for the app's controllers, and that only the dispatcher runs a hook.
+- **The compiler:** what each type of hook hears and returns, that an evaluator's function takes what its triggers name, that a controller or a sensor changes only its own kind of thing, but for the app's controllers, and that only the dispatcher runs a job.
 - **`make writes`:** that every hook is a line of the table, only the writer writes a node, a value on a node says itself that it changed, an action changes nothing itself, an evaluator's function uses nothing but its inputs, only one controller subscribes the evaluators, and nothing is remembered beside the graph. `writers.txt`, `judgements.txt` and `besidethegraph.txt` name the exceptions, and why.
 - **A test:** that no sensor or controller changed another thing, but the app's controllers.
 - **Review:** what an action reads.

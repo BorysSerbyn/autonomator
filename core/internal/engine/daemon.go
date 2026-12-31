@@ -41,17 +41,17 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 	live := newGraph()
 	d := &daemon{live: live}
 	outdated := make(chan error, 1)
-	live.stopsFor = func(newer error) {
+	live.stopsFor = func(why error) {
 		select {
-		case outdated <- newer:
+		case outdated <- why:
 		default:
 		}
 	}
 	live.mcp = serve
-	if err := a.hold(live).settle(ctx); err != nil {
+	a.hold(live).startsFrom(converted)
+	if err := live.settle(ctx); err != nil {
 		logf("loading what's installed: %v", err)
 	}
-	live.startsFrom(converted)
 	d.pl = newPipeline(ctx, a)
 	live.mcpEndpoint().servesEarly(d.pl.runner)
 	asked.daemon = d
@@ -75,7 +75,7 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		live.savedAtStop()
 		return nil
 	case err := <-outdated:
-		logf("daemon: stopping, so that it starts again as the version that converted it, or refuses: %v", err)
+		logf("daemon: stopping, so that it starts again and converts the data folder, or runs as the version that did: %v", err)
 		stops()
 		shutdown(d.pl)
 		return err
@@ -104,7 +104,7 @@ func refusing(ctx context.Context, a *App) *daemon {
 	g := newGraph()
 	d := &daemon{live: g, runsNothing: true}
 	a.holding(g, whatRefuses)
-	if err := g.disp.OnceBuilt(ctx); err == nil {
+	if err := g.loop.OnceBuilt(ctx); err == nil {
 		_ = d.readsWhichVersion(ctx)
 	}
 	_ = g.writer.apply(&changeOf[*appNode]{g.theApp(), func(n *appNode) error { return errors.Join(n.started.holds(true), n.heardAll.holds(true)) }})
@@ -123,7 +123,7 @@ func (d *daemon) keepRefusing(ctx context.Context) error {
 		if why := d.refuses(); errors.Is(why, errNoLongerRefuses) {
 			return why
 		}
-		return d.live.writer.apply(&changeOf[*clockStream]{d.live.clock(), func(n *clockStream) error { return n.ticked.holds(at) }})
+		return d.live.writer.apply(&changeOf[*clockStream]{d.live.clock(), func(n *clockStream) error { return n.ticked.holds(timeRead{at: at}) }})
 	})
 }
 

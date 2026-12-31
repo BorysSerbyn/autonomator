@@ -9,8 +9,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 
@@ -99,13 +99,13 @@ const (
 
 var appWait, appPoll = 20 * time.Second, 250 * time.Millisecond
 
-func (e *ExternalApp) keepInLine(*App) task {
+func (e *ExternalApp) keepInLine(*App) toOutside {
 	running, wants := e.wanted()
 	was := e.isRunning()
 	if !wants || e.claimed() && was != nil && *was == running {
-		return task{}
+		return toOutside{}
 	}
-	return task{do: func(ctx context.Context) error {
+	return doing(func(ctx context.Context) error {
 		if err := e.g.run(ctx, e.checker); err != nil {
 			return err
 		}
@@ -117,7 +117,7 @@ func (e *ExternalApp) keepInLine(*App) task {
 		}
 		_ = e.g.run(ctx, e.checker)
 		return nil
-	}}
+	})
 }
 
 func (e *ExternalApp) bring(ctx context.Context, running bool) error {
@@ -261,7 +261,7 @@ func (e *ExternalApp) Implies() desired.Says { return itself(e, e.claimed()) }
 
 const answerStands = 2 * time.Minute
 
-func (e *ExternalApp) read(ctx context.Context, _ *App, _ dispatch.Job) (ownChange[*ExternalApp], error) {
+func (e *ExternalApp) read(ctx context.Context, _ *App, _ mainloop.Fired) (ownChange[*ExternalApp], error) {
 	def, p := e.trustedDefinition()
 	if p != nil {
 		return found(nil), nil

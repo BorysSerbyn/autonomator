@@ -10,14 +10,14 @@ import (
 	"golang.org/x/tools/go/packages"
 )
 
-var handedOver = []string{ownChange, "task", "news", "toState", "toOutside"}
+var handedOver = []string{ownChange, "toState", "toOutside"}
 
 const givenToARun = "runContext"
 
-const automationsNode, makesItsHook, sealsAHook = "automation", "automates", "NewHook"
+const automationsNode, makesItsHook = "automation", "automates"
 
 var (
-	changeMemory = map[string][]string{"writer": {"apply", "applied"}, "App": {"change"}}
+	changeMemory = map[string][]string{"writer": {"apply", "applied", "applies"}, "App": {"change"}}
 	askTheDaemon = []string{"requested", "answered"}
 )
 
@@ -121,9 +121,6 @@ func (a *actions) walk(n ast.Node, name string) {
 			return !a.isAction(a.p.TypesInfo.TypeOf(n))
 		case *ast.CallExpr:
 			called := calledIdent(n.Fun)
-			if called != nil && called.Name == sealsAHook {
-				return false
-			}
 			asking[called] = slices.ContainsFunc(n.Args, a.asks)
 		case *ast.Ident:
 			switch used := a.p.TypesInfo.Uses[n].(type) {
