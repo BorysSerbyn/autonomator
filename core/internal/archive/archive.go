@@ -339,11 +339,12 @@ func (a *Archive[E]) Get(id string) (E, error) {
 }
 
 func (a *Archive[E]) From(at time.Time) (out []E, err error) {
-	err = a.eachOnDisk(at, func(e *E) { out = append(out, *e) })
+	err = a.eachOnDisk(at.Truncate(time.Second), func(e *E) { out = append(out, *e) })
 	return out, err
 }
 
 func (a *Archive[E]) Since(at time.Time, each func(*E)) error {
+	at = at.Truncate(time.Second)
 	if a.eachKeptSince(at, each) {
 		return nil
 	}
@@ -354,7 +355,7 @@ func (a *Archive[E]) eachOnDisk(at time.Time, each func(*E)) error {
 	filed, err := a.Listed()
 	errs := []error{err}
 	for _, f := range filed {
-		if f.At.Before(at.Truncate(time.Second)) {
+		if f.At.Before(at) {
 			continue
 		}
 		e, err := a.Get(f.ID)
@@ -372,7 +373,7 @@ func (a *Archive[E]) eachOnDisk(at time.Time, each func(*E)) error {
 func (a *Archive[E]) eachKeptSince(at time.Time, each func(*E)) (all bool) {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	if a.keep.Within == 0 || !a.letGo.Before(at.Truncate(time.Second)) || slices.ContainsFunc(a.lost, func(f Filing) bool { return !f.At.Before(at.Truncate(time.Second)) }) {
+	if time.Since(at) >= a.keep.Within || !a.letGo.Before(at) || slices.ContainsFunc(a.lost, func(f Filing) bool { return !f.At.Before(at) }) {
 		return false
 	}
 	from, _ := slices.BinarySearchFunc(a.kept, at, func(e E, at time.Time) int {

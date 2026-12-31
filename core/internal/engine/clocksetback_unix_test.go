@@ -62,7 +62,7 @@ func TestWithTheClockSetBackWhatWaitsAndWhatsCaughtUpOnRunsOnce(t *testing.T) {
 				ran := func(a *App) (times map[string]int) {
 					times = map[string]int{}
 					for _, e := range ok(ok(a.runsOf("sheet"))(t).From(time.Time{}))(t) {
-						if e.Origin != occurrence.Manual && tookTime(e) {
+						if _, wanted := want[e.Occurrence]; wanted && tookTime(e) {
 							times[e.Occurrence]++
 						}
 					}
