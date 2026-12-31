@@ -40,7 +40,9 @@ func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
 	cfg, puts := earlierInstall(t)
 	yesterday := time.Now().AddDate(0, 0, -1)
 	dated := strings.NewReplacer("2026-12-01", yesterday.Format(time.DateOnly), "20261201", yesterday.Format("20060102"))
-	put := func(path, body string, mode os.FileMode) string { return puts(dated.Replace(path), dated.Replace(body), mode) }
+	put := func(path, body string, mode os.FileMode) string {
+		return puts(dated.Replace(path), dated.Replace(body), mode)
+	}
 	data := filepath.Dir(cfg)
 	streamSource := "executable: ./watch\nmode: stream\nsecrets: [{name: token}]\nevents: {meeting.started: A meeting starts}\n"
 	put("watchers/cal/watcher.yaml", streamSource, 0o600)
