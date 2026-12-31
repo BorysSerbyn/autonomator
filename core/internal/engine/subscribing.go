@@ -8,6 +8,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 type listensFor interface{ listensFor() statustree.Node }
@@ -109,6 +110,21 @@ func (g *graph) heard(ctx context.Context, stream string, evs ...occurrence.Obse
 	}
 	g.loop.Gives(ctx, each...)
 	return len(each)
+}
+
+func (g *graph) whoTakes(stream string) streams.WhoTakes {
+	list := g.subscribedTo(stream).list.Load()
+	return func(ev occurrence.Observed) (names []string, known bool) {
+		if list == nil || g.loop.StillBuilds() {
+			return nil, false
+		}
+		for _, t := range list.to[fromTheOutside] {
+			if t.takes != nil && t.hears(ev) && t.takes(ev) {
+				names = append(names, t.hook.of().Name())
+			}
+		}
+		return names, true
+	}
 }
 
 func (g *graph) listeningOnceBuilt(ctx context.Context, stream string) []*trigger {

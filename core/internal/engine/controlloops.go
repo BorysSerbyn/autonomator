@@ -17,7 +17,7 @@ func (n *Stream) tend(g *graph) {
 	g.keepsSubscribers(n, n.name, does("keep the subscribers of stream "+n.name).shortly("keep its subscribers"), func(n *Stream) *subscribedTo { return &n.subscribedTo })
 	g.starts(n, g.actuator(n, does("start and stop stream "+n.name).shortly("start and stop it"), said.Text{}, pace{}, g.startsAndStops(n, n.name, n.toRun), changeBelow(n, n.whatItRunsOn)))
 	g.prunes(n, does("prune the log of stream "+n.name).shortly("prune its log"), pruneLog(n, func(n *Stream) *stateAndLog { return &n.stateAndLog }))
-	g.letsGoOfWhatEnded(n, n.name)
+	g.letsGoOfWhatEnded(n, n.name, func(n *Stream) *stateAndLog { return &n.stateAndLog })
 	g.judges(n, evaluating.Of5(n.readsItsFile(g, n), &n.unmoved, &n.paused, n.failing(n, n.name), g.hooksGoing(n), n.judged))
 	g.describes(n, evaluating.Of5(n.status, n.file, &n.paused, n.reads(), needsOfIts(n), n.described))
 	n.row = g.evaluator(n, ItsRow, evaluating.Of5(n.status, n.file, &n.unloaded, n.description, g.theApp().grey(), n.asRow))

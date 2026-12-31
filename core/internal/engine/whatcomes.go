@@ -21,7 +21,7 @@ func (n *toDoList) hearsWhatComes(def *automationDefinition) []fromOutside {
 		return is.Place != n.isAt() || !is.Due.Empty()
 	})}
 	if def.runs() && def.On != nil {
-		on = append(on, fromOutside{Stream: def.On.Stream, Event: def.On.Type, For: n.name})
+		on = append(on, fromOutside{Stream: def.On.Stream, Event: def.On.Type, For: n.name, takes: n.takes})
 	}
 	return on
 }
@@ -132,6 +132,25 @@ func (n *toDoList) takesIn(ev occurrence.Observed, of *automation, l occurrence.
 		return nil
 	}
 	return n.takesOn(is.Due, cmp.Or(ev.Heard, time.Now()), of, l)
+}
+
+func (n *toDoList) takes(ev occurrence.Observed) bool { return n.whose() != nil && n.whose().takes(ev) }
+
+func (n *automation) takes(ev occurrence.Observed) bool {
+	rd, heardAt := n.assess(), ev.Heard
+	if rd.off() != "" {
+		return false
+	}
+	if heardAt.IsZero() {
+		heardAt = time.Now()
+	}
+	what := occurrence.Of(n.name, occurrence.OnEvent, ev)
+	if late, stale := what.Stale(heardAt, rd.Config.Staleness); stale && !rd.Config.StandsAlone {
+		log, _ := what.MissedText(late)
+		logf("%s: %s", n.name, log)
+		return false
+	}
+	return true
 }
 
 func (n *toDoList) isFor(ev occurrence.Observed, of *automation) bool {

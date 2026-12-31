@@ -84,38 +84,6 @@ func (c *whoTheyWaitFor) apply(g *graph) error {
 	return errors.Join(errs...)
 }
 
-func (g *graph) whoTakes(stream string) streams.WhoTakes {
-	list := g.subscribedTo(stream).list.Load()
-	return func(ev occurrence.Observed) (names []string, known bool) {
-		if list == nil || g.loop.StillBuilds() {
-			return nil, false
-		}
-		for _, to := range given(list.to[fromTheOutside], ev) {
-			if its, is := to.To.(Hook).of().(*toDoList); is && its.whose() != nil && its.whose().takes(ev) {
-				names = append(names, its.name)
-			}
-		}
-		return names, true
-	}
-}
-
-func (n *automation) takes(ev occurrence.Observed) bool {
-	rd, heardAt := n.assess(), ev.Heard
-	if rd.off() != "" {
-		return false
-	}
-	if heardAt.IsZero() {
-		heardAt = time.Now()
-	}
-	what := occurrence.Of(n.name, occurrence.OnEvent, ev)
-	if late, stale := what.Stale(heardAt, rd.Config.Staleness); stale && !rd.Config.StandsAlone {
-		log, _ := what.MissedText(late)
-		logf("%s: %s", n.name, log)
-		return false
-	}
-	return true
-}
-
 func (n *automation) mayHear(ev occurrence.Observed) bool {
 	def := n.definition.Load()
 	return def == nil || def.On != nil && def.On.Stream == ev.Stream && def.On.Matches(ev.Type)
@@ -157,8 +125,7 @@ func amongTheLatest(n *automation, _ time.Time, each func(*history.Entry)) error
 	return nil
 }
 
-func (g *graph) waitsNoMore(stream string, ended []endedInALine) error {
-	log := g.streamLog(stream)
+func waitsNoMore(log streams.Log, ended []endedInALine) error {
 	var errs []error
 	for _, is := range ended {
 		errs = append(errs, log.WaitsNoMore(is.ev.ID, is.names...))
@@ -166,13 +133,13 @@ func (g *graph) waitsNoMore(stream string, ended []endedInALine) error {
 	return errors.Join(errs...)
 }
 
-func (g *graph) letsGoOfWhatEnded[T thing](of T, stream string) {
+func (g *graph) letsGoOfWhatEnded[T thing](of T, stream string, log func(T) *stateAndLog) {
 	g.controller(of, does("let go of the events of "+stream+" that ended in a line").shortly("let go of what ended in a line"), func(_ context.Context, _ *App, again tryAgain) (ownChange[T], error) {
 		if len(g.whatEndedInALine(stream, amongTheLatest)) == 0 {
 			return nil, nil
 		}
-		return func(T) error {
-			if err := g.waitsNoMore(stream, g.whatEndedInALine(stream, amongTheLatest)); err != nil {
+		return func(of T) error {
+			if err := waitsNoMore(log(of).log(), g.whatEndedInALine(stream, amongTheLatest)); err != nil {
 				again(fileAgain)
 				return err
 			}
@@ -180,7 +147,7 @@ func (g *graph) letsGoOfWhatEnded[T thing](of T, stream string) {
 		}, nil
 	}, anyThing(func(part string) bool {
 		_, name, _ := strings.Cut(part, ":")
-		_, waits := g.streamLog(stream).WaitsFor(name)
+		_, waits := log(of).log().WaitsFor(name)
 		return waits && (isAHistory(part) || strings.HasPrefix(part, automationKey))
 	}))
 }
@@ -198,7 +165,7 @@ func (asItsLogsSay) apply(g *graph) error {
 	}
 	var errs []error
 	for _, name := range g.loggedStreams() {
-		errs = append(errs, g.waitsNoMore(name, g.whatEndedInALine(name, (*automation).ranSince)))
+		errs = append(errs, waitsNoMore(g.streamLog(name), g.whatEndedInALine(name, (*automation).ranSince)))
 	}
 	return errors.Join(errs...)
 }

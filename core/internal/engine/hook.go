@@ -77,7 +77,7 @@ func (f *flow[In, Out]) Step() int { return f.wired().Step }
 func (f *flow[In, Out]) on(stream string) (all []*trigger) {
 	for _, t := range evaluating.Now(f.triggers) {
 		if t.listensTo() == nil && t.wants().stream == stream {
-			all = append(all, &trigger{t.wants(), f, func(ev occurrence.Observed) bool { return t.inForce() && t.hears(f.Name(), ev) }})
+			all = append(all, &trigger{t.wants(), f, func(ev occurrence.Observed) bool { return t.inForce() && t.hears(f.Name(), ev) }, t.takesOn()})
 		}
 	}
 	return all
