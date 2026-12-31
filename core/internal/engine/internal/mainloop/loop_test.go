@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/going"
@@ -230,6 +231,32 @@ func TestAHookThatAsksToBeTriedAgainRunsAgainUnlessSomethingFiresItFirst(t *test
 	if got := runs(); len(got) != before+1 {
 		t.Fatalf("ran again after it stopped: %v", got)
 	}
+}
+
+func TestOneFiredInItsPaceLeavesItsNextTryAloneAndJoinsOneThatGoes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRecorder()
+		h, failed := r.hook("opens", Acting), errors.New("it doesn't open")
+		h.runs = func(_ context.Context, by Fired) error {
+			by.Again(time.Hour)
+			return errors.Join(r.runs(label(by.Observed)), failed)
+		}
+		inItsPace := given(h, "due")
+		inItsPace.InItsPace = true
+		goes := r.gate("first")
+		first, joins := r.Gives(t.Context(), given(h, "first")), r.Gives(t.Context(), inItsPace)
+		close(goes)
+		if one, other := first(t.Context()), joins(t.Context()); !errors.Is(one, failed) || !errors.Is(other, failed) {
+			t.Fatalf("whoever asked first got %v, and whoever joined %v", one, other)
+		}
+		if err := r.Gives(t.Context(), inItsPace)(t.Context()); err != nil || len(r.got()) != 1 {
+			t.Fatalf("it waits to try again, and it was fired: %v, %q", err, r.got())
+		}
+		if err := r.Gives(t.Context(), given(h, "by hand"))(t.Context()); !errors.Is(err, failed) || len(r.got()) != 2 {
+			t.Fatalf("by hand it doesn't try at once: %v, %q", err, r.got())
+		}
+		r.Close()
+	})
 }
 
 func TestClosingTakesWhatComesWhileAHookIsBusyAndNothingAfterTheLast(t *testing.T) {

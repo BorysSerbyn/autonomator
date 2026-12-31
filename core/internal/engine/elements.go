@@ -104,7 +104,14 @@ func (g *graph) builder[T thing](of T, d deed, decide deciding[T], first isWithi
 type acting func(a *App) toOutside
 
 func (g *graph) actuator(of thing, d deed, fix said.Text, p pace, act acting, first fromStateChange, more ...fromStateChange) *Actuator {
-	h := own(g, of, runstatus.Actuator, d, append([]fromStateChange{first}, more...), func(_ context.Context, a *App, _ mainloop.Fired) (toOutside, error) { return act(a), nil })
+	h := own(g, of, runstatus.Actuator, d, append([]fromStateChange{first}, more...), func(ctx context.Context, a *App, _ mainloop.Fired) (toOutside, error) {
+		does := act(a)
+		if does.first != nil {
+			_ = g.runInTheirPace(ctx, does.first)
+			does = act(a)
+		}
+		return does, nil
+	})
 	h.pace, h.fix = p, fix
 	of.tendedBy().actuators = append(of.tendedBy().actuators, h)
 	return h

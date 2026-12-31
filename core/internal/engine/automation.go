@@ -63,7 +63,7 @@ func (x *automationDefinition) turnOn(a *App) (TurnOn, error) {
 		return TurnOn{}, rd.wrong.Err()
 	}
 	t := turnOnOf(a, x.Definition, rd)
-	t.Unfit = rd.unfit()
+	t.Unfit = rd.lacksItself()
 	return t, nil
 }
 
@@ -108,16 +108,21 @@ func actionDependencies(d automations.Definition) Dependencies {
 	return programDependencies(d.Name(), *d.Program)
 }
 
-func (n *automation) fileProblems(def *automationDefinition, folder *folderRead, hangs bool) []problem.Problem {
-	var own []problem.Problem
-	d, c := def.Definition, def.Config
+func (n *automation) howItsFolderIs(def *automationDefinition, folder *folderRead, hangs bool) []problem.Problem {
 	p := n.folderProblemIn(def, folder)
 	if hangs && def.hasAFolder() {
 		p = n.folderHangs(def, folder)
 	}
-	if p != nil {
-		own = append(own, *p)
+	if p == nil {
+		return nil
 	}
+	p.What = said.T(def.Name()+": ", p.What)
+	return []problem.Problem{*p}
+}
+
+func (n *automation) fileProblems(def *automationDefinition) []problem.Problem {
+	var own []problem.Problem
+	d, c := def.Definition, def.Config
 	if err := c.Schedule.Check(); c.Schedule != "" && err != nil {
 		own = append(own, problem.Problem{What: said.TextOf(err), Severity: problem.Error})
 	}

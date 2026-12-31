@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
@@ -54,12 +53,14 @@ func formerly(model string, effort any) (gives settings.LLMProvider) {
 	return gives
 }
 
+var FormerAPIs = []string{"anthropic", "apple", "ollama"}
+
 func formerList(backends any, gives settings.LLMProvider) (settings.LLMProviders, error) {
 	items, _ := backends.([]any)
 	var names []any
 	for _, item := range items {
 		if item == settings.ModelAPI {
-			for _, name := range api.KnownNames {
+			for _, name := range FormerAPIs {
 				names = append(names, name)
 			}
 		} else {

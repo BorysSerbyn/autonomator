@@ -233,12 +233,16 @@ func TestWhatWaitedAsTheDaemonStoppedRunsOnceOrIsRecordedWithItsGapWhateverChang
 				}
 
 				b := a.reloaded(t)
-				daemonUntil(t, b, "it recorded once", func() bool {
+				turnedAway := kind == "a catch-up" && !c.runs
+				daemonUntil(t, b, "it recorded once, or its catch-up over", func() bool {
 					var its []history.Summary
 					for _, r := range ok(history.List(b.Layout.History(), history.Filter{Hook: "acts"}))(t) {
 						if r.Occurrence == k.key {
 							its = append(its, r)
 						}
+					}
+					if turnedAway {
+						return len(its) == 0 && ok(todo.Open(b.Layout.ToDo("acts")))(t).CatchingUp() == nil
 					}
 					return len(its) == 1 && its[0].Ended() && (its[0].Outcome == runstatus.OutcomeSuccess) == c.runs
 				})

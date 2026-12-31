@@ -60,7 +60,7 @@ func llmProviders(of string, f *engine.PromptProviders) *LLMProvidersView {
 		return nil
 	}
 	v := &LLMProvidersView{About: "It runs on the first one that's set up and enabled.", Setting: automations.Key(of, settings.LLMProvidersField), Own: f.Own, InFile: f.InFile, CanReset: f.Own && f.InFile,
-		Problems: problemsShown(f.Wrong, f.Each), Blocks: problemsShown(f.KeepItFromRunning(), f.Each), List: []LLMProviderRow{}, Others: []OtherLLMProvider{},
+		Problems: problemsShown(f.Wrong, f.Each), Blocks: problemsShown(f.Blocking(), f.Each), List: []LLMProviderRow{}, Others: []OtherLLMProvider{},
 		EffortHelp: "How hard the model thinks. When unset, the model's own default."}
 	switch {
 	case v.CanReset:

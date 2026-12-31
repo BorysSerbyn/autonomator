@@ -1156,9 +1156,9 @@ components:
           type: string
         wontRun:
           description: |-
-            WontRun says, while something it needs keeps it from running (a
-            permission, a sign-in, an app, a stream, an automation it relies on),
-            that it won't run, and why.
+            WontRun says, while something keeps it from running (its own file, folder
+            or provider, or anything it needs: a permission, a sign-in, an app, a
+            stream, an automation it relies on), that it won't run, and why.
           type: string
       required:
         - name

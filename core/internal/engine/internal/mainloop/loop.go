@@ -63,13 +63,14 @@ type run struct {
 }
 
 type event struct {
-	to       Hook
-	onlyIdle bool
-	overdue  bool
-	observed []occurrence.Observed
-	because  []*passing.Change
-	byHand   bool
-	awaited  awaited
+	to        Hook
+	onlyIdle  bool
+	inItsPace bool
+	overdue   bool
+	observed  []occurrence.Observed
+	because   []*passing.Change
+	byHand    bool
+	awaited   awaited
 }
 
 func (e *event) absorbs(o *event) {
@@ -85,10 +86,11 @@ func (e *event) absorbs(o *event) {
 }
 
 type Given struct {
-	To       Hook
-	Observed []occurrence.Observed
-	ByHand   bool
-	OnlyIdle bool
+	To        Hook
+	Observed  []occurrence.Observed
+	ByHand    bool
+	OnlyIdle  bool
+	InItsPace bool
 }
 
 func (l *Loop) RunsUnder(ctx context.Context) {
@@ -137,7 +139,7 @@ func (l *Loop) GivesEach(by context.Context, each ...Given) (ended func(ctx cont
 func (l *Loop) arriveTogether(by context.Context, each []Given, whoWaitsFor func(i int) *waiter) {
 	l.mu.Lock()
 	for i, g := range each {
-		l.arrives(&event{to: g.To, onlyIdle: g.OnlyIdle, observed: g.Observed, byHand: g.ByHand, awaited: whoAwaits(by, whoWaitsFor(i), true)})
+		l.arrives(&event{to: g.To, onlyIdle: g.OnlyIdle, inItsPace: g.InItsPace, observed: g.Observed, byHand: g.ByHand, awaited: whoAwaits(by, whoWaitsFor(i), true)})
 	}
 	l.mu.Unlock()
 	l.goesOn()
@@ -159,6 +161,9 @@ func (l *Loop) arrives(e *event) {
 	if h.stuck {
 		e.awaited.ended(h.isStuck())
 	}
+	if e.inItsPace && h.isAtIt(e) {
+		return
+	}
 	if h.run != nil {
 		h.run.awaited.byWhoFollows(e.awaited)
 	}
@@ -168,6 +173,19 @@ func (l *Loop) arrives(e *event) {
 		h.waits = append(h.waits, e)
 	}
 	l.waitsForItsTurn(h)
+}
+
+func (h *hookNow) isAtIt(e *event) bool {
+	switch {
+	case len(h.waits) > 0:
+		return false
+	case h.run != nil:
+		h.run.awaited.byAll(e.awaited)
+	case h.again == nil:
+		return false
+	}
+	e.awaited.ended(nil)
+	return true
 }
 
 func (l *Loop) waitsForItsTurn(h *hookNow) {

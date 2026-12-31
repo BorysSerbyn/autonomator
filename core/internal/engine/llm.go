@@ -136,11 +136,6 @@ func describePrompt(d *automationDefinition, v *HookFacts, on itsProvider, all [
 	}
 	if d.Config.LLM != nil {
 		v.LLMProviders = d.itsProviders(on, all)
-		for _, p := range v.LLMProviders.KeepItFromRunning() {
-			if !slices.ContainsFunc(v.Unmet, func(what said.Text) bool { return what.String() == p.Text }) {
-				v.Unmet = append(v.Unmet, said.T(p.Text))
-			}
-		}
 	}
 }
 
@@ -212,10 +207,6 @@ func (n *automation) checkFolder(ctx context.Context, _ *App, _ mainloop.Fired) 
 		read.wrong = noFolder
 	}
 	return func(n *automation) error { return n.folderIs.holds(read) }, nil
-}
-
-func (n *automation) folderProblem() *problem.Problem {
-	return n.folderProblemIn(n.definition.Load(), n.folderIs.Load())
 }
 
 func (n *automation) folderProblemIn(def *automationDefinition, read *folderRead) *problem.Problem {

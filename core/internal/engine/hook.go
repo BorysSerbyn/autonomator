@@ -165,6 +165,7 @@ func (s toState) putOut(ctx context.Context, g *graph) (did bool, err error) {
 }
 
 type toOutside struct {
+	first   *Actuator
 	request string
 	job     *dispatch.Job
 }
