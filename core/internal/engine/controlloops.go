@@ -56,8 +56,9 @@ func (n *automation) makesUpForWhatItMissed(g *graph) {
 }
 
 func (n *automation) catchesUpWhenAsked(g *graph) {
-	its, asked := &runHistory{name: n.name}, evaluating.Of1(&n.told, (*toldOfGaps).toCatchUp)
-	g.controller(n, does("settle the gaps of automation "+n.name).shortly("settle its gaps"), n.settlesItsGaps, changeToIts(its, theGaps), changeTo(n))
+	its := &runHistory{name: n.name}
+	told, asked := evaluating.Of1(&n.told, (*toldOfGaps).anything), evaluating.Of1(&n.told, (*toldOfGaps).toCatchUp)
+	g.controller(n, does("settle the gaps of automation "+n.name).shortly("settle its gaps"), n.settlesItsGaps, changeToIts(its, theGaps).onlyWhile(told), changeTo(n).onlyWhile(told))
 	g.actuator(n, does("catch up on the gaps of automation "+n.name).shortly("catch up on its gaps"), said.Text{}, pace{}, n.catchesUpOnItsGaps,
 		changeTo(n).onlyWhile(asked), changeToIts(n, theJobs).onlyWhile(asked), changeToIts(its, theGaps).onlyWhile(asked), changeToIts(its, theUnfiled).onlyWhile(asked), changeToIts(&clockStream{}, theTick).onlyWhile(asked))
 }

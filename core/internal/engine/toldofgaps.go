@@ -53,6 +53,8 @@ func (g openGap) shown() runstatus.Gap {
 	return is
 }
 
+func (t *toldOfGaps) anything() bool { return t != nil && !t.empty() }
+
 func (t *toldOfGaps) toCatchUp() bool { return t != nil && t.CatchUp != nil }
 
 func (t toldOfGaps) empty() bool {

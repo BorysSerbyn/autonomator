@@ -176,24 +176,33 @@ func (l Layout) haveLines(name string, gaps []formerItem) error {
 		if i.IsOver() || i.Gap.Closed != nil || i.Gap.Origin == occurrence.Backfill {
 			continue
 		}
-		why, now := occurrence.Of(name, occurrence.OnEvent, i.Events...), time.Now()
-		if i.Time != nil {
-			why = occurrence.At(name, occurrence.OnEvent, i.Time.Local())
-		}
 		errs = append(errs, l.setsAsideIfUnreadable(name, runs, i.Gap.Run))
-		run := runstatus.Run{ID: i.Gap.Run, StartedAt: i.at(), FinishedAt: &now, Outcome: cmp.Or(i.Gap.Outcome, runstatus.OutcomeMissed), Reason: i.Gap.Reason, ReasonSays: i.Gap.ReasonSays}
-		line := history.Entry{Run: forOccurrence(run, why), StandsAlone: true}
-		for _, ev := range i.Events {
-			if ev.Data != nil || i.Gap.Run == "" {
-				line.Events = append(line.Events, ev)
-			} else {
-				line.OnlyNames(ev)
-			}
-		}
-		_, err := runs.Append(line)
+		_, err := runs.Append(i.asALine(name))
 		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
+}
+
+func (i formerItem) asALine(name string) history.Entry {
+	why := occurrence.Of(name, occurrence.OnEvent, i.Events...)
+	if i.Time != nil {
+		why = occurrence.At(name, occurrence.OnEvent, i.Time.Local())
+	}
+	began, ended := i.at(), time.Now()
+	_, id, _ := strings.Cut(i.Gap.Run, "/")
+	if at, err := archive.Stamped(id); err == nil {
+		began, ended = at, at
+	}
+	run := runstatus.Run{ID: i.Gap.Run, StartedAt: began, FinishedAt: &ended, Outcome: cmp.Or(i.Gap.Outcome, runstatus.OutcomeMissed), Reason: i.Gap.Reason, ReasonSays: i.Gap.ReasonSays}
+	line := history.Entry{Run: forOccurrence(run, why), StandsAlone: true}
+	for _, ev := range i.Events {
+		if ev.Data != nil || i.Gap.Run == "" {
+			line.Events = append(line.Events, ev)
+		} else {
+			line.OnlyNames(ev)
+		}
+	}
+	return line
 }
 
 func (l Layout) setsAsideIfUnreadable(name string, runs *archive.Archive[history.Entry], run string) error {
