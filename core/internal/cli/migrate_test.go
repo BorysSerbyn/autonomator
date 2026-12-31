@@ -37,7 +37,10 @@ func earlierInstall(t *testing.T) (cfg string, put func(path, body string, mode 
 }
 
 func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
-	cfg, put := earlierInstall(t)
+	cfg, puts := earlierInstall(t)
+	yesterday := time.Now().AddDate(0, 0, -1)
+	dated := strings.NewReplacer("2026-12-01", yesterday.Format(time.DateOnly), "20261201", yesterday.Format("20060102"))
+	put := func(path, body string, mode os.FileMode) string { return puts(dated.Replace(path), dated.Replace(body), mode) }
 	data := filepath.Dir(cfg)
 	streamSource := "executable: ./watch\nmode: stream\nsecrets: [{name: token}]\nevents: {meeting.started: A meeting starts}\n"
 	put("watchers/cal/watcher.yaml", streamSource, 0o600)
@@ -121,7 +124,7 @@ func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
 		}
 	}
 
-	if got := cliJSON[history.Entry](t, cfg, "runs", "show", "open/2026-12-01T090000"); got.Origin != "event" {
+	if got := cliJSON[history.Entry](t, cfg, "runs", "show", dated.Replace("open/2026-12-01T090000")); got.Origin != "event" {
 		t.Errorf("a run's origin from before: %+v", got)
 	}
 	for path, former := range map[string]string{run: `"trigger"`, status: `"trigger"`, filepath.Join(data, "trust.json"): `"installations"`} {

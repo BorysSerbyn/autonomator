@@ -1,7 +1,7 @@
 package todo
 
 import (
-	"slices"
+	"cmp"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
@@ -33,11 +33,10 @@ func (i Item) For(hook string) occurrence.Actual {
 	if i.Time != nil {
 		return occurrence.At(hook, occurrence.OnEvent, i.Time.Local())
 	}
-	evs := slices.Clone(i.Events)
-	for n := range evs {
-		if evs[n].Heard.IsZero() {
-			evs[n].Heard = i.Since
-		}
+	var evs []occurrence.Observed
+	for _, ev := range i.Events {
+		ev.Heard = cmp.Or(ev.Heard, i.Since)
+		evs = append(evs, ev)
 	}
 	return occurrence.Of(hook, occurrence.OnEvent, evs...)
 }
