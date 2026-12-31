@@ -13,6 +13,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -84,6 +85,9 @@ func (l Layout) formerGaps(name string) string { return l.in("gaps", name) }
 func theToDoListIsGone(a *App, _ secrets.Store) error {
 	l := a.Layout
 	names, errs := l.eachHookIn(l.formerGaps(""), l.formerToDo(""))
+	if a.graph != nil && len(names) > 0 {
+		return leftAsIs(errWaitsForStart)
+	}
 	for _, name := range names {
 		if err := l.itsGapsAreLines(name); err != nil {
 			errs = append(errs, leftAsIs(fmt.Errorf("the gaps of %s: %w", name, err)))
@@ -262,7 +266,11 @@ func editsState[T any](l Layout, name, field string, now func(was T) T) error {
 	if err != nil {
 		return err
 	}
-	if is[field], err = json.Marshal(now(was)); err != nil {
+	next := now(was)
+	if evaluating.Same(was, next) {
+		return nil
+	}
+	if is[field], err = json.Marshal(next); err != nil {
 		return err
 	}
 	return atomicfile.WriteJSON(path, is)

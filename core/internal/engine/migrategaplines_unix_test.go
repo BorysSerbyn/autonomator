@@ -9,11 +9,13 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -137,7 +139,7 @@ func TestTheToDoListOfAnEarlierVersionIsWhereItAllCameFromWhereverItWasCutOff(t 
 	}
 	whole := testApp(t)
 	fill(t, whole)
-	must(t, theToDoListIsGone(whole, nil))
+	must(t, theToDoListIsGone(&App{Layout: whole.Layout}, nil))
 	check(t, whole)
 
 	cut := testApp(t)
@@ -151,7 +153,7 @@ func TestTheToDoListOfAnEarlierVersionIsWhereItAllCameFromWhereverItWasCutOff(t 
 			return err
 		})
 	}
-	must(t, theToDoListIsGone(cut, nil))
+	must(t, theToDoListIsGone(&App{Layout: cut.Layout}, nil))
 	for path, text := range was {
 		waited := strings.HasPrefix(path, cut.Layout.formerToDo("")) && !strings.Contains(text, "gap")
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -164,8 +166,37 @@ func TestTheToDoListOfAnEarlierVersionIsWhereItAllCameFromWhereverItWasCutOff(t 
 				}
 			}
 		}
-		must(t, theToDoListIsGone(cut, nil))
+		must(t, theToDoListIsGone(&App{Layout: cut.Layout}, nil))
 		check(t, cut)
+	}
+}
+
+func TestWhatCantBeConvertedIsTriedAgainWithoutRewritingWhatIsKept(t *testing.T) {
+	a := testApp(t)
+	addOnEvents(t, a, "sheet", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\n", "true\n")
+	setEnabled(t, a, "sheet", true)
+	a.graph.automation("sheet").isAsOf(a, time.Now())
+	a.graph.savedAtStop()
+	bad := filepath.Join(a.Layout.formerToDo("sheet"), archive.Stamp(time.Now())+".json")
+	must(t, os.MkdirAll(filepath.Dir(bad), 0o700))
+	writeFile(t, bad, "{")
+	must(t, atomicfile.Write(a.Layout.Migrated(), []byte(strconv.Itoa(len(migrations)-1))))
+	state := a.Layout.StateOf(automationKey + "sheet")
+	was := ok(os.Stat(state))(t)
+	for range 2 {
+		b := NewApp(a.Layout, a.Plugins.Secrets)
+		must(t, b.converts())
+		if now := ok(os.Stat(state))(t); !os.SameFile(was, now) || !now.ModTime().Equal(was.ModTime()) {
+			t.Fatalf("its state was written again: %s", mustRead(t, state))
+		}
+		if left := a.Layout.leftUnconverted(); len(left) != 2 || !strings.Contains(left[0], "sheet") || !exists(bad) {
+			t.Fatalf("what's left: %q", left)
+		}
+	}
+	must(t, os.Rename(bad, bad+".mended"))
+	must(t, NewApp(a.Layout, a.Plugins.Secrets).converts())
+	if left := a.Layout.leftUnconverted(); len(left) > 0 {
+		t.Fatalf("once it's mended, there's still %q", left)
 	}
 }
 
@@ -207,7 +238,7 @@ func TestWhatWasTriedCutOffOrLeftWithoutItsContentIsConvertedAsWhatItIs(t *testi
 	gap(came("its line is lost", "cal", 7), lost, false)
 	must(t, os.MkdirAll(a.Layout.StreamLog("deleted"), 0o700))
 	formerly(t, a.Layout.formerToDo("sheet"), ago(0), map[string]any{"since": ago(0), "events": []any{came("waits", "deleted", 0)}})
-	must(t, theToDoListIsGone(a, nil))
+	must(t, theToDoListIsGone(&App{Layout: a.Layout}, nil))
 	b := a.reloaded(t)
 	_ = b.graph.settle(t.Context())
 	n := b.graph.automation("sheet")
