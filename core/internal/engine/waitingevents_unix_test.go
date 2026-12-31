@@ -119,8 +119,9 @@ func TestWhatIsInLineAtACrashRunsAfterItForWhatItHeld(t *testing.T) {
 	}
 	p.prints("cal", []occurrence.Observed{event("guest", "guest.came", time.Now())})
 	held = append(held, "guest")
-	waitOutcome(t, a, "triage", runstatus.OutcomeQueued)
-	waitOutcome(t, a, "greet", runstatus.OutcomeQueued)
+	for _, name := range []string{"triage", "greet"} {
+		waitUntil(t, name+" being in line", func() bool { return has(a.graph.automation(name), runstatus.OutcomeQueued) })
+	}
 	b := whatACrashLeaves(t, a)
 	startedAgain(t, b, "triage")
 	close(m.gate)
