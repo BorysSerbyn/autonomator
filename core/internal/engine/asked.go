@@ -30,7 +30,11 @@ func (p *pipeline) runAsked(ctx context.Context, q RunAsked, log io.Writer) (*Ru
 	if err != nil {
 		return nil, err
 	}
-	if err := a.graph.automation(q.Name).mayRun(d, q.DryRun); err != nil {
+	n := a.graph.automation(q.Name)
+	if err := n.mayRun(d, q.DryRun); err != nil {
+		return nil, err
+	}
+	if err := n.canBeRecorded(); err != nil {
 		return nil, err
 	}
 	if !q.Detach {

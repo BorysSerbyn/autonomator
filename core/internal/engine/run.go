@@ -169,8 +169,8 @@ func (r *automationRun) prepares(ctx context.Context) (release func(), err error
 		return nil, err
 	}
 	if n.history().cantBeSaved() {
-		if err := r.g.writer.apply(&changeOf[*runHistory]{n.history(), func(n *runHistory) error { return n.triesToSave() }}); err != nil {
-			return nil, notRecorded{err}
+		if err := n.canBeRecorded(); err != nil {
+			return nil, err
 		}
 	}
 	if !n.isReady() {
@@ -192,6 +192,13 @@ func (r *automationRun) prepares(ctx context.Context) (release func(), err error
 	}
 	r.prepared = err == nil
 	return release, err
+}
+
+func (n *automation) canBeRecorded() error {
+	if err := n.g.writer.apply(&changeOf[*runHistory]{n.history(), func(n *runHistory) error { return n.triesToSave() }}); err != nil {
+		return notRecorded{err}
+	}
+	return nil
 }
 
 func (r *automationRun) isPrepared() bool {

@@ -4,6 +4,7 @@ package engine
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -325,6 +326,16 @@ func TestARunWhoseEndCantBeSavedStaysUntilItIsWithoutHoldingUpTheOthers(t *testi
 	writeFile(t, filepath.Join(p.a.Layout.ProgramData("open-meet"), "go"), "")
 	waitUntil(t, "its end can't be saved", func() bool { return has(n, runstatus.OutcomeSuccess) })
 	p.prints("cal", []occurrence.Observed{event("2", "meeting.started", time.Now())})
+	queued := make(chan error, 1)
+	go func() { _, err := p.runAsked(t.Context(), RunAsked{Name: "open-meet", Event: new(event("3", "meeting.started", time.Now()))}, io.Discard); queued <- err }()
+	select {
+	case err := <-queued:
+		if err == nil || !strings.Contains(err.Error(), "its run history can't be saved") {
+			t.Fatalf("by hand, while a run of it isn't let go of: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("by hand, it's left queued instead of refused")
+	}
 	waitUntil(t, "another runs meanwhile", func() bool { return slices.Equal(gotEvents(p.a, "greet"), []string{"1", "2"}) })
 	must(t, os.Remove(history))
 	must(t, os.Rename(aside, history))
