@@ -206,11 +206,12 @@ func (n *runHistory) counted(now time.Time) (attempts, started int) {
 	return attempts, started
 }
 
-func untilFullyAwake(ctx context.Context, name string) bool {
+func untilFullyAwake(ctx context.Context, name string, waits func()) bool {
 	if sysenv.FullyAwake() {
 		return true
 	}
 	logf("%s: waiting for the computer to wake fully (it's in a maintenance wake)", name)
+	waits()
 	for !sysenv.FullyAwake() {
 		if !sysenv.Wait(ctx, awakePoll) {
 			return false
