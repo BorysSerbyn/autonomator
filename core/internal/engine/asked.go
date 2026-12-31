@@ -64,7 +64,7 @@ func (p *pipeline) stopAsked(ctx context.Context, name string) (Stopped, error) 
 	asked := time.Now()
 	catching := x.catchesUp()
 	if catching {
-		if err := p.a.change(&catchUpEnded{Name: name, Stopped: true}); err != nil {
+		if err := p.a.graph.appliesAndSaves(ctx, &catchUpEnded{Name: name, Stopped: true}); err != nil {
 			return Stopped{}, err
 		}
 	}
