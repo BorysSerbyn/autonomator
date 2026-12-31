@@ -243,7 +243,9 @@ func (r *Runner) readLive(ctx context.Context, stream Stream, lines Lines, curso
 	}
 	skipped := func(err error) {
 		readIt()
-		read(Read{Failed: said.TextOf(err)})
+		if ctx.Err() == nil {
+			read(Read{Failed: said.TextOf(err)})
+		}
 	}
 	lw := &lineWriter{fn: func(raw []byte) {
 		ev, c, err := ParseLine(raw, time.Now())
