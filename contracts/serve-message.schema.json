@@ -112,7 +112,8 @@
             "checklist",
             "get",
             "gauge",
-            "done"
+            "done",
+            "database"
           ],
           "description": "Icon names the symbol it's shown with, one the graph draws its nodes\nas; each frontend maps it, one to one, to a symbol of its own."
         },
@@ -253,7 +254,8 @@
             "checklist",
             "get",
             "gauge",
-            "done"
+            "done",
+            "database"
           ],
           "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
         },
@@ -694,7 +696,8 @@
             "checklist",
             "get",
             "gauge",
-            "done"
+            "done",
+            "database"
           ],
           "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
         },
@@ -786,7 +789,8 @@
             "checklist",
             "get",
             "gauge",
-            "done"
+            "done",
+            "database"
           ],
           "description": "Name is one of those of a Graph's Icon."
         },
@@ -1568,7 +1572,8 @@
             "checklist",
             "get",
             "gauge",
-            "done"
+            "done",
+            "database"
           ],
           "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
         },
@@ -1613,7 +1618,8 @@
             "checklist",
             "get",
             "gauge",
-            "done"
+            "done",
+            "database"
           ],
           "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
         },
@@ -1708,7 +1714,8 @@
             "checklist",
             "get",
             "gauge",
-            "done"
+            "done",
+            "database"
           ],
           "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
         },
