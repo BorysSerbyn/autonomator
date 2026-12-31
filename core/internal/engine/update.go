@@ -304,6 +304,9 @@ type UpdateRequest struct {
 }
 
 func (o *CommandsOwn) Update(ctx context.Context, r UpdateRequest) (UpdateOutput, error) {
+	if product.ReleaseRepo == "" {
+		return UpdateOutput{}, update.ErrNoReleases
+	}
 	detached := os.Getenv(DetachedUpdateEnv) == "1"
 	automatic := detached && os.Getenv(AutoUpdateEnv) == "1"
 	progress := update.NewReporter("", "")
