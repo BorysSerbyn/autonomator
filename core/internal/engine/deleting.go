@@ -89,6 +89,8 @@ func (a *App) forgets(o definedByFile, unsettled error) error {
 
 type forgotten struct{ of savedFromFile }
 
+type waitedOn interface{ turnsAwayWhatWaits(g *graph) error }
+
 func (c *forgotten) apply(g *graph) error {
 	var waited []string
 	if asker, asks := c.of.(keepsWaitingNotices); asks {
@@ -97,8 +99,8 @@ func (c *forgotten) apply(g *graph) error {
 	if hasFile(c.of) {
 		return nil
 	}
-	if s, is := c.of.(*Stream); is {
-		if err := g.turnsAwayWhatWaitsOn(s); err != nil {
+	if is, may := c.of.(waitedOn); may {
+		if err := is.turnsAwayWhatWaits(g); err != nil {
 			return err
 		}
 	}

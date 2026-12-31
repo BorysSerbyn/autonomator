@@ -253,7 +253,9 @@ func saysHowCatchUpsWent(_ context.Context, a *App, _ tryAgain) (ownChange[*noti
 		if is := n.caughtUp.Load(); is != nil && is.at.After(toldUntil) {
 			latest = occurrence.Later(latest, is.at)
 			notice := n.catchUpNotice(*is).notified().Notice
-			if !slices.ContainsFunc(before, func(was notifications.Notification) bool { return was.Title == notice.Title && !was.At.Before(is.StartedAt) }) {
+			if !slices.ContainsFunc(before, func(was notifications.Notification) bool {
+				return was.Title == notice.Title && !was.At.Before(is.StartedAt)
+			}) {
 				told = append(told, notice)
 			}
 		}

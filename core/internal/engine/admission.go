@@ -166,7 +166,7 @@ func (n *automation) turnsAwayWhatWaits(why string) (some bool, err error) {
 	return some, err
 }
 
-func (g *graph) turnsAwayWhatWaitsOn(s *Stream) error {
+func (s *Stream) turnsAwayWhatWaits(g *graph) error {
 	var errs []error
 	s.log().EachWaiting(func(ev occurrence.Observed, whoFor []string) {
 		for _, name := range whoFor {
