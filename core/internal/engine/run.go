@@ -231,7 +231,7 @@ type runStarts struct {
 }
 
 func (r *runStarts) apply(g *graph) error {
-	n, now := r.n, time.Now()
+	n := r.n
 	if r.ctx.Err() != nil {
 		return context.Cause(r.ctx)
 	}
@@ -240,7 +240,7 @@ func (r *runStarts) apply(g *graph) error {
 		r.shownNoMore()
 		return errNotDue
 	case r.isDue():
-		if err := r.takesWhatsDue(now); err != nil {
+		if err := r.takesWhatsDue(time.Now()); err != nil {
 			return err
 		}
 	}
@@ -250,7 +250,7 @@ func (r *runStarts) apply(g *graph) error {
 	case !g.theApp().shouldExist(n):
 		return cantRunAnyMore{errNotInstalled(n.name)}
 	}
-	if r.started = now; !r.dryRun {
+	if r.started = time.Now(); !r.dryRun {
 		line, err := r.files(r.live(r.running()))
 		if err != nil {
 			r.started = time.Time{}

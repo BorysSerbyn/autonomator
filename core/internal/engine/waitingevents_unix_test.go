@@ -262,7 +262,7 @@ func TestAnEventThatEndedInALineWhileItsStreamWasAwayDoesntRunOnceItsBack(t *tes
 	p.prints("cal", evs)
 	waitUntil(t, "the first run", func() bool { return len(gotEvents(a, "open-meet")) == 1 })
 	must(t, os.Rename(cal, cal+".aside"))
-	waitUntil(t, "its stream is gone", func() bool { return !loaded(a).streamLog("cal").WaitsFor("open-meet") })
+	waitUntil(t, "its stream is gone", func() bool { return loaded(a).at(Streams, "cal") == nil })
 	must(t, a.graph.writer.apply(&changeOf[*runHistory]{n.history(), func(its *runHistory) error {
 		return its.turnsAway(itMissed(occurrence.Of("open-meet", occurrence.OnEvent, event("2", "meeting.started", began.Add(-time.Hour))), time.Hour, nil))
 	}}))

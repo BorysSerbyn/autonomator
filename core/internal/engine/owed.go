@@ -149,7 +149,7 @@ func withoutLines(evs []occurrence.Observed, ranSince func(time.Time, func(*hist
 	}
 	since := time.Now()
 	for _, ev := range evs {
-		since = occurrence.Earlier(since, ev.Heard)
+		since = occurrence.Earlier(since, occurrence.Earlier(ev.At, ev.Heard))
 	}
 	err := ranSince(since, func(e *history.Entry) { evs = slices.DeleteFunc(evs, e.IsFor) })
 	return evs, err
