@@ -112,20 +112,23 @@ func (g *graph) heard(ctx context.Context, stream string, evs ...occurrence.Obse
 	return len(each)
 }
 
-func (g *graph) whoHears(stream string) streams.WhoHears {
-	list := g.subscribedTo(stream).list.Load()
-	return func(ev occurrence.Observed) (names []string, some bool) {
-		if list == nil || g.loop.StillBuilds() {
-			return nil, true
+func (g *graph) whoTakes(stream string) streams.WhoTakes {
+	return func(ev occurrence.Observed) (names []string, known bool) {
+		if g.loop.StillBuilds() {
+			return nil, false
 		}
-		for _, to := range given(list.to[fromTheOutside], ev) {
-			names = append(names, whose(to))
+		list := g.subscribedTo(stream).list.Load()
+		if list == nil {
+			list = g.subscribersOf(stream)
 		}
-		return names, len(names) > 0
+		for _, t := range list.to[fromTheOutside] {
+			if t.takes != nil && t.hears(ev) && t.takes(ev) {
+				names = append(names, t.hook.of().Name())
+			}
+		}
+		return names, true
 	}
 }
-
-func whose(given mainloop.Given) string { return given.To.(Hook).of().Name() }
 
 func (g *graph) listeningOnceBuilt(ctx context.Context, stream string) []*trigger {
 	if g.loop.OnceBuilt(ctx) != nil {

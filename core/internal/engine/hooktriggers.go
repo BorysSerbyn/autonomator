@@ -17,6 +17,7 @@ import (
 type input interface {
 	fromOutside | fromStateChange | fromInput | fromOutput | fromWithin
 	hears(hook string, ev occurrence.Observed) bool
+	takesOn() func(ev occurrence.Observed) bool
 	inForce() bool
 	shownAs(by *runstatus.Waker)
 	wants() wanted
@@ -31,6 +32,7 @@ type fromOutside struct {
 	gate
 	noOutput
 	brings func(ev occurrence.Observed) bool
+	takes  func(ev occurrence.Observed) bool
 }
 
 type fromStateChange struct {
@@ -140,12 +142,18 @@ func (t fromOutside) shownAs(by *runstatus.Waker) {
 	}
 }
 
+func (t fromOutside) takesOn() func(ev occurrence.Observed) bool     { return t.takes }
+func (t fromStateChange) takesOn() func(ev occurrence.Observed) bool { return nil }
+func (fromInput) takesOn() func(ev occurrence.Observed) bool         { return nil }
+func (fromOutput) takesOn() func(ev occurrence.Observed) bool        { return nil }
+
 func (t fromStateChange) shownAs(by *runstatus.Waker) { by.Thing = cmp.Or(t.of, by.Thing) }
 
 type trigger struct {
 	wanted
 	hook  Hook
 	hears func(ev occurrence.Observed) bool
+	takes func(ev occurrence.Observed) bool
 }
 
 type wanted struct{ stream, part, event string }

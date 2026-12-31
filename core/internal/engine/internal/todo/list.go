@@ -77,7 +77,6 @@ func (l List) keepsTheLatestGaps() error {
 
 func (l List) Grow(i Item, ev occurrence.Observed) error {
 	i.Events = append(slices.Clone(i.Events), ev)
-	i.Events = i.Events[max(0, len(i.Events)-occurrence.MaxBatch):]
 	return l.a.Change(i)
 }
 

@@ -21,7 +21,7 @@ func (n *toDoList) hearsWhatComes(def *automationDefinition) []fromOutside {
 		return is.Place != n.isAt() || !is.Due.Empty()
 	})}
 	if def.runs() && def.On != nil {
-		on = append(on, fromOutside{Stream: def.On.Stream, Event: def.On.Type, For: n.name})
+		on = append(on, fromOutside{Stream: def.On.Stream, Event: def.On.Type, For: n.name, takes: n.takes})
 	}
 	return on
 }
@@ -128,23 +128,34 @@ func (n *toDoList) takesInWhatComes(_ context.Context, _ *App, by mainloop.Fired
 func (n *toDoList) takesIn(ev occurrence.Observed, of *automation, l occurrence.Listener) error {
 	is := n.hears(ev, l)
 	n.moveTo(is.Place)
-	if heardAt := cmp.Or(ev.Heard, time.Now()); !is.Due.Empty() && of.takes(is.Due, heardAt) {
-		return n.takesOn(is.Due, heardAt, of, l)
+	if is.Due.Empty() || ev.Stream != theClock && !n.isFor(ev, of) {
+		return nil
 	}
-	return nil
+	return n.takesOn(is.Due, cmp.Or(ev.Heard, time.Now()), of, l)
 }
 
-func (n *automation) takes(what occurrence.Actual, heardAt time.Time) bool {
-	rd := n.assess()
+func (n *toDoList) takes(ev occurrence.Observed) bool { return n.whose() != nil && n.whose().takes(ev) }
+
+func (n *automation) takes(ev occurrence.Observed) bool {
+	rd, heardAt := n.assess(), ev.Heard
 	if rd.off() != "" {
 		return false
 	}
-	if late, stale := what.Stale(heardAt, rd.Config.Staleness); stale && !rd.Config.StandsAlone && !what.IsATime() {
+	if heardAt.IsZero() {
+		heardAt = time.Now()
+	}
+	what := occurrence.Of(n.name, occurrence.OnEvent, ev)
+	if late, stale := what.Stale(heardAt, rd.Config.Staleness); stale && !rd.Config.StandsAlone {
 		log, _ := what.MissedText(late)
 		logf("%s: %s", n.name, log)
 		return false
 	}
 	return true
+}
+
+func (n *toDoList) isFor(ev occurrence.Observed, of *automation) bool {
+	is, logged := n.g.streamLog(ev.Stream).IsFor(ev.ID, n.name)
+	return is || !logged && of.takes(ev)
 }
 
 func (n *toDoList) misses(times []time.Time) error {

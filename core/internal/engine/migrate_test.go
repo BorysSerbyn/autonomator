@@ -738,7 +738,7 @@ func TestWhatAStreamHadReadMovesToItsLogOnce(t *testing.T) {
 			t.Fatalf("%s's archive: %v", stream, files)
 		}
 	}
-	if left := a.graph.streamLog("cal").ToHandOn(); len(left) != 0 {
+	if left := stillWaiting(t, a, "cal"); len(left) != 0 {
 		t.Fatalf("what it had seen is handed on again: %v", left)
 	}
 	if fresh, _ := a.graph.streamLog("cal").New([]occurrence.Observed{{ID: "a"}, {ID: "old"}}, "", time.Now(), streams.NoOne); len(fresh) != 1 || fresh[0].ID != "old" {

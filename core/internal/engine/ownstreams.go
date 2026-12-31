@@ -28,6 +28,7 @@ func (g *graph) stream(of thing, name string, from source, on ...fromStateChange
 	g.starts(of, g.actuator(of, does("start and stop "+name+" of "+calledByKey(of.Key())).shortly("start and stop "+called), said.Text{}, pace{}, g.startsAndStops(of, name, s.needed), changeTo(of), append(on, changeTo(&configFile{}))...))
 	if logs {
 		g.prunes(of, does("prune the log of "+name).shortly("prune its log"), pruneLog(of, func(of thing) *stateAndLog { return heldBy(of, name) }))
+		g.letsGoOfWhatEnded(of, name, func(of thing) *stateAndLog { return heldBy(of, name) })
 	}
 	return s
 }

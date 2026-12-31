@@ -83,14 +83,23 @@ func TestParseLine(t *testing.T) {
 	}
 }
 
-func heardBy(names ...string) streams.WhoHears {
+func heardBy(names ...string) streams.WhoTakes {
 	return func(occurrence.Observed) ([]string, bool) { return names, true }
 }
 
-func handOn(t *testing.T, log streams.Log) {
+func waiting(t *testing.T, log streams.Log) []occurrence.Observed {
 	t.Helper()
-	for _, ev := range log.ToHandOn() {
-		if err := log.HandedOn(ev.ID); err != nil {
+	evs, err := log.Waiting()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return evs
+}
+
+func endAll(t *testing.T, log streams.Log, names ...string) {
+	t.Helper()
+	for _, ev := range waiting(t, log) {
+		if err := log.WaitsNoMore(ev.ID, names...); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -112,10 +121,10 @@ func TestEachEventIsNewOnceForAWeekAcrossARestart(t *testing.T) {
 		t.Fatalf("after a restart: %+v", fresh)
 	}
 	later := now.Add(streams.SeenFor + time.Hour)
-	if stale, err := log.Stale(later); err != nil || len(stale) != 0 || len(log.ToHandOn()) != 3 {
-		t.Fatalf("what's yet to be handed on is kept: %v stale, %v to hand on, %v", stale, log.ToHandOn(), err)
+	if stale, err := log.Stale(later); err != nil || len(stale) != 0 || len(waiting(t, log)) != 3 {
+		t.Fatalf("what still waits is kept: %v stale, %v wait, %v", stale, waiting(t, log), err)
 	}
-	handOn(t, log)
+	endAll(t, log, "acts")
 	stale, err := log.Stale(later)
 	if err != nil || len(stale) != 2 {
 		t.Fatalf("a week on, all but the newest are stale: %v %v", stale, err)
@@ -131,7 +140,7 @@ func TestEachEventIsNewOnceForAWeekAcrossARestart(t *testing.T) {
 	}
 }
 
-func TestAnEventIsKeptUntilItsHandedOnToAllWhoHeardIt(t *testing.T) {
+func TestAnEventIsKeptUntilItsOverForAllWhoTookIt(t *testing.T) {
 	dir, now := t.TempDir(), time.Now()
 	reopened := func() streams.Log {
 		t.Helper()
@@ -145,15 +154,19 @@ func TestAnEventIsKeptUntilItsHandedOnToAllWhoHeardIt(t *testing.T) {
 	if _, err := reopened().New([]occurrence.Observed{{ID: "1", Type: "started", Data: link}}, "", now, heardBy("notes", "greets")); err != nil {
 		t.Fatal(err)
 	}
-	if err := reopened().HandedOn("1", "greets"); err != nil {
+	isFor := func(log streams.Log, event, name string) bool {
+		is, _ := log.IsFor(event, name)
+		return is
+	}
+	log := reopened()
+	if err := errors.Join(log.WaitsNoMore("1", "notes"), log.MoveTo("further", now), log.Failed("it broke", now)); err != nil {
 		t.Fatal(err)
 	}
-	left := reopened().ToHandOn()
-	if len(left) != 1 || left[0].Data["link"] != "x" || !left[0].IsFor("greets") || left[0].IsFor("notes") {
-		t.Fatalf("while one still has to get it: %+v", left)
+	if left := waiting(t, reopened()); len(left) != 1 || left[0].Data["link"] != "x" || !isFor(reopened(), "1", "greets") || isFor(reopened(), "1", "notes") {
+		t.Fatalf("while one still waits for it: %+v", left)
 	}
-	if err := reopened().HandedOn("1"); err != nil || len(reopened().ToHandOn()) != 0 {
-		t.Fatalf("once both have: %+v %v", reopened().ToHandOn(), err)
+	if err := reopened().WaitsNoMore("1", "greets"); err != nil || len(waiting(t, reopened())) != 0 {
+		t.Fatalf("once it's over for both: %+v %v", waiting(t, reopened()), err)
 	}
 	files, err := os.ReadDir(dir)
 	if err != nil || len(files) != 1 {
@@ -166,8 +179,11 @@ func TestAnEventIsKeptUntilItsHandedOnToAllWhoHeardIt(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, archive.Stamp(now.Add(time.Minute))+".json"), []byte(older), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if left := reopened().ToHandOn(); len(left) != 1 || left[0].ID != "2" || left[0].Data["link"] != "y" || !left[0].IsFor("anyone") {
-		t.Fatalf("logged by an older version, it's for whoever listens: %+v", left)
+	if left := waiting(t, reopened()); len(left) != 1 || left[0].ID != "2" || left[0].Data["link"] != "y" || isFor(reopened(), "2", "greets") {
+		t.Fatalf("logged by an older version, it waits for no one yet: %+v", left)
+	}
+	if err := reopened().WaitsForThese("2", []string{"greets"}); err != nil || !isFor(reopened(), "2", "greets") || waiting(t, reopened())[0].Data["link"] != "y" {
+		t.Fatalf("once it's known who hears it: %+v %v", waiting(t, reopened()), err)
 	}
 }
 
@@ -203,7 +219,7 @@ func TestAStreamIsReadFromWhereItWasHoweverLongItsBeenQuiet(t *testing.T) {
 		if _, err := r.To(&streams.StreamState{}, log, heardBy("acts")); err != nil {
 			t.Fatal(err)
 		}
-		handOn(t, log)
+		endAll(t, log, "acts")
 	}
 	read(now, "")
 	reads("", nil, 0)
@@ -280,5 +296,44 @@ func TestWhatAStreamIsFailingOfIsInItsLogUntilItWorks(t *testing.T) {
 	read(streams.Read{At: now.Add(-time.Hour), Events: []occurrence.Observed{{ID: "1"}}})
 	if log.Failing() != nil {
 		t.Fatalf("an event, even one after the clock was set back, leaves it failing of %+v", log.Failing())
+	}
+}
+
+func TestAnEventWithALineOfSomeIsWrittenAgainOnlyOnceAllHaveOne(t *testing.T) {
+	dir, now := t.TempDir(), time.Now()
+	log, err := streams.OpenLog(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := log.New([]occurrence.Observed{{ID: "1", Type: "started", Data: map[string]any{"link": "x"}}}, "", now, heardBy("notes", "greets")); err != nil {
+		t.Fatal(err)
+	}
+	onDisk := func() string {
+		t.Helper()
+		files, err := os.ReadDir(dir)
+		if err != nil || len(files) != 1 {
+			t.Fatalf("its log holds %v %v", files, err)
+		}
+		raw, err := os.ReadFile(filepath.Join(dir, files[0].Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	was := onDisk()
+	if err := log.HasLinesOf("1", "notes"); err != nil || onDisk() != was || log.WaitsFor("notes") || !log.WaitsFor("greets") {
+		t.Fatalf("with a line of one of two: %s %v", onDisk(), err)
+	}
+	if _, needs := log.NeedsLinesOf("notes"); !needs {
+		t.Fatal("the line may go though only it says the event is over")
+	}
+	if err := log.MoveTo("further", now); err != nil || log.WaitsFor("notes") {
+		t.Fatalf("it waits for notes again once the stream moved on: %v", err)
+	}
+	if err := log.HasLinesOf("1", "greets"); err != nil || strings.Contains(onDisk(), "link") {
+		t.Fatalf("with a line of both: %s %v", onDisk(), err)
+	}
+	if _, needs := log.NeedsLinesOf("notes"); needs {
+		t.Fatal("it still needs a line though it's over")
 	}
 }
