@@ -89,7 +89,7 @@ func (a *App) forgets(o definedByFile, unsettled error) error {
 
 type forgotten struct{ of savedFromFile }
 
-type waitedOn interface{ turnsAwayWhatWaits(g *graph) error }
+type waitedOn interface{ turnsAwayEachWaitingOnIt(g *graph) error }
 
 func (c *forgotten) apply(g *graph) error {
 	var waited []string
@@ -100,7 +100,7 @@ func (c *forgotten) apply(g *graph) error {
 		return nil
 	}
 	if is, may := c.of.(waitedOn); may {
-		if err := is.turnsAwayWhatWaits(g); err != nil {
+		if err := is.turnsAwayEachWaitingOnIt(g); err != nil {
 			return err
 		}
 	}

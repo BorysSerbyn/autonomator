@@ -17,7 +17,7 @@ func ticked(t testing.TB, a *App, name string, at time.Time) {
 	n := loaded(a).automation(name)
 	n.isAsOf(a, at)
 	hearsWhatRan(a, name)
-	must(t, decidedNow(a, n.history(), n.history().turnsAwayWhatWontRun(true)))
+	must(t, decidedNow(a, n.history(), n.history().turnsAwayWhatWontRun))
 }
 
 func missedAt(t testing.TB, a *App, name string, at ...time.Time) {

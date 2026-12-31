@@ -367,17 +367,22 @@ func TestACatchUpTheDaemonStoppedInGoesOnWhenItStarts(t *testing.T) {
 func TestACatchUpWhoseEndWasToldBeforeTheDaemonDiedIsToldOnce(t *testing.T) {
 	a := testApp(t)
 	addOnEvents(t, a, "sheet", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\neach-run: stands-alone\n", "exit 0\n")
-	asked := time.Now()
-	for restarts := range 3 {
-		if restarts == 2 {
-			asked = time.Now()
+	occ := hourlyGaps(t, a, "sheet", 3)
+	for round := range 2 {
+		must(t, a.change(&changeOf[*automation]{a.graph.automation("sheet"), func(n *automation) error { return n.told.holds(toldOfGaps{}) }}))
+		must(t, a.change(&catchUpRequested{Name: "sheet", At: time.Now()}))
+		a.graph.savedAtStop()
+		for died := range 2 {
+			b := a.reloaded(t)
+			n := b.graph.automation("sheet")
+			n.history().looksForItsGaps(t.Context())
+			must(t, b.change(&dismissedGaps{Name: "sheet", Occurrences: occ}))
+			must(t, decidedNow(b, n, n.settlesItsGaps))
+			if told := len(notificationsOf(t, b)); n.catchesUp() || told != round+1 {
+				t.Fatalf("catch-up %d, after %d crashes: it still catches up: %v, told %d times", round, died, n.catchesUp(), told)
+			}
 		}
-		b := a.reloaded(t)
-		must(t, b.graph.automation("sheet").caughtUp.holds(caughtUp{runstatus.CatchingUp{StartedAt: asked, Done: 3}, false, time.Now()}))
-		must(t, decidedNow(b, b.graph.notifyTool(), saysHowCatchUpsWent))
-		if told, want := len(notificationsOf(t, b)), 1+restarts/2; told != want {
-			t.Fatalf("after %d restarts, told %d times, want %d", restarts, told, want)
-		}
+		time.Sleep(time.Second)
 	}
 }
 

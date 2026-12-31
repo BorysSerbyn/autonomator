@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -45,12 +46,8 @@ func itMissed(occ occurrence.Actual, late time.Duration, queuedAt *time.Time) *t
 	return is
 }
 
-func (r *automationRun) whyNot(due occurrence.Actual, unread error) (away *turnedAway, waits bool) {
-	n, now := r.n, time.Now()
-	if n.off() != "" {
-		return nil, true
-	}
-	c := n.runnable().Config
+func (r *automationRun) whyNot(def *automationDefinition, due occurrence.Actual, unread error) (away *turnedAway, waits bool) {
+	n, now, c := r.n, time.Now(), def.Config
 	late, stale := due.Stale(now, c.Staleness)
 	switch {
 	case unread != nil:
@@ -67,9 +64,9 @@ func (r *automationRun) whyNot(due occurrence.Actual, unread error) (away *turne
 		is := notRun(due, skippedRun(r.queuedAt, said.T("paused: ", why, ". Resume it with `", said.Cmd(Hooks.Name(), "resume", n.name), "`").String()))
 		is.paused = &pause{PastRate: &why}
 		return is, false
-	case !n.isWithinItsRate(now) && (r.missed || attempts < c.Rate):
+	case !n.isWithin(c.Rate, now) && (r.missed || attempts < c.Rate):
 		return nil, true
-	case !n.isWithinItsRate(now):
+	case !n.isWithin(c.Rate, now):
 		return notRun(due, droppedRun(r.queuedAt, fmt.Sprintf("not run: it already ran %d times in the last hour (its rate)", c.Rate))).counts(), false
 	case c.UsesModel && over != "":
 		return notRun(due, skippedRun(r.queuedAt, over)).counts(), false
@@ -77,9 +74,8 @@ func (r *automationRun) whyNot(due occurrence.Actual, unread error) (away *turne
 	return nil, false
 }
 
-func (n *automation) isWithinItsRate(now time.Time) bool {
-	def := n.runnable()
-	return def == nil || def.Config.Rate == 0 || n.history().started(now) < def.Config.Rate
+func (n *automation) isWithin(rate int, now time.Time) bool {
+	return rate == 0 || n.history().started(now) < rate
 }
 
 func isFarPast(rate, times int) bool { return rate > 0 && times > LoopFactor*rate }
@@ -88,29 +84,23 @@ func dueTooOften(rate, times int, perhaps string) said.Text {
 	return said.T(said.F("it was due to run %d times in the last hour, more than %d times its rate (%d an hour)", times, LoopFactor, rate), perhaps)
 }
 
-func (n *runHistory) turnsAwayWhatWontRun(onATick bool) deciding[*runHistory] {
-	return func(context.Context, *App, tryAgain) (ownChange[*runHistory], error) {
-		of := n.g.automation(n.name)
-		if of == nil || n.cantBeSaved() || len(of.wontRun(time.Now(), onATick)) == 0 {
-			return nil, nil
-		}
-		return func(n *runHistory) error {
-			return n.turnsAwayEach(of.wontRun(time.Now(), onATick))
-		}, nil
+func (n *runHistory) turnsAwayWhatWontRun(context.Context, *App, tryAgain) (ownChange[*runHistory], error) {
+	of := n.g.automation(n.name)
+	if of == nil || n.cantBeSaved() || len(of.wontRun(time.Now())) == 0 {
+		return nil, nil
 	}
+	return func(n *runHistory) error { return n.turnsAwayEach(of.wontRun(time.Now())) }, nil
 }
 
-func (n *automation) wontRun(now time.Time, onATick bool) (away []*turnedAway) {
-	is, def := n.owes(), n.runnable()
-	if is.nothing() {
+func (n *automation) wontRun(now time.Time) (away []*turnedAway) {
+	owes, is := n.owes(), evaluating.Now(n.set)
+	off, stays := n.whyOff(is)
+	if owes.nothing() || off != "" && !stays {
 		return nil
 	}
-	off := n.off()
-	if off != "" && !onATick && hasFile(n) && n.enabled() {
-		return nil
-	}
-	away = n.passesOver(is.times)
-	for _, what := range is.each(n.name, def != nil && def.Config.Batch) {
+	away = n.passesOver(owes.times)
+	def := is.runnable()
+	for _, what := range owes.each(n.name, def != nil && def.Config.Batch) {
 		if off != "" {
 			away = append(away, notRun(what, stoppedWaiting(nil, n.wasTurnedOff(off))))
 		} else if late, stale := what.Stale(now, def.Config.Staleness); stale {
@@ -166,7 +156,7 @@ func (n *automation) turnsAwayWhatWaits(why string) (some bool, err error) {
 	return some, err
 }
 
-func (s *Stream) turnsAwayWhatWaits(g *graph) error {
+func (s *Stream) turnsAwayEachWaitingOnIt(g *graph) error {
 	var errs []error
 	s.log().EachWaiting(func(ev occurrence.Observed, whoFor []string) {
 		for _, name := range whoFor {
@@ -194,11 +184,16 @@ func (n *runHistory) turnsAway(is *turnedAway) error {
 	whole, lost, _ := n.g.withTheirContent(e.Events)
 	e.Events = whole
 	e.OnlyNames(lost...)
-	if of := n.g.automation(n.name); of != nil && !e.StandsAlone {
+	of := n.g.automation(n.name)
+	if of != nil && !e.StandsAlone {
 		_, alone := of.standsAlone()
 		e.StandsAlone = alone || of.runnable() == nil
 	}
-	return n.filesAnEnd(e)
+	err := n.filesAnEnd(e)
+	if err == nil && of != nil && is.paused != nil {
+		of.paused.Store(is.paused)
+	}
+	return err
 }
 
 func (t *turnedAway) asALine() history.Entry {

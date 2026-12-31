@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/memory"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -56,19 +58,28 @@ func (rd readiness) lacksItself() []problem.Problem {
 	return problem.Errors(slices.Concat(rd.shown.notRead(rd.is), rd.is.ItsOwn(rd.shown.lacksItself), rd.is.Combined))
 }
 
-func (n *automation) off() (why string) {
+func (n *automation) whileOn() *automationDefinition {
 	is := evaluating.Now(n.set)
-	switch {
-	case !hasFile(n):
-		return "it was deleted"
-	case is.wrong != nil:
-		return "its file stopped loading"
-	case !n.enabled():
-		return "it was paused"
-	case is.untrusted != nil:
-		return "it lost its trust"
+	if off, _ := n.whyOff(is); off != "" {
+		return nil
 	}
-	return ""
+	return is.runnable()
+}
+
+func (n *automation) whyOff(is automationSet) (why string, stays bool) {
+	taken := cmp.Or(n.taken.Load(), &fileTaken{again: true})
+	stays = !taken.again && n.g.clock().read().at.After(taken.at)
+	switch {
+	case !is.installed:
+		return "it was deleted", !taken.again
+	case !is.enabled:
+		return "it was paused", true
+	case is.wrong != nil:
+		return "its file stopped loading", stays
+	case is.untrusted != nil:
+		return "it lost its trust", stays
+	}
+	return "", false
 }
 
 func (n *automation) itsHooks(yield func(Hook) bool) {
@@ -77,7 +88,7 @@ func (n *automation) itsHooks(yield func(Hook) bool) {
 	}
 }
 
-func (n *automation) listens() bool { return n.off() == "" }
+func (n *automation) listens() bool { return n.whileOn() != nil }
 
 func (g *graph) assess(name string) (readiness, error) {
 	n, err := g.automationNamed(name)
@@ -103,10 +114,20 @@ type runningVersion struct {
 	def *automationDefinition
 }
 
-func (n *automation) gone() bool { return !hasFile(n) && n.goesWith.Load() != nil }
+func (n *automation) goesWith() *runningVersion {
+	work, line := n.g.disp.GoesAs(n.name)
+	if r, does := work.(interface {
+		goesWith() *automationDefinition
+	}); does && line != nil && line.Outcome == runstatus.OutcomeRunning {
+		return &runningVersion{line.ID, r.goesWith()}
+	}
+	return nil
+}
+
+func (n *automation) gone() bool { return !hasFile(n) && n.goesWith() != nil }
 
 func (n *automation) shown() *automationDefinition {
-	return shownOf(n.definition.Load(), n.gone(), n.goesWith.Load())
+	return shownOf(n.definition.Load(), n.gone(), n.goesWith())
 }
 
 func shownOf(def *automationDefinition, gone bool, going *runningVersion) *automationDefinition {
@@ -216,7 +237,6 @@ func actionNeeds(def *automationDefinition, provider string) (needs Dependencies
 
 type automation struct {
 	installedWith[automationDefinition, *automationDefinition]
-	goesWith   namedValue[runningVersion]
 	settings   value[map[string]string]
 	memories   value[memory.List]
 	paused     value[pause]
@@ -232,7 +252,6 @@ type automation struct {
 	waiting    waitingNotices
 	place      ownValue[occurrence.Place]
 	told       value[toldOfGaps]
-	caughtUp   value[caughtUp]
 }
 
 func newAutomation(name string) *automation {

@@ -251,6 +251,65 @@ func TestAnEventLoggedBeforeACrashIsHandedOnAfterIt(t *testing.T) {
 	}
 }
 
+func TestWhatWaitsOrComesWhileTheAutomationsCantBeReadRunsOnceTheyCan(t *testing.T) {
+	a := testApp(t)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
+	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook, "cat >> got.jsonl\n")
+	must(t, a.graph.streamLog("cal").WaitsAlsoFor(event("waited", "meeting.started", time.Now()), "open-meet"))
+	a.graph.savedAtStop()
+	readable := unreadable(t, a, Hooks)
+	b := a.reloaded(t)
+	p := pipelineOf(t, b)
+	came := []occurrence.Observed{event("came", "meeting.started", time.Now())}
+	p.prints("cal", came)
+	tick := ticksOn(t, p)
+	for i := range 3 {
+		tick(time.Now().Add(time.Duration(i-3) * time.Second))
+	}
+	if outcomes, _ := ranFor(t, b, "open-meet"); len(outcomes) != 0 || len(stillWaiting(t, b, "cal")) != 2 {
+		t.Fatalf("while it can't be read: lines %v, waiting %v", outcomes, stillWaiting(t, b, "cal"))
+	}
+	readable()
+	must(t, b.graph.settle(t.Context()))
+	b.graph.handsOn(t.Context(), "cal", came, true)
+	waitUntil(t, "nothing waiting", func() bool {
+		tick(time.Now())
+		return len(stillWaiting(t, b, "cal")) == 0 && !b.graph.runsOrWillRun("open-meet")
+	})
+	if outcomes, ran := ranFor(t, b, "open-meet"); outcomes[runstatus.OutcomeSuccess] != 2 || !slices.Equal(ran, []string{"came", "waited"}) {
+		t.Fatalf("once it can: %v for %v", outcomes, ran)
+	}
+}
+
+func TestWhatWaitsIsTurnedAwayOnlyIfItsAutomationStaysBroken(t *testing.T) {
+	for mended, want := range map[bool]runstatus.Outcome{true: runstatus.OutcomeSuccess, false: runstatus.OutcomeStopped} {
+		a := testApp(t)
+		addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
+		addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook, "cat >> got.jsonl\n")
+		file := Hooks.file(a.Layout, "open-meet")
+		p := listen(t, a)
+		tick, whole := ticksOn(t, p), mustRead(t, file)
+		tick(time.Now())
+		writeFile(t, file, "executable: [\n")
+		must(t, a.graph.settle(t.Context()))
+		must(t, a.graph.streamLog("cal").WaitsAlsoFor(event("1", "meeting.started", time.Now()), "open-meet"))
+		n := a.graph.automation("open-meet")
+		must(t, decidedNow(a, n.history(), n.history().turnsAwayWhatWontRun))
+		if left := stillWaiting(t, a, "cal"); n.whileOn() != nil || len(left) != 1 {
+			t.Fatalf("as its file breaks: %v waits", left)
+		}
+		if mended {
+			writeFile(t, file, whole)
+			must(t, a.graph.settle(t.Context()))
+		}
+		waitUntil(t, "nothing waiting", func() bool {
+			tick(time.Now())
+			return len(stillWaiting(t, a, "cal")) == 0
+		})
+		waitOutcome(t, a, "open-meet", want)
+	}
+}
+
 func TestAnEventThatEndedInALineWhileItsStreamWasAwayDoesntRunOnceItsBack(t *testing.T) {
 	a := testApp(t)
 	cal := filepath.Dir(addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n").Path())
@@ -520,15 +579,13 @@ func TestAnEventStaysOnItsStreamUntilEachThatTookItHasALine(t *testing.T) {
 	writeFile(t, filepath.Join(a.Layout.ProgramData("slow"), "go"), "")
 	writeFile(t, filepath.Join(a.Layout.ProgramData("deleted"), "go"), "")
 	waitUntil(t, "nothing waiting", func() bool { return len(stillWaiting(t, a, "cal")) == 0 })
-	if got := gotEvents(a, "slow"); !slices.Equal(got, []string{"1", "2"}) {
-		t.Fatalf("the slow one ran for %v", got)
-	}
+	waitUntil(t, "the slow one having run for both", func() bool { return slices.Equal(gotEvents(a, "slow"), []string{"1", "2"}) })
 }
 
 func TestWhatNeverRanIsAGapWithWhatItsEventHeld(t *testing.T) {
 	for what, happens := range map[string]func(t *testing.T, a *App, n *automation){
 		"it went stale": func(t *testing.T, a *App, n *automation) {
-			must(t, decidedNow(a, n.history(), n.history().turnsAwayWhatWontRun(true)))
+			must(t, decidedNow(a, n.history(), n.history().turnsAwayWhatWontRun))
 		},
 		"its stream was deleted": func(t *testing.T, a *App, _ *automation) {
 			_, err := asked(a).Delete(Streams, "cal")

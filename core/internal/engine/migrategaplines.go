@@ -88,6 +88,7 @@ func theToDoListIsGone(a *App, _ secrets.Store) error {
 	if a.graph != nil && len(names) > 0 {
 		return leftAsIs(errWaitsForStart)
 	}
+	errs = append(errs, l.whatOfThemCantBeRead(names))
 	for _, name := range names {
 		if err := l.itsGapsAreLines(name); err != nil {
 			errs = append(errs, leftAsIs(fmt.Errorf("the gaps of %s: %w", name, err)))
@@ -102,9 +103,28 @@ func theToDoListIsGone(a *App, _ secrets.Store) error {
 	return errors.Join(errs...)
 }
 
+func (l Layout) whatOfThemCantBeRead(names []string) error {
+	var files []string
+	for _, name := range names {
+		_, gaps := l.formerGapsOf(name)
+		_, listed := l.formerList(name)
+		for _, err := range slices.Concat(joined(gaps), joined(listed)) {
+			files = append(files, err.Error())
+		}
+	}
+	if len(files) == 0 {
+		return nil
+	}
+	return leftAsIs(fmt.Errorf("what automations still have to run: %s. One that can't be mended can be moved out of its folder, and isn't run then", strings.Join(files, "; ")))
+}
+
+func (l Layout) formerGapsOf(name string) (*archive.Archive[formerGap], error) {
+	return archive.Open(l.formerGaps(name), archive.Keep[formerGap]{While: func(formerGap) bool { return true }})
+}
+
 func (l Layout) itsGapsAreLines(name string) error {
-	former, unread := archive.Open(l.formerGaps(name), archive.Keep[formerGap]{While: func(formerGap) bool { return true }})
-	listed, unlisted := l.formerList(name)
+	former, _ := l.formerGapsOf(name)
+	listed, _ := l.formerList(name)
 	var gaps []formerItem
 	for _, g := range former.Kept() {
 		gaps = append(gaps, g.asAnItem())
@@ -114,14 +134,13 @@ func (l Layout) itsGapsAreLines(name string) error {
 			gaps = append(gaps, i)
 		}
 	}
-	unread = errors.Join(unread, unlisted)
 	if len(gaps) == 0 {
-		return unread
+		return nil
 	}
 	if err := errors.Join(l.haveLines(name, gaps), l.isTold(name, gaps)); err != nil {
-		return errors.Join(unread, err)
+		return err
 	}
-	errs := []error{unread, former.DropAll()}
+	errs := []error{former.DropAll()}
 	for _, i := range listed.Kept() {
 		if i.Gap != nil {
 			errs = append(errs, l.isConverted(name, i))

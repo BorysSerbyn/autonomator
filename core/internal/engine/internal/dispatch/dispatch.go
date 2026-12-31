@@ -240,6 +240,15 @@ func (d *Dispatcher) Goes(of string) (why occurrence.Actual, goes bool) {
 	return why, false
 }
 
+func (d *Dispatcher) GoesAs(of string) (work Work, line *history.Entry) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if t := d.targets[of]; t != nil && t.goes != nil {
+		return t.goes.Work, t.goes.line
+	}
+	return nil, nil
+}
+
 func (d *Dispatcher) Shows(of string, work Work, line *history.Entry) (changed bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()

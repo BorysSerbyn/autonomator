@@ -676,7 +676,8 @@ func TestAnEventOfOneThatLostItsTrustIsDroppedWheneverItLostIt(t *testing.T) {
 	came("3")
 	writeFile(t, filepath.Join(a.Layout.ProgramData("open-meet"), "go"), "")
 	p.loop.Going.Wait()
-	must(t, decidedNow(a, n.history(), n.history().turnsAwayWhatWontRun(true)))
+	ticksOn(t, p)(time.Now())
+	must(t, decidedNow(a, n.history(), n.history().turnsAwayWhatWontRun))
 	if runs := ok(history.List(a.Layout.History(), history.Filter{Hook: "open-meet"}))(t); len(runs) != 2 || runs[0].Outcome != runstatus.OutcomeStopped || len(gotEvents(a, "open-meet")) != 1 {
 		t.Fatalf("runs %+v", runs)
 	}

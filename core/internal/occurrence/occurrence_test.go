@@ -20,19 +20,13 @@ func TestAnObservedBatch(t *testing.T) {
 	now := at(t, "2026-11-19 09:20")
 	older := Observed{ID: "1", Type: "k", Stream: "w", At: now.Add(-time.Hour)}
 	newer := Observed{ID: "2", Type: "k", Stream: "w", At: now}
-	o := Of("h", OnEvent, newer).With(Of("h", OnEvent, older))
+	o := Of("h", OnEvent, newer, older)
 	if o.ID() != "event:w:1" || o.Key() != "w:1" || !o.At().Equal(now) || len(o.Observed()) != 2 {
 		t.Fatalf("got %s %s %s %v", o.ID(), o.Key(), o.At(), o.Observed())
 	}
 	fresh, stale := o.Split(now, 10*time.Minute)
 	if fresh.Len() != 1 || fresh.Key() != "w:2" || stale.Len() != 1 || stale.Key() != "w:1" || stale.Hook() != "h" {
 		t.Fatalf("split %+v %+v", fresh, stale)
-	}
-	if o := o.With(At("h", Manual, now)); o.Origin() != Manual || o.Len() != 2 {
-		t.Fatalf("a batch that took in a run asked for by hand: %s, %d events", o.Origin(), o.Len())
-	}
-	if o := At("h", Manual, now).With(At("h", OnEvent, now)); o.Origin() != Manual {
-		t.Fatalf("a run asked for by hand that took in a scheduled one: %s", o.Origin())
 	}
 }
 

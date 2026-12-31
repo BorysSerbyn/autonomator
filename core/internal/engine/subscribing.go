@@ -107,9 +107,13 @@ func (g *graph) heard(ctx context.Context, stream string, evs ...occurrence.Obse
 	return len(each)
 }
 
+func (g *graph) lacksAutomations() bool {
+	return !g.dataFolder().looked(Hooks) && anyOf(all[*automation](g), func(n *automation) bool { return !n.TakenIn() })
+}
+
 func (g *graph) whoTakes(stream string) streams.WhoTakes {
 	return func(ev occurrence.Observed) (names []string, known bool) {
-		if g.loop.StillBuilds() {
+		if g.loop.StillBuilds() || g.lacksAutomations() {
 			return nil, false
 		}
 		list := g.subscribedTo(stream).list.Load()

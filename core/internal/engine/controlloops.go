@@ -67,8 +67,7 @@ func (n *runHistory) tend(g *graph) {
 	n.looker = g.controller(n, does("look back for the gaps of automation "+n.name).shortly("look back for its gaps"), n.looksBackForGaps, fromStateChange{part: automationKey + n.name, of: automationKey + n.name})
 	of := &automation{}
 	of.name = n.name
-	g.controller(n, does("turn away what automation "+n.name+" passes over, or still had to run as it's turned off").shortly("turn away what's passed over or turned off"), n.turnsAwayWhatWontRun(false), changeTo(of), changeToIts(of, itsPlace))
-	g.controller(n, does("turn away what waited too long for automation "+n.name).shortly("turn away what waited too long"), n.turnsAwayWhatWontRun(true), changeToIts(&clockStream{}, theTick).bringing(n.owesSomething))
+	g.controller(n, does("turn away what automation "+n.name+" won't run").shortly("turn away what it won't run"), n.turnsAwayWhatWontRun, changeTo(of), changeToIts(of, itsPlace), changeToIts(&clockStream{}, theTick).bringing(n.owesSomething))
 	g.controller(n, does("end the runs of automation "+n.name+" that a crash cut off").shortly("end what a crash cut off"), n.endsWhatACrashCutOff, changeToIts(n, theRuns))
 	g.controller(n, does("look whether the history of automation "+n.name+" can be saved again").shortly("look whether it can be saved"), n.looksWhetherItCanBeSaved, changeToIts(n, theUnfiled)).pace = pace{atMostEvery: fileAgain}
 	g.prunes(n, does("prune the history of automation "+n.name).shortly("prune it"), n.prune)
@@ -108,7 +107,6 @@ func (n *notifyTool) tend(g *graph) {
 	g.prunes(n, does("prune the notifications"), pruneNotices)
 	app := g.theApp()
 	g.controller(n, does(NotifiesOfTheStatus), notifiesOfTheStatus, outputOf(app.whole).onlyWhile(evaluating.Of1(&app.running, isKept)))
-	g.controller(n, does("say how a catch-up went"), saysHowCatchUpsWent, anyThing(isAnAutomation))
 	g.controller(n, does("say the app was updated"), fileUpdateNotice, changeTo(&appUpdate{}))
 	g.controller(n, does("forget what was last told of what's gone"), forgetToldOfGone, changeTo(&dataFolder{}).bringing(func(string) bool { return len(n.toldOfGone()) > 0 }), changeTo(&appNode{}))
 	g.judges(n, evaluating.Of2(&n.why, g.hooksGoing(n), notifyToolJudged))

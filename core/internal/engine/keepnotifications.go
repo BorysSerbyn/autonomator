@@ -21,8 +21,7 @@ const theNotices = "the notices"
 type notifyTool struct {
 	tending
 	unsaved
-	sent           value[archive.Archive[reporters.Notice]]
-	toldOfCatchUps ownValue[time.Time]
+	sent value[archive.Archive[reporters.Notice]]
 }
 
 func announced(notices []reporters.Notice) []notifications.Notification {

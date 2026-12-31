@@ -9,8 +9,8 @@ import (
 )
 
 func (n *automation) runsWhatItMissed(*App) toOutside {
-	missed := n.hasMissed()
-	if missed.Empty() || !n.mayRunByItself() || n.off() != "" || !n.isWithinItsRate(time.Now()) || n.g.disp.Waits(n.name, wasMissed) {
+	missed, def := n.hasMissed(), n.whileOn()
+	if missed.Empty() || def == nil || !n.mayRunByItself() || !n.isWithin(def.Config.Rate, time.Now()) || n.g.disp.Waits(n.name, wasMissed) {
 		return toOutside{}
 	}
 	j := n.jobFor(missed, nil)

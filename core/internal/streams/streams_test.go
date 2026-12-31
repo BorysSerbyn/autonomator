@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -357,5 +358,26 @@ func TestAnEventWithALineOfSomeIsWrittenAgainOnlyOnceAllHaveOne(t *testing.T) {
 	}
 	if _, needs := log.NeedsLinesOf("notes"); needs {
 		t.Fatal("it still needs a line though it's over")
+	}
+}
+
+func TestWhatWaitsCanBeReadWhileItEnds(t *testing.T) {
+	log, err := streams.OpenLog(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 50 {
+		id := strconv.Itoa(i)
+		ev := occurrence.Observed{ID: id, At: time.Now(), Data: map[string]any{"link": "x"}}
+		if err := log.WaitsAlsoFor(ev, "notes"); err != nil {
+			t.Fatal(err)
+		}
+		over := make(chan error)
+		go func() { over <- log.HasLinesOf(id, "notes") }()
+		_, err := log.Waiting()
+		_, whole := log.Whole(ev)
+		if err := errors.Join(err, whole, <-over); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

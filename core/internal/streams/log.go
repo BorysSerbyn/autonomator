@@ -26,9 +26,9 @@ type logEntry struct {
 
 type waiting struct {
 	occurrence.Observed
-	For        []string `json:"heardBy,omitempty"`
+	For     []string `json:"heardBy,omitempty"`
 	MoreMay bool     `json:"moreMayHear,omitempty"`
-	lined      []string
+	lined   []string
 }
 
 func (w *waiting) isOver() bool { return !w.MoreMay && len(w.left()) == 0 }
@@ -242,8 +242,7 @@ func (l Log) Waiting() (evs []occurrence.Observed, err error) {
 	var errs []error
 	for _, e := range l.waiting.all() {
 		whole, err := l.whole(e)
-		if err != nil {
-			errs = append(errs, err)
+		if errs = append(errs, err); err != nil || !whole.waits() {
 			continue
 		}
 		ev := whole.Waits.Observed
@@ -259,7 +258,7 @@ func (l Log) Whole(ev occurrence.Observed) (occurrence.Observed, error) {
 		return ev, nil
 	}
 	whole, err := l.whole(e)
-	if err != nil {
+	if err != nil || !whole.waits() {
 		return ev, err
 	}
 	is := whole.Waits.Observed

@@ -164,14 +164,11 @@ func (r *automationRun) prepares(ctx context.Context) (release func(), err error
 			return nil, notRecalled{err}
 		}
 	case r.isDue():
-		if may, err := r.mayTakeWhatsDue(); !may {
+		if some, err := r.readsWhatsDue(); !some {
 			return nil, err
 		}
 	}
-	if r.def = n.runnable(); r.def == nil {
-		return nil, cantRunAnyMore{n.notRunnable()}
-	}
-	if err := n.mayRun(r.def, r.dryRun); err != nil {
+	if r.def, err = r.mayRunAs(); err != nil {
 		return nil, err
 	}
 	if n.history().cantBeSaved() {
@@ -207,11 +204,19 @@ func (n *automation) canBeRecorded() error {
 	return nil
 }
 
-func (r *automationRun) isPrepared() bool {
-	def := r.n.runnable()
-	return r.prepared && def != nil && evaluating.Same(r.def, def) && slices.Equal(r.n.actionNeeds(def), r.needs) &&
-		r.n.mayRun(def, r.dryRun) == nil && len(r.n.assess().keepsItFromRunning()) == 0
+func (r *automationRun) mayRunAs() (def *automationDefinition, err error) {
+	if def = r.n.runnable(); def == nil {
+		return nil, cantRunAnyMore{r.n.notRunnable()}
+	}
+	return def, r.n.mayRun(def, r.dryRun)
 }
+
+func (r *automationRun) isPrepared() bool {
+	def, err := r.mayRunAs()
+	return r.prepared && err == nil && evaluating.Same(r.def, def) && slices.Equal(r.n.actionNeeds(def), r.needs) && len(r.n.assess().keepsItFromRunning()) == 0
+}
+
+func (r *automationRun) goesWith() *automationDefinition { return r.def }
 
 func (n *automation) isGone() bool { return n.g.automation(n.name) != n }
 
@@ -256,7 +261,6 @@ func (r *runStarts) apply(g *graph) error {
 			r.started = time.Time{}
 			return notRecorded{err}
 		}
-		n.goesWith.Store(&runningVersion{line.ID, r.def})
 		r.nowShows(&line)
 	}
 	r.ask.begin()
@@ -274,19 +278,47 @@ func (r *automationRun) files(e history.Entry) (line history.Entry, err error) {
 	return line, nil
 }
 
-func (r *automationRun) mayTakeWhatsDue() (may bool, err error) {
-	n := r.n
+func (r *automationRun) whatGoes(now time.Time) (goes occurrence.Actual, lines []*turnedAway) {
+	n, def := r.n, r.n.whileOn()
 	due := n.stillOwed(r.occ)
+	if due.Empty() || def == nil {
+		return goes, nil
+	}
+	due, unread := n.whatItsLinesLeave(n.withItsBatch(due))
 	if due.Empty() {
-		return false, nil
+		return goes, nil
 	}
-	takes, _ := n.withItsBatch(due).Latest(occurrence.MaxBatch)
-	if away, waits := r.whyNot(takes, nil); away != nil || waits {
-		return false, nil
+	fresh, old := due.Split(now, def.Config.Staleness)
+	if fresh.Empty() {
+		fresh, old = due, fresh
 	}
-	whole, unread := n.whole(takes)
-	if r.occ = whole; len(unread) > 0 {
+	takes, tooMany := fresh.Latest(occurrence.MaxBatch)
+	instead, waits := r.whyNot(def, takes, unread)
+	if waits {
+		return goes, nil
+	}
+	lines = n.passesOver(n.timesUpTo(due))
+	if !old.Empty() {
+		lines = append(lines, notRun(old, droppedRun(nil, "not run: it went stale waiting for its turn")))
+	}
+	if !tooMany.Empty() {
+		lines = append(lines, notRun(tooMany, oneTooMany(occurrence.MaxBatch, "events")))
+	}
+	if instead != nil {
+		return goes, append(lines, instead)
+	}
+	return takes, lines
+}
+
+func (r *automationRun) readsWhatsDue() (some bool, err error) {
+	n := r.n
+	goes, _ := r.whatGoes(time.Now())
+	whole, unread := n.whole(goes)
+	if len(unread) > 0 {
 		err = n.g.writer.apply(&changeOf[*runHistory]{n.history(), func(n *runHistory) error { return n.turnsAwayEach(unread) }})
+	}
+	if !whole.Empty() {
+		r.occ = whole
 	}
 	return !whole.Empty(), err
 }
@@ -303,58 +335,30 @@ func (n *automation) whole(due occurrence.Actual) (whole occurrence.Actual, unre
 }
 
 func (r *automationRun) takesWhatsDue(now time.Time) error {
-	n := r.n
-	due, unread := n.stillOwed(r.occ), error(nil)
-	if !due.Empty() {
-		due, unread = n.whatItsLinesLeave(n.withItsBatch(due))
-	}
-	if due.Empty() || n.off() != "" {
-		r.shownNoMore()
-		return errNotDue
-	}
-	fresh, old := due.Split(now, n.runnable().Config.Staleness)
-	if fresh.Empty() {
-		fresh, old = due, fresh
-	}
-	takes, tooMany := fresh.Latest(occurrence.MaxBatch)
-	away, waits := r.whyNot(takes, unread)
-	if waits {
-		r.shownNoMore()
-		return errNotDue
-	}
-	before := n.passesOver(n.timesUpTo(due))
-	if !old.Empty() {
-		before = append(before, notRun(old, droppedRun(nil, "not run: it went stale waiting for its turn")))
-	}
-	if !tooMany.Empty() {
-		before = append(before, notRun(tooMany, oneTooMany(occurrence.MaxBatch, "events")))
-	}
-	if err := n.history().turnsAwayEach(before); err != nil {
+	goes, lines := r.whatGoes(now)
+	if err := r.n.history().turnsAwayEach(lines); err != nil {
 		return notRecorded{err}
 	}
-	if away == nil {
-		r.occ, _ = n.whole(takes)
-		return nil
+	if goes.Empty() {
+		r.shownNoMore()
+		return errNotDue
 	}
-	r.shownNoMore()
-	err := n.history().turnsAway(away)
-	if err == nil && away.paused != nil {
-		n.paused.Store(away.paused)
-	}
-	return errors.Join(err, errNotDue)
+	r.occ, _ = r.n.whole(goes)
+	return nil
 }
 
 func (r *automationRun) isOneTooMany() {
 	n := r.n
-	if n.stillOwed(r.occ).Empty() || n.runnable() == nil {
+	def := n.runnable()
+	if n.stillOwed(r.occ).Empty() || def == nil {
 		return
 	}
-	if err := n.history().turnsAway(notRun(r.occ, oneTooMany(dispatch.MaxPending, "runs")).counts()); err != nil {
+	is := notRun(r.occ, oneTooMany(dispatch.MaxPending, "runs")).counts()
+	if attempts := n.history().attempts(time.Now()) + 1; isFarPast(def.Config.Rate, attempts) && n.enabled() {
+		is.paused = &pause{PastRate: new(dueTooOften(def.Config.Rate, attempts, ""))}
+	}
+	if err := n.history().turnsAway(is); err != nil {
 		logf("%s: %v", n.name, err)
-		return
-	}
-	if rate, attempts := n.runnable().Config.Rate, n.history().attempts(time.Now()); isFarPast(rate, attempts) && n.enabled() {
-		n.paused.Store(&pause{PastRate: new(dueTooOften(rate, attempts, ""))})
 	}
 }
 
@@ -491,9 +495,6 @@ func (r *automationRun) running() runstatus.Run {
 }
 
 func (r *automationRun) shownNoMore() {
-	if with := r.n.goesWith.Load(); with != nil && with.run == r.entry.ID {
-		r.n.goesWith.Store(nil)
-	}
 	r.nowShows(nil)
 }
 

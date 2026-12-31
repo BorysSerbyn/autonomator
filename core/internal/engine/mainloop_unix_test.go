@@ -304,7 +304,7 @@ func TestNothingBeginsOnAThingThatsToGo(t *testing.T) {
 	if err := g.loop.OnceBuilt(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if runs == nil || claims == nil || g.has(n.Key()) || g.has(e.Key()) || n.goesWith.Load() != nil || e.claimed() {
+	if runs == nil || claims == nil || g.has(n.Key()) || g.has(e.Key()) || n.goesWith() != nil || e.claimed() {
 		t.Fatalf("begun on what was to go: %v, %v, and there's %q", runs, claims, keysOf(g))
 	}
 }

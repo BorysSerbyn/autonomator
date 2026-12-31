@@ -79,7 +79,10 @@ type whoTheyWaitFor struct {
 	evs    []occurrence.Observed
 }
 
-var errNotKnownYet = errors.New("who hears its events isn't known yet")
+var (
+	errNotKnownYet       = errors.New("who hears its events isn't known yet")
+	errAutomationsUnread = errors.New("the automations can't be read, so who hears its events isn't known")
+)
 
 func (g *graph) sayWhoTheyWaitFor(ctx context.Context, are whoTheyWaitFor) (err error) {
 	for err = errNotKnownYet; errors.Is(err, errNotKnownYet) && ctx.Err() == nil && g.loop.OnceBuilt(ctx) == nil; {
@@ -89,6 +92,9 @@ func (g *graph) sayWhoTheyWaitFor(ctx context.Context, are whoTheyWaitFor) (err 
 }
 
 func (c *whoTheyWaitFor) apply(g *graph) error {
+	if g.lacksAutomations() {
+		return errAutomationsUnread
+	}
 	log, whoTakes := g.streamLog(c.stream), g.whoTakes(c.stream)
 	var errs []error
 	for _, ev := range c.evs {

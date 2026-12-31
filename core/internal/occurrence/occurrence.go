@@ -112,21 +112,6 @@ func (o facts) Input() map[string]any {
 	return map[string]any{"kind": o.Stored(), "id": o.ID(), "at": o.At().Format(time.RFC3339)}
 }
 
-func (a Actual) With(next Actual) Actual {
-	origin := a.origin
-	if next.origin == Manual {
-		origin = Manual
-	}
-	events := append(a.Observed(), next.Observed()...)
-	switch {
-	case len(events) > 0:
-		return Of(a.hook, origin, events...)
-	case a.origin == Manual:
-		return a
-	}
-	return next
-}
-
 func (a Actual) IsATime() bool {
 	_, is := a.last().(Synthetic)
 	return is && len(a.events) > 0 && a.origin == OnEvent

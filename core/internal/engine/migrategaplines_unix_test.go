@@ -209,9 +209,11 @@ func TestWhatCantBeConvertedIsTriedAgainWithoutRewritingWhatIsKept(t *testing.T)
 	setEnabled(t, a, "sheet", true)
 	a.graph.automation("sheet").isAsOf(a, time.Now())
 	a.graph.savedAtStop()
-	bad := filepath.Join(a.Layout.formerToDo("sheet"), archive.Stamp(time.Now())+".json")
-	must(t, os.MkdirAll(filepath.Dir(bad), 0o700))
-	writeFile(t, bad, "{")
+	bad := []string{filepath.Join(a.Layout.formerToDo("sheet"), archive.Stamp(time.Now())+".json"), filepath.Join(a.Layout.formerGaps("notes"), archive.Stamp(time.Now().Add(-time.Hour))+".json")}
+	for _, path := range bad {
+		must(t, os.MkdirAll(filepath.Dir(path), 0o700))
+		writeFile(t, path, "{")
+	}
 	must(t, atomicfile.Write(a.Layout.Migrated(), []byte(strconv.Itoa(len(migrations)-1))))
 	state := a.Layout.StateOf(automationKey + "sheet")
 	was := ok(os.Stat(state))(t)
@@ -221,14 +223,16 @@ func TestWhatCantBeConvertedIsTriedAgainWithoutRewritingWhatIsKept(t *testing.T)
 		if now := ok(os.Stat(state))(t); !os.SameFile(was, now) || !now.ModTime().Equal(was.ModTime()) {
 			t.Fatalf("its state was written again: %s", mustRead(t, state))
 		}
-		if left := a.Layout.leftUnconverted(); len(left) != 2 || !strings.Contains(left[0], "sheet") || !exists(bad) {
+		if left := a.Layout.leftUnconverted(); len(left) != 1 || !strings.Contains(left[0], bad[0]) || !strings.Contains(left[0], bad[1]) || !exists(bad[0]) || !exists(bad[1]) {
 			t.Fatalf("what's left: %q", left)
 		}
 	}
-	must(t, os.Rename(bad, bad+".mended"))
+	for i, path := range bad {
+		must(t, os.Rename(path, filepath.Join(t.TempDir(), strconv.Itoa(i))))
+	}
 	must(t, NewApp(a.Layout, a.Plugins.Secrets).converts())
 	if left := a.Layout.leftUnconverted(); len(left) > 0 {
-		t.Fatalf("once it's mended, there's still %q", left)
+		t.Fatalf("once they're moved out, there's still %q", left)
 	}
 }
 

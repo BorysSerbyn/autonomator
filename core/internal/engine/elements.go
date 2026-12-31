@@ -164,6 +164,7 @@ type fileTaken struct {
 	version string
 	again   bool
 	written bool
+	at      time.Time
 }
 
 func (f *ownFile) TakenIn() bool { return f.taken.Load() != nil }
@@ -175,7 +176,7 @@ func (f *ownFile) differsFrom(there string) bool {
 
 func (f *ownFile) rewrote() {
 	if was := f.taken.Load(); was != nil {
-		f.taken.Store(&fileTaken{was.version, true, true})
+		f.taken.Store(&fileTaken{was.version, true, true, was.at})
 	}
 }
 
@@ -188,7 +189,7 @@ func (f *ownFile) rewritten(of thing) fromStateChange {
 
 func (f *ownFile) took(was *fileTaken, version string, again bool) {
 	written := f.taken.Load() != was
-	f.taken.Store(&fileTaken{version, again || written, written})
+	f.taken.Store(&fileTaken{version, again || written, written, time.Now()})
 }
 
 func (g *graph) taker[T takesWhatsItsOwn](of T, d deed, from thing, take deciding[T], rewritten ...isWithin) {

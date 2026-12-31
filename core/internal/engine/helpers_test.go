@@ -309,6 +309,7 @@ type madeUp struct {
 	of   *automation
 	line string
 	over chan struct{}
+	with *automationDefinition
 }
 
 func (m *madeUp) Does(ctx context.Context) (left func(ctx context.Context)) {
@@ -324,10 +325,11 @@ func (m *madeUp) Does(ctx context.Context) (left func(ctx context.Context)) {
 func (m *madeUp) Queued(time.Time) {}
 func (m *madeUp) Dropped(error)    {}
 
+func (m *madeUp) goesWith() *automationDefinition { return m.with }
+
 func (m *madeUp) shows(run *runstatus.Run, with *automationDefinition) error {
 	return m.of.g.writer.apply(&changeOf[*automation]{m.of, func(n *automation) error {
 		var line *history.Entry
-		var goes *runningVersion
 		if run != nil {
 			line = new(n.history().named(history.Entry{Run: *run}))
 			if run.Outcome == runstatus.OutcomeRunning {
@@ -336,12 +338,11 @@ func (m *madeUp) shows(run *runstatus.Run, with *automationDefinition) error {
 				}
 				_, m.line, _ = history.Split(line.ID)
 			}
-			goes = &runningVersion{line.ID, with}
+			m.with = with
 		}
 		if run == nil && m.line != "" {
 			_ = n.history().runs.Drop(m.line)
 		}
-		n.goesWith.Store(goes)
 		n.g.disp.Shows(n.name, m, line)
 		n.saysItsJobsChanged()
 		return nil
@@ -479,7 +480,7 @@ func hearsWhatRan(a *App, name string) {
 	}
 	its := n.history()
 	_ = decidedNow(a, its, its.looksBackForGaps)
-	_ = decidedNow(a, its, its.turnsAwayWhatWontRun(false))
+	_ = decidedNow(a, its, its.turnsAwayWhatWontRun)
 	_ = decidedNow(a, n, n.settlesItsGaps)
 }
 

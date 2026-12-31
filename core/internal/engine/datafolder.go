@@ -145,7 +145,12 @@ func (n *dataFolder) versionOf(s fileStore, name string) (version string, looked
 			}
 		}
 	}
-	return version, version != "" || is != nil && !slices.Contains(n.onDisk().unread, s.key(""))
+	return version, version != "" || n.looked(s)
+}
+
+func (n *dataFolder) looked(s fileStore) bool {
+	is := n.onDisk()
+	return is.things != nil && !slices.Contains(is.unread, s.key(""))
 }
 
 func (n *dataFolder) has(key string) bool { return n.onDisk().things[key] != "" }

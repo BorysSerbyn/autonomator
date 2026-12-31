@@ -44,7 +44,7 @@ type whatWaited struct {
 }
 
 func (l Layout) whatWaitsIsWhereItCame(name string) error {
-	items, unread := l.formerList(name)
+	items, _ := l.formerList(name)
 	place, err := l.whereItWas(name)
 	if err != nil {
 		return err
@@ -54,7 +54,7 @@ func (l Layout) whatWaitsIsWhereItCame(name string) error {
 		return err
 	}
 	was := whatWaited{l, name, runs, place, l.eachOfItsRunsCounts(name)}
-	errs := []error{unread, was.countsWhatWasCutOff()}
+	errs := []error{was.countsWhatWasCutOff()}
 	var done []formerItem
 	for _, i := range slices.Backward(items.Kept()) {
 		if i.Gap != nil {

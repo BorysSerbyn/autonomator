@@ -50,7 +50,7 @@ func (n *automation) runsForWhatItHears(_ context.Context, _ *App, by mainloop.F
 	if ev.Stream == whatsAskedFor {
 		return toOutside{job: n.jobFor(whatsAsked(ev))}, nil
 	}
-	if due := n.isDueFor(ev); !due.Empty() && n.off() == "" {
+	if due := n.isDueFor(ev); !due.Empty() && n.listens() {
 		return toOutside{job: n.jobFor(due, nil)}, nil
 	}
 	return toOutside{}, nil
@@ -76,14 +76,15 @@ func (n *automation) isDueFor(ev occurrence.Observed) (due occurrence.Actual) {
 }
 
 func (n *automation) takes(ev occurrence.Observed) bool {
-	if n.off() != "" {
+	def := n.whileOn()
+	if def == nil {
 		return false
 	}
 	heardAt := ev.Heard
 	if heardAt.IsZero() {
 		heardAt = time.Now()
 	}
-	what, c := occurrence.Of(n.name, occurrence.OnEvent, ev), n.runnable().Config
+	what, c := occurrence.Of(n.name, occurrence.OnEvent, ev), def.Config
 	if late, stale := what.Stale(heardAt, c.Staleness); stale && !c.StandsAlone {
 		log, _ := what.MissedText(late)
 		logf("%s: %s", n.name, log)
