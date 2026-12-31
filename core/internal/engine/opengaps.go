@@ -93,7 +93,7 @@ func (n *automation) needsItsHistoryFrom(now time.Time) (since time.Time) {
 		}
 	}
 	if on := n.isAt().Listening; on != nil {
-		if last, began, _ := n.history().newestTime(on.Since); last.After(on.Since) {
+		if last, began, _ := n.history().newestTime(on.Since, now); last.After(on.Since) {
 			earliest(began.Truncate(time.Second))
 		}
 	}

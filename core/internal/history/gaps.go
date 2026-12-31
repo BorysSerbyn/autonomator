@@ -19,7 +19,7 @@ type Gap struct {
 
 type Gaps struct {
 	open    []Gap
-	retried map[string]Retry
+	retried map[string]Retries
 	tooLong []string
 	version *version
 }
@@ -32,7 +32,33 @@ type Retry struct {
 	Last  runstatus.Run
 }
 
+type Retries []Retry
+
 func (r Retry) Worked() bool { return r.Last.Outcome == runstatus.OutcomeSuccess }
+
+func (rs Retries) Worked() bool { return slices.ContainsFunc(rs, Retry.Worked) }
+
+func (rs Retries) As(asked time.Time) (last Retry, ran bool) {
+	at := slices.IndexFunc(rs, func(r Retry) bool { return r.Asked.Equal(asked) })
+	if at < 0 {
+		return last, false
+	}
+	return rs[at], true
+}
+
+func (rs Retries) Last() (run runstatus.Run) {
+	for _, r := range rs {
+		run = r.Last
+	}
+	return run
+}
+
+func (rs Retries) and(is Retry) Retries {
+	if was, again := rs.As(is.Asked); again && was.Worked() && !is.Worked() {
+		is = was
+	}
+	return append(slices.DeleteFunc(slices.Clone(rs), func(r Retry) bool { return r.Asked.Equal(is.Asked) }), is)
+}
 
 func (g Gap) At() time.Time {
 	if g.Time != nil {
@@ -49,10 +75,7 @@ func (g Gaps) Same(as Gaps) bool { return g.version == as.version }
 
 func (g Gaps) Open() []Gap { return g.open }
 
-func (g Gaps) Retried(key string) (last Retry, was bool) {
-	last, was = g.retried[key]
-	return last, was
-}
+func (g Gaps) Retried(key string) Retries { return g.retried[key] }
 
 func (g Gaps) TooLong() []string { return g.tooLong }
 
@@ -87,16 +110,18 @@ func (g Gaps) After(e *Entry) Gaps {
 	return g.now(open)
 }
 
-func (g Gaps) retriedIn(e *Entry, of WhatFor) map[string]Retry {
+func (g Gaps) retriedIn(e *Entry, of WhatFor) map[string]Retries {
 	is := Retry{Asked: *cmp.Or(e.AskedAt, &time.Time{}), Began: e.StartedAt, Last: howItWent(e)}
-	retried := map[string]Retry{e.Occurrence: is}
-	for _, ev := range of.Events {
-		retried[ev.Key()] = is
+	retried := maps.Clone(g.retried)
+	if retried == nil {
+		retried = map[string]Retries{}
 	}
-	for key, was := range g.retried {
-		if _, again := retried[key]; !again {
-			retried[key] = was
-		}
+	keys := []string{e.Occurrence}
+	for _, ev := range of.Events {
+		keys = append(keys, ev.Key())
+	}
+	for _, key := range slices.Compact(slices.Sorted(slices.Values(keys))) {
+		retried[key] = retried[key].and(is)
 	}
 	return retried
 }
@@ -135,7 +160,9 @@ func (g Gaps) now(open []Gap) Gaps {
 func (g Gaps) Since(from time.Time, stays func(Gap) bool) Gaps {
 	open := slices.DeleteFunc(slices.Clone(g.open), func(gap Gap) bool { return gap.At().Before(from) && !stays(gap) })
 	retried := maps.Clone(g.retried)
-	maps.DeleteFunc(retried, func(_ string, r Retry) bool { return r.Began.Before(from) })
+	maps.DeleteFunc(retried, func(_ string, rs Retries) bool {
+		return !slices.ContainsFunc(rs, func(r Retry) bool { return !r.Began.Before(from) })
+	})
 	if len(open) == len(g.open) && len(retried) == len(g.retried) {
 		return g
 	}

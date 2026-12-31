@@ -135,3 +135,45 @@ func TestALargeBatchKeepsItsEventsOnlyWhileItsAGap(t *testing.T) {
 		t.Fatalf("once it worked, too long: %v", got)
 	}
 }
+
+func TestALineIsFiledNoEarlierThanWhatItsForThoughTheClockWasSetBack(t *testing.T) {
+	now := time.Now().Truncate(time.Second)
+	ahead := now.Add(2 * time.Hour)
+	began := runstatus.Run{Hook: "sheet", StartedAt: now, Outcome: runstatus.OutcomeFailed}
+	time := func(origin string) runstatus.Run {
+		is := began
+		is.Origin, is.Occurrence = origin, occurrence.Key(ahead)
+		return is
+	}
+	runs := ok(archive.Open(t.TempDir(), archive.Keep[Entry]{}))(t)
+	for what, e := range map[string]Entry{
+		"a time":     {Run: time(occurrence.StoredClock)},
+		"an event":   {Run: began, Events: []occurrence.Observed{{ID: "1", Stream: "cal", At: now, Heard: ahead}}},
+		"a catch-up": {Run: time(occurrence.CatchUp), AskedAt: &ahead},
+	} {
+		id := ok(runs.Append(e))(t).ID
+		found := false
+		if err := runs.Since(ahead, func(e *Entry) { found = found || e.ID == id }); err != nil || !found {
+			t.Errorf("%s, read since it came: found %v, %v", what, found, err)
+		}
+	}
+}
+
+func TestAGapThatWorkedStaysClosedWhicheverOfItsRunsIsFiledLast(t *testing.T) {
+	at := time.Now().Truncate(time.Hour)
+	first, second := at.Add(time.Minute), at.Add(-time.Hour)
+	run := func(asked *time.Time, origin string, outcome runstatus.Outcome) Entry {
+		return Entry{Run: runstatus.Run{ID: "sheet/x", Hook: "sheet", Origin: origin, Occurrence: occurrence.Key(at), StartedAt: at, FinishedAt: &at, Outcome: outcome}, AskedAt: asked, StandsAlone: true}
+	}
+	due, worked, failed := run(nil, occurrence.StoredClock, runstatus.OutcomeFailed), run(&second, occurrence.CatchUp, runstatus.OutcomeSuccess), run(&first, occurrence.CatchUp, runstatus.OutcomeFailed)
+	for _, filed := range [][]Entry{{due, failed, worked}, {worked, due, failed}, {worked, failed, due}} {
+		var gaps Gaps
+		for _, e := range filed {
+			gaps = gaps.After(&e)
+		}
+		tried := gaps.Retried(occurrence.Key(at))
+		if _, ran := tried.As(second); len(gaps.Open()) != 0 || !tried.Worked() || !ran {
+			t.Errorf("open: %+v, tried: %+v", gaps.Open(), tried)
+		}
+	}
+}

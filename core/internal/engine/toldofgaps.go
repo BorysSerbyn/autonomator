@@ -80,8 +80,8 @@ func (t toldOfGaps) open(is history.Gaps, from time.Time) (open []openGap) {
 	}
 	for _, b := range t.Backfilled {
 		gap := backfills(b.For)
-		if last, _ := is.Retried(gap.Key()); !has[gap.Key()] && !last.Worked() {
-			gap.Last = last.Last
+		if tried := is.Retried(gap.Key()); !has[gap.Key()] && !tried.Worked() {
+			gap.Last = tried.Last()
 			open = append(open, gap)
 		}
 	}
@@ -95,10 +95,10 @@ func (t toldOfGaps) catchingUp(is history.Gaps, open []openGap) *runstatus.Catch
 	}
 	c := runstatus.CatchingUp{StartedAt: t.CatchUp.Asked}
 	for _, key := range t.CatchUp.Of {
-		switch last, ran := is.Retried(key); {
-		case ran && last.Asked.Equal(t.CatchUp.Asked) && last.Worked():
+		switch last, ran := is.Retried(key).As(t.CatchUp.Asked); {
+		case ran && last.Worked():
 			c.Done++
-		case ran && last.Asked.Equal(t.CatchUp.Asked):
+		case ran:
 			c.Failed++
 		case isOpen(open, key):
 			c.Left++
@@ -113,8 +113,11 @@ func isOpen(open []openGap, key string) bool {
 
 func (t toldOfGaps) toCatchUpOn(is history.Gaps, open []openGap) (left []openGap) {
 	return slices.DeleteFunc(slices.Clone(open), func(gap openGap) bool {
-		last, ran := is.Retried(gap.Key())
-		return !t.isToCatchUpOn(gap.Key()) || ran && last.Asked.Equal(t.CatchUp.Asked)
+		if !t.isToCatchUpOn(gap.Key()) {
+			return true
+		}
+		_, ran := is.Retried(gap.Key()).As(t.CatchUp.Asked)
+		return ran
 	})
 }
 
@@ -145,10 +148,7 @@ func (t toldOfGaps) backfilling(times []time.Time, asked time.Time) toldOfGaps {
 }
 
 func (t toldOfGaps) onceKnown(is history.Gaps) toldOfGaps {
-	t = t.withoutBackfilled(func(key string) bool {
-		last, _ := is.Retried(key)
-		return last.Worked()
-	})
+	t = t.withoutBackfilled(func(key string) bool { return is.Retried(key).Worked() })
 	t.Dismissed = slices.DeleteFunc(slices.Clone(t.Dismissed), func(key string) bool {
 		return !slices.ContainsFunc(is.Open(), func(gap history.Gap) bool { return gap.Key() == key })
 	})

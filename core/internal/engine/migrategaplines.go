@@ -51,6 +51,10 @@ func (i formerItem) Filed() (string, time.Time) {
 
 func (i formerItem) FiledAs(id string) formerItem { i.id = id; return i }
 
+func (i formerItem) from() time.Time {
+	return occurrence.Earlier(i.Since, i.at()).Add(-theClockIsSetBackBy)
+}
+
 func (i formerItem) at() time.Time { return history.Gap{WhatFor: i.WhatFor}.At() }
 
 type formerGap struct {
@@ -129,7 +133,7 @@ func (l Layout) haveLines(name string, gaps []formerItem) error {
 	}
 	from := time.Now()
 	for _, i := range gaps {
-		from = occurrence.Earlier(from, occurrence.Earlier(i.Since, i.at()))
+		from = occurrence.Earlier(from, i.from())
 	}
 	left := slices.Clone(gaps)
 	var errs []error

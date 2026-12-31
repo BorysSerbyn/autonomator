@@ -112,11 +112,10 @@ func (n *automation) ranSince(at time.Time, each func(*history.Entry)) error {
 
 func isATimesRun(e history.Entry) bool { return e.Origin == occurrence.StoredClock && e.For != nil }
 
-func (n *runHistory) newestTime(since time.Time) (last, began time.Time, err error) {
+func (n *runHistory) newestTime(since, upTo time.Time) (last, began time.Time, err error) {
 	last = since
-	now := time.Now()
 	looks := func(e *history.Entry) {
-		if isATimesRun(*e) && e.For.After(last) && !e.For.After(now) {
+		if isATimesRun(*e) && e.For.After(last) && !e.For.After(upTo) {
 			last, began = *e.For, e.StartedAt
 		}
 	}

@@ -17,6 +17,8 @@ const LoopFactor = 3
 
 const awakePoll = 15 * time.Second
 
+const theClockIsSetBackBy = 24 * time.Hour
+
 type turnedAway struct {
 	occ    occurrence.Actual
 	line   history.Entry
@@ -188,22 +190,21 @@ func (t *turnedAway) asALine() history.Entry {
 	return e
 }
 
-func (n *runHistory) attempts(now time.Time) (attempts int) {
-	n.runs.KeptSince(now.Add(-rateWindow), func(e *history.Entry) {
-		if e.Counted {
-			attempts++
-		}
-	})
-	return attempts
+func (n *runHistory) attempts(now time.Time) int {
+	return n.withinTheHour(now, func(e *history.Entry) bool { return e.Counted })
 }
 
-func (n *runHistory) started(now time.Time) (started int) {
-	n.runs.KeptSince(now.Add(-rateWindow), func(e *history.Entry) {
-		if e.IsDue() && tookTime(*e) {
-			started++
+func (n *runHistory) started(now time.Time) int {
+	return n.withinTheHour(now, func(e *history.Entry) bool { return e.IsDue() && tookTime(*e) })
+}
+
+func (n *runHistory) withinTheHour(now time.Time, are func(*history.Entry) bool) (times int) {
+	n.runs.EachKept(func(e *history.Entry) {
+		if ago := now.Sub(e.StartedAt); ago < rateWindow && ago > -theClockIsSetBackBy && are(e) {
+			times++
 		}
 	})
-	return started
+	return times
 }
 
 func untilFullyAwake(ctx context.Context, name string, waits func()) bool {

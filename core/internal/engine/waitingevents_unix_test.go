@@ -327,6 +327,7 @@ func TestWhileItsHistoryCantBeSavedNothingStartsAndWhatCameRunsOnceItCan(t *test
 		t.Fatalf("it ran for %v", got)
 	}
 	fits(t, n, history)
+	ticksOn(t, p)(time.Now())
 	waitUntil(t, "both ran", func() bool { return len(n.waits())+len(n.itsJobs()) == 0 })
 	if outcomes, ran := ranFor(t, p.a, "open-meet"); outcomes[runstatus.OutcomeSuccess] != 2 || !slices.Equal(ran, []string{"1", "2"}) {
 		t.Fatalf("once it can be saved: %v for %v", outcomes, ran)

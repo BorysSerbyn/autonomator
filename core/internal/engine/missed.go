@@ -37,14 +37,15 @@ func (n *automation) hasMissed() (missed occurrence.Actual) {
 	if def.Config.Batch && len(asks) > 0 {
 		return missed
 	}
-	is := n.owes()
+	is, now := n.owes(), time.Now()
 	for _, what := range is.each(n.name, false) {
 		heardAt := what.At()
 		for _, ev := range what.Observed() {
 			heardAt = ev.Heard
 		}
-		_, stale := what.Stale(time.Now(), def.Config.Staleness)
-		if stale || heardAt.After(hadItsTurn) || slices.ContainsFunc(asks, func(why occurrence.Actual) bool { return why.Key() == what.Key() }) {
+		_, stale := what.Stale(now, def.Config.Staleness)
+		waitsItsTurn := heardAt.After(hadItsTurn) && !heardAt.After(now)
+		if stale || waitsItsTurn || slices.ContainsFunc(asks, func(why occurrence.Actual) bool { return why.Key() == what.Key() }) {
 			continue
 		}
 		return what

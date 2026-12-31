@@ -448,6 +448,9 @@ func (n *automation) isAsOf(a *App, now time.Time) {
 	if n.isAt().Listening == nil {
 		moves(now.Add(-time.Second))
 	}
+	if n.off() != "" {
+		moves(n.isAt().UpTo)
+	}
 	moves(now)
 }
 

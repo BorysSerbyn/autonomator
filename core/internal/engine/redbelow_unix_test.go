@@ -112,10 +112,10 @@ func TestWhatComesWhileSomethingIsRedNeitherHurriesAnActuatorNorPausesIt(t *test
 		came++
 		p.prints("cal", []occurrence.Observed{event(fmt.Sprint(came), "meeting.started", time.Now())})
 	}
-	letPass := func() bool { return n.waitsForNothing() }
+	letPass := func() bool { return !a.graph.runsOrWillRun("notes") && len(n.owes().events) == came }
 	for range LoopFactor * 2 {
 		comes()
-		eventually(t, "it wasn't let pass", letPass)
+		eventually(t, "it isn't left waiting", letPass)
 	}
 	if got := starts(log); got != 1 || n.lastRun() != nil {
 		t.Errorf("its app was started %d times within minutes, and it's recorded as %+v", got, n.lastRun())
@@ -127,7 +127,7 @@ func TestWhatComesWhileSomethingIsRedNeitherHurriesAnActuatorNorPausesIt(t *test
 	comes()
 	time.Sleep(200 * time.Millisecond)
 	touch(t, over)
-	eventually(t, "it wasn't let pass", letPass)
+	eventually(t, "it isn't left waiting", letPass)
 	if err := <-byHand; err == nil || starts(log) != 2 {
 		t.Errorf("run by hand: %v, and due meanwhile, its app was started %d times", err, starts(log))
 	}
@@ -194,6 +194,7 @@ func TestWhatStopsARunThatWaitsDoesTheSameWheneverItsNoticed(t *testing.T) {
 						t.Error("it ran")
 					}
 				}
+				hearsWhatRan(w.a, "acts")
 				recorded := ""
 				if r := n.lastRun(); r != nil {
 					recorded = r.Reason

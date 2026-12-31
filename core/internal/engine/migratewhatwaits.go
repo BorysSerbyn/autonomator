@@ -145,7 +145,7 @@ func (w *whatWaited) stillWaits(i formerItem) error {
 func (w *whatWaited) whatHasNoLine(i formerItem) (left history.WhatFor, ranLater bool, err error) {
 	left = i.WhatFor
 	var errs []error
-	unread := w.runs.Since(occurrence.Earlier(i.Since, i.at()), func(e *history.Entry) {
+	unread := w.runs.Since(i.from(), func(e *history.Entry) {
 		if !e.IsDue() {
 			return
 		}

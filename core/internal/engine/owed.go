@@ -64,7 +64,7 @@ func (n *automation) asksToRun() (whys []occurrence.Actual) {
 
 func (n *automation) stillOwed(why occurrence.Actual) occurrence.Actual {
 	if why.IsATime() {
-		if at := why.At(); !n.latestTimeSince(at.Add(-time.Nanosecond)).Before(at) {
+		if at := why.At(); !n.latestTimeIn(at.Add(-time.Nanosecond), occurrence.Later(at, time.Now())).Before(at) {
 			return occurrence.Actual{}
 		}
 		return why

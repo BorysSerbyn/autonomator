@@ -47,7 +47,7 @@ func (c *onTheClock) dies() {
 func (c *onTheClock) at(now time.Time) {
 	c.t.Helper()
 	c.tick(now)
-	waitUntil(c.t, "its place noted", func() bool { return !c.p.loop.Busy("take in what automation sheet has to run") })
+	waitUntil(c.t, "its place noted", func() bool { return !c.p.loop.Busy("keep the place of automation sheet on the clock") })
 }
 
 func (c *onTheClock) goes() {
@@ -99,7 +99,7 @@ func TestATimeHandedOverBeforeTheDaemonDiesRunsOnceItsBack(t *testing.T) {
 	c := runsHourly(t, hourly)
 	c.at(hoursAgo(5).Add(-time.Minute))
 	c.p.stop()
-	takesIn(c.a, "sheet", occurrence.Observed{Type: occurrence.Ticked, Stream: theClock, Data: occurrence.Tick{Since: hoursAgo(5).Add(-time.Minute), At: hoursAgo(3).Add(time.Minute)}.Data()})
+	c.a.graph.automation("sheet").isAsOf(c.a, hoursAgo(3).Add(time.Minute))
 	waits := c.a.graph.automation("sheet").waits()
 	if len(waits) != 1 {
 		t.Fatalf("it took in %+v", waits)

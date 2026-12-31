@@ -70,7 +70,11 @@ func (n *automation) listener() occurrence.Listener {
 }
 
 func (n *automation) latestTimeSince(since time.Time) time.Time {
-	last, _, err := n.history().newestTime(since)
+	return n.latestTimeIn(since, time.Now())
+}
+
+func (n *automation) latestTimeIn(since, upTo time.Time) time.Time {
+	last, _, err := n.history().newestTime(since, upTo)
 	if err != nil {
 		logf("%s: its runs since %s can't all be read, for the times it missed: %v", n.name, since.Format(time.RFC3339), err)
 	}

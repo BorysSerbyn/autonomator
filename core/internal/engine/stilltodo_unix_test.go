@@ -139,12 +139,12 @@ func TestWhereverTheDaemonDiesATimeRunsOnceAndItsGapStays(t *testing.T) {
 }
 
 func TestWhatWaitedAsTheDaemonStoppedRunsOnceOrIsRecordedWithItsGapWhateverChanged(t *testing.T) {
-	due := hoursAgo(1)
+	due := hoursAgo(0)
 	ticks := func(t *testing.T, p *pipeline) {
 		tick := ticksOn(t, p)
 		tick(due.Add(-time.Minute))
 		waitUntil(t, "its place on the clock", func() bool { return p.a.graph.automation("acts").isAt().Listening != nil })
-		tick(due.Add(time.Minute))
+		tick(due)
 	}
 	kinds := map[string]struct {
 		trigger string

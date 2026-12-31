@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"errors"
 	"slices"
 	"strings"
 
@@ -18,17 +17,6 @@ func (u *unsaved) saved(what string, err error) {
 	}
 	logf("%s can't be saved: %v", what, err)
 	u.why.Store(new(innermost(err)))
-}
-
-type saidByItsThing struct{ error }
-
-func (e saidByItsThing) Unwrap() error { return e.error }
-
-func notSaidYet(err error) error {
-	if _, is := errors.AsType[saidByItsThing](err); is {
-		return nil
-	}
-	return err
 }
 
 func notSaved(why *string, says string) []problem.Problem {

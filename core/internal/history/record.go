@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -35,8 +36,22 @@ type Entry struct {
 }
 
 func (e Entry) Filed() (id string, at time.Time) {
-	_, id, _ = strings.Cut(e.ID, "/")
-	return id, e.StartedAt
+	if _, id, _ = strings.Cut(e.ID, "/"); id != "" {
+		at, _ = archive.Stamped(id)
+		return id, occurrence.Later(at, e.StartedAt)
+	}
+	return "", e.notBefore()
+}
+
+func (e *Entry) notBefore() (at time.Time) {
+	at = occurrence.Later(e.StartedAt, *cmp.Or(e.AskedAt, &e.StartedAt))
+	if is, _ := e.WhatFor(); is.Time != nil {
+		at = occurrence.Later(at, *is.Time)
+	}
+	for _, ev := range e.Events {
+		at = occurrence.Later(at, ev.Heard)
+	}
+	return at
 }
 
 func (e Entry) FiledAs(id string) Entry {

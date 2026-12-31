@@ -183,6 +183,9 @@ func TestAClockSetBackIsFollowed(t *testing.T) {
 	x.gives("2027-11-20 09:21", "Fri 09:20")
 	x.gives("2026-11-18 09:00", "")
 	x.gives("2026-11-18 09:21", "Wed 09:20")
+	x.gives("2026-11-18 08:00", "")
+	x.gives("2026-11-18 09:21", "")
+	x.gives("2026-11-19 09:21", "Thu 09:20")
 }
 
 func TestItIsOverdueOnceTheClockStops(t *testing.T) {
@@ -227,6 +230,9 @@ func TestAWindowThatClosesUnheardIsMissedOnce(t *testing.T) {
 	x.off = false
 	gives("2026-11-26 03:30", "2026-11-26 05:00", "")
 	gives("2026-11-27 02:30", "2026-11-27 05:00", missed)
+
+	gives("2026-11-27 02:30", "2026-11-27 05:00", "")
+	gives("2026-11-28 02:30", "2026-11-28 05:00", missed)
 }
 
 func TestAWindowThatClosedUnheardIsStillMissedAfterARestart(t *testing.T) {

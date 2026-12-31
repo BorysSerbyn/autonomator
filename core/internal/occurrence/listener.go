@@ -158,6 +158,8 @@ func (l Listener) expecting(t Tick, p Place) Place {
 		p.Expected = nil
 	case p.Expected == nil:
 		p.Expected = &t.At
+	case p.Expected.After(t.At):
+		p.Expected = &t.At
 	default:
 		if opened, closed := e.Closed(l.Name, *p.Expected, l.Back, t.At.Add(-inFlight)); closed {
 			if p.Expected = &opened; !l.Heard(opened) && l.Owed(l.missed(opened)) {
