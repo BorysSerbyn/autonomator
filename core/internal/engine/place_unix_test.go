@@ -81,10 +81,8 @@ func (c *onTheClock) has(ran, gaps string) {
 	}
 }
 
-var thisHour = time.Now().Truncate(time.Hour)
-
 func hoursAgo(n int) time.Time {
-	return thisHour.Add(time.Duration(-n) * time.Hour)
+	return time.Now().Truncate(time.Hour).Add(time.Duration(-n) * time.Hour)
 }
 
 func hours(ago ...int) string {
