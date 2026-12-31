@@ -53,7 +53,9 @@ func TestWhatAnEarlierVersionLeftOpenOnRecordIsAnItemAndOnlyWhatBeganStays(t *te
 	stopped := due.Add(5 * time.Second)
 	record(occurrence.At("sheet", occurrence.OnEvent, due), runstatus.Run{StartedAt: stopped, FinishedAt: &stopped, Outcome: runstatus.OutcomeMissed})
 	for range 2 {
-		must(t, whatWaitedIsAList(a, nil))
+		if err := whatWaitedIsAList(a, nil); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if waits := whatWaits(t, a, "sheet"); !slices.Equal(waits, []string{occurrence.Key(due), "cal:0", "cal:1"}) {
 		t.Fatalf("what waits: %v", waits)

@@ -48,7 +48,7 @@ func (i Item) DueSince() time.Time {
 
 func (i Item) After(e *history.Entry) (left Item) {
 	if e.IsDue() {
-		_, i.WhatFor = i.WhatFor.RanIn(e)
+		_, i.WhatFor = i.RanIn(e)
 	}
 	return i
 }

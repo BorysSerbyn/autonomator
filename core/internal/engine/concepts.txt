@@ -66,9 +66,10 @@ external apps: externalapp.go holds.go claiming.go
 program dependencies: programdependencies.go
 daemon: daemon.go daemonsocket.go pipeline.go asked.go permissionrequests.go daemonstop_*.go
 runs: run.go runask.go admission.go turn.go
-an automation's history: runhistory.go
+an automation's history: runhistory.go historygaps.go
 an automation's to-do list: todolist.go whatcomes.go settling.go
 what's asked for: whatsaskedfor.go
+what it was told of its gaps: toldofgaps.go
 gaps: gaps.go opengaps.go catchup.go
 trust: trust.go
 permissions: permissions.go

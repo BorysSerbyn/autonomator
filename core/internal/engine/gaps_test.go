@@ -30,13 +30,16 @@ func ticked(t testing.TB, a *App, name string, at time.Time) {
 func missedAt(t testing.TB, a *App, name string, at ...time.Time) {
 	t.Helper()
 	of := a.graph.automation(name).history()
-	must(t, a.graph.writer.apply(&changeOf[*runHistory]{of, func(of *runHistory) error {
+	err := a.graph.writer.apply(&changeOf[*runHistory]{of, func(of *runHistory) error {
 		var errs []error
 		for _, at := range at {
 			errs = append(errs, of.turnsAway(wasPassedOver(occurrence.At(name, occurrence.OnEvent, at))))
 		}
 		return errors.Join(errs...)
-	}}))
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	hearsWhatRan(a, name)
 }
 

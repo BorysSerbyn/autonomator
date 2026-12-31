@@ -3,9 +3,10 @@ package engine
 import (
 	"context"
 	"errors"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"slices"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"

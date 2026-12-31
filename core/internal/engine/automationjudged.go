@@ -85,13 +85,8 @@ func (is automationSet) paused(name string) *problem.Problem {
 	return &problem.Problem{What: what, Fix: said.T(said.Cmd(Hooks.Name(), "resume", name)), Severity: problem.Error}
 }
 
-type aToDoList interface {
-	statustree.Node
-	placeRead() evaluating.Input[*occurrence.Place]
-}
-
 func (n *automation) placeRead() evaluating.Input[*occurrence.Place] {
-	return evaluating.Of1(alongLines(&n.lines, aToDoList.placeRead), func(each []*occurrence.Place) (is *occurrence.Place) {
+	return evaluating.Of1(alongLines(&n.lines, (*toDoList).placeRead), func(each []*occurrence.Place) (is *occurrence.Place) {
 		for _, p := range each {
 			is = p
 		}

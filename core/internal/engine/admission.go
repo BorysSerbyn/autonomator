@@ -215,9 +215,9 @@ func (n *runHistory) turnsAway(is *turnedAway) error {
 	return n.filesAnEnd(e)
 }
 
-func (is *turnedAway) asALine() history.Entry {
-	e := is.line
-	e.Run, e.Events = forOccurrence(e.Run, is.occ), is.occ.Observed()
+func (t *turnedAway) asALine() history.Entry {
+	e := t.line
+	e.Run, e.Events = forOccurrence(e.Run, t.occ), t.occ.Observed()
 	return e
 }
 
