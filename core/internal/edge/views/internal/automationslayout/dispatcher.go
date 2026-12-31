@@ -336,9 +336,9 @@ func (is *dispatcher) foot() {
 	}
 	x, y, width := is.x+is.pad, is.y+is.high-footHigh, is.width-2*is.pad
 	const key = "ended last"
-	is.box(x, y-.5, width, 1, 0, runstatus.FollowedMark{Key: key, Of: inlet, Colour: faint})
+	is.box(x, y-.5, width, 1, 0, runstatus.FollowedMark{Key: key, Colour: faint})
 	is.write(x+2, y+14, runstatus.FollowedText{Text: "Ended last", Size: smallTextSize, Tone: second, Of: key})
-	is.health(x+6, y+30, 3.6, is.EndedLast.Health, runstatus.FollowedMark{Key: key + " went", Of: inlet})
+	is.health(x+6, y+30, 3.6, is.EndedLast.Health, runstatus.FollowedMark{Key: key + " went", Of: key})
 	room := width - 20
 	if !is.isNarrow() {
 		is.write(x+width-3, y+30, runstatus.FollowedText{Text: is.EndedLast.At, Size: smallTextSize, Align: right, Tone: third, Of: key})
