@@ -265,6 +265,11 @@ type SetupProblem struct {
 	FixSaid said.Text `json:"fixSaid"`
 }
 
+type ToSetUp struct {
+	Problems []SetupProblem `json:"problems"`
+	Landing  string         `json:"landing,omitempty"`
+}
+
 type gathered struct {
 	*notifications.File
 	remotes []string

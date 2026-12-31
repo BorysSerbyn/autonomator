@@ -372,7 +372,7 @@ func TestANeverStartedAutomationsRowAndTrustAreItsSetup(t *testing.T) {
 	trusting := func(rs []runstatus.Reason) bool {
 		return slices.ContainsFunc(rs, func(r runstatus.Reason) bool { return r.Setup && r.Target == review })
 	}
-	setup := ok(setupOf(a.graph))(t)
+	setup := ok(setupOf(a.graph))(t).Problems
 	if !trusting(s.Reaching()) || !trusting(e.Problems) || !slices.ContainsFunc(setup, func(p SetupProblem) bool { return p.Target == review }) {
 		t.Fatalf("its trust doesn't open its review: %+v, %+v, %+v", s.Reaching(), e.Problems, setup)
 	}

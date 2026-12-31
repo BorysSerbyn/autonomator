@@ -5969,7 +5969,7 @@ components:
           description: |-
             Open is what opening the app shows: setup while a setup problem is open
             (show-setup), else the page the app is built to open on: the automations
-            (show-app) unless it chose another.
+            (show-app) unless it chose another, which counts only while it's installed.
         problems:
           description: |-
             Problems are the setup problems still open, in the status's order;

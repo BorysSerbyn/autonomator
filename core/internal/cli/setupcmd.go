@@ -39,11 +39,11 @@ func newSetupCmd() *cobra.Command {
 				return nil
 			}
 			if wantsJSON(cmd) {
-				ps, err := own.Setup()
+				left, err := own.Setup()
 				if err != nil {
 					return err
 				}
-				return writeJSON(cmd.OutOrStdout(), views.Setup(ps))
+				return writeJSON(cmd.OutOrStdout(), views.Setup(left))
 			}
 			if !isTerminal(os.Stdin) {
 				return errors.New("setup asks questions: run it in a terminal, or see what's left with --json")
@@ -68,22 +68,22 @@ func setupInteractive(cmd *cobra.Command, client *engine.CommandsOwn, providerOn
 	if err := setupProviders(cmd, client, p, self, providerOnly); err != nil || providerOnly {
 		return err
 	}
-	ps, err := client.Setup()
+	left, err := client.Setup()
 	if err != nil {
 		return err
 	}
-	for _, sp := range views.Setup(ps).Problems {
+	for _, sp := range views.Setup(left).Problems {
 		fixProblem(cmd, p, self, sp)
 	}
-	if ps, err = client.Setup(); err != nil {
+	if left, err = client.Setup(); err != nil {
 		return err
 	}
-	if len(ps) == 0 {
+	if len(left.Problems) == 0 {
 		fmt.Fprintln(w, "\nAll set. `"+product.Command+" "+edge.Tree+" list` shows your "+edge.Tree+"; `"+product.Command+" status` explains a red light.")
 		return nil
 	}
 	fmt.Fprintln(w, "\nStill to do (run `"+product.Command+" setup` again any time):")
-	for _, sp := range views.Setup(ps).Problems {
+	for _, sp := range views.Setup(left).Problems {
 		fmt.Fprintln(w, "  - "+words.Capitalize(sp.Text))
 	}
 	return nil

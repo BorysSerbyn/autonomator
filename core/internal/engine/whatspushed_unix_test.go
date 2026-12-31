@@ -51,7 +51,7 @@ func everythingFollowed(t *testing.T, g *graph) (pushed, now string) {
 	hooks, hooksNow := followedNow[*RowsWithRemotes[HookFacts], runstatus.Whose, *RowsWithRemotes[HookFacts]](t, g, askAutomations, of.hookRows)
 	streams, streamsNow := followedNow[*RowsWithRemotes[StreamFacts], runstatus.Whose, *RowsWithRemotes[StreamFacts]](t, g, askStreams, of.streamRows)
 	updates, updatesNow := followedNow[*updatesStand, struct{}, *UpdateFacts](t, g, askUpdates, g.appUpdate().stands)
-	setup, setupNow := followedNow[*[]SetupProblem, struct{}, *[]SetupProblem](t, g, askSetup, g.theApp().toSetUp)
+	setup, setupNow := followedNow[*ToSetUp, struct{}, *ToSetUp](t, g, askSetup, g.theApp().toSetUp)
 	remotes, remotesNow := followedNow[*AsOf[[]runstatus.Remote], struct{}, *AsOf[[]runstatus.Remote]](t, g, askRemotes, g.theApp().remotes)
 	return pushed + hooks + streams + updates + setup + remotes, now + hooksNow + streamsNow + updatesNow + setupNow + remotesNow
 }

@@ -32,7 +32,7 @@ type appNode struct {
 	topOfTheStatus
 	listsOfTheApp
 	notifications *evaluating.Output[*gathered]
-	toSetUp       *evaluating.Output[*[]SetupProblem]
+	toSetUp       *evaluating.Output[*ToSetUp]
 	remotes       *evaluating.Output[*AsOf[[]runstatus.Remote]]
 	providers     *evaluating.Output[*AsOf[[]Provider]]
 	listable      *evaluating.Output[[]listable]
