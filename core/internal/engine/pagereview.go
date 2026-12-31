@@ -19,7 +19,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
@@ -40,6 +42,7 @@ type pageReviewed struct {
 	ready     allPrepared
 	approvals map[string]trust.Approval
 	turnsOn   []string
+	puts      map[string]string
 	itself    []*statustree.Status
 	below     []*statustree.Status
 	lacks     []problem.Problem
@@ -58,12 +61,24 @@ func (c *Client) DeclinePage(ctx context.Context, id string) error {
 	return err
 }
 
-func (a *App) declinePageHere(id string) error {
+func (a *App) waitsItsTurn(ctx context.Context) (done func(), err error) {
+	a.pages.Lock()
+	if err := ctx.Err(); err != nil {
+		a.pages.Unlock()
+		return nil, err
+	}
+	return a.pages.Unlock, nil
+}
+
+func (a *App) declinePageHere(ctx context.Context, id string) error {
 	if _, err := optionalPage(id); err != nil {
 		return err
 	}
-	a.pages.Lock()
-	defer a.pages.Unlock()
+	done, err := a.waitsItsTurn(ctx)
+	if err != nil {
+		return err
+	}
+	defer done()
 	return os.RemoveAll(a.Layout.BuiltForReview(id))
 }
 
@@ -71,8 +86,11 @@ func (a *App) reviewPageAnew(ctx context.Context, id string, log io.Writer) (Pag
 	if _, err := optionalPage(id); err != nil {
 		return PageReview{}, err
 	}
-	a.pages.Lock()
-	defer a.pages.Unlock()
+	done, err := a.waitsItsTurn(ctx)
+	if err != nil {
+		return PageReview{}, err
+	}
+	defer done()
 	if err := os.RemoveAll(a.Layout.BuiltForReview(id)); err != nil {
 		return PageReview{}, err
 	}
@@ -115,6 +133,12 @@ func (a *App) reviewPage(ctx context.Context, id string, log io.Writer) (r pageR
 		}
 	}
 	r.Unmet = problem.Reasons(r.stillUnmet())
+	r.puts = map[string]string{}
+	for _, p := range r.ready {
+		if r.puts[p.id()], err = p.puts(a.Layout); err != nil {
+			return r, err
+		}
+	}
 	r.Shown, err = a.markOf(r)
 	return r, err
 }
@@ -148,25 +172,30 @@ func (a *App) markOf(r pageReviewed) (string, error) {
 		}
 	}
 	for _, p := range r.ready {
-		contents, err := p.contents()
-		if err != nil {
-			return "", err
-		}
-		is.Contents[p.id()] = contents
+		is.Contents[p.id()] = []string{p.Hash, r.puts[p.id()]}
 	}
 	raw, err := json.Marshal(is)
 	return programs.ChecksumText(string(raw)), err
 }
 
-func (p *prepared) contents() ([]string, error) {
-	switch {
-	case !p.Folder():
-		return []string{p.Hash, p.prompt.Source()}, nil
-	case p.x.Staged == "":
-		return []string{p.Hash, p.x.Text}, nil
+func (p *prepared) puts(l Layout) (hash string, err error) {
+	x := p.prompt
+	if p.Folder() {
+		if x, err = formStore(p.Template).parse(p.as, p.x.From, []byte(p.x.Text)); err != nil {
+			return "", err
+		}
 	}
-	staged, err := hashOfFolder(p.x.Staged, func(string) bool { return false })
-	return []string{p.Hash, p.x.Text, staged}, err
+	if x, err = x.placed(l, p.x.Staged); err != nil {
+		return "", err
+	}
+	files := map[string]string{}
+	if p.x.Staged != "" {
+		if files, err = hashesIn(p.x.Staged, everyFile); err != nil {
+			return "", err
+		}
+	}
+	files[filepath.Base(x.Path())] = templates.TextHash(x.Source())
+	return hashOfFiles(files), nil
 }
 
 func (d DependencyFacts) isTrustedWith(user DependencyFacts) bool {
@@ -272,8 +301,11 @@ func (a *App) installPageHere(ctx context.Context, id, shown string, log io.Writ
 	if _, err := optionalPage(id); err != nil {
 		return PageChanged{}, err
 	}
-	a.pages.Lock()
-	defer a.pages.Unlock()
+	itsTurnEnds, err := a.waitsItsTurn(ctx)
+	if err != nil {
+		return PageChanged{}, err
+	}
+	defer itsTurnEnds()
 	defer func() { _ = os.RemoveAll(a.Layout.BuiltForReview(id)) }()
 	r, err := a.reviewPage(ctx, id, log)
 	defer r.ready.unstage()
@@ -287,8 +319,12 @@ func (a *App) installPageHere(ctx context.Context, id, shown string, log io.Writ
 	if !r.Installed {
 		taken.Page = &fileWritten{write: a.listsPage(id, true), of: func(g *graph) hasAFile { return g.config() }}
 	}
-	if err = r.notedIn(a.Layout.BuiltForReview(id)); err == nil {
+	note := r.note()
+	if err = atomicfile.WriteJSON(a.Layout.comingTo(id), note); err == nil {
 		err = a.takeIn(ctx, r.ready, taken)
+	}
+	if err == nil {
+		err = a.finished(ctx, id, note)
 	}
 	if err != nil {
 		return PageChanged{}, fmt.Errorf("%s isn't installed: %w", r.Title, err)
@@ -308,24 +344,37 @@ func (a *App) installPageHere(ctx context.Context, id, shown string, log io.Writ
 	return done, nil
 }
 
-const comingFile = "coming.json"
-
 type comingNote struct {
 	Lists  bool
-	Staged map[string]string
+	Puts   map[string]string
+	Staged []string
 }
 
-func (r *pageReviewed) notedIn(folder string) error {
-	note := comingNote{Lists: !r.Installed, Staged: map[string]string{}}
+func (l Layout) comingTo(page string) string {
+	return filepath.Join(l.BuiltForReview(page), "coming.json")
+}
+
+func (r *pageReviewed) note() comingNote {
+	note := comingNote{Lists: !r.Installed, Puts: r.puts}
 	for _, p := range r.ready {
-		note.Staged[p.id()] = p.x.Staged
+		if p.x.Staged != "" {
+			note.Staged = append(note.Staged, p.x.Staged)
+		}
 	}
-	return atomicfile.WriteJSON(filepath.Join(folder, comingFile), note)
+	return note
+}
+
+func (a *App) finished(ctx context.Context, page string, note comingNote) error {
+	err := os.Remove(a.Layout.comingTo(page))
+	if err == nil {
+		return nil
+	}
+	return errors.Join(err, a.undoes(context.WithoutCancel(ctx), page, note))
 }
 
 func (a *App) undoesHalfInstalledPages(ctx context.Context) error {
 	for _, p := range product.Pages {
-		raw, err := os.ReadFile(filepath.Join(a.Layout.BuiltForReview(p.ID), comingFile))
+		raw, err := os.ReadFile(a.Layout.comingTo(p.ID))
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
@@ -344,17 +393,32 @@ func (a *App) undoesHalfInstalledPages(ctx context.Context) error {
 }
 
 func (a *App) undoes(ctx context.Context, page string, note comingNote) error {
-	var added []definedByFile
-	for key, staged := range note.Staged {
-		if o, is := a.graph.exists.At(key).(definedByFile); is && hasFile(o) {
-			added = append(added, o)
-		}
+	for _, staged := range note.Staged {
 		if err := os.RemoveAll(staged); err != nil {
 			return err
+		}
+	}
+	var added []definedByFile
+	for key, put := range note.Puts {
+		if o, is := a.graph.exists.At(key).(needsTrust); is && hasFile(o) && a.stillAsPut(o, page, put) {
+			added = append(added, o)
 		}
 	}
 	if _, err := a.deletes(ctx, added, nil); err != nil || !note.Lists {
 		return err
 	}
 	return a.isntListed(ctx, page)
+}
+
+func (a *App) stillAsPut(o needsTrust, page, put string) bool {
+	if rec := o.installed().template.Load(); rec != nil && !rec.Matched && rec.Page != page {
+		return false
+	}
+	path := o.fromFile().store.file(a.Layout, o.Name())
+	if filepath.Ext(path) == prompts.Ext {
+		hash, err := templates.FileHash(path)
+		return err == nil && hashOfFiles(map[string]string{filepath.Base(path): hash}) == put
+	}
+	hash, err := hashOfFolder(filepath.Dir(path), everyFile)
+	return err == nil && hash == put
 }

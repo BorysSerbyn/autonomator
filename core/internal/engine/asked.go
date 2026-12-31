@@ -137,8 +137,8 @@ func (x *pageReviewAct) act(ctx context.Context, d *daemon, log io.Writer) (any,
 	return d.live.app.reviewPageAnew(ctx, x.ID, log)
 }
 
-func (x *pageDeclinedAct) act(_ context.Context, d *daemon, _ io.Writer) (any, error) {
-	return struct{}{}, d.live.app.declinePageHere(x.ID)
+func (x *pageDeclinedAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	return struct{}{}, d.live.app.declinePageHere(ctx, x.ID)
 }
 
 func (x *pageUninstallAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {

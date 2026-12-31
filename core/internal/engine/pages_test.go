@@ -3,6 +3,8 @@
 package engine
 
 import (
+	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -13,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -461,28 +464,70 @@ func TestWhatIPausedStaysPausedThoughAPageTrustsItAgain(t *testing.T) {
 	}
 }
 
-func TestAPageHalfInstalledAsTheDaemonDiedIsUndone(t *testing.T) {
-	for name, dies := range map[string]func(t *testing.T, a *App, r pageReviewed){
-		"with one thing in": func(t *testing.T, a *App, r pageReviewed) { ok(0, a.putIn(t.Context(), r.ready[0]))(t) },
-		"with the page listed": func(t *testing.T, a *App, r pageReviewed) {
+func TestAPageHalfInstalledAsTheDaemonDiedIsUndoneAsItStarts(t *testing.T) {
+	for name, tc := range map[string]struct {
+		dies   func(t *testing.T, a *App, r pageReviewed)
+		leaves string
+	}{
+		"with one thing in": {func(t *testing.T, a *App, r pageReviewed) { ok(0, a.putIn(t.Context(), r.ready[0]))(t) }, "stream:ticks"},
+		"with the page listed": {func(t *testing.T, a *App, r pageReviewed) {
 			ok(a.installPageHere(t.Context(), "work", r.Shown, io.Discard))(t)
-			ok(0, r.notedIn(a.Layout.BuiltForReview("work")))(t)
-		},
+			ok(0, atomicfile.WriteJSON(a.Layout.comingTo("work"), r.note()))(t)
+		}, "stream:ticks"},
+		"then mine put in by the same name": {func(t *testing.T, a *App, r pageReviewed) {
+			ok(0, a.putIn(t.Context(), r.ready[1]))(t)
+			folder := filepath.Join(filepath.Dir(filepath.Dir(r.ready[0].x.Staged)), "programs", "counts")
+			writeTemplateFile(t, filepath.Join(folder, "automation.yaml"), countsTicks)
+			writeTemplateExe(t, filepath.Join(folder, "run"), "#!/bin/sh\necho mine\n")
+		}, "automation:counts stream:ticks"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			a := withPages(t)
 			installsItself(t, a, "work/ticks", "")
 			r := ok(a.reviewPage(t.Context(), "work", io.Discard))(t)
-			ok(0, r.notedIn(a.Layout.BuiltForReview("work")))(t)
-			dies(t, a, r)
-			if whatsThere(a) == "stream:ticks" {
-				t.Fatal("nothing was put in")
-			}
-			ok(0, a.undoesHalfInstalledPages(t.Context()))(t)
+			ok(0, atomicfile.WriteJSON(a.Layout.comingTo("work"), r.note()))(t)
+			tc.dies(t, a, r)
+			a.graph.savedAtStop()
+			daemonUntil(t, NewApp(a.Layout, a.Plugins.Secrets), "the undoing", func() bool {
+				_, err := os.Stat(a.Layout.Reviewed())
+				return err != nil
+			})
+			b := a.reloaded(t)
 			left, _ := filepath.Glob(filepath.Join(a.Layout.Plugins(), ".chat*"))
-			if _, err := os.Stat(a.Layout.Reviewed()); whatsThere(a) != "stream:ticks" || shownPages(a) != "about" || len(left) > 0 || err == nil {
-				t.Fatalf("left %s, %v, showing %s (%v)", whatsThere(a), left, shownPages(a), err)
+			if whatsThere(b) != tc.leaves || shownPages(b) != "about" || len(left) > 0 {
+				t.Fatalf("left %s, %v, showing %s", whatsThere(b), left, shownPages(b))
 			}
 		})
+	}
+}
+
+func TestAnInstallWhoseNoteStaysFailsAndIsUndoneAtOnce(t *testing.T) {
+	a := withPages(t)
+	r := ok(a.reviewPage(t.Context(), "work", io.Discard))(t)
+	ok(a.installPageHere(t.Context(), "work", r.Shown, io.Discard))(t)
+	writeTemplateFile(t, filepath.Join(a.Layout.comingTo("work"), "in-the-way"), "")
+	if err := a.finished(t.Context(), "work", r.note()); err == nil || whatsThere(a) != "" || shownPages(a) != "about" {
+		t.Fatalf("%v, with %s, showing %s", err, whatsThere(a), shownPages(a))
+	}
+}
+
+func TestACancelledRequestAboutAPageChangesNothing(t *testing.T) {
+	a := withPages(t)
+	installsPage(t, a, "work")
+	shown := reviewsPage(t, a, "team").Shown
+	writeTemplateFile(t, filepath.Join(a.Layout.BuiltForReview("team"), "run"), "")
+	before := whatsThere(a)
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, uninstalls := a.uninstallPageHere(gone, "work")
+	_, installs := a.installPageHere(gone, "team", shown, io.Discard)
+	_, reviews := a.reviewPageAnew(gone, "team", io.Discard)
+	for what, err := range map[string]error{"uninstall": uninstalls, "install": installs, "review": reviews, "no": a.declinePageHere(gone, "team")} {
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("a cancelled %s: %v", what, err)
+		}
+	}
+	if _, err := os.Stat(a.Layout.BuiltForReview("team")); err != nil || whatsThere(a) != before || shownPages(a) != "about work" {
+		t.Fatalf("%v, had %s, has %s, showing %s", err, before, whatsThere(a), shownPages(a))
 	}
 }

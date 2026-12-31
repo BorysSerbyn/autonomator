@@ -100,8 +100,12 @@ func (a *App) uninstallPageHere(ctx context.Context, id string) (PageChanged, er
 	if err != nil {
 		return PageChanged{}, err
 	}
-	a.pages.Lock()
-	defer a.pages.Unlock()
+	itsTurnEnds, err := a.waitsItsTurn(ctx)
+	if err != nil {
+		return PageChanged{}, err
+	}
+	defer itsTurnEnds()
+	ctx = context.WithoutCancel(ctx)
 	if err := os.RemoveAll(a.Layout.BuiltForReview(id)); err != nil {
 		return PageChanged{}, err
 	}

@@ -278,6 +278,16 @@ func dirHash(dir string) (string, error) {
 }
 
 func hashOfFolder(dir string, without func(name string) bool) (string, error) {
+	files, err := hashesIn(dir, without)
+	if err != nil {
+		return "", err
+	}
+	return hashOfFiles(files), nil
+}
+
+func everyFile(string) (without bool) { return false }
+
+func hashesIn(dir string, without func(name string) bool) (map[string]string, error) {
 	files := map[string]string{}
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -300,8 +310,5 @@ func hashOfFolder(dir string, without func(name string) bool) (string, error) {
 		files[filepath.ToSlash(rel)] = h
 		return nil
 	})
-	if err != nil {
-		return "", err
-	}
-	return hashOfFiles(files), nil
+	return files, err
 }
