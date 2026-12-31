@@ -144,6 +144,11 @@ func (a Actual) Split(now time.Time, staleness time.Duration) (fresh, stale Actu
 	return fresh, stale
 }
 
+func (a Actual) Latest(most int) (latest, older Actual) {
+	at := max(0, len(a.events)-most)
+	return Actual{a.holding(a.events[at:])}, Actual{a.holding(a.events[:at])}
+}
+
 func (e Expected) Act(origin string) Actual {
 	o := e.facts
 	o.origin = origin

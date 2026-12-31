@@ -275,13 +275,20 @@ func (r *automationRun) takesWhatsNext(now time.Time) error {
 	if next.CatchesUp() {
 		return nil
 	}
-	r.due, r.occ = next, next.For(n.name)
-	fresh, old := r.occ.Split(now, n.runnable().Config.Staleness)
-	if old.Empty() || r.occ.IsATime() {
+	if r.due, r.occ = next, next.For(n.name); r.occ.IsATime() {
 		return nil
 	}
-	r.occ = fresh
-	return n.history().turnsAway(notRun(old, droppedRun(nil, "not run: it went stale waiting for its turn")))
+	fresh, old := r.occ.Split(now, n.runnable().Config.Staleness)
+	takes, tooMany := fresh.Latest(occurrence.MaxBatch)
+	r.occ = takes
+	var errs []error
+	if !old.Empty() {
+		errs = append(errs, n.history().turnsAway(notRun(old, droppedRun(nil, "not run: it went stale waiting for its turn"))))
+	}
+	if !tooMany.Empty() {
+		errs = append(errs, n.history().turnsAway(notRun(tooMany, oneTooMany(occurrence.MaxBatch, "events"))))
+	}
+	return errors.Join(errs...)
 }
 
 func daemonStops(ctx context.Context) bool {

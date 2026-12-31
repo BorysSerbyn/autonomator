@@ -96,22 +96,18 @@ func (n *runHistory) turnsAwayWhatCantWait(context.Context, *App, tryAgain) (own
 	if of == nil {
 		return nil, nil
 	}
-	if late, tooMany := of.whatCantWait(time.Now()); len(late)+len(tooMany) == 0 {
+	if away, tooMany := of.whatCantWait(time.Now()); len(away)+len(tooMany) == 0 {
 		return nil, nil
 	}
 	return func(n *runHistory) error {
-		var errs []error
 		now := time.Now()
-		late, tooMany := of.whatCantWait(now)
-		for _, occ := range late {
-			ago, _ := occ.Stale(now, 0)
-			errs = append(errs, n.turnsAway(itMissed(occ, ago, nil)))
+		away, tooMany := of.whatCantWait(now)
+		if of.pausesFor(tooMany, now) == nil {
+			away = append(away, tooMany...)
 		}
-		if of.pausesFor(tooMany, now) != nil {
-			return errors.Join(errs...)
-		}
-		for _, occ := range tooMany {
-			errs = append(errs, n.turnsAway(notRun(occ, droppedRun(nil, fmt.Sprintf("not run: %d runs of it were waiting already", MaxWaiting))).counts()))
+		var errs []error
+		for _, is := range away {
+			errs = append(errs, n.turnsAway(is))
 		}
 		return errors.Join(errs...)
 	}, nil
@@ -127,7 +123,7 @@ func (n *automation) pausesWhenDueTooOften(context.Context, *App, tryAgain) (own
 	return func(n *automation) error { return n.paused.holds(*is) }, nil
 }
 
-func (n *automation) pausesFor(tooMany []occurrence.Actual, now time.Time) *pause {
+func (n *automation) pausesFor(tooMany []*turnedAway, now time.Time) *pause {
 	if len(tooMany) == 0 {
 		return nil
 	}
@@ -139,7 +135,7 @@ func (n *automation) pausesFor(tooMany []occurrence.Actual, now time.Time) *paus
 	return &pause{PastRate: new(dueTooOften(rate, times, ""))}
 }
 
-func (n *automation) whatCantWait(now time.Time) (late, tooMany []occurrence.Actual) {
+func (n *automation) whatCantWait(now time.Time) (away, tooMany []*turnedAway) {
 	def, waiting := n.runnable(), n.toDo().items.Waiting()
 	if def == nil || len(waiting) == 0 || n.history().cantBeSaved() {
 		return nil, nil
@@ -149,25 +145,32 @@ func (n *automation) whatCantWait(now time.Time) (late, tooMany []occurrence.Act
 		room++
 	}
 	for _, i := range waiting {
-		_, stale := i.For(n.name).Stale(now, def.Config.Staleness)
-		if !stale && len(waiting) <= MaxWaiting {
+		late, stale := i.For(n.name).Stale(now, def.Config.Staleness)
+		if !stale && len(waiting) <= MaxWaiting && len(i.Events) <= occurrence.MaxBatch {
 			continue
 		}
 		left, unread := n.leftOf(i)
+		_, pastBatch := left.For(n.name).Latest(occurrence.MaxBatch)
 		switch {
 		case left.IsOver() || unread != nil:
 		case stale:
-			late = append(late, left.For(n.name))
+			away = append(away, itMissed(left.For(n.name), late, nil))
 		case room == 0:
-			tooMany = append(tooMany, left.For(n.name))
+			tooMany = append(tooMany, notRun(left.For(n.name), oneTooMany(MaxWaiting, "runs")).counts())
 		default:
-			room--
+			if room--; !pastBatch.Empty() {
+				away = append(away, notRun(pastBatch, oneTooMany(occurrence.MaxBatch, "events")))
+			}
 		}
 	}
-	if len(late)+len(tooMany) > 0 && n.assess().off() != "" {
+	if len(away)+len(tooMany) > 0 && n.assess().off() != "" {
 		return nil, nil
 	}
-	return late, tooMany
+	return away, tooMany
+}
+
+func oneTooMany(most int, of string) runstatus.Run {
+	return droppedRun(nil, fmt.Sprintf("not run: %d %s of it were waiting already", most, of))
 }
 
 func (n *automation) turnsAwayWhatWaits(why string) (some bool, err error) {

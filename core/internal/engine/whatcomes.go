@@ -128,23 +128,15 @@ func (n *toDoList) takesInWhatComes(_ context.Context, _ *App, by mainloop.Fired
 func (n *toDoList) takesIn(ev occurrence.Observed, of *automation, l occurrence.Listener) error {
 	is := n.hears(ev, l)
 	n.moveTo(is.Place)
-	if heardAt := cmp.Or(ev.Heard, time.Now()); !is.Due.Empty() && of.takes(is.Due, heardAt) {
-		return n.takesOn(is.Due, heardAt, of, l)
+	if is.Due.Empty() || ev.Stream != theClock && !n.isFor(ev, of) {
+		return nil
 	}
-	return nil
+	return n.takesOn(is.Due, cmp.Or(ev.Heard, time.Now()), of, l)
 }
 
-func (n *automation) takes(what occurrence.Actual, heardAt time.Time) bool {
-	rd := n.assess()
-	if rd.off() != "" {
-		return false
-	}
-	if late, stale := what.Stale(heardAt, rd.Config.Staleness); stale && !rd.Config.StandsAlone && !what.IsATime() {
-		log, _ := what.MissedText(late)
-		logf("%s: %s", n.name, log)
-		return false
-	}
-	return true
+func (n *toDoList) isFor(ev occurrence.Observed, of *automation) bool {
+	is, logged := n.g.streamLog(ev.Stream).IsFor(ev.ID, n.name)
+	return is || !logged && of.takes(ev)
 }
 
 func (n *toDoList) misses(times []time.Time) error {

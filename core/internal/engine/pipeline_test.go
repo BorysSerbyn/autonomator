@@ -600,7 +600,7 @@ func TestAnEventItsStreamPrintedIsHeardThoughTheStreamStopsWhileItWaits(t *testi
 			case <-time.After(5 * time.Second):
 				t.Fatal("a controller that hangs holds the stop back")
 			}
-			waitUntil(t, "the event kept for the next start", func() bool { return len(a.graph.automation("open-meet").toDo().items.Waiting()) == 1 })
+			waitUntil(t, "the event kept for the next start", func() bool { return slices.Equal(stillWaiting(t, a, "cal"), []string{"1"}) })
 			free()
 			p.loop.Going.Wait()
 			if run := lastRunOf(a, "open-meet"); run != nil {

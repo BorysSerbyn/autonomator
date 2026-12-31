@@ -33,6 +33,7 @@ type runHistory struct {
 	runs    *archive.Archive[history.Entry]
 	unfiled unsaved
 	costing value[string]
+	onEvents value[string]
 }
 
 type whatRuns interface {
@@ -163,6 +164,9 @@ func (n *runHistory) files(e history.Entry) (history.Entry, error) {
 	e = n.named(e)
 	if costMoney(&e) {
 		n.costing.Store(&e.ID)
+	}
+	if e.Origin == occurrence.OnEvent {
+		n.onEvents.Store(&e.ID)
 	}
 	var err error
 	if _, there := n.has(e.ID); there {

@@ -32,6 +32,11 @@ func (e *Entry) Names(ev occurrence.Observed) bool {
 	return slices.ContainsFunc(e.Events, ev.Is) || slices.ContainsFunc(e.EventsNamed, func(name string) bool { return name == ev.Key() })
 }
 
+func (e *Entry) IsFor(ev occurrence.Observed) bool {
+	_, left := WhatFor{Events: []occurrence.Observed{ev}}.RanIn(e)
+	return e.Origin == occurrence.OnEvent && left.IsOver()
+}
+
 func (e *Entry) namesAll() bool { return len(e.Events) > 0 && e.EventsNotKept == len(e.EventsNamed) }
 
 func (w WhatFor) IsOver() bool { return w.Time == nil && len(w.Events) == 0 }

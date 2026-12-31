@@ -20,16 +20,12 @@ type logEntry struct {
 	At      time.Time `json:"at"`
 	Cursor  string    `json:"cursor,omitempty"`
 	Failing *Failure  `json:"failing,omitempty"`
-	HandsOn *ToHandOn `json:"handsOn,omitempty"`
+	Waits   *waiting  `json:"handsOn,omitempty"`
 }
 
-type ToHandOn struct {
+type waiting struct {
 	occurrence.Observed
-	HeardBy []string `json:"heardBy,omitempty"`
-}
-
-func (h ToHandOn) IsFor(name string) bool {
-	return len(h.HeardBy) == 0 || slices.Contains(h.HeardBy, name)
+	For []string `json:"heardBy,omitempty"`
 }
 
 type Failure struct {
@@ -40,9 +36,20 @@ type Failure struct {
 func (e logEntry) Filed() (string, time.Time) { return e.id, e.At }
 func (e logEntry) FiledAs(id string) logEntry { e.id = id; return e }
 
-func (e logEntry) handsOn() bool { return e.HandsOn != nil }
+func (e logEntry) waits() bool { return e.Waits != nil }
 
-var logKept = archive.Keep[logEntry]{Newest: MaxSeen, While: logEntry.handsOn}
+func (e logEntry) waitsFor(name string) bool { return e.waits() && slices.Contains(e.Waits.For, name) }
+
+func inShort(e logEntry) logEntry {
+	if e.waits() {
+		ev := e.Waits.Observed
+		ev.Data = nil
+		e.Waits = &waiting{ev, e.Waits.For}
+	}
+	return e
+}
+
+var logKept = archive.Keep[logEntry]{Newest: MaxSeen, While: logEntry.waits, As: inShort}
 
 type Log struct {
 	a        *archive.Archive[logEntry]
@@ -113,14 +120,26 @@ func (l Log) rewriteNewest(at time.Time, rewrite func(*logEntry)) error {
 		_, err := l.a.Append(is)
 		return err
 	}
+	whole, err := l.whole(is)
+	if err != nil {
+		return err
+	}
+	is.Waits = whole.Waits
 	return l.a.Change(is)
 }
 
-type WhoHears func(occurrence.Observed) (names []string, some bool)
+func (l Log) whole(e logEntry) (logEntry, error) {
+	if !e.waits() {
+		return e, nil
+	}
+	return l.a.Get(e.id)
+}
 
-func NoOne(occurrence.Observed) (names []string, some bool) { return nil, false }
+type WhoTakes func(occurrence.Observed) (names []string, known bool)
 
-func (l Log) New(events []occurrence.Observed, cursor string, now time.Time, whoHears WhoHears) ([]occurrence.Observed, error) {
+func NoOne(occurrence.Observed) (names []string, known bool) { return nil, true }
+
+func (l Log) New(events []occurrence.Observed, cursor string, now time.Time, whoTakes WhoTakes) ([]occurrence.Observed, error) {
 	if l.a == nil {
 		return events, nil
 	}
@@ -134,8 +153,8 @@ func (l Log) New(events []occurrence.Observed, cursor string, now time.Time, who
 	for i, e := range fresh {
 		entry := logEntry{Event: e.ID, At: now, Cursor: l.Cursor()}
 		if !l.inMemory {
-			if names, some := whoHears(e); some {
-				entry.HandsOn = &ToHandOn{e, names}
+			if names, known := whoTakes(e); len(names) > 0 || !known {
+				entry.Waits = &waiting{e, names}
 			}
 		}
 		if i == len(fresh)-1 {
@@ -147,44 +166,96 @@ func (l Log) New(events []occurrence.Observed, cursor string, now time.Time, who
 	return fresh, errors.Join(append(errs, l.MoveTo(cursor, now))...)
 }
 
-func (l Log) ToHandOn() (evs []ToHandOn) {
+func (l Log) Waiting() (evs []occurrence.Observed, err error) {
 	if l.a == nil {
-		return nil
+		return nil, nil
 	}
+	var errs []error
 	for _, e := range l.a.Kept() {
-		if e.handsOn() {
-			ev := *e.HandsOn
-			ev.Heard = e.At
-			evs = append(evs, ev)
+		if !e.waits() {
+			continue
 		}
+		whole, err := l.whole(e)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		ev := whole.Waits.Observed
+		ev.Heard = e.At
+		evs = append(evs, ev)
 	}
-	return evs
+	return evs, errors.Join(errs...)
 }
 
-func (l Log) HandedOn(event string, exceptTo ...string) error {
+func (l Log) EachWaiting(do func(ev occurrence.Observed, whoFor []string)) {
+	if l.a == nil {
+		return
+	}
+	for _, e := range l.a.Kept() {
+		if e.waits() {
+			ev := e.Waits.Observed
+			ev.Heard = e.At
+			do(ev, e.Waits.For)
+		}
+	}
+}
+
+func (l Log) WaitsFor(name string) (since time.Time, waits bool) {
+	if l.a == nil {
+		return since, false
+	}
+	l.a.EachKept(func(e *logEntry) {
+		if !waits && e.waitsFor(name) {
+			since, waits = e.At, true
+		}
+	})
+	return since, waits
+}
+
+func (l Log) IsFor(event, name string) (is, logged bool) {
+	if l.a == nil {
+		return false, false
+	}
+	e, logged := l.a.Newest(func(e logEntry) bool { return e.Event == event })
+	return e.waitsFor(name), logged
+}
+
+func (l Log) WaitsForThese(event string, names []string) error {
+	return l.changesWaiting(event, func([]string) []string { return names })
+}
+
+func (l Log) WaitsNoMore(event string, forThese ...string) error {
+	return l.changesWaiting(event, func(names []string) []string {
+		return slices.DeleteFunc(slices.Clone(names), func(name string) bool { return slices.Contains(forThese, name) })
+	})
+}
+
+func (l Log) changesWaiting(event string, to func(names []string) []string) error {
 	if l.a == nil {
 		return nil
 	}
-	e, still := l.a.Newest(func(e logEntry) bool { return e.Event == event && e.handsOn() })
+	e, still := l.a.Newest(func(e logEntry) bool { return e.Event == event && e.waits() })
 	if !still {
 		return nil
 	}
-	switch len(exceptTo) {
-	case 0:
-		e.HandsOn = nil
-	case len(e.HandsOn.HeardBy):
-		return nil
-	default:
-		e.HandsOn = &ToHandOn{e.HandsOn.Observed, exceptTo}
+	names := to(e.Waits.For)
+	if len(names) == 0 {
+		e.Waits = nil
+		return l.a.Change(e)
 	}
-	return l.a.Change(e)
+	whole, err := l.whole(e)
+	if err != nil || len(names) == len(e.Waits.For) {
+		return err
+	}
+	whole.Waits.For = names
+	return l.a.Change(whole)
 }
 
 func (l Log) Stale(now time.Time) ([]string, error) {
 	listed, err := l.a.Listed()
 	held := map[string]bool{l.newest().id: true}
 	for _, e := range l.a.Kept() {
-		held[e.id] = held[e.id] || e.handsOn()
+		held[e.id] = held[e.id] || e.waits()
 	}
 	var ids []string
 	for i, f := range listed {

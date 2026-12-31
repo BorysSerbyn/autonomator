@@ -30,7 +30,7 @@ func pruneNotices(_ context.Context, a *App, _ tryAgain) (ownChange[*notifyTool]
 
 func (n *runHistory) prune(_ context.Context, a *App, _ tryAgain) (ownChange[*runHistory], error) {
 	vals, now := a.Settings(), time.Now()
-	keep := history.Retention{Before: now.AddDate(0, 0, -vals.Int("history.retention-days")), Most: vals.Int("history.max-runs"), NeededFrom: n.g.toDo(n.name).needsItsHistoryFrom(now)}
+	keep := history.Retention{Before: now.AddDate(0, 0, -vals.Int("history.retention-days")), Most: vals.Int("history.max-runs"), NeededFrom: n.neededFrom(now)}
 	aged, err := history.Pruned(n.runs, keep)
 	if len(aged) == 0 {
 		return nil, err
@@ -44,6 +44,14 @@ func (n *runHistory) prune(_ context.Context, a *App, _ tryAgain) (ownChange[*ru
 		return nil, err
 	}
 	return func(n *runHistory) error { return n.runs.Drop(aged...) }, err
+}
+
+func (n *runHistory) neededFrom(now time.Time) time.Time {
+	since := n.g.toDo(n.name).needsItsHistoryFrom(now)
+	if at, waits := n.g.waitsOnAStream(n.name); waits && (since.IsZero() || at.Before(since)) {
+		return at
+	}
+	return since
 }
 
 func pruneLog[T thing](of T, log func(T) *stateAndLog) deciding[T] {
