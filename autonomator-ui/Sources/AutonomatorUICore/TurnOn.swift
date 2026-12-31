@@ -141,7 +141,12 @@ public final class TurnOn<Row: Reviewable>: ObservableObject {
         error = await pending.run(allBelowToo ? "turn-on-all" : verb, label: label, then: turnedOn) { [cli] in
             await cli.background { $0.take(turnOn)?.message }
         }
-        if error == nil { showing = false }
+        if error == nil {
+            showing = false
+        } else if installs {
+            review = nil
+            await load()
+        }
     }
 
     private func signedIn() async {

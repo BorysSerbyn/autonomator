@@ -2117,7 +2117,7 @@
     },
     "note": {
       "type": "string",
-      "description": "Note says what's there already and is trusted and turned on with it, and\nwhat of mine it uses instead of its own."
+      "description": "Note says what's there already and is trusted with it, which of that stays\noff as I had paused it, and what of mine it uses instead of its own."
     },
     "warnings": {
       "items": {
@@ -2139,7 +2139,7 @@
     },
     "actions": {
       "$ref": "#/$defs/Actions",
-      "description": "Actions has install, which installs exactly what's reviewed here, trusts it\nand turns it on. Absent when there's nothing left to install, trust or turn on."
+      "description": "Actions has install, which installs exactly what's reviewed here, trusts it\nand turns it on, or nothing if any of it has changed since. Absent when there's nothing left to install, trust or turn on."
     }
   },
   "additionalProperties": false,

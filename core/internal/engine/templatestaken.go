@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"iter"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -58,7 +60,8 @@ func (a *App) takeFromTemplates(ctx context.Context, all []fromTemplate, log io.
 	if err != nil {
 		return nil, err
 	}
-	return a.takeIn(ctx, ready, map[string]trust.Approval{}, false)
+	taken := &templatesTaken{Approvals: map[string]trust.Approval{}}
+	return taken, a.takeIn(ctx, ready, taken)
 }
 
 type allPrepared []*prepared
@@ -82,8 +85,8 @@ func (a *App) prepareAll(ctx context.Context, all []fromTemplate, log io.Writer)
 	return ready, nil
 }
 
-func (a *App) takeIn(ctx context.Context, ready allPrepared, approved map[string]trust.Approval, turnOn bool) (*templatesTaken, error) {
-	taken := &templatesTaken{Approvals: approved, TurnOn: turnOn, Records: map[string]installs.Record{}, Chosen: map[string]map[string]string{}}
+func (a *App) takeIn(ctx context.Context, ready allPrepared, taken *templatesTaken) error {
+	taken.Records, taken.Chosen = map[string]installs.Record{}, map[string]map[string]string{}
 	var there []*prepared
 	for _, p := range ready {
 		err := a.putIn(ctx, p)
@@ -94,15 +97,22 @@ func (a *App) takeIn(ctx context.Context, ready allPrepared, approved map[string
 			err = a.notes(p, taken)
 		}
 		if err != nil {
-			return nil, errors.Join(p.failed(err), a.takeBack(ctx, there))
+			return errors.Join(p.failed(err), a.takeBack(ctx, there))
 		}
 	}
 	taken.At = time.Now()
-	if err := a.change(taken); err != nil {
-		return nil, errors.Join(err, a.takeBack(ctx, there))
+	heeded, err := a.graph.writer.applied(ctx, taken)
+	if err != nil {
+		return errors.Join(err, a.takeBack(ctx, there))
 	}
+	for _, of := range []iter.Seq[string]{maps.Keys(taken.Records), maps.Keys(taken.Approvals)} {
+		for key := range of {
+			_ = a.graph.saveState(key)
+		}
+	}
+	_ = heeded(context.WithoutCancel(ctx))
 	_ = a.graph.checkWhatsDue(ctx)
-	return taken, nil
+	return nil
 }
 
 func (a *App) prepare(ctx context.Context, p *prepared, log io.Writer) (err error) {
@@ -250,7 +260,8 @@ func (a *App) putBack(ctx context.Context, p *prepared) error {
 
 type templatesTaken struct {
 	Approvals map[string]trust.Approval
-	TurnOn    bool
+	TurnOn    []string
+	Page      *fileWritten
 	Records   map[string]installs.Record
 	Chosen    map[string]map[string]string
 	At        time.Time
@@ -270,14 +281,21 @@ func (c *templatesTaken) apply(g *graph) error {
 			return err
 		}
 	}
-	if err := (&trusted{c.Approvals, c.At}).apply(g); err != nil {
+	trusts := &trusted{c.Approvals, c.At}
+	if _, err := trusts.owners(g); err != nil {
 		return err
 	}
-	if c.TurnOn {
-		for id := range c.Approvals {
-			if n, pauses := g.exists.At(id).(pausable); pauses {
-				n.pausing().Store(nil)
-			}
+	if c.Page != nil {
+		if err := c.Page.apply(g); err != nil {
+			return err
+		}
+	}
+	if err := trusts.apply(g); err != nil {
+		return err
+	}
+	for _, id := range c.TurnOn {
+		if n, pauses := g.exists.At(id).(pausable); pauses {
+			n.pausing().Store(nil)
 		}
 	}
 	for name, values := range c.Chosen {

@@ -108,6 +108,8 @@ func wantsJSON(cmd *cobra.Command) bool {
 
 func isTerminal(f *os.File) bool { return term.IsTerminal(int(f.Fd())) }
 
+var askable = func() bool { return isTerminal(os.Stdin) }
+
 func orDash(s string) string {
 	if s == "" {
 		return "-"

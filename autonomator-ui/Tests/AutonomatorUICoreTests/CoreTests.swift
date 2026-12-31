@@ -341,6 +341,21 @@ private func digest(_ actions: String) -> String {
 }
 
 @MainActor
+@Test func aRefusedInstallIsReviewedAnew() async throws {
+    let (cli, log) = try scriptedCLI([
+        "pages review --json -- days":
+            #"{"id":"days","title":"Days","icon":"clock","installed":false,"dependencies":[],"actions":[{"name":"install","label":"Install…","command":["pages","install","days"]}]}"#,
+        "pages install days --json": "!review it again",
+    ])
+    let install = TurnOn<PageReview>(name: "Days", cli: cli, verb: "install") { $0.pagesReview("days") }
+    install.showing = true
+    await install.load()
+    await install.confirm()
+    #expect(install.showing && install.error == "review it again" && install.action != nil)
+    #expect(ran(log) == ["pages review --json -- days", "pages install days --json", "pages review --json -- days"])
+}
+
+@MainActor
 @Test func turningOnWithNoScreenReadsItFirstAndSaysWhyItCouldnt() async throws {
     let (cli, log) = try scriptedCLI([
         "automations show --json -- digest": digest(actions(("review", "routines trust digest --check"))),

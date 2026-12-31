@@ -274,12 +274,16 @@ func contentsAt(path string) (string, error) {
 }
 
 func dirHash(dir string) (string, error) {
+	return hashOfFolder(dir, func(name string) bool { return strings.HasPrefix(name, ".") })
+}
+
+func hashOfFolder(dir string, without func(name string) bool) (string, error) {
 	files := map[string]string{}
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if strings.HasPrefix(d.Name(), ".") && path != dir {
+		if path != dir && without(d.Name()) {
 			if d.IsDir() {
 				return filepath.SkipDir
 			}

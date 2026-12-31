@@ -2030,6 +2030,13 @@ components:
           items:
             $ref: '#/components/schemas/KeptInstalled'
           type: array
+        paused:
+          description: |-
+            Paused is what was there already, no longer trusted, and is trusted now, but
+            stays off as I had paused it.
+          items:
+            type: string
+          type: array
         removed:
           description: Removed is what uninstalling it removed.
           items:
@@ -2055,7 +2062,7 @@ components:
           $ref: '#/components/schemas/Actions'
           description: |-
             Actions has install, which installs exactly what's reviewed here, trusts it
-            and turns it on. Absent when there's nothing left to install, trust or turn on.
+            and turns it on, or nothing if any of it has changed since. Absent when there's nothing left to install, trust or turn on.
         dependencies:
           description: Dependencies are the permissions its automations need from the OS.
           items:
@@ -2104,8 +2111,8 @@ components:
           type: boolean
         note:
           description: |-
-            Note says what's there already and is trusted and turned on with it, and
-            what of mine it uses instead of its own.
+            Note says what's there already and is trusted with it, which of that stays
+            off as I had paused it, and what of mine it uses instead of its own.
           type: string
         review:
           $ref: '#/components/schemas/ReviewView'

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strings"
 
@@ -65,6 +66,7 @@ type PageChanged struct {
 	ID      string             `json:"id"`
 	Added   []string           `json:"added,omitempty" desc:"Added is what installing it added, each its kind and name. All of it is\ntrusted and on."`
 	Trusted []string           `json:"trusted,omitempty" desc:"Trusted is what was there already, not trusted, and is trusted and on now."`
+	Paused  []string           `json:"paused,omitempty" desc:"Paused is what was there already, no longer trusted, and is trusted now, but\nstays off as I had paused it."`
 	Removed []string           `json:"removed,omitempty" desc:"Removed is what uninstalling it removed."`
 	Kept    []KeptInstalled    `json:"kept,omitempty" desc:"Kept is what was left as it is: on installing, what was there already;\non uninstalling, what I installed myself, or something else needs."`
 	Unmet   []runstatus.Reason `json:"unmet,omitempty" desc:"Unmet is what still keeps its automations from running, each with its fix."`
@@ -98,6 +100,11 @@ func (a *App) uninstallPageHere(ctx context.Context, id string) (PageChanged, er
 	if err != nil {
 		return PageChanged{}, err
 	}
+	a.pages.Lock()
+	defer a.pages.Unlock()
+	if err := os.RemoveAll(a.Layout.BuiltForReview(id)); err != nil {
+		return PageChanged{}, err
+	}
 	_ = a.graph.settle(ctx)
 	going, kept, err := a.whatGoesWith(p)
 	if err == nil {
@@ -114,14 +121,18 @@ func (a *App) uninstallPageHere(ctx context.Context, id string) (PageChanged, er
 	if err != nil {
 		return done, fmt.Errorf("%s isn't uninstalled: %w", p.Title, err)
 	}
-	return done, a.pageIsInstalled(ctx, id, false)
+	return done, a.isntListed(ctx, id)
 }
 
-func (a *App) pageIsInstalled(ctx context.Context, id string, is bool) error {
-	if installed, err := a.graph.config().read().installedPages(); err != nil || slices.Contains(installed, id) == is {
+func (a *App) isntListed(ctx context.Context, id string) error {
+	if installed, err := a.graph.config().read().installedPages(); err != nil || !slices.Contains(installed, id) {
 		return err
 	}
-	return a.writesTheConfig(ctx, func() error {
+	return a.writesTheConfig(ctx, a.listsPage(id, false))
+}
+
+func (a *App) listsPage(id string, is bool) (write func() error) {
+	return func() error {
 		st := settings.Store{Path: a.Layout.Config()}
 		saved, err := st.Saved()
 		if err != nil {
@@ -136,7 +147,7 @@ func (a *App) pageIsInstalled(ctx context.Context, id string, is bool) error {
 			return st.Reset(settings.InstalledPages)
 		}
 		return st.Set(settings.InstalledPages, strings.Join(installed, ","))
-	})
+	}
 }
 
 type pagePlan struct {

@@ -20,11 +20,11 @@ type OptionalPage struct {
 type PageReview struct {
 	product.Page
 	Installed    bool            `json:"installed"`
-	Note         string          `json:"note,omitempty" desc:"Note says what's there already and is trusted and turned on with it, and\nwhat of mine it uses instead of its own."`
+	Note         string          `json:"note,omitempty" desc:"Note says what's there already and is trusted with it, which of that stays\noff as I had paused it, and what of mine it uses instead of its own."`
 	Warnings     []string        `json:"warnings,omitempty" desc:"Warnings are what to know of its automations before they're turned on."`
 	Dependencies []DependencyRow `json:"dependencies" desc:"Dependencies are the permissions its automations need from the OS."`
 	Review       *ReviewView     `json:"review,omitempty" desc:"Review is what a yes trusts, each with what it runs or can reach, and what\nstill keeps its automations from running afterwards."`
-	Actions      Actions         `json:"actions,omitempty" desc:"Actions has install, which installs exactly what's reviewed here, trusts it\nand turns it on. Absent when there's nothing left to install, trust or turn on."`
+	Actions      Actions         `json:"actions,omitempty" desc:"Actions has install, which installs exactly what's reviewed here, trusts it\nand turns it on, or nothing if any of it has changed since. Absent when there's nothing left to install, trust or turn on."`
 }
 
 func OptionalPages(facts []engine.PageFacts) []OptionalPage { return each(facts, optionalPage) }
@@ -89,6 +89,9 @@ func ReviewOfPage(f engine.PageReview, now time.Time) PageReview {
 	var notes []string
 	if len(f.There) > 0 {
 		notes = append(notes, "Already there, and trusted and turned on with it: "+strings.Join(f.There, ", ")+".")
+	}
+	if len(f.Paused) > 0 {
+		notes = append(notes, "Already there, and trusted with it, but still off as you paused it: "+strings.Join(f.Paused, ", ")+".")
 	}
 	for _, k := range f.Kept {
 		if k.Another {

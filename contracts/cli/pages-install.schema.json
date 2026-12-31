@@ -146,6 +146,13 @@
       "type": "array",
       "description": "Trusted is what was there already, not trusted, and is trusted and on now."
     },
+    "paused": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "description": "Paused is what was there already, no longer trusted, and is trusted now, but\nstays off as I had paused it."
+    },
     "removed": {
       "items": {
         "type": "string"

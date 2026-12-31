@@ -483,6 +483,7 @@ type PageChanged struct {
 	ID      string            `json:"id"`
 	Added   []string          `json:"added,omitempty"`
 	Trusted []string          `json:"trusted,omitempty"`
+	Paused  []string          `json:"paused,omitempty"`
 	Removed []string          `json:"removed,omitempty"`
 	Kept    []KeptInstalled   `json:"kept,omitempty"`
 	Unmet   []RunStatusReason `json:"unmet,omitempty"`

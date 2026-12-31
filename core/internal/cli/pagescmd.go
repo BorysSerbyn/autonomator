@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"slices"
 	"strings"
 	"text/tabwriter"
@@ -137,7 +136,7 @@ func newPagesInstallCmd() *cobra.Command {
 		Short: "Install a page: review what it works with, then install, trust and turn on all of it with one yes",
 		Long: "Shows what `pages review` shows, then asks. The yes adds every template the page works with, with all that they need, trusts exactly what was shown, turns it on, " +
 			"and shows the page. If one can't be installed, none is. What's there already is kept as it is, and stays when the page is uninstalled: one that isn't trusted " +
-			"is shown, trusted and turned on with the rest, and one you trusted and paused stays paused. " +
+			"is shown and trusted with the rest, and turned on unless you had paused it. " +
 			"Run it again for what the page has come to work with since, or what you deleted. " +
 			"With no page, in a terminal, it asks about each that isn't installed (the installer runs it on a first install).",
 		Example: "  " + product.Command + " pages install work        # shows what it can do, and asks\n" +
@@ -168,7 +167,7 @@ func reviewAndInstallPage(cmd *cobra.Command, client *engine.Client, id string, 
 	}
 	if v.Actions.Has("install") {
 		if err := confirmTrust(cmd, yes, "\nDo you want "+v.Title+"? Yes installs it, trusts what's listed above and turns it on"); err != nil {
-			return err
+			return errors.Join(err, client.DeclinePage(cmd.Context(), id))
 		}
 	}
 	return installPage(cmd, client, id, shown)
@@ -184,7 +183,8 @@ func installPage(cmd *cobra.Command, client *engine.Client, id, shown string) er
 			warn(cmd, said.T(views.NotItsOwn(k, id)))
 		}
 	}
-	text := "Installed " + id + "." + listed("Added, trusted and turned on", done.Added) + listed("There already, now trusted and turned on", done.Trusted)
+	text := "Installed " + id + "." + listed("Added, trusted and turned on", done.Added) + listed("There already, now trusted and turned on", done.Trusted) +
+		listed("There already, now trusted, still off as you paused it", done.Paused)
 	for _, p := range done.Unmet {
 		text += "\nBefore all of it runs, " + problemSaid(p)
 	}
@@ -199,7 +199,7 @@ func listed(what string, names []string) string {
 }
 
 func offerPages(cmd *cobra.Command, client *engine.Client) error {
-	if !isTerminal(os.Stdin) {
+	if !askable() {
 		return errors.New("name the page to install: `" + product.Command + " pages list` lists them")
 	}
 	pages, err := optionalPages(cmd, client)

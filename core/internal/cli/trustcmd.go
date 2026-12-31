@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -174,7 +173,7 @@ func confirmTrust(cmd *cobra.Command, yes bool, question string) error {
 	switch {
 	case yes:
 		return nil
-	case !isTerminal(os.Stdin):
+	case !askable():
 		return errors.New("trusting is your decision: run it in a terminal, or add --yes after reviewing the above")
 	case !newPrompt(cmd).Confirm(question, false):
 		return errors.New("nothing changed")

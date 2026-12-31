@@ -210,12 +210,15 @@ func (t *turnOn) open() {
 		t.confirmB.Importance = widget.HighImportance
 		title := "Turn on " + t.name
 		if a, _ := t.action(); t.verb == installs {
-			t.review, title = nil, "Install "+t.name
+			title = "Install " + t.name
 		} else if t.verb != "turn-on" {
 			title = strings.TrimSuffix(a.Label, "…") + " " + t.name
 		}
 		t.dialog = showModal(t.win, title, []fyne.CanvasObject{widget.NewButton("Cancel", t.cancel), t.allB, t.confirmB},
 			func() { t.showing, t.dialog = false, nil })
+	}
+	if t.verb == installs {
+		t.review = nil
 	}
 	t.reload()
 	t.update()

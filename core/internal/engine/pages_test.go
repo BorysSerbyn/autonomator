@@ -8,10 +8,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 )
@@ -314,15 +316,6 @@ func TestAPagesOneYesTrustsAndTurnsOnWhatItsReviewShows(t *testing.T) {
 	}
 }
 
-func TestAPageThatIsntWhatWasShownIsntInstalled(t *testing.T) {
-	a := withPages(t)
-	r := reviewsPage(t, a, "work")
-	writeTemplateExe(t, filepath.Join(product.TemplatesDir, "work", "counts", "run"), "#!/bin/sh\necho other\n")
-	if _, err := a.installPageHere(t.Context(), "work", r.Shown, io.Discard); err == nil || !strings.Contains(err.Error(), "shown") || whatsThere(a) != "" || shownPages(a) != "about" {
-		t.Fatalf("%v, with %s", err, whatsThere(a))
-	}
-}
-
 func TestAPageInstallsTheBuildThatWasShown(t *testing.T) {
 	a := withPages(t)
 	writeTemplateFile(t, filepath.Join(product.TemplatesDir, "work", "counts", templates.ManifestFile),
@@ -361,12 +354,118 @@ func TestWhatWasThereIsTrustedWithAPageOnlyAsShown(t *testing.T) {
 	}
 }
 
+func TestAPageThatIsntWhatWasShownIsntInstalled(t *testing.T) {
+	at := func(parts ...string) string {
+		return filepath.Join(append([]string{product.TemplatesDir, "work"}, parts...)...)
+	}
+	brief := func(t *testing.T, schedule string) {
+		writeTemplateFile(t, at("brief.prompt"), "---\ndescription: Says what came\nautonomator.llmProviders: [mine]\nautonomator.schedule: "+schedule+"\nautonomator.outcome: {done: Done, nothingToDo: []}\n---\nSay it.\n")
+	}
+	mine := func(t *testing.T, a *App, model string) {
+		ok(0, providers.Write(a.Layout.Providers(), "mine", map[string]string{"url": "http://localhost:1/v1", "model": model}))(t)
+		told(t, a)
+	}
+	for name, changes := range map[string]func(t *testing.T, a *App){
+		"its program":         func(t *testing.T, _ *App) { writeTemplateExe(t, at("counts", "run"), "#!/bin/sh\necho other\n") },
+		"a prompt's schedule": func(t *testing.T, _ *App) { brief(t, "0 10 * * *") },
+		"a file its plugin uses": func(t *testing.T, _ *App) {
+			writeTemplateFile(t, at("chat", ".helper", "words.py"), "say = 'other'\n")
+		},
+		"a file beside what was built": func(t *testing.T, a *App) {
+			built, _ := filepath.Glob(filepath.Join(a.Layout.BuiltForReview("work"), "*", "stage"))
+			writeTemplateFile(t, filepath.Join(built[0], "words.py"), "say = 'other'\n")
+		},
+		"the model its provider runs": func(t *testing.T, a *App) { mine(t, a, "other") },
+		"what's there already":        func(t *testing.T, a *App) { installsItself(t, a, "work/counts", "") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := withPages(t)
+			brief(t, "0 9 * * *")
+			mine(t, a, "this")
+			writeTemplateFile(t, at("chat", templates.ManifestFile), "description: Chat\nbuild:\n  command: [sh, -c, 'cp main.sh \"$0\"', \"{{output}}\"]\n")
+			writeTemplateFile(t, at("chat", "plugin.yaml"), "description: Chat\ncommand: ./server\n")
+			writeTemplateExe(t, at("chat", "main.sh"), "#!/bin/sh\n. ./.helper/words.py\n")
+			writeTemplateFile(t, at("chat", ".helper", "words.py"), "say = 'this'\n")
+			product.Pages[1].Templates = []string{"work/counts", "work/chat", "work/brief"}
+			r := reviewsPage(t, a, "work")
+			changes(t, a)
+			before := whatsThere(a)
+			if _, err := a.installPageHere(t.Context(), "work", r.Shown, io.Discard); err == nil || !strings.Contains(err.Error(), "shown") || whatsThere(a) != before || shownPages(a) != "about" {
+				t.Fatalf("%v, with %s", err, whatsThere(a))
+			}
+		})
+	}
+}
+
 func TestAPageThatFailsPartwayIsUndoneWhole(t *testing.T) {
 	a := withPages(t)
+	installsItself(t, a, "work/ticks", "")
 	r := reviewsPage(t, a, "work")
-	ok(0, os.RemoveAll(a.Layout.Plugins()))(t)
-	ok(0, os.WriteFile(a.Layout.Plugins(), nil, 0o600))(t)
-	if _, err := a.installPageHere(t.Context(), "work", r.Shown, io.Discard); err == nil || whatsThere(a) != "" || shownPages(a) != "about" {
-		t.Fatalf("%v, with %s, showing %s", err, whatsThere(a), shownPages(a))
+	_ = os.Remove(a.Layout.Config() + ".lock")
+	ok(0, os.Mkdir(a.Layout.Config()+".lock", 0o700))(t)
+	_, err := a.installPageHere(t.Context(), "work", r.Shown, io.Discard)
+	if err == nil || !strings.HasPrefix(err.Error(), "Work isn't installed") || !strings.Contains(err.Error(), ".lock") {
+		t.Fatalf("not stopped as the page is listed, with everything in place: %v", err)
+	}
+	if whatsThere(a) != "stream:ticks" || untrustedOrOff(a) != "stream:ticks" || shownPages(a) != "about" {
+		t.Fatalf("left %s, untrusted %s, showing %s", whatsThere(a), untrustedOrOff(a), shownPages(a))
+	}
+}
+
+func TestInstallingAPageTwiceAtOnceLeavesItInstalled(t *testing.T) {
+	a := withPages(t)
+	r := reviewsPage(t, a, "work")
+	var both sync.WaitGroup
+	for range 2 {
+		both.Go(func() { _, _ = a.installPageHere(t.Context(), "work", r.Shown, io.Discard) })
+	}
+	both.Go(func() { _, _ = a.reviewPageAnew(t.Context(), "work", io.Discard) })
+	both.Wait()
+	if shownPages(a) != "about work" || untrustedOrOff(a) != "" || whatsThere(a) != "automation:counts plugin:chat stream:ticks" {
+		t.Fatalf("showing %s with %s, off %s", shownPages(a), whatsThere(a), untrustedOrOff(a))
+	}
+}
+
+func TestWhatIPausedStaysPausedThoughAPageTrustsItAgain(t *testing.T) {
+	a := withPages(t)
+	installsItself(t, a, "work/sums", "")
+	trusts(t, a, Hooks, "sums")
+	folder := filepath.Dir(ok(a.find(Hooks, "sums"))(t).Path())
+	writeTemplateExe(t, filepath.Join(folder, "run"), "#!/bin/sh\necho changed\n")
+	told(t, a)
+	r := reviewsPage(t, a, "team")
+	if !slices.Equal(r.Paused, []string{"automation sums"}) || !slices.ContainsFunc(r.Unmet, func(why runstatus.Reason) bool { return strings.Contains(why.Text, "sums is paused") }) {
+		t.Fatalf("says %v stays paused: %+v", r.Paused, r.Unmet)
+	}
+	ok(a.installPageHere(t.Context(), "team", r.Shown, io.Discard))(t)
+	sums := a.graph.automation("sums")
+	if !reviewOf(sums).Trusted || sums.pausing().Load() == nil || untrustedOrOff(a) != "automation:sums" {
+		t.Fatalf("off: %s", untrustedOrOff(a))
+	}
+}
+
+func TestAPageHalfInstalledAsTheDaemonDiedIsUndone(t *testing.T) {
+	for name, dies := range map[string]func(t *testing.T, a *App, r pageReviewed){
+		"with one thing in": func(t *testing.T, a *App, r pageReviewed) { ok(0, a.putIn(t.Context(), r.ready[0]))(t) },
+		"with the page listed": func(t *testing.T, a *App, r pageReviewed) {
+			ok(a.installPageHere(t.Context(), "work", r.Shown, io.Discard))(t)
+			ok(0, r.notedIn(a.Layout.BuiltForReview("work")))(t)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := withPages(t)
+			installsItself(t, a, "work/ticks", "")
+			r := ok(a.reviewPage(t.Context(), "work", io.Discard))(t)
+			ok(0, r.notedIn(a.Layout.BuiltForReview("work")))(t)
+			dies(t, a, r)
+			if whatsThere(a) == "stream:ticks" {
+				t.Fatal("nothing was put in")
+			}
+			ok(0, a.undoesHalfInstalledPages(t.Context()))(t)
+			left, _ := filepath.Glob(filepath.Join(a.Layout.Plugins(), ".chat*"))
+			if _, err := os.Stat(a.Layout.Reviewed()); whatsThere(a) != "stream:ticks" || shownPages(a) != "about" || len(left) > 0 || err == nil {
+				t.Fatalf("left %s, %v, showing %s (%v)", whatsThere(a), left, shownPages(a), err)
+			}
+		})
 	}
 }

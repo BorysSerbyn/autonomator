@@ -260,6 +260,17 @@ func TestAPageIsInstalledWithOneReviewAndOneYes(t *testing.T) {
 		t.Fatalf("installed without a yes: %+v", rows)
 	}
 
+	swap(t, &askable, func() bool { return true })
+	if said, err := cliIn(t, cfg, "\n", "pages", "install", "days"); err == nil || !strings.Contains(said, "[y/N]") || !strings.Contains(err.Error(), "nothing changed") {
+		t.Fatalf("Enter is taken for a yes: %v\n%s", err, said)
+	}
+	if rows := cliJSON[[]views.HookView](t, cfg, "automations", "list"); len(rows) > 0 {
+		t.Fatalf("installed by pressing Enter: %+v", rows)
+	}
+	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(cfg), "built-for-review", "*")); len(left) > 0 {
+		t.Errorf("a no left %v", left)
+	}
+
 	review := cliJSON[views.PageReview](t, cfg, "pages", "review", "days")
 	i := slices.IndexFunc(review.Actions, func(a views.Action) bool { return a.Name == "install" })
 	done := cliJSON[engine.PageChanged](t, cfg, review.Actions[i].Command...)
