@@ -555,3 +555,32 @@ func TestWhatNeverRanIsAGapWithWhatItsEventHeld(t *testing.T) {
 		})
 	}
 }
+
+func TestWhatWaitedAsItsStreamWasDeletedIsCaughtUpOnWithWhatItHeldOnceTheStreamIsBack(t *testing.T) {
+	a := testApp(t)
+	mine := func(a *App) { addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n") }
+	mine(a)
+	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook+"each-run: stands-alone\n", "cat >> got.jsonl\n")
+	for _, id := range []string{"1", "2"} {
+		ev := event(id, "meeting.started", time.Now())
+		ev.Heard, ev.Data = ev.At, map[string]any{"link": "held by " + id}
+		must(t, a.graph.streamLog("cal").WaitsAlsoFor(ev, "open-meet"))
+	}
+	ok(asked(a).Delete(Streams, "cal"))(t)
+	if gaps := ok(asked(a).Gaps("open-meet", time.Now()))(t); len(gaps) != 2 {
+		t.Fatalf("its gaps once its stream is deleted: %+v", gaps)
+	}
+	if err := NewClient(a.Layout).StartCatchUp(t.Context(), "open-meet", nil); err == nil {
+		t.Fatal("it's caught up on while its stream isn't installed")
+	}
+	a = a.reloaded(t)
+	mine(a)
+	caughtUpBy(t, a, "open-meet")
+	got := mustRead(t, filepath.Join(a.Layout.ProgramData("open-meet"), "got.jsonl"))
+	if ids := gotEvents(a, "open-meet"); !slices.Equal(ids, []string{"1", "2"}) || !strings.Contains(got, "held by 1") || !strings.Contains(got, "held by 2") {
+		t.Fatalf("caught up with %q: %s", ids, got)
+	}
+	if gaps := ok(asked(a).Gaps("open-meet", time.Now()))(t); len(gaps) != 0 {
+		t.Fatalf("still gaps: %+v", gaps)
+	}
+}
