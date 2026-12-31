@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"io"
 	"maps"
 	"path/filepath"
 	"strings"
@@ -14,7 +15,7 @@ import (
 )
 
 func TestWithTheClockSetBackWhatWaitsAndWhatsCaughtUpOnRunsOnce(t *testing.T) {
-	const front = "executable: ./act\nwrites: false\neach-run: stands-alone\nstaleness: 100h\nrate: 100\n"
+	const front = "executable: ./act\nwrites: false\neach-run: stands-alone\nstaleness: 100h\n"
 	ahead := hoursAgo(-2)
 	for what, c := range map[string]struct {
 		trigger string
@@ -25,7 +26,7 @@ func TestWithTheClockSetBackWhatWaitsAndWhatsCaughtUpOnRunsOnce(t *testing.T) {
 			c.at(ahead.Add(time.Minute))
 			return []string{occurrence.Key(ahead)}
 		}},
-		"an event": {"on: {stream: cal, type: meeting.started}\n", func(t *testing.T, c *onTheClock) []string {
+		"an event": {"on: {stream: cal, type: meeting.started}\nrate: 100\n", func(t *testing.T, c *onTheClock) []string {
 			ev := event("1", "meeting.started", ahead)
 			ev.Heard = ahead
 			must(t, c.p.disp.Take(t.Context(), waitsInLine(c.a, occurrence.Of("sheet", occurrence.OnEvent, ev))))
@@ -45,7 +46,11 @@ func TestWithTheClockSetBackWhatWaitsAndWhatsCaughtUpOnRunsOnce(t *testing.T) {
 				p := listen(t, a)
 				clock := &onTheClock{t: t, a: a, p: p, tick: ticksOn(t, p)}
 				clock.at(time.Now())
-				askedToRun(a, "sheet")
+				byHand := occurrence.At("sheet", occurrence.Manual, time.Now())
+				if a.graph.automation("sheet").runnable().On != nil {
+					byHand = occurrence.Of("sheet", occurrence.Manual, event("0", "meeting.started", time.Now()))
+				}
+				a.graph.asks(t.Context(), newRunAsk(t.Context(), byHand, false, "", io.Discard))
 				waitUntil(t, "a run by hand", func() bool { return has(a.graph.automation("sheet"), runstatus.OutcomeRunning) })
 				want := map[string]int{}
 				for _, key := range c.comes(t, clock) {
