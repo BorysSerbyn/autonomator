@@ -25,6 +25,7 @@ type Settings struct {
 	loadError      string
 	loginItems     *contract.LoginItemsOutput
 	loginError     string
+	pages          *optionalPages
 	providers      *providers
 	remotes        *remotes
 	expanded       map[string]bool
@@ -40,6 +41,7 @@ func NewSettings(c cli.CLI, win fyne.Window, follow Follow, async, aside Async, 
 	s.scroll = container.NewVScroll(container.NewVBox())
 	resized := func() { s.scroll.Refresh() }
 	s.providers, s.remotes = newProviders(c, win, async, aside, resized), newRemotes(c, win, async, resized)
+	s.pages = newOptionalPages(c, win, async, aside, resized)
 	s.providers.draw()
 	s.remotes.draw()
 	return s
@@ -57,6 +59,7 @@ func (s *Settings) Load() {
 		s.follow(ctx, s.providers.followed, "providers", "list", "--watch")
 		s.follow(ctx, s.remotes.followed, "remotes", "list", "--watch")
 	})
+	s.pages.read()
 	s.read()
 }
 
@@ -170,7 +173,7 @@ func (s *Settings) render() fyne.CanvasObject {
 	if s.loadError != "" {
 		return container.NewVBox(banner("No settings", s.loadError))
 	}
-	box := container.NewVBox(card(false, s.startAtLogin()), s.providers.view, s.remotes.view)
+	box := container.NewVBox(card(false, s.startAtLogin()), s.pages.view, s.providers.view, s.remotes.view)
 	for _, g := range keyTree(s.settings) {
 		box.Add(s.groupView(g))
 	}

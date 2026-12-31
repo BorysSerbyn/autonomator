@@ -659,6 +659,30 @@ commands:
         type: bool
         usage: machine-readable output
     jsonOutput: cli/notifications-open.schema.json
+  - command: pages install
+    usage: autono pages install [<page>] [flags]
+    summary: 'Install a page: adds the templates it works with, and shows it in the window and the menu'
+    flags:
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/pages-install.schema.json
+  - command: pages list
+    usage: autono pages list [flags]
+    summary: List the pages that can be installed, and whether each is
+    flags:
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/pages-list.schema.json
+  - command: pages uninstall
+    usage: autono pages uninstall <page> [flags]
+    summary: 'Uninstall a page: removes what installing it added, and takes it out of the window and the menu'
+    flags:
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/pages-uninstall.schema.json
   - command: paths
     usage: autono paths [flags]
     summary: Show where the app keeps its config, automations, streams and history

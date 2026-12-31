@@ -140,6 +140,9 @@ func (in *installedWith[D, P]) defined() Installation {
 
 func (in *installedWith[D, P]) take(x Definition, why *unloaded) {
 	d, _ := x.(P)
+	if in.fileGone.Load() != nil && (d != nil || why != nil) {
+		in.cameBackAs(d)
+	}
 	in.fileThere(d != nil || why != nil)
 	in.fromFileWith.take(x, why)
 }
@@ -174,6 +177,22 @@ func (in *Installed) fileThere(there bool) {
 	case in.fileGone.Load() == nil:
 		in.fileGone.Store(new(time.Now()))
 	}
+}
+
+func (in *Installed) addedByPage() string {
+	if rec := in.template.Load(); rec != nil {
+		return rec.Page
+	}
+	return ""
+}
+
+func (in *installedWith[D, P]) cameBackAs(d P) {
+	if in.addedByPage() == "" || d != nil && in.template.Load().Installed == contentsOf(d) {
+		return
+	}
+	mine := *in.template.Load()
+	mine.Page = ""
+	in.template.Store(&mine)
 }
 
 func itself(o savedThing, going bool) desired.Says {

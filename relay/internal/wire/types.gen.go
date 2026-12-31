@@ -259,6 +259,15 @@ type OtherLLMProvider struct {
 	Add  Action `json:"add"`
 }
 
+type Page struct {
+	ID          string   `json:"id"`
+	Title       string   `json:"title"`
+	Icon        string   `json:"icon"`
+	Menu        bool     `json:"menu,omitempty"`
+	Description string   `json:"description,omitempty"`
+	Templates   []string `json:"templates,omitempty"`
+}
+
 type Part struct {
 	Text     string   `json:"text,omitempty"`
 	Noun     *Noun    `json:"noun,omitempty"`
@@ -349,6 +358,7 @@ type RunRecord struct {
 type RunStatus struct {
 	SchemaVersion int             `json:"schemaVersion"`
 	ValidUntil    *time.Time      `json:"validUntil,omitempty"`
+	Pages         []Page          `json:"pages,omitzero"`
 	Nodes         []RunStatusNode `json:"nodes"`
 	Graph         *RunStatusGraph `json:"graph,omitempty"`
 }

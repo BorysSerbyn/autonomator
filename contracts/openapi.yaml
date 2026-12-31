@@ -1818,6 +1818,77 @@ components:
       required:
         - stream
       type: object
+    OptionalPage:
+      additionalProperties: false
+      properties:
+        canInstall:
+          description: |-
+            CanInstall is whether installing it would do something: it isn't installed,
+            or something it works with isn't there any more, or is new. False while something is in
+            the way, which note then says.
+          type: boolean
+        description:
+          description: Description says in a sentence what it's for, where it's offered.
+          type: string
+        icon:
+          description: |-
+            Icon names the symbol it's shown with, one the graph draws its nodes
+            as; each frontend maps it, one to one, to a symbol of its own.
+          enum:
+            - home
+            - clock
+            - bolt
+            - wave
+            - gear
+            - key
+            - plug
+            - lock
+            - window
+            - server
+            - wrench
+            - circle
+            - eye
+            - sliders
+            - hand
+            - person
+            - arrow
+            - graph
+            - loop
+            - history
+            - bell
+            - checklist
+            - get
+            - gauge
+            - done
+          type: string
+        id:
+          type: string
+        installed:
+          type: boolean
+        menu:
+          description: Menu is true when it has a row of its own in the menu, above Automations.
+          type: boolean
+        note:
+          description: |-
+            Note says what there is to know about installing it, or of it as it's
+            installed: what's in the way, what it lacks, and what of mine it uses instead of its own.
+          type: string
+        templates:
+          description: |-
+            Templates are the ones it works with. A page that has any is there only
+            while it's installed, along with what they add; one with none always is.
+          items:
+            type: string
+          type: array
+        title:
+          type: string
+      required:
+        - id
+        - title
+        - icon
+        - installed
+        - canInstall
+      type: object
     OtherLLMProvider:
       additionalProperties: false
       properties:
@@ -1882,6 +1953,9 @@ components:
     Page:
       additionalProperties: false
       properties:
+        description:
+          description: Description says in a sentence what it's for, where it's offered.
+          type: string
         icon:
           description: |-
             Icon names the symbol it's shown with, one the graph draws its nodes
@@ -1918,12 +1992,46 @@ components:
         menu:
           description: Menu is true when it has a row of its own in the menu, above Automations.
           type: boolean
+        templates:
+          description: |-
+            Templates are the ones it works with. A page that has any is there only
+            while it's installed, along with what they add; one with none always is.
+          items:
+            type: string
+          type: array
         title:
           type: string
       required:
         - id
         - title
         - icon
+      type: object
+    PageChanged:
+      additionalProperties: false
+      properties:
+        added:
+          description: |-
+            Added is what installing it added, each its kind and name. All of it is
+            off and not trusted.
+          items:
+            type: string
+          type: array
+        id:
+          type: string
+        kept:
+          description: |-
+            Kept is what was left as it is: on installing, what was there already;
+            on uninstalling, what I installed myself, or something else needs.
+          items:
+            $ref: '#/components/schemas/KeptInstalled'
+          type: array
+        removed:
+          description: Removed is what uninstalling it removed.
+          items:
+            type: string
+          type: array
+      required:
+        - id
       type: object
     Parameter:
       additionalProperties: false
@@ -3334,6 +3442,13 @@ components:
             problems and those below it that reach it.
           items:
             $ref: '#/components/schemas/RunStatusNode'
+          type: array
+        pages:
+          description: |-
+            Pages are the ones the app adds to the window that are there now, as
+            paths lists them. Absent when there's no telling: whatever is shown stays.
+          items:
+            $ref: '#/components/schemas/Page'
           type: array
         schemaVersion:
           type: integer

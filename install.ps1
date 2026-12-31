@@ -149,6 +149,7 @@ function Main([string[]]$argv) {
         $steps = "a provider, sign-ins, trusting what's installed"
         if (-not (Provider-Chosen $cli)) {
             & $cli setup --provider
+            & $cli pages install
             & $cli templates install
             $steps = "sign-ins, trusting what's installed"
         }

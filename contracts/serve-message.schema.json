@@ -77,6 +77,69 @@
       "additionalProperties": false,
       "type": "object"
     },
+    "Page": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "icon": {
+          "type": "string",
+          "enum": [
+            "home",
+            "clock",
+            "bolt",
+            "wave",
+            "gear",
+            "key",
+            "plug",
+            "lock",
+            "window",
+            "server",
+            "wrench",
+            "circle",
+            "eye",
+            "sliders",
+            "hand",
+            "person",
+            "arrow",
+            "graph",
+            "loop",
+            "history",
+            "bell",
+            "checklist",
+            "get",
+            "gauge",
+            "done"
+          ],
+          "description": "Icon names the symbol it's shown with, one the graph draws its nodes\nas; each frontend maps it, one to one, to a symbol of its own."
+        },
+        "menu": {
+          "type": "boolean",
+          "description": "Menu is true when it has a row of its own in the menu, above Automations."
+        },
+        "description": {
+          "type": "string",
+          "description": "Description says in a sentence what it's for, where it's offered."
+        },
+        "templates": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Templates are the ones it works with. A page that has any is there only\nwhile it's installed, along with what they add; one with none always is."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "icon"
+      ]
+    },
     "Part": {
       "properties": {
         "text": {
@@ -129,6 +192,13 @@
           "type": "string",
           "format": "date-time",
           "description": "ValidUntil is the daemon's heartbeat: the status holds until then.\nPast it (or absent), the core isn't responding."
+        },
+        "pages": {
+          "items": {
+            "$ref": "#/$defs/Page"
+          },
+          "type": "array",
+          "description": "Pages are the ones the app adds to the window that are there now, as\npaths lists them. Absent when there's no telling: whatever is shown stays."
         },
         "nodes": {
           "items": {

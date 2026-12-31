@@ -3,11 +3,13 @@ package engine
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -112,7 +114,7 @@ func (w *pushedStatus) partFor(v StatusQuery) (*encodedStatus, error) {
 	}
 	d := is()
 	devMode, until := w.devMode, w.until
-	s := &encodedStatus{Status: runstatus.Status{SchemaVersion: d.SchemaVersion}, forTheDrawings: forTheDrawings{&devMode, w.evaluators}, until: until}
+	s := &encodedStatus{Status: runstatus.Status{SchemaVersion: d.SchemaVersion, Pages: w.pages}, forTheDrawings: forTheDrawings{&devMode, w.evaluators}, until: until}
 	switch {
 	case v.Detail == runstatus.DetailMinimum:
 		s.Nodes, _ = json.Marshal(d.Nodes[:1])
@@ -131,12 +133,14 @@ type watched struct {
 	whole   *wholeStatus
 	until   time.Time
 	devMode bool
+	pages   []product.Page
 }
 
 func (w watched) Health() runstatus.Health { return w.whole.Health() }
 
 func (w watched) Same(as watched) bool {
-	return w.whole == as.whole && w.until.Equal(as.until) && w.devMode == as.devMode
+	return w.whole == as.whole && w.until.Equal(as.until) && w.devMode == as.devMode &&
+		(w.pages == nil) == (as.pages == nil) && slices.EqualFunc(w.pages, as.pages, func(p, q product.Page) bool { return p.ID == q.ID })
 }
 
 type pushedStatus struct {

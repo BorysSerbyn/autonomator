@@ -111,3 +111,10 @@ import Testing
         from: Data(#"{"problems":[],"open":{"action":"show-page","page":"today"}}"#.utf8))
     #expect(setup.open.opens == .show(.page("today")))
 }
+
+@Test func anUninstalledPageLeavesTheHistory() {
+    var nav = NavigationState(showing: .settings)
+    nav.select(.page("today"))
+    #expect(nav.listed(["today"]) == false && nav.shown == .page("today"))
+    #expect(nav.listed([]) && nav.shown == .automations && nav.previous == .settings)
+}

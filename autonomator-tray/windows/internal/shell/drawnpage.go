@@ -3,13 +3,10 @@ package shell
 import (
 	"context"
 	"log"
-	"slices"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
-
-	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 type DrawnPages map[string]func(whileShown context.Context) fyne.CanvasObject
@@ -23,14 +20,6 @@ func (pages DrawnPages) view(id string) View {
 		}
 	}
 	return &drawnPage{draw: draw}
-}
-
-func (pages DrawnPages) logUnlisted(listed []contract.Page) {
-	for id := range pages {
-		if !slices.ContainsFunc(listed, func(p contract.Page) bool { return p.ID == id }) {
-			log.Printf("this window draws a page %q, which the app doesn't list", id)
-		}
-	}
 }
 
 type drawnPage struct {

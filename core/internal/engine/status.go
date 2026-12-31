@@ -7,6 +7,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
 const HeartbeatTTL = 2 * occurrence.TickEvery
@@ -14,7 +15,7 @@ const HeartbeatTTL = 2 * occurrence.TickEvery
 func (n *appNode) judgesTheWhole(g *graph) {
 	g.judges(n, evaluating.Of3(g.hooksGoing(n), g.whatExists(), &n.lines, n.judged), butRemotes)
 	n.whole = g.evaluator(n, WithTheRemotes, evaluating.Of3(n.status, statusesAlong(&n.lines, onlyRemotes), n.grey(), n.withRemotes))
-	n.watched = g.evaluator(n, ShowsTheWatch, evaluating.Of3(n.whole, g.theTime(), g.devMode(), lastingFrom))
+	n.watched = g.evaluator(n, ShowsTheWatch, evaluating.Of4(n.whole, g.theTime(), g.devMode(), g.pagesShown(), lastingFrom))
 	g.ends = append(g.ends, end{word: EndStatus, shows: n.watched, reached: n.whole})
 }
 
@@ -57,14 +58,24 @@ func (n *appNode) withRemotes(own *statustree.Status, remotes []*statustree.Stat
 	return whole(statustree.StatusOf(n, combined, slices.Concat(own.Below, remotes)), own, grey)
 }
 
-func lastingFrom(is *wholeStatus, ticked time.Time, devMode bool) watched {
-	return watched{is, ticked.Add(HeartbeatTTL), devMode}
+func lastingFrom(is *wholeStatus, ticked time.Time, devMode bool, pages []product.Page) watched {
+	return watched{is, ticked.Add(HeartbeatTTL), devMode, pages}
 }
 
 const devModeSetting = "app.dev-mode"
 
 func (g *graph) devMode() evaluating.Input[bool] {
 	return evaluating.State(partOf((&configFile{}).Key(), "content"), func() bool { return g.app.Settings().Bool(devModeSetting) })
+}
+
+func (g *graph) pagesShown() evaluating.Input[[]product.Page] {
+	return evaluating.State(partOf((&configFile{}).Key(), "content"), func() []product.Page {
+		installed, err := g.config().read().installedPages()
+		if err != nil {
+			return nil
+		}
+		return product.PagesShown(installed)
+	})
 }
 
 func (g *graph) statusNow() (watched, error) {

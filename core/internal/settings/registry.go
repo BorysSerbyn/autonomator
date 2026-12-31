@@ -46,7 +46,10 @@ type Setting struct {
 	Unlisted       bool              `json:"unlisted,omitempty" desc:"Unlisted is a setting that settings list leaves out: it's set by its name."`
 }
 
-const PingsPort = "pings.port"
+const (
+	PingsPort      = "pings.port"
+	InstalledPages = "app.pages"
+)
 
 const (
 	NeedsProvider = "llm.needs-provider"
@@ -104,6 +107,11 @@ var Registry = []Setting{
 		Key: "app.dev-mode", Type: TypeBool, Default: false,
 		Description: "Also show how the app works inside: the graph page then offers its control loops and its evaluators, " +
 			"beside what everything relies on.",
+	},
+	{
+		Key: InstalledPages, Type: TypeList, Default: []string{}, Unlisted: true,
+		Description: "Which of the pages this app can add to its window are installed. `pages install` and `pages uninstall` " +
+			"change it, along with what each page works with.",
 	},
 	{
 		Key: "update.auto", Type: TypeBool, Default: true,

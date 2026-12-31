@@ -3,6 +3,7 @@ package shell
 import (
 	"fmt"
 	"image/color"
+	"slices"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -220,6 +221,9 @@ func (s *Shell) Update(st *contract.RunStatus) {
 		st = missedStatus
 	}
 	s.status = st
+	if st.Pages != nil {
+		s.list(st.Pages)
+	}
 	for _, p := range s.pages {
 		if f, ok := p.View.(statusFollower); ok {
 			p.reveal.Hold(func() { f.Update(st) })
@@ -242,8 +246,8 @@ func (s *Shell) readWords(c cli.CLI, async ui.Async) {
 			if err != nil {
 				return
 			}
-			s.words, s.listedPages = paths.Sections, paths.Pages
-			s.drawnPages.logUnlisted(paths.Pages)
+			s.words = paths.Sections
+			s.list(paths.Pages)
 			s.drawSidebar()
 			for _, p := range s.pages {
 				if f, ok := p.View.(wordsFollower); ok {
@@ -252,6 +256,19 @@ func (s *Shell) readWords(c cli.CLI, async ui.Async) {
 			}
 		}
 	})
+}
+
+func (s *Shell) list(pages []contract.Page) {
+	s.listedPages = pages
+	if !s.shown {
+		return
+	}
+	next := s.state
+	if next.Listed(func(id string) bool {
+		return slices.ContainsFunc(pages, func(p contract.Page) bool { return p.ID == id })
+	}) {
+		s.apply(next)
+	}
 }
 
 func (s *Shell) UpdateSetup(out *contract.SetupOutput) {

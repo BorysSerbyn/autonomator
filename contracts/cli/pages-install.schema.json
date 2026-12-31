@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pages-install.schema.json",
+  "$defs": {
+    "KeptInstalled": {
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "automation",
+            "stream",
+            "app",
+            "plugin",
+            "dataset"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "another": {
+          "type": "boolean",
+          "description": "Another is true when it isn't the one this template brings, but one of my\nown or another template's, which may not be what the others need."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "kind",
+        "name"
+      ],
+      "description": "KeptInstalled is one thing a template needs that was installed already."
+    }
+  },
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "added": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "description": "Added is what installing it added, each its kind and name. All of it is\noff and not trusted."
+    },
+    "removed": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "description": "Removed is what uninstalling it removed."
+    },
+    "kept": {
+      "items": {
+        "$ref": "#/$defs/KeptInstalled"
+      },
+      "type": "array",
+      "description": "Kept is what was left as it is: on installing, what was there already;\non uninstalling, what I installed myself, or something else needs."
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "id"
+  ],
+  "title": "autono pages install --json"
+}
