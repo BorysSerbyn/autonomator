@@ -14,10 +14,11 @@ func newGraph() *graph {
 	g := &graph{untaken: &savedUntaken{}, stopsFor: func(error) {}}
 	g.writer = &writer{g: g, changed: make(chan struct{})}
 	g.writer.noneWaits = sync.NewCond(&g.writer.mu)
-	g.watching = &followed[*pushedStatus, StatusQuery, *encodedStatus]{by: g, what: askWatch, last: g.lastWatched, now: g.watchedNow, part: (*pushedStatus).partFor}
-	g.evaluating = &followed[*pushedStatus, StatusQuery, *encodedStatus]{by: g, what: askEvaluators, last: neverKept[*pushedStatus], now: g.evaluatedNow, part: (*pushedStatus).partFor, pace: evaluatorsShownEvery}
-	g.lastChange = &followed[time.Time, struct{}, time.Time]{by: g, what: askLastChange, last: neverKept[time.Time], now: g.lastChangesMoved, part: allOfIt[time.Time], pace: evaluatorsShownEvery}
-	g.followables = map[string]followable{askWatch: g.watching, askEvaluators: g.evaluating, askLastChange: g.lastChange}
+	g.watching = &followed[*pushedStatus, StatusQuery, *encodedStatus]{by: g, what: []string{askWatch}, last: g.lastWatched, now: g.watchedNow, part: (*pushedStatus).partFor}
+	g.evaluating = &followed[*pushedStatus, StatusQuery, *encodedStatus]{by: g, what: []string{askEvaluators}, last: neverKept[*pushedStatus], now: g.drawnFrom(func(is *pushedStatus) { is.Evaluators = g.evaluatorsFacts() }), part: (*pushedStatus).partFor, pace: drawnEvery}
+	g.atWork = &followed[*pushedStatus, StatusQuery, *encodedStatus]{by: g, what: []string{askAtWork, askWatch, askAutomations, askStreams}, last: neverKept[*pushedStatus], now: g.drawnFrom(func(is *pushedStatus) { is.Automations = g.automationsFacts() }), part: (*pushedStatus).partFor, pace: drawnEvery}
+	g.lastChange = &followed[time.Time, struct{}, time.Time]{by: g, what: []string{askLastChange}, last: neverKept[time.Time], now: g.lastChangesMoved, part: allOfIt[time.Time], pace: drawnEvery}
+	g.followables = map[string]followable{askWatch: g.watching, askEvaluators: g.evaluating, askAtWork: g.atWork, askLastChange: g.lastChange}
 	under := &going.Count{}
 	g.disp = &dispatch.Dispatcher{Going: under, Applies: func(by context.Context, change func() dispatch.Change) {
 		_ = g.writer.applyFor(by, jobsChanged(change))
@@ -40,8 +41,9 @@ func (a *App) holding(g *graph, boot []part) *graph {
 
 type jobsChanged func() dispatch.Change
 
-func (c jobsChanged) apply(*graph) error {
+func (c jobsChanged) apply(g *graph) error {
 	is := c()
+	g.saysTheJobsChanged()
 	if is.Waits != nil {
 		is.Waits.Queued(is.Since)
 	}

@@ -98,8 +98,13 @@ type StatusFacts struct {
 }
 
 type forTheDrawings struct {
-	DevMode    *bool            `json:"devMode,omitempty"`
-	Evaluators *EvaluatorsFacts `json:"evaluators,omitempty"`
+	DevMode *bool `json:"devMode,omitempty"`
+	drawnFrom
+}
+
+type drawnFrom struct {
+	Evaluators  *EvaluatorsFacts  `json:"evaluators,omitempty"`
+	Automations *AutomationsFacts `json:"automations,omitempty"`
 }
 
 type encodedStatus struct {
@@ -124,9 +129,9 @@ func (w *pushedStatus) partFor(v StatusQuery) (*encodedStatus, error) {
 	}
 	d := is()
 	devMode, until := w.devMode, w.until
-	s := &encodedStatus{Status: runstatus.Status{SchemaVersion: d.SchemaVersion, Pages: w.pages}, forTheDrawings: forTheDrawings{&devMode, w.evaluators}, until: until}
+	s := &encodedStatus{Status: runstatus.Status{SchemaVersion: d.SchemaVersion, Pages: w.pages}, forTheDrawings: forTheDrawings{&devMode, w.drawnFrom}, until: until}
 	switch {
-	case v.Detail == runstatus.DetailMinimum:
+	case v.Detail == runstatus.DetailMinimum, v.Detail == runstatus.DetailAutomations:
 		s.Nodes, _ = json.Marshal(d.Nodes[:1])
 	case v.Detail.ShowsHowItWorks():
 		s.Nodes = d.nodes()
@@ -157,6 +162,6 @@ func (w watched) Same(as watched) bool {
 
 type pushedStatus struct {
 	watched
-	at         time.Time
-	evaluators *EvaluatorsFacts
+	at time.Time
+	drawnFrom
 }

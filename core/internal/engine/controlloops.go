@@ -51,7 +51,7 @@ func (n *automation) automates(g *graph) {
 
 func (n *automation) makesUpForWhatItMissed(g *graph) {
 	its := &runHistory{name: n.name}
-	g.actuator(n, does("run what automation "+n.name+" missed").shortly("run what it missed"), said.Text{}, pace{}, n.runsWhatItMissed,
+	n.runsMissed = g.actuator(n, does("run what automation "+n.name+" missed").shortly("run what it missed"), said.Text{}, pace{}, n.runsWhatItMissed,
 		changeToIts(&clockStream{}, theTick).bringing(n.owesSomething), changeToIts(n, itsPlace).bringing(n.owesSomething), changeToIts(n, theJobs), changeToIts(its, theRuns), changeToIts(its, theUnfiled))
 }
 
@@ -59,7 +59,7 @@ func (n *automation) catchesUpWhenAsked(g *graph) {
 	its := &runHistory{name: n.name}
 	told, asked := evaluating.Of1(&n.told, (*toldOfGaps).anything), evaluating.Of1(&n.told, (*toldOfGaps).toCatchUp)
 	g.controller(n, does("settle the gaps of automation "+n.name).shortly("settle its gaps"), n.settlesItsGaps, changeToIts(its, theGaps).onlyWhile(told), changeTo(n).onlyWhile(told))
-	g.actuator(n, does("catch up on the gaps of automation "+n.name).shortly("catch up on its gaps"), said.Text{}, pace{}, n.catchesUpOnItsGaps,
+	n.runsGaps = g.actuator(n, does("catch up on the gaps of automation "+n.name).shortly("catch up on its gaps"), said.Text{}, pace{}, n.catchesUpOnItsGaps,
 		changeTo(n).onlyWhile(asked), changeToIts(n, theJobs).onlyWhile(asked), changeToIts(its, theGaps).onlyWhile(asked), changeToIts(its, theUnfiled).onlyWhile(asked), changeToIts(&clockStream{}, theTick).onlyWhile(asked))
 }
 
@@ -82,7 +82,8 @@ func (n *appNode) tend(g *graph) {
 	g.controller(n, does("subscribe the evaluators"), n.subscribesEvaluators, changeToIts(n, whatExists), changeToIts(n, thatItStarted))
 	n.rememberer = g.controller(n, does("remember the last changes"), n.remembersWhatsOver, changeToIts(n, aChangeIsOver))
 	n.rememberer.turn = mainloop.Anytime
-	g.actuator(n, does("show the last changes"), said.Text{}, pace{}, showTheLastChanges, changeToIts(n, theLastChanges))
+	g.actuator(n, does("show the last changes"), said.Text{}, pace{}, showsWhoFollows(askEvaluators, askLastChange), changeToIts(n, theLastChanges))
+	g.actuator(n, does("show the jobs"), said.Text{}, pace{}, showsWhoFollows(askAtWork), changeToIts(n, theJobs))
 	n.keepsItsLogShort(g)
 	n.judgesTheWhole(g)
 	n.saysWhatDayItIs(g)

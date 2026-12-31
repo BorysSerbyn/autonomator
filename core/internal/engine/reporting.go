@@ -107,7 +107,7 @@ func notifiesOfTheStatus(_ context.Context, a *App, _ tryAgain) (ownChange[*noti
 }
 
 func (g *graph) letsFollow[V, Q, Part any](what string, of thing, is *evaluating.Output[V], part func(V, Q) (Part, error)) *followed[V, Q, Part] {
-	who := &followed[V, Q, Part]{by: g, what: what, last: func() (V, bool) { return is.Given(nil) }, now: func() (V, error) { return outputNow(g, is) }, part: part}
+	who := &followed[V, Q, Part]{by: g, what: []string{what}, last: func() (V, bool) { return is.Given(nil) }, now: func() (V, error) { return outputNow(g, is) }, part: part}
 	g.reporter(of, does("show the "+what), toWhoFollows[V](g, what), outputOf(is))
 	g.followables[what] = who
 	g.ends = append(g.ends, end{what, is, is, func() (shown any) {

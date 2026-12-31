@@ -942,30 +942,33 @@ type RunStatusFollowedLine struct {
 	Points []RunStatusFollowedPoint `json:"points"`
 	Width  float64                  `json:"width"`
 	Faint  bool                     `json:"faint,omitempty"`
+	Tone   string                   `json:"tone,omitempty"`
 	Dashed bool                     `json:"dashed,omitempty"`
 	Unseen bool                     `json:"unseen,omitempty"`
 	Health string                   `json:"health,omitempty"`
 }
 
 type RunStatusFollowedMark struct {
-	Key    string                  `json:"key"`
-	Was    []string                `json:"was,omitempty"`
-	Of     string                  `json:"of,omitempty"`
-	Row    string                  `json:"row,omitempty"`
-	Kind   string                  `json:"kind"`
-	X      float64                 `json:"x"`
-	Y      float64                 `json:"y"`
-	Width  float64                 `json:"width"`
-	Height float64                 `json:"height"`
-	Radius *float64                `json:"radius,omitempty"`
-	Down   bool                    `json:"down,omitempty"`
-	Colour string                  `json:"colour,omitempty"`
-	Pale   bool                    `json:"pale,omitempty"`
-	Health string                  `json:"health,omitempty"`
-	Dashed bool                    `json:"dashed,omitempty"`
-	Stays  bool                    `json:"stays,omitempty"`
-	Press  *RunStatusFollowedAsked `json:"press,omitempty"`
-	Opens  *RunStatusTarget        `json:"opens,omitempty"`
+	Key     string                  `json:"key"`
+	Was     []string                `json:"was,omitempty"`
+	Of      string                  `json:"of,omitempty"`
+	Row     string                  `json:"row,omitempty"`
+	Kind    string                  `json:"kind"`
+	X       float64                 `json:"x"`
+	Y       float64                 `json:"y"`
+	Width   float64                 `json:"width"`
+	Height  float64                 `json:"height"`
+	Radius  *float64                `json:"radius,omitempty"`
+	Down    bool                    `json:"down,omitempty"`
+	Colour  string                  `json:"colour,omitempty"`
+	Outline string                  `json:"outline,omitempty"`
+	Under   bool                    `json:"under,omitempty"`
+	Pale    bool                    `json:"pale,omitempty"`
+	Health  string                  `json:"health,omitempty"`
+	Dashed  bool                    `json:"dashed,omitempty"`
+	Stays   bool                    `json:"stays,omitempty"`
+	Press   *RunStatusFollowedAsked `json:"press,omitempty"`
+	Opens   *RunStatusTarget        `json:"opens,omitempty"`
 	RunStatusHint
 }
 
@@ -1105,6 +1108,7 @@ type RunStatusHint struct {
 	Ran    string   `json:"ran,omitempty"`
 	Does   string   `json:"does,omitempty"`
 	Joined []int    `json:"joined,omitempty"`
+	With   []string `json:"with,omitempty"`
 	Leads  []string `json:"leads,omitempty"`
 }
 

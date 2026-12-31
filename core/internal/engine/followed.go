@@ -17,7 +17,7 @@ type followers interface {
 
 type followed[V, Q, Part any] struct {
 	by   followers
-	what string
+	what []string
 	last func() (is V, known bool)
 	now  func() (V, error)
 	part func(V, Q) (Part, error)
@@ -52,7 +52,7 @@ func (f *followed[V, Q, Part]) shown(which Q) (to message[Part], err error) {
 
 func (f *followed[V, Q, Part]) follow(ctx context.Context, args map[string]any, send func(part any, why error) error) error {
 	which := argsOf[Q](args)
-	next, noMore := f.by.followedBy(f.what)
+	next, noMore := f.by.followedBy(f.what...)
 	defer noMore()
 	var last message[Part]
 	for {

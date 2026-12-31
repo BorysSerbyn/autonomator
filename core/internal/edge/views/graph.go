@@ -27,8 +27,9 @@ var (
 
 	graphViews = []runstatus.GraphView{
 		{GraphKind: runstatus.GraphKind{Title: "Relies on", Icon: edge.IconGraph}, Detail: runstatus.DetailGraph},
-		{GraphKind: runstatus.GraphKind{Title: "Control loops", Icon: edge.IconLoop}, Detail: runstatus.DetailLoops},
+		{GraphKind: runstatus.GraphKind{Title: edge.Titles, Icon: edge.IconBolt}, Detail: runstatus.DetailAutomations},
 		{GraphKind: runstatus.GraphKind{Title: "Evaluators", Icon: edge.IconSliders}, Detail: runstatus.DetailEvaluators},
+		{GraphKind: runstatus.GraphKind{Title: "Control loops", Icon: edge.IconLoop}, Detail: runstatus.DetailLoops},
 	}
 )
 
@@ -49,6 +50,8 @@ var nodeKinds = map[string]runstatus.GraphKind{
 var manyRelyOn = map[string]runstatus.GraphKind{
 	"stream:what's asked for": nodeKinds["stream"],
 }
+
+const graphsForEveryone = 2
 
 const (
 	headKey          = "core"
@@ -364,7 +367,7 @@ func viewsWith(devMode *bool) []runstatus.GraphView {
 	case *devMode:
 		return graphViews
 	}
-	return graphViews[:1]
+	return graphViews[:graphsForEveryone]
 }
 
 func draw(s *runstatus.Status, h HowDrawn, last *lastLayout) {

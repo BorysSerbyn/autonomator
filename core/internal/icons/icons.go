@@ -4,7 +4,7 @@ import "github.com/invopop/jsonschema"
 
 var Names = []string{
 	"home", "clock", "bolt", "wave", "gear", "key", "plug", "lock", "window", "server", "wrench", "circle", "eye",
-	"sliders", "hand", "person", "arrow", "graph", "loop", "history", "bell", "checklist", "get", "gauge", "done",
+	"sliders", "hand", "person", "arrow", "graph", "loop", "history", "bell", "checklist", "get", "gauge", "done", "play",
 }
 
 func OnlyNamed(s *jsonschema.Schema, property string) {

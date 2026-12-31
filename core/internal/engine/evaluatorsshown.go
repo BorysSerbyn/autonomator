@@ -4,10 +4,8 @@ import (
 	"cmp"
 	"encoding/json"
 	"slices"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 func (g *graph) evaluatorsFacts() *EvaluatorsFacts {
@@ -64,34 +62,4 @@ func changeFacts(c *passing.Change, ends []end) ChangeFacts {
 	}
 	slices.Reverse(is.Ran)
 	return is
-}
-
-const evaluatorsShownEvery = 200 * time.Millisecond
-
-func (g *graph) evaluatedNow() (*pushedStatus, error) {
-	is, known := &pushedStatus{}, false
-	g.writer.betweenChanges(func() {
-		is.watched, is.at, known = g.theApp().watched.Last()
-		is.evaluators = g.evaluatorsFacts()
-	})
-	if known {
-		return is, nil
-	}
-	var err error
-	is.watched, err = g.statusNow()
-	return is, err
-}
-
-func asksFor(d runstatus.Detail) string {
-	if d == runstatus.DetailEvaluators {
-		return askEvaluators
-	}
-	return askWatch
-}
-
-func (g *graph) followedAt(d runstatus.Detail) *followed[*pushedStatus, StatusQuery, *encodedStatus] {
-	if d == runstatus.DetailEvaluators {
-		return g.evaluating
-	}
-	return g.watching
 }

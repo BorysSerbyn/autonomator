@@ -258,7 +258,7 @@ func stoppedWaiting(queuedAt *time.Time, reason string) runstatus.Run {
 
 func (n *automation) jobFor(why occurrence.Actual, asked any) *dispatch.Job {
 	ask, _ := asked.(*runAsk)
-	return &dispatch.Job{Why: why, Way: n.way(why), Work: n.runFor(why, ask)}
+	return &dispatch.Job{From: dispatch.SetOffBy(why), Why: why, Way: n.way(why), Work: n.runFor(why, ask)}
 }
 
 func (n *automation) way(why occurrence.Actual) dispatch.Way {

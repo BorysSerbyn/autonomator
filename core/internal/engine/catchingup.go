@@ -24,7 +24,7 @@ func isACatchUp(w dispatch.Work) bool {
 
 func (n *automation) jobForGap(gap gapToRun) *dispatch.Job {
 	why := gap.occurrence(n.name)
-	j := &dispatch.Job{Why: why, Way: n.way(why)}
+	j := &dispatch.Job{From: dispatch.ByAGap, Why: why, Way: n.way(why)}
 	r := n.runFor(why, nil)
 	r.gap, r.entry.AskedAt = &gap, &gap.asked
 	j.Work = r

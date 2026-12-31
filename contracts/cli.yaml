@@ -1130,14 +1130,14 @@ commands:
       - name: --detail
         type: string
         default: tree
-        usage: 'how much to show: minimum, tree, all, graph, loops or evaluators'
+        usage: 'how much to show: minimum, tree, all, graph, loops, evaluators or automations'
       - name: --graph
         type: string
-        usage: 'with --detail evaluators, which of the things that are followed to draw the graph of, by its word in the legend (default: all of them in one)'
+        usage: 'with --detail evaluators, which of the things that are followed to draw the graph of, by its word in the legend, and with automations, the name of one (default: all of them in one)'
       - name: --height
         type: int
         default: "0"
-        usage: with --detail evaluators, how high the room for it is
+        usage: with --detail evaluators or automations, how high the room for it is
       - name: --hide
         type: stringSlice
         usage: with --detail graph or loops, a group not to draw, by its word in the legend (repeatable)
@@ -1149,10 +1149,10 @@ commands:
         usage: only this core's own tree, not its remotes'
       - name: --open
         type: stringArray
-        usage: with --detail evaluators, what to draw opened, by the words the drawing gives (repeatable)
+        usage: with --detail evaluators or automations, what to draw opened, by the words the drawing gives (repeatable)
       - name: --questions
         type: bool
-        usage: with --watch and --detail evaluators, read what to draw from stdin, a JSON line each time it's something else
+        usage: with --watch and --detail evaluators or automations, read what to draw from stdin, a JSON line each time it's something else
       - name: --show
         type: stringSlice
         usage: with --detail graph or loops, a group hidden by default to draw, by its word in the legend (repeatable)
@@ -1162,7 +1162,7 @@ commands:
       - name: --width
         type: int
         default: "0"
-        usage: with --detail evaluators, how wide the room for it is
+        usage: with --detail evaluators or automations, how wide the room for it is
     jsonOutput: cli/status.schema.json
   - command: stop
     usage: autono stop <routine> [flags]

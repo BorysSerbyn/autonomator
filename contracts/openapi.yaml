@@ -1865,6 +1865,7 @@ components:
             - get
             - gauge
             - done
+            - play
           type: string
         id:
           type: string
@@ -1991,6 +1992,7 @@ components:
             - get
             - gauge
             - done
+            - play
           type: string
         id:
           type: string
@@ -2101,6 +2103,7 @@ components:
             - get
             - gauge
             - done
+            - play
           type: string
         id:
           type: string
@@ -3653,6 +3656,7 @@ components:
             - get
             - gauge
             - done
+            - play
           type: string
         key:
           description: 'Key names it among all that''s drawn: a node''s is the node''s own.'
@@ -4039,6 +4043,7 @@ components:
             - get
             - gauge
             - done
+            - play
           type: string
         press:
           $ref: '#/components/schemas/RunStatusFollowedAsked'
@@ -4110,6 +4115,7 @@ components:
             - get
             - gauge
             - done
+            - play
           type: string
         of:
           description: 'Of is the mark or the row it''s part of: it moves and dims with it.'
@@ -4125,6 +4131,7 @@ components:
             - accent
             - ok
             - paper
+            - onAccent
           type: string
         x:
           description: X and Y are its middle.
@@ -4197,6 +4204,13 @@ components:
           type: array
         to:
           type: string
+        tone:
+          description: |-
+            Tone is its colour, when it isn't that of a plain line; with Faint, half
+            as strong.
+          enum:
+            - accent
+          type: string
         unseen:
           description: |-
             Unseen is true for one that's drawn only where something it joins is
@@ -4214,13 +4228,18 @@ components:
       additionalProperties: false
       properties:
         colour:
-          description: Colour is a box's.
+          description: |-
+            Colour is a box's, soft a light accent; absent for one that's only there to be pointed at, or
+            to be moved with.
           enum:
             - page
             - paper
             - faint
+            - third
+            - soft
             - accent
             - attention
+            - error
             - ok
             - none
           type: string
@@ -4293,6 +4312,17 @@ components:
         opens:
           $ref: '#/components/schemas/RunStatusTarget'
           description: Opens is the page pressing it goes to, when it's one of the app's.
+        outline:
+          description: |-
+            Outline is the colour of the line around a box, Dashed or not; absent for
+            none, but around paper.
+          enum:
+            - line
+            - faint
+            - third
+            - accent
+            - error
+          type: string
         pale:
           description: Pale is true for a Colour that lets most of what's under it through.
           type: boolean
@@ -4315,6 +4345,9 @@ components:
           type: array
         stays:
           type: boolean
+        under:
+          description: Under is true for one that's drawn below the Lines.
+          type: boolean
         was:
           description: |-
             Was are the Keys of what may have stood for it in the drawing before, when
@@ -4324,6 +4357,11 @@ components:
           type: array
         width:
           type: number
+        with:
+          description: With are the Keys of other marks to light with it.
+          items:
+            type: string
+          type: array
         x:
           description: X and Y are its centre.
           type: number
@@ -4389,13 +4427,15 @@ components:
       properties:
         as:
           description: |-
-            As is what the legend is: names, on one line; icons, on one line, with
+            As is what the legend is: names, on one line; path, on one line too, each
+            graph inside the one before it; icons, on one line, with
             the name of the graph that's drawn; or a column, of an icon, a name and
             what it Says each.
           enum:
             - names
             - icons
             - column
+            - path
           type: string
         changes:
           $ref: '#/components/schemas/RunStatusFrame'
@@ -4407,6 +4447,7 @@ components:
           type: number
         legend:
           $ref: '#/components/schemas/RunStatusFrame'
+          description: Legend, and Changes, aren't shown at all where they have no Height.
         listed:
           description: |-
             Listed is true when the changes are a list that's always open; otherwise
@@ -4572,6 +4613,11 @@ components:
           type: array
         width:
           type: number
+        with:
+          description: With are the Keys of other marks to light with it.
+          items:
+            type: string
+          type: array
         x:
           description: X and Y are its top left corner.
           type: number
@@ -4679,6 +4725,7 @@ components:
             - third
             - accent
             - onAccent
+            - error
           type: string
         upright:
           description: Upright is true for one that's read from the bottom to the top.
@@ -4855,6 +4902,7 @@ components:
             - get
             - gauge
             - done
+            - play
           type: string
         title:
           description: |-
@@ -4875,6 +4923,7 @@ components:
             - graph
             - loops
             - evaluators
+            - automations
           type: string
         icon:
           description: |-
@@ -4906,6 +4955,7 @@ components:
             - get
             - gauge
             - done
+            - play
           type: string
         title:
           description: |-
@@ -4985,6 +5035,7 @@ components:
             - get
             - gauge
             - done
+            - play
           type: string
         shown:
           description: |-

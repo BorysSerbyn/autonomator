@@ -28,7 +28,12 @@ func (n *automation) jobsRead() evaluating.Input[pointers[*history.Entry]] {
 
 func (n *automation) saysItsJobsChanged() {
 	n.g.writer.says(change{partOf(n.Key(), theJobs), whoeverNamesIt})
+	n.g.saysTheJobsChanged()
 	n.saysItMayGo()
+}
+
+func (g *graph) saysTheJobsChanged() {
+	g.writer.says(change{partOf(theAppsKey, theJobs), whoeverNamesIt})
 }
 
 func (n *automation) saysItMayGo() {

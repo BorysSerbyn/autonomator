@@ -8,7 +8,6 @@ const followedView = (root, { ask, open, went, icons }) => {
   said.setAttribute("aria-live", "polite");
   rows.setAttribute("aria-label", "Lines");
   legend.setAttribute("role", "group");
-  legend.setAttribute("aria-label", "What's followed");
   canvas.setAttribute("aria-hidden", "true");
   stage.append(canvas, card);
   root.append(legend, stage, changes, zooming, rows, said);
@@ -17,24 +16,24 @@ const followedView = (root, { ask, open, went, icons }) => {
   let now = null, before = null, colours = null;
   let question = {}, asking = null, waitingToAsk = null;
   let playing = null, trail = null, passing = null, queue = [], seen = null, playNext = null;
-  let hover = null, sliding = null, scrolled = 0, landsAt = 0, view = { zoom: 1, x: 0, y: 0 }, touched = false, frame = 0, timer = 0, listOpen = false, othersToo = false;
+  let hover = null, pointer = null, sliding = null, scrolled = 0, landsAt = 0, view = { zoom: 1, x: 0, y: 0 }, touched = false, frame = 0, timer = 0, listOpen = false, othersToo = false;
 
   const flat = (points) => {
-    const on = [[points[0].x, points[0].y, points[0].stays]];
-    const between = (n, at, stays) => {
-      for (let i = 1; i <= n; i++) on.push([...at(i / n), stays]);
+    const held = (p) => p.stays ? 1 : 0, on = [[points[0].x, points[0].y, held(points[0])]];
+    const between = (n, at, to, from = to) => {
+      for (let i = 1; i <= n; i++) on.push([...at(i / n), from + (to - from) * (i / n) ** 2 * (3 - 2 * i / n)]);
     };
     points.slice(1).forEach((p, i) => {
       const from = points[i], to = points[i + 2], last = on.at(-1);
       if (p.bend) {
         const [a, b] = p.bend;
-        return between(26, (t) => ["x", "y"].map((k) => (1 - t) ** 3 * from[k] + 3 * (1 - t) ** 2 * t * a[k] + 3 * (1 - t) * t * t * b[k] + t ** 3 * p[k]), p.stays);
+        return between(26, (t) => ["x", "y"].map((k) => (1 - t) ** 3 * from[k] + 3 * (1 - t) ** 2 * t * a[k] + 3 * (1 - t) * t * t * b[k] + t ** 3 * p[k]), held(p), held(from));
       }
       const inward = Math.hypot(p.x - from.x, p.y - from.y), outward = to ? Math.hypot(to.x - p.x, to.y - p.y) : 0, turn = Math.min(p.turn ?? 0, inward / 2, outward / 2);
-      if (turn < 0.5) return on.push([p.x, p.y, p.stays]);
+      if (turn < 0.5) return on.push([p.x, p.y, held(p)]);
       const start = [p.x + (from.x - p.x) * turn / inward, p.y + (from.y - p.y) * turn / inward], end = [p.x + (to.x - p.x) * turn / outward, p.y + (to.y - p.y) * turn / outward];
-      on.push([...start, p.stays]);
-      between(5, (t) => [0, 1].map((k) => (1 - t) ** 2 * start[k] + 2 * t * (1 - t) * [p.x, p.y][k] + t * t * end[k]), p.stays);
+      on.push([...start, held(p)]);
+      between(5, (t) => [0, 1].map((k) => (1 - t) ** 2 * start[k] + 2 * t * (1 - t) * [p.x, p.y][k] + t * t * end[k]), held(p));
     });
     return on;
   };
@@ -42,7 +41,7 @@ const followedView = (root, { ask, open, went, icons }) => {
     const shift = stayed();
     if (line.shift === shift) return line;
     line.on ??= flat(line.points);
-    line.pts = line.on.map(([x, y, stays]) => [x, stays ? y + shift : y]);
+    line.pts = line.on.map(([x, y, held]) => [x, y + shift * held]);
     line.far = [0];
     line.pts.forEach(([x, y], i) => i && line.far.push(line.far[i - 1] + Math.hypot(x - line.pts[i - 1][0], y - line.pts[i - 1][1])));
     line.length = line.far.at(-1);
@@ -76,6 +75,7 @@ const followedView = (root, { ask, open, went, icons }) => {
   const change = () => playing ? playing.is : trail;
   const news = () => playing && !playing.again;
   const notYet = (key) => news() && elapsed() < (playing.is.reach.get(key) ?? -1);
+  const landed = (key) => news() && playing.is.reach.has(key) && !before.named.has(key) ? Math.max(0, Math.min(1, (elapsed() - playing.is.reach.get(key)) / 180)) : 1;
   const got = (is, key) => is?.reach.has(key) && elapsed() >= is.reach.get(key);
   const as = (m) => notYet(m.key) ? { ...m, health: before.named.get(m.key)?.health ?? m.health } : m;
 
@@ -112,7 +112,7 @@ const followedView = (root, { ask, open, went, icons }) => {
     send(question);
   };
 
-  const spots = () => new Map((now?.marks ?? []).map((m) => [m.key, [m.x * view.zoom + view.x, (m.stays ? m.y + stayed() : m.y) * view.zoom + view.y]]));
+  const spots = () => new Map((now?.marks ?? []).map((m) => [m.key, [m.x * view.zoom + view.x, (m.stays ? m.y + stayed() : m.y) * view.zoom + view.y, m.width * view.zoom, m.height * view.zoom]]));
   const comes = (d) => {
     const was = now, from = spots(), next = indexed(d);
     const moved = was && ((was.asked.graph ?? "") !== (d.asked.graph ?? "") || !sameList(was.asked.open, d.asked.open) || !sameList([...was.rowNamed.keys()], [...next.rowNamed.keys()]));
@@ -123,12 +123,14 @@ const followedView = (root, { ask, open, went, icons }) => {
     if (elsewhere) scrolled = landsAt;
     settle();
     if (moved && d.reveal) reveal(d.reveal);
-    if (moved && !still.matches) slideFrom(from);
+    if (was && !still.matches && (moved || was.asked.width === d.asked.width && was.asked.height === d.asked.height)) slideFrom(from, moved);
     const fresh = d.changes.each.filter((c) => seen && !seen.has(c.key)).reverse(), first = !seen;
     seen = new Set(d.changes.each.map((c) => c.key));
-    hover = null;
-    card.hidden = true;
     page();
+    if (pointer) {
+      hover = null;
+      point(...pointer);
+    }
     if (playing) {
       const same = playing.is.key === now.shown?.key ? now.shown : playing.is.key === now.quiet?.key ? now.quiet : null;
       if (same) playing.is = same;
@@ -174,7 +176,7 @@ const followedView = (root, { ask, open, went, icons }) => {
   };
   const announce = (c, graphs) => {
     const reached = graphs.filter((g) => !g.same).map((g) => now.legendWord.get(g.key)?.title);
-    said.textContent = `${c.name}, ${c.what}. Changed: ${reached.join(", ") || "nothing"}`;
+    said.textContent = `${c.name}, ${c.what}.${now.graphs.length > reached.length && now.page.as !== "path" ? ` Changed: ${reached.join(", ") || "nothing"}` : ""}`;
   };
   const stop = () => {
     cancelAnimationFrame(frame);
@@ -215,13 +217,17 @@ const followedView = (root, { ask, open, went, icons }) => {
     });
   };
 
-  const slideFrom = (from) => {
+  const slideFrom = (from, redrawn) => {
     const offs = new Map();
+    let any = redrawn;
     for (const m of now.marks) {
       const was = [m.key, ...m.was ?? []].map((k) => from.get(k)).find(Boolean);
-      if (was) offs.set(m.key, [(was[0] - view.x) / view.zoom - m.x, (was[1] - view.y) / view.zoom - (m.stays ? m.y + stayed() : m.y)]);
+      if (!was) continue;
+      const off = [(was[0] - view.x) / view.zoom - m.x, (was[1] - view.y) / view.zoom - (m.stays ? m.y + stayed() : m.y), was[2] / view.zoom - m.width, was[3] / view.zoom - m.height];
+      any ||= off.some((by) => Math.abs(by) > 0.5);
+      offs.set(m.key, off);
     }
-    sliding = { from: performance.now(), offs };
+    if (any) sliding = { from: performance.now(), offs, redrawn };
   };
   const settle = () => {
     scrolled = Math.max(0, Math.min(scrolled, now.height - roomBelow()));
@@ -263,7 +269,7 @@ const followedView = (root, { ask, open, went, icons }) => {
     const probe = document.createElement("i"), one = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
     root.append(probe);
     colours = { font: getComputedStyle(root).fontFamily };
-    for (const [name, of] of Object.entries({ ok: "green", attention: "yellow", error: "red", none: "gray", accent: "blue", page: "bg", paper: "paper", label: "label", second: "second", third: "third", line: "line", faint: "faint", hover: "over", rule: "rule" })) {
+    for (const [name, of] of Object.entries({ ok: "green", attention: "yellow", error: "red", none: "gray", accent: "blue", page: "bg", paper: "paper", label: "label", second: "second", third: "third", line: "line", faint: "faint", hover: "over", rule: "rule", soft: "soft" })) {
       probe.style.color = `var(--${of})`;
       one.clearRect(0, 0, 1, 1);
       one.fillStyle = getComputedStyle(probe).color;
@@ -394,9 +400,10 @@ const followedView = (root, { ask, open, went, icons }) => {
       fill(alpha(colours.accent, 0.16));
     },
     box(m) {
+      const line = m.outline ?? (m.colour === "paper" ? m.dashed ? "third" : "line" : null);
       outline(m);
-      fill(m.pale ? alpha(colours[m.colour], 0.24) : colours[m.colour]);
-      if (m.colour === "paper") stroke(m.dashed ? colours.third : colours.line, 1, m.dashed ? [3, 2.5] : []);
+      if (m.colour) fill(m.pale ? alpha(colours[m.colour], 0.24) : colours[m.colour]);
+      if (line) stroke(colours[line], m.outline ? 1.2 : 1, m.dashed ? [3, 2.5] : []);
     },
   };
   const isQuiet = () => playing?.quiet;
@@ -412,7 +419,7 @@ const followedView = (root, { ask, open, went, icons }) => {
     ctx.translate(view.x, view.y);
     ctx.scale(view.zoom, view.zoom);
     ctx.lineCap = ctx.lineJoin = "round";
-    const is = change(), at = elapsed(), slid = sliding ? Math.min(1, (performance.now() - sliding.from) / now.pace.slides) : 1, ease = 1 - (1 - slid) ** 3, late = Math.max(0, slid * 2 - 1);
+    const is = change(), at = elapsed(), slid = sliding ? Math.min(1, (performance.now() - sliding.from) / now.pace.slides) : 1, ease = 1 - (1 - slid) ** 3, late = sliding && !sliding.redrawn ? 1 : Math.max(0, slid * 2 - 1);
     const lit = hover?.lit, on = (key) => !lit || !key || lit.marks.has(key) || lit.rows.has(key);
     const shift = stayed(), low = (p) => p.stays ? p.y + shift : p.y;
 
@@ -425,6 +432,23 @@ const followedView = (root, { ask, open, went, icons }) => {
       round(r.x, r.y, r.width, r.head ?? r.height, 5);
       fill(colours.hover);
     }
+    const moved = (key, m) => {
+      const off = sliding?.offs.get(key), fresh = sliding && !sliding.redrawn && now.named.has(key);
+      ctx.globalAlpha = (off ? 1 : fresh ? ease : late) * landed(m?.of ?? key) * (m ? on(m.of ?? m.key) ? 1 : 0.25 : 1);
+      ctx.translate((off?.[0] ?? 0) * (1 - ease), (off?.[1] ?? 0) * (1 - ease));
+      return m && off ? { ...m, width: m.width + off[2] * (1 - ease), height: m.height + off[3] * (1 - ease) } : m;
+    };
+    const ways = { is, at };
+    const drawMarks = (under) => {
+      for (const m of now.marks) {
+        if (!!m.under !== under) continue;
+        ctx.save();
+        const as = moved(m.key, m);
+        drawMark[m.kind]?.(m.stays ? { ...as, y: m.y + shift } : as, ways);
+        ctx.restore();
+      }
+    };
+    drawMarks(true);
     const coloured = [];
     now.lines.forEach((l, i) => {
       const lights = !lit || lit.lines.has(i);
@@ -440,7 +464,7 @@ const followedView = (root, { ask, open, went, icons }) => {
       if (health) return coloured.push([l, health, lights]);
       ctx.globalAlpha = late * (lights ? 1 : 0.22);
       trace(l);
-      stroke(lit && lights ? alpha(colours.label, 0.75) : l.faint ? colours.faint : colours.line, l.width);
+      stroke(l.tone ? alpha(colours[l.tone], l.faint ? 0.5 : 1) : lit && lights ? alpha(colours.label, 0.75) : l.faint ? colours.faint : colours.line, l.width);
     });
     coloured.sort((a, b) => worstFirst.indexOf(b[1]) - worstFirst.indexOf(a[1]));
     for (const [l, health, lights] of coloured) {
@@ -473,18 +497,7 @@ const followedView = (root, { ask, open, went, icons }) => {
       disc(x, y, 3.3);
       fill(colour);
     }
-    const moved = (key, m) => {
-      const off = sliding?.offs.get(key);
-      ctx.globalAlpha = (off ? 1 : late) * (m ? on(m.of ?? m.key) ? 1 : 0.25 : 1);
-      ctx.translate((off?.[0] ?? 0) * (1 - ease), (off?.[1] ?? 0) * (1 - ease));
-    };
-    const ways = { is, at };
-    for (const m of now.marks) {
-      ctx.save();
-      moved(m.key, m);
-      drawMark[m.kind]?.(m.stays ? { ...m, y: m.y + shift } : m, ways);
-      ctx.restore();
-    }
+    drawMarks(false);
     for (const r of now.rows ?? []) {
       if (!r.arrow) continue;
       ctx.globalAlpha = late * (on(r.key) ? 1 : 0.35);
@@ -496,7 +509,7 @@ const followedView = (root, { ask, open, went, icons }) => {
       ctx.save();
       moved(i.of);
       ctx.globalAlpha *= on(i.of) ? 1 : 0.35;
-      glyph(i.name, i.x, low(i), i.size, colours[i.tone] ?? colours.label);
+      glyph(i.name, i.x, low(i), i.size, i.tone === "onAccent" ? "#fff" : colours[i.tone] ?? colours.label);
       ctx.restore();
     }
     for (const t of now.texts ?? []) {
@@ -560,6 +573,9 @@ const followedView = (root, { ask, open, went, icons }) => {
     place(legend, page.legend);
     place(stage, page.drawing);
     place(changes, page.changes);
+    legend.hidden = !page.legend.height;
+    changes.hidden = zooming.hidden = !page.changes.height;
+    legend.setAttribute("aria-label", now.title);
     Object.assign(canvas.style, { width: `${page.drawing.width}px`, height: `${page.drawing.height}px` });
     legend.replaceChildren(...now.graphs.map((g) => {
       const b = button("", () => go(g.press));
@@ -567,6 +583,7 @@ const followedView = (root, { ask, open, went, icons }) => {
       b.setAttribute("aria-current", !!g.here);
       b.innerHTML = `${icon(g.icon)}<i></i><b></b><small></small><span class="hit" aria-hidden="true"></span>`;
       b.querySelector("b").textContent = g.title;
+      b.disabled = page.as === "path" && !!g.here;
       return b;
     }));
     legend.dataset.title = now.title;
@@ -574,9 +591,9 @@ const followedView = (root, { ask, open, went, icons }) => {
       const li = part("li", "");
       li.append(button("", () => go(r.press), r.label));
       return li;
-    }), ...now.marks.filter((m) => m.opens).map((m) => {
+    }), ...now.marks.filter((m) => m.label && (m.opens || m.press)).map((m) => {
       const li = part("li", "");
-      li.append(button("", () => open(m), [m.label, ...m.says ?? []].join(". ")));
+      li.append(button("", () => m.press ? go(m.press) : open(m), [m.label, ...m.says ?? []].join(". ")));
       return li;
     }));
     lists();
@@ -672,6 +689,7 @@ const followedView = (root, { ask, open, went, icons }) => {
     card.hidden = false;
   };
   const point = (px, py) => {
+    pointer = [px, py];
     const at = under(px, py), is = at?.mark ?? at?.row;
     canvas.style.cursor = at && (at.heading || is.press || is.opens) ? "pointer" : "default";
     if (at?.key !== hover?.key) {
@@ -682,6 +700,7 @@ const followedView = (root, { ask, open, went, icons }) => {
         for (const i of lines) marks.add(now.lines[i].from).add(now.lines[i].to);
         const lit = new Set([...marks].map((key) => now.named.get(key)?.row).filter(Boolean));
         if (at.row) lit.add(at.row.key);
+        for (const key of is.with ?? []) marks.add(key);
         hover = { ...at, lit: lines.size || at.mark ? { lines, marks, rows: lit } : null, leads: is.leads && new Set(is.leads) };
         if (is.label) hint(is);
       }
@@ -694,9 +713,9 @@ const followedView = (root, { ask, open, went, icons }) => {
   };
   const press = (px, py) => {
     const at = under(px, py), is = at?.heading ?? at?.mark ?? at?.row;
-    if (!is) return;
-    if (is.press) return go(is.press);
-    if (is.opens) open(is);
+    if (is?.press) return go(is.press);
+    if (is?.opens) return open(is);
+    point(px, py);
   };
 
   const fingers = new Map();
@@ -729,7 +748,9 @@ const followedView = (root, { ask, open, went, icons }) => {
     if (fingers.delete(e.pointerId) && dragged <= 4 && e.type === "pointerup" && now) press(e.offsetX, e.offsetY);
     apart = 0;
   };
-  canvas.onpointerleave = () => {
+  canvas.onpointerleave = (e) => {
+    if (e.pointerType === "touch") return;
+    pointer = null;
     if (!hover) return;
     hover = null;
     card.hidden = true;
@@ -798,7 +819,7 @@ const followedPage = () => {
     root.view.asked = true;
     const asked = words(question);
     for (const k of ["change", "width", "height"]) if (question[k]) asked.set(k, question[k]);
-    const res = await fetch(`${from}/drawing?${asked}`).catch(() => null);
+    const res = await fetch(`${from}?${asked}`).catch(() => null);
     if (!res || !root.isConnected) return null;
     if (!res.ok || res.redirected) return location.reload();
     const drawing = await res.json();
@@ -813,7 +834,7 @@ const followedPage = () => {
       history[elsewhere ? "pushState" : "replaceState"](null, "", addressOf(question));
       for (const a of document.querySelectorAll(".switch a:not([aria-current])")) {
         const to = new URL(a.href);
-        to.searchParams.set("evaluators", words(question));
+        to.searchParams.set(from.split("/").at(-1), words(question));
         a.href = to;
       }
     },

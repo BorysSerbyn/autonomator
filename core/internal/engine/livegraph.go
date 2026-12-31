@@ -19,6 +19,7 @@ type graph struct {
 	app           *App
 	watching      *followed[*pushedStatus, StatusQuery, *encodedStatus]
 	evaluating    *followed[*pushedStatus, StatusQuery, *encodedStatus]
+	atWork        *followed[*pushedStatus, StatusQuery, *encodedStatus]
 	lastChange    *followed[time.Time, struct{}, time.Time]
 	notifications *followed[*gathered, notifications.Which, *notifications.File]
 	followables   map[string]followable

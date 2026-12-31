@@ -732,7 +732,7 @@ func TestChangesAtTheSameTimeAreRememberedApartAndNoneWaitsForWhatHangs(t *testi
 	pauses := func(name string) {
 		worked(t, g.writer.apply(&changeOf[*automation]{g.automation(name), func(n *automation) error { return n.paused.holds(pause{}) }}))
 	}
-	changesNow := func() []ChangeFacts { return ok(g.evaluatedNow())(t).evaluators.Changes }
+	changesNow := func() []ChangeFacts { return ok(g.evaluating.now())(t).Evaluators.Changes }
 	ranFor := func(name string) (ran []string) {
 		for _, c := range changesNow() {
 			if slices.Equal(c.State, []string{automationKey + name + ": paused"}) {
@@ -789,7 +789,7 @@ func TestAChangeThatLeavesTheStatusAsItWasIsToldOnce(t *testing.T) {
 	select {
 	case began := <-heard:
 		t.Errorf("the change of %s was told of again", began)
-	case <-time.After(2 * evaluatorsShownEvery):
+	case <-time.After(2 * drawnEvery):
 	}
 }
 

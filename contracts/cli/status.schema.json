@@ -70,7 +70,8 @@
             "checklist",
             "get",
             "gauge",
-            "done"
+            "done",
+            "play"
           ],
           "description": "Icon names the symbol it's shown with, one the graph draws its nodes\nas; each frontend maps it, one to one, to a symbol of its own."
         },
@@ -149,7 +150,8 @@
             "checklist",
             "get",
             "gauge",
-            "done"
+            "done",
+            "play"
           ],
           "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
         },
@@ -590,7 +592,8 @@
             "checklist",
             "get",
             "gauge",
-            "done"
+            "done",
+            "play"
           ],
           "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
         },
@@ -682,7 +685,8 @@
             "checklist",
             "get",
             "gauge",
-            "done"
+            "done",
+            "play"
           ],
           "description": "Name is one of those of a Graph's Icon."
         },
@@ -703,7 +707,8 @@
             "third",
             "accent",
             "ok",
-            "paper"
+            "paper",
+            "onAccent"
           ]
         },
         "of": {
@@ -781,6 +786,13 @@
         "faint": {
           "type": "boolean",
           "description": "Faint is true for one paler than the rest."
+        },
+        "tone": {
+          "type": "string",
+          "enum": [
+            "accent"
+          ],
+          "description": "Tone is its colour, when it isn't that of a plain line; with Faint, half\nas strong."
         },
         "dashed": {
           "type": "boolean",
@@ -870,12 +882,30 @@
             "page",
             "paper",
             "faint",
+            "third",
+            "soft",
             "accent",
             "attention",
+            "error",
             "ok",
             "none"
           ],
-          "description": "Colour is a box's."
+          "description": "Colour is a box's, soft a light accent; absent for one that's only there to be pointed at, or\nto be moved with."
+        },
+        "outline": {
+          "type": "string",
+          "enum": [
+            "line",
+            "faint",
+            "third",
+            "accent",
+            "error"
+          ],
+          "description": "Outline is the colour of the line around a box, Dashed or not; absent for\nnone, but around paper."
+        },
+        "under": {
+          "type": "boolean",
+          "description": "Under is true for one that's drawn below the Lines."
         },
         "pale": {
           "type": "boolean",
@@ -922,6 +952,13 @@
           },
           "type": "array",
           "description": "Joined are the Lines to light where it's pointed at, with what they go\nbetween, by their places from 0: all that lead to it, and all it leads\nto. The rest dims."
+        },
+        "with": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "With are the Keys of other marks to light with it."
         },
         "leads": {
           "items": {
@@ -1001,16 +1038,18 @@
           "description": "Headings is how high the band of them is; what's below it scrolls."
         },
         "legend": {
-          "$ref": "#/$defs/RunStatusFrame"
+          "$ref": "#/$defs/RunStatusFrame",
+          "description": "Legend, and Changes, aren't shown at all where they have no Height."
         },
         "as": {
           "type": "string",
           "enum": [
             "names",
             "icons",
-            "column"
+            "column",
+            "path"
           ],
-          "description": "As is what the legend is: names, on one line; icons, on one line, with\nthe name of the graph that's drawn; or a column, of an icon, a name and\nwhat it Says each."
+          "description": "As is what the legend is: names, on one line; path, on one line too, each\ngraph inside the one before it; icons, on one line, with\nthe name of the graph that's drawn; or a column, of an icon, a name and\nwhat it Says each."
         },
         "changes": {
           "$ref": "#/$defs/RunStatusFrame"
@@ -1202,6 +1241,13 @@
           "type": "array",
           "description": "Joined are the Lines to light where it's pointed at, with what they go\nbetween, by their places from 0: all that lead to it, and all it leads\nto. The rest dims."
         },
+        "with": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "With are the Keys of other marks to light with it."
+        },
         "leads": {
           "items": {
             "type": "string"
@@ -1330,7 +1376,8 @@
             "second",
             "third",
             "accent",
-            "onAccent"
+            "onAccent",
+            "error"
           ],
           "description": "Tone is its colour, when it isn't that of plain text."
         },
@@ -1464,7 +1511,8 @@
             "checklist",
             "get",
             "gauge",
-            "done"
+            "done",
+            "play"
           ],
           "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
         },
@@ -1509,7 +1557,8 @@
             "checklist",
             "get",
             "gauge",
-            "done"
+            "done",
+            "play"
           ],
           "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
         },
@@ -1522,7 +1571,8 @@
           "enum": [
             "graph",
             "loops",
-            "evaluators"
+            "evaluators",
+            "automations"
           ],
           "description": "Detail is what status takes in --detail for it."
         }
@@ -1604,7 +1654,8 @@
             "checklist",
             "get",
             "gauge",
-            "done"
+            "done",
+            "play"
           ],
           "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
         },

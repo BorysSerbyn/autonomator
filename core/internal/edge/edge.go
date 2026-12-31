@@ -55,6 +55,7 @@ const (
 	IconGet       = "get"
 	IconGauge     = "gauge"
 	IconDone      = "done"
+	IconPlay      = "play"
 	IconDatabase  = "database"
 )
 

@@ -14,7 +14,7 @@ func (n *automation) runsWhatItMissed(*App) toOutside {
 		return toOutside{}
 	}
 	j := n.jobFor(missed, nil)
-	j.Work.(*automationRun).missed = true
+	j.From, j.Work.(*automationRun).missed = dispatch.ByMissing, true
 	return toOutside{job: j}
 }
 

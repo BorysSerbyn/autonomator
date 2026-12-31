@@ -10,6 +10,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/lettering"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/routes"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -184,7 +185,7 @@ func (l *statusLayout) draw() {
 	l.theLastSteps(w)
 	l.wire(l.wayInStatus)
 	for _, s := range l.strips {
-		l.lines = append(l.lines, &line{FollowedLine: runstatus.FollowedLine{From: s.from, To: s.to, Points: plain(l.named[s.from].right(), s.end)}})
+		l.lines = append(l.lines, &line{FollowedLine: runstatus.FollowedLine{From: s.from, To: s.to, Points: routes.Plain(l.named[s.from].right(), s.end)}})
 	}
 	l.statusHeadings()
 	l.drawnWide, l.drawnTo = w, max(l.y+4, 160)
@@ -577,7 +578,7 @@ func (l *statusLayout) theLastSteps(w float64) {
 	l.tellsWhoElse()
 	if shows := l.holds[end.Shows]; shows != nil {
 		l.link(shows, home, end.Shows, func() route {
-			return route{points: staying(plain(at{X: x, Y: shows.Y - 10}, at{X: x, Y: home.Y + radius}), 2)}
+			return route{points: staying(routes.Plain(at{X: x, Y: shows.Y - 10}, at{X: x, Y: home.Y + radius}), 2)}
 		})
 	}
 	l.write(runstatus.FollowedText{Text: lettering.Cut(product.Name, 13*lettering.Bold, w-x-38), X: x + 34, Y: home.Y - 8, Size: 13, Bold: true, Of: theCircle, Stays: true})
@@ -661,11 +662,11 @@ func (l *statusLayout) wayInStatus(from, to *mark, e, _ *Evaluator) route {
 		}
 		l.joint(bus, y)
 		start := along(5, out, bus, at{X: bus + 10, Y: y})
-		return route{points: append(start, curve(at{X: bus + 10, Y: y}, in)[1]), faint: true}
+		return route{points: append(start, routes.Curve(at{X: bus + 10, Y: y}, in)[1]), faint: true}
 	case to.stacked && from.Kind == state:
-		return route{points: staying(plain(at{X: from.X, Y: from.Y}, at{X: from.X, Y: to.Y + 11}), 2)}
+		return route{points: staying(routes.Plain(at{X: from.X, Y: from.Y}, at{X: from.X, Y: to.Y + 11}), 2)}
 	case to.stacked && from.stacked:
-		return route{points: staying(plain(at{X: from.X, Y: from.Y - 10}, at{X: to.X, Y: to.Y + 10}), 2)}
+		return route{points: staying(routes.Plain(at{X: from.X, Y: from.Y - 10}, at{X: to.X, Y: to.Y + 10}), 2)}
 	case to.stacked, home:
 		x := l.toSteps
 		if e == l.core.its(engine.TheStatus) {
@@ -684,11 +685,11 @@ func (l *statusLayout) wayInStatus(from, to *mark, e, _ *Evaluator) route {
 func (l *statusLayout) fromAStatus(from, to *mark, out, in at) route {
 	switch {
 	case l.few:
-		return route{points: plain(out, in), unseen: true}
+		return route{points: routes.Plain(out, in), unseen: true}
 	case from.thing != nil && isBesideOne(from.thing):
-		return route{points: curve(out, in)}
+		return route{points: routes.Curve(out, in)}
 	case from.fold != "" && from.fold == to.fold, to.Kind == evaluator:
-		return route{points: curve(out, in), unseen: true}
+		return route{points: routes.Curve(out, in), unseen: true}
 	}
 	lane, x := aFold+from.fold, l.needed+8
 	if from.fold == "" {

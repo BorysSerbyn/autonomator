@@ -17,7 +17,9 @@ import (
 	pwa "github.com/BorysSerbyn/autonomator/relay/web"
 )
 
-var graphDetails = []string{"graph", "loops", "evaluators"}
+var graphDetails = []string{"graph", "automations", "loops", "evaluators"}
+
+var drawnForARoom = []string{"automations", "evaluators"}
 
 type viewLink struct {
 	Icon, Title, Href string
@@ -91,8 +93,8 @@ func (s *Server) graph(detail string) http.HandlerFunc {
 		asked := r.URL.Query()
 		p := page{Title: c.Name + " graph", Back: &link{"/cores/" + c.Name, c.Name}, Core: view(c), Scripts: []string{"followed.js", "graph.js"}}
 		args := map[string]any{"detail": detail}
-		if detail == "evaluators" {
-			args = followedArgs(asked, lastRoom(r))
+		if slices.Contains(drawnForARoom, detail) {
+			args = followedArgs(detail, asked, lastRoom(r))
 		} else {
 			for _, flag := range []string{"hide", "show"} {
 				if words := asked[flag]; len(words) > 0 {

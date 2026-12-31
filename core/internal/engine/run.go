@@ -261,7 +261,9 @@ func (r *runStarts) apply(g *graph) error {
 	if err := r.saysWhatWasLost(); err != nil {
 		return err
 	}
-	if r.started = time.Now(); !r.dryRun {
+	if r.started = time.Now(); r.dryRun {
+		n.saysItsJobsChanged()
+	} else {
 		line, err := r.files(r.live(r.running()))
 		if err != nil {
 			r.started = time.Time{}

@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -53,8 +54,8 @@ func lastRoom(r *http.Request) room {
 	return room{390, 690}
 }
 
-func followedArgs(asked url.Values, is room) map[string]any {
-	args := map[string]any{"detail": "evaluators", "width": is.width, "height": is.height}
+func followedArgs(detail string, asked url.Values, is room) map[string]any {
+	args := map[string]any{"detail": detail, "width": is.width, "height": is.height}
 	if of := asked.Get("of"); of != "" {
 		args["graph"] = of
 	}
@@ -68,14 +69,18 @@ func followedArgs(asked url.Values, is room) map[string]any {
 }
 
 func (s *Server) drawing(w http.ResponseWriter, r *http.Request) {
-	asked := r.URL.Query()
+	detail, asked := r.PathValue("detail"), r.URL.Query()
 	is, known := roomOf(asked.Get("width"), asked.Get("height"))
+	if !slices.Contains(drawnForARoom, detail) {
+		notFound(w, "drawing")
+		return
+	}
 	if !known {
 		http.Error(w, "say how wide and how high the room for it is", http.StatusBadRequest)
 		return
 	}
 	var st wire.RunStatus
-	code, err := s.ask(r, "status", followedArgs(asked, is), &st)
+	code, err := s.ask(r, "status", followedArgs(detail, asked, is), &st)
 	switch {
 	case err != nil:
 		http.Error(w, err.Error(), code)
