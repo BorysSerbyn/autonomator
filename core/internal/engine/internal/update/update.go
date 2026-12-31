@@ -28,6 +28,8 @@ import (
 
 const SumsName = "SHA256SUMS"
 
+var ErrNoReleases = errors.New("this app has no releases to update from yet")
+
 const (
 	maxDownload = 512 << 20
 	maxSums     = 1 << 20
@@ -138,7 +140,7 @@ func (s Source) get(ctx context.Context, url, accept string) (*http.Response, er
 
 func (s Source) Latest(ctx context.Context) (Release, error) {
 	if s.Repo == "" {
-		return Release{}, errors.New("this build doesn't know where its releases are")
+		return Release{}, ErrNoReleases
 	}
 	if s.public() {
 		return s.latestPublic(ctx)

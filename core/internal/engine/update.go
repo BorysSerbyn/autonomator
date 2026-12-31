@@ -141,6 +141,9 @@ func InstalledApp() (root, installer string, err error) {
 func Development() bool { return strings.Contains(product.Version, "-") }
 
 var autoBlocked = func() string {
+	if product.ReleaseRepo == "" {
+		return update.ErrNoReleases.Error()
+	}
 	if Development() {
 		return "this is a development build: install releases with `" + product.Command + " update`, or build with `make install`"
 	}

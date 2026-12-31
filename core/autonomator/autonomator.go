@@ -80,7 +80,7 @@ func (a App) Validate() error {
 	if a.BundlePrefix == "" && bundlePrefix == "" {
 		errs = append(errs, errors.New("no BundlePrefix"))
 	}
-	if owner, name, ok := strings.Cut(a.ReleaseRepo, "/"); !ok || owner == "" || name == "" || strings.Contains(name, "/") {
+	if owner, name, ok := strings.Cut(a.ReleaseRepo, "/"); a.ReleaseRepo != "" && (!ok || owner == "" || name == "" || strings.Contains(name, "/")) {
 		errs = append(errs, fmt.Errorf("ReleaseRepo %q: expected owner/name", a.ReleaseRepo))
 	}
 	if owner, name, ok := strings.Cut(a.BugReports, "/"); a.BugReports != "" && (!ok || owner == "" || name == "" || strings.Contains(name, "/")) {
