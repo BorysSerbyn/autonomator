@@ -327,6 +327,23 @@ func TestACatchUpTheDaemonStoppedInGoesOnWhenItStarts(t *testing.T) {
 	}
 }
 
+func TestACatchUpWhoseEndWasToldBeforeTheDaemonDiedIsToldOnce(t *testing.T) {
+	a := testApp(t)
+	addOnEvents(t, a, "sheet", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\neach-run: stands-alone\n", "exit 0\n")
+	asked := time.Now()
+	for restarts := range 3 {
+		if restarts == 2 {
+			asked = time.Now()
+		}
+		b := a.reloaded(t)
+		must(t, b.graph.automation("sheet").caughtUp.holds(caughtUp{runstatus.CatchingUp{StartedAt: asked, Done: 3}, false, time.Now()}))
+		must(t, decidedNow(b, b.graph.notifyTool(), saysHowCatchUpsWent))
+		if told, want := len(notificationsOf(t, b)), 1+restarts/2; told != want {
+			t.Fatalf("after %d restarts, told %d times, want %d", restarts, told, want)
+		}
+	}
+}
+
 func TestACatchUpIsOverWithItsLastGapWhateverElseRuns(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "sheet", "autonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\n")

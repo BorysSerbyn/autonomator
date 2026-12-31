@@ -248,13 +248,17 @@ func saysHowCatchUpsWent(_ context.Context, a *App, _ tryAgain) (ownChange[*noti
 		toldUntil = *at
 	}
 	var told []reporters.Notice
-	latest := toldUntil
+	latest, before := toldUntil, announced(a.graph.notifyTool().notices().Kept())
 	for n := range all[*automation](a.graph) {
 		if is := n.caughtUp.Load(); is != nil && is.at.After(toldUntil) {
-			told, latest = append(told, n.catchUpNotice(*is).notified().Notice), occurrence.Later(latest, is.at)
+			latest = occurrence.Later(latest, is.at)
+			notice := n.catchUpNotice(*is).notified().Notice
+			if !slices.ContainsFunc(before, func(was notifications.Notification) bool { return was.Title == notice.Title && !was.At.Before(is.StartedAt) }) {
+				told = append(told, notice)
+			}
 		}
 	}
-	if len(told) == 0 {
+	if latest.Equal(toldUntil) {
 		return nil, nil
 	}
 	return func(n *notifyTool) error { return errors.Join(n.files(told), n.toldOfCatchUps.holds(latest)) }, nil
