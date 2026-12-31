@@ -137,7 +137,7 @@ func TestALargeBatchKeepsItsEventsOnlyWhileItsAGap(t *testing.T) {
 }
 
 func TestALineIsFiledNoEarlierThanWhatItsForThoughTheClockWasSetBack(t *testing.T) {
-	now := time.Now().Truncate(time.Second)
+	now := time.Now()
 	ahead := now.Add(2 * time.Hour)
 	began := runstatus.Run{Hook: "sheet", StartedAt: now, Outcome: runstatus.OutcomeFailed}
 	time := func(origin string) runstatus.Run {
