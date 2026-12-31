@@ -64,7 +64,7 @@ func TestWhatCantRunSaysWhyAndIsWellAsSoonAsItCan(t *testing.T) {
 		}
 		at = at.Add(time.Minute)
 		worked(t, c.comesBack())
-		if err := n.canStart(t.Context(), true); err != nil {
+		if err := n.canStart(t.Context(), n.g.run); err != nil {
 			t.Errorf("it could run again, and doesn't: %v", err)
 		}
 		if e := entryOf(t, w.a, "brief"); e.Health == red || e.NextRunAt == nil {
@@ -89,7 +89,7 @@ func TestWhatItReliesOnIsCheckedBeforeItRuns(t *testing.T) {
 	}
 }
 
-func TestItsRateAndAnActuatorsPaceHoldWhileSomethingIsRed(t *testing.T) {
+func TestWhatComesWhileSomethingIsRedNeitherHurriesAnActuatorNorPausesIt(t *testing.T) {
 	a := testApp(t)
 	in := t.TempDir()
 	log, slow, over := filepath.Join(in, "starts"), filepath.Join(in, "slow"), filepath.Join(in, "over")
@@ -103,7 +103,7 @@ func TestItsRateAndAnActuatorsPaceHoldWhileSomethingIsRed(t *testing.T) {
 		p.prints("cal", []occurrence.Observed{event(fmt.Sprint(came), "meeting.started", time.Now())})
 	}
 	letPass := func() bool { return n.toDo().items.Empty() }
-	for range LoopFactor*2 - 1 {
+	for range LoopFactor * 2 {
 		comes()
 		eventually(t, "it wasn't let pass", letPass)
 	}
@@ -121,16 +121,8 @@ func TestItsRateAndAnActuatorsPaceHoldWhileSomethingIsRed(t *testing.T) {
 	if err := <-byHand; err == nil || starts(log) != 2 {
 		t.Errorf("run by hand: %v, and due meanwhile, its app was started %d times", err, starts(log))
 	}
-	comes()
-	eventually(t, "due past its rate, it's still on", func() bool { return !n.enabled() })
-	if r := n.lastRun(); r == nil || !strings.Contains(r.Reason, "due to run 7 times") || strings.Contains(r.Reason, "loop") {
-		t.Fatalf("recorded as %+v", r)
-	}
-	setEnabled(t, a, "notes", true)
-	comes()
-	eventually(t, "it wasn't let pass", letPass)
-	if !n.enabled() {
-		t.Error("resumed, it's paused again for what was due before")
+	if !n.enabled() || n.lastRun() != nil {
+		t.Errorf("never run while its app was red, it's paused for being due too often: %+v", n.lastRun())
 	}
 }
 
@@ -260,7 +252,7 @@ func TestWhateverIsRedBelowAnAutomationStopsItsRunsAndIsToldOnce(t *testing.T) {
 
 	worked(t, known(w.a.graph, newStream("cal")).log().Failed("it can't connect", time.Now()))
 	notes := w.a.graph.automation("notes")
-	if err := notes.canStart(t.Context(), true); err == nil || !strings.Contains(err.Error(), "it can't connect") {
+	if err := notes.canStart(t.Context(), notes.g.run); err == nil || !strings.Contains(err.Error(), "it can't connect") {
 		t.Fatalf("its stream is failing: %v", err)
 	}
 	w.ran("brief")
@@ -303,7 +295,11 @@ func TestARunHasAnAppThatDidntOpenTriedAgain(t *testing.T) {
 	if plan := ok(asked(a).PlanCatchUp("backup", Backfill{}, true, time.Now()))(t); len(plan.Take) != 1 || starts(log) != before {
 		t.Fatalf("asked what it would catch up: %+v, and its app was started %d times more", plan, starts(log)-before)
 	}
-	for asked, err := range map[string]error{"to run": <-byDaemon(a, "backup", false), "to catch up": NewClient(a.Layout).StartCatchUp(t.Context(), "backup", nil)} {
+	catchesUp := NewClient(a.Layout).StartCatchUp(t.Context(), "backup", nil)
+	if starts(log) != before {
+		t.Errorf("asked to catch up, its app was started %d times more", starts(log)-before)
+	}
+	for asked, err := range map[string]error{"to run": <-byDaemon(a, "backup", false), "to catch up": catchesUp} {
 		if err == nil || !strings.Contains(err.Error(), "bridge") {
 			t.Fatalf("asked %s, its app doesn't open: %v", asked, err)
 		}

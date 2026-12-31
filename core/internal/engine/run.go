@@ -189,7 +189,10 @@ func (r *automationRun) mayBegin(ctx context.Context) error {
 	if err := r.n.mayRun(r.def, r.dryRun); err != nil {
 		return err
 	}
-	return r.n.canStart(ctx, !r.admitted)
+	if r.admitted {
+		return r.n.canStart(ctx, r.g.runInTheirPace)
+	}
+	return r.n.canStart(ctx, r.g.run)
 }
 
 type turnedOff string

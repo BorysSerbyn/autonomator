@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
@@ -241,7 +240,6 @@ type automation struct {
 	heardPings value[bool]
 	here       value[bool]
 	waiting    waitingNotices
-	keptBack   namedValue[[]time.Time]
 }
 
 func newAutomation(name string) *automation {

@@ -175,7 +175,7 @@ type catchUpAct struct {
 func (x *catchUpAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 	n, err := d.live.automationNamed(x.Name)
 	if err == nil {
-		err = n.canStart(ctx, true)
+		err = n.canStart(ctx, onlyLooks)
 	}
 	if err != nil {
 		return nil, err

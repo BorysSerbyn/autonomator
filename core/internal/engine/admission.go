@@ -90,11 +90,7 @@ func (n *automation) letsRun(i todo.Item, unread error, queuedAt *time.Time) (oc
 	rate := rd.Config.Rate
 	switch {
 	case n.isFarPast(rate, attempts):
-		perhaps := "; its action may be setting it off again (a loop)"
-		if started == 0 {
-			perhaps = ""
-		}
-		n.pausesFor(occ, rate, attempts, queuedAt, perhaps)
+		n.pausesFor(occ, rate, attempts, queuedAt, "; its action may be setting it off again (a loop)")
 	case rate > 0 && started >= rate:
 		n.turnsAwayCounted(occ, queuedAt, fmt.Sprintf("it already ran %d times in the last hour (its rate)", rate))
 	default:
@@ -112,7 +108,6 @@ func (n *automation) pausesFor(occ occurrence.Actual, rate, attempts int, queued
 	why := said.T(said.F("it was due to run %d times in the last hour, more than %d times its rate (%d an hour)", attempts+1, LoopFactor, rate), perhaps)
 	reason := said.T("paused: ", why, ". Resume it with `", said.Cmd(Hooks.Name(), "resume", n.name), "`").String()
 	n.paused.Store(&pause{PastRate: &why})
-	n.keptBack.Store(nil)
 	run := droppedRun(queuedAt, reason)
 	run.Outcome = runstatus.OutcomeSkipped
 	n.turnsAway(occ, run)
@@ -229,7 +224,7 @@ func (n *automation) counted(now time.Time) (attempts, started int) {
 			count(e)
 		}
 	})
-	return attempts + len(n.keptBackSince(now.Add(-rateWindow))), started
+	return attempts, started
 }
 
 func (is admission) Full(j dispatch.Job) {

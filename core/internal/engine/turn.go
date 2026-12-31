@@ -14,16 +14,20 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
+type runsHooks func(ctx context.Context, hooks ...Hook) error
+
+func onlyLooks(context.Context, ...Hook) error { return nil }
+
 type wontStart struct{ because []problem.Problem }
 
 func (w wontStart) Error() string { return w.Unwrap().Error() }
 
 func (w wontStart) Unwrap() error { return w.because[len(w.because)-1].Err() }
 
-func (n *automation) canStart(ctx context.Context, hurries bool) error {
+func (n *automation) canStart(ctx context.Context, acts runsHooks) error {
 	why := n.assess().keepsItFromRunning()
 	if len(why) > 0 || !n.knowsItsModel() {
-		n.looksAgain(ctx, hurries)
+		n.looksAgain(ctx, acts)
 		why = n.assess().keepsItFromRunning()
 	}
 	switch {
@@ -43,9 +47,6 @@ type notStarted struct {
 
 func (c *notStarted) apply(g *graph) error {
 	c.of.forgetsRuns(func(u *unwrittenRun) bool { return u.ID == c.run.ID })
-	if c.run.Counted {
-		c.of.keptBack.Store(new(append(c.of.keptBackSince(time.Now().Add(-rateWindow)), c.run.StartedAt)))
-	}
 	errs := []error{c.of.toDo().letsPass(c.run, c.of)}
 	for _, p := range c.because {
 		if p.Quiet || p.Failed != nil {
@@ -68,13 +69,6 @@ func whatsBroken(p problem.Problem) problem.Problem {
 	return p
 }
 
-func (n *automation) keptBackSince(from time.Time) (at []time.Time) {
-	if kept := n.keptBack.Load(); kept != nil {
-		at = slices.DeleteFunc(slices.Clone(*kept), func(t time.Time) bool { return !t.After(from) })
-	}
-	return at
-}
-
 func (n *toDoList) letsPass(run history.Entry, of *automation) error {
 	switch {
 	case run.Origin == occurrence.Manual:
@@ -90,7 +84,7 @@ func (n *toDoList) letsPass(run history.Entry, of *automation) error {
 	return errors.Join(errs...)
 }
 
-func (n *automation) looksAgain(ctx context.Context, hurries bool) {
+func (n *automation) looksAgain(ctx context.Context, acts runsHooks) {
 	var checks, sensors, controllers, actuators []Hook
 	add := func(to *[]Hook, hooks ...Hook) {
 		for _, h := range hooks {
@@ -108,11 +102,7 @@ func (n *automation) looksAgain(ctx context.Context, hurries bool) {
 	for _, hooks := range [][]Hook{checks, sensors, controllers} {
 		_ = n.g.run(ctx, hooks...)
 	}
-	if hurries {
-		_ = n.g.run(ctx, actuators...)
-	} else {
-		_ = n.g.runInTheirPace(ctx, actuators...)
-	}
+	_ = acts(ctx, actuators...)
 }
 
 func claimFor(ns []need, by statustree.Node, holds bool) *appsClaimed {
