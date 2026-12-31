@@ -87,7 +87,7 @@ help: ## Show targets
 version: ## Print the build version
 	@echo $(VERSION)
 
-package-linux: ## Release artifact for Linux (build/dist), for LINUX_ARCH=amd64|arm64: the core, the tray, the windows app (Docker), templates, installer
+package-linux: ## Release artifact for Linux (build/dist), for LINUX_ARCH=amd64|arm64: the core, the tray, the windows app (Docker or Podman), templates, installer
 	@mkdir -p "$(BUILD)/linux-$(LINUX_ARCH)"
 	cd "$(GO_DIR)" && CGO_ENABLED=0 GOOS=linux GOARCH=$(LINUX_ARCH) go build -trimpath -ldflags '$(LINUX_LDFLAGS)' \
 	  -o "$(BUILD)/linux-$(LINUX_ARCH)/$(CLI)" $(MAIN)

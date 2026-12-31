@@ -15,7 +15,7 @@ echo "$*" >> "$FAKE_DOCKER_LOG"
 case $1 in
   info)
     [[ " ${FAKE_DOWN:-} " != *" ${0##*/} "* ]] || exit 1
-    [[ $# == 1 || ${0##*/} != podman ]] || echo "${FAKE_ROOTLESS:-true}" ;;
+    [[ $# == 1 ]] || { [[ ${0##*/} == podman || -n ${FAKE_PODMAN_DOCKER:-} ]] && echo "${FAKE_ROOTLESS:-true}"; } ;;
   build) ;;
   volume)
     case $2 in
@@ -88,6 +88,10 @@ CONTAINER=podman FAKE_ROOTLESS=false NO_BUILD_CACHE=1 build
 
 FAKE_DOWN=docker NO_BUILD_CACHE=1 build
 [[ $(last_run) == *label=disable* ]] || fail "Podman wasn't used while Docker doesn't answer"
+FAKE_PODMAN_DOCKER=1 NO_BUILD_CACHE=1 build
+[[ $(last_run) == *label=disable* && $(last_run) == *"chown 0:0 "* ]] || fail "Podman's docker command was taken for Docker"
+CONTAINER=docker FAKE_PODMAN_DOCKER=1 NO_BUILD_CACHE=1 build
+[[ $(last_run) == *label=disable* ]] || fail "Podman's docker command was taken for Docker when named"
 ran=$(runs)
 ! FAKE_DOWN="docker podman" NO_BUILD_CACHE=1 build 2>/dev/null || fail "it built without an engine"
 ! CONTAINER=docker FAKE_DOWN=docker NO_BUILD_CACHE=1 build 2>/dev/null || fail "another engine was used than the one named"
