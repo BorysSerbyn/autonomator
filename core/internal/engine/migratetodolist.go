@@ -1,18 +1,13 @@
 package engine
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -37,11 +32,6 @@ func whatWaitedIsAList(a *App, _ secrets.Store) error {
 		}
 	}
 	_ = os.Remove(l.formerWaits(""))
-	for _, key := range l.savedKeys() {
-		if err := l.itsPlaceIsItsLists(key); err != nil {
-			errs = append(errs, leftAsIs(fmt.Errorf("the place of %s on the clock: %w", calledByKey(key), err)))
-		}
-	}
 	return errors.Join(errs...)
 }
 
@@ -56,16 +46,37 @@ func (l Layout) eachHookIn(folders ...string) (names []string, errs []error) {
 	return slices.Compact(names), errs
 }
 
+type formerList struct{ *archive.Archive[formerItem] }
+
+func (l Layout) formerList(name string) (formerList, error) {
+	a, err := archive.Open(l.formerToDo(name), archive.Keep[formerItem]{While: func(formerItem) bool { return true }})
+	return formerList{a}, err
+}
+
+func (l formerList) holds(what history.WhatFor) bool {
+	return slices.ContainsFunc(l.Kept(), func(i formerItem) bool { return i.HasAnyOf(what) })
+}
+
+func (l formerList) adds(i formerItem) error {
+	if i.IsOver() || l.holds(i.WhatFor) {
+		return nil
+	}
+	_, err := l.Append(i)
+	return err
+}
+
+func (l Layout) formerToDo(name string) string { return l.in("to-do", name) }
+
 func (l Layout) formerWaits(name string) string { return l.in("waiting", name) }
 
 func (l Layout) itsWaitsAreAList(name string) error {
-	items, _ := todo.Open(l.ToDo(name))
+	items, _ := l.formerList(name)
 	runs, err := history.Runs(l.History(), name, archive.Keep[history.Entry]{While: func(e history.Entry) bool { return !e.Ended() }})
 	if err != nil {
 		logf("%s: its runs can't all be read: %v", name, err)
 	}
 	waits := convertsEach(l.formerWaits(name), func(w formerWait) error {
-		return items.Add(todo.Item{Since: w.Since, WhatFor: history.WhatFor{Time: w.Time, Events: w.Events}})
+		return items.adds(formerItem{Since: w.Since, WhatFor: history.WhatFor{Time: w.Time, Events: w.Events}})
 	})
 	return errors.Join(waits, itsOpenRuns(runs, items))
 }
@@ -84,43 +95,25 @@ func convertsEach[E archive.Entry[E]](folder string, convert func(E) error) erro
 	return errors.Join(errs...)
 }
 
-func itsOpenRuns(runs *archive.Archive[history.Entry], items todo.List) error {
+func itsOpenRuns(runs *archive.Archive[history.Entry], items formerList) error {
 	var errs []error
 	for _, e := range runs.Kept() {
 		if e.Ended() || e.Origin == occurrence.Manual {
 			continue
 		}
-		i := todo.Item{Since: e.StartedAt}
+		i := formerItem{Since: e.StartedAt}
 		of, some := e.WhatFor()
 		if i.WhatFor = of; occurrence.CatchesUp(e.Origin) {
 			i.WhatFor, some = history.WhatFor{}, true
 		}
-		i.Events = slices.DeleteFunc(slices.Clone(i.Events), func(ev occurrence.Observed) bool { return items.Holds(todo.ForEvent(ev, ev.At)) })
-		err := items.Add(i)
+		i.Events = slices.DeleteFunc(slices.Clone(i.Events), func(ev occurrence.Observed) bool {
+			return items.holds(history.WhatFor{Events: []occurrence.Observed{ev}})
+		})
+		err := items.adds(i)
 		if id, _ := e.Filed(); err == nil && some && !e.Began() {
 			err = runs.Drop(id)
 		}
 		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
-}
-
-func (l Layout) itsPlaceIsItsLists(key string) error {
-	name, is := strings.CutPrefix(key, automationKey)
-	if !is {
-		return nil
-	}
-	raw, err := os.ReadFile(l.StateOf(key))
-	var was atomicfile.States
-	if err != nil || json.Unmarshal(raw, &was) != nil || was["clock"] == nil {
-		return err
-	}
-	to := l.StateOf(toDoKey + name)
-	if _, err := os.Stat(to); errors.Is(err, fs.ErrNotExist) {
-		if err := atomicfile.WriteJSON(to, atomicfile.States{"clock": was["clock"]}); err != nil {
-			return err
-		}
-	}
-	delete(was, "clock")
-	return atomicfile.WriteJSON(l.StateOf(key), was)
 }

@@ -331,7 +331,8 @@ func (a *Archive[E]) From(at time.Time) (out []E, err error) {
 }
 
 func (a *Archive[E]) Since(at time.Time, each func(*E)) error {
-	if a.eachKeptSince(at, each) {
+	if a.keepsAllSince(at) {
+		a.KeptSince(at, each)
 		return nil
 	}
 	return a.eachOnDisk(at, each)
@@ -356,12 +357,15 @@ func (a *Archive[E]) eachOnDisk(at time.Time, each func(*E)) error {
 	return errors.Join(errs...)
 }
 
-func (a *Archive[E]) eachKeptSince(at time.Time, each func(*E)) (all bool) {
+func (a *Archive[E]) keepsAllSince(at time.Time) bool {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	if time.Since(at) >= a.keep.Within || slices.ContainsFunc(a.lost, func(f Filing) bool { return !f.At.Before(at.Truncate(time.Second)) }) {
-		return false
-	}
+	return time.Since(at) < a.keep.Within && !slices.ContainsFunc(a.lost, func(f Filing) bool { return !f.At.Before(at.Truncate(time.Second)) })
+}
+
+func (a *Archive[E]) KeptSince(at time.Time, each func(*E)) {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
 	from, _ := slices.BinarySearchFunc(a.kept, at, func(e E, at time.Time) int {
 		_, when := e.Filed()
 		return when.Compare(at)
@@ -369,7 +373,6 @@ func (a *Archive[E]) eachKeptSince(at time.Time, each func(*E)) (all bool) {
 	for i := range a.kept[from:] {
 		each(&a.kept[from+i])
 	}
-	return true
 }
 
 func (a *Archive[E]) EachKept(do func(*E)) {

@@ -10,6 +10,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/memory"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -55,16 +56,16 @@ func (rd readiness) lacksItself() []problem.Problem {
 	return problem.Errors(slices.Concat(rd.shown.notRead(rd.is), rd.is.ItsOwn(rd.shown.lacksItself), rd.is.Combined))
 }
 
-func (rd readiness) off() (why string) {
-	n := rd.node
+func (n *automation) off() (why string) {
+	is := statusNow(n).Shows.(automationShown).set
 	switch {
 	case !hasFile(n):
 		return "it was deleted"
-	case rd.broken():
+	case is.wrong != nil:
 		return "its file stopped loading"
 	case !n.enabled():
 		return "it was paused"
-	case rd.shown.set.untrusted != nil:
+	case is.untrusted != nil:
 		return "it lost its trust"
 	}
 	return ""
@@ -76,7 +77,7 @@ func (n *automation) itsHooks(yield func(Hook) bool) {
 	}
 }
 
-func (n *automation) listens() bool { return n.assess().off() == "" }
+func (n *automation) listens() bool { return n.off() == "" }
 
 func (g *graph) assess(name string) (readiness, error) {
 	n, err := g.automationNamed(name)
@@ -213,10 +214,6 @@ func actionNeeds(def *automationDefinition, provider string) (needs Dependencies
 	return needs
 }
 
-func keepsTime(def *automationDefinition) bool {
-	return def.runs() && (def.Config.Schedule != "" || def.Config.Expect.Set())
-}
-
 type automation struct {
 	installedWith[automationDefinition, *automationDefinition]
 	goesWith   namedValue[runningVersion]
@@ -232,6 +229,7 @@ type automation struct {
 	heardPings value[bool]
 	here       value[bool]
 	waiting    waitingNotices
+	place      ownValue[occurrence.Place]
 	told       value[toldOfGaps]
 	caughtUp   value[caughtUp]
 }
@@ -301,15 +299,16 @@ type savedAutomation struct {
 	Waiting    []string          `json:"waiting,omitempty"`
 	HeardPings *bool             `json:"heardPings,omitempty"`
 	Here       *bool             `json:"here,omitempty"`
+	Clock      *occurrence.Place `json:"clock,omitempty"`
 	Gaps       *toldOfGaps       `json:"gaps,omitempty"`
 }
 
 func (n *automation) saved() any {
-	v := savedAutomation{savedInstallation: n.kept(), Paused: n.paused.Load(), Settings: n.chosen(), Memories: n.remembered(), Waiting: n.waiting.ids(), HeardPings: n.heardPings.Load(), Here: n.here.Load()}
+	v := savedAutomation{savedInstallation: n.kept(), Paused: n.paused.Load(), Settings: n.chosen(), Memories: n.remembered(), Waiting: n.waiting.ids(), HeardPings: n.heardPings.Load(), Here: n.here.Load(), Clock: n.isAt().Kept()}
 	if told := n.toldOfGaps(); !told.empty() {
 		v.Gaps = &told
 	}
-	if v.empty() && v.Paused == nil && len(v.Settings) == 0 && len(v.Memories) == 0 && len(v.Waiting) == 0 && v.HeardPings == nil && v.Here == nil && v.Gaps == nil {
+	if v.empty() && v.Paused == nil && len(v.Settings) == 0 && len(v.Memories) == 0 && len(v.Waiting) == 0 && v.HeardPings == nil && v.Here == nil && v.Clock == nil && v.Gaps == nil {
 		return nil
 	}
 	return v
@@ -324,6 +323,7 @@ func (n *automation) restore(states atomicfile.States, key string) error {
 	n.waiting.held.Store(&v.Waiting)
 	n.heardPings.Store(v.HeardPings)
 	n.here.Store(v.Here)
+	n.place.Store(v.Clock)
 	n.told.Store(v.Gaps)
 	return err
 }

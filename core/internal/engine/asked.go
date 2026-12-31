@@ -70,8 +70,8 @@ func (p *pipeline) stopAsked(ctx context.Context, name string) (Stopped, error) 
 	}
 	ctx, cancel := context.WithTimeout(ctx, stopWait+p.stopGrace(name))
 	defer cancel()
-	dropped := p.disp.Drop(ctx, name, errors.New(stoppedWhileWaiting))
 	waiting, err := x.turnsAwayWhatWaits(stoppedWhileWaiting)
+	dropped := p.disp.Drop(ctx, name, errors.New(stoppedWhileWaiting))
 	running := p.disp.Stop(ctx, name, ErrStopped)
 	if err != nil {
 		return Stopped{}, err

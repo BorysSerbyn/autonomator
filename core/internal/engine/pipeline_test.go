@@ -214,7 +214,7 @@ func TestPausingAStreamLeavesARoutineQueuedBehindItsWork(t *testing.T) {
 	p := listen(t, a)
 	p.prints("inbox", []occurrence.Observed{{ID: "1", Type: "email.received", At: time.Now(), Stream: "inbox"}})
 	<-m.started
-	waitsInLine(a, occurrence.At("standup", occurrence.OnEvent, time.Now()))
+	must(t, p.disp.Take(t.Context(), waitsInLine(a, occurrence.At("standup", occurrence.OnEvent, time.Now()))))
 	if _, err := asked(a).SetEnabled(Streams, "inbox", false); err != nil {
 		t.Fatal(err)
 	}
@@ -514,7 +514,7 @@ func TestWhatEventRunsRecord(t *testing.T) {
 	}
 }
 
-func TestPausingOrStoppingDropsWaitingEvents(t *testing.T) {
+func TestPausingDropsWaitingEventsAndStoppingOrPausingTheirStreamKeepsThem(t *testing.T) {
 	for _, how := range []string{"hook", "stream", "shutdown"} {
 		t.Run(how, func(t *testing.T) {
 			a := testApp(t)
@@ -547,10 +547,10 @@ func TestPausingOrStoppingDropsWaitingEvents(t *testing.T) {
 				t.Fatalf("ran after the %s: %v", how, got)
 			}
 			waits := 0
-			if how == "shutdown" {
+			if how != "hook" {
 				waits = 2
 			}
-			if left := a.graph.automation("open-meet").toDo().items.Waiting(); len(left) != waits {
+			if left := a.graph.automation("open-meet").waits(); len(left) != waits {
 				t.Fatalf("after the %s, what still waits: %+v", how, left)
 			}
 		})
@@ -651,6 +651,7 @@ func TestSayingARunWaitsAfterItRanLeavesItAsItRan(t *testing.T) {
 	addOnEvents(t, a, "triage", "triage.prompt", "---\nautonomator.on: {stream: inbox}\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
 	p := listen(t, a)
 	j := waitsInLine(a, occurrence.Of("triage", occurrence.OnEvent, occurrence.Observed{ID: "1", Type: "email.received", At: time.Now(), Stream: "inbox"}))
+	must(t, p.disp.Take(t.Context(), j))
 	p.loop.Going.Wait()
 	p.disp.Applies(t.Context(), func() dispatch.Change { return dispatch.Change{Waits: j.Work, Since: time.Now()} })
 	if runs := ok(history.List(a.Layout.History(), history.Filter{Hook: "triage"}))(t); len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeSuccess {
@@ -675,6 +676,7 @@ func TestAnEventOfOneThatLostItsTrustIsDroppedWheneverItLostIt(t *testing.T) {
 	came("3")
 	writeFile(t, filepath.Join(a.Layout.ProgramData("open-meet"), "go"), "")
 	p.loop.Going.Wait()
+	must(t, decidedNow(a, n.history(), n.history().turnsAwayWhatWontRun(true)))
 	if runs := ok(history.List(a.Layout.History(), history.Filter{Hook: "open-meet"}))(t); len(runs) != 2 || runs[0].Outcome != runstatus.OutcomeStopped || len(gotEvents(a, "open-meet")) != 1 {
 		t.Fatalf("runs %+v", runs)
 	}

@@ -76,9 +76,6 @@ func (l Layout) called(path string) string {
 func (l Layout) History() string { return l.in("history") }
 func (l Layout) Spent() string   { return l.in("spent") }
 
-func (l Layout) ToDos() string           { return l.in("to-do") }
-func (l Layout) ToDo(hook string) string { return l.in("to-do", hook) }
-
 func (l Layout) Notices() string { return l.in("notifications") }
 
 func (l Layout) MCPChanges() string { return l.in("mcp-changes.jsonl") }

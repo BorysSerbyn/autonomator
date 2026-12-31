@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"time"
 
@@ -75,21 +76,26 @@ func (g formerGap) asAnItem() formerItem {
 
 func (l Layout) formerGaps(name string) string { return l.in("gaps", name) }
 
-func aGapIsALine(a *App, _ secrets.Store) error {
+func theToDoListIsGone(a *App, _ secrets.Store) error {
 	l := a.Layout
-	names, errs := l.eachHookIn(l.formerGaps(""), l.ToDos())
+	names, errs := l.eachHookIn(l.formerGaps(""), l.formerToDo(""))
 	for _, name := range names {
 		if err := l.itsGapsAreLines(name); err != nil {
 			errs = append(errs, leftAsIs(fmt.Errorf("the gaps of %s: %w", name, err)))
 		}
+		if err := l.whatWaitsIsWhereItCame(name); err != nil {
+			errs = append(errs, leftAsIs(fmt.Errorf("what %s still has to run: %w", name, err)))
+		}
 	}
-	_ = os.Remove(l.formerGaps(""))
+	for _, folder := range []string{l.formerGaps(""), l.formerToDo(""), filepath.Dir(l.formerPlace(""))} {
+		_ = os.Remove(folder)
+	}
 	return errors.Join(errs...)
 }
 
 func (l Layout) itsGapsAreLines(name string) error {
 	former, unread := archive.Open(l.formerGaps(name), archive.Keep[formerGap]{While: func(formerGap) bool { return true }})
-	listed, unlisted := archive.Open(l.ToDo(name), archive.Keep[formerItem]{While: func(i formerItem) bool { return i.Gap != nil }})
+	listed, unlisted := l.formerList(name)
 	var gaps []formerItem
 	for _, g := range former.Kept() {
 		gaps = append(gaps, g.asAnItem())
@@ -109,7 +115,7 @@ func (l Layout) itsGapsAreLines(name string) error {
 	errs := []error{unread, former.DropAll()}
 	for _, i := range listed.Kept() {
 		if i.Gap != nil {
-			errs = append(errs, listed.Drop(i.id))
+			errs = append(errs, l.isConverted(name, i))
 		}
 	}
 	_ = os.Remove(l.formerGaps(name))
@@ -196,23 +202,27 @@ func (l Layout) isTold(name string, gaps []formerItem) error {
 	if told.empty() {
 		return nil
 	}
+	return editsState(l, name, "gaps", func(before toldOfGaps) toldOfGaps { return before.with(told) })
+}
+
+func editsState[T any](l Layout, name, field string, now func(was T) T) error {
 	path := l.StateOf(automationKey + name)
-	was := atomicfile.States{}
+	is := atomicfile.States{}
 	raw, err := os.ReadFile(path)
 	if err == nil {
-		err = json.Unmarshal(raw, &was)
+		err = json.Unmarshal(raw, &is)
 	}
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	before, err := atomicfile.Load[toldOfGaps](was, "gaps")
+	was, err := atomicfile.Load[T](is, field)
 	if err != nil {
 		return err
 	}
-	if was["gaps"], err = json.Marshal(before.with(told)); err != nil {
+	if is[field], err = json.Marshal(now(was)); err != nil {
 		return err
 	}
-	return atomicfile.WriteJSON(path, was)
+	return atomicfile.WriteJSON(path, is)
 }
 
 func (t toldOfGaps) with(more toldOfGaps) toldOfGaps {

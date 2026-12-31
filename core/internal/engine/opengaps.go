@@ -2,8 +2,10 @@ package engine
 
 import (
 	"context"
+	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -73,4 +75,30 @@ func (n *automation) toldOfGaps() toldOfGaps {
 		return *told
 	}
 	return toldOfGaps{}
+}
+
+func (n *automation) needsItsHistoryFrom(now time.Time) (since time.Time) {
+	earliest := func(at time.Time) {
+		if since.IsZero() || at.Before(since) {
+			since = at
+		}
+	}
+	if def := n.runnable(); def != nil && def.Config.gapWindow() != 0 {
+		earliest(n.toldOfGaps().since(now.Add(-def.Config.gapWindow())))
+		for _, gap := range n.openGaps(now) {
+			if _, id, ran := strings.Cut(gap.First, "/"); ran {
+				began, _ := archive.Stamped(id)
+				earliest(began)
+			}
+		}
+	}
+	if on := n.isAt().Listening; on != nil {
+		if last, began, _ := n.history().newestTime(on.Since); last.After(on.Since) {
+			earliest(began.Truncate(time.Second))
+		}
+	}
+	if missed := n.isAt().Expected; missed != nil {
+		earliest(*missed)
+	}
+	return since
 }

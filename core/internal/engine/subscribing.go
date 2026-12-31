@@ -11,14 +11,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-type listensFor interface{ listensFor() statustree.Node }
-
 func (s *subscribedTo) listeners() (out []statustree.Node) {
 	if l := s.list.Load(); l != nil {
 		for n := range l.of {
-			if of, listens := n.(listensFor); listens {
-				n = of.listensFor()
-			}
 			out = append(out, n)
 		}
 	}
@@ -122,7 +117,7 @@ func (g *graph) whoTakes(stream string) streams.WhoTakes {
 			list = g.subscribersOf(stream)
 		}
 		for _, t := range list.to[fromTheOutside] {
-			if t.takes != nil && t.hears(ev) && t.takes(ev) {
+			if t.endsInALine() && t.hears(ev) && t.takes(ev) {
 				names = append(names, t.hook.of().Name())
 			}
 		}

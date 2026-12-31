@@ -1,169 +1,181 @@
 package occurrence
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 type Place struct {
-	Listening *Listening `json:"listening,omitempty"`
-	Expected  *time.Time `json:"expected,omitempty"`
-	Heard     *time.Time `json:"heard,omitempty"`
-	UpTo      time.Time  `json:"-"`
-	Back      time.Time  `json:"-"`
+	Listening *Listening  `json:"listening,omitempty"`
+	Expected  *time.Time  `json:"expected,omitempty"`
+	Missed    []time.Time `json:"missed,omitempty"`
+	UpTo      time.Time   `json:"-"`
 }
 
 func (p Place) Kept() *Place {
-	if p.Listening == nil && p.Expected == nil && p.Heard == nil {
+	if p.Listening == nil && p.Expected == nil && len(p.Missed) == 0 {
 		return nil
 	}
-	return &Place{Listening: p.Listening, Expected: p.Expected, Heard: p.Heard}
+	return &Place{Listening: p.Listening, Expected: p.Expected, Missed: p.Missed}
 }
 
-func (p Place) at(s Schedule, since time.Time) Place {
-	p.Listening, p.UpTo = &Listening{Schedule: s, Since: since}, time.Time{}
-	return p
-}
-
-func (p Place) nowhere() Place {
-	p.Listening, p.UpTo = nil, time.Time{}
-	return p
-}
-
-func (p Place) resumed(from func(since time.Time) time.Time) Place {
-	if p.UpTo.IsZero() {
-		p.UpTo = from(p.Listening.Since)
+func (p *Place) StillOwes(hook string, at time.Time) bool {
+	if on := p.Listening; on == nil {
+		return false
+	} else if _, comes := on.Schedule.Latest(hook, at.Add(-time.Second), at); !comes {
+		return false
 	}
-	return p
+	before := at.Add(-time.Second)
+	p.Listening = &Listening{Schedule: p.Listening.Schedule, Since: Earlier(p.Listening.Since, before)}
+	return true
 }
 
-func (p Place) PastItsRuns(resumes func(since time.Time) time.Time) Place {
-	if p.Listening != nil {
-		p.Listening = &Listening{Schedule: p.Listening.Schedule, Since: p.resumed(resumes).UpTo}
+func (p *Place) StillOwesThatNothingCame(missed Observed) bool {
+	from, _ := missed.Data["from"].(string)
+	opened, err := time.Parse(time.RFC3339, from)
+	if err != nil || missed.Type != Missed {
+		return false
 	}
-	return p
+	if !slices.ContainsFunc(p.Missed, opened.Equal) {
+		p.Missed = append(p.Missed, opened)
+	}
+	return true
 }
 
 func (p Place) Overdue(hook string, s Schedule, now time.Time, grace time.Duration) (time.Time, bool) {
-	if p.Listening == nil || p.Listening.Schedule != s || p.UpTo.IsZero() {
+	if p.Listening == nil || p.Listening.Schedule != s || p.Listening.Until != nil || p.UpTo.IsZero() {
 		return time.Time{}, false
 	}
 	next, err := s.Next(hook, p.UpTo)
 	return next.At(), err == nil && now.Sub(next.At()) > grace
 }
 
-func (p Place) Heeds(hook string, e Expectation, at time.Time) Place {
-	at = at.Round(0)
-	if p.Heard == nil || e.Opens(hook, *p.Heard, at) {
-		p.Heard = &at
-	}
-	return p
-}
-
 type Listener struct {
-	Name     string
-	Trigger  Trigger
-	Stream   string
-	Listens  func() bool
-	Resumes  func(since time.Time) time.Time
-	Recorded func(missed Observed, opened time.Time) bool
-	Keeps    int
+	Name    string
+	Trigger Trigger
+	Stream  string
+	Keeps   int
+	Back    time.Time
+	Listens func() bool
+	Ran     func(since time.Time) time.Time
+	Heard   func(opened time.Time) bool
+	Owed    func(missed Observed) bool
 }
 
-type Heard struct {
-	Place Place
-	Due   Actual
-}
-
-func (l Listener) Hears(t Tick, p Place) Heard {
-	p, missed := l.expecting(t, p)
-	is := l.scheduled(t, p)
-	if is.Due.Empty() {
-		is.Due = missed
+func (l Listener) MovesOn(t Tick, p Place) Place {
+	if t.ComesBack() {
+		l.Back = t.At
 	}
-	return is
+	return l.expecting(t, l.scheduled(t, p))
 }
 
-func (l Listener) scheduled(t Tick, p Place) Heard {
+func (l Listener) scheduled(t Tick, p Place) Place {
 	s := l.Trigger.Schedule
-	switch {
-	case s == "" || s.Check() != nil:
-		return Heard{Place: p.nowhere()}
-	case p.Listening == nil || p.Listening.Schedule != s:
-		if !l.Listens() {
-			return Heard{Place: p.nowhere()}
+	listens := s != "" && s.Check() == nil && l.Listens()
+	was := p.Listening
+	if was != nil && was.Until == nil && (!listens || was.Schedule != s) {
+		until := t.At
+		if justStarted := p.UpTo.IsZero(); justStarted {
+			until = t.Since
 		}
-		if p = p.at(s, t.Since); t.Since.IsZero() {
-			p = p.at(s, t.At)
+		if p.Listening = nil; until.After(was.Since) {
+			p.Listening = &Listening{Schedule: was.Schedule, Since: was.Since, Until: &until}
 		}
 	}
-	if p = p.resumed(l.Resumes); p.UpTo.After(t.At) {
-		p.UpTo = t.At
+	since := t.Since
+	if since.IsZero() {
+		since = t.At
 	}
-	latest, comes := s.Latest(l.Name, p.UpTo, t.At)
-	switch {
-	case !comes:
-		return Heard{Place: p}
-	case !l.Listens():
-		return Heard{Place: p.nowhere()}
+	if on := p.Listening; on != nil {
+		if on.Until == nil && t.At.Before(on.Since) {
+			on = &Listening{Schedule: on.Schedule, Since: t.At}
+			p.Listening, p.UpTo = on, t.At
+		}
+		p = l.heardUpTo(t.At, p)
+		if on.Until == nil || len(l.Owes(p)) > 0 {
+			return p
+		}
+		if on.Schedule != s && was == on {
+			since = *on.Until
+		}
 	}
-	return Heard{Place: p, Due: latest.Act(OnEvent)}
+	if !listens {
+		p.Listening, p.UpTo = nil, time.Time{}
+		return p
+	}
+	p.Listening, p.UpTo = &Listening{Schedule: s, Since: since}, since
+	return l.heardUpTo(t.At, p)
 }
 
-func (l Listener) FiledTime(at time.Time, p Place) (is Place, passed []time.Time) {
-	if p.Listening == nil || p.Listening.Schedule != l.Trigger.Schedule {
-		return p, nil
-	}
-	if p = p.resumed(l.Resumes); !at.After(p.UpTo) {
-		return p, nil
-	}
-	passed = l.passed(p.UpTo, at.Add(-time.Nanosecond))
-	p.UpTo = at
-	return p, passed
-}
+const keepsItsPlaceFor = 24 * time.Hour
 
-func (p Place) FiledEvents(evs []Observed) Place {
-	for _, e := range evs {
-		if opened, missed := e.windowMissed(); missed && p.Expected != nil && opened.After(*p.Expected) {
-			p.Expected = &opened
+func (l Listener) heardUpTo(now time.Time, p Place) Place {
+	on := p.Listening
+	if on.Until != nil {
+		now = Earlier(now, *on.Until)
+	}
+	p.UpTo = Later(on.Since, Earlier(p.UpTo, now))
+	if latest, comes := on.Schedule.Latest(l.Name, p.UpTo, now); comes {
+		p.UpTo = latest.At()
+	}
+	if on.Until == nil && now.Sub(on.Since) > keepsItsPlaceFor {
+		since := now
+		if len(l.Owes(p)) > 0 {
+			since = l.Ran(on.Since)
+		}
+		if since.After(on.Since) {
+			p.Listening = &Listening{Schedule: on.Schedule, Since: since}
+			p.UpTo = Later(p.UpTo, since)
 		}
 	}
 	return p
 }
 
-func (l Listener) passed(since, until time.Time) []time.Time {
-	var at []time.Time
-	for t := range (Listening{Schedule: l.Trigger.Schedule, Since: since}).due(until) {
-		if len(at) == l.Keeps {
+func (l Listener) Owes(p Place) (times []time.Time) {
+	if p.Listening == nil || !p.UpTo.After(p.Listening.Since) {
+		return nil
+	}
+	owed := Listening{Schedule: p.Listening.Schedule, Since: l.Ran(p.Listening.Since)}
+	for t := range owed.due(p.UpTo) {
+		if times = append(times, t); len(times) >= l.Keeps {
 			break
 		}
-		at = append(at, t)
 	}
-	return at
+	slices.Reverse(times)
+	return times
 }
 
-func (l Listener) expecting(t Tick, p Place) (Place, Actual) {
-	e := l.Trigger.Expect
-	if !e.Set() {
-		p.Expected, p.Heard, p.Back = nil, nil, time.Time{}
-		return p, Actual{}
+func (l Listener) expecting(t Tick, p Place) Place {
+	var missed []time.Time
+	for _, opened := range p.Missed {
+		if l.Owed(l.missed(opened)) {
+			missed = append(missed, opened)
+		}
 	}
-	if t.comesBack() {
-		p.Back = t.At
-	}
+	e, listens := l.Trigger.Expect, l.Listens()
 	switch {
-	case !l.Listens():
+	case !e.Set() || !listens:
 		p.Expected = nil
-		return p, Actual{}
 	case p.Expected == nil:
 		p.Expected = &t.At
-		return p, Actual{}
+	default:
+		if opened, closed := e.Closed(l.Name, *p.Expected, l.Back, t.At.Add(-inFlight)); closed {
+			if p.Expected = &opened; !l.Heard(opened) && l.Owed(l.missed(opened)) {
+				missed = append(missed, opened)
+			}
+		}
 	}
-	opened, closed := e.Closed(l.Name, *p.Expected, p.Back, t.At.Add(-inFlight))
-	if !closed {
-		return p, Actual{}
+	p.Missed = missed[max(0, len(missed)-MaxBatch):]
+	return p
+}
+
+func (l Listener) missed(opened time.Time) Observed {
+	return l.Trigger.Expect.MissedEvent(l.Stream, opened)
+}
+
+func (l Listener) NothingCame(p Place) (missed []Observed) {
+	for _, opened := range p.Missed {
+		missed = append(missed, l.missed(opened))
 	}
-	missed := e.MissedEvent(l.Stream, opened, t.At)
-	if p.Heard != nil && !p.Heard.Before(opened) || l.Recorded(missed, opened) {
-		p.Expected = &opened
-		return p, Actual{}
-	}
-	return p, Of(l.Name, OnEvent, missed)
+	return missed
 }

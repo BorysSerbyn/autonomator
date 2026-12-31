@@ -112,7 +112,7 @@ func TestWhatComesWhileSomethingIsRedNeitherHurriesAnActuatorNorPausesIt(t *test
 		came++
 		p.prints("cal", []occurrence.Observed{event(fmt.Sprint(came), "meeting.started", time.Now())})
 	}
-	letPass := func() bool { return n.toDo().items.Empty() }
+	letPass := func() bool { return n.waitsForNothing() }
 	for range LoopFactor * 2 {
 		comes()
 		eventually(t, "it wasn't let pass", letPass)
@@ -162,7 +162,7 @@ func TestWhatStopsARunThatWaitsDoesTheSameWheneverItsNoticed(t *testing.T) {
 		record string
 		gaps   int
 	}{
-		"its stream was paused": {func(t *testing.T, a *App) { ok(asked(a).SetEnabled(Streams, "cal", false))(t) }, "not run: the stream cal is paused: `autono streams resume cal`", 1},
+		"its stream was paused": {func(t *testing.T, a *App) { ok(asked(a).SetEnabled(Streams, "cal", false))(t) }, "", 0},
 		"it was paused":         {func(t *testing.T, a *App) { setEnabled(t, a, "acts", false) }, "not run: it was paused while it waited for its turn", 1},
 	} {
 		for _, noticed := range []string{"as its turn comes", "while it waits for an app"} {

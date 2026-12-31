@@ -100,7 +100,7 @@ func TestATimeHandedOverBeforeTheDaemonDiesRunsOnceItsBack(t *testing.T) {
 	c.at(hoursAgo(5).Add(-time.Minute))
 	c.p.stop()
 	takesIn(c.a, "sheet", occurrence.Observed{Type: occurrence.Ticked, Stream: theClock, Data: occurrence.Tick{Since: hoursAgo(5).Add(-time.Minute), At: hoursAgo(3).Add(time.Minute)}.Data()})
-	waits := c.a.graph.toDo("sheet").items.Waiting()
+	waits := c.a.graph.automation("sheet").waits()
 	if len(waits) != 1 {
 		t.Fatalf("it took in %+v", waits)
 	}
@@ -109,7 +109,7 @@ func TestATimeHandedOverBeforeTheDaemonDiesRunsOnceItsBack(t *testing.T) {
 	c.at(hoursAgo(3).Add(2 * time.Minute))
 	c.p.loop.Going.Wait()
 	c.has(hours(3), hours(5, 4))
-	_ = c.p.disp.Take(t.Context(), jobFor(c.a, "sheet", waits[0]))
+	_ = c.p.disp.Take(t.Context(), *c.a.graph.automation("sheet").jobFor(waits[0], nil))
 	c.p.loop.Going.Wait()
 	c.at(hoursAgo(3).Add(3 * time.Minute))
 	c.dies()
@@ -238,17 +238,17 @@ func TestAWindowMissedAsTheDaemonDiesIsToldOnce(t *testing.T) {
 		}
 	}
 	through(hoursAgo(5).Add(5 * time.Minute))
-	place := a.graph.toDo("check").isAt()
+	place := a.graph.automation("check").isAt()
 	through(hoursAgo(5).Add(12 * time.Minute))
 	if got := gotEvents(a, "check"); len(got) != 1 {
 		t.Fatalf("told %q", got)
 	}
-	a.graph.toDo("check").moveTo(place)
+	a.graph.automation("check").place.Store(&place)
 	through(hoursAgo(5).Add(14 * time.Minute))
 	if got := gotEvents(a, "check"); len(got) != 1 {
 		t.Fatalf("told again: %q", got)
 	}
-	if now := a.graph.toDo("check").isAt(); now.Expected.Equal(*place.Expected) {
+	if now := a.graph.automation("check").isAt(); now.Expected.Equal(*place.Expected) {
 		t.Fatal("its place isn't noted again")
 	}
 }

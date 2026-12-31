@@ -22,7 +22,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/providers"
@@ -400,9 +399,6 @@ func entryFor(occ occurrence.Actual, run runstatus.Run) history.Entry {
 }
 
 func recordRun(a *App, occ occurrence.Actual, run runstatus.Run) {
-	if occ.Origin() == occurrence.OnEvent {
-		waitsInLine(a, occ)
-	}
 	_ = ends(a, entryFor(occ, run), occ.Hook())
 	hearsWhatRan(a, occ.Hook())
 }
@@ -410,20 +406,13 @@ func recordRun(a *App, occ occurrence.Actual, run runstatus.Run) {
 func recordMissed(a *App, why occurrence.Actual, run runstatus.Run) {
 	waitsInLine(a, why)
 	n := a.graph.automation(why.Hook())
-	_ = a.graph.writer.apply(&changeOf[*runHistory]{n.history(), func(its *runHistory) error {
-		for _, i := range n.toDo().items.Waiting() {
-			if left, _ := n.leftOf(i); left.Key() == why.Key() {
-				return its.turnsAway(notRun(why, run))
-			}
-		}
-		return nil
-	}})
+	_ = a.graph.writer.apply(&changeOf[*runHistory]{n.history(), func(its *runHistory) error { return its.turnsAway(notRun(why, run)) }})
 	hearsWhatRan(a, why.Hook())
 }
 
-func jobFor(a *App, name string, i todo.Item) dispatch.Job {
-	return *loaded(a).automation(name).jobFor(whatsAsked(askingFor(name, i)))
-}
+func (n *automation) waits() []occurrence.Actual { return n.owes().each(n.name, false) }
+
+func (n *automation) waitsForNothing() bool { return !n.owesSomething() }
 
 func (g *graph) runsOrWillRun(automation string) bool {
 	return g.loop.Busy(automation) || g.disp.Busy(automation)
@@ -440,22 +429,26 @@ func onALoopOfItsOwn(ctx context.Context) *mainloop.Loop {
 }
 
 func waitsInLine(a *App, why occurrence.Actual) dispatch.Job {
-	its := a.graph.toDo(why.Hook())
-	_ = a.graph.writer.apply(&changeOf[*toDoList]{its, func(n *toDoList) error {
-		if !why.IsATime() {
-			return n.items.Add(todo.Item{Since: time.Now(), WhatFor: history.WhatFor{Events: why.Observed()}})
-		}
-		is, passed := n.listener().FiledTime(why.At(), n.isAt())
-		err := errors.Join(n.misses(passed), n.items.Add(todo.ForTime(why.At(), time.Now())))
-		n.moveTo(is)
-		return err
-	}})
-	for _, i := range its.items.Waiting() {
-		if i.Key() == why.Key() {
-			return jobFor(a, why.Hook(), i)
-		}
+	n := a.graph.automation(why.Hook())
+	if why.IsATime() {
+		n.isAsOf(a, why.At())
 	}
-	return *a.graph.automation(why.Hook()).jobFor(why, nil)
+	for _, ev := range why.Observed() {
+		_ = a.graph.streamLog(ev.Stream).WaitsAlsoFor(ev, n.name)
+	}
+	return *n.jobFor(why, nil)
+}
+
+func (n *automation) isAsOf(a *App, now time.Time) {
+	moves := func(since time.Time) {
+		_ = sensedNow(a, n, func(context.Context, *App, mainloop.Fired) (ownChange[*automation], error) {
+			return n.movesOn(occurrence.Tick{Since: since, At: now}), nil
+		})
+	}
+	if n.isAt().Listening == nil {
+		moves(now.Add(-time.Second))
+	}
+	moves(now)
 }
 
 func has(n *automation, outcome runstatus.Outcome) bool {
@@ -463,10 +456,15 @@ func has(n *automation, outcome runstatus.Outcome) bool {
 }
 
 func takesIn(a *App, name string, evs ...occurrence.Observed) {
-	its := a.graph.toDo(name)
-	_ = sensedNow(a, its, func(ctx context.Context, a *App, _ mainloop.Fired) (ownChange[*toDoList], error) {
-		return its.takesInWhatComes(ctx, a, mainloop.Fired{Observed: evs})
-	})
+	if a.graph.automation(name) == nil {
+		return
+	}
+	for _, ev := range evs {
+		waitsInLine(a, occurrence.Of(name, occurrence.OnEvent, ev))
+		if does, _ := a.graph.automation(name).runsForWhatItHears(context.Background(), a, mainloop.Fired{Observed: []occurrence.Observed{ev}}); does.job != nil {
+			_ = a.graph.disp.Take(context.Background(), *does.job)
+		}
+	}
 }
 
 func hearsWhatRan(a *App, name string) {
@@ -474,16 +472,9 @@ func hearsWhatRan(a *App, name string) {
 	if n == nil {
 		return
 	}
-	its, list := n.history(), n.toDo()
+	its := n.history()
 	_ = decidedNow(a, its, its.looksBackForGaps)
-	_ = a.graph.writer.apply(&changeOf[*runHistory]{its, func(its *runHistory) error {
-		var errs []error
-		for _, is := range n.passedOver() {
-			errs = append(errs, its.turnsAway(is))
-		}
-		return errors.Join(errs...)
-	}})
-	_ = decidedNow(a, list, list.settlesWhatRan)
+	_ = decidedNow(a, its, its.turnsAwayWhatWontRun(false))
 	_ = decidedNow(a, n, n.settlesItsGaps)
 }
 
@@ -557,7 +548,7 @@ func judgedOn(t testing.TB, a *App, g *graph, now time.Time) *runstatus.Snapshot
 func (g *graph) shownAt(t testing.TB, now time.Time) *runstatus.Snapshot {
 	t.Helper()
 	if clock := g.clock(); clock != nil {
-		if err := g.writer.apply(&changeOf[*clockStream]{clock, func(n *clockStream) error { n.ticked.Store(&now); return nil }}); err != nil {
+		if err := g.writer.apply(&changeOf[*clockStream]{clock, func(n *clockStream) error { n.ticked.Store(&timeRead{at: now}); return nil }}); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -48,7 +48,10 @@ func (n *runHistory) prune(_ context.Context, a *App, _ tryAgain) (ownChange[*ru
 }
 
 func (n *runHistory) neededFrom(now time.Time) time.Time {
-	since := n.g.toDo(n.name).needsItsHistoryFrom(now)
+	var since time.Time
+	if of := n.g.automation(n.name); of != nil {
+		since = of.needsItsHistoryFrom(now)
+	}
 	if at, waits := n.g.waitsOnAStream(n.name); waits && (since.IsZero() || at.Before(since)) {
 		return at
 	}

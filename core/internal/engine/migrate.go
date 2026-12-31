@@ -100,7 +100,7 @@ var migrations = []migration{
 	limitsWithTheirProvider,
 	eachPromptListsItsProviders,
 	spendOnItsProvider,
-	aGapIsALine,
+	theToDoListIsGone,
 }
 
 func retired(*App, secrets.Store) error { return nil }

@@ -17,13 +17,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/archive"
-	"github.com/BorysSerbyn/autonomator/core/internal/history"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
@@ -144,26 +140,6 @@ func TestAnAutomationDeletedByHandLeavesTheDaemon(t *testing.T) {
 		t.Fatal(err)
 	}
 	within(t, "it left run status", time.Now(), func() bool { return statusHook(a, "backup") == nil })
-}
-
-func TestADeletedAutomationLeavesNoToDoList(t *testing.T) {
-	a := testApp(t)
-	addOnEvents(t, a, "backup", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 2 1 1 *\"\neach-run: stands-alone\n", "true\n")
-	missed := time.Now().Add(-time.Hour).Truncate(time.Hour)
-	runs := ok(history.Runs(a.Layout.History(), "backup", archive.Keep[history.Entry]{}))(t)
-	ok(runs.Append(wasPassedOver(occurrence.At("backup", occurrence.OnEvent, missed)).asALine()))(t)
-	items := ok(todo.Open(a.Layout.ToDo("backup")))(t)
-	must(t, items.Add(todo.ForTime(missed.Add(time.Hour), missed)))
-	startDaemon(t, a, "backup")
-	if h := statusHook(a, "backup"); h == nil || h.Gaps != 1 {
-		t.Fatalf("its gap: %+v", h)
-	}
-	if _, err := asked(a).Delete(Hooks, "backup"); err != nil {
-		t.Fatal(err)
-	}
-	if left := ok(todo.Open(a.Layout.ToDo("backup")))(t).All(); len(left) != 0 {
-		t.Fatalf("still on its list: %+v", left)
-	}
 }
 
 func TestAStreamThatFailsIsRedBeforeTheNextPass(t *testing.T) {

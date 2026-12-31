@@ -15,16 +15,9 @@ import (
 func ticked(t testing.TB, a *App, name string, at time.Time) {
 	t.Helper()
 	n := loaded(a).automation(name)
-	takesIn(a, name, occurrence.Observed{Type: occurrence.Ticked, Stream: theClock, Data: occurrence.Tick{Since: at, At: at}.Data()})
+	n.isAsOf(a, at)
 	hearsWhatRan(a, name)
-	for _, i := range n.toDo().items.Waiting() {
-		j := jobFor(a, name, i)
-		if _, stale := j.Why.Stale(at, n.runnable().Config.Staleness); stale {
-			recordMissed(a, j.Why, droppedRun(nil, "not run"))
-		} else if err := n.toDo().items.Drop(i); err != nil {
-			t.Fatal(err)
-		}
-	}
+	must(t, decidedNow(a, n.history(), n.history().turnsAwayWhatWontRun(true)))
 }
 
 func missedAt(t testing.TB, a *App, name string, at ...time.Time) {
@@ -64,7 +57,7 @@ func TestGapsByEachRun(t *testing.T) {
 	}
 	if e := entryOf(t, a, "timesheet"); e.Gaps != 3 || !e.OldestGap.At.Equal(due(-4)) || e.OldestGap.Outcome != runstatus.OutcomeMissed ||
 		e.OldestGap.Run == "" || e.Health != runstatus.HealthAttention {
-		t.Fatalf("stands alone: %+v %+v", e, e.OldestGap)
+		t.Fatalf("stands alone: %+v %+v %+v", e.LastRun, timesOf(t, a, "timesheet"), e.OldestGap)
 	}
 	nowGoes(t, a, "timesheet", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning})
 	s := judgedStatus(t, a, time.Now())

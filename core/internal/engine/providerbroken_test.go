@@ -48,7 +48,7 @@ func TestARunOnAProviderThatIsBrokenDoesntStart(t *testing.T) {
 	}
 	down := llm.Served{Problem: "nothing answers at it", Unreachable: true}
 	read(down)
-	if run := comes("down"); len(m.jobs) != 0 || run != nil || !a.graph.toDo("triage").items.Empty() {
+	if run := comes("down"); len(m.jobs) != 0 || run != nil || !a.graph.automation("triage").waitsForNothing() {
 		t.Fatalf("nothing answers: %d runs started, and it's recorded as %+v", len(m.jobs), run)
 	}
 	has := func(name string, on int) llm.ServedModel {

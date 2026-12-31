@@ -414,7 +414,7 @@ func TestOnlyATickMovesValidUntil(t *testing.T) {
 	shows := watchedAs(t, a)
 	first := shows(StatusQuery{Detail: runstatus.DetailAll})
 	tick := first.ValidUntil.Add(occurrence.TickEvery)
-	if err := a.graph.writer.apply(&changeOf[*clockStream]{a.graph.clock(), func(n *clockStream) error { return n.ticked.holds(tick) }}); err != nil {
+	if err := a.graph.writer.apply(&changeOf[*clockStream]{a.graph.clock(), func(n *clockStream) error { return n.ticked.holds(timeRead{at: tick}) }}); err != nil {
 		t.Fatal(err)
 	}
 	if s := shows(StatusQuery{Detail: runstatus.DetailAll}); !s.ValidUntil.Equal(tick.Add(HeartbeatTTL)) || !reflect.DeepEqual(s.Nodes, first.Nodes) {

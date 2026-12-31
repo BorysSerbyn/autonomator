@@ -229,14 +229,14 @@ func TestATickThatComesWhileAPlaceIsKeptIsKeptToo(t *testing.T) {
 	runs, held := make(chan struct{}), make(chan struct{})
 	var holds atomic.Bool
 	p.loop.Stands = func(h mainloop.Hook) bool {
-		if strings.HasPrefix(h.Name(), "take in what") && !holds.Swap(true) {
+		if strings.HasPrefix(h.Name(), "keep the place of automation backup on") && !holds.Swap(true) {
 			close(runs)
 			<-held
 		}
 		return a.graph.stands(h)
 	}
-	for h := range n.toDo().itsHooks {
-		if strings.HasPrefix(h.Name(), "take in what") {
+	for h := range n.itsHooks {
+		if strings.HasPrefix(h.Name(), "keep the place of automation backup on") {
 			p.loop.Gives(t.Context(), byHandNow(h)...)
 		}
 	}
@@ -245,7 +245,7 @@ func TestATickThatComesWhileAPlaceIsKeptIsKeptToo(t *testing.T) {
 	p.loop.Gives(t.Context(), given(a.graph.subscribedTo(theClock).hearing(fromTheOutside), occurrence.Observed{ID: "tick", Type: occurrence.Ticked, At: now, Stream: theClock, Data: occurrence.Tick{At: now}.Data()})...)
 	close(held)
 	p.loop.Going.Wait()
-	if n.toDo().isAt().Listening == nil {
+	if n.isAt().Listening == nil {
 		t.Fatal("the tick that came while it ran was dropped")
 	}
 }

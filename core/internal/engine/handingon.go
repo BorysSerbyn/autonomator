@@ -8,19 +8,21 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
-func (g *graph) handsOn(ctx context.Context, stream string, evs []occurrence.Observed) {
+func (g *graph) handsOn(ctx context.Context, stream string, evs []occurrence.Observed, again bool) {
 	if _, read := g.streamCalled(stream); !read.keepsItsLog() {
 		g.heard(ctx, stream, evs...)
 		return
 	}
 	to := g.listeningOnceBuilt(ctx, stream)
+	if again {
+		to = slices.DeleteFunc(slices.Clone(to), (*trigger).endsInALine)
+	}
 	var unnamed error
 	if some := g.waitForNoOneYet(stream, evs); len(some) > 0 {
 		unnamed = g.sayWhoTheyWaitFor(ctx, whoTheyWaitFor{stream, some})
@@ -53,7 +55,7 @@ func (g *graph) handsOnAgain(ctx context.Context, stream string, evs []occurrenc
 		}
 	}
 	if sysenv.Wait(ctx, fileAgain) {
-		g.handsOn(ctx, stream, evs)
+		g.handsOn(ctx, stream, evs, true)
 	}
 }
 
@@ -93,11 +95,6 @@ func (c *whoTheyWaitFor) apply(g *graph) error {
 	return errors.Join(errs...)
 }
 
-func (n *automation) mayHear(ev occurrence.Observed) bool {
-	def := n.definition.Load()
-	return def == nil || def.On != nil && def.On.Stream == ev.Stream && def.On.Matches(ev.Type)
-}
-
 type endedInALine struct {
 	ev    occurrence.Observed
 	names []string
@@ -120,7 +117,7 @@ func (g *graph) whatEndedInALine(stream string, looks func(n *automation, since 
 
 func (g *graph) isOverFor(name string, ev occurrence.Observed, looks func(n *automation, since time.Time, each func(*history.Entry)) error) (over bool) {
 	n := g.automation(name)
-	if n == nil || !n.mayHear(ev) && !n.toDo().items.Holds(todo.ForEvent(ev, ev.Heard)) {
+	if n == nil {
 		return true
 	}
 	if err := looks(n, ev.Heard, func(e *history.Entry) { over = over || e.IsFor(ev) }); err != nil {
@@ -175,9 +172,9 @@ func (asItsLogsSay) apply(g *graph) error {
 		}
 	}
 	var errs []error
-	for _, name := range g.loggedStreams() {
-		errs = append(errs, haveTheirLines(g.streamLog(name), g.whatEndedInALine(name, (*automation).ranSince)))
-	}
+	g.eachLog(func(stream string, log streams.Log) {
+		errs = append(errs, haveTheirLines(log, g.whatEndedInALine(stream, (*automation).ranSince)))
+	})
 	return errors.Join(errs...)
 }
 
@@ -186,41 +183,40 @@ func (g *graph) streamsToHandOn() (takeUp func(context.Context)) {
 		logf("what still waits on the streams can't all be sorted out: %v", err)
 	}
 	toHandOn := map[string][]occurrence.Observed{}
-	for _, name := range g.loggedStreams() {
-		evs, err := g.streamLog(name).Waiting()
+	g.eachLog(func(stream string, log streams.Log) {
+		evs, err := log.Waiting()
 		if err != nil {
-			logf("stream %s: not all that waits can be read: %v", name, err)
+			logf("stream %s: not all that waits can be read: %v", stream, err)
 		}
 		if len(evs) > 0 {
-			toHandOn[name] = evs
+			toHandOn[stream] = evs
 		}
-	}
+	})
 	return func(ctx context.Context) {
 		for name, evs := range toHandOn {
-			g.handsOn(ctx, name, evs)
+			g.handsOn(ctx, name, evs, true)
 		}
 	}
 }
 
-func (g *graph) loggedStreams() (names []string) {
+func (g *graph) eachLog(do func(stream string, log streams.Log)) {
 	for n := range all[thing](g) {
 		if s, is := n.(*Stream); is {
-			names = append(names, s.name)
+			do(s.name, s.log())
 		}
 		for _, s := range n.tendedBy().streams {
 			if !s.inMemory {
-				names = append(names, s.Name)
+				do(s.Name, s.log())
 			}
 		}
 	}
-	return names
 }
 
 func (g *graph) waitsOnAStream(name string) (since time.Time, waits bool) {
-	for _, stream := range g.loggedStreams() {
-		if at, does := g.streamLog(stream).NeedsLinesOf(name); does && (!waits || at.Before(since)) {
+	g.eachLog(func(_ string, log streams.Log) {
+		if at, does := log.NeedsLinesOf(name); does && (!waits || at.Before(since)) {
 			since, waits = at, true
 		}
-	}
+	})
 	return since, waits
 }

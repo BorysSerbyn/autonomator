@@ -6,8 +6,7 @@ import (
 )
 
 func (n *automation) catchesUpOnItsGaps(*App) toOutside {
-	def, waits := n.runnable(), n.g.disp.Waits(n.name, isACatchUp)
-	if n.g.disp.Stops() || !n.catchesUp() || waits || def == nil || n.mayRun(def, false) != nil || !n.isReady() || n.history().cantBeSaved() {
+	if !n.catchesUp() || !n.mayRunByItself() || n.g.disp.Waits(n.name, isACatchUp) {
 		return toOutside{}
 	}
 	for _, gap := range n.toCatchUpOn() {

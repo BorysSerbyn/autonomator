@@ -15,9 +15,9 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
@@ -44,7 +44,7 @@ type automationRun struct {
 	n           *automation
 	ask         *runAsk
 	occ         occurrence.Actual
-	due         todo.Item
+	missed      bool
 	gap         *gapToRun
 	dryRun      bool
 	extra       string
@@ -164,11 +164,9 @@ func (r *automationRun) prepares(ctx context.Context) (release func(), err error
 			return nil, notRecalled{err}
 		}
 	case r.isDue():
-		var unread error
-		if r.due, unread = n.toDo().next(n); !n.wouldRun(r.due, unread) {
-			return nil, nil
+		if may, err := r.mayTakeWhatsDue(); !may {
+			return nil, err
 		}
-		r.occ = r.due.For(n.name)
 	}
 	if r.def = n.runnable(); r.def == nil {
 		return nil, cantRunAnyMore{n.notRunnable()}
@@ -242,7 +240,7 @@ func (r *runStarts) apply(g *graph) error {
 		r.shownNoMore()
 		return errNotDue
 	case r.isDue():
-		if err := r.takesWhatsNext(now); err != nil {
+		if err := r.takesWhatsDue(now); err != nil {
 			return err
 		}
 	}
@@ -276,35 +274,79 @@ func (r *automationRun) files(e history.Entry) (line history.Entry, err error) {
 	return line, nil
 }
 
-func (r *automationRun) takesWhatsNext(now time.Time) error {
+func (r *automationRun) mayTakeWhatsDue() (may bool, err error) {
 	n := r.n
-	next, unread := n.toDo().next(n)
-	if next.IsOver() {
+	due := n.stillOwed(r.occ)
+	if due.Empty() {
+		return false, nil
+	}
+	takes, _ := n.withItsBatch(due).Latest(occurrence.MaxBatch)
+	if away, waits := r.whyNot(takes, nil); away != nil || waits {
+		return false, nil
+	}
+	whole, unread := n.whole(takes)
+	if r.occ = whole; len(unread) > 0 {
+		err = n.g.writer.apply(&changeOf[*runHistory]{n.history(), func(n *runHistory) error { return n.turnsAwayEach(unread) }})
+	}
+	return !whole.Empty(), err
+}
+
+func (r *automationRun) takesWhatsDue(now time.Time) error {
+	n := r.n
+	due := n.stillOwed(r.occ)
+	if due.Empty() || n.off() != "" {
 		r.shownNoMore()
 		return errNotDue
 	}
-	if away := n.whyNot(next, unread, r.queuedAt); away != nil {
-		r.shownNoMore()
-		err := n.history().turnsAway(away)
-		if err == nil && away.paused != nil {
-			n.paused.Store(away.paused)
-		}
-		return errors.Join(err, errNotDue)
+	due = n.withItsBatch(due)
+	fresh, old := due.Split(now, n.runnable().Config.Staleness)
+	if fresh.Empty() {
+		fresh, old = due, fresh
 	}
-	if r.due, r.occ = next, next.For(n.name); r.occ.IsATime() {
-		return nil
-	}
-	fresh, old := r.occ.Split(now, n.runnable().Config.Staleness)
 	takes, tooMany := fresh.Latest(occurrence.MaxBatch)
-	r.occ = takes
-	var errs []error
+	var unread error
+	if r.missed {
+		unread = n.ranSince(due.Earliest(), func(*history.Entry) {})
+	}
+	away, waits := r.whyNot(takes, unread)
+	if waits {
+		r.shownNoMore()
+		return errNotDue
+	}
+	before := n.passesOver(n.timesUpTo(due))
 	if !old.Empty() {
-		errs = append(errs, n.history().turnsAway(notRun(old, droppedRun(nil, "not run: it went stale waiting for its turn"))))
+		before = append(before, notRun(old, droppedRun(nil, "not run: it went stale waiting for its turn")))
 	}
 	if !tooMany.Empty() {
-		errs = append(errs, n.history().turnsAway(notRun(tooMany, oneTooMany(occurrence.MaxBatch, "events"))))
+		before = append(before, notRun(tooMany, oneTooMany(occurrence.MaxBatch, "events")))
 	}
-	return errors.Join(errs...)
+	if err := n.history().turnsAwayEach(before); err != nil {
+		return notRecorded{err}
+	}
+	if away == nil {
+		r.occ, _ = n.whole(takes)
+		return nil
+	}
+	r.shownNoMore()
+	err := n.history().turnsAway(away)
+	if err == nil && away.paused != nil {
+		n.paused.Store(away.paused)
+	}
+	return errors.Join(err, errNotDue)
+}
+
+func (r *automationRun) isOneTooMany() {
+	n := r.n
+	if n.stillOwed(r.occ).Empty() || n.runnable() == nil {
+		return
+	}
+	if err := n.history().turnsAway(notRun(r.occ, oneTooMany(dispatch.MaxPending, "runs")).counts()); err != nil {
+		logf("%s: %v", n.name, err)
+		return
+	}
+	if rate, attempts := n.runnable().Config.Rate, n.history().attempts(time.Now()); isFarPast(rate, attempts) && n.enabled() {
+		n.paused.Store(&pause{PastRate: new(dueTooOften(rate, attempts, ""))})
+	}
 }
 
 func daemonStops(ctx context.Context) bool {
@@ -365,7 +407,7 @@ func (r *automationRun) neverBegan(ctx context.Context, err error) error {
 	case !r.dryRun:
 		var wont wontStart
 		errors.As(err, &wont)
-		if failed := r.g.writer.apply(&notStarted{r, "not run: " + err.Error(), wont.because}); failed != nil {
+		if failed := r.g.writer.apply(&notStarted{r, wont.because}); failed != nil {
 			logf("%s: %v", r.n.name, failed)
 		}
 	}
@@ -373,8 +415,7 @@ func (r *automationRun) neverBegan(ctx context.Context, err error) error {
 }
 
 func (r *automationRun) wasTurnedAway() bool {
-	left, _ := r.n.leftOf(r.due)
-	return r.isDue() && left.IsOver()
+	return r.isDue() && r.n.stillOwed(r.occ).Empty()
 }
 
 func (r *automationRun) isDue() bool { return r.gap == nil && !r.byHand() }
@@ -383,15 +424,8 @@ func (r *automationRun) Queued(since time.Time) {
 	logf("%s: queued behind another run %s", r.n.name, r.occ.ForText())
 	r.ask.begin()
 	r.queuedAt = &since
-	switch {
-	case r.gap != nil:
+	if r.gap != nil || r.wasTurnedAway() {
 		return
-	case r.isDue():
-		next, _ := r.n.toDo().next(r.n)
-		if next.IsOver() {
-			return
-		}
-		r.occ = next.For(r.n.name)
 	}
 	r.shows(runstatus.Run{StartedAt: since, Outcome: runstatus.OutcomeQueued})
 }
@@ -413,6 +447,9 @@ func (r *automationRun) showsItWaits(why string) {
 }
 
 func (r *automationRun) Dropped(why error) {
+	if r.isDue() && !r.missed && errors.Is(why, dispatch.ErrFull) {
+		r.isOneTooMany()
+	}
 	if r.byHand() && r.queuedAt != nil && !r.dryRun {
 		if _, err := r.n.history().files(r.live(stoppedWaiting(r.queuedAt, why.Error()))); err != nil {
 			logf("%s: %v", r.n.name, err)

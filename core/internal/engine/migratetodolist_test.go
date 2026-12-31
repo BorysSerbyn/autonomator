@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/todo"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -22,7 +21,7 @@ func formerly(t *testing.T, folder string, at time.Time, what any) {
 
 func whatWaits(t *testing.T, a *App, name string) (waits []string) {
 	t.Helper()
-	for _, i := range ok(todo.Open(a.Layout.ToDo(name)))(t).All() {
+	for _, i := range ok(a.Layout.formerList(name))(t).Kept() {
 		waits = append(waits, i.Key())
 	}
 	slices.Sort(waits)

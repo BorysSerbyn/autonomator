@@ -34,7 +34,7 @@ func TestATimeWhoseRunGoesBeforeTheFirstTickDoesntComeDueAgain(t *testing.T) {
 		t.Fatalf("before: %+v", ran())
 	}
 	for range 2 {
-		if err := errors.Join(decidedNow(a, n.history(), n.history().prune), decidedNow(a, n.toDo(), n.toDo().prune)); err != nil {
+		if err := errors.Join(decidedNow(a, n.history(), n.history().prune)); err != nil {
 			t.Fatal(err)
 		}
 	}

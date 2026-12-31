@@ -32,7 +32,7 @@ func TestATimeThatPassesWhileWhatItReliesOnIsRedIsAGapOnlyIfEachRunCounts(t *tes
 	tick(due(-4).Add(time.Minute))
 	tick(time.Now())
 	for _, name := range []string{"sheet", "report"} {
-		if e := entryOf(t, a, name); e.Health != runstatus.HealthError || e.NextRunAt != nil || !a.graph.toDo(name).items.Empty() && name == "report" {
+		if e := entryOf(t, a, name); e.Health != runstatus.HealthError || e.NextRunAt != nil || !a.graph.automation(name).waitsForNothing() && name == "report" {
 			t.Fatalf("held back: %+v", e)
 		}
 		if runs, _ := history.List(a.Layout.History(), history.Filter{Hook: name}); len(runs) != 0 && name == "report" {
@@ -63,7 +63,7 @@ func TestAnEventThatComesWhileItsHeldBackIsAGapToCatchUpOnIfEachRunCounts(t *tes
 	hear(listen(t, a), "cal", event("m1", "meeting.started", time.Now()))
 	told := len(notificationsOf(t, a))
 	for name, want := range map[string]int{"sheet": 1, "report": 0} {
-		if gaps, err := asked(a).Gaps(name, time.Now()); err != nil || len(gaps) != want || !a.graph.toDo(name).items.Empty() && want == 0 || len(gotEvents(a, name)) != 0 {
+		if gaps, err := asked(a).Gaps(name, time.Now()); err != nil || len(gaps) != want || !a.graph.automation(name).waitsForNothing() && want == 0 || len(gotEvents(a, name)) != 0 {
 			t.Fatalf("held back, %s has the gaps %+v, %v", name, gaps, err)
 		}
 	}
@@ -128,7 +128,7 @@ func TestARunWaitingAsWhatItReliesOnTurnsRedLeavesNothing(t *testing.T) {
 	if err := j.Work.(*automationRun).run(t.Context()); err == nil {
 		t.Fatal("it ran while what it relies on is red")
 	}
-	waitUntil(t, "nothing recorded, and nothing left to run", func() bool { return n.lastRun() == nil && n.toDo().items.Empty() })
+	waitUntil(t, "nothing recorded, and nothing left to run", func() bool { return n.lastRun() == nil && n.waitsForNothing() })
 }
 
 func TestWhatAnAutomationNeedsIsntNeededByTheOneThatReliesOnIt(t *testing.T) {

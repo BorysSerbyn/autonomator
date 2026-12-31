@@ -50,7 +50,7 @@ func clockInState(a *App, _ secrets.Store) error {
 	marks := map[string]occurrence.Place{}
 	for hook := range old.Routines {
 		m := marks[hook]
-		m.Expected, m.Heard = at(hook, "expected"), at(hook, "heard")
+		m.Expected = at(hook, "expected")
 		marks[hook] = m
 	}
 	var edits []error
@@ -58,7 +58,7 @@ func clockInState(a *App, _ secrets.Store) error {
 		if !a.Layout.isAThing(Hooks.key(hook)) {
 			continue
 		}
-		edits = append(edits, g.edit(toDoKey+hook, func(raw json.RawMessage) (json.RawMessage, error) {
+		edits = append(edits, g.edit(automationKey+hook, func(raw json.RawMessage) (json.RawMessage, error) {
 			entry := atomicfile.States{}
 			if len(raw) > 0 && string(raw) != "null" {
 				if err := json.Unmarshal(raw, &entry); err != nil {

@@ -64,11 +64,7 @@ func TestWhereverTheDaemonDiesATimeRunsOnceAndItsGapStays(t *testing.T) {
 		}
 		waitUntil(t, "it caught up", func() bool { return !a.graph.automation("sheet").catchesUp() })
 	}
-	comesDue := func(t *testing.T, a *App) {
-		tick := ticksOf(t, a)
-		tick(due.Add(-time.Minute))
-		tick(due.Add(5 * time.Minute))
-	}
+	comesDue := func(t *testing.T, a *App) { ticksOf(t, a)(due.Add(5 * time.Minute)) }
 	for what, c := range map[string]struct {
 		body, staleness string
 		gaps            int
@@ -87,6 +83,9 @@ func TestWhereverTheDaemonDiesATimeRunsOnceAndItsGapStays(t *testing.T) {
 			times := []string{occurrence.Key(due)}
 			if c.gaps > 0 {
 				times = hourlyGaps(t, a, "sheet", c.gaps)
+			} else {
+				a.graph.automation("sheet").isAsOf(a, due.Add(-time.Minute))
+				a.graph.savedAtStop()
 			}
 			var copying sync.Mutex
 			var left []*App
@@ -97,7 +96,14 @@ func TestWhereverTheDaemonDiesATimeRunsOnceAndItsGapStays(t *testing.T) {
 				left = append(left, copyOfTheData(t, a))
 			}
 			n.history().runs.Tells(dies)
-			n.toDo().items.Tells(dies)
+			w := a.graph.writer
+			w.mu.Lock()
+			heard := w.heard
+			w.heard = func(by context.Context, said []change, awaited bool) func(context.Context) error {
+				dies()
+				return heard(by, said, awaited)
+			}
+			w.mu.Unlock()
 			c.goes(t, a)
 			copying.Lock()
 			dead := slices.Clone(left)
@@ -137,7 +143,7 @@ func TestWhatWaitedAsTheDaemonStoppedRunsOnceOrIsRecordedWithItsGapWhateverChang
 	ticks := func(t *testing.T, p *pipeline) {
 		tick := ticksOn(t, p)
 		tick(due.Add(-time.Minute))
-		waitUntil(t, "its place on the clock", func() bool { return p.a.graph.toDo("acts").isAt().Listening != nil })
+		waitUntil(t, "its place on the clock", func() bool { return p.a.graph.automation("acts").isAt().Listening != nil })
 		tick(due.Add(time.Minute))
 	}
 	kinds := map[string]struct {
@@ -196,9 +202,6 @@ func TestWhatWaitedAsTheDaemonStoppedRunsOnceOrIsRecordedWithItsGapWhateverChang
 				t.Fatal(err)
 			}
 		}, runs: true},
-		"a later time was missed": {only: "a time", waiting: func(_ *testing.T, a *App) {
-			recordMissed(a, occurrence.At("acts", occurrence.OnEvent, due.Add(time.Hour)), droppedRun(nil, "too late"))
-		}, runs: true},
 	} {
 		for kind, k := range kinds {
 			if c.only != "" && !strings.Contains(c.only, strings.TrimSuffix(kind, " behind a run by hand")) {
@@ -220,7 +223,7 @@ func TestWhatWaitedAsTheDaemonStoppedRunsOnceOrIsRecordedWithItsGapWhateverChang
 					return has(a.graph.automation("acts"), runstatus.OutcomeQueued)
 				})
 				waitUntil(t, "it being on the list", func() bool {
-					return len(a.graph.toDo("acts").items.Waiting()) == 1 || a.graph.automation("acts").catchesUp()
+					return len(a.graph.automation("acts").waits()) == 1 || a.graph.automation("acts").catchesUp()
 				})
 				if c.waiting != nil {
 					c.waiting(t, a)
@@ -286,8 +289,8 @@ func TestATimeStopsWaitingOnlyOnceALaterOneReplacesIt(t *testing.T) {
 	n := c.a.graph.automation("sheet")
 	waiting := func() string {
 		var times []string
-		for _, r := range n.toDo().items.Waiting() {
-			times = append(times, r.Time.Local().Format("15"))
+		for _, r := range n.waits() {
+			times = append(times, r.At().Local().Format("15"))
 		}
 		return strings.Join(times, " ")
 	}
@@ -295,11 +298,11 @@ func TestATimeStopsWaitingOnlyOnceALaterOneReplacesIt(t *testing.T) {
 	c.at(hoursAgo(5).Add(time.Minute))
 	waitUntil(t, "the first run", func() bool { return len(c.ran()) == 1 })
 	c.at(hoursAgo(4).Add(time.Minute))
-	if got := waiting(); got != hours(5, 4) || len(c.gaps()) != 0 {
+	if got := waiting(); got != hours(4) || len(c.gaps()) != 0 {
 		t.Fatalf("while the first runs, %q wait, and its gaps are %v", got, c.gaps())
 	}
 	c.at(hoursAgo(3).Add(time.Minute))
-	if got := waiting(); got != hours(5, 3) || !slices.Equal(c.gaps(), []string{hours(4)}) {
+	if got := waiting(); got != hours(3) || !slices.Equal(c.gaps(), []string{hours(4)}) {
 		t.Fatalf("once a later one replaced it, %q wait, and its gaps are %v", got, c.gaps())
 	}
 	c.goes()
@@ -313,7 +316,7 @@ func TestATimeThatComesAsTheDaemonStopsWaitsOnRecord(t *testing.T) {
 	stop()
 	n := a.graph.automation("acts")
 	waitsInLine(a, occurrence.At("acts", occurrence.OnEvent, hoursAgo(0))).Work.Does(ctx)
-	if waits := n.toDo().items.Waiting(); len(n.itsJobs()) > 0 || len(waits) != 1 || !waits[0].Time.Equal(hoursAgo(0)) {
+	if waits := n.waits(); len(n.itsJobs()) > 0 || len(waits) != 1 || !waits[0].At().Equal(hoursAgo(0)) {
 		t.Fatalf("it ran as %+v, on record: %+v", n.itsJobs(), waits)
 	}
 }
@@ -383,15 +386,14 @@ func daemonUntil(t *testing.T, a *App, what string, so func() bool) {
 	waitUntil(t, what, so)
 }
 
-func TestATimeThatPassesWhileWhatItNeedsIsRedIsAGapOnlyIfEachRunCountsAndNoneWhileItsPaused(t *testing.T) {
+func TestATimeThatPassesWhileWhatItNeedsIsRedIsAGapOnceALaterOnePassesIfEachRunCountsAndNoneWhileItsPaused(t *testing.T) {
 	first, second := hoursAgo(3), hoursAgo(2)
-	both := first.Local().Format("15") + " " + second.Local().Format("15")
 	for what, c := range map[string]struct {
 		eachRun string
 		paused  bool
 		gaps    string
 	}{
-		"red below":                {"stands-alone", false, both},
+		"red below":                {"stands-alone", false, first.Local().Format("15")},
 		"paused":                   {"stands-alone", true, ""},
 		"red below and supersedes": {"supersedes-previous", false, ""},
 	} {
@@ -411,7 +413,7 @@ func TestATimeThatPassesWhileWhatItNeedsIsRedIsAGapOnlyIfEachRunCountsAndNoneWhi
 			if got := strings.Join(gaps, " "); got != c.gaps {
 				t.Fatalf("its gaps are %q, want %q", got, c.gaps)
 			}
-			if run := lastRunOf(a, "sheet"); (run != nil || !a.graph.toDo("sheet").items.Empty()) && c.gaps == "" {
+			if run := lastRunOf(a, "sheet"); run != nil && c.gaps == "" {
 				t.Fatalf("it's recorded as %+v", run)
 			}
 		})

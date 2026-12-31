@@ -256,13 +256,13 @@ func TestWhatsDueWaitsOnceForTheLatestAndACatchUpComesAfterARunByHand(t *testing
 	for i := range MaxPending + 1 {
 		r.takes(job("h", "due "+strconv.Itoa(i), due))
 	}
-	catchUp := job("h", "gap", Way{OnlyLatest: true})
+	catchUp := job("h", "gap", Way{})
 	catchUp.Why = occurrence.Of("h", occurrence.CatchUp, catchUp.Why.Observed()...)
 	r.takes(catchUp)
 	r.takes(job("h", "by hand", beside))
 	close(g)
 	r.d.Going.Wait()
-	if ran, full := r.got(); !slices.Equal(ran, []string{"first", "by hand", "due 0"}) || len(full) != 0 {
+	if ran, full := r.got(); !slices.Equal(ran, []string{"first", "due " + strconv.Itoa(MaxPending), "by hand", "gap"}) || len(full) != 0 {
 		t.Fatalf("ran %v, too many %v", ran, full)
 	}
 }

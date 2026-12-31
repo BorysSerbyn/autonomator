@@ -9,8 +9,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -44,18 +42,12 @@ func (n *automation) canStart(ctx context.Context, acts runsHooks) error {
 
 type notStarted struct {
 	run     *automationRun
-	why     string
 	because []problem.Problem
 }
 
 func (c *notStarted) apply(g *graph) error {
 	c.run.shownNoMore()
-	errs := []error{c.run.n.toDo().letsPass(c.run.live(droppedRun(c.run.queuedAt, c.why)), c.run.n)}
-	if c.run.occ.Origin() == occurrence.OnEvent {
-		for _, ev := range c.run.occ.Observed() {
-			errs = append(errs, g.streamLog(ev.Stream).WaitsNoMore(ev.ID, c.run.n.name))
-		}
-	}
+	var errs []error
 	for _, p := range c.because {
 		if p.Quiet || p.Failed != nil {
 			continue
@@ -75,20 +67,6 @@ func whatsBroken(p problem.Problem) problem.Problem {
 		}
 	}
 	return p
-}
-
-func (n *toDoList) letsPass(run history.Entry, of *automation) error {
-	if !run.IsDue() {
-		return nil
-	}
-	var errs []error
-	waiting := n.items.Waiting()
-	if _, alone := of.standsAlone(); alone {
-		for _, i := range waiting {
-			errs = append(errs, of.history().turnsAway(notRun(i.For(n.name), run.Run)))
-		}
-	}
-	return errors.Join(append(errs, n.items.Drop(waiting...))...)
 }
 
 func (n *automation) looksAgain(ctx context.Context, acts runsHooks) {
