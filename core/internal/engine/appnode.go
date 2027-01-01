@@ -23,6 +23,7 @@ type appNode struct {
 	keeper      *Controller
 	running     hasBegun
 	started     hasStarted
+	runner      runsTheStreams
 	heardAll    namedValue[bool]
 	today       *evaluating.Output[time.Time]
 	lastChanges lastChanges

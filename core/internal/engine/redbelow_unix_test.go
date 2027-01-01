@@ -109,6 +109,7 @@ func TestWhatComesWhileSomethingIsRedNeitherHurriesAnActuatorNorPausesIt(t *test
 	addOnEvents(t, a, "notes", "hook.yaml", recordingHook+"needs: [bridge]\nrate: 2\n", "true\n")
 	setEnabled(t, a, "notes", true)
 	p, n, came := listen(t, a), a.graph.automation("notes"), 0
+	worked(t, a.graph.follows(t.Context(), theAppStarted.to(a.graph.theApp())))
 	comes := func() {
 		came++
 		p.prints("cal", []occurrence.Observed{event(fmt.Sprint(came), "meeting.started", time.Now())})
@@ -262,7 +263,7 @@ func TestARunWaitsForAConversionThatSetsFilesAsideFirst(t *testing.T) {
 	in := filepath.Join(a.Layout.Datasets(), "days")
 	writeExe(t, in, "migrate", "sed -i s/text/said/ days/*.json\n")
 	writeFile(t, filepath.Join(in, datasets.File), strings.NewReplacer("version: 1", "version: 2\nmigrate: ./migrate", "text", "said").Replace(days))
-	told(t, a)
+	listen(t, a)
 	worked(t, ownOf(a).trustOne(Datasets, "days"))
 	if err := (listening{t, a}).comesDue("diary", time.Now()); err != nil || lastRunOf(a, "diary").Outcome != runstatus.OutcomeSuccess || len(notificationsOf(t, a)) != 0 {
 		t.Fatalf("it didn't wait: %v, and I'm told %+v", err, notificationsOf(t, a))

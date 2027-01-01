@@ -14,6 +14,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -34,7 +35,7 @@ type providerReading struct {
 
 func (n *providerNode) read(ctx context.Context, _ *App, by sequencer.Fired) (ownChange[*providerNode], error) {
 	def := n.definition.Load()
-	if def == nil || !n.enabled() && !by.ByHand {
+	if def == nil || !n.enabled() && !readsAfresh(by) {
 		return nil, nil
 	}
 	env := n.env()
@@ -51,7 +52,7 @@ func (n *providerNode) read(ctx context.Context, _ *App, by sequencer.Fired) (ow
 	signedOut := n.signedOut.Load()
 	r.state = llm.StateOf(b, func(own llm.SignsItselfIn) said.Text {
 		now, readFor := time.Now(), fmt.Sprint(env.KnownCLI.Path, env.KnownCLI.Version, r.keyStored)
-		if by.ByHand || !signedOut.readOf(readFor).IsZero() || signedOut.due(now, signedInStands, readFor) {
+		if readsAfresh(by) || !signedOut.readOf(readFor).IsZero() || signedOut.due(now, signedInStands, readFor) {
 			signedOut = &stamped[said.Text]{own.SignedOut(ctx), readFor, now}
 		}
 		return signedOut.Value
@@ -83,7 +84,7 @@ var whatItServes = func(ctx context.Context, on llm.ServesModels, named ...strin
 
 func (n *providerNode) asksWhatItServes(ctx context.Context, _ *App, by sequencer.Fired) (ownChange[*providerNode], error) {
 	def, r := n.definition.Load(), n.reading.Load()
-	if def == nil || r == nil || r.state.SignIn != "" || !n.enabled() && !by.ByHand {
+	if def == nil || r == nil || r.state.SignIn != "" || !n.enabled() && !readsAfresh(by) {
 		return nil, nil
 	}
 	on, serves := registry.Of(n.name, def.API, n.env()).(llm.ServesModels)
@@ -92,7 +93,7 @@ func (n *providerNode) asksWhatItServes(ctx context.Context, _ *App, by sequence
 	if last.Problem != "" {
 		every = servedAgain
 	}
-	if !serves || !by.ByHand && !was.due(time.Now(), every, readFor) && len(last.Unasked(named)) == 0 {
+	if !serves || !readsAfresh(by) && !was.due(time.Now(), every, readFor) && len(last.Unasked(named)) == 0 {
 		return nil, nil
 	}
 	says := whatItServes(ctx, on, named...)
@@ -124,21 +125,14 @@ func (r *providerReading) isOf(def *providerDefinition) bool {
 	return r != nil && def != nil && r.of == def.API
 }
 
-func (n *providerNode) dueChecks() (due []Hook) {
-	def := n.definition.Load()
-	if def == nil || !n.enabled() {
-		return nil
-	}
-	if !n.reading.Load().isOf(def) {
-		due = append(due, n.checker)
-	}
-	if was := n.served.Load(); was != nil && (was.For != def.API.URL || was.Value.NeedsKey || len(was.Value.Unasked(n.modelsAskedOfIt(def))) > 0) {
-		due = append(due, n.asker)
-	}
-	if was := n.usage.Load(); was != nil && was.Value.by != n.usageAsked(def) {
-		due = append(due, n.counter)
-	}
-	return due
+func (n *providerNode) needsAsking() bool {
+	def, was := n.definition.Load(), n.served.Load()
+	return def != nil && was != nil && (was.For != def.API.URL || was.Value.NeedsKey || len(was.Value.Unasked(n.modelsAskedOfIt(def))) > 0)
+}
+
+func (n *providerNode) needsCounting() bool {
+	def, was := n.definition.Load(), n.usage.Load()
+	return def != nil && was != nil && was.Value.by != n.usageAsked(def)
 }
 
 type setProvider struct {
@@ -279,9 +273,10 @@ func (n *providerNode) enabled() bool { return n.paused.Load() == nil }
 
 func (n *providerNode) tendsItself(g *graph) {
 	on := evaluating.Of1(&n.paused, func(p *pause) bool { return p == nil })
-	g.check(n, does("check the provider "+n.name).shortly("check it"), n.read, every(time.Minute).onlyWhile(on))
-	n.asker = g.sensor(n, does("ask what the provider "+n.name+" serves").shortly("ask what it serves"), n.asksWhatItServes, every(time.Minute).onlyWhile(on))
-	n.counter = g.sensor(n, does("read how much of the provider "+n.name+" is used").shortly("read how much of it is used"), n.readsItsUsage, every(usageTicks).onlyWhile(on))
+	g.check(n, does("check the provider "+n.name).shortly("check it"), n.read, every(time.Minute).onlyWhile(on)).isLocal().
+		alsoHearsWhileOn(usesAnotherPath.about(&appNode{}).bringing(func(occurrence.Observed) bool { return n.missesItsCLI() }))
+	g.sensor(n, does("ask what the provider "+n.name+" serves").shortly("ask what it serves"), n.asksWhatItServes, every(time.Minute).onlyWhile(on)).outdatedWhile(n.needsAsking).alsoHears(theModels.about(n))
+	g.sensor(n, does("read how much of the provider "+n.name+" is used").shortly("read how much of it is used"), n.readsItsUsage, every(usageTicks).onlyWhile(on)).outdatedWhile(n.needsCounting).alsoHears(theUsage.about(n))
 }
 
 func statusLineMissing(e llm.Env) (bool, error) {

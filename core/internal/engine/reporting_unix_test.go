@@ -369,8 +369,8 @@ func TestABrokenProviderIsRedAndToldOnceWhateverUsesItUntilItsDisabled(t *testin
 	providers := func(names ...string) {
 		t.Helper()
 		for _, name := range names {
-			worked(t, a.graph.run(t.Context(), a.graph.provider(name).checker))
-			worked(t, a.graph.run(t.Context(), a.graph.provider(name).asker))
+			worked(t, a.graph.says(t.Context(), aCheck.to(a.graph.provider(name))))
+			worked(t, a.graph.says(t.Context(), theModels.to(a.graph.provider(name))))
 		}
 	}
 	providers("mine", testProvider)

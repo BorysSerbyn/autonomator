@@ -1,6 +1,7 @@
 package sequencer
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -8,17 +9,17 @@ import (
 )
 
 func (s *Sequencer) Follows(by context.Context, evs ...Event) (over func(ctx context.Context) error) {
-	w := newWaiter(true)
-	s.takes(by, w, false, evs)
+	heard, follows := newWaiter(false), newWaiter(true)
+	s.takes(by, awaited{heard, follows}, false, evs)
 	if runIn(by) != nil {
 		return func(context.Context) error { return nil }
 	}
-	return w.wait
+	return func(ctx context.Context) error { return cmp.Or(follows.wait(ctx), heard.wait(ctx)) }
 }
 
-func (s *Sequencer) Heard(by context.Context, ev Event, again bool) (done func(ctx context.Context) error) {
+func (s *Sequencer) Heard(by context.Context, again bool, evs ...Event) (done func(ctx context.Context) error) {
 	w := newWaiter(false)
-	s.takes(by, w, again, []Event{ev})
+	s.takes(by, awaited{w}, again, evs)
 	return w.wait
 }
 
@@ -98,9 +99,6 @@ func (w *waiter) begins() {
 }
 
 func (w *waiter) ends(err error) {
-	if w == nil {
-		return
-	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if err != nil && !w.follows {
@@ -146,13 +144,11 @@ func (a *awaited) ended(err error) {
 	*a = nil
 }
 
-func whoAwaits(by context.Context, w *waiter) (who awaited) {
+func whoAwaits(by context.Context, asks awaited) (who awaited) {
 	if r := runIn(by); r != nil {
 		who.byWhoFollows(r.awaited)
 	}
-	if w != nil {
-		who.byAll(awaited{w})
-	}
+	who.byAll(asks)
 	return who
 }
 

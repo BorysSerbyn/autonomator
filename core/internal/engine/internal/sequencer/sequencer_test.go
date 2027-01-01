@@ -10,7 +10,7 @@ import (
 )
 
 func TestTheSameEventNeverWaitsTwiceAndNoOtherIsLeftOut(t *testing.T) {
-	onAFakeClock(t, func(t *testing.T, r *recorder) {
+	onAFakeClock(t, func(_ *testing.T, r *recorder) {
 		r.hook("quick", Automator, 0, stateChanges)
 		r.hook("slow", Automator, time.Second, stateChanges)
 		for range 3 {
@@ -72,20 +72,35 @@ func TestAHookGoesOnlyForAnEventItWants(t *testing.T) {
 		r.Takes(t.Context(), Event{Stream: "a stream it doesn't hear", Type: "wanted"})
 		r.Going.Wait()
 		r.wants("ran on", "h wanted")
-		if err := r.Heard(t.Context(), changed("wanted"), true)(t.Context()); err != nil {
+		if err := r.Heard(t.Context(), true, changed("wanted"))(t.Context()); err != nil {
 			t.Fatal(err)
 		}
 		r.wants("handed on a second time")
 	})
 }
 
+func TestAHookThatAsksForTheSameTwiceHearsItOnceAndIsntSubscribedAnew(t *testing.T) {
+	onAFakeClock(t, func(t *testing.T, r *recorder) {
+		h := r.hook("h", Sensor, 0, stateChanges, "another stream", stateChanges)
+		asks := []Topic{{From: stateChanges}, {From: "another stream"}, {From: stateChanges}}
+		for range 2 {
+			if !r.HearsAlready(h, asks) {
+				t.Errorf("it's subscribed anew to %v", asks)
+			}
+		}
+		r.says("a")
+		r.Going.Wait()
+		r.wants("said once", "h a")
+	})
+}
+
 func TestWhatsSaidWhileTheGraphIsBuiltReachesTheHooksThatMakes(t *testing.T) {
 	onAFakeClock(t, func(t *testing.T, r *recorder) {
 		builds := r.hook("builds", Builder, 0, "what exists")
-		builds.runs = func(ctx context.Context, _ Fired) error {
+		builds.runs = func(context.Context, Fired) error {
 			time.Sleep(time.Minute)
 			made := r.hook("made", Actuator, 0, stateChanges)
-			made.wants = func(ev Event, _ bool) bool { return true }
+			made.wants = func(Event, bool) bool { return true }
 			r.did("built")
 			return nil
 		}
@@ -103,7 +118,7 @@ func TestAHookThatWentWhileItWaitedNeverRuns(t *testing.T) {
 		r.Stands = func(h Hook) bool { return h.Name() != "goes" || !gone.Load() }
 		r.hook("settles", Controller, time.Millisecond, stateChanges)
 		r.hook("goes", Actuator, 0, stateChanges)
-		ended := r.Heard(t.Context(), changed("a"), false)
+		ended := r.Heard(t.Context(), false, changed("a"))
 		gone.Store(true)
 		if err := ended(t.Context()); !errors.Is(err, errGone) {
 			t.Errorf("whoever waited for it got %v", err)
@@ -179,7 +194,7 @@ func TestClosingLosesNothingThatCameBeforeTheLastHookWasDone(t *testing.T) {
 		r.says("while it closes")
 		<-closed
 		r.wants("ran", "acts from the last", "acts while it closes", "last begun")
-		if err := r.Heard(t.Context(), changed("after"), false)(t.Context()); !errors.Is(err, ErrDropped) {
+		if err := r.Heard(t.Context(), false, changed("after"))(t.Context()); !errors.Is(err, ErrDropped) {
 			t.Errorf("once it had closed: %v", err)
 		}
 		r.wants("once it had closed")

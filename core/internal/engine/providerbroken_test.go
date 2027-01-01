@@ -38,7 +38,7 @@ func TestARunOnAProviderThatIsBrokenDoesntStart(t *testing.T) {
 	read := func(now llm.Served) {
 		t.Helper()
 		is.Store(&now)
-		worked(t, a.graph.run(t.Context(), on.asker))
+		worked(t, a.graph.says(t.Context(), theModels.to(on)))
 	}
 	comes := func(id string) *runstatus.Run {
 		t.Helper()

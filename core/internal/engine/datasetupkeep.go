@@ -139,7 +139,7 @@ func (n *Dataset) converts(*App) toOutside {
 		return toOutside{}
 	}
 	if is.held.Rules != nil && !is.look.AllFits(*is.held.Rules) {
-		return toOutside{first: n.tidier}
+		return toOutside{}
 	}
 	from, to := is.held.Version, file.def
 	return doing(func(ctx context.Context) error {
@@ -158,7 +158,7 @@ func (n *Dataset) converts(*App) toOutside {
 		if ctx.Err() != nil {
 			return nil
 		}
-		_ = n.g.run(ctx, n.checker)
+		_ = n.g.says(ctx, changedOutside.to(n))
 		return err
 	}).onceFor(programs.ChecksumText(fmt.Sprint(from, is.held.ConvertedAt.UnixNano(), to.Checksum, to.Source())))
 }
@@ -207,7 +207,7 @@ func (n *Dataset) tidies(*App) toOutside {
 			}
 			failed = cmp.Or(failed, n.moves(func() error { return is.in.MakeMove(m, is.held.Version) }))
 		}
-		_ = n.g.run(ctx, n.checker)
+		_ = n.g.says(ctx, changedOutside.to(n))
 		return failed
 	})
 }

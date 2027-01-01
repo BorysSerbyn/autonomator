@@ -340,7 +340,7 @@ func TestThatNothingCameRunsOnceThoughTheAutomationsWereAwayAtALaterStart(t *tes
 				c := a.reloaded(t)
 				ticks(c)
 				n := c.graph.automation("expects")
-				n.history().looksForItsGaps(t.Context())
+				looksBack(n.history())
 				worked := 0
 				for _, e := range ok(history.List(c.Layout.History(), history.Filter{Hook: "expects"}))(t) {
 					if e.Occurrence != missed.Key() {

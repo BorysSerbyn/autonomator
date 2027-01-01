@@ -24,16 +24,12 @@ func (g *graph) stream(of thing, name string, from source, on ...fromStateChange
 		called = name
 	}
 	of.tendedBy().streams = append(of.tendedBy().streams, s)
-	g.starts(of, g.actuator(of, does("start and stop "+name+" of "+calledByKey(of.Key())).shortly("start and stop "+called), said.Text{}, pace{}, g.startsAndStops(of, name, s.needed), changeTo(of), append(on, changeTo(&configFile{}))...))
+	g.actuator(of, does("start and stop "+name+" of "+calledByKey(of.Key())).shortly("start and stop "+called), said.Text{}, pace{}, g.startsAndStops(of, name, s.needed), changeTo(of), append(on, theStreamsCanRun, changeTo(&configFile{}))...)
 	if logs {
 		g.prunes(of, does("prune the log of "+name).shortly("prune its log"), pruneLog(of, func(of thing) *stateAndLog { return heldBy(of, name) }))
 		g.letsGoOfWhatEnded(of, name, func(of thing) *stateAndLog { return heldBy(of, name) })
 	}
 	return s
-}
-
-func (g *graph) starts(of thing, starter *Actuator) {
-	of.tendedBy().starters = append(of.tendedBy().starters, starter)
 }
 
 func heldBy(of thing, stream string) *stateAndLog {
@@ -63,16 +59,4 @@ func watchMyFiles(l Layout) streams.Lines {
 		}
 		return paths
 	})
-}
-
-func (g *graph) readingHooks() []Hook {
-	var out []Hook
-	for n := range all[thing](g) {
-		for _, s := range n.tendedBy().sensors {
-			if s.inForce() {
-				out = append(out, s)
-			}
-		}
-	}
-	return out
 }

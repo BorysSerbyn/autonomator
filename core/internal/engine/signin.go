@@ -116,24 +116,9 @@ func (*signInsToStore) answer(_ context.Context, g *graph) (any, error) {
 	return g.app.signIns().List, nil
 }
 
-func (g *graph) checkWhatsDue(ctx context.Context) error {
-	var checks []Hook
-	for n := range all[thing](g) {
-		if of, says := n.(interface{ dueChecks() []Hook }); says {
-			checks = append(checks, of.dueChecks()...)
-		} else if !isChecked(n) && n.check() != nil {
-			checks = append(checks, n.check())
-		}
-	}
-	for _, x := range g.app.signIns().List {
-		if s := g.signIn(x.Name); s != nil && !s.isRead(x) {
-			checks = append(checks, s.checker)
-		}
-	}
-	enough, done := aMinuteAtMost(ctx)
-	defer done()
-	followed := g.sequencer.GivesAndFollows(ctx, byHandNow(checks...)...)(enough)
-	return errors.Join(followed, g.sequencer.OnceBuilt(ctx))
+func (s *SignIn) isToBeRead() bool {
+	x, known := s.g.app.signIns().Find(s.name)
+	return !isChecked(s) || known && !s.isRead(x)
 }
 
 func (s *SignIn) isRead(x signin.SignIn) bool {

@@ -111,7 +111,7 @@ func (a *App) takeIn(ctx context.Context, ready allPrepared, taken *templatesTak
 		}
 	}
 	_ = heeded(context.WithoutCancel(ctx))
-	_ = a.graph.checkWhatsDue(ctx)
+	_ = a.graph.readsWhatsOutdated(ctx)
 	return nil
 }
 

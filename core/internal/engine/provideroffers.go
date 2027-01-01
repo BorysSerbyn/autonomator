@@ -63,7 +63,7 @@ func (g *graph) providerOffers(ctx context.Context) ProviderOffers {
 	lookAt(func(ProviderOffer) bool { return true })
 	notInstalled := func(o ProviderOffer) bool { return o.NotInstalled }
 	if slices.ContainsFunc(each, notInstalled) {
-		g.usesTheLoginPath(ctx)
+		g.usesTheLoginPath(ctx, aCheck.to(g.loginShell()))
 		lookAt(notInstalled)
 	}
 	_, unfit := g.lackingAProvider().apart(g.offeredProviders())

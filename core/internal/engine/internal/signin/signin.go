@@ -41,7 +41,7 @@ func With(k llm.Key) SignIn {
 type Set struct {
 	List    []SignIn
 	Plugins *plugins.Set
-	Changed func()
+	Changed func(names []string)
 }
 
 func (s *Set) Find(name string) (SignIn, bool) {
@@ -89,10 +89,21 @@ func (x SignIn) Listed(st State) bool {
 	return !x.Optional || st.Problem != "" || slices.Contains(slices.Collect(maps.Values(st.Stored)), true)
 }
 
-func (s *Set) changed() {
-	if s.Changed != nil {
-		s.Changed()
+func (s *Set) changed(x SignIn) {
+	if s.Changed == nil {
+		return
 	}
+	var names []string
+	for _, other := range s.List {
+		if other.Name == x.Name || slices.ContainsFunc(other.Secrets, func(sec Secret) bool { return x.stores(sec.Key) }) {
+			names = append(names, other.Name)
+		}
+	}
+	s.Changed(names)
+}
+
+func (x SignIn) stores(key string) bool {
+	return slices.ContainsFunc(x.Secrets, func(sec Secret) bool { return sec.Key == key })
 }
 
 func (s *Set) KeysOf(x SignIn, all bool) (keys []string) {
@@ -118,7 +129,7 @@ func (s *Set) KeysOf(x SignIn, all bool) (keys []string) {
 }
 
 func (s *Set) Forget(x SignIn) error {
-	defer s.changed()
+	defer s.changed(x)
 	for _, key := range s.KeysOf(x, false) {
 		if err := s.Plugins.Secrets.Delete(key); err != nil {
 			return err
@@ -156,7 +167,7 @@ func (s *Set) Login(ctx context.Context, name string, ui UI) error {
 			return err
 		}
 	}
-	defer s.changed()
+	defer s.changed(x)
 	if x.Pairing != "" {
 		ui.Say("Connecting to %s so it can ask you to approve "+product.Command+"…\n%s", x.Name, x.Pairing)
 		if err := s.Plugins.Pair(ctx, x.Name); err != nil {

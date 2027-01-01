@@ -26,6 +26,7 @@ type input interface {
 type fromOutside struct {
 	Stream string
 	Event  string
+	about  string
 	gate
 	brings func(ev occurrence.Observed) bool
 	takes  func(ev occurrence.Observed) bool
@@ -76,7 +77,7 @@ func anyThing(brings func(part string) bool) fromStateChange {
 }
 
 func (t fromOutside) wants() wanted {
-	return wanted{stream: t.Stream, event: t.Event}
+	return wanted{stream: t.Stream, part: t.about, event: t.Event}
 }
 
 func (t fromStateChange) wants() wanted {

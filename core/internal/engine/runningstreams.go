@@ -11,7 +11,7 @@ import (
 
 func (g *graph) startsAndStops(of thing, name string, wanted func() (streams.Run, bool)) acting {
 	return func(*App) toOutside {
-		r := g.runner.Load()
+		r := g.theApp().runner.Load()
 		if is, _ := g.streamCalled(name); r == nil || is != of {
 			return toOutside{}
 		}
@@ -28,7 +28,7 @@ func (g *graph) startsAndStops(of thing, name string, wanted func() (streams.Run
 }
 
 func (g *graph) stopStreamsOfWhatsGone(*App) toOutside {
-	r := g.runner.Load()
+	r := g.theApp().runner.Load()
 	if r == nil {
 		return toOutside{}
 	}
@@ -45,13 +45,20 @@ func (g *graph) stopStreamsOfWhatsGone(*App) toOutside {
 }
 
 func (g *graph) runStreams(ctx context.Context, r *streams.Runner) error {
-	g.runner.Store(r)
-	var starters []Hook
-	for n := range all[thing](g) {
-		starters = append(starters, n.tendedBy().starters...)
-	}
-	return g.run(ctx, starters...)
+	return g.writer.applyAndAwait(ctx, &changeOf[*appNode]{g.theApp(), func(n *appNode) error { return n.runner.holds(streamsRunner{r}) }})
 }
+
+type streamsRunner struct{ *streams.Runner }
+
+func (r streamsRunner) Same(as streamsRunner) bool { return r.Runner == as.Runner }
+
+const whatRunsTheStreams = "what runs the streams"
+
+type runsTheStreams struct{ namedValue[streamsRunner] }
+
+func (*runsTheStreams) name() string { return whatRunsTheStreams }
+
+var theStreamsCanRun = fromStateChange{part: partOf(theAppsKey, whatRunsTheStreams)}
 
 func (s *Stream) toRun() (streams.Run, bool) {
 	def := s.definition.Load()

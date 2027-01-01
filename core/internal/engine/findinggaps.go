@@ -12,7 +12,7 @@ import (
 
 func (n *runHistory) looksForItsGaps(ctx context.Context) {
 	if n.looker != nil && !n.knowsItsGaps() {
-		_ = n.g.run(ctx, n.looker)
+		_ = n.g.sequencer.OnceDone(ctx, n.looker)
 	}
 }
 

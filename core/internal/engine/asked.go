@@ -174,13 +174,13 @@ func (c *Client) Stop(ctx context.Context, name string) (Stopped, error) {
 }
 
 func (x *checkAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	var checks []Hook
+	var things []thing
 	for _, key := range x.Things {
-		if n, made := d.live.exists.At(key).(thing); made && n.check() != nil {
-			checks = append(checks, n.check())
+		if n, made := d.live.exists.At(key).(thing); made {
+			things = append(things, n)
 		}
 	}
-	return nil, errors.Join(d.live.run(ctx, checks...), d.live.checkWhatsDue(ctx))
+	return nil, errors.Join(d.live.follows(ctx, changedOutside.to(things...)), d.live.readsWhatsOutdated(ctx))
 }
 
 func (x *exportAct) act(_ context.Context, d *daemon, _ io.Writer) (any, error) {
@@ -240,28 +240,28 @@ func (x *usageAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error)
 			return nil, said.Errorf("%s is disabled, so its usage isn't read: `%s`", x.Provider, said.Cmd("providers", "enable", x.Provider))
 		}
 	}
-	var counts []Hook
+	var each []*providerNode
 	for n := range d.live.providersSetUp() {
 		if x.Provider == n.name || x.Provider == "" && n.enabled() {
-			counts = append(counts, n.counter)
+			each = append(each, n)
 		}
 	}
-	if err := d.live.run(ctx, counts...); err != nil {
+	if err := d.live.says(ctx, theUsage.to(each...)); err != nil {
 		return nil, err
 	}
 	all, err := d.live.providersNow()
 	if err != nil {
 		return nil, err
 	}
-	each := []usage.Report{}
+	reports := []usage.Report{}
 	for _, p := range all {
 		if p.Usage != nil && (x.Provider == p.Name || x.Provider == "" && p.Enabled) {
 			is := *p.Usage
 			is.Provider = p.Name
-			each = append(each, is)
+			reports = append(reports, is)
 		}
 	}
-	return each, nil
+	return reports, nil
 }
 
 func (c *Client) Usage(ctx context.Context, provider string) ([]usage.Report, error) {
@@ -271,7 +271,7 @@ func (c *Client) Usage(ctx context.Context, provider string) ([]usage.Report, er
 type setupAct struct{}
 
 func (*setupAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	_ = d.live.run(ctx, d.whatsLocal()...)
+	_ = d.live.says(ctx, whatsLeftToSetUp.to(d.live.theApp()))
 	return setupOf(d.live)
 }
 

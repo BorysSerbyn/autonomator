@@ -200,7 +200,14 @@ func TestAProgramsRun(t *testing.T) {
 	if _, err := run(t, a, engine.RunAsked{Name: "slow"}); err == nil || !strings.Contains(err.Error(), "timed out after 100ms (automations.slow.timeout)") {
 		t.Fatalf("%v", err)
 	}
+	itsKey := engine.SecretKey("program", "unsigned", "api-token")
+	if err := enginetest.Secrets.Set(itsKey, "k"); err != nil {
+		t.Fatal(err)
+	}
 	enginetest.AddProgram(t, a, "unsigned", "executable: ./prog\nwrites: false\nsecrets:\n  - name: api-token\n", succeeds, true)
+	if err := enginetest.Secrets.Delete(itsKey); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := run(t, a, engine.RunAsked{Name: "unsigned"}); err == nil || !strings.Contains(err.Error(), "auth login unsigned") {
 		t.Fatalf("%v", err)
 	}

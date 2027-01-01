@@ -110,15 +110,15 @@ func (s *Sequencer) RunsUnder(ctx context.Context) {
 
 func (s *Sequencer) Takes(by context.Context, evs ...Event) { s.takes(by, nil, false, evs) }
 
-func (s *Sequencer) takes(by context.Context, w *waiter, again bool, evs []Event) {
+func (s *Sequencer) takes(by context.Context, asks awaited, again bool, evs []Event) {
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
-		w.ends(ErrDropped)
+		asks.ended(ErrDropped)
 		return
 	}
 	s.taken++
-	who, because := whoAwaits(by, w), s.because(by, evs)
+	who, because := whoAwaits(by, asks), s.because(by, evs)
 	s.holdsTheNewcomers(because, who)
 	var handOn []func()
 	for _, ev := range evs {
@@ -133,7 +133,7 @@ func (s *Sequencer) takes(by context.Context, w *waiter, again bool, evs []Event
 	}
 	who.ended(nil)
 	s.mu.Unlock()
-	w.ends(nil)
+	asks.ended(nil)
 	for _, hands := range handOn {
 		hands()
 	}

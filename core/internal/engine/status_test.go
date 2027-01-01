@@ -214,8 +214,8 @@ func TestOverTheUsageLimitIsAttentionOnTheApp(t *testing.T) {
 	a := testApp(t)
 	live := newGraph()
 	judgedOn(t, a, live, time.Now())
-	_ = live.run(t.Context(), usedProvider(live).checker)
-	_ = live.run(t.Context(), usedProvider(live).counter)
+	_ = live.says(t.Context(), aCheck.to(usedProvider(live)))
+	_ = live.says(t.Context(), theUsage.to(usedProvider(live)))
 	s := judgedOn(t, a, live, time.Now())
 	if !slices.ContainsFunc(s.Reaching(), func(r runstatus.Reason) bool {
 		return r.Health == runstatus.HealthAttention && r.Text == "scheduled runs don't start: the plan's 5-hour usage is at 95%"

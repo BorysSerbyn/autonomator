@@ -32,14 +32,14 @@ const readAgain = time.Minute
 type dataFolder struct {
 	leafOfTheApp
 	tending
-	reading           value[folderReading]
-	files             value[filesOnDisk]
-	untaken           untakenStates
-	partsLeft         value[[]string]
-	newer             value[error]
-	converted         value[conversion]
-	canGoOn           value[bool]
-	looker, versioner *Sensor
+	reading   value[folderReading]
+	files     value[filesOnDisk]
+	untaken   untakenStates
+	partsLeft value[[]string]
+	newer     value[error]
+	converted value[conversion]
+	canGoOn   value[bool]
+	looker    *Sensor
 }
 
 type filesOnDisk struct {
@@ -90,6 +90,15 @@ func lookAtFiles(_ context.Context, a *App, by sequencer.Fired) (ownChange[*data
 		}
 		return n.files.holds(is)
 	}, err
+}
+
+func (n *dataFolder) isAsItWasSeen() bool {
+	was, held := n.files.Load(), n.converted.Load()
+	if was == nil || held != nil && held.waitsToSee() {
+		return false
+	}
+	is, err := n.g.app.Layout.look(*was, n.untaken.all())
+	return err == nil && evaluating.Same(*was, is)
 }
 
 func (n *dataFolder) stillUntaken() atomicfile.States {

@@ -40,7 +40,7 @@ func (g *graph) claim(ctx context.Context, c *appsClaimed) (release func(), err 
 	if err := c.refused(g); err != nil {
 		return nil, err
 	}
-	if err := g.readApps(ctx, c.apps()); err != nil {
+	if err := g.says(ctx, isAboutToBeUsed.to(c.apps()...)); err != nil {
 		return nil, err
 	}
 	if err := g.keptApps(ctx, c, c.apps()); err != nil {
@@ -59,15 +59,7 @@ func (g *graph) keptApps(ctx context.Context, c Mutation, apps []*ExternalApp) e
 			errs = append(errs, fmt.Errorf("%s: %s", e.name, why))
 		}
 	}
-	return errors.Join(append(errs, g.readApps(ctx, apps))...)
-}
-
-func (g *graph) readApps(ctx context.Context, apps []*ExternalApp) error {
-	hooks := make([]Hook, len(apps))
-	for i, e := range apps {
-		hooks[i] = e.checker
-	}
-	return g.run(ctx, hooks...)
+	return errors.Join(errs...)
 }
 
 func (g *graph) openApps(ctx context.Context, names ...string) error {

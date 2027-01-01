@@ -148,7 +148,7 @@ func (c *Client) ListLLMProvider(automation string, change settings.LLMProviderC
 func (a *App) listLLMProviderHere(ctx context.Context, c *llmProviderListed) (settings.State, error) {
 	s := &listOfAnAutomation{llmProviderListed: c}
 	err := a.graph.writer.applyAndAwait(ctx, s)
-	_ = a.graph.checkWhatsDue(ctx)
+	_ = a.graph.readsWhatsOutdated(ctx)
 	return s.done, err
 }
 
@@ -185,7 +185,7 @@ func (a *App) changeSettingHere(ctx context.Context, c *settingChanged) (setting
 	if _, _, own := automations.KeyOf(c.Key); own {
 		s := &settingOfAnAutomation{settingChanged: c}
 		err := a.graph.writer.applyAndAwait(ctx, s)
-		_ = a.graph.checkWhatsDue(ctx)
+		_ = a.graph.readsWhatsOutdated(ctx)
 		return s.done, err
 	}
 	if of, field, ofAProvider := providers.SettingOf(c.Key); ofAProvider {

@@ -42,7 +42,6 @@ type tending struct {
 	controllers []Hook
 	actuators   []Hook
 	streams     []*heldStream
-	starters    []Hook
 	stuck       namedValue[[]string]
 	failed      whichFailed
 	lines       value[pointers[line]]

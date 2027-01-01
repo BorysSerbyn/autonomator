@@ -53,7 +53,7 @@ func (g *graph) handsOn(ctx context.Context, stream string, evs []occurrence.Obs
 	errs := []error{unnamed}
 	heard := make([]func(context.Context) error, len(evs))
 	for i, ev := range evs {
-		heard[i] = g.sequencer.Heard(ctx, ev, again)
+		heard[i] = g.sequencer.Heard(ctx, again, ev)
 	}
 	left := map[string]bool{}
 	for i, once := range heard {
