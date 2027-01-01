@@ -1581,6 +1581,10 @@
             "automations"
           ],
           "description": "Detail is what status takes in --detail for it."
+        },
+        "drawnForARoom": {
+          "type": "boolean",
+          "description": "DrawnForARoom is true when its drawing is made for the room it's shown in:\nstatus takes that as --width and --height, or with --questions as it changes."
         }
       },
       "additionalProperties": false,

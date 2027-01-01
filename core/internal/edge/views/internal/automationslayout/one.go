@@ -67,13 +67,13 @@ func (d *drawing) oneAutomation(a *Automation) {
 	stands = stands[:min(2, len(stands))]
 	head := 34 + lineHigh*float64(len(stands))
 	o.eachHook(o.top + head + 4)
-	line := max(leastHigh, d.wholeLineHigh()-overHigh)
+	line := max(leastHigh, d.wholeLineHigh())
 	d.Width, d.Height = d.width, max(d.height, o.bottom+12)
 	switch {
 	case d.narrow:
 		d.Height = max(d.height, o.bottom+28+line+10)
 	case d.isOpen(wholeLine):
-		d.Height = max(d.Height, line+overHigh+24)
+		d.Height = max(d.Height, line+24)
 	}
 	o.head(stands)
 
@@ -338,10 +338,7 @@ func (o *opened) streams() {
 		names := lettering.Wrapped(f.Name, size, room)
 		names = names[:min(2, len(names))]
 		says := f.Says
-		switch {
-		case f.fails():
-			says = "failing"
-		case o.narrow:
+		if o.narrow && !f.fails() {
 			says = ""
 		}
 		lines := float64(len(names) - 1)

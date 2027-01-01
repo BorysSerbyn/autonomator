@@ -198,9 +198,7 @@ func (l *listLayout) ofRemotes() (remotes [][]Row) {
 				if isBad(r.Health) {
 					bad++
 				}
-				if slices.Index(healthsByWorst, r.Health) > slices.Index(healthsByWorst, more.Health) {
-					more.Health = r.Health
-				}
+				more.Health = runstatus.Worse(more.Health, r.Health)
 			}
 			if bad > 0 {
 				more.Says = words.Capitalize(needMe(bad))

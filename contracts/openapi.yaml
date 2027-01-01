@@ -4932,6 +4932,11 @@ components:
             - evaluators
             - automations
           type: string
+        drawnForARoom:
+          description: |-
+            DrawnForARoom is true when its drawing is made for the room it's shown in:
+            status takes that as --width and --height, or with --questions as it changes.
+          type: boolean
         icon:
           description: |-
             Icon names the symbol it's drawn as; each frontend maps it, one to

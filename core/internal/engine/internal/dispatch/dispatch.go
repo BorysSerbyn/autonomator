@@ -94,7 +94,7 @@ func (d *Dispatcher) place(j *Job) (is Change) {
 	}
 	for _, waiting := range t.waits() {
 		if waiting.Way.OnlyLatest && j.Way.OnlyLatest {
-			waiting.Why, waiting.Way, waiting.Work, waiting.From, waiting.taken = j.Why, j.Way, j.Work, j.From, j.taken
+			waiting.Why, waiting.Way, waiting.Work, waiting.taken = j.Why, j.Way, j.Work, j.taken
 			if waiting == t.queued {
 				is = Change{Waits: j.Work, Since: waiting.at}
 			}
@@ -184,7 +184,7 @@ func (d *Dispatcher) next(after *target) (t *target) {
 
 func (d *Dispatcher) finished(t *target, byWorker bool) (is Change) {
 	t.isOver()
-	d.over = append(d.lately(), t.goes.listed(Over))
+	d.over = lately(append(d.over, t.goes.listed(Over)))
 	t.goes = nil
 	if len(t.pending) == 0 {
 		delete(d.targets, t.of)

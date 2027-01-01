@@ -681,7 +681,8 @@ type RunStatusGraphKind struct {
 
 type RunStatusGraphView struct {
 	RunStatusGraphKind
-	Detail string `json:"detail"`
+	Detail        string `json:"detail"`
+	DrawnForARoom bool   `json:"drawnForARoom,omitempty"`
 }
 
 type RunStatusHint struct {

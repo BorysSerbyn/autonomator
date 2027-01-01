@@ -12,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/automationslayout"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
@@ -44,11 +45,14 @@ func (w *atWork) streams() []*automationslayout.Stream {
 	ticks := "It ticks every " + occurrence.TickEvery.String()
 	each := []*automationslayout.Stream{{Name: engine.TheClock, Icon: edge.IconClock, Brings: "when it's time", Says: words.Uncapitalize(strings.TrimPrefix(ticks, "It ")), Hint: []string{ticks}}}
 	for _, f := range slices.SortedFunc(slices.Values(w.Streams), func(a, b engine.StreamFacts) int { return cmp.Compare(a.Name, b.Name) }) {
-		health, says := streamStands(f)
-		if says == "" {
-			says = "Its events"
+		health, hint := streamStands(f)
+		hint = cmp.Or(hint, "Its events")
+		brings := words.Uncapitalize(strings.TrimPrefix(hint, "The stream "+f.Name+" "))
+		is := &automationslayout.Stream{Name: f.Name, Icon: edge.IconWave, Brings: brings, Hint: []string{hint}, Health: health}
+		if is.Says = is.Brings; health == runstatus.HealthError {
+			is.Says = "failing"
 		}
-		each = append(each, &automationslayout.Stream{Name: f.Name, Icon: edge.IconWave, Brings: words.Uncapitalize(says), Says: words.Uncapitalize(says), Hint: []string{says}, Health: health})
+		each = append(each, is)
 	}
 	return append(each,
 		&automationslayout.Stream{Name: engine.WhatsAskedFor, Icon: edge.IconPerson, Brings: "every manual ask", Says: "every manual ask", ToAll: true,
@@ -80,7 +84,10 @@ func (w *atWork) runs(a engine.AutomationAtWork) string {
 
 func (w *atWork) automation(a engine.AutomationAtWork) *automationslayout.Automation {
 	is := &automationslayout.Automation{Name: a.Name, Icon: edge.IconClock, Runs: w.runs(a), Stands: underItsName(a.Name, a.Node), Health: a.Node.Status.Health}
-	if a.On != nil {
+	switch {
+	case a.Unread:
+		is.Runs = is.Stands
+	case a.On != nil:
 		is.Icon = edge.IconBolt
 	}
 	is.Hooks = []*automationslayout.Hook{
@@ -88,12 +95,12 @@ func (w *atWork) automation(a engine.AutomationAtWork) *automationslayout.Automa
 			Returns: []string{"builds a job:", "· what it's for", "· how late it may start", "· what you asked for"},
 			Says: []string{"It pushes the job to the dispatcher, and that's all it does", "What you asked for: whether it's a dry run, and its extras",
 				"Not in the job: its prompt or program, folder, time limit and plugins. They're read when it starts"}},
-		{Key: runsMissed, Icon: edge.IconHand, Does: "run what it missed", Folds: true, Triggers: changesHeard(a.RunMissed),
+		{Key: runsMissed, Icon: edge.IconHand, Does: a.RunMissed.Does, Folds: true, Triggers: changesHeard(a.RunMissed.Triggers),
 			Returns: []string{"a job if it missed one"},
 			Says:    []string{"It isn't handed the event: it looks for itself, and mostly returns nothing", "A time or an event that never got its run, or an event that didn't come", offInFull}},
 	}
-	if len(a.RunGaps) > 0 {
-		is.Hooks = append(is.Hooks, &automationslayout.Hook{Key: runsGaps, Icon: edge.IconHand, Does: "catch up on its gaps", Folds: true, Triggers: changesHeard(a.RunGaps),
+	if len(a.RunGaps.Triggers) > 0 {
+		is.Hooks = append(is.Hooks, &automationslayout.Hook{Key: runsGaps, Icon: edge.IconHand, Does: a.RunGaps.Does, Folds: true, Triggers: changesHeard(a.RunGaps.Triggers),
 			Returns: []string{"a job for the next gap"},
 			Says:    []string{"Here only while a catch-up you asked for is going", "One gap at a time, the oldest first"}})
 	}
@@ -112,7 +119,7 @@ func (w *atWork) setsOff(a engine.AutomationAtWork) (each []*automationslayout.T
 			is.Says = []string{"Stream: " + t.Stream, "Event: " + cmp.Or(t.Event, "any"), "Lets in: every one, unless it comes too late", offInFull}
 		case t.Event != "":
 			is.Says = []string{"Stream: " + t.Stream, "Event: a tick, one every " + occurrence.TickEvery.String(), "Lets in: the tick that passes a time of its schedule",
-				"Not after more than a minute away: then \"run what it missed\" has it", offInFull}
+				"Not after more than a minute away: then \"" + a.RunMissed.Does + "\" has it", offInFull}
 		default:
 			is.Key, is.LetsIn = noneCame, "None came in time"
 			is.Says = []string{"Stream: " + t.Stream, "Event: a tick", "Lets in: the first tick after that, if nothing came", offInFull}
@@ -139,7 +146,7 @@ func manualAsk(a engine.AutomationAtWork) *automationslayout.Trigger {
 		}
 	}
 	if a.EachRun == settings.EachRunStandsAlone {
-		catchUp = "its oldest gaps. It's remembered, and \"catch up on its gaps\" hands them over one at a time"
+		catchUp = "its oldest gaps. It's remembered, and \"" + a.RunGaps.Does + "\" hands them over one at a time"
 		backfill = "past days or times, which become gaps to catch up on"
 	}
 	if a.On != nil {
@@ -172,11 +179,8 @@ func changesHeard(all []engine.TriggerFacts) (each []*automationslayout.Trigger)
 	return each
 }
 
-var standings = map[string]automationslayout.Standing{engine.Running: automationslayout.Running, engine.Starting: automationslayout.Starting,
-	engine.Queued: automationslayout.Queued, engine.Held: automationslayout.Held, engine.Over: automationslayout.Over}
-
 func (w *atWork) job(j engine.JobFacts) *automationslayout.Job {
-	is := &automationslayout.Job{Key: j.Of + " " + changeKey(j.Taken), Of: j.Of, Why: w.why(j), Stands: standings[j.Stands], Place: j.Place, Since: j.Came.Local().Format(clockAlone), Hook: runsIt, Trigger: itsEvent, Stream: engine.TheClock}
+	is := &automationslayout.Job{Key: j.Of + " " + changeKey(j.Taken), Of: j.Of, Why: w.why(j), Stands: j.Stands, Place: j.Place, Since: j.Came.Local().Format(clockAlone), Hook: runsIt, Trigger: itsEvent, Stream: engine.TheClock}
 	if w.now.Sub(j.Taken) < engine.JobsComeInWithin {
 		is.JustCame = j.Taken
 	}
@@ -204,17 +208,17 @@ func (w *atWork) job(j engine.JobFacts) *automationslayout.Job {
 		startsBy = "Starts by: " + w.clock(j.LateAfter)
 	}
 	switch is.Stands {
-	case automationslayout.Running:
+	case engine.Running:
 		is.Since, is.Knows = j.Runs.Since.Local().Format(clockAlone), w.knows(j)
 		for _, k := range is.Knows {
 			is.Says = append(is.Says, k.What+": "+k.Is)
 		}
-	case automationslayout.Starting:
+	case engine.Starting:
 		is.Since, is.Knows = "", []automationslayout.Known{{What: "Now", Is: cmp.Or(j.WaitsFor, "reads its file")}}
 		is.Says = append(is.Says, "Now: "+is.Knows[0].Is, startsBy)
-	case automationslayout.Held:
+	case engine.Held:
 		is.Says = append(is.Says, "Held since: "+j.Came.Local().Format(clockWithSeconds), startsBy, "Held by the dispatcher: until the first job of "+j.Of+" ends, as it never runs twice at once", "Then: it's the next of its jobs")
-	case automationslayout.Queued:
+	case engine.Queued:
 		is.Says = append(is.Says, "In the queue since: "+j.Came.Local().Format(clockWithSeconds), startsBy, "Its place: "+placeRule(j))
 	}
 	return is

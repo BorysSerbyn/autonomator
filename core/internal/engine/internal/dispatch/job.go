@@ -14,7 +14,6 @@ import (
 var ErrFull = fmt.Errorf("not run: %d runs of it are waiting already", MaxPending)
 
 type Job struct {
-	From   string
 	Why    occurrence.Actual
 	Way    Way
 	Work   Work

@@ -3,6 +3,7 @@ package engine
 import (
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -16,9 +17,25 @@ type AutomationsFacts struct {
 type AutomationAtWork struct {
 	HookFacts
 	RunIt     []TriggerFacts `json:"runIt"`
-	RunMissed []TriggerFacts `json:"runMissed"`
-	RunGaps   []TriggerFacts `json:"runGaps,omitempty"`
+	RunMissed HookAtWork     `json:"runMissed"`
+	RunGaps   HookAtWork     `json:"runGaps"`
+	Unread    bool           `json:"unread,omitempty"`
 }
+
+type HookAtWork struct {
+	Does     string         `json:"does"`
+	Triggers []TriggerFacts `json:"triggers"`
+}
+
+type Standing = dispatch.Standing
+
+const (
+	Running  Standing = "running"
+	Starting Standing = "starting"
+	Queued            = dispatch.Queued
+	Held              = dispatch.Held
+	Over              = dispatch.Over
+)
 
 type TriggerFacts struct {
 	Stream string `json:"stream"`
@@ -30,7 +47,7 @@ type JobFacts struct {
 	Of        string     `json:"of"`
 	Taken     time.Time  `json:"taken"`
 	SetOffBy  string     `json:"setOffBy"`
-	Stands    string     `json:"stands"`
+	Stands    Standing   `json:"stands"`
 	Place     int        `json:"place,omitempty"`
 	For       time.Time  `json:"for"`
 	Events    []string   `json:"events,omitempty"`

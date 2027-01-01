@@ -33,6 +33,7 @@ func (n *automation) saysItsJobsChanged() {
 }
 
 func (g *graph) saysTheJobsChanged() {
+	g.jobChanges.Add(1)
 	g.writer.says(change{partOf(theAppsKey, theJobs), whoeverNamesIt})
 }
 

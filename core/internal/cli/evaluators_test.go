@@ -198,6 +198,11 @@ func holdsTogether(t *testing.T, d *runstatus.Followed) {
 			t.Errorf("%q has no plain name", m.Key)
 		}
 	}
+	for _, text := range d.Texts {
+		if text.X < 0 || text.X > d.Page.Drawing.Width || text.Y < text.Size/2 || text.Y > d.Height-text.Size/2 {
+			t.Errorf("%+v writes %q outside, at %g, %g", d.Asked, text.Text, text.X, text.Y)
+		}
+	}
 	for key := range joined {
 		if !named[key] {
 			t.Errorf("%+v draws a line of %q, which isn't there", d.Asked, key)

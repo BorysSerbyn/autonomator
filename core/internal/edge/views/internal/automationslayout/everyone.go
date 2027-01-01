@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/lettering"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -92,15 +93,15 @@ func (e *everyone) fold() {
 }
 
 func (e *everyone) eachRow() {
-	n := len(e.rows)
+	n := max(1, len(e.rows))
 	if len(e.rest) > 0 || e.fewer {
-		n++
+		n = len(e.rows) + 1
 	}
 	most := 74.0
 	if e.narrow {
 		most = 62
 	}
-	e.pitch = min(most, (e.foot-e.top)/float64(max(1, n)))
+	e.pitch = min(most, (e.foot-e.top)/float64(n))
 	start := e.top
 	if !e.narrow {
 		start += max(0, min(14, (e.foot-e.top-e.pitch*float64(n))/2))
@@ -118,7 +119,7 @@ func (e *everyone) eachRow() {
 		e.theRest()
 	case e.fewer:
 		e.foldRow("Show fewer", "", "Those with nothing going on fold up again", "", e.closes(everyOne))
-	case n == 0:
+	case len(e.rows) == 0:
 		e.write(e.rowsX, e.restY, runstatus.FollowedText{Text: "No automations yet", Size: nameSize, Tone: second})
 	}
 }
@@ -166,13 +167,12 @@ func (e *everyone) row(r *row) {
 }
 
 func (e *everyone) theRest() {
-	var jobs []*Job
-	running := 0
+	jobs, running, worst := e.jobsOfRest(), 0, runstatus.HealthNone
 	for _, r := range e.rest {
-		jobs = append(jobs, r.jobs...)
+		worst = runstatus.Worse(worst, r.Health)
 	}
 	for _, j := range jobs {
-		if j.Stands == Running {
+		if j.Stands == engine.Running {
 			running++
 		}
 	}
@@ -186,7 +186,7 @@ func (e *everyone) theRest() {
 		doing = count(waiting, "1 waiting", "%d waiting")
 	}
 	e.foldRow(count(len(e.rest), "1 more", "%d more"), doing, "Theirs: "+doing, "Click to see all of them", e.opens(everyOne))
-	e.health(e.port, e.restY, 5, runstatus.HealthOK, runstatus.FollowedMark{Key: "health of " + folded, Row: folded})
+	e.health(e.port, e.restY, 5, worst, runstatus.FollowedMark{Key: "health of " + folded, Row: folded})
 }
 
 func (e *everyone) foldRow(label, more, says, does string, press *runstatus.FollowedAsked) {

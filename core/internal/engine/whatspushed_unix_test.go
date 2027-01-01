@@ -766,7 +766,7 @@ func TestAChangeThatLeavesTheStatusAsItWasIsToldOnce(t *testing.T) {
 	heard := make(chan time.Time, 10)
 	go func() {
 		_ = a.graph.followables[askLastChange].follow(t.Context(), nil, func(began any, _ error) error {
-			heard <- began.(time.Time)
+			heard <- began.(lastChanged).Evaluated
 			return nil
 		})
 	}()

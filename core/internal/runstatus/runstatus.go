@@ -24,6 +24,12 @@ const (
 	HealthNone      Health = "none"
 )
 
+var healthsByWorst = []Health{"", HealthNone, HealthOK, HealthAttention, HealthError}
+
+func Worse(a, b Health) Health {
+	return healthsByWorst[max(0, slices.Index(healthsByWorst, a), slices.Index(healthsByWorst, b))]
+}
+
 type Outcome string
 
 const (
@@ -98,7 +104,8 @@ type Graph struct {
 
 type GraphView struct {
 	GraphKind
-	Detail Detail `json:"detail" jsonschema:"enum=graph,enum=loops,enum=evaluators,enum=automations" desc:"Detail is what status takes in --detail for it."`
+	Detail        Detail `json:"detail" jsonschema:"enum=graph,enum=loops,enum=evaluators,enum=automations" desc:"Detail is what status takes in --detail for it."`
+	DrawnForARoom bool   `json:"drawnForARoom,omitempty" desc:"DrawnForARoom is true when its drawing is made for the room it's shown in:\nstatus takes that as --width and --height, or with --questions as it changes."`
 }
 
 type Loops struct {

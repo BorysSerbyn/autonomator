@@ -3,7 +3,7 @@ package automationslayout
 import (
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/edge"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -65,19 +65,9 @@ type Stream struct {
 
 func (s *Stream) fails() bool { return s.Health == runstatus.HealthError }
 
-type Standing string
-
-const (
-	Running  Standing = "Running"
-	Starting Standing = "Starting"
-	Queued   Standing = "Queue"
-	Held     Standing = "Held"
-	Over     Standing = "Over"
-)
-
 type Job struct {
 	Key, Of, Why          string
-	Stands                Standing
+	Stands                engine.Standing
 	Place                 int
 	Stream, Hook, Trigger string
 	Since                 string
@@ -108,12 +98,12 @@ func (m *Model) stream(name string) *Stream {
 			return s
 		}
 	}
-	return &Stream{Name: name, Icon: edge.IconWave, Hint: []string{"It isn't installed"}, Health: runstatus.HealthError}
+	return &Stream{Name: name}
 }
 
 func (m *Model) jobs(are func(*Job) bool) (is []*Job) {
 	for _, j := range m.Jobs {
-		if j.Stands != Over && are(j) {
+		if j.Stands != engine.Over && are(j) {
 			is = append(is, j)
 		}
 	}
@@ -122,7 +112,7 @@ func (m *Model) jobs(are func(*Job) bool) (is []*Job) {
 
 func brightest(jobs []*Job) *Job {
 	for _, j := range jobs {
-		if j.Stands == Running || j.Stands == Starting {
+		if j.Stands == engine.Running || j.Stands == engine.Starting {
 			return j
 		}
 	}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/lettering"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -47,7 +48,7 @@ func (as look) gap() float64 {
 }
 
 type group struct {
-	title Standing
+	title string
 	jobs  []*Job
 }
 
@@ -63,14 +64,16 @@ type dispatcher struct {
 
 func (d *drawing) isOwn(j *Job) bool { return d.Asked.Graph == "" || j.Of == d.Asked.Graph }
 
+var titles = map[engine.Standing]string{engine.Running: "Running", engine.Starting: "Starting", engine.Queued: "Queue"}
+
 func (d *drawing) groupsOfJobs() (groups []group) {
 	place := map[string]int{}
 	for i, a := range d.Automations {
 		place[a.Name] = i
 	}
-	for _, title := range []Standing{Running, Starting, Queued} {
-		jobs := d.jobs(func(j *Job) bool { return j.Stands == title || title == Queued && j.Stands == Held })
-		if title == Running {
+	for _, stands := range []engine.Standing{engine.Running, engine.Starting, engine.Queued} {
+		jobs := d.jobs(func(j *Job) bool { return j.Stands == stands || stands == engine.Queued && j.Stands == engine.Held })
+		if stands == engine.Running {
 			slices.SortStableFunc(jobs, func(a, b *Job) int {
 				if own := d.isOwn(a); own != d.isOwn(b) {
 					if own {
@@ -82,7 +85,7 @@ func (d *drawing) groupsOfJobs() (groups []group) {
 			})
 		}
 		if len(jobs) > 0 {
-			groups = append(groups, group{title, jobs})
+			groups = append(groups, group{titles[stands], jobs})
 		}
 	}
 	return groups
@@ -117,7 +120,11 @@ func (d *drawing) needs(l looks, groups []group, first int) float64 {
 const allOfThem = 1 << 30
 
 func (d *drawing) wholeLineHigh() float64 {
-	return d.needs(d.bestLooks()[0], d.groupsOfJobs(), allOfThem) + overHigh
+	high := d.needs(d.bestLooks()[0], d.groupsOfJobs(), allOfThem)
+	if d.isOpen(wholeLine) {
+		high += overHigh
+	}
+	return high
 }
 
 func (d *drawing) bestLooks() []looks {
@@ -191,9 +198,9 @@ func (is *dispatcher) jobs(fit, over int) {
 		if left <= 0 {
 			break
 		}
-		key := "head " + string(g.title)
+		key := "head " + g.title
 		is.box(is.x+is.pad+2, down+2, is.width-2*is.pad-4, 14, 0, runstatus.FollowedMark{Key: key, Of: inlet})
-		is.write(is.x+is.pad+2, down+9, runstatus.FollowedText{Text: string(g.title), Size: smallTextSize, Bold: true, Tone: second, Of: key})
+		is.write(is.x+is.pad+2, down+9, runstatus.FollowedText{Text: g.title, Size: smallTextSize, Bold: true, Tone: second, Of: key})
 		down += groupHead
 		for _, j := range g.jobs {
 			if left--; left < 0 {
@@ -231,20 +238,20 @@ func (is *dispatcher) columns() (text, disc float64) {
 }
 
 func (is *dispatcher) card(j *Job, y float64, as look) {
-	key, own, runs := jobKey(j), is.isOwn(j), j.Stands == Running
+	key, own, runs := jobKey(j), is.isOwn(j), j.Stands == engine.Running
 	x, width, high := is.x+is.pad, is.width-2*is.pad, j.high(as)
 	card := runstatus.FollowedMark{Key: key, Colour: page, Outline: faint, Press: is.goesTo(j.Of), Hint: runstatus.Hint{Label: j.Of, Says: append([]string{j.Why}, j.Says...)}}
 	tone := third
 	if own {
 		tone = accent
 		switch j.Stands {
-		case Running:
+		case engine.Running:
 			card.Colour, card.Outline = soft, accent
-		case Starting:
+		case engine.Starting:
 			card.Outline = accent
 		}
 	}
-	if card.Dashed = j.Stands == Starting; card.Press != nil {
+	if card.Dashed = j.Stands == engine.Starting; card.Press != nil {
 		card.Does = "Click for its own graph"
 	}
 	is.box(x, y, width, high, 8, card)
@@ -259,7 +266,7 @@ func (is *dispatcher) card(j *Job, y float64, as look) {
 	side, room := "", width-tx-6
 	switch {
 	case is.isNarrow():
-	case j.Stands == Held:
+	case j.Stands == engine.Held:
 		side = "held"
 	case j.Since != "":
 		side = "since " + j.Since
@@ -286,7 +293,7 @@ func (is *dispatcher) card(j *Job, y float64, as look) {
 	}
 	is.write(x+tx, line, runstatus.FollowedText{Text: lettering.Cut(j.Of, textSize*lettering.Bold, room), Bold: true, Of: key})
 	why := j.Why
-	if is.isNarrow() && j.Stands == Held {
+	if is.isNarrow() && j.Stands == engine.Held {
 		why = "Held"
 	}
 	is.write(x+tx, y+29, runstatus.FollowedText{Text: lettering.Cut(why, smallTextSize, width-tx-6), Size: smallTextSize, Tone: second, Of: key})
@@ -297,15 +304,15 @@ func (is *dispatcher) card(j *Job, y float64, as look) {
 
 func (is *dispatcher) sign(j *Job, x, y, radius float64, tone string) {
 	key := jobKey(j)
-	sign := runstatus.FollowedMark{Key: key + " sign", Of: key, Colour: paper, Outline: tone, Dashed: j.Stands == Held}
-	if j.Stands == Running {
+	sign := runstatus.FollowedMark{Key: key + " sign", Of: key, Colour: paper, Outline: tone, Dashed: j.Stands == engine.Held}
+	if j.Stands == engine.Running {
 		sign.Colour, sign.Outline = tone, ""
 	}
 	is.disc(x, y, radius, sign)
 	switch {
-	case j.Stands == Running:
+	case j.Stands == engine.Running:
 		is.icon(edge.IconPlay, x+.4, y, radius*1.35, onAccent, key)
-	case j.Stands == Starting:
+	case j.Stands == engine.Starting:
 		is.disc(x, y, 3, runstatus.FollowedMark{Key: key + " starts", Of: key, Colour: tone})
 	case j.Place > 0:
 		size := 10.0
@@ -319,7 +326,7 @@ func (is *dispatcher) sign(j *Job, x, y, radius float64, tone string) {
 func (is *dispatcher) known(j *Job, x, y, width float64) {
 	key := jobKey(j)
 	rule := runstatus.FollowedMark{Key: key + " rule", Of: key, Colour: faint}
-	if j.Stands == Running {
+	if j.Stands == engine.Running {
 		rule.Colour, rule.Pale = accent, true
 	}
 	is.box(x+10, y, width-20, 1, 0, rule)

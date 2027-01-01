@@ -26,10 +26,10 @@ var (
 	otherInternal = runstatus.GraphKind{Title: "Internal", Icon: edge.IconCircle}
 
 	graphViews = []runstatus.GraphView{
-		{GraphKind: runstatus.GraphKind{Title: "Relies on", Icon: edge.IconGraph}, Detail: runstatus.DetailGraph},
-		{GraphKind: runstatus.GraphKind{Title: edge.Titles, Icon: edge.IconBolt}, Detail: runstatus.DetailAutomations},
-		{GraphKind: runstatus.GraphKind{Title: "Evaluators", Icon: edge.IconSliders}, Detail: runstatus.DetailEvaluators},
-		{GraphKind: runstatus.GraphKind{Title: "Control loops", Icon: edge.IconLoop}, Detail: runstatus.DetailLoops},
+		graphView("Relies on", edge.IconGraph, runstatus.DetailGraph),
+		graphView(edge.Titles, edge.IconBolt, runstatus.DetailAutomations),
+		graphView("Evaluators", edge.IconSliders, runstatus.DetailEvaluators),
+		graphView("Control loops", edge.IconLoop, runstatus.DetailLoops),
 	}
 )
 
@@ -50,8 +50,6 @@ var nodeKinds = map[string]runstatus.GraphKind{
 var manyRelyOn = map[string]runstatus.GraphKind{
 	"stream:what's asked for": nodeKinds["stream"],
 }
-
-const graphsForEveryone = 2
 
 const (
 	headKey          = "core"
@@ -360,6 +358,10 @@ func framed(at map[string]runstatus.Point, routes map[[2]string][]runstatus.Poin
 	return d
 }
 
+func graphView(title, icon string, detail runstatus.Detail) runstatus.GraphView {
+	return runstatus.GraphView{GraphKind: runstatus.GraphKind{Title: title, Icon: icon}, Detail: detail, DrawnForARoom: detail.DrawnForARoom()}
+}
+
 func viewsWith(devMode *bool) []runstatus.GraphView {
 	switch {
 	case devMode == nil:
@@ -367,7 +369,7 @@ func viewsWith(devMode *bool) []runstatus.GraphView {
 	case *devMode:
 		return graphViews
 	}
-	return graphViews[:graphsForEveryone]
+	return slices.DeleteFunc(slices.Clone(graphViews), func(v runstatus.GraphView) bool { return v.Detail.ShowsHowItWorks() })
 }
 
 func draw(s *runstatus.Status, h HowDrawn, last *lastLayout) {

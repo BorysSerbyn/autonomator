@@ -83,7 +83,7 @@ func (n *appNode) tend(g *graph) {
 	n.rememberer = g.controller(n, does("remember the last changes"), n.remembersWhatsOver, changeToIts(n, aChangeIsOver))
 	n.rememberer.turn = mainloop.Anytime
 	g.actuator(n, does("show the last changes"), said.Text{}, pace{}, showsWhoFollows(askEvaluators, askLastChange), changeToIts(n, theLastChanges))
-	g.actuator(n, does("show the jobs"), said.Text{}, pace{}, showsWhoFollows(askAtWork), changeToIts(n, theJobs))
+	g.actuator(n, does("show the jobs"), said.Text{}, pace{}, showsWhoFollows(askAtWork, askLastChange), changeToIts(n, theJobs))
 	n.keepsItsLogShort(g)
 	n.judgesTheWhole(g)
 	n.saysWhatDayItIs(g)

@@ -62,7 +62,7 @@ func (l *layout) finished() {
 		if !is.after {
 			for _, e := range is.brings {
 				if carriesHealth(e) && isBad(e.Health) {
-					is.Health = worse(is.Health, e.Health)
+					is.Health = runstatus.Worse(is.Health, e.Health)
 				}
 			}
 		}

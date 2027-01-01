@@ -8,6 +8,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/routes"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/tenths"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -17,7 +18,7 @@ const (
 	second, onAccent                                 = "second", "onAccent"
 	right, center                                    = "right", "center"
 
-	narrowBelow                       = 560.0
+	narrowBelow                       = 700.0
 	headingsHigh, pathHigh            = 46.0, 34.0
 	everyOne, wholeLine               = "every one", "the whole line"
 	nameSize, textSize, smallTextSize = 13.0, 12.0, 11.0
@@ -139,7 +140,7 @@ func (d *drawing) strokeOf(s *Stream, j *Job, idle stroke) stroke {
 		return stroke{runstatus.FollowedLine{Width: 1.6, Health: runstatus.HealthError}, 1}
 	case j == nil:
 		return idle
-	case j.Stands == Running || j.Stands == Starting:
+	case j.Stands == engine.Running || j.Stands == engine.Starting:
 		return stroke{runstatus.FollowedLine{Width: 2, Tone: accent}, 3}
 	}
 	return stroke{runstatus.FollowedLine{Width: 1.4, Tone: accent, Faint: true}, 2}
