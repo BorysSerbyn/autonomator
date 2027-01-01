@@ -13,12 +13,13 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/relay/internal/keeper"
 	"github.com/BorysSerbyn/autonomator/relay/internal/wire"
 	pwa "github.com/BorysSerbyn/autonomator/relay/web"
 )
 
 var (
-	drawnForARoom = []string{"automations", "evaluators"}
+	drawnForARoom = []string{mainLoopDetail, "automations", "evaluators"}
 	graphDetails  = append([]string{"graph", "loops"}, drawnForARoom...)
 )
 
@@ -35,6 +36,7 @@ type graphPage struct {
 	Edges         []graphEdge
 	Loops         *loopsDrawn
 	Followed      *followedDrawn
+	MainLoop      *mainLoopDrawn
 	Legend        []legendChip
 }
 
@@ -92,7 +94,7 @@ func (s *Server) graph(detail string) http.HandlerFunc {
 			return
 		}
 		asked := r.URL.Query()
-		p := page{Title: c.Name + " graph", Back: &link{"/cores/" + c.Name, c.Name}, Core: view(c), Scripts: []string{"followed.js", "graph.js"}}
+		p := page{Title: c.Name + " graph", Back: &link{"/cores/" + c.Name, c.Name}, Core: view(c), Scripts: []string{"followed.js", "mainloop.js", "graph.js"}}
 		args := map[string]any{"detail": detail}
 		if slices.Contains(drawnForARoom, detail) {
 			args = followedArgs(detail, asked, lastRoom(r))
@@ -121,7 +123,7 @@ func (s *Server) graph(detail string) http.HandlerFunc {
 				p.Reasons = append(p.Reasons, reason(c.Name, why))
 			}
 		default:
-			p.Graph, p.Views = drawn(c.Name, detail, st, asked), views(c.Name, detail, st.Graph.Views, asked)
+			p.Graph, p.Views = drawn(c, detail, st, asked), views(c.Name, detail, st.Graph.Views, asked)
 			if len(p.Views) > 0 && !slices.ContainsFunc(p.Views, func(v viewLink) bool { return v.Here }) {
 				http.Redirect(w, r, p.Views[0].Href, http.StatusSeeOther)
 				return
@@ -181,12 +183,15 @@ func (s *Server) takenWords(r *http.Request, detail string, asked url.Values) (u
 	return taken, true
 }
 
-func drawn(core, detail string, st wire.RunStatus, asked url.Values) *graphPage {
-	g := st.Graph
+func drawn(c keeper.Core, detail string, st wire.RunStatus, asked url.Values) *graphPage {
+	g, core := st.Graph, c.Name
 	p := &graphPage{Detail: detail, Nothing: g.Nothing, Width: g.Width, Height: g.Height}
 	switch {
 	case g.Followed != nil:
 		p.Followed = followedIn(core, g.Followed)
+		return p
+	case g.MainLoop != nil:
+		p.MainLoop = &mainLoopDrawn{g.MainLoop, lightOf(c)}
 		return p
 	case g.Loops != nil:
 		p.Loops = loopsIn(core, st)

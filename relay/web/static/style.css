@@ -203,19 +203,32 @@ main.graph-page { flex: 1; min-height: 0; width: 100%; max-width: none; padding:
 .sheet :is(.open, .glyph)[hidden] { display: none; }
 .sheet .says p { margin: 3px 0 0; color: var(--secondary); font-size: var(--fs-sub); }
 
-.followed { --paper: var(--card); --soft: light-dark(#e3effe, #1d3350); --second: light-dark(#6e6e73, #a1a1a6); --third: light-dark(#8a8a90, #85858b); --line: light-dark(#c9c9ce, #4b4b50); --faint: light-dark(#dcdce0, #38383c); --rule: light-dark(rgb(0 0 0 / .1), rgb(255 255 255 / .14)); --over: light-dark(rgb(0 0 0 / .043), rgb(255 255 255 / .08));
+.followed, .main-loop { --paper: var(--card); --soft: light-dark(#e3effe, #1d3350); --second: light-dark(#6e6e73, #a1a1a6); --third: light-dark(#8a8a90, #85858b); --line: light-dark(#c9c9ce, #4b4b50); --faint: light-dark(#dcdce0, #38383c); --rule: light-dark(rgb(0 0 0 / .1), rgb(255 255 255 / .14)); --over: light-dark(rgb(0 0 0 / .043), rgb(255 255 255 / .08));
   margin-bottom: env(safe-area-inset-bottom);
   position: relative; flex: 1; min-height: 0; overflow: hidden; font: 13px/1.35 var(--font); color: var(--label); }
 .followed button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 .followed button:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+body:has(.main-loop) { --bg: light-dark(#f5f5f7, #1f1f21); --bar: var(--bg); --card: light-dark(#ffffff, #2a2a2d); --label: light-dark(#1d1d1f, #ececf0); }
+.main-loop { display: flex; flex-direction: column; }
+.main-loop-room { flex: 1; min-height: 0; overflow: hidden auto; }
+.main-loop-stage { position: relative; margin: 0 auto; overflow: hidden; }
+.main-loop-stage canvas { position: relative; display: block; pointer-events: none; }
+.main-loop-light { position: absolute; border-radius: 50%; -webkit-tap-highlight-color: transparent; }
+.main-loop-light:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.main-loop-light span { display: block; height: 100%; border-radius: 50%; }
+.main-loop-foot { flex: none; display: grid; place-items: center; height: 50px; padding-bottom: 8px; }
+.main-loop-foot button { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 13px; border: 0; border-radius: 7px; background: light-dark(rgb(0 0 0 / .06), rgb(255 255 255 / .09)); color: inherit; font: 600 13px var(--font); cursor: pointer; }
+.main-loop-foot button:hover { background: light-dark(rgb(0 0 0 / .1), rgb(255 255 255 / .15)); }
+.main-loop-foot button:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.main-loop-foot svg { width: 15px; height: 15px; fill: currentColor; }
 .followed-legend, .followed-stage, .followed-changes { position: absolute; }
 .followed-stage { overflow: hidden; }
 .followed-canvas { display: block; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.followed-card { position: absolute; z-index: 3; max-width: 270px; padding: 8px 10px; border-radius: 8px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--rule), 0 2px 12px rgb(0 0 0 / .18); pointer-events: none; }
-.followed-card[hidden] { display: none; }
-.followed-card b { font-weight: 600; }
-.followed-card p { margin: 3px 0 0; color: var(--second); font-size: 12px; }
-.followed-card p.does { color: var(--blue); }
+.followed-card, .main-loop-card { position: absolute; z-index: 3; max-width: 270px; padding: 8px 10px; border-radius: 8px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--rule), 0 2px 12px rgb(0 0 0 / .18); pointer-events: none; }
+.followed-card[hidden], .main-loop-card[hidden] { display: none; }
+:is(.followed-card, .main-loop-card) b { font-weight: 600; }
+:is(.followed-card, .main-loop-card) p { margin: 3px 0 0; color: var(--second); font-size: 12px; }
+:is(.followed-card, .main-loop-card) p.does { color: var(--blue); }
 
 .followed-legend { display: flex; gap: 1px; padding: 5px 6px; box-shadow: inset 0 -1px 0 var(--rule); overflow: hidden; }
 .followed-legend button { flex: none; display: flex; align-items: center; gap: 4px; height: 26px; padding: 0 5px 0 8px; border-radius: 6px; text-align: left; transition: opacity .15s; }
