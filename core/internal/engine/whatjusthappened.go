@@ -110,6 +110,10 @@ func (f *flow[In, Out]) isToReadAnew() bool {
 	return len(hears) > 0
 }
 
+func mayKeepItsReading(h Hook, by sequencer.Fired) bool {
+	return !readsAfresh(by) && h.whyFailed() == ""
+}
+
 func (g *graph) readsWhatsOutdated(ctx context.Context) error {
 	var outdated []statustree.Node
 	for n := range all[thing](g) {

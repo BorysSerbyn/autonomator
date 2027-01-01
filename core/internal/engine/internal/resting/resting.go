@@ -10,6 +10,7 @@ type Lists[Of comparable] struct {
 	of    map[string]map[Of]bool
 	on    map[Of][]string
 	moved map[Of]bool
+	since map[string]bool
 }
 
 func (l *Lists[Of]) RestsOn(of Of, pieces []string) {
@@ -27,6 +28,9 @@ func (l *Lists[Of]) RestsOn(of Of, pieces []string) {
 		}
 		l.of[piece][of] = true
 	}
+	if slices.ContainsFunc(pieces, func(piece string) bool { return l.since[piece] }) {
+		l.Move(slices.Values([]Of{of}))
+	}
 }
 
 func (l *Lists[Of]) Forget(of Of) {
@@ -41,6 +45,9 @@ func (l *Lists[Of]) Forget(of Of) {
 
 func (l *Lists[Of]) Changed(pieces iter.Seq[string]) (someMoved bool) {
 	for piece := range pieces {
+		if l.since != nil {
+			l.since[piece] = true
+		}
 		someMoved = l.Move(maps.Keys(l.of[piece])) || someMoved
 	}
 	return someMoved
@@ -56,4 +63,14 @@ func (l *Lists[Of]) Move(each iter.Seq[Of]) (someMoved bool) {
 	return someMoved
 }
 
-func (l *Lists[Of]) Moved() []Of { return slices.Collect(maps.Keys(l.moved)) }
+func (l *Lists[Of]) Renews() (moved []Of) {
+	l.since = map[string]bool{}
+	return slices.Collect(maps.Keys(l.moved))
+}
+
+func (l *Lists[Of]) HasMoved(of Of) bool { return l.moved[of] }
+
+func (l *Lists[Of]) Renewed() (someMovedAgain bool) {
+	l.since = nil
+	return len(l.moved) > 0
+}
