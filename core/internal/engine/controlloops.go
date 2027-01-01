@@ -155,6 +155,7 @@ func (n *pingAddresses) tend(g *graph) {
 func (n *clockStream) tend(g *graph) {
 	g.stream(n, theClock, always(ticks))
 	g.stream(n, itsTime, always(timesUp))
+	g.stream(n, eachSecond, g.whileHeard(n, eachSecond, seconds))
 	g.stream(n, watchingForWakes, always(wakes))
 	g.sensor(n, does("read the wakes"), readWakes, onStream(watchingForWakes))
 	g.sensor(n, does("read the time"), readTime, onStream(theClock))
@@ -192,7 +193,7 @@ func (n *Plugin) tend(g *graph) {
 
 func (n *ExternalApp) tend(g *graph) {
 	g.tendInstalled(n)
-	g.check(n, does("check the app "+n.name).shortly("check it"), n.read, everyTick).outdatedWhile(n.isToBeRead)
+	g.check(n, does("check the app "+n.name).shortly("check it"), n.read, everyTick, everySecond.onlyWhile(evaluating.Of1(&n.goal, (*appGoal).isUnmet))).outdatedWhile(n.isToBeRead)
 	g.judges(n, evaluating.Of5(n.readsItsFile(g, n), &n.running, &n.claims, &g.theApp().comesWith, g.hooksGoing(n), n.judged))
 	g.describes(n, evaluating.Of4(n.status, n.file, &n.running, &n.claims, n.described))
 	n.decider = g.goalOf(n, "whether it should be open", n.shouldBe(n.keptOpenByEach()), func(n *ExternalApp) *namedValue[appGoal] { return &n.goal })
