@@ -73,8 +73,8 @@ func (t fromStateChange) wants() wanted {
 }
 
 const (
-	theClock       = "the clock"
-	stateChanges   = "state changes"
+	theClock     = "the clock"
+	stateChanges = "state changes"
 )
 
 func onStream(stream string) fromOutside { return fromOutside{Stream: stream} }

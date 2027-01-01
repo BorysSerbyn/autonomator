@@ -27,6 +27,7 @@ type (
 type Hook interface {
 	sequencer.Hook
 	itsList() (hears []sequencer.Topic, restsOn []string)
+	whyFailed() string
 	of() statustree.Node
 }
 

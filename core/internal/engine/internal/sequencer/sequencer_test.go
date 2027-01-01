@@ -101,16 +101,39 @@ func TestWhatsSaidWhileTheGraphIsBuiltReachesTheHooksThatMakes(t *testing.T) {
 		builds := r.hook("builds", Builder, 0, "what exists")
 		builds.runs = func(context.Context, Fired) error {
 			time.Sleep(time.Minute)
-			made := r.hook("made", Actuator, 0, stateChanges)
+			made := r.hook("made", Actuator, 0, "another stream")
 			made.wants = func(Event, bool) bool { return true }
 			r.did("built")
 			return nil
 		}
 		r.Takes(t.Context(), Event{Stream: "what exists"})
 		time.Sleep(time.Second)
-		r.says("meanwhile")
+		r.Takes(t.Context(), Event{Stream: "another stream", Type: "meanwhile"})
 		r.Going.Wait()
 		r.wants("ran", "built", "made meanwhile")
+	})
+}
+
+func TestAHookFirstHearsWhatItListensToNowOnceEach(t *testing.T) {
+	onAFakeClock(t, func(t *testing.T, r *recorder) {
+		var heard []Topic
+		h := &hook{name: "h", kind: Actuator, runs: func(_ context.Context, by Fired) error {
+			for _, ev := range by.Observed {
+				heard = append(heard, Topic{ev.Stream, ev.About})
+			}
+			return nil
+		}}
+		both := []Topic{{stateChanges, "mail: folder"}, {stateChanges, "mail: paused"}}
+		for i, to := range [][]Topic{both[:1], both} {
+			if _, err := r.Subscribe(map[Hook][]Topic{h: to}); err != nil {
+				t.Fatal(err)
+			}
+			r.Takes(t.Context(), Event{Stream: "another stream"})
+			r.Going.Wait()
+			if !slices.Equal(heard, both[:i+1]) {
+				t.Errorf("it heard %v, want %v", heard, both[:i+1])
+			}
+		}
 	})
 }
 

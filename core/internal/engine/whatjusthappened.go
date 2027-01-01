@@ -8,7 +8,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 const whatJustHappened = "what just happened"
@@ -108,6 +107,10 @@ func (f *flow[In, Out]) isToReadAnew() bool {
 	}
 	hears, _ := f.itsList()
 	return len(hears) > 0
+}
+
+func mayKeepItsReading(h Hook, by sequencer.Fired) bool {
+	return !readsAfresh(by) && h.whyFailed() == ""
 }
 
 func (g *graph) readsWhatsOutdated(ctx context.Context) error {

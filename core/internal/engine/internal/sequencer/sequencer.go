@@ -49,12 +49,12 @@ type Sequencer struct {
 }
 
 type waiting struct {
-	to        Hook
-	events    []Event
-	again     bool
-	because   []*passing.Change
-	awaited   awaited
-	came      int
+	to      Hook
+	events  []Event
+	again   bool
+	because []*passing.Change
+	awaited awaited
+	came    int
 }
 
 func (w *waiting) isTheSame(as *waiting) bool {

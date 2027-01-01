@@ -26,7 +26,7 @@ func TestEvaluatorsAndSensorsTakeAlongAllThatWaitsAndNoOtherHookDoes(t *testing.
 
 func TestWhoeverWaitsForAnEventThatsTakenAlongIsTold(t *testing.T) {
 	onAFakeClock(t, func(t *testing.T, r *recorder) {
-		r.hook("h", Controller, time.Second, stateChanges)
+		r.hook("h", Sensor, time.Second, stateChanges)
 		r.says("first", "second")
 		began := time.Now()
 		if err := r.Heard(t.Context(), false, changed("third"))(t.Context()); err != nil || time.Since(began) != 2*time.Second {

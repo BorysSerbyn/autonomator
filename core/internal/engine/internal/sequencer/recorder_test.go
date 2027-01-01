@@ -28,7 +28,7 @@ func (h *hook) Name() string          { return h.name }
 func (h *hook) Kind() Kind            { return h.kind }
 func (h *hook) AtMost() time.Duration { return h.atMost }
 func (h *hook) Wants(ev Event, again bool) bool {
-	return ev.Type != JustSubscribed && ev.Type != "" && (h.wants == nil || h.wants(ev, again))
+	return ev.Type != JustSubscribed && (h.wants == nil || h.wants(ev, again))
 }
 func (h *hook) Fire(ctx context.Context, by Fired) error { return h.runs(ctx, by) }
 
@@ -74,6 +74,11 @@ func (r *recorder) hears(h Hook, from ...string) {
 	}
 	if _, err := r.Subscribe(map[Hook][]Topic{h: topics}); err != nil {
 		r.t.Fatal(err)
+	}
+	if h.Kind() != Evaluator {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.newcomers[h.Kind()] = nil
 	}
 }
 
