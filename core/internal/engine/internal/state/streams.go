@@ -45,11 +45,9 @@ func (s *streams) next(at int) (stream string, there bool) {
 
 func (s *streams) passedOn() (moved []string) {
 	heard := map[*listener]bool{}
-	for at := 0; ; at++ {
-		stream, there := s.next(at)
-		if !there {
-			break
-		}
+	at := 0
+	for stream, there := s.next(at); there; stream, there = s.next(at) {
+		at++
 		for _, l := range s.heardBy[stream] {
 			if !heard[l] {
 				heard[l] = true
@@ -71,6 +69,8 @@ func (s *streams) passedOn() (moved []string) {
 func (s *streams) Writes() int { return s.writes }
 
 func (s *streams) MovedSince(writes int, each []string) bool {
+	s.moving.Lock()
+	defer s.moving.Unlock()
 	return slices.ContainsFunc(each, func(stream string) bool { return s.movedIn[stream] > writes || s.has[stream] })
 }
 
