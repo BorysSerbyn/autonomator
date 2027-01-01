@@ -257,7 +257,7 @@ func (r *runStarts) apply(g *graph) error {
 		return err
 	}
 	if r.started = time.Now(); r.dryRun {
-		n.saysItsJobsChanged()
+		r.shownNoMore()
 	} else {
 		line, err := r.files(r.live(r.running()))
 		if err != nil {
@@ -510,9 +510,7 @@ func (r *automationRun) shownNoMore() {
 }
 
 func (r *automationRun) nowShows(line *history.Entry) {
-	if r.g.disp.Shows(r.n.name, r, line) {
-		r.n.saysItsJobsChanged()
-	}
+	r.g.disp.Shows(r.n.name, r, line)
 }
 
 func (r *automationRun) applies(m Mutation) {
@@ -569,7 +567,7 @@ func (r *automationRun) finish(run runstatus.Run) {
 		return
 	}
 	as := r.live(run)
-	recorded, err := r.g.writer.applied(context.Background(), &runEnds{r, as})
+	recorded, err := r.g.applies(context.Background(), &runEnds{r, as})
 	if err != nil {
 		if !r.n.isGone() {
 			as.ID = r.entry.ID
@@ -584,7 +582,7 @@ func (r *automationRun) finish(run runstatus.Run) {
 
 func (r *automationRun) filesItsEnd(ctx context.Context) {
 	for !r.n.isGone() {
-		changed := r.g.writer.changes()
+		changed := r.g.state.Changes()
 		if !r.n.history().cantBeSaved() && r.g.writer.apply(&runEnds{r, *r.unfiled}) == nil {
 			return
 		}

@@ -449,7 +449,7 @@ func TestARunNeedingAnAppKnownToBeDownStartsItOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	startDaemon(t, a, "backup")
-	if err := a.graph.writer.applyAndAwait(context.Background(), &changeOf[*ExternalApp]{a.graph.externalApp("bridge-app"), found(&runningRead{})}); err != nil {
+	if err := a.graph.appliesAndSettles(context.Background(), &changeOf[*ExternalApp]{a.graph.externalApp("bridge-app"), found(&runningRead{})}); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-byDaemon(a, "backup", true); err == nil || !strings.Contains(err.Error(), "bridge-app") {

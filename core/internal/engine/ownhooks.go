@@ -43,7 +43,7 @@ type tending struct {
 	streams     []*heldStream
 	stuck       namedValue[[]string]
 	failed      whichFailed
-	neededSince ownValue[time.Time]
+	neededSince value[time.Time]
 	lines       value[pointers[line]]
 	circles     value[[][]string]
 	evaluators
@@ -61,12 +61,13 @@ func (t *tending) tendedBy() *tending { return t }
 
 func (*tending) seesToItsNeeds() bool { return false }
 
-func (t *tending) goTo(is []line) (moved bool) {
-	if moved = !slices.Equal(t.goesTo(), is); moved {
+func (t *tending) goTo(is []line) {
+	if !slices.Equal(t.goesTo(), is) {
 		t.lines.Store(new(pointers[line](is)))
 	}
-	return moved
 }
+
+func (t *tending) itsLines() *value[pointers[line]] { return &t.lines }
 
 func (t *tending) goesTo() []line { return t.lines.Load().each() }
 
@@ -184,7 +185,7 @@ type judged struct {
 }
 
 func (g *graph) actedSince(at time.Time, of []thing) (did bool) {
-	g.writer.betweenChanges(func() {
+	g.state.Between(func() {
 		did = slices.ContainsFunc(of, func(n thing) bool {
 			return slices.ContainsFunc(n.tendedBy().actuators, func(h Hook) bool { return h.(*Actuator).last.ended.After(at) })
 		})

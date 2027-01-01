@@ -3,16 +3,13 @@ package engine
 import (
 	"context"
 	"sync"
-	"sync/atomic"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/resting"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/widening"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 )
 
@@ -21,7 +18,6 @@ type graph struct {
 	watching      *followed[*pushedStatus, StatusQuery, *encodedStatus]
 	evaluating    *followed[*pushedStatus, StatusQuery, *encodedStatus]
 	atWork        *followed[*pushedStatus, StatusQuery, *encodedStatus]
-	jobChanges    atomic.Int64
 	notifications *followed[*gathered, notifications.Which, *notifications.File]
 	followables   map[string]followable
 	ends          []end
@@ -29,9 +25,9 @@ type graph struct {
 	saving        sync.Mutex
 	exists        existing.Things
 	untaken       untakenStates
+	state         *state.State
 	writer        *writer
-	wider         widening.Streams[statustree.Node]
-	lists         resting.Lists[sequencer.Hook]
+	listsMoved    map[sequencer.Hook]bool
 	sequencer     *sequencer.Sequencer
 	disp          *dispatch.Dispatcher
 	stopsFor      func(why error)
@@ -48,31 +44,7 @@ type end struct {
 type untakenStates interface {
 	all() atomicfile.States
 	holds(is atomicfile.States) error
-	toldBy(piece string, says func(change))
+	isStateOf(thing, called string, moved func(streams ...string))
 }
 
-type writer struct {
-	g         *graph
-	mu        sync.Mutex
-	waiting   atomic.Int32
-	noneWaits *sync.Cond
-	changed   chan struct{}
-	heard     hears
-	saying    sync.Mutex
-	said      []change
-}
-
-type hears func(by context.Context, said []change, awaited bool) (heeded func(context.Context) error)
-
-type audience int
-
-const (
-	anyone audience = iota
-	itsOwn
-	whoeverNamesIt
-)
-
-type change struct {
-	piece string
-	to    audience
-}
+type writer struct{ g *graph }

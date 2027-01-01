@@ -47,16 +47,6 @@ func (g *graph) onceDone(ctx context.Context, hooks ...Hook) error {
 	return errors.Join(g.sequencer.OnceDone(ctx, all...), g.sequencer.OnceBuilt(ctx))
 }
 
-func (g *graph) follows(ctx context.Context, evs []sequencer.Event) error {
-	return g.sequencer.Follows(ctx, evs...)(ctx)
-}
-
-func (g *graph) followsForAMinute(ctx context.Context, evs []sequencer.Event) error {
-	enough, done := aMinuteAtMost(ctx)
-	defer done()
-	return g.follows(enough, evs)
-}
-
 func (f *flow[In, Out]) alsoHears(each ...In) *flow[In, Out] {
 	f.triggers = evaluating.Fixed(append(evaluating.Now(f.triggers), each...))
 	return f

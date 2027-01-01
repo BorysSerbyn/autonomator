@@ -26,7 +26,7 @@ type newcomer struct {
 	to   []Topic
 }
 
-func (s *Sequencer) Subscribe(each map[Hook][]Topic) (moved []string, err error) {
+func (s *Sequencer) Subscribe(each map[Hook][]Topic) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.hears == nil {
@@ -53,7 +53,7 @@ func (s *Sequencer) Subscribe(each map[Hook][]Topic) (moved []string, err error)
 			s.hearsNow(h, was, without(was, is), without(is, was))
 		}
 		_, _ = s.findsSteps(maps.Keys(each))
-		return nil, err
+		return err
 	}
 	s.newcomers = newcomers
 	s.knowsWhoHasYetToLook(were)
@@ -63,7 +63,10 @@ func (s *Sequencer) Subscribe(each map[Hook][]Topic) (moved []string, err error)
 		}
 	}
 	maps.DeleteFunc(sources, func(from string, _ bool) bool { return s.putsOut[from] != nil })
-	return slices.Collect(maps.Keys(sources)), nil
+	if s.Subscribed != nil {
+		s.Subscribed(slices.Collect(maps.Keys(sources)))
+	}
+	return nil
 }
 
 var looksAtHowThingsAre = [kinds]bool{Builder: true, Unawaited: true, Controller: true, Evaluator: true, Actuator: true}

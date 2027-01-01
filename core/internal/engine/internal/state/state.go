@@ -1,0 +1,68 @@
+package state
+
+import (
+	"context"
+	"slices"
+	"sync"
+	"sync/atomic"
+)
+
+type State struct {
+	Signals func(by context.Context, streams []string)
+
+	mu        sync.Mutex
+	waiting   atomic.Int32
+	noneWaits sync.Cond
+	changed   chan struct{}
+	streams
+}
+
+func New() *State {
+	s := &State{changed: make(chan struct{})}
+	s.noneWaits.L = &s.mu
+	return s
+}
+
+func (s *State) Write(by context.Context, write func() error) error {
+	s.waiting.Add(1)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.waiting.Add(-1) == 0 {
+		s.noneWaits.Broadcast()
+	}
+	err := write()
+	s.signals(by, s.passedOn())
+	return err
+}
+
+func (s *State) Between(do func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for s.waiting.Load() > 0 {
+		s.noneWaits.Wait()
+	}
+	do()
+}
+
+func (s *State) PassesOn(by context.Context, pipe string) {
+	if len(s.heardBy[pipe]) == 0 {
+		return
+	}
+	s.Moved(pipe)
+	s.signals(by, slices.DeleteFunc(s.passedOn(), func(stream string) bool { return stream == pipe }))
+}
+
+func (s *State) signals(by context.Context, moved []string) {
+	if len(moved) == 0 {
+		return
+	}
+	close(s.changed)
+	s.changed = make(chan struct{})
+	s.Signals(by, moved)
+}
+
+func (s *State) Changes() <-chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.changed
+}

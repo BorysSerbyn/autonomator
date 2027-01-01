@@ -77,7 +77,7 @@ func TestWhatIsTurnedOffHearsNothingUntilItsOnAgain(t *testing.T) {
 	g := pipelineOf(t, a).a.graph
 	n, ran := g.provider("test"), hooksThatRan(t, g)
 	for _, off := range []*pause{{}, nil} {
-		worked(t, g.writer.applyAndAwait(t.Context(), &changeOf[*providerNode]{n, func(n *providerNode) error { n.paused.Store(off); return nil }}))
+		worked(t, g.appliesAndSettles(t.Context(), &changeOf[*providerNode]{n, func(n *providerNode) error { n.paused.Store(off); return nil }}))
 		g.sequencer.Going.Wait()
 		ran()
 		worked(t, g.says(t.Context(), theAppStarted.to(g.theApp())))
@@ -141,7 +141,7 @@ func TestWhatCameAndWentBeforeTheAppBeganIsNeverListenedFor(t *testing.T) {
 	}
 	must(t, os.Remove(path))
 	worked(t, g.settle(t.Context()))
-	worked(t, g.writer.applyAndAwait(t.Context(), &changeOf[*automation]{of, func(n *automation) error { return n.restore(atomicfile.States{}, n.Key()) }}))
+	worked(t, g.appliesAndSettles(t.Context(), &changeOf[*automation]{of, func(n *automation) error { return n.restore(atomicfile.States{}, n.Key()) }}))
 	if g.automation("standup") != nil {
 		t.Fatal("it's still there, so this tests nothing")
 	}
@@ -165,12 +165,12 @@ func TestListsThatCouldntBeRenewedAreOnceTheyCan(t *testing.T) {
 	}), func(all []int) int { return len(all) }))
 	other = g.evaluator(n, "other", evaluating.Of1(one, func(is int) int { return is }))
 	for i, so := range []bool{false, true, false} {
-		worked(t, g.writer.applyAndAwait(t.Context(), &changeOf[*appNode]{n, func(*appNode) error {
+		worked(t, g.appliesAndSettles(t.Context(), &changeOf[*appNode]{n, func(*appNode) error {
 			circles = so
 			if i == 0 {
 				g.listensFromNow(slices.Values([]thing{n}))
 			}
-			g.writer.says(change{piece, whoeverNamesIt})
+			g.state.Moved(piece)
 			return nil
 		}}))
 		g.sequencer.Going.Wait()
@@ -216,7 +216,6 @@ func TestEveryStreamAHookListensToIsTold(t *testing.T) {
 		for _, name := range []string{theRuns, theUnfiled, theGaps, theJobs, stillOwes, theTick, theLastChanges, theNotices, whatExists, whatShouldExist, whatsAskedToExist, whoseListsMoved, aChangeIsOver, itsListeners, whoHearsWhat, readWholeAgain, "what runs cost"} {
 			told[partOf(n.Key(), name)] = true
 		}
-		told[partOf(g.dataFolder().Key(), theFileOf+n.Key())] = true
 		holds := []reflect.Value{reflect.ValueOf(n).Elem()}
 		for _, s := range n.tendedBy().streams {
 			holds = append(holds, reflect.ValueOf(s).Elem())
@@ -232,10 +231,10 @@ func TestEveryStreamAHookListensToIsTold(t *testing.T) {
 	for _, e := range g.evaluated {
 		told[e.puts.Name()] = true
 	}
-	for stream := range maps.Clone(told) {
-		for _, wider := range g.wider.Over(stream) {
-			told[wider] = true
-		}
+	for _, wider := range g.withNothingFollowing(func() {
+		worked(t, g.writer.apply(&changeOf[*appNode]{g.theApp(), func(*appNode) error { g.state.Moved(slices.Collect(maps.Keys(told))...); return nil }}))
+	}) {
+		told[wider] = true
 	}
 	hooks := slices.Collect(g.hooks)
 	for _, e := range g.evaluated {

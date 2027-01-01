@@ -35,7 +35,7 @@ type flow[In input, Out output] struct {
 	g        *graph
 	node     statustree.Node
 	failures *whichFailed
-	needed   *ownValue[time.Time]
+	needed   *value[time.Time]
 	kind     sequencer.Kind
 	does     deed
 	fix      said.Text

@@ -23,6 +23,7 @@ var (
 type Sequencer struct {
 	Stands      func(h Hook) bool
 	StuckOrNot  func(hook string)
+	Subscribed  func(streams []string)
 	Between     func(do func())
 	Changes     string
 	WhatsOver   Event
@@ -105,17 +106,18 @@ func (s *Sequencer) RunsUnder(ctx context.Context) {
 	})
 }
 
-func (s *Sequencer) Takes(by context.Context, evs ...Event) { s.takes(by, nil, false, evs) }
+func (s *Sequencer) Takes(by context.Context, evs ...Event) { s.takes(by, false, evs) }
 
-func (s *Sequencer) takes(by context.Context, asks awaited, again bool, evs []Event) {
+func (s *Sequencer) takes(by context.Context, again bool, evs []Event) {
 	s.mu.Lock()
+	who := whoAwaits(by)
 	if s.closed {
 		s.mu.Unlock()
-		asks.ended(ErrDropped)
+		who.ended(ErrDropped)
 		return
 	}
 	s.taken++
-	who, because := whoAwaits(by, asks), s.because(by, evs)
+	because := s.because(by, evs)
 	s.holdsTheNewcomers(because, who)
 	var handOn []func()
 	for _, ev := range evs {
@@ -130,7 +132,6 @@ func (s *Sequencer) takes(by context.Context, asks awaited, again bool, evs []Ev
 	}
 	who.ended(nil)
 	s.mu.Unlock()
-	asks.ended(nil)
 	for _, hands := range handOn {
 		hands()
 	}

@@ -26,7 +26,7 @@ func (c checksFor) Fire(context.Context, sequencer.Fired) error {
 type aThingChanges struct{}
 
 func (aThingChanges) apply(g *graph) error {
-	g.writer.says(change{"a thing", anyone})
+	g.state.Moved("a thing")
 	return nil
 }
 
@@ -35,12 +35,11 @@ func TestACommandWaitsAMinuteForWhatItSetsOffAndACheckThatsAskedForUntilItsDone(
 		g, app, h := newGraph(), &appNode{}, checksFor{90 * time.Second}
 		app.exists = existing.Only(app)
 		g.exists = app.exists
-		g.writer.onceWritten(g.tellsOfWhatChanged)
-		if _, err := g.sequencer.Subscribe(map[sequencer.Hook][]sequencer.Topic{h: {{From: stateChanges, What: "a thing"}}}); err != nil {
+		if err := g.sequencer.Subscribe(map[sequencer.Hook][]sequencer.Topic{h: {{From: stateChanges, What: "a thing"}}}); err != nil {
 			t.Fatal(err)
 		}
 		began := time.Now()
-		heeded, _ := g.writer.applied(t.Context(), aThingChanges{})
+		heeded, _ := g.applies(t.Context(), aThingChanges{})
 		if err := heeded(t.Context()); err != nil || time.Since(began) != time.Minute {
 			t.Errorf("a command waited %s: %v", time.Since(began), err)
 		}

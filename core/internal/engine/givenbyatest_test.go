@@ -21,7 +21,7 @@ func (h *givenByATest) Wants(ev occurrence.Observed, _ bool) (occurrence.Observe
 }
 
 func (h *givenByATest) Fire(ctx context.Context, by sequencer.Fired) error {
-	_, _ = h.by.Subscribe(map[sequencer.Hook][]sequencer.Topic{h: nil})
+	_ = h.by.Subscribe(map[sequencer.Hook][]sequencer.Topic{h: nil})
 	by.Observed = h.evs
 	return h.Hook.Fire(ctx, by)
 }
@@ -29,7 +29,7 @@ func (h *givenByATest) Fire(ctx context.Context, by sequencer.Fired) error {
 func gives(ctx context.Context, s *sequencer.Sequencer, h Hook, evs ...occurrence.Observed) (ended func(ctx context.Context) error) {
 	_ = s.OnceBuilt(ctx)
 	is := &givenByATest{h, evs, s}
-	if _, err := s.Subscribe(map[sequencer.Hook][]sequencer.Topic{is: {{From: aTest, What: h.Name()}}}); err != nil {
+	if err := s.Subscribe(map[sequencer.Hook][]sequencer.Topic{is: {{From: aTest, What: h.Name()}}}); err != nil {
 		panic(err)
 	}
 	return s.Heard(ctx, false, occurrence.Observed{Stream: aTest, About: h.Name()})

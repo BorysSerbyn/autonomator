@@ -176,7 +176,7 @@ func TestNothingIsLoggedRedBeforeTheAppShowsIt(t *testing.T) {
 	}
 	p := newPipeline(t.Context(), a)
 	t.Cleanup(p.stop)
-	_ = g.writer.applyAndAwait(t.Context(), &everythingChanged{})
+	_ = g.appliesAndSettles(t.Context(), &everythingChanged{})
 	worked(t, g.begins(t.Context())(t.Context()))
 	ended("one", runstatus.OutcomeFailed)
 	ended("two", runstatus.OutcomeFailed)

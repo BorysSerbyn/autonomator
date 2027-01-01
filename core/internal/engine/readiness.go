@@ -251,7 +251,7 @@ type automation struct {
 	heardPings value[bool]
 	here       value[bool]
 	waiting    waitingNotices
-	place      ownValue[occurrence.Place]
+	place      value[occurrence.Place]
 	owedLast   owedLast
 	told       value[toldOfGaps]
 	caughtUp   value[caughtUp]

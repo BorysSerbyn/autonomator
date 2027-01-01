@@ -27,24 +27,7 @@ func (g *graph) listenersTo(stream string) (out []statustree.Node) {
 }
 
 func (n *appNode) keepsTheSubscriptions(context.Context, *App, tryAgain) (ownChange[*appNode], error) {
-	lists := &n.g.lists
-	var moved []sequencer.Hook
-	n.g.writer.betweenChanges(func() { moved = lists.Renews() })
-	is := n.g.listsOf(moved)
-	return func(n *appNode) error {
-		gone := func(h sequencer.Hook) bool { return !lists.HasMoved(h) }
-		maps.DeleteFunc(is.hears, func(h sequencer.Hook, _ []sequencer.Topic) bool { return gone(h) })
-		maps.DeleteFunc(is.restOn, func(h sequencer.Hook, _ []string) bool { return gone(h) })
-		err := n.g.listens(is)
-		if again := lists.Renewed(); again && err == nil {
-			n.g.saysWhoseListsMoved()
-		}
-		return err
-	}, nil
-}
-
-func (g *graph) saysWhoseListsMoved() {
-	g.writer.says(change{partOf(theAppsKey, whoseListsMoved), whoeverNamesIt})
+	return func(n *appNode) error { return n.g.listens(slices.Collect(maps.Keys(n.g.listsMoved))) }, nil
 }
 
 func (g *graph) listensFromNow(things iter.Seq[thing]) {
@@ -57,34 +40,33 @@ func (g *graph) listensFromNow(things iter.Seq[thing]) {
 			hooks = append(hooks, e.hook, e.stream)
 		}
 	}
-	if err := g.listens(g.listsOf(hooks)); err != nil {
-		g.lists.Move(slices.Values(hooks))
-		g.saysWhoseListsMoved()
+	if err := g.listens(hooks); err != nil {
+		g.movesLists(hooks...)
 	}
 }
 
-type lists struct {
-	hears  subscribing
-	restOn map[sequencer.Hook][]string
+func (g *graph) movesLists(of ...sequencer.Hook) {
+	for _, h := range of {
+		g.listsMoved[h] = true
+	}
+	g.state.Moved(partOf(theAppsKey, whoseListsMoved))
 }
 
-func (g *graph) listsOf(hooks []sequencer.Hook) lists {
-	is := lists{subscribing{}, make(map[sequencer.Hook][]string, len(hooks))}
+func (g *graph) listens(hooks []sequencer.Hook) error {
+	hear, restOn := subscribing{}, make(map[sequencer.Hook][]string, len(hooks))
 	for _, h := range hooks {
 		hears, restsOn := g.listOf(h.(Hook))
-		if is.restOn[h] = restsOn; !g.sequencer.HearsAlready(h, hears) {
-			is.hears[h] = hears
+		if restOn[h] = restsOn; !g.sequencer.HearsAlready(h, hears) {
+			hear[h] = hears
 		}
 	}
-	return is
-}
-
-func (g *graph) listens(is lists) error {
-	if err := g.subscribes(is.hears); err != nil {
+	if err := g.subscribes(hear); err != nil {
 		return err
 	}
-	for h, pieces := range is.restOn {
-		g.lists.RestsOn(h, pieces)
+	for h, pieces := range restOn {
+		delete(g.listsMoved, h)
+		g.state.ListensNoMore(h)
+		g.state.Listens(h, func() { g.movesLists(h) }, pieces...)
 	}
 	return nil
 }
@@ -94,8 +76,14 @@ func (g *graph) listensToWhatCame(came []thing) error {
 	for _, h := range g.sequencer.Subscribers(g.standsNoMore) {
 		each[h] = nil
 	}
-	g.lists.Forget(g.standsNoMore)
-	g.wider.Forget(func(by statustree.Node) bool { return g.exists.At(by.Key()) != by })
+	maps.DeleteFunc(g.listsMoved, func(h sequencer.Hook, _ bool) bool { return g.standsNoMore(h) })
+	g.state.NoMoreOf(func(by any) bool {
+		if h, isList := by.(sequencer.Hook); isList {
+			return g.standsNoMore(h)
+		}
+		n := by.(statustree.Node)
+		return g.exists.At(n.Key()) != n
+	})
 	err := g.subscribes(each)
 	g.listensFromNow(slices.Values(came))
 	return err
@@ -124,17 +112,16 @@ func (g *graph) subscribes(each subscribing) error {
 	if len(each) == 0 {
 		return nil
 	}
-	moved, err := g.sequencer.Subscribe(each)
-	if err != nil {
-		return err
-	}
-	g.writer.says(change{partOf(theAppsKey, whoHearsWhat), whoeverNamesIt})
-	for _, from := range moved {
-		if of, _ := g.streamCalled(from); of != nil {
-			g.writer.says(change{partOf(of.Key(), itsListeners), itsOwn})
+	return g.sequencer.Subscribe(each)
+}
+
+func (g *graph) hearersMoved(of []string) {
+	g.state.Moved(partOf(theAppsKey, whoHearsWhat))
+	for _, stream := range of {
+		if n, _ := g.streamCalled(stream); n != nil {
+			g.state.Moved(partOf(n.Key(), itsListeners), n.Key())
 		}
 	}
-	return nil
 }
 
 func (g *graph) evaluated(yield func(thing, evaluates) bool) {

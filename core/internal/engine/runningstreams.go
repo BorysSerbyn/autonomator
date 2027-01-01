@@ -64,7 +64,7 @@ func (g *graph) stopStreamsOfWhatsGone(*App) toOutside {
 }
 
 func (g *graph) runStreams(ctx context.Context, r *streams.Runner) error {
-	return g.writer.applyAndAwait(ctx, &changeOf[*appNode]{g.theApp(), func(n *appNode) error { return n.runner.holds(streamsRunner{r}) }})
+	return g.appliesAndSettles(ctx, &changeOf[*appNode]{g.theApp(), func(n *appNode) error { return n.runner.holds(streamsRunner{r}) }})
 }
 
 func (s *Stream) shouldRun() evaluating.Input[toRun] {

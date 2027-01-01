@@ -28,8 +28,8 @@ func TestAnAppJustClosedOrOpenedIsAsTheNextRunNeedsItAndNoOldReadingActsAgain(t 
 		t.Fatal("held closed, it isn't closed, or something looked at it since")
 	}
 	also := &appsClaimed{by: newAutomation("sync"), hold: []*ExternalApp{e}}
-	worked(t, g.writer.applyAndAwait(t.Context(), also))
-	worked(t, g.writer.applyAndAwait(t.Context(), appsReleased{also}))
+	worked(t, g.appliesAndSettles(t.Context(), also))
+	worked(t, g.appliesAndSettles(t.Context(), appsReleased{also}))
 	if opens(); !appRunning(a, "photos") || starts(p.stops) != 1 || starts(p.starts) != 1 {
 		t.Fatalf("closed %d times, and opened again %d times", starts(p.stops), starts(p.starts))
 	}
@@ -56,7 +56,7 @@ func TestADatasetIsTidiedAndConvertedOnceAndUsableAtTheNextLook(t *testing.T) {
 	n, files := g.at(Datasets, "days").(*Dataset), string(a.Layout.DatasetFiles("days"))
 	rules := filepath.Join(files, "v1", datasets.File)
 	looks := func() { worked(t, g.follows(t.Context(), aCheck.to(n))) }
-	again := func() { worked(t, g.writer.applyAndAwait(t.Context(), &everythingChanged{})) }
+	again := func() { worked(t, g.appliesAndSettles(t.Context(), &everythingChanged{})) }
 	looks()
 	wrote := ok(os.Stat(rules))(t)
 	if again(); !os.SameFile(ok(os.Stat(rules))(t), wrote) {
@@ -107,7 +107,7 @@ func TestANewPATHIsUsedOnceAndAProviderThatMissesItsCLIFindsItAtItsNextLook(t *t
 	next()
 	ran := hooksThatRan(t, g)
 	next()
-	worked(t, g.writer.applyAndAwait(t.Context(), &everythingChanged{}))
+	worked(t, g.appliesAndSettles(t.Context(), &everythingChanged{}))
 	g.sequencer.Going.Wait()
 	if ran := ran(); missing() || slices.Contains(ran, g.loginShell().keeper.Name()) {
 		t.Errorf("its CLI is missing: %t; the PATH was used again: %t", missing(), slices.Contains(ran, g.loginShell().keeper.Name()))

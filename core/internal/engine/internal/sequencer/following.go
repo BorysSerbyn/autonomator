@@ -8,18 +8,29 @@ import (
 	"sync"
 )
 
-func (s *Sequencer) Follows(by context.Context, evs ...Event) (over func(ctx context.Context) error) {
-	heard, follows := newWaiter(false), newWaiter(true)
-	s.takes(by, awaited{heard, follows}, false, evs)
+func (s *Sequencer) Following(by context.Context) (following context.Context, over func(ctx context.Context) error) {
 	if runIn(by) != nil {
-		return func(context.Context) error { return nil }
+		return by, func(context.Context) error { return nil }
 	}
-	return func(ctx context.Context) error { return cmp.Or(follows.wait(ctx), heard.wait(ctx)) }
+	heard, follows := newWaiter(false), newWaiter(true)
+	following, allSaid := askedFor(by, heard, follows)
+	return following, func(ctx context.Context) error {
+		allSaid()
+		return cmp.Or(follows.wait(ctx), heard.wait(ctx))
+	}
+}
+
+func (s *Sequencer) Follows(by context.Context, evs ...Event) (over func(ctx context.Context) error) {
+	following, over := s.Following(by)
+	s.Takes(following, evs...)
+	return over
 }
 
 func (s *Sequencer) Heard(by context.Context, again bool, evs ...Event) (done func(ctx context.Context) error) {
 	w := newWaiter(false)
-	s.takes(by, awaited{w}, again, evs)
+	asking, allSaid := askedFor(by, w)
+	s.takes(asking, again, evs)
+	allSaid()
 	return w.wait
 }
 
@@ -144,12 +155,24 @@ func (a *awaited) ended(err error) {
 	*a = nil
 }
 
-func whoAwaits(by context.Context, asks awaited) (who awaited) {
+func whoAwaits(by context.Context) (who awaited) {
 	if r := runIn(by); r != nil {
 		who.byWhoFollows(r.awaited)
 	}
-	who.byAll(asks)
+	who.byAll(asks(by))
 	return who
+}
+
+type asksKey struct{}
+
+func asks(by context.Context) awaited {
+	is, _ := by.Value(asksKey{}).(awaited)
+	return is
+}
+
+func askedFor(by context.Context, each ...*waiter) (asking context.Context, allSaid func()) {
+	who := awaited(each)
+	return context.WithValue(by, asksKey{}, slices.Concat(asks(by), who)), func() { who.ended(nil) }
 }
 
 type goKey struct{}

@@ -72,7 +72,7 @@ func (r *recorder) hears(h Hook, from ...string) {
 	for _, name := range from {
 		topics = append(topics, Topic{From: name})
 	}
-	if _, err := r.Subscribe(map[Hook][]Topic{h: topics}); err != nil {
+	if err := r.Subscribe(map[Hook][]Topic{h: topics}); err != nil {
 		r.t.Fatal(err)
 	}
 	if h.Kind() != Evaluator {

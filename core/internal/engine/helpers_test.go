@@ -80,7 +80,7 @@ func withGraph(a *App) *App {
 	providersRead(g)
 	g.afterEachChange(g.holdingAfter)
 	for n := range all[statustree.Node](g) {
-		g.holdingAfter([]string{n.Key()}, true)
+		g.holdingAfter([]string{n.Key()})
 	}
 	return a
 }
@@ -156,9 +156,9 @@ func needed[T thing](a *App, n T) T {
 }
 
 func hasParts(g *graph, parts []part) {
-	_ = g.writer.applyAndAwait(context.Background(), &changeOf[*appNode]{g.theApp(), func(n *appNode) error {
+	_ = g.appliesAndSettles(context.Background(), &changeOf[*appNode]{g.theApp(), func(n *appNode) error {
 		n.boot = parts
-		g.writer.says(change{n.Key(), anyone})
+		g.state.Moved(n.Key())
 		return nil
 	}})
 }
@@ -179,19 +179,13 @@ func appWanted(a *App, name string) *ExternalApp {
 	return a.graph.externalApp(name)
 }
 
-func (g *graph) afterEachChange(f func(changed []string, shown bool)) {
-	follows := g.writer.heard
-	g.writer.onceWritten(func(by context.Context, said []change, awaited bool) func(context.Context) error {
-		var changed []string
-		shown := false
-		for _, c := range said {
-			shown = shown || c.to != itsOwn
-			if of := c.thing(); c.to != whoeverNamesIt && !slices.Contains(changed, of) {
-				changed = append(changed, of)
-			}
+func (g *graph) afterEachChange(f func(moved []string)) {
+	g.state.Between(func() {
+		follows := g.state.Signals
+		g.state.Signals = func(by context.Context, streams []string) {
+			f(streams)
+			follows(by, streams)
 		}
-		f(changed, shown)
-		return follows(by, said, awaited)
 	})
 }
 
@@ -211,27 +205,22 @@ type everythingChanged struct{}
 
 func (*everythingChanged) apply(g *graph) error {
 	for _, n := range g.exists.All() {
-		g.writer.says(change{n.Key(), anyone})
+		g.state.Moved(n.Key())
 	}
 	return nil
 }
 
-func (g *graph) withNothingFollowing(do func()) (said []string) {
-	follows := g.writer.heard
-	g.writer.onceWritten(func(_ context.Context, cs []change, _ bool) func(context.Context) error {
-		for _, c := range cs {
-			if !slices.Contains(said, c.piece) {
-				said = append(said, c.piece)
-			}
-		}
-		return func(context.Context) error { return nil }
+func (g *graph) withNothingFollowing(do func()) (moved []string) {
+	follows := g.state.Signals
+	g.state.Between(func() {
+		g.state.Signals = func(_ context.Context, streams []string) { moved = append(moved, streams...) }
 	})
 	do()
-	g.writer.onceWritten(follows)
-	return said
+	g.state.Between(func() { g.state.Signals = follows })
+	return moved
 }
 
-func (g *graph) holdingAfter(changed []string, _ bool) {
+func (g *graph) holdingAfter(changed []string) {
 	if g.theApp().begun() {
 		return
 	}
@@ -282,7 +271,7 @@ func begun(t testing.TB, p *pipeline) *pipeline {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	g := p.a.graph
-	_ = g.writer.applyAndAwait(ctx, &everythingChanged{})
+	_ = g.appliesAndSettles(ctx, &everythingChanged{})
 	if err := g.begins(ctx)(ctx); ctx.Err() != nil {
 		t.Fatalf("it never settled as it began: %v", err)
 	}
@@ -403,7 +392,6 @@ func (m *madeUp) shows(run *runstatus.Run, with *automationDefinition) error {
 			_ = n.history().runs.Drop(m.line)
 		}
 		n.g.disp.Shows(n.name, m, line)
-		n.saysItsJobsChanged()
 		return nil
 	}})
 }
@@ -573,7 +561,7 @@ func ticksOn(t testing.TB, p *pipeline) func(now time.Time) {
 		t.Helper()
 		g := loaded(p.a)
 		if since.IsZero() {
-			g.writer.betweenChanges(func() { g.clock().ticked.Store(&timeRead{at: now}) })
+			g.state.Between(func() { g.clock().ticked.Store(&timeRead{at: now}) })
 		}
 		tick := occurrence.Tick{Since: since, At: now}
 		since = now
@@ -628,7 +616,7 @@ func (g *graph) shownAt(t testing.TB, now time.Time) *runstatus.Snapshot {
 func (g *graph) eachStatus(saw func(*wholeStatus)) {
 	n := g.theApp()
 	g.evaluator(n, "what the test sees", evaluating.Of1(n.whole, func(is *wholeStatus) bool { saw(is); return true }))
-	_ = g.writer.applyAndAwait(context.Background(), &changeOf[*appNode]{n, func(n *appNode) error {
+	_ = g.appliesAndSettles(context.Background(), &changeOf[*appNode]{n, func(n *appNode) error {
 		g.listensFromNow(slices.Values([]thing{n}))
 		return nil
 	}})

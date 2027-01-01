@@ -40,7 +40,7 @@ func (w *work) Dropped(error)    { w.r.notes(&w.r.dropped, w.label) }
 func newRecorder() *recorder {
 	r := &recorder{gates: map[string]chan struct{}{}}
 	var oneAtATime sync.Mutex
-	r.d = &Dispatcher{Going: &going.Count{}, Applies: func(_ context.Context, change func() Change) {
+	r.d = &Dispatcher{Going: &going.Count{}, Tells: func(...string) {}, Applies: func(_ context.Context, change func() Change) {
 		oneAtATime.Lock()
 		defer oneAtATime.Unlock()
 		is := change()

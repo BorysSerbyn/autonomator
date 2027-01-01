@@ -16,7 +16,7 @@ import (
 type clockStream struct {
 	leafOfTheApp
 	tending
-	woke   ownValue[time.Time]
+	woke   value[time.Time]
 	hour   theHour
 	ticked namedValue[timeRead]
 }

@@ -86,6 +86,14 @@ func signalOf(stream string) sequencer.Event {
 	return sequencer.Event{Stream: stateChanges, About: stream}
 }
 
+func signalsOf(streams []string) []sequencer.Event {
+	signals := make([]sequencer.Event, len(streams))
+	for i, stream := range streams {
+		signals[i] = signalOf(stream)
+	}
+	return signals
+}
+
 func onStream(stream string) fromOutside { return fromOutside{Stream: stream} }
 
 func every(d time.Duration) fromOutside {
@@ -197,8 +205,10 @@ func (t fromStateChange) shownAsOf(n statustree.Node) fromStateChange {
 
 func (g *graph) covers(by statustree.Node, wider fromStateChange, each ...fromStateChange) fromStateChange {
 	wider.covers = each
-	for _, narrower := range each {
-		g.wider.Covers(by, wider.part, narrower.part)
+	to := make([]string, len(each))
+	for i, narrower := range each {
+		to[i] = narrower.part
 	}
+	g.state.Listens(by, func() { g.state.Moved(wider.part) }, to...)
 	return wider
 }

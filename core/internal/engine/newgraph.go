@@ -3,29 +3,30 @@ package engine
 import (
 	"context"
 	"errors"
-	"sync"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/going"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/state"
 )
 
 func newGraph() *graph {
-	g := &graph{untaken: &savedUntaken{}, stopsFor: func(error) {}}
-	g.writer = &writer{g: g, changed: make(chan struct{})}
-	g.writer.noneWaits = sync.NewCond(&g.writer.mu)
+	g := &graph{untaken: &savedUntaken{}, listsMoved: map[sequencer.Hook]bool{}, stopsFor: func(error) {}}
+	g.state = state.New()
+	g.state.Signals = func(by context.Context, streams []string) { g.sequencer.Takes(by, signalsOf(streams)...) }
+	g.writer = &writer{g}
 	g.watching = &followed[*pushedStatus, StatusQuery, *encodedStatus]{by: g, what: []string{askWatch}, last: g.lastWatched, now: g.watchedNow, part: (*pushedStatus).partFor}
 	g.evaluating = &followed[*pushedStatus, StatusQuery, *encodedStatus]{by: g, what: []string{askEvaluators}, last: neverKept[*pushedStatus], now: g.drawnFrom(func(is *pushedStatus) { is.Evaluators = g.evaluatorsFacts() }), part: (*pushedStatus).partFor, pace: drawnEvery}
 	g.atWork = &followed[*pushedStatus, StatusQuery, *encodedStatus]{by: g, what: []string{askAtWork, askWatch, askAutomations, askStreams}, last: neverKept[*pushedStatus], now: g.drawnFrom(func(is *pushedStatus) { is.Automations = g.automationsFacts() }), part: (*pushedStatus).partFor, pace: drawnEvery}
 	lastChange := &followed[lastChanged, struct{}, lastChanged]{by: g, what: []string{askLastChange}, last: neverKept[lastChanged], now: g.changedLast, part: allOfIt[lastChanged], pace: drawnEvery}
 	g.followables = map[string]followable{askWatch: g.watching, askEvaluators: g.evaluating, askAtWork: g.atWork, askLastChange: lastChange}
 	under := &going.Count{}
-	g.disp = &dispatch.Dispatcher{Going: under, Applies: func(by context.Context, change func() dispatch.Change) {
+	g.disp = &dispatch.Dispatcher{Going: under, Tells: g.jobsMoved, Applies: func(by context.Context, change func() dispatch.Change) {
 		_ = g.writer.applyFor(by, jobsChanged(change))
 	}}
-	g.sequencer = &sequencer.Sequencer{Going: under, Stands: g.stands, StuckOrNot: g.saysStuckOrNot, Between: g.writer.betweenChanges, Changes: stateChanges, WhatsOver: signalOf(partOf(theAppsKey, aChangeIsOver))}
+	g.sequencer = &sequencer.Sequencer{Going: under, Stands: g.stands, StuckOrNot: g.saysStuckOrNot, Between: g.state.Between, Changes: stateChanges, Subscribed: g.hearersMoved, WhatsOver: signalOf(partOf(theAppsKey, aChangeIsOver))}
 	return g
 }
 
@@ -45,8 +46,8 @@ func (g *graph) buildsItself(boot []part) *graph {
 	n := &appNode{boot: boot}
 	n.exists = existing.Only(n)
 	g.exists = n.exists
-	g.join(n)
-	g.writer.onceWritten(g.tellsOfWhatChanged)
+	n.exists.Tells(func(moved []string) { g.state.Moved(append(moved, n.Key(), partOf(n.Key(), whatExists))...) })
+	g.adds(n)
 	comes := readWhatComesWithTheApp()
 	_ = g.writer.apply(&changeOf[*appNode]{n, func(n *appNode) error {
 		g.listensFromNow(all[thing](g))
@@ -56,7 +57,7 @@ func (g *graph) buildsItself(boot []part) *graph {
 }
 
 func (g *graph) begins(ctx context.Context) (settled func(ctx context.Context) error) {
-	settled, err := g.writer.applied(ctx, &changeOf[*appNode]{g.theApp(), func(n *appNode) error {
+	settled, err := g.applies(ctx, &changeOf[*appNode]{g.theApp(), func(n *appNode) error {
 		return errors.Join(n.running.holds(true), n.started.holds(true))
 	}})
 	if err != nil {
@@ -67,9 +68,8 @@ func (g *graph) begins(ctx context.Context) (settled func(ctx context.Context) e
 
 type jobsChanged func() dispatch.Change
 
-func (c jobsChanged) apply(g *graph) error {
+func (c jobsChanged) apply(*graph) error {
 	is := c()
-	g.saysTheJobsChanged()
 	if is.Waits != nil {
 		is.Waits.Queued(is.Since)
 	}

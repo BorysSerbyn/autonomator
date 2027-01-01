@@ -40,7 +40,7 @@ func (c *onTheClock) dies() {
 	c.t.Helper()
 	dead := c.a.graph
 	c.a = c.a.reloaded(c.t)
-	dead.writer.betweenChanges(func() { dead.theApp().exists.Becomes(map[string]statustree.Node{theAppsKey: dead.theApp()}) })
+	dead.state.Between(func() { dead.theApp().exists.Becomes(map[string]statustree.Node{theAppsKey: dead.theApp()}) })
 	c.starts()
 }
 

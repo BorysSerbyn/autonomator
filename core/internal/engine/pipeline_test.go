@@ -400,7 +400,7 @@ func TestBatching(t *testing.T) {
 	isFor := func(events ...int) {
 		t.Helper()
 		var each []int
-		a.graph.writer.betweenChanges(func() {
+		a.graph.state.Between(func() {
 			for _, j := range a.graph.disp.Jobs() {
 				each = append(each, len(jobFacts(j).Events))
 			}

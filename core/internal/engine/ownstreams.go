@@ -25,7 +25,7 @@ func (g *graph) stream(of thing, name string, from source) *heldStream {
 		called = name
 	}
 	of.tendedBy().streams = append(of.tendedBy().streams, s)
-	g.eachValueSays(reflect.ValueOf(s).Elem(), of.Key(), name)
+	g.holdsState(reflect.ValueOf(s).Elem(), of.Key(), name)
 	g.runs(of, called, does("start and stop "+name+" of "+calledByKey(of.Key())).shortly("start and stop "+called), func(of thing) *streamGoal { return &heldBy(of, name).goal }, evaluating.Of1(from.of, byItself), s.opens)
 	if logs {
 		g.prunes(of, does("prune the log of "+name).shortly("prune its log"), pruneLog(of, func(of thing) *stateAndLog { return &heldBy(of, name).stateAndLog }))

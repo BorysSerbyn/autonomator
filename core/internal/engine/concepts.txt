@@ -30,7 +30,7 @@ what's long gone: longgone.go
 a notification: notification.go
 reporters: reporting.go
 the MCP endpoint: mcpendpoint.go
-the writer: writer.go statechanges.go
+the writer: writer.go
 values: value.go
 a new graph: newgraph.go
 the saved state: savedstate.go
@@ -54,7 +54,7 @@ rows: rows.go
 the lists: lists.go
 automations: automation.go runsofone.go pingid.go hookstore.go runconfig.go trigger.go attached.go llm.go cantdo.go providersofaprompt.go program.go readiness.go lastrun.go automationjudged.go reliedon.go opengaps.go
 the app's node: appnode.go desiredgraph.go realgraph.go
-telling what changed: whatchanged.go
+what follows a change: whatfollows.go statechanges.go
 the status: status.go
 streams: stream.go
 streams' readings: streamread.go

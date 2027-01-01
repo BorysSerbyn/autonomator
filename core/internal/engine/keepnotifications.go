@@ -43,7 +43,7 @@ func (n *notifyTool) joined(g *graph) {
 		logf("the notifications can't all be read: %v", err)
 	}
 	n.sent.Store(sent)
-	g.tells(n, theNotices, sent, anyone)
+	g.movesWith(sent, partOf(n.Key(), theNotices), n.Key())
 }
 
 func (n *notifyTool) Implies() desired.Says { return desired.Says{}.Needing(n.needs()...) }

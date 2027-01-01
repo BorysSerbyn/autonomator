@@ -43,7 +43,7 @@ func makeWhatShouldExist(onceMade func(came []thing) error) deciding[*appNode] {
 				there, made := n.standing(name)
 				if made != nil {
 					x := made()
-					a.graph.join(x)
+					a.graph.adds(x)
 					came = append(came, x)
 					there = x
 				}
@@ -52,30 +52,26 @@ func makeWhatShouldExist(onceMade func(came []thing) error) deciding[*appNode] {
 				}
 			}
 			moved := n.exists.Becomes(is)
-			redrawn := false
 			for _, lines := range []func(statustree.Node) []line{n.linesThatStay, n.linesOf} {
 				for _, x := range n.exists.All() {
 					if of, tended := x.(thing); tended {
-						redrawn = of.tendedBy().goTo(lines(x)) || redrawn
+						of.tendedBy().goTo(lines(x))
 						of.tendedBy().goesInCircles(n.circlesOf(x))
 					}
 				}
 			}
-			for _, key := range moved {
-				a.graph.writer.says(change{key, anyone})
-			}
-			if len(moved) > 0 {
-				a.graph.writer.says(change{n.Key(), anyone})
-			}
-			if len(moved) > 0 || redrawn {
-				a.graph.writer.says(change{partOf(n.Key(), whatExists), whoeverNamesIt})
-			}
-			if len(moved) == 0 {
+			if !moved {
 				return nil
 			}
 			return onceMade(came)
 		}, nil
 	}
+}
+
+func (g *graph) adds(n thing) {
+	g.join(n)
+	g.asksToExist(n, n.Key())
+	g.covers(n, changeToIts(&appNode{}, whatExists), changeToWhatIts(n, n.tendedBy().itsLines()))
 }
 
 func (n *appNode) isAsDesired() bool {

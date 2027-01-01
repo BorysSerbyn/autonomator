@@ -266,9 +266,7 @@ func TestACommandsWriteIsTakenInWhateverTheFilesClockSays(t *testing.T) {
 	}
 	ended, end := context.WithCancel(t.Context())
 	end()
-	a.graph.writer.onceWritten(func(context.Context, []change, bool) func(context.Context) error {
-		return func(ctx context.Context) error { return ctx.Err() }
-	})
+	a.graph.state.Between(func() { a.graph.state.Signals = func(context.Context, []string) {} })
 	if err := a.writesTheConfig(ended, unseen(config, "42", "43")); err == nil {
 		t.Fatal("done, with nothing taken in")
 	}
@@ -353,12 +351,12 @@ func TestWhatOnlyADeletedAutomationsRunNeededGoesAsTheRunEnds(t *testing.T) {
 		t.Fatal("what the run needs went as it ran")
 	}
 	var heard []string
-	g.afterEachChange(func(changed []string, _ bool) {
+	g.afterEachChange(func(changed []string) {
 		heard = append(heard, changed...)
 	})
 	worked(t, run.ends())
-	g.writer.betweenChanges(func() {
-		if !slices.Contains(heard, n.Key()) {
+	g.state.Between(func() {
+		if !slices.Contains(heard, partOf(theAppsKey, whatsAskedToExist)) {
 			t.Errorf("its end told %q", heard)
 		}
 	})

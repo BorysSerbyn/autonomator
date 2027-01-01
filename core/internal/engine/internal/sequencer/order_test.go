@@ -208,10 +208,10 @@ func TestACircleOfEvaluatorsAndAStreamOfAStreamAreRefusedAndChangeNothing(t *tes
 	onAFakeClock(t, func(t *testing.T, r *recorder) {
 		one := r.evaluator("one", func() int { return 1 }, stateChanges)
 		two := &hook{name: "two", kind: Evaluator}
-		if _, err := r.Subscribe(map[Hook][]Topic{one: {{From: "two"}}, two: {{From: "one"}}}); err == nil {
+		if err := r.Subscribe(map[Hook][]Topic{one: {{From: "two"}}, two: {{From: "one"}}}); err == nil {
 			t.Error("a circle is taken")
 		}
-		if _, err := r.Subscribe(map[Hook][]Topic{&hook{name: "mail", kind: Stream}: {{From: "calls"}}}); err == nil {
+		if err := r.Subscribe(map[Hook][]Topic{&hook{name: "mail", kind: Stream}: {{From: "calls"}}}); err == nil {
 			t.Error("a stream listens to a stream")
 		}
 		if is := r.Subscribers(anyHook); !slices.Equal(is, []Hook{one}) || !r.HearsAlready(one, []Topic{{From: stateChanges}}) || r.Step(one) != 1 {
