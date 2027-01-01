@@ -33,7 +33,24 @@ func (g *graph) whoseListsMove(told map[string]bool) (stream string, so bool) {
 }
 
 func (n *appNode) keepsTheSubscriptions(context.Context, *App, tryAgain) (ownChange[*appNode], error) {
-	return func(n *appNode) error { return n.g.listen(n.g.writer.lists.Moved()) }, nil
+	lists := &n.g.writer.lists
+	var moved []sequencer.Hook
+	n.g.writer.betweenChanges(func() { moved = lists.Renews() })
+	is := n.g.listsOf(moved)
+	return func(n *appNode) error {
+		gone := func(h sequencer.Hook) bool { return !lists.HasMoved(h) }
+		maps.DeleteFunc(is.hears, func(h sequencer.Hook, _ []sequencer.Topic) bool { return gone(h) })
+		maps.DeleteFunc(is.restOn, func(h sequencer.Hook, _ []string) bool { return gone(h) })
+		err := n.g.listens(is)
+		if again := lists.Renewed(); again && err == nil {
+			n.g.saysWhoseListsMoved()
+		}
+		return err
+	}, nil
+}
+
+func (g *graph) saysWhoseListsMoved() {
+	g.writer.says(change{partOf(theAppsKey, whoseListsMoved), whoeverNamesIt})
 }
 
 func (g *graph) listensFromNow(things iter.Seq[thing]) {
@@ -46,25 +63,34 @@ func (g *graph) listensFromNow(things iter.Seq[thing]) {
 			hooks = append(hooks, e.hook, e.stream)
 		}
 	}
-	if err := g.listen(hooks); err != nil {
+	if err := g.listens(g.listsOf(hooks)); err != nil {
 		g.writer.lists.Move(slices.Values(hooks))
-		g.writer.says(change{partOf(theAppsKey, whoseListsMoved), whoeverNamesIt})
+		g.saysWhoseListsMoved()
 	}
 }
 
-func (g *graph) listen(hooks []sequencer.Hook) error {
-	each, rests := subscribing{}, make([][]string, len(hooks))
-	for i, h := range hooks {
-		is, restsOn := g.listOf(h.(Hook))
-		if rests[i] = restsOn; !g.sequencer.HearsAlready(h, is) {
-			each[h] = is
+type lists struct {
+	hears  subscribing
+	restOn map[sequencer.Hook][]string
+}
+
+func (g *graph) listsOf(hooks []sequencer.Hook) lists {
+	is := lists{subscribing{}, make(map[sequencer.Hook][]string, len(hooks))}
+	for _, h := range hooks {
+		hears, restsOn := g.listOf(h.(Hook))
+		if is.restOn[h] = restsOn; !g.sequencer.HearsAlready(h, hears) {
+			is.hears[h] = hears
 		}
 	}
-	if err := g.subscribes(each); err != nil {
+	return is
+}
+
+func (g *graph) listens(is lists) error {
+	if err := g.subscribes(is.hears); err != nil {
 		return err
 	}
-	for i, h := range hooks {
-		g.writer.lists.RestsOn(h, rests[i])
+	for h, pieces := range is.restOn {
+		g.writer.lists.RestsOn(h, pieces)
 	}
 	return nil
 }
