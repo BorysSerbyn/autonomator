@@ -27,6 +27,7 @@ type fromOutside struct {
 	Stream string
 	Event  string
 	about  string
+	isNews bool
 	gate
 	brings func(ev occurrence.Observed) bool
 	takes  func(ev occurrence.Observed) bool
@@ -68,7 +69,7 @@ func (t fromOutside) bringing(brings func(ev occurrence.Observed) bool) fromOuts
 }
 
 func (t fromOutside) shownWhile() evaluating.Input[bool] {
-	if t.Stream == whatJustHappened || t.Stream == whatsAskedFor {
+	if t.isNews {
 		return evaluating.Fixed(false)
 	}
 	return t.gate.shownWhile()

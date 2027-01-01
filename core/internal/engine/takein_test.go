@@ -340,7 +340,7 @@ func TestACommandWaitsNoLongerThanItWantsForADataFolderThatDoesntAnswer(t *testi
 		}
 	case <-time.After(5 * time.Second):
 		t.Error("it still waits")
-		defer func() { <-settled }()
+		defer func() { t.Log(<-settled) }()
 	}
 	close(answers)
 	p.sequencer.Going.Wait()

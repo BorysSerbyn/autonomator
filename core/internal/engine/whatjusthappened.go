@@ -35,7 +35,7 @@ func (h happening) to[T statustree.Node](things ...T) (evs []sequencer.Event) {
 }
 
 func (h happening) about(key string) fromOutside {
-	return fromOutside{Stream: h.on, Event: h.what, about: key}
+	return fromOutside{Stream: h.on, Event: h.what, about: key, isNews: true}
 }
 
 func (g *graph) says(ctx context.Context, evs []sequencer.Event) error {
