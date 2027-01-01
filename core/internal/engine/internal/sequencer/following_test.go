@@ -176,7 +176,7 @@ func TestAChangeIsOverOnceNoEvaluatorItSetOffIsLeft(t *testing.T) {
 		r.evaluator("first", next, stateChanges)
 		r.hook("settles", Controller, time.Second/2, "first")
 		r.evaluator("last", next, "first", "another stream")
-		r.hook("remembers", Pruner, 0, stateChanges).wants = func(Event, bool) bool { return r.AnyOver() }
+		r.hook("remembers", Unawaited, 0, stateChanges).wants = func(Event, bool) bool { return r.AnyOver() }
 		r.says("a")
 		time.Sleep(time.Millisecond)
 		r.says("b")

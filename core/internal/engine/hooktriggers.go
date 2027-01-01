@@ -19,6 +19,7 @@ type input interface {
 	inForce() bool
 	shownAs(by *runstatus.Waker)
 	wants() wanted
+	shows() bool
 	only() evaluating.Input[bool]
 }
 
@@ -26,6 +27,7 @@ type fromOutside struct {
 	Stream string
 	Event  string
 	about  string
+	isNews bool
 	gate
 }
 
@@ -53,12 +55,16 @@ type gate struct{ while evaluating.Input[bool] }
 
 func (g gate) inForce() bool { return g.while == nil || evaluating.Now(g.while) }
 
+func (gate) shows() bool { return true }
+
 func (g gate) only() evaluating.Input[bool] {
 	if g.while == nil {
 		return evaluating.Fixed(true)
 	}
 	return g.while
 }
+
+func (t fromOutside) shows() bool { return !t.isNews }
 
 func anyThing(brings func(part string) bool) fromStateChange {
 	return fromStateChange{part: anyPart, brings: brings}

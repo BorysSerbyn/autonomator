@@ -53,17 +53,18 @@ func (g *graph) listensFromNow(things iter.Seq[thing]) {
 }
 
 func (g *graph) listen(hooks []sequencer.Hook) error {
-	each := subscribing{}
-	for _, h := range hooks {
-		if is := g.asksToHear(h.(Hook)); !g.sequencer.HearsAlready(h, is) {
+	each, rests := subscribing{}, make([][]string, len(hooks))
+	for i, h := range hooks {
+		is, restsOn := g.listOf(h.(Hook))
+		if rests[i] = restsOn; !g.sequencer.HearsAlready(h, is) {
 			each[h] = is
 		}
 	}
 	if err := g.subscribes(each); err != nil {
 		return err
 	}
-	for _, h := range hooks {
-		g.writer.lists.RestsOn(h, h.(Hook).listRestsOn())
+	for i, h := range hooks {
+		g.writer.lists.RestsOn(h, rests[i])
 	}
 	return nil
 }
@@ -81,22 +82,22 @@ func (g *graph) listensToWhatCame(came []thing) error {
 
 type subscribing map[sequencer.Hook][]sequencer.Topic
 
-func (g *graph) asksToHear(h Hook) (of []sequencer.Topic) {
-	switch app := g.theApp(); {
-	case h.Kind() == sequencer.Evaluator || h.Kind() == sequencer.Stream:
-		if app.isShown() {
-			return append([]sequencer.Topic{}, h.hearsOf()...)
-		}
-		return nil
-	case h.Kind() == sequencer.Builder || app.begun():
-		return h.hearsOf()
+func (g *graph) listOf(h Hook) (hears []sequencer.Topic, restsOn []string) {
+	app, works := g.theApp(), h.Kind() == sequencer.Evaluator || h.Kind() == sequencer.Stream
+	if works && !app.isShown() {
+		return nil, nil
 	}
-	for _, t := range h.hearsOf() {
-		if t.From != stateChanges {
-			of = append(of, t)
-		}
+	hears, restsOn = h.itsList()
+	if !works && h.Kind() != sequencer.Builder && !app.begun() {
+		hears = slices.DeleteFunc(hears, func(t sequencer.Topic) bool { return t.From == stateChanges })
 	}
-	return of
+	switch {
+	case len(hears) > 0:
+		return hears, restsOn
+	case works:
+		return []sequencer.Topic{}, restsOn
+	}
+	return nil, restsOn
 }
 
 func (g *graph) subscribes(each subscribing) error {

@@ -26,9 +26,7 @@ type (
 
 type Hook interface {
 	sequencer.Hook
-	inForce() bool
-	hearsOf() []sequencer.Topic
-	listRestsOn() []string
+	itsList() (hears []sequencer.Topic, restsOn []string)
 	of() statustree.Node
 }
 
@@ -43,7 +41,6 @@ type flow[In input, Out output] struct {
 	pace     pace
 	last     lastRun
 	triggers evaluating.Input[[]In]
-	told     []fromOutside
 	outdated func() bool
 	act      action[Out]
 }
@@ -57,55 +54,32 @@ type action[Out output] func(ctx context.Context, a *App, by sequencer.Fired) (O
 
 func (f *flow[In, Out]) Name() string { return f.does.name }
 
-func (f *flow[In, Out]) inForce() bool {
-	return slices.ContainsFunc(evaluating.Now(f.triggers), In.inForce)
-}
-
 func (f *flow[In, Out]) of() statustree.Node { return f.node }
 
 func (f *flow[In, Out]) Kind() sequencer.Kind { return f.kind }
 
 func (f *flow[In, Out]) AtMost() time.Duration { return f.does.atMost }
 
-func (f *flow[In, Out]) hearsOf() []sequencer.Topic {
-	return append(topicsOf(evaluating.Now(f.triggers)), topicsOf(f.told)...)
-}
-
-func topicsOf[In input](triggers []In) (topics []sequencer.Topic) {
-	for _, t := range triggers {
+func (f *flow[In, Out]) itsList() (hears []sequencer.Topic, restsOn []string) {
+	rests := f.triggers.Triggers()
+	for _, t := range evaluating.Now(f.triggers) {
 		if t.inForce() {
-			topics = append(topics, t.wants().topic())
+			hears = append(hears, t.wants().topic())
 		}
+		rests = append(rests, t.only().Triggers()...)
 	}
-	return topics
-}
-
-func (f *flow[In, Out]) listRestsOn() (pieces []string) {
-	for _, t := range append(eachOnlyWhile(f.triggers).Triggers(), eachOnlyWhile(evaluating.Fixed(f.told)).Triggers()...) {
-		pieces = append(pieces, t.Name())
+	for _, t := range rests {
+		restsOn = append(restsOn, t.Name())
 	}
-	return pieces
-}
-
-func eachOnlyWhile[In input](triggers evaluating.Input[[]In]) evaluating.Input[[]bool] {
-	return evaluating.Each(triggers, func(ts []In) (each []evaluating.Input[bool]) {
-		for _, t := range ts {
-			each = append(each, t.only())
-		}
-		return each
-	})
+	return hears, restsOn
 }
 
 func (f *flow[In, Out]) Wants(ev sequencer.Event, again bool) bool {
 	if again && f.kind == sequencer.Automator {
 		return false
 	}
-	return f.kind == sequencer.Evaluator || anyWants(evaluating.Now(f.triggers), f.Name(), ev) || anyWants(f.told, f.Name(), ev)
-}
-
-func anyWants[In input](triggers []In, hook string, ev sequencer.Event) bool {
-	return slices.ContainsFunc(triggers, func(t In) bool {
-		return (ev.Type == justSubscribed || t.wants().isIn(ev)) && t.hears(hook, ev)
+	return f.kind == sequencer.Evaluator || slices.ContainsFunc(evaluating.Now(f.triggers), func(t In) bool {
+		return (ev.Type == justSubscribed || t.wants().isIn(ev)) && t.hears(f.Name(), ev)
 	})
 }
 

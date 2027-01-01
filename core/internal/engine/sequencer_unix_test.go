@@ -3,7 +3,9 @@
 package engine
 
 import (
+	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -358,5 +360,21 @@ func TestWhatGoesOrIsReplacedIsPointedAtNoMore(t *testing.T) {
 	pointsOnlyAtWhatExists("a built-in stream replaced by a file's")
 	if s := lineTo[*Stream](g.automation("album")); s == nil || g.exists.At("stream:app-events") == builtIn {
 		t.Fatal("the automation doesn't hear the stream that took the name over")
+	}
+}
+
+func TestARunNobodyHearsIsAnswered(t *testing.T) {
+	a := testApp(t)
+	trustedProgram(t, a, "backup", "", "true\n")
+	_ = a.graph.settle(t.Context())
+	if _, err := a.graph.sequencer.Subscribe(map[sequencer.Hook][]sequencer.Topic{a.graph.automation("backup").automator: nil}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, enough := context.WithTimeout(t.Context(), 5*time.Second)
+	defer enough()
+	ask := newRunAsk(ctx, occurrence.At("backup", occurrence.Manual, time.Now()), false, "", io.Discard)
+	a.graph.asks(ctx, ask)
+	if _, err := ask.wait(ctx); err == nil || ctx.Err() != nil {
+		t.Errorf("it's told %v", err)
 	}
 }

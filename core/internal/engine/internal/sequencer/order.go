@@ -9,7 +9,7 @@ const (
 	Builder
 	Sensor
 	Automator
-	Pruner
+	Unawaited
 	Controller
 	Evaluator
 	Actuator
@@ -20,7 +20,7 @@ const (
 var waitsFor = [kinds][]Kind{
 	Sensor:     {Builder},
 	Automator:  {Builder},
-	Pruner:     {Builder},
+	Unawaited:  {Builder},
 	Controller: {Builder},
 	Evaluator:  {Builder, Controller},
 	Actuator:   {Builder, Controller, Evaluator},

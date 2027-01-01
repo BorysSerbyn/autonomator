@@ -66,6 +66,7 @@ func (n *automation) runFor(why occurrence.Actual, ask *runAsk) *automationRun {
 	r := &automationRun{g: n.g, n: n, ask: ask, occ: why, log: logWriter{n.name}}
 	_, r.entry.StandsAlone = n.standsAlone()
 	if ask != nil {
+		ask.taken = true
 		r.dryRun, r.extra, r.log = ask.dryRun, ask.extra, ask.log
 	}
 	return r

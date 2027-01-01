@@ -137,7 +137,7 @@ func (d *daemon) keepRefusing(ctx context.Context) error {
 }
 
 func (d *daemon) readNow(ctx context.Context) error {
-	return errors.Join(d.live.follows(ctx, aCheckOfEverything.to(d.live.theApp())), d.live.looksAgainForCLIs(ctx))
+	return errors.Join(d.live.follows(ctx, aCheck.to(d.live.theApp())), d.live.looksAgainForCLIs(ctx))
 }
 
 func (d *daemon) readsAndStreamsWithTheLoginPath(ctx context.Context) (read func(context.Context) error) {

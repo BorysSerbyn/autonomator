@@ -798,7 +798,7 @@ func TestRememberingAChangeBeginsNoOther(t *testing.T) {
 	app := a.graph.theApp()
 	remembered := partOf(app.Key(), theLastChanges)
 	for _, e := range a.graph.evaluated {
-		if slices.Contains(e.hook.hearsOf(), sequencer.Topic{From: stateChanges, What: remembered}) {
+		if hears, _ := e.hook.itsList(); slices.Contains(hears, sequencer.Topic{From: stateChanges, What: remembered}) {
 			t.Fatalf("%s hears of the last changes, and each time it runs is one more of them, without end", e.puts.Name())
 		}
 	}

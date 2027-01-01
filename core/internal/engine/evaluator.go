@@ -81,13 +81,9 @@ func (g *graph) whatEachHears(output string) (names []string) {
 
 func (s *outputStream) of() statustree.Node { return s.node }
 
-func (*outputStream) inForce() bool { return true }
-
-func (s *outputStream) hearsOf() []sequencer.Topic {
-	return []sequencer.Topic{{From: workOut + s.name}}
+func (s *outputStream) itsList() (hears []sequencer.Topic, restsOn []string) {
+	return []sequencer.Topic{{From: workOut + s.name}}, nil
 }
-
-func (*outputStream) listRestsOn() []string { return nil }
 
 func (*outputStream) Kind() sequencer.Kind { return sequencer.Stream }
 

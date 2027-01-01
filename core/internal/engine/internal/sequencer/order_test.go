@@ -13,13 +13,13 @@ import (
 
 func TestEachKindWaitsForWhatItReliesOnAndNobodyForTheRest(t *testing.T) {
 	onAFakeClock(t, func(t *testing.T, r *recorder) {
-		kinds := map[string]Kind{"builder": Builder, "sensor": Sensor, "automator": Automator, "pruner": Pruner, "controller": Controller, "evaluator": Evaluator, "actuator": Actuator, "reporter": Reporter}
+		kinds := map[string]Kind{"builder": Builder, "sensor": Sensor, "automator": Automator, "unawaited": Unawaited, "controller": Controller, "evaluator": Evaluator, "actuator": Actuator, "reporter": Reporter}
 		began := time.Now()
 		for name, kind := range kinds {
 			r.hook(name, kind, 0, stateChanges).runs = func(context.Context, Fired) error {
 				r.did(fmt.Sprintf("%s %s", time.Since(began), name))
 				takes := 100 * time.Millisecond
-				if kind == Sensor || kind == Automator || kind == Pruner {
+				if kind == Sensor || kind == Automator || kind == Unawaited {
 					takes = time.Hour
 				}
 				time.Sleep(takes)
@@ -30,7 +30,7 @@ func TestEachKindWaitsForWhatItReliesOnAndNobodyForTheRest(t *testing.T) {
 		r.Going.Wait()
 		got := r.got()
 		slices.Sort(got)
-		if want := []string{"0s builder", "100ms automator", "100ms controller", "100ms pruner", "100ms sensor", "200ms evaluator", "300ms actuator", "300ms reporter"}; !slices.Equal(got, want) {
+		if want := []string{"0s builder", "100ms automator", "100ms controller", "100ms sensor", "100ms unawaited", "200ms evaluator", "300ms actuator", "300ms reporter"}; !slices.Equal(got, want) {
 			t.Errorf("they began at %q", got)
 		}
 	})

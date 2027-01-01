@@ -15,11 +15,10 @@ const (
 )
 
 var (
-	aCheckOfEverything = happening{whatsAskedFor, "a check of everything"}
-	aCheck             = happening{whatsAskedFor, "a check"}
-	theUsage           = happening{whatsAskedFor, "its usage"}
-	theModels          = happening{whatsAskedFor, "what it serves"}
-	whatsLeftToSetUp   = happening{whatsAskedFor, "what's left to set up"}
+	aCheck           = happening{whatsAskedFor, "a check"}
+	theUsage         = happening{whatsAskedFor, "its usage"}
+	theModels        = happening{whatsAskedFor, "what it serves"}
+	whatsLeftToSetUp = happening{whatsAskedFor, "what's left to set up"}
 )
 
 func asking(kind, id string, at time.Time, why occurrence.Actual, ask any) occurrence.Observed {

@@ -335,7 +335,7 @@ func TestWhatADeletedAutomationStillHadToRunIsAGap(t *testing.T) {
 			must(t, os.MkdirAll(a.Layout.Automations(), 0o700))
 			must(t, theToDoListIsGone(&App{Layout: a.Layout}, nil))
 			b := a.reloaded(t)
-			tick := ticksOn(t, pipelineOf(t, b))
+			tick := ticksOf(t, b)
 			still := map[string]string{"expects": missed.Key(), "hourly": occurrence.Key(ago(2))}
 			for name := range still {
 				waitUntil(t, "a line of "+name, func() bool {

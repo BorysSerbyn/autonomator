@@ -24,7 +24,7 @@ func listsDiffer(g *graph) (differ []string) {
 			hooks = append(hooks, e.hook, e.stream)
 		}
 		for _, h := range hooks {
-			if !g.sequencer.HearsAlready(h, g.asksToHear(h)) {
+			if is, _ := g.listOf(h); !g.sequencer.HearsAlready(h, is) {
 				differ = append(differ, h.Name()+" has other subscriptions than its triggers ask for")
 			}
 		}
@@ -108,7 +108,7 @@ func TestAThingIsListenedForInTheWriteThatMakesItAndNoMoreInTheOneThatTakesItAwa
 		t.Fatal("it isn't made")
 	}
 	for h := range of.itsHooks {
-		if !g.sequencer.HearsAlready(h, g.asksToHear(h)) {
+		if is, _ := g.listOf(h); !g.sequencer.HearsAlready(h, is) {
 			t.Errorf("%s doesn't listen yet", h.Name())
 		}
 	}
@@ -152,6 +152,28 @@ func TestListsThatCouldntBeRenewedAreOnceTheyCan(t *testing.T) {
 		g.sequencer.Going.Wait()
 		if failed, differ := n.keeper.whyFailed(), listsDiffer(g); (failed != "") != so || (len(differ) > 0) != so {
 			t.Fatalf("in a circle %v: %q, lists that don't match: %q", so, failed, differ)
+		}
+	}
+}
+
+func TestAHookLooksOnceAsTheAppBegins(t *testing.T) {
+	a := testApp(t)
+	trustedProgram(t, a, "backup", "", "true\n")
+	told(t, a)
+	b, g := NewApp(a.Layout, a.Plugins.Secrets), newGraph()
+	endsBeforeItsFolder(t, g)
+	ran := hooksThatRan(t, g)
+	b.hold(g)
+	told(t, b)
+	worked(t, g.begins(t.Context())(t.Context()))
+	g.sequencer.Going.Wait()
+	times := map[string]int{}
+	for _, h := range ran() {
+		times[h]++
+	}
+	for _, h := range []string{"run what automation backup missed", "end the runs of automation backup that a crash cut off", "prune the history of automation backup"} {
+		if times[h] != 1 {
+			t.Errorf("as the app began, it did this %d times: %s", times[h], h)
 		}
 	}
 }
