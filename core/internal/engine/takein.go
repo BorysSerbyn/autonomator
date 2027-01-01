@@ -12,7 +12,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
-	"github.com/BorysSerbyn/autonomator/core/internal/watch"
 )
 
 func (f *FromFile) toTakeIn() (string, bool) {
@@ -85,7 +84,7 @@ func (g *graph) settle(ctx context.Context) error {
 	}
 	var changed error
 	if !folder.isAsItWasSeen() {
-		changed = g.followsForAMinute(ctx, []sequencer.Event{{Stream: watchingMyFiles, Type: watch.FilesChanged}})
+		changed = g.followsForAMinute(ctx, []sequencer.Event{myFilesChanged})
 	}
 	return errors.Join(changed, g.sequencer.OnceBuilt(ctx))
 }

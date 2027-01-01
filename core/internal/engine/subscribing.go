@@ -31,8 +31,11 @@ func (g *graph) listenersTo(stream string) (out []statustree.Node) {
 type subscribing map[sequencer.Hook][]sequencer.Topic
 
 func (g *graph) asksToHear(h Hook) (of []sequencer.Topic) {
+	if h.Kind() == sequencer.Builder || g.theApp().begun() {
+		return h.hearsOf()
+	}
 	for _, t := range h.hearsOf() {
-		if t.From != stateChanges || h.Kind() == sequencer.Builder || g.theApp().begun() {
+		if t.From != stateChanges {
 			of = append(of, t)
 		}
 	}
@@ -41,12 +44,15 @@ func (g *graph) asksToHear(h Hook) (of []sequencer.Topic) {
 
 func (g *graph) subscribesAnew(thingNamed string) bool {
 	n, _ := g.exists.At(thingNamed).(thing)
-	return n != nil && (len(g.toSubscribeAnew(n)) > 0 || !g.isWired(n))
+	return n != nil && (len(g.toSubscribeAnew(n, false)) > 0 || !g.isWired(n))
 }
 
-func (g *graph) toSubscribeAnew(n thing) subscribing {
+func (g *graph) toSubscribeAnew(n thing, all bool) subscribing {
 	anew := subscribing{}
 	for h := range n.itsHooks {
+		if !all && h.alwaysHearsTheSame() && g.sequencer.Hears(h) {
+			continue
+		}
 		if is := g.asksToHear(h); !g.sequencer.HearsAlready(h, is) {
 			anew[h] = is
 		}
@@ -61,11 +67,10 @@ func (g *graph) isWired(n thing) bool {
 
 func (n *appNode) keepsTheSubscriptions(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*appNode], error) {
 	each, wired := subscribing{}, map[evaluating.Heard]evaluating.Wiring{}
-	isNamed, exists := n.namedIn(by.Observed), map[statustree.Node]bool{}
+	isNamed, everything := n.namedIn(by.Observed)
 	for of := range all[thing](n.g) {
-		exists[of] = true
 		if isNamed(of.Key()) {
-			maps.Copy(each, n.g.toSubscribeAnew(of))
+			maps.Copy(each, n.g.toSubscribeAnew(of, everything))
 		}
 		if along := of.along(); !n.g.isWired(of) {
 			for _, e := range of.tendedBy().each {
@@ -76,10 +81,8 @@ func (n *appNode) keepsTheSubscriptions(_ context.Context, _ *App, by sequencer.
 		}
 	}
 	if isNamed(partOf(n.Key(), whatExists)) {
-		for _, h := range n.g.sequencer.Subscribers() {
-			if !exists[whatHas(h)] {
-				each[h] = nil
-			}
+		for _, h := range n.g.sequencer.Subscribers(n.g.standsNoMore) {
+			each[h] = nil
 		}
 	}
 	if len(each) == 0 {
@@ -96,15 +99,15 @@ func (n *appNode) keepsTheSubscriptions(_ context.Context, _ *App, by sequencer.
 	}, nil
 }
 
-func (n *appNode) namedIn(evs []sequencer.Event) (isNamed func(part string) bool) {
+func (n *appNode) namedIn(evs []sequencer.Event) (isNamed func(part string) bool, everything bool) {
 	named := map[string]bool{}
 	for _, ev := range evs {
 		for _, p := range ev.Parts {
 			named[p.Name] = true
 		}
 	}
-	everything := len(named) == 0 || named[partOf(n.Key(), thatItBegan)] || n.keeper.whyFailed() != ""
-	return func(part string) bool { return everything || named[part] }
+	everything = len(named) == 0 || named[partOf(n.Key(), thatItBegan)] || n.keeper.whyFailed() != ""
+	return func(part string) bool { return everything || named[part] }, everything
 }
 
 func (g *graph) subscribes(each subscribing) error {

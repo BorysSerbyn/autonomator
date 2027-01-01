@@ -48,6 +48,7 @@ app's element makes it: change what the thing holds.
 
 Every hook is a flow, and one of those in the table that heads hook.go: a new type is one more line there, never
 a type with a Fire, nor a flow the table doesn't have. Only the stream an evaluator's output goes through isn't one.
+Only the sequencer fires a hook: what should run it is an event it hears (whatjusthappened.go has those the app says itself).
 
 An evaluator's function uses nothing but its inputs (coding-standards), so what sets it off is one list: make what it
 reads an input, a piece of its own node's state, where a sensor or a controller put it, or an evaluator's output. What
@@ -222,6 +223,11 @@ func runsBesideTheFlow(p *packages.Package) (found []string) {
 	hook := lookedUpIn(p, "/sequencer", "Hook")
 	if hook == nil {
 		return []string{"sequencer.Hook: nothing is called that any more: say in tools/writes what took its place, or it checks nothing"}
+	}
+	for id, is := range p.TypesInfo.Uses {
+		if m, ok := is.(*types.Func); ok && m.Name() == "Fire" && m.Signature().Recv() != nil && types.Implements(m.Signature().Recv().Type(), hook) {
+			found = append(found, fmt.Sprintf("%s: this runs a hook by itself: only the sequencer does that, so say what happened, as an event the hook hears", p.Fset.Position(id.Pos())))
+		}
 	}
 	for _, is := range p.TypesInfo.Defs {
 		t, ok := is.(*types.TypeName)

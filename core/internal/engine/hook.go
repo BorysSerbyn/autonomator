@@ -29,6 +29,7 @@ type Hook interface {
 	sequencer.Hook
 	inForce() bool
 	hearsOf() []sequencer.Topic
+	alwaysHearsTheSame() bool
 	takes(ev occurrence.Observed) bool
 	of() statustree.Node
 }
@@ -37,6 +38,7 @@ type flow[In input, Out output] struct {
 	g        *graph
 	node     statustree.Node
 	failures *whichFailed
+	needed   *ownValue[time.Time]
 	kind     sequencer.Kind
 	does     deed
 	fix      said.Text
@@ -71,6 +73,8 @@ func (f *flow[In, Out]) hearsOf() []sequencer.Topic {
 	return append(topicsOf(evaluating.Now(f.triggers)), topicsOf(f.told)...)
 }
 
+func (f *flow[In, Out]) alwaysHearsTheSame() bool { return len(f.triggers.Triggers()) == 0 }
+
 func topicsOf[In input](triggers []In) []sequencer.Topic {
 	topics := make([]sequencer.Topic, len(triggers))
 	for i, t := range triggers {
@@ -96,7 +100,7 @@ func (f *flow[In, Out]) takes(ev occurrence.Observed) bool {
 }
 
 func (f *flow[In, Out]) Fire(ctx context.Context, by sequencer.Fired) error {
-	if left := f.pace.left(f.last); left > 0 && !by.ByHand {
+	if left := f.pace.left(f.last); left > 0 && !f.isNeededSince(f.last.ended) {
 		by.Again(left)
 		return nil
 	}

@@ -4,6 +4,7 @@ import (
 	"iter"
 	"reflect"
 	"slices"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -44,6 +45,7 @@ type tending struct {
 	streams     []*heldStream
 	stuck       namedValue[[]string]
 	failed      whichFailed
+	neededSince ownValue[time.Time]
 	lines       value[pointers[line]]
 	circles     value[[][]string]
 	evaluators
@@ -197,4 +199,8 @@ func changeBelow(of thing, tops func() []statustree.Node) fromStateChange {
 
 func reliesOn(n statustree.Node, part string) bool {
 	return n.Key() == part || slices.ContainsFunc(nodesBelow(n), func(b statustree.Node) bool { return reliesOn(b, part) })
+}
+
+func (t *tending) anActuatorFailed() bool {
+	return slices.ContainsFunc(t.actuators, func(h Hook) bool { return h.(*Actuator).whyFailed() != "" })
 }

@@ -24,10 +24,15 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/watch"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 const readAgain = time.Minute
+
+const watchingMyFiles = "watch the installations"
+
+var myFilesChanged = sequencer.Event{Stream: watchingMyFiles, Type: watch.FilesChanged}
 
 type dataFolder struct {
 	leafOfTheApp

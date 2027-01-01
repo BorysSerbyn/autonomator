@@ -33,8 +33,8 @@ func (h happening) to[T statustree.Node](things ...T) (evs []sequencer.Event) {
 	return evs
 }
 
-func (h happening) about(n statustree.Node) fromOutside {
-	return fromOutside{Stream: h.on, Event: h.what, about: n.Key()}
+func (h happening) about(key string) fromOutside {
+	return fromOutside{Stream: h.on, Event: h.what, about: key}
 }
 
 func (g *graph) says(ctx context.Context, evs []sequencer.Event) error {
@@ -73,12 +73,12 @@ func (f *flow[In, Out]) alsoHearsWhileOn(each ...fromOutside) *flow[In, Out] {
 }
 
 func looksWhenTold(s *Sensor) {
-	s.alsoHearsWhileOn(isAboutToBeUsed.about(s.node), theAppStarted.about(&appNode{}), aCheckOfEverything.about(&appNode{}),
-		isSetUpAnew.about(s.node).bringing(func(occurrence.Observed) bool { return s.outdated != nil && s.outdated() }))
+	s.alsoHearsWhileOn(isAboutToBeUsed.about(s.node.Key()), theAppStarted.about(theAppsKey), aCheckOfEverything.about(theAppsKey),
+		isSetUpAnew.about(s.node.Key()).bringing(func(occurrence.Observed) bool { return s.outdated != nil && s.outdated() }))
 }
 
 func (f *flow[In, Out]) isLocal() *flow[In, Out] {
-	return f.alsoHearsWhileOn(theAppStarts.about(&appNode{}), whatsLeftToSetUp.about(&appNode{}))
+	return f.alsoHearsWhileOn(theAppStarts.about(theAppsKey), whatsLeftToSetUp.about(theAppsKey))
 }
 
 func (f *flow[In, Out]) outdatedWhile(so func() bool) *flow[In, Out] {
@@ -87,7 +87,7 @@ func (f *flow[In, Out]) outdatedWhile(so func() bool) *flow[In, Out] {
 }
 
 func readsAfresh(by sequencer.Fired) bool {
-	return by.ByHand || slices.ContainsFunc(by.Observed, func(ev sequencer.Event) bool { return ev.Stream != theClock })
+	return slices.ContainsFunc(by.Observed, func(ev sequencer.Event) bool { return ev.Stream != theClock })
 }
 
 func (g *graph) readsWhatsOutdated(ctx context.Context) error {

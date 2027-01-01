@@ -21,7 +21,6 @@ type Hook interface {
 type Fired struct {
 	Observed []Event
 	Because  []*passing.Change
-	ByHand   bool
 	again    *time.Duration
 }
 

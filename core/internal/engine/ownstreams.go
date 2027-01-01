@@ -49,8 +49,6 @@ func watching(paths func() []string) streams.Lines {
 	return func(ctx context.Context, _ string, w io.Writer) error { return watch.Print(ctx, w, paths, watch.Every) }
 }
 
-const watchingMyFiles = "watch the installations"
-
 func watchMyFiles(l Layout) streams.Lines {
 	return watching(func() []string {
 		paths := []string{l.Config()}

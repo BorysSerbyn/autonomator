@@ -53,7 +53,6 @@ type waiting struct {
 	events    []Event
 	again     bool
 	firstLook bool
-	byHand    bool
 	because   []*passing.Change
 	awaited   awaited
 	came      int
@@ -64,7 +63,6 @@ func (w *waiting) isTheSame(as *waiting) bool {
 }
 
 func (w *waiting) joins(as *waiting) {
-	w.byHand = w.byHand || as.byHand
 	w.because = passing.Joined(w.because, as.because)
 	w.awaited.byAll(as.awaited)
 	as.awaited.ended(nil)
@@ -263,14 +261,14 @@ func (s *Sequencer) runs(h *hookNow, w *waiting) error {
 	}
 	s.getsStuckAfter(w.to.AtMost(), h, h.run)
 	ctx := passing.Because(in(s.runsUnder(), h.run), w.because)
-	return w.to.Fire(ctx, Fired{Observed: w.events, Because: w.because, ByHand: w.byHand, again: &h.run.again})
+	return w.to.Fire(ctx, Fired{Observed: w.events, Because: w.because, again: &h.run.again})
 }
 
 func (s *Sequencer) finished(h *hookNow, w *waiting, err error) {
 	s.mu.Lock()
 	r, wasStuck := h.run, h.stuck
 	if r.again > 0 && !s.stops() {
-		s.triesLater(h, &waiting{to: w.to, events: w.events, again: w.again, byHand: w.byHand, because: w.because}, r.again)
+		s.triesLater(h, &waiting{to: w.to, events: w.events, again: w.again, because: w.because}, r.again)
 	}
 	s.isDone(h, err)
 	s.mu.Unlock()

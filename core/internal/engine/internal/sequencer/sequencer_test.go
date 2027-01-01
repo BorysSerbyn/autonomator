@@ -59,7 +59,6 @@ func TestAHookRunsOnceAtATimeAndHearsWhatComesMeanwhileAfter(t *testing.T) {
 		r.says("first")
 		time.Sleep(time.Millisecond)
 		r.says("meanwhile")
-		r.Gives(t.Context(), Given{To: h, ByHand: true})
 		r.Going.Wait()
 		r.wants("ran on", "first", "meanwhile")
 	})
@@ -151,33 +150,6 @@ func TestAHookThatAsksToBeTriedAgainIsUnlessSomethingFiresItFirst(t *testing.T) 
 	})
 }
 
-func TestOneGivenInItsPaceLeavesItsNextTryAloneAndJoinsOneThatGoes(t *testing.T) {
-	onAFakeClock(t, func(t *testing.T, r *recorder) {
-		failed := errors.New("it doesn't open")
-		h := &hook{name: "opens", kind: Actuator, runs: func(_ context.Context, by Fired) error {
-			time.Sleep(time.Second)
-			r.did("tried")
-			by.Again(time.Hour)
-			return failed
-		}}
-		inItsPace := Given{To: h, InItsPace: true}
-		first, joins := r.Gives(t.Context(), Given{To: h}), r.Gives(t.Context(), inItsPace)
-		if one, other := first(t.Context()), joins(t.Context()); !errors.Is(one, failed) || !errors.Is(other, failed) {
-			t.Errorf("whoever asked first got %v, and whoever joined %v", one, other)
-		}
-		r.wants("for both", "tried")
-		if err := r.Gives(t.Context(), inItsPace)(t.Context()); err != nil {
-			t.Error(err)
-		}
-		r.wants("while it waits to be tried again")
-		if err := r.Gives(t.Context(), Given{To: h, ByHand: true})(t.Context()); !errors.Is(err, failed) {
-			t.Error(err)
-		}
-		r.wants("by hand", "tried")
-		r.Close()
-	})
-}
-
 func TestClosingLosesNothingThatCameBeforeTheLastHookWasDone(t *testing.T) {
 	onAFakeClock(t, func(t *testing.T, r *recorder) {
 		last := r.hook("last", Controller, time.Second, "first")
@@ -214,7 +186,7 @@ func TestNothingIsKeptOfAHookThatsDone(t *testing.T) {
 		if r.hears(again); len(r.hooks) > 0 {
 			t.Errorf("still kept: %v", r.hooks)
 		}
-		if _, err := r.Subscribe(map[Hook][]Topic{again: nil}); err != nil || len(r.Subscribers()) > 0 || len(r.heardBy) > 0 {
+		if _, err := r.Subscribe(map[Hook][]Topic{again: nil}); err != nil || len(r.Subscribers(anyHook)) > 0 || len(r.heardBy) > 0 {
 			t.Errorf("still subscribed: %v, %v", r.heardBy, err)
 		}
 	})
