@@ -186,7 +186,7 @@ func TestNothingIsKeptOfAHookThatsDone(t *testing.T) {
 		if r.hears(again); len(r.hooks) > 0 {
 			t.Errorf("still kept: %v", r.hooks)
 		}
-		if _, err := r.Subscribe(map[Hook][]Topic{again: nil}); err != nil || len(r.Subscribers()) > 0 || len(r.heardBy) > 0 {
+		if _, err := r.Subscribe(map[Hook][]Topic{again: nil}); err != nil || len(r.Subscribers(anyHook)) > 0 || len(r.heardBy) > 0 {
 			t.Errorf("still subscribed: %v, %v", r.heardBy, err)
 		}
 	})

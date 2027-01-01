@@ -316,7 +316,7 @@ func pointersIn(g *graph) (to []statustree.Node) {
 			to = append(to, l.to)
 		}
 	}
-	for _, h := range g.sequencer.Subscribers() {
+	for _, h := range g.sequencer.Subscribers(g.standsNoMore) {
 		to = append(to, whatHas(h))
 	}
 	return to

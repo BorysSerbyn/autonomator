@@ -26,10 +26,8 @@ func listsDiffer(g *graph) (differ []string) {
 			}
 		}
 	}
-	for _, h := range g.sequencer.Subscribers() {
-		if !g.stands(h) {
-			differ = append(differ, h.Name()+" is gone and still subscribed")
-		}
+	for _, h := range g.sequencer.Subscribers(g.standsNoMore) {
+		differ = append(differ, h.Name()+" is gone and still subscribed")
 	}
 	return differ
 }

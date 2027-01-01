@@ -29,6 +29,7 @@ type Hook interface {
 	sequencer.Hook
 	inForce() bool
 	hearsOf() []sequencer.Topic
+	alwaysHearsTheSame() bool
 	takes(ev occurrence.Observed) bool
 	of() statustree.Node
 }
@@ -71,6 +72,8 @@ func (f *flow[In, Out]) AtMost() time.Duration { return f.does.atMost }
 func (f *flow[In, Out]) hearsOf() []sequencer.Topic {
 	return append(topicsOf(evaluating.Now(f.triggers)), topicsOf(f.told)...)
 }
+
+func (f *flow[In, Out]) alwaysHearsTheSame() bool { return len(f.triggers.Triggers()) == 0 }
 
 func topicsOf[In input](triggers []In) []sequencer.Topic {
 	topics := make([]sequencer.Topic, len(triggers))

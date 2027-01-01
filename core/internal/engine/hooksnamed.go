@@ -10,6 +10,8 @@ func (g *graph) stands(h sequencer.Hook) bool {
 	return of == nil || g.exists.At(of.Key()) == of
 }
 
+func (g *graph) standsNoMore(h sequencer.Hook) bool { return !g.stands(h) }
+
 func whatHas(h sequencer.Hook) statustree.Node {
 	return h.(interface{ of() statustree.Node }).of()
 }
