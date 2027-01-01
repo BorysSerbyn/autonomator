@@ -46,6 +46,7 @@ type flow[In input, Out output] struct {
 	outdated    func() bool
 	act         action[Out]
 	feeds       string
+	lasts       func() time.Duration
 }
 
 type lastRun struct {
@@ -63,7 +64,14 @@ func (f *flow[In, Out]) Kind() sequencer.Kind { return f.kind }
 
 func (f *flow[In, Out]) Feeds() (pipe string) { return f.feeds }
 
-func (f *flow[In, Out]) AtMost() time.Duration { return f.does.atMost }
+func (f *flow[In, Out]) AtMost() time.Duration {
+	if f.lasts != nil {
+		return f.lasts()
+	}
+	return f.does.atMost
+}
+
+func (f *flow[In, Out]) IsAwaited() bool { return !f.does.unwaited }
 
 func (f *flow[In, Out]) isOutdated() bool { return f.outdated != nil && f.outdated() }
 
@@ -132,6 +140,7 @@ type deed struct {
 	name, short string
 	atMost      time.Duration
 	inItsWords  bool
+	unwaited    bool
 }
 
 func does(what string) deed { return deed{name: what, short: what, atMost: time.Minute} }
@@ -148,6 +157,11 @@ func (d deed) forAtMost(this time.Duration) deed {
 
 func (d deed) stuckInItsThingsWords() deed {
 	d.inItsWords = true
+	return d
+}
+
+func (d deed) unawaited() deed {
+	d.unwaited = true
 	return d
 }
 

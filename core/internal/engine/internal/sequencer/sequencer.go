@@ -33,6 +33,7 @@ type Sequencer struct {
 
 	mu    sync.Mutex
 	ctx   context.Context
+	after context.Context
 	began time.Time
 	subscriptions
 	taken      int
@@ -99,12 +100,24 @@ type run struct {
 
 func (s *Sequencer) RunsUnder(ctx context.Context) {
 	s.mu.Lock()
-	s.ctx = ctx
+	s.ctx, s.after = ctx, outlasting(ctx, WaitsAtMost)
 	s.mu.Unlock()
 	context.AfterFunc(ctx, func() {
 		s.triesNothingAgain()
 		s.goesOn()
 	})
+}
+
+func outlasting(ctx context.Context, by time.Duration) context.Context {
+	longer, end := context.WithCancel(context.WithoutCancel(ctx))
+	context.AfterFunc(ctx, func() { time.AfterFunc(by, end) })
+	return longer
+}
+
+func (s *Sequencer) WaitsUnder() context.Context {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return cmp.Or(s.after, context.Background())
 }
 
 func (s *Sequencer) Takes(by context.Context, evs ...Event) { s.takes(by, false, evs) }
@@ -195,7 +208,9 @@ func (s *Sequencer) offers(kind Kind) {
 }
 
 func (s *Sequencer) waitsInLine(w *waiting, who awaited) {
-	w.awaited.byAll(who)
+	if w.to.IsAwaited() {
+		w.awaited.byAll(who)
+	}
 	if s.closed {
 		w.awaited.ended(ErrDropped)
 		return

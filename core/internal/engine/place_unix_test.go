@@ -47,7 +47,9 @@ func (c *onTheClock) dies() {
 func (c *onTheClock) at(now time.Time) {
 	c.t.Helper()
 	c.tick(now)
-	waitUntil(c.t, "its place noted", func() bool { return !c.p.sequencer.Busy("keep the place of automation sheet on the clock") })
+	waitUntil(c.t, "its place noted", func() bool {
+		return !c.p.sequencer.Busy("read the time") && !c.p.sequencer.Busy("keep the place of automation sheet on the clock")
+	})
 }
 
 func (c *onTheClock) goes() {

@@ -13,26 +13,36 @@ import (
 )
 
 type streamReading struct {
-	Name  string
-	Read  streams.Read
-	fresh []occurrence.Observed
+	Name string
+	Read streams.Read
 }
 
-func (c *streamReading) apply(g *graph) (err error) {
+func (c *streamReading) apply(g *graph) error {
 	of, read := g.streamCalled(c.Name)
 	if of == nil {
 		return nil
 	}
-	read.openLog(g, of, c.Name)
-	if read.ended.Load() != nil {
-		read.ended.Store(nil)
+	return read.takes(g, of, c.Name, c.Read)
+}
+
+func (n *stateAndLog) takes(g *graph, of thing, stream string, r streams.Read) error {
+	n.openLog(g, of, stream)
+	if n.ended.Load() != nil {
+		n.ended.Store(nil)
 	}
-	is := read.state()
-	c.fresh, err = c.Read.To(&is, read.log(), g.whoTakes(c.Name))
-	if read.held.Store(&is); len(c.fresh) > 0 && !g.sequencer.StillBuilds() {
-		err = errors.Join(err, g.haveTheirLines(c.Name, read.log()))
+	is := n.state()
+	if was := n.log().Failing(); !r.Failed.IsZero() && (was == nil || was.Error != r.Failed.String()) {
+		logf("stream %s: %s", stream, r.Failed)
 	}
-	return err
+	fresh, err := r.To(&is, n.log(), g.whoTakes(stream))
+	if n.held.Store(&is); len(fresh) == 0 {
+		return err
+	}
+	g.state.HasNews(stream, fresh)
+	if g.sequencer.StillBuilds() {
+		return err
+	}
+	return errors.Join(err, g.haveTheirLines(stream, n.log()))
 }
 
 func (g *graph) handsOn(ctx context.Context, stream string, evs []occurrence.Observed, again bool) {

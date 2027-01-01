@@ -5,15 +5,24 @@ import (
 	"slices"
 	"sync"
 	"sync/atomic"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
+
+type News struct {
+	Stream string
+	Events []occurrence.Observed
+}
 
 type State struct {
 	Signals func(by context.Context, streams []string)
+	HandsOn func(news News)
 
 	mu        sync.Mutex
 	waiting   atomic.Int32
 	noneWaits sync.Cond
 	changed   chan struct{}
+	news      []News
 	streams
 }
 
@@ -24,15 +33,28 @@ func New() *State {
 }
 
 func (s *State) Write(by context.Context, write func() error) error {
+	news, err := s.writes(by, write)
+	for _, each := range news {
+		s.HandsOn(each)
+	}
+	return err
+}
+
+func (s *State) HasNews(stream string, evs []occurrence.Observed) {
+	s.news = append(s.news, News{stream, evs})
+}
+
+func (s *State) writes(by context.Context, write func() error) (news []News, err error) {
 	s.waiting.Add(1)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.waiting.Add(-1) == 0 {
 		s.noneWaits.Broadcast()
 	}
-	err := write()
+	err = write()
 	s.signals(by, s.passedOn())
-	return err
+	news, s.news = s.news, nil
+	return news, err
 }
 
 func (s *State) Between(do func()) {

@@ -8,9 +8,10 @@ import (
 const SleepGap = time.Minute
 
 func sleptSince(t time.Time) time.Duration {
-	now := time.Now()
-	return now.Round(0).Sub(t.Round(0)) - now.Sub(t)
+	return WallSince(t) - time.Since(t)
 }
+
+func WallSince(t time.Time) time.Duration { return time.Now().Round(0).Sub(t.Round(0)) }
 
 func Slept(t time.Time) bool { return sleptSince(t) >= SleepGap }
 

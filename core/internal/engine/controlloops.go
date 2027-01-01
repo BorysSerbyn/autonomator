@@ -19,6 +19,7 @@ func (n *Stream) tend(g *graph) {
 	g.describes(n, evaluating.Of5(n.status, n.file, &n.paused, n.reads(), needsOfIts(n), n.described))
 	n.row = g.evaluator(n, ItsRow, evaluating.Of5(n.status, n.file, &n.unloaded, n.description, g.theApp().grey(), n.asRow))
 	g.runs(n, "it", does("start and stop stream "+n.name).shortly("start and stop it"), func(n *Stream) *streamGoal { return &n.goal }, n.shouldRun(), n.opens)
+	g.polls(n)
 }
 
 func (n *appStream) tend(g *graph) {

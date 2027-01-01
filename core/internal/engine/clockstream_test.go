@@ -7,7 +7,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 func TestWhatIsPastItsKeepingGoesWhenTheHourChanges(t *testing.T) {
@@ -20,7 +19,7 @@ func TestWhatIsPastItsKeepingGoesWhenTheHourChanges(t *testing.T) {
 		t.Helper()
 		now := time.Now()
 		tick := occurrence.Observed{ID: now.String(), Type: occurrence.Ticked, At: now, Stream: theClock, Data: occurrence.Tick{At: now}.Data()}
-		p.heard(theClock, p.runner.Change(theClock, streams.Read{At: now, Events: []occurrence.Observed{tick}}))
+		p.prints(theClock, []occurrence.Observed{tick})
 		p.sequencer.Going.Wait()
 		return len(ok(n.history().runs.Listed())(t))
 	}

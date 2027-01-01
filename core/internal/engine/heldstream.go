@@ -59,10 +59,15 @@ func (n *stateAndLog) close() {
 
 type toRun struct {
 	of, key any
+	polled  bool
 	by      *streams.Runner
 }
 
 func (r toRun) Same(as toRun) bool { return r.key == as.key && r.by == as.by }
+
+func (r *toRun) isPolled() bool { return r != nil && r.by != nil && r.polled }
+
+func (r *toRun) isLive() bool { return r.of != nil && !r.polled }
 
 type streamGoal struct {
 	namedValue[toRun]

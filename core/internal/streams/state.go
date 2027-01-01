@@ -1,6 +1,7 @@
 package streams
 
 import (
+	"cmp"
 	"errors"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 
 type StreamState struct {
 	LastPollAt *time.Time
+	TriedAt    time.Time
 	StartedAt  *time.Time
 }
 
@@ -25,8 +27,18 @@ type Read struct {
 	Events  []occurrence.Observed
 }
 
+func (s StreamState) PolledAt(afresh bool) time.Time {
+	if afresh {
+		return *cmp.Or(s.LastPollAt, &time.Time{})
+	}
+	return s.TriedAt
+}
+
 func (r Read) To(s *StreamState, log Log, whoTakes WhoTakes) (fresh []occurrence.Observed, err error) {
 	at := r.At
+	if r.Polled {
+		s.TriedAt = at
+	}
 	switch {
 	case !r.Failed.IsZero():
 		return nil, log.Failed(words.Clip(r.Failed.String(), words.LineCap), at)
