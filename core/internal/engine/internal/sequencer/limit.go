@@ -23,7 +23,7 @@ func (s *Sequencer) waitedLongEnough(kind Kind) bool {
 func (s *Sequencer) holdsNoLongerThanTheLimit() {
 	for _, kind := range laterKinds {
 		switch since := &s.limit.since[kind]; {
-		case s.left(Builder) || !s.waits(kind) && !(kind == Evaluator && s.evaluators.working):
+		case s.left(Builder) || !s.waits(kind) && (kind != Evaluator || !s.evaluators.working):
 			*since, s.limit.overdue[kind] = time.Time{}, false
 		case since.IsZero():
 			*since = time.Now()

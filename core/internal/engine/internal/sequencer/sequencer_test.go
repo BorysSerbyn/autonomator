@@ -10,7 +10,7 @@ import (
 )
 
 func TestTheSameEventNeverWaitsTwiceAndNoOtherIsLeftOut(t *testing.T) {
-	onAFakeClock(t, func(t *testing.T, r *recorder) {
+	onAFakeClock(t, func(_ *testing.T, r *recorder) {
 		r.hook("quick", Automator, 0, stateChanges)
 		r.hook("slow", Automator, time.Second, stateChanges)
 		for range 3 {
@@ -97,10 +97,10 @@ func TestAHookThatAsksForTheSameTwiceHearsItOnceAndIsntSubscribedAnew(t *testing
 func TestWhatsSaidWhileTheGraphIsBuiltReachesTheHooksThatMakes(t *testing.T) {
 	onAFakeClock(t, func(t *testing.T, r *recorder) {
 		builds := r.hook("builds", Builder, 0, "what exists")
-		builds.runs = func(ctx context.Context, _ Fired) error {
+		builds.runs = func(context.Context, Fired) error {
 			time.Sleep(time.Minute)
 			made := r.hook("made", Actuator, 0, stateChanges)
-			made.wants = func(ev Event, _ bool) bool { return true }
+			made.wants = func(Event, bool) bool { return true }
 			r.did("built")
 			return nil
 		}

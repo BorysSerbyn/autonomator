@@ -77,7 +77,7 @@ func topicsOf[In input](triggers []In) []sequencer.Topic {
 
 func (f *flow[In, Out]) Wants(ev sequencer.Event, again bool) bool {
 	return f.kind == sequencer.Evaluator || slices.ContainsFunc(evaluating.Now(f.triggers), func(t In) bool {
-		return (ev.Type == justSubscribed || t.wants().isIn(ev)) && t.inForce() && t.hears(f.Name(), ev) && !(again && t.takesOn() != nil)
+		return (ev.Type == justSubscribed || t.wants().isIn(ev)) && t.inForce() && t.hears(f.Name(), ev) && (!again || t.takesOn() == nil)
 	})
 }
 

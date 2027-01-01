@@ -37,7 +37,7 @@ func TestEachKindWaitsForWhatItReliesOnAndNobodyForTheRest(t *testing.T) {
 }
 
 func TestALaterKindWaitsUntilNothingOfAnEarlierOneIsLeft(t *testing.T) {
-	onAFakeClock(t, func(t *testing.T, r *recorder) {
+	onAFakeClock(t, func(_ *testing.T, r *recorder) {
 		settles := r.hook("settles", Controller, 0, stateChanges)
 		settles.runs = func(ctx context.Context, by Fired) error {
 			time.Sleep(100 * time.Millisecond)
@@ -173,7 +173,7 @@ func TestNoEvaluatorGoesBeforeOneOfALowerStepHoweverLongItWaited(t *testing.T) {
 }
 
 func TestAnEvaluatorThatWaitsGoesByItsNewStepOnceItsMoved(t *testing.T) {
-	onAFakeClock(t, func(t *testing.T, r *recorder) {
+	onAFakeClock(t, func(_ *testing.T, r *recorder) {
 		n := 0
 		next := func() int { n++; return n }
 		r.evaluator("first", next, stateChanges)
@@ -192,7 +192,7 @@ func TestAnEvaluatorThatWaitsGoesByItsNewStepOnceItsMoved(t *testing.T) {
 }
 
 func TestAControllerThatHearsAnEvaluatorIsDoneBeforeTheNextOneGoes(t *testing.T) {
-	onAFakeClock(t, func(t *testing.T, r *recorder) {
+	onAFakeClock(t, func(_ *testing.T, r *recorder) {
 		n := 0
 		next := func() int { n++; return n }
 		r.evaluator("first", next, stateChanges)
@@ -254,7 +254,7 @@ func TestChangesThatNeverEndHoldTheLaterKindsBackForNoLongerThanTheLimit(t *test
 }
 
 func TestOnceTheLimitIsPastWhatBuildsTheGraphStillGoesFirst(t *testing.T) {
-	onAFakeClock(t, func(t *testing.T, r *recorder) {
+	onAFakeClock(t, func(_ *testing.T, r *recorder) {
 		defer r.runsWild("a controller")()
 		r.hook("builds", Builder, time.Minute, "what exists")
 		r.evaluator("first", nil, stateChanges).runs = func(ctx context.Context, _ Fired) error {

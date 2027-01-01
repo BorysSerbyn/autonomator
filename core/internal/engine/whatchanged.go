@@ -38,10 +38,11 @@ func (g *graph) tellsOfWhatChanged(by context.Context, said []change, awaited bo
 
 func partsOfWhatWasSaid(said []change) []occurrence.Part {
 	toAny := map[string]bool{}
+	names := func(part string, toIt bool) { toAny[part] = toAny[part] || toIt }
 	for _, c := range said {
-		toAny[c.piece] = toAny[c.piece]
+		names(c.piece, false)
 		if c.to != whoeverNamesIt {
-			toAny[c.thing()] = toAny[c.thing()] || c.to == anyone
+			names(c.thing(), c.to == anyone)
 		}
 	}
 	parts := make([]occurrence.Part, 0, len(toAny))
