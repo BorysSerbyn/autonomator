@@ -14,7 +14,7 @@ func (g *graph) takeTurn(ctx context.Context, c *appsClaimed, waiting func(reaso
 	}
 	told := ""
 	for {
-		changed := g.writer.changes()
+		changed := g.state.Changes()
 		release, err := g.claim(ctx, c)
 		var busy appBusy
 		if !errors.As(err, &busy) {
@@ -48,7 +48,7 @@ func (g *graph) claim(ctx context.Context, c *appsClaimed) (release func(), err 
 }
 
 func (g *graph) keptApps(ctx context.Context, c Mutation, apps []*ExternalApp) error {
-	if err := g.writer.applyAndAwait(ctx, c); err != nil {
+	if err := g.appliesAndSettles(ctx, c); err != nil {
 		return err
 	}
 	var errs []error

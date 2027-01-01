@@ -132,7 +132,7 @@ func TestACommandReturnsOnceWhatFollowsFromItIsDone(t *testing.T) {
 		if n := g.automation("backup"); n == nil || len(edgesOf(n)) != 1 || !g.has("app:ghost") {
 			t.Fatalf("added, without what it needs: %q", keysOf(g))
 		}
-		if err := g.writer.applyAndAwait(t.Context(), toldOf("app:ghost")); err != nil {
+		if err := g.appliesAndSettles(t.Context(), toldOf("app:ghost")); err != nil {
 			t.Fatal(err)
 		}
 		if enabled {
@@ -149,7 +149,7 @@ func TestACommandReturnsOnceWhatFollowsFromItIsDone(t *testing.T) {
 		}
 	}
 	addApp(t, a, "music", "true\n", "true\n", false)
-	if err := g.writer.applyAndAwait(t.Context(), toldOf("app:music")); err != nil {
+	if err := g.appliesAndSettles(t.Context(), toldOf("app:music")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := asked(a).Delete(Apps, "music"); err != nil || len(toldRed(g)) > 0 {
@@ -372,7 +372,7 @@ func TestARunNobodyHearsIsAnswered(t *testing.T) {
 	a := testApp(t)
 	trustedProgram(t, a, "backup", "", "true\n")
 	_ = a.graph.settle(t.Context())
-	if _, err := a.graph.sequencer.Subscribe(map[sequencer.Hook][]sequencer.Topic{a.graph.automation("backup").automator: nil}); err != nil {
+	if err := a.graph.sequencer.Subscribe(map[sequencer.Hook][]sequencer.Topic{a.graph.automation("backup").automator: nil}); err != nil {
 		t.Fatal(err)
 	}
 	ctx, enough := context.WithTimeout(t.Context(), 5*time.Second)

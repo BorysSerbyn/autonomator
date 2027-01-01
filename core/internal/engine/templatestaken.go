@@ -101,7 +101,7 @@ func (a *App) takeIn(ctx context.Context, ready allPrepared, taken *templatesTak
 		}
 	}
 	taken.At = time.Now()
-	heeded, err := a.graph.writer.applied(ctx, taken)
+	heeded, err := a.graph.applies(ctx, taken)
 	if err != nil {
 		return errors.Join(err, a.takeBack(ctx, there))
 	}

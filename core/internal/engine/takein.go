@@ -107,7 +107,7 @@ func (c *fileWritten) apply(g *graph) error {
 }
 
 func (a *App) writesFile(ctx context.Context, c *fileWritten) error {
-	heeded, err := a.graph.writer.applied(ctx, c)
+	heeded, err := a.graph.applies(ctx, c)
 	if err != nil {
 		return err
 	}
@@ -134,6 +134,18 @@ func (a *App) writesTheConfig(ctx context.Context, w func() error) error {
 	}})
 }
 
+type fileSeen struct {
+	version string
+	looked  bool
+}
+
 func (g *graph) fileOf(n hasAFile) fromStateChange {
-	return g.covers(n, changeToIts(n, "its file, or what the app wrote of it").shownAsOf(&dataFolder{}), changeToWhatIts(n, n.itsWrites()), changeToIts(&dataFolder{}, theFileOf+n.Key()))
+	is := g.covers(n, changeToIts(n, "its file, or what the app wrote of it").shownAsOf(&dataFolder{}), changeToWhatIts(n, n.itsWrites()))
+	g.movesAs(n, is.part, func() (is fileSeen) {
+		if g.dataFolder() != nil {
+			is.version, is.looked = n.isOnDisk()
+		}
+		return is
+	}, partOf((&dataFolder{}).Key(), whatIsThere))
+	return is
 }

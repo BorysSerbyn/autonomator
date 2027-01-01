@@ -123,7 +123,7 @@ func TestAHookFirstHearsWhatItListensToNowOnceEach(t *testing.T) {
 		}}
 		both := []Topic{{stateChanges, "mail: folder"}, {stateChanges, "mail: paused"}}
 		for i, to := range [][]Topic{both[:1], both} {
-			if _, err := r.Subscribe(map[Hook][]Topic{h: to}); err != nil {
+			if err := r.Subscribe(map[Hook][]Topic{h: to}); err != nil {
 				t.Fatal(err)
 			}
 			r.Takes(t.Context(), Event{Stream: "another stream"})
@@ -210,7 +210,7 @@ func TestNothingIsKeptOfAHookThatsDone(t *testing.T) {
 		if r.hears(again); len(r.hooks) > 0 {
 			t.Errorf("still kept: %v", r.hooks)
 		}
-		if _, err := r.Subscribe(map[Hook][]Topic{again: nil}); err != nil || len(r.Subscribers(anyHook)) > 0 || len(r.heardBy) > 0 {
+		if err := r.Subscribe(map[Hook][]Topic{again: nil}); err != nil || len(r.Subscribers(anyHook)) > 0 || len(r.heardBy) > 0 {
 			t.Errorf("still subscribed: %v, %v", r.heardBy, err)
 		}
 	})

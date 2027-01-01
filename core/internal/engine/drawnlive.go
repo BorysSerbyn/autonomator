@@ -13,7 +13,7 @@ func (g *graph) drawnFrom(facts func(is *pushedStatus)) func() (*pushedStatus, e
 	return func() (is *pushedStatus, err error) {
 		known := false
 		is = &pushedStatus{}
-		g.writer.betweenChanges(func() {
+		g.state.Between(func() {
 			is.watched, is.at, known = g.theApp().watched.Last()
 			facts(is)
 		})

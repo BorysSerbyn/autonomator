@@ -67,8 +67,10 @@ func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 						t.Errorf("%s of %s changed %s:\n%s\nis now\n%s", h.Name(), n.Key(), key, before[key], is)
 					}
 				}
-				for _, part := range changed {
-					key, _, _ := strings.Cut(part, ": ")
+				for _, key := range changed {
+					if !g.has(key) {
+						continue
+					}
 					_, was := before[key]
 					_, is := after[key]
 					if moved++; key != n.Key() && was == is {
@@ -77,7 +79,7 @@ func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 				}
 			}
 		}
-		_ = errors.Join(g.writer.applyAndAwait(t.Context(), &everythingChanged{}), g.settle(t.Context()))
+		_ = errors.Join(g.appliesAndSettles(t.Context(), &everythingChanged{}), g.settle(t.Context()))
 		long := time.Now().AddDate(-1, 0, 0)
 		if left := g.automation("leaves"); left != nil {
 			_ = g.writer.apply(&changeOf[*automation]{left, func(n *automation) error { return n.fileGone.holds(long) }})

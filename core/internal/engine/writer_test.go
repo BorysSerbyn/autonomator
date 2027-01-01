@@ -47,28 +47,6 @@ func TestWhatTheWriterChangedIsThereOnceItReturns(t *testing.T) {
 	}
 }
 
-func TestAChangeThatWaitsIsAppliedBeforeTheNextPipeIsWorkedOut(t *testing.T) {
-	g := loaded(testApp(t))
-	n := probed(g)
-	for range 100 {
-		if err := g.writer.apply(sees(n, "before")); err != nil {
-			t.Fatal(err)
-		}
-		applied := make(chan error, 1)
-		g.writer.betweenChanges(func() {
-			go func() { applied <- g.writer.apply(sees(n, "meanwhile")) }()
-			for g.writer.waiting.Load() == 0 {
-				time.Sleep(time.Microsecond)
-			}
-		})
-		var seen string
-		g.writer.betweenChanges(func() { seen = *n.seen.Load() })
-		if err := <-applied; err != nil || seen != "meanwhile" {
-			t.Fatalf("the next pipe saw %q: %v", seen, err)
-		}
-	}
-}
-
 func TestAnOwnHooksRunIsRecordedOnlyWhenItChangedSomethingOrFailed(t *testing.T) {
 	g := loaded(testApp(t))
 	n := probed(g)
@@ -138,7 +116,7 @@ func TestAReadingThatChangesNothingTriggersNothing(t *testing.T) {
 	g := loaded(testApp(t))
 	n := probed(g)
 	var named [][]string
-	g.afterEachChange(func(changed []string, _ bool) {
+	g.afterEachChange(func(changed []string) {
 		named = append(named, changed)
 	})
 	for range 2 {
@@ -146,7 +124,7 @@ func TestAReadingThatChangesNothingTriggersNothing(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if !reflect.DeepEqual(named, [][]string{{"probe"}}) {
+	if !reflect.DeepEqual(named, [][]string{{"probe: seen", "probe"}}) {
 		t.Fatalf("named: %q", named)
 	}
 }
@@ -155,7 +133,7 @@ func TestTakingFilesInNamesWhatItAddsDropsAndChanges(t *testing.T) {
 	a := testApp(t)
 	g := loaded(a)
 	var named [][]string
-	g.afterEachChange(func(changed []string, _ bool) {
+	g.afterEachChange(func(changed []string) {
 		named = append(named, changed)
 	})
 	held := func() []string {

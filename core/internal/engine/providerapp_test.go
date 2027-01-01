@@ -87,6 +87,7 @@ func TestAnAppThatsSeenToHaveClosedIsReopened(t *testing.T) {
 	openAfter := func(opened int) {
 		t.Helper()
 		eventually(t, "closed, it wasn't reopened", func() bool { return starts(log) == opened && exists(open) })
+		_ = a.graph.onceDone(context.Background(), a.graph.externalApp("server").keeper)
 		_ = a.graph.run(context.Background(), a.graph.externalApp("server").checker)
 	}
 	openAfter(1)

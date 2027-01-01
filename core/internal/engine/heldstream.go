@@ -10,9 +10,9 @@ import (
 
 type stateAndLog struct {
 	inMemory bool
-	held     ownValue[streams.StreamState]
-	opened   ownValue[streams.Log]
-	ended    ownValue[bool]
+	held     value[streams.StreamState]
+	opened   value[streams.Log]
+	ended    value[bool]
 }
 
 func (n *stateAndLog) state() streams.StreamState {
@@ -40,8 +40,9 @@ func (n *stateAndLog) openLog(g *graph, of statustree.Node, stream string) {
 			logf("%s: its log can't all be read: %v", stream, err)
 		}
 	}
-	g.tells(of, howFarGoes(stream), opened, itsOwn)
-	g.tellsWhatMoved(of, logOf(stream), opened, anyone, opened.Failing)
+	goes := partOf(of.Key(), howFarGoes(stream))
+	g.movesWith(opened, goes, of.Key())
+	g.movesAs(of, partOf(of.Key(), logOf(stream)), opened.Failing, goes)
 	n.opened.Store(&opened)
 }
 

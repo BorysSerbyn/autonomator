@@ -44,9 +44,7 @@ func (g *graph) evaluator[V any](of thing, name string, works evaluating.Functio
 		if !moved {
 			return is, err
 		}
-		if g.lists.Changed(slices.Values([]string{out.Name()})) {
-			g.sequencer.Takes(ctx, signalOf(partOf(theAppsKey, whoseListsMoved)))
-		}
+		g.state.PassesOn(ctx, out.Name())
 		told := &whatMoved{moved: to}
 		if ran.TurnedRed() || len(g.toldOf(out.Name())) > 0 {
 			told.soFar = passing.SoFar(by.Because)
@@ -117,7 +115,7 @@ func outputNow[V any](g *graph, out *evaluating.Output[V]) (is V, err error) {
 			err = fmt.Errorf("%s can't be worked out: %v", out.Name(), failed)
 		}
 	}()
-	g.writer.betweenChanges(func() { is = evaluating.Now(out) })
+	g.state.Between(func() { is = evaluating.Now(out) })
 	return is, nil
 }
 

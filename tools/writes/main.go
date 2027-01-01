@@ -65,7 +65,7 @@ type loaded struct {
 
 var machinery = []string{"graph", "App", "writer"}
 
-var values = []string{"value", "ownValue", "namedValue", heldInAValue}
+var values = []string{"value", "namedValue", heldInAValue}
 
 const heldInAValue = "kept"
 

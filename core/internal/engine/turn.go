@@ -80,7 +80,9 @@ func (n *automation) triesFirst(ctx context.Context) {
 			}
 		}
 		if len(tryAgain) > 0 {
-			_ = n.g.writer.applyAndFollow(enough, tryAgain...)
+			if settled, err := n.g.applies(enough, tryAgain...); err == nil {
+				_ = settled(enough)
+			}
 		}
 	})
 }

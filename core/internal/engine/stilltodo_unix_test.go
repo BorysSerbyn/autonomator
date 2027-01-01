@@ -96,14 +96,7 @@ func TestWhereverTheDaemonDiesATimeRunsOnceAndItsGapStays(t *testing.T) {
 				left = append(left, copyOfTheData(t, a))
 			}
 			n.history().runs.Tells(dies)
-			w := a.graph.writer
-			w.mu.Lock()
-			heard := w.heard
-			w.heard = func(by context.Context, said []change, awaited bool) func(context.Context) error {
-				dies()
-				return heard(by, said, awaited)
-			}
-			w.mu.Unlock()
+			a.graph.afterEachChange(func([]string) { dies() })
 			c.goes(t, a)
 			copying.Lock()
 			dead := slices.Clone(left)

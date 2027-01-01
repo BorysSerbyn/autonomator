@@ -37,5 +37,5 @@ type lastChanged struct {
 }
 
 func (g *graph) changedLast() (lastChanged, error) {
-	return lastChanged{g.theApp().lastChanges.Load().MovedAt(), g.jobChanges.Load()}, nil
+	return lastChanged{g.theApp().lastChanges.Load().MovedAt(), g.disp.Changed()}, nil
 }

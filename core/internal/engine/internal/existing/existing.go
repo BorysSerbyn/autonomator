@@ -13,7 +13,10 @@ type Things interface {
 	All() []statustree.Node
 }
 
-type List struct{ is atomic.Pointer[held] }
+type List struct {
+	is    atomic.Pointer[held]
+	tells func(moved []string)
+}
 
 type held struct {
 	byKey   map[string]statustree.Node
@@ -30,7 +33,10 @@ func (l *List) At(key string) statustree.Node { return l.is.Load().byKey[key] }
 
 func (l *List) All() []statustree.Node { return l.is.Load().ordered }
 
-func (l *List) Becomes(byKey map[string]statustree.Node) (moved []string) {
+func (l *List) Tells(tells func(moved []string)) { l.tells = tells }
+
+func (l *List) Becomes(byKey map[string]statustree.Node) (changed bool) {
+	var moved []string
 	was, is := l.is.Load(), &held{byKey: byKey}
 	for _, key := range slices.Sorted(maps.Keys(byKey)) {
 		is.ordered = append(is.ordered, byKey[key])
@@ -43,8 +49,12 @@ func (l *List) Becomes(byKey map[string]statustree.Node) (moved []string) {
 			moved = append(moved, n.Key())
 		}
 	}
-	if len(moved) > 0 {
-		l.is.Store(is)
+	if len(moved) == 0 {
+		return false
 	}
-	return moved
+	l.is.Store(is)
+	if l.tells != nil {
+		l.tells(moved)
+	}
+	return true
 }

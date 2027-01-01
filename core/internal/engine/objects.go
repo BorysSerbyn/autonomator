@@ -27,7 +27,7 @@ func (g *graph) join(n statustree.Node) {
 	}
 	if t, tended := n.(thing); tended {
 		t.joined(g)
-		g.eachValueSays(reflect.ValueOf(t).Elem(), t.Key(), "")
+		g.holdsState(reflect.ValueOf(t).Elem(), t.Key(), "")
 		t.tend(g)
 		t.tendedBy().seesWhatsStuck()
 	}

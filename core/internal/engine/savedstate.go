@@ -109,9 +109,10 @@ func (change untakenChange) apply(g *graph) error {
 func (g *graph) changesSaved(change untakenChange) error { return g.writer.apply(change) }
 
 func (g *graph) toSave(key string) ([]byte, error) {
-	g.writer.mu.Lock()
-	defer g.writer.mu.Unlock()
-	return g.saves(key)
+	var is []byte
+	var err error
+	g.state.Between(func() { is, err = g.saves(key) })
+	return is, err
 }
 
 func (g *graph) saves(key string) ([]byte, error) {

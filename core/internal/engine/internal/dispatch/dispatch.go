@@ -17,6 +17,7 @@ const MaxPending = 50
 type Dispatcher struct {
 	Going   *going.Count
 	Applies func(ctx context.Context, change func() Change)
+	Tells   func(shownOf ...string)
 
 	mu      sync.Mutex
 	ctx     context.Context
@@ -24,6 +25,7 @@ type Dispatcher struct {
 	queue   []*Job
 	working bool
 	over    []Listed
+	changed int64
 }
 
 type Change struct {
@@ -61,8 +63,21 @@ func (d *Dispatcher) changes(ctx context.Context, change func() Change) {
 	d.Applies(ctx, func() Change {
 		d.mu.Lock()
 		defer d.mu.Unlock()
-		return change()
+		is := change()
+		d.moved()
+		return is
 	})
+}
+
+func (d *Dispatcher) moved(shownOf ...string) {
+	d.changed++
+	d.Tells(shownOf...)
+}
+
+func (d *Dispatcher) Changed() int64 {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.changed
 }
 
 func (d *Dispatcher) Take(ctx context.Context, j Job) error {
@@ -252,16 +267,16 @@ func (d *Dispatcher) GoesAs(of string) (work Work, line *history.Entry) {
 	return nil, nil
 }
 
-func (d *Dispatcher) Shows(of string, work Work, line *history.Entry) (changed bool) {
+func (d *Dispatcher) Shows(of string, work Work, line *history.Entry) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	var shownOf []string
 	for _, j := range d.targets[of].jobs() {
-		if j.Work == work {
-			changed = j.line != line
-			j.line = line
+		if j.Work == work && j.line != line {
+			j.line, shownOf = line, []string{of}
 		}
 	}
-	return changed
+	d.moved(shownOf...)
 }
 
 func (d *Dispatcher) Shown(of string) (lines []*history.Entry) {

@@ -53,7 +53,8 @@ type filesOnDisk struct {
 func (n *dataFolder) joined(g *graph) {
 	n.tending.joined(g)
 	n.untaken = g.untaken
-	n.untaken.toldBy(partOf(n.Key(), "untaken"), g.writer.says)
+	n.untaken.isStateOf(n.Key(), "untaken", g.state.Moved)
+	g.movesAs(n, partOf(n.Key(), readWholeAgain), func() bool { return n.onDisk().whole() }, partOf(n.Key(), whatIsThere))
 	var parts []string
 	for _, k := range kindsOfThings {
 		if k.folder == nil {
@@ -90,44 +91,14 @@ func lookAtFiles(_ context.Context, a *App, by sequencer.Fired) (ownChange[*data
 			_ = n.untaken.holds(n.stillUntaken())
 			n.partsLeft.Store(nil)
 		}
-		were, wasWhole := n.versions(), n.onDisk().whole()
-		n.files.Store(&is)
-		if !wasWhole && is.whole() {
-			n.g.writer.says(change{partOf(n.Key(), readWholeAgain), whoeverNamesIt})
-		}
-		for key, version := range n.versions() {
-			if were[key] != version {
-				n.g.writer.says(change{partOf(n.Key(), theFileOf+key), whoeverNamesIt})
-			}
-		}
-		return nil
+		return n.files.holds(is)
 	}, err
 }
 
 const (
-	theFileOf      = "the file of "
 	whatIsThere    = "files"
 	readWholeAgain = "read whole again"
 )
-
-type seenOnDisk interface {
-	statustree.Node
-	isOnDisk() (version string, looked bool)
-}
-
-type versionSeen struct {
-	version string
-	looked  bool
-}
-
-func (n *dataFolder) versions() map[string]versionSeen {
-	is := map[string]versionSeen{}
-	for of := range all[seenOnDisk](n.g) {
-		version, looked := of.isOnDisk()
-		is[of.Key()] = versionSeen{version, looked}
-	}
-	return is
-}
 
 func (n *dataFolder) stillUntaken() atomicfile.States {
 	left := maps.Clone(n.untaken.all())

@@ -116,7 +116,7 @@ func (*permissionSystem) Implies() (says desired.Says) {
 type permissionSystem struct {
 	leafOfTheApp
 	tending
-	found ownValue[permissionsFound]
+	found value[permissionsFound]
 }
 
 type permissionsFound struct {
@@ -163,7 +163,7 @@ func (g *graph) followRequests(ctx context.Context, _ string, w io.Writer) error
 	events := streams.NewEmitter(w)
 	var emitted time.Time
 	for {
-		changed := g.writer.changes()
+		changed := g.state.Changes()
 		now := time.Now()
 		asked, following := g.followed(now)
 		if following && (asked.After(emitted) || now.Sub(emitted) >= followPoll) {

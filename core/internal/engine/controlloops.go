@@ -30,6 +30,7 @@ func (n *appStream) tend(g *graph) {
 }
 
 func (n *automation) tend(g *graph) {
+	g.asksToExist(n, partOf(n.Key(), theJobs))
 	n.automates(g)
 	g.tendInstalled(n)
 	n.keepsItsPlace(g)

@@ -29,7 +29,7 @@ func whatACrashLeaves(t *testing.T, a *App) *App {
 	var left string
 	waitUntil(t, "a copy of the data folder", func() (copied bool) {
 		left = t.TempDir()
-		a.graph.writer.betweenChanges(func() { copied = os.CopyFS(left, os.DirFS(a.Layout.Data())) == nil })
+		a.graph.state.Between(func() { copied = os.CopyFS(left, os.DirFS(a.Layout.Data())) == nil })
 		return copied
 	})
 	return NewApp(LayoutOf(filepath.Join(left, filepath.Base(a.Layout.Config()))), a.Plugins.Secrets)
@@ -614,7 +614,7 @@ func TestNothingComesByItselfBeforeItsHistoryIsThere(t *testing.T) {
 			but[x.Key()] = x
 		}
 	}
-	a.graph.writer.betweenChanges(func() { exist.Becomes(but) })
+	a.graph.state.Between(func() { exist.Becomes(but) })
 	first.Work.Does(t.Context())
 	if len(n.itsJobs()) > 0 || len(n.waits()) != 1 {
 		t.Fatalf("it ran as %+v, with %d waiting", n.itsJobs(), len(n.waits()))
