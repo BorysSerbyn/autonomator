@@ -153,7 +153,6 @@ func restartTheDaemon() said.Text {
 type evaluates struct {
 	hook   *Evaluator
 	puts   evaluating.Heard
-	stream Hook
 	health func() runstatus.Health
 }
 

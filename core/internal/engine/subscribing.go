@@ -37,7 +37,7 @@ func (g *graph) listensFromNow(things iter.Seq[thing]) {
 			hooks = append(hooks, h)
 		}
 		for _, e := range n.tendedBy().each {
-			hooks = append(hooks, e.hook, e.stream)
+			hooks = append(hooks, e.hook)
 		}
 	}
 	if err := g.listens(hooks); err != nil {
@@ -94,7 +94,7 @@ type subscribing map[sequencer.Hook][]sequencer.Topic
 func (g *graph) listOf(h Hook) (hears []sequencer.Topic, restsOn []string) {
 	app := g.theApp()
 	switch h.Kind() {
-	case sequencer.Evaluator, sequencer.Stream:
+	case sequencer.Evaluator:
 		if !app.isShown() {
 			return nil, []string{partOf(theAppsKey, thatItStarted)}
 		}

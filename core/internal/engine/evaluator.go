@@ -5,12 +5,10 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -27,11 +25,9 @@ func changesSoFar(ev occurrence.Observed) []passing.Change {
 	return nil
 }
 
-const workOut = "work out "
-
 func (g *graph) evaluator[V any](of thing, name string, works evaluating.Function[V]) *evaluating.Output[V] {
 	out := evaluating.NewOutput(partOf(of.Key(), name), works)
-	f := &Evaluator{g: g, node: of, does: deed{name: workOut + out.Name()}, kind: sequencer.Evaluator, triggers: inputsOf(works)}
+	f := &Evaluator{g: g, node: of, does: deed{name: "work out " + out.Name()}, feeds: out.Name(), kind: sequencer.Evaluator, triggers: inputsOf(works)}
 	f.act = func(ctx context.Context, _ *App, by sequencer.Fired) (is toWhoListens, err error) {
 		to, moved, err := out.WorksOut()
 		if err != nil {
@@ -52,9 +48,9 @@ func (g *graph) evaluator[V any](of thing, name string, works evaluating.Functio
 		if ran.TurnedRed() {
 			out.Keeps(told.soFar)
 		}
-		return toWhoListens{&sequencer.Event{Stream: f.Name(), At: to.At, Says: told}}, err
+		return toWhoListens{&sequencer.Event{Stream: out.Name(), At: to.At, Says: told}}, err
 	}
-	of.tendedBy().evaluates(evaluates{f, out, &outputStream{g, of, out.Name()}, func() runstatus.Health {
+	of.tendedBy().evaluates(evaluates{f, out, func() runstatus.Health {
 		last, _, _ := out.Last()
 		return healthOf(last)
 	}})
@@ -65,41 +61,11 @@ func (g *graph) toldOf(output string) []sequencer.Hook {
 	return slices.DeleteFunc(g.sequencer.WhoHears(output), func(h sequencer.Hook) bool { return h.Kind() == sequencer.Evaluator })
 }
 
-type outputStream struct {
-	g    *graph
-	node statustree.Node
-	name string
-}
-
-func (s *outputStream) Name() string { return s.name }
-
 func (g *graph) whatEachHears(output string) (names []string) {
-	for _, t := range g.sequencer.WhatAPipeHears(workOut + output) {
+	for _, t := range g.sequencer.WhatGoesInto(output) {
 		names = append(names, cmp.Or(t.What, t.From))
 	}
 	return names
-}
-
-func (s *outputStream) of() statustree.Node { return s.node }
-
-func (*outputStream) whyFailed() string { return "" }
-
-func (s *outputStream) itsList() (hears []sequencer.Topic, restsOn []string) {
-	return []sequencer.Topic{{From: workOut + s.name}}, nil
-}
-
-func (*outputStream) Kind() sequencer.Kind { return sequencer.Stream }
-
-func (*outputStream) AtMost() time.Duration { return 0 }
-
-func (*outputStream) Wants(ev sequencer.Event, _ bool) (sequencer.Event, bool) { return ev, true }
-
-func (s *outputStream) Fire(ctx context.Context, by sequencer.Fired) error {
-	for _, ev := range by.Observed {
-		ev.Stream = s.name
-		s.g.sequencer.Takes(ctx, ev)
-	}
-	return nil
 }
 
 func healthOf[V any](is V) runstatus.Health {

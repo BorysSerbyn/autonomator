@@ -19,7 +19,7 @@ func (g *graph) evaluatorsFacts() *EvaluatorsFacts {
 	}
 	for n, e := range g.evaluated {
 		is := EvaluatorFacts{Name: e.puts.Name(), Of: n.Key(), Step: g.sequencer.Step(e.hook), Health: e.health()}
-		for _, t := range g.sequencer.WhatAPipeHears(e.hook.Name()) {
+		for _, t := range g.sequencer.WhatGoesInto(e.puts.Name()) {
 			if t.From == stateChanges {
 				is.State = append(is.State, t.What)
 			} else {

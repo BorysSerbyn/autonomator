@@ -14,6 +14,7 @@ type Hook interface {
 	Name() string
 	Kind() Kind
 	AtMost() time.Duration
+	Feeds() (pipe string)
 	Wants(ev Event, again bool) (as Event, wanted bool)
 	Fire(ctx context.Context, by Fired) error
 }

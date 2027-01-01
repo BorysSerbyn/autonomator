@@ -23,7 +23,7 @@ func listsDiffer(g *graph) (differ []string) {
 	for n := range all[thing](g) {
 		hooks := slices.Collect(n.itsHooks)
 		for _, e := range n.tendedBy().each {
-			hooks = append(hooks, e.hook, e.stream)
+			hooks = append(hooks, e.hook)
 		}
 		for _, h := range hooks {
 			if is, _ := g.listOf(h); !g.sequencer.HearsAlready(h, is) {

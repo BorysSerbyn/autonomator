@@ -119,22 +119,13 @@ func (s *Sequencer) takes(by context.Context, again bool, evs []Event) {
 	s.taken++
 	because := s.because(by, evs)
 	s.holdsTheNewcomers(because, who)
-	var handOn []func()
 	for _, ev := range evs {
 		for kind := range s.kindsThatHear(ev) {
 			s.holds(kind, &waiting{events: []Event{ev}, again: again, because: because}, who)
 		}
-		for _, h := range s.heardBy[Topic{From: ev.Stream}] {
-			if h.Kind() == Stream {
-				handOn = append(handOn, func() { _ = h.Fire(by, Fired{Observed: []Event{ev}}) })
-			}
-		}
 	}
 	who.ended(nil)
 	s.mu.Unlock()
-	for _, hands := range handOn {
-		hands()
-	}
 	if r := runIn(by); r == nil || r.kind != Evaluator {
 		s.goesOn()
 	}
