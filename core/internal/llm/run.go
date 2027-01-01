@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -153,7 +154,7 @@ func (a *Agent) Run(ctx context.Context, req Request) (*Result, error) {
 		tools, instructions = append(tools, outcomeTool(res, req.Contract)), req.Contract.Instructions()
 	}
 	out, err := a.Backend.Run(ctx, Job{
-		Name: req.Name, Source: req.Source, Input: req.Input,
+		Name: req.Name, Source: req.Source, Input: asText(req.Input).(map[string]any),
 		Partials: req.Partials, Tools: tools, MaxTurns: MaxTurns,
 		Instructions: instructions, Model: req.Model, Effort: req.Effort,
 		Folder: req.Folder, SaveSession: req.SaveSession, SessionID: req.SessionID, BuiltinTools: req.BuiltinTools, DryRun: a.DryRun,
@@ -415,6 +416,37 @@ func closeSessions(sessions []*sdk.ClientSession) {
 	case <-done:
 	case <-time.After(closeGrace):
 	}
+}
+
+var markers = regexp.MustCompile(`<<<dotprompt:|<{1,2}$|<<<[dotprm]*$`)
+
+func asText(v any) any {
+	text := func(s string) string {
+		return markers.ReplaceAllStringFunc(s, func(m string) string { return strings.ReplaceAll(m, "<", "&lt;") })
+	}
+	switch x := v.(type) {
+	case string:
+		return text(x)
+	case []string:
+		out := make([]string, len(x))
+		for i, s := range x {
+			out[i] = text(s)
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, v := range x {
+			out[i] = asText(v)
+		}
+		return out
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, v := range x {
+			out[text(k)] = asText(v)
+		}
+		return out
+	}
+	return v
 }
 
 func NewGenkit(ctx context.Context, j Job, opts ...genkit.GenkitOption) *genkit.Genkit {
