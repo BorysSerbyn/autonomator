@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
@@ -77,21 +78,11 @@ func (g *graph) checksProviders(ctx context.Context, name string) ([]Provider, e
 	if name != "" && len(each) == 0 {
 		return nil, g.missing(Providers, name)
 	}
-	if err := g.run(ctx, checkersOf(each)...); err != nil {
+	if err := errors.Join(g.follows(ctx, aCheck.to(each...)), g.looksAgainForCLIs(ctx)); err != nil {
 		return nil, err
 	}
-	if err := g.looksAgainForCLIs(ctx); err != nil {
-		return nil, err
-	}
-	for _, checks := range []func(*providerNode) Hook{
-		func(n *providerNode) Hook { return n.asker },
-		func(n *providerNode) Hook { return n.counter },
-	} {
-		var hooks []Hook
-		for _, n := range each {
-			hooks = append(hooks, checks(n))
-		}
-		if err := g.run(ctx, hooks...); err != nil {
+	for _, asked := range []happening{theModels, theUsage} {
+		if err := g.follows(ctx, asked.to(each...)); err != nil {
 			return nil, err
 		}
 	}
@@ -106,13 +97,6 @@ type providersListed struct{}
 
 func (*providersListed) answer(_ context.Context, g *graph) (any, error) { return g.providersNow() }
 
-func checkersOf(each []*providerNode) (hooks []Hook) {
-	for _, n := range each {
-		hooks = append(hooks, n.checker)
-	}
-	return hooks
-}
-
 func (g *graph) looksAgainForCLIs(ctx context.Context) error {
 	var missing []*providerNode
 	for n := range g.providersSetUp() {
@@ -123,6 +107,6 @@ func (g *graph) looksAgainForCLIs(ctx context.Context) error {
 	if len(missing) == 0 {
 		return nil
 	}
-	g.usesTheLoginPath(ctx)
-	return g.run(ctx, checkersOf(missing)...)
+	g.usesTheLoginPath(ctx, aCheck.to(g.loginShell()))
+	return g.follows(ctx, aCheck.to(missing...))
 }

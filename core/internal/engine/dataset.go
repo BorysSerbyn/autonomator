@@ -17,7 +17,6 @@ type Dataset struct {
 	installedWith[datasetDefinition, *datasetDefinition]
 	files  value[datasetFiles]
 	moving sync.Mutex
-	tidier *Actuator
 }
 
 func newDataset(name string) *Dataset {

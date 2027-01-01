@@ -10,7 +10,9 @@ import (
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/watch"
 )
 
 func (f *FromFile) toTakeIn() (string, bool) {
@@ -77,10 +79,15 @@ func (g *graph) settle(ctx context.Context) error {
 	if err := g.sequencer.OnceBuilt(ctx); err != nil {
 		return err
 	}
-	enough, done := aMinuteAtMost(ctx)
-	defer done()
-	looked := g.sequencer.GivesAndFollows(ctx, byHandNow(g.dataFolder().looker)...)(enough)
-	return errors.Join(looked, g.sequencer.OnceBuilt(ctx))
+	folder := g.dataFolder()
+	if err := g.sequencer.OnceDone(ctx, folder.looker); err != nil {
+		return err
+	}
+	var changed error
+	if !folder.isAsItWasSeen() {
+		changed = g.followsForAMinute(ctx, []sequencer.Event{{Stream: watchingMyFiles, Type: watch.FilesChanged}})
+	}
+	return errors.Join(changed, g.sequencer.OnceBuilt(ctx))
 }
 
 type fileWritten struct {
@@ -111,7 +118,7 @@ func (a *App) writesFile(ctx context.Context, c *fileWritten) error {
 		return err
 	}
 	unsettled := errors.Join(heeded(ctx), a.graph.settle(ctx))
-	_ = a.graph.checkWhatsDue(ctx)
+	_ = a.graph.readsWhatsOutdated(ctx)
 	if err := c.taken(a.graph); err != nil {
 		return writtenAnyway{fmt.Errorf("its file is written, but %w", cmp.Or(unsettled, err))}
 	}

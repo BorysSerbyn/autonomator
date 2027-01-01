@@ -113,7 +113,7 @@ func reachKept(o *Plugin) bool {
 
 func (p *Plugin) tryReaching(ctx context.Context, a *App, by sequencer.Fired) (ownChange[*Plugin], error) {
 	def := p.definition.Load()
-	if def == nil || p.unusable() != nil || !by.ByHand && reachKept(p) {
+	if def == nil || p.unusable() != nil || !readsAfresh(by) && reachKept(p) {
 		return nil, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, plugins.TrialTimeout)
@@ -146,13 +146,6 @@ func (p *Plugin) tryReaching(ctx context.Context, a *App, by sequencer.Fired) (o
 	return read, nil
 }
 
-func (p *Plugin) dueChecks() []Hook {
-	if p.needsSignIn() && p.signedIn() {
-		return []Hook{p.checker}
-	}
-	return nil
-}
-
 func (p *Plugin) heedsSignIn(context.Context, *App, tryAgain) (ownChange[*Plugin], error) {
 	signedIn, r := p.signedIn(), p.reading()
 	if r == nil || !r.signIn || r.outdated == signedIn {
@@ -183,7 +176,7 @@ func (g *graph) refusedBy(ctx context.Context, plugin string) (stoppedBy string)
 	if s == nil {
 		return ""
 	}
-	_ = g.run(ctx, s.checker)
+	_ = g.says(ctx, wasRefused.to(s))
 	if stops := statustree.DeepestRed(statusNow(p)); stops != nil {
 		return stops.Of.Key()
 	}
@@ -338,13 +331,13 @@ type pluginsAsked struct{ Names []string }
 
 func (g *graph) readPlugins(ctx context.Context, names []string) (since time.Time) {
 	since = time.Now()
-	var checks []Hook
+	var these []*Plugin
 	for _, name := range names {
 		if p := g.pluginNamed(name); p != nil {
-			checks = append(checks, p.checker)
+			these = append(these, p)
 		}
 	}
-	_ = g.run(ctx, checks...)
+	_ = g.follows(ctx, aCheck.to(these...))
 	return since
 }
 

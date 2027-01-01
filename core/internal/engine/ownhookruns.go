@@ -28,8 +28,13 @@ func (g *graph) asksFor(ctx context.Context, hooks ...Hook) (ran func(ctx contex
 }
 
 func (g *graph) awaits(ctx context.Context, each []sequencer.Given) (ran func(ctx context.Context) error) {
-	ended := g.sequencer.Gives(ctx, each...)
-	return func(ctx context.Context) error { return errors.Join(ended(ctx), g.sequencer.OnceBuilt(ctx)) }
+	ended, hooks := g.sequencer.Gives(ctx, each...), make([]sequencer.Hook, len(each))
+	for i, one := range each {
+		hooks[i] = one.To
+	}
+	return func(ctx context.Context) error {
+		return errors.Join(ended(ctx), g.sequencer.OnceDone(ctx, hooks...), g.sequencer.OnceBuilt(ctx))
+	}
 }
 
 func byHandNow(hooks ...Hook) []sequencer.Given {

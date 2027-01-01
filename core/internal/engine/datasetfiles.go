@@ -32,7 +32,10 @@ func (g *graph) datasetToChange(ctx context.Context, name string) (*Dataset, *da
 		return nil, nil, err
 	}
 	if _, err := n.usable(); err != nil {
-		_ = g.run(ctx, n.check())
+		_ = g.says(ctx, isAboutToBeUsed.to(n))
+	}
+	if !verdictNow(n).Checked() {
+		_ = g.onceDone(ctx, n.tendedBy().actuators...)
 	}
 	def, err := n.usable()
 	return n, def, err
@@ -89,7 +92,7 @@ func (x *datasetWriteAct) act(ctx context.Context, d *daemon, _ io.Writer) (any,
 	if _, err := def.Fits(x.File, x.Content); err != nil {
 		return nil, err
 	}
-	defer func() { _ = g.run(ctx, n.check()) }()
+	defer func() { _ = g.followsForAMinute(ctx, changedOutside.to(n)) }()
 	in := n.folder()
 	staged, err := in.Stage(x.Content)
 	if err != nil {
@@ -113,7 +116,7 @@ func (x *datasetDeleteAct) act(ctx context.Context, d *daemon, _ io.Writer) (any
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = g.run(ctx, n.check()) }()
+	defer func() { _ = g.followsForAMinute(ctx, changedOutside.to(n)) }()
 	return nil, g.writer.applyFor(ctx, &datasetFileMoved{n, def, func() error { return n.folder().Delete(def.Definition, x.File) }})
 }
 

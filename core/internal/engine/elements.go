@@ -67,11 +67,16 @@ func own[In input, Out output](g *graph, of thing, kind sequencer.Kind, d deed, 
 func (g *graph) sensor[T thing](of T, d deed, read changing[T], first fromOutside, more ...fromOutside) *Sensor {
 	s := own(g, of, sequencer.Sensor, d, append([]fromOutside{first}, more...), read.of(of))
 	of.tendedBy().sensors = append(of.tendedBy().sensors, s)
+	if first.Stream == theClock && first.Event != "" {
+		looksWhenTold(s)
+	}
 	return s
 }
 
-func (g *graph) check[T thing](of T, d deed, read changing[T], first fromOutside, more ...fromOutside) {
-	of.tendedBy().checker = g.sensor(of, d, read, first, more...)
+func (g *graph) check[T thing](of T, d deed, read changing[T], first fromOutside, more ...fromOutside) *Sensor {
+	s := g.sensor(of, d, read, first, more...).alsoHears(changedOutside.about(of), wasRefused.about(of), aCheck.about(of)).outdatedWhile(func() bool { return !isChecked(of) })
+	of.tendedBy().checker = s
+	return s
 }
 
 func (g *graph) controller[T thing](of T, d deed, decide deciding[T], first isWithin, more ...isWithin) *Controller {
@@ -95,13 +100,8 @@ func (g *graph) controls[T thing](of T, kind sequencer.Kind, d deed, decide chan
 type acting func(a *App) toOutside
 
 func (g *graph) actuator(of thing, d deed, fix said.Text, p pace, act acting, first fromStateChange, more ...fromStateChange) *Actuator {
-	h := own(g, of, sequencer.Actuator, d, append([]fromStateChange{first}, more...), func(ctx context.Context, a *App, _ sequencer.Fired) (toOutside, error) {
-		does := act(a)
-		if does.first != nil {
-			_ = g.runInTheirPace(ctx, does.first)
-			does = act(a)
-		}
-		return does, nil
+	h := own(g, of, sequencer.Actuator, d, append([]fromStateChange{first}, more...), func(_ context.Context, a *App, _ sequencer.Fired) (toOutside, error) {
+		return act(a), nil
 	})
 	h.pace, h.fix = p, fix
 	of.tendedBy().actuators = append(of.tendedBy().actuators, h)

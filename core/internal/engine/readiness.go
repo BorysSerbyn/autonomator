@@ -248,7 +248,6 @@ type automation struct {
 	runsGo     *evaluating.Output[runsGo]
 	row        *evaluating.Output[row[HookFacts]]
 	ping       value[pingKept]
-	pinger     *Sensor
 	folderIs   value[folderRead]
 	heardPings value[bool]
 	here       value[bool]

@@ -248,16 +248,6 @@ func (n *automation) folderHangs(def *automationDefinition, read *folderRead) *p
 	return p
 }
 
-func (n *automation) dueChecks() (checks []Hook) {
-	if n.folderUnchecked() {
-		checks = append(checks, n.checker)
-	}
-	if n.awaitsPing() {
-		checks = append(checks, n.pinger)
-	}
-	return checks
-}
-
 func checkPrompt(rd *readiness) {
 	if rd.node.provider() == nil {
 		return

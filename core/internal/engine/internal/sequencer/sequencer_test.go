@@ -72,7 +72,7 @@ func TestAHookGoesOnlyForAnEventItWants(t *testing.T) {
 		r.Takes(t.Context(), Event{Stream: "a stream it doesn't hear", Type: "wanted"})
 		r.Going.Wait()
 		r.wants("ran on", "h wanted")
-		if err := r.Heard(t.Context(), changed("wanted"), true)(t.Context()); err != nil {
+		if err := r.Heard(t.Context(), true, changed("wanted"))(t.Context()); err != nil {
 			t.Fatal(err)
 		}
 		r.wants("handed on a second time")
@@ -118,7 +118,7 @@ func TestAHookThatWentWhileItWaitedNeverRuns(t *testing.T) {
 		r.Stands = func(h Hook) bool { return h.Name() != "goes" || !gone.Load() }
 		r.hook("settles", Controller, time.Millisecond, stateChanges)
 		r.hook("goes", Actuator, 0, stateChanges)
-		ended := r.Heard(t.Context(), changed("a"), false)
+		ended := r.Heard(t.Context(), false, changed("a"))
 		gone.Store(true)
 		if err := ended(t.Context()); !errors.Is(err, errGone) {
 			t.Errorf("whoever waited for it got %v", err)
@@ -194,7 +194,7 @@ func TestClosingLosesNothingThatCameBeforeTheLastHookWasDone(t *testing.T) {
 		r.says("while it closes")
 		<-closed
 		r.wants("ran", "acts from the last", "acts while it closes", "last begun")
-		if err := r.Heard(t.Context(), changed("after"), false)(t.Context()); !errors.Is(err, ErrDropped) {
+		if err := r.Heard(t.Context(), false, changed("after"))(t.Context()); !errors.Is(err, ErrDropped) {
 			t.Errorf("once it had closed: %v", err)
 		}
 		r.wants("once it had closed")

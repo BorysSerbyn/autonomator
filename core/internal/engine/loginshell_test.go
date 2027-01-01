@@ -49,6 +49,7 @@ func TestACLIInstalledWhileTheAppRunsIsFoundThroughTheLoginShell(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	a := testApp(t)
 	addProvider(t, a, "claude-code", nil)
+	pipelineOf(t, a)
 	missing := func() bool { return evaluating.Now(a.graph.aProvidersCLIIsMissing()) }
 	n := a.graph.provider("claude-code")
 	if err := a.graph.run(t.Context(), n.checker); err != nil || !missing() || n.reading.Load().state.Problem.IsZero() {
@@ -67,6 +68,7 @@ func TestACLIInstalledWhileTheAppRunsIsFoundThroughTheLoginShell(t *testing.T) {
 		t.Error("Codex isn't found once it's installed")
 	}
 	t.Setenv("PATH", t.TempDir())
+	readLoginShellPath = func() (string, error) { return installed + string(filepath.ListSeparator) + t.TempDir(), nil }
 	is, err := a.graph.checksProviders(t.Context(), "claude-code")
 	if err != nil || missing() || len(is[0].Problems) != 0 {
 		t.Fatalf("asked for once it's installed: missing %v, %+v, %v", missing(), is, err)

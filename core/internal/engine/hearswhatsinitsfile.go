@@ -9,7 +9,7 @@ import (
 )
 
 func (n *automation) hearsWhatsInItsFile(def *automationDefinition) []fromOutside {
-	on := []fromOutside{onStream(whatsAskedFor)}
+	on := []fromOutside{{Stream: whatsAskedFor, Event: aRun}}
 	if !def.runs() {
 		return on
 	}

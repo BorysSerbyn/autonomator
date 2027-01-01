@@ -112,9 +112,18 @@ func providersRead(g *graph) {
 	}
 }
 
+func looksBack(n *runHistory) {
+	if n.looker != nil && !n.g.theApp().begun() {
+		_ = n.g.run(context.Background(), n.looker)
+	}
+}
+
 type inProcess struct{ daemon *daemon }
 
 func (p inProcess) Dial() (io.ReadWriteCloser, error) {
+	for n := range all[*runHistory](p.daemon.live) {
+		looksBack(n)
+	}
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return nil, err

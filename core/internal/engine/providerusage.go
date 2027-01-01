@@ -89,7 +89,7 @@ func (n *providerNode) readsItsUsage(ctx context.Context, a *App, by sequencer.F
 		spent = ss[len(ss)-1].StartedAt
 	}
 	readFor := fmt.Sprint(asked, n.seen.Load().OrNone().Latest().UnixNano(), spent.UnixNano(), n.limitsHit().Latest().UnixNano())
-	if !by.ByHand && !n.usage.Load().due(now, usageEvery, readFor) {
+	if !readsAfresh(by) && !n.usage.Load().due(now, usageEvery, readFor) {
 		return nil, nil
 	}
 	is, err := measureUsage(ctx, n, asked)

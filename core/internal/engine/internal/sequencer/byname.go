@@ -1,9 +1,6 @@
 package sequencer
 
-import (
-	"context"
-	"errors"
-)
+import "context"
 
 type Given struct {
 	To        Hook
@@ -14,24 +11,11 @@ type Given struct {
 func (s *Sequencer) Gives(by context.Context, each ...Given) (ended func(ctx context.Context) error) {
 	w := newWaiter(false)
 	s.mu.Lock()
-	who := whoAwaits(by, w)
+	who := whoAwaits(by, awaited{w})
 	s.mu.Unlock()
 	s.gives(who, each)
 	w.ends(nil)
 	return w.wait
-}
-
-func (s *Sequencer) GivesAndFollows(by context.Context, each ...Given) (ended func(ctx context.Context) error) {
-	if runIn(by) != nil {
-		return s.Gives(by, each...)
-	}
-	w, follows := newWaiter(false), newWaiter(true)
-	var who awaited
-	who.byAll(awaited{w, follows})
-	s.gives(who, each)
-	w.ends(nil)
-	follows.ends(nil)
-	return func(ctx context.Context) error { return errors.Join(follows.wait(ctx), w.wait(ctx)) }
 }
 
 func (s *Sequencer) gives(who awaited, each []Given) {

@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -65,7 +66,7 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		reading.Wait()
 	}()
 
-	readLocally := live.asksFor(ctx, d.whatsLocal()...)
+	readLocally := live.sequencer.Heard(ctx, false, theAppStarts.to(live.theApp())...)
 	takeUp := live.streamsToHandOn()
 	settled := live.begins(ctx)
 	reading.Go(func() { takeUp(d.pl.waits) })
@@ -115,28 +116,29 @@ func refusing(ctx context.Context, a *App) *daemon {
 }
 
 func (d *daemon) readsWhichVersion(ctx context.Context) error {
-	return d.live.run(ctx, d.live.dataFolder().versioner)
+	now := time.Now()
+	return d.live.says(ctx, []sequencer.Event{{Stream: theClock, Type: occurrence.Ticked, At: now, Data: occurrence.Tick{At: now}.Data()}})
 }
 
 func (d *daemon) keepRefusing(ctx context.Context) error {
-	return sysenv.Every(ctx, occurrence.TickEvery, func(at time.Time) error {
+	return sysenv.Every(ctx, occurrence.TickEvery, func(time.Time) error {
 		if err := d.readsWhichVersion(ctx); err != nil {
 			logf("reading which version converted the data folder: %v", err)
 		}
 		if why := d.refuses(); errors.Is(why, errNoLongerRefuses) {
 			return why
 		}
-		return d.live.writer.apply(&changeOf[*clockStream]{d.live.clock(), func(n *clockStream) error { return n.ticked.holds(timeRead{at: at}) }})
+		return nil
 	})
 }
 
 func (d *daemon) readNow(ctx context.Context) error {
-	return errors.Join(d.live.run(ctx, d.live.readingHooks()...), d.live.looksAgainForCLIs(ctx))
+	return errors.Join(d.live.follows(ctx, aCheckOfEverything.to(d.live.theApp())), d.live.looksAgainForCLIs(ctx))
 }
 
 func (d *daemon) readsAndStreamsWithTheLoginPath(ctx context.Context) (read func(context.Context) error) {
-	d.live.usesTheLoginPath(ctx)
-	read = d.live.asksFor(ctx, d.live.readingHooks()...)
+	d.live.usesTheLoginPath(ctx, theAppBegan.to(d.live.theApp()))
+	read = d.live.sequencer.Heard(ctx, false, theAppStarted.to(d.live.theApp())...)
 	if err := d.live.runStreams(ctx, d.pl.runner); err != nil {
 		logf("starting the streams: %v", err)
 	}
@@ -150,23 +152,6 @@ func (d *daemon) hearsAll(ctx context.Context, read, settled func(context.Contex
 		logf("reading everything as the daemon started: %v", err)
 	}
 	d.live.hasHeardAll()
-}
-
-func (d *daemon) whatsLocal() (checks []Hook) {
-	for n := range all[*automation](d.live) {
-		if n.folder() != "" {
-			checks = append(checks, n.checker)
-		}
-	}
-	for s := range all[*SignIn](d.live) {
-		checks = append(checks, s.checker)
-	}
-	for n := range d.live.providersSetUp() {
-		if n.enabled() {
-			checks = append(checks, n.checker)
-		}
-	}
-	return append(checks, d.live.permissionSystem().checker, d.live.dataFolder().checker, d.live.appUpdate().checker)
 }
 
 func lockAlone(ctx context.Context, path string) (func(), error) {

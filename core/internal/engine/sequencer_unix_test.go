@@ -258,6 +258,7 @@ func TestAnAppThatWontOpenIsTriedOnceByWhatBeginsToNeedIt(t *testing.T) {
 	trustedProgram(t, a, "backup", "needs: [stuck]\n", "true\n")
 	setEnabled(t, a, "backup", false)
 	pipelineOf(t, a)
+	worked(t, a.graph.says(t.Context(), theAppStarted.to(a.graph.theApp())))
 	if setEnabled(t, a, "backup", true); starts(log) != 1 {
 		t.Fatalf("tried %d times", starts(log))
 	}

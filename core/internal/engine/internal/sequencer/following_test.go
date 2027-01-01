@@ -12,20 +12,25 @@ import (
 	"time"
 )
 
-func TestWhoeverFollowsAnEventWaitsForAllItSetOffHoweverItEnded(t *testing.T) {
+func TestWhoeverFollowsAnEventWaitsForAllItSetOffAndIsToldHowHearingItWent(t *testing.T) {
 	onAFakeClock(t, func(t *testing.T, r *recorder) {
 		var left atomic.Int64
 		left.Store(5)
+		failed := errors.New("it didn't go well")
 		r.hook("chain", Controller, 0, stateChanges).runs = func(ctx context.Context, _ Fired) error {
 			time.Sleep(time.Second)
-			if is := left.Add(-1); is > 0 {
+			is := left.Add(-1)
+			if is > 0 {
 				r.Takes(ctx, changed(strconv.Itoa(int(is))))
 			}
-			return errors.New("it didn't go well")
+			if is == 4 {
+				return failed
+			}
+			return errors.New("nor did what it set off")
 		}
 		r.evaluator("shows", func() int { return 5 - int(left.Load()) }, stateChanges)
 		r.hook("acts", Actuator, time.Second, "shows")
-		if err := r.Follows(t.Context(), changed("first"))(t.Context()); err != nil || left.Load() != 0 {
+		if err := r.Follows(t.Context(), changed("first"))(t.Context()); err == nil || err.Error() != failed.Error() || left.Load() != 0 {
 			t.Errorf("%d are left: %v", left.Load(), err)
 		}
 		if got := r.got(); !slices.Contains(got, "acts ") {
@@ -81,7 +86,7 @@ func TestWhoeverWaitsForThoseThatHeardItIsToldHowTheyWentAndNotWhatFollowed(t *t
 			return failed
 		}
 		began := time.Now()
-		if err := r.Heard(t.Context(), changed("a"), false)(t.Context()); !errors.Is(err, failed) || time.Since(began) != time.Second {
+		if err := r.Heard(t.Context(), false, changed("a"))(t.Context()); !errors.Is(err, failed) || time.Since(began) != time.Second {
 			t.Errorf("after %s: %v", time.Since(began), err)
 		}
 		r.Going.Wait()
@@ -123,14 +128,14 @@ func TestAHookIsStuckPastItsOwnTimeAndWhoeverWaitsForItIsTold(t *testing.T) {
 			return nil
 		}
 		began := time.Now()
-		runs := r.Heard(t.Context(), changed("hangs"), false)
+		runs := r.Heard(t.Context(), false, changed("hangs"))
 		time.Sleep(time.Minute)
 		behind := r.Follows(t.Context(), changed("waits behind it"))
 		errRuns, errBehind := runs(t.Context()), behind(t.Context())
-		if !errors.Is(errRuns, ErrStuck) || errBehind != nil || time.Since(began) != 3*time.Minute {
+		if !errors.Is(errRuns, ErrStuck) || !errors.Is(errBehind, ErrStuck) || time.Since(began) != 3*time.Minute {
 			t.Errorf("whoever waited was told after %s: %v, and %v", time.Since(began), errRuns, errBehind)
 		}
-		if err := r.Heard(t.Context(), changed("comes later"), false)(t.Context()); !errors.Is(err, ErrStuck) || time.Since(began) != 3*time.Minute {
+		if err := r.Heard(t.Context(), false, changed("comes later"))(t.Context()); !errors.Is(err, ErrStuck) || time.Since(began) != 3*time.Minute {
 			t.Errorf("whoever comes later waits until %s: %v", time.Since(began), err)
 		}
 		r.Going.Wait()

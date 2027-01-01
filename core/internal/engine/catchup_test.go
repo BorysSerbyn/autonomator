@@ -247,7 +247,7 @@ func TestABatchKeptInPartIsCaughtUpOnForWhatIsLeftAndSaysWhatIsLost(t *testing.T
 	at := time.Now().Add(-2 * time.Hour)
 	recordRun(a, occurrence.Of("sheet", occurrence.OnEvent, batch...), runstatus.Run{StartedAt: at, FinishedAt: &at, Outcome: runstatus.OutcomeFailed, Reason: "it broke"})
 	n := loaded(a).automation("sheet")
-	n.history().looksForItsGaps(t.Context())
+	looksBack(n.history())
 	for _, window := range []string{"1h", "24h"} {
 		changeSetting(t, a, "automations.sheet.catch-up-window", window)
 		loaded(a)
@@ -423,7 +423,7 @@ func TestACatchUpWhoseEndWasToldBeforeTheDaemonDiedIsToldOnce(t *testing.T) {
 		for died := range 2 {
 			b := a.reloaded(t)
 			n := b.graph.automation("sheet")
-			n.history().looksForItsGaps(t.Context())
+			looksBack(n.history())
 			must(t, b.change(&dismissedGaps{Name: "sheet", Occurrences: occ}))
 			must(t, decidedNow(b, n, n.settlesItsGaps))
 			must(t, decidedNow(b, b.graph.notifyTool(), saysHowCatchUpsWent))
@@ -440,7 +440,7 @@ func TestACatchUpAskedForBeforeTheClockWasSetBackIsToldOnce(t *testing.T) {
 	addOnEvents(t, a, "sheet", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\neach-run: stands-alone\n", "exit 0\n")
 	occ := hourlyGaps(t, a, "sheet", 3)
 	n := a.graph.automation("sheet")
-	n.history().looksForItsGaps(t.Context())
+	looksBack(n.history())
 	must(t, a.change(&catchUpRequested{Name: "sheet", At: time.Now().Add(2 * time.Hour)}))
 	must(t, a.change(&dismissedGaps{Name: "sheet", Occurrences: occ}))
 	must(t, decidedNow(a, n, n.settlesItsGaps))

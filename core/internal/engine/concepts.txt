@@ -73,6 +73,7 @@ an automation's history: runhistory.go
 what an automation owes: placeontheclock.go owed.go
 what an automation hears: hearswhatsinitsfile.go missed.go
 what's asked for: whatsaskedfor.go
+what just happened: whatjusthappened.go
 what it was told of its gaps: toldofgaps.go
 gaps: gaps.go findinggaps.go catchup.go
 catching up: catchingup.go

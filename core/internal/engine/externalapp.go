@@ -108,31 +108,28 @@ var appWait, appPoll = 20 * time.Second, 250 * time.Millisecond
 
 func (e *ExternalApp) keepInLine(*App) toOutside {
 	running, wants := e.wanted()
-	was := e.isRunning()
-	if !wants || e.claimed() && was != nil && *was == running {
+	was, claimed := e.isRunning(), e.claimed()
+	if !wants || was == nil && !claimed || claimed && was != nil && *was == running {
 		return toOutside{}
 	}
 	return doing(func(ctx context.Context) error {
-		if err := e.g.run(ctx, e.checker); err != nil {
-			return err
+		def, p := e.trustedDefinition()
+		if p != nil {
+			return (&problem.Problem{What: said.T("the app "+e.name+" ", p.What), Fix: p.Fix}).Err()
 		}
-		if is := e.isRunning(); !sameValue(was, is) || is == nil || *is == running {
+		is, err := def.IsRunning(ctx)
+		switch {
+		case err == nil && is != running:
+			err = e.bring(ctx, def.Definition, running)
+		case err == nil && was != nil && *was == is:
 			return nil
 		}
-		if err := e.bring(ctx, running); err != nil {
-			return err
-		}
-		_ = e.g.run(ctx, e.checker)
-		return nil
+		_ = e.g.says(ctx, changedOutside.to(e))
+		return err
 	})
 }
 
-func (e *ExternalApp) bring(ctx context.Context, running bool) error {
-	def, p := e.trustedDefinition()
-	if p != nil {
-		return (&problem.Problem{What: said.T("the app "+e.name+" ", p.What), Fix: p.Fix}).Err()
-	}
-	d := def.Definition
+func (e *ExternalApp) bring(ctx context.Context, d apps.Definition, running bool) error {
 	script, did := d.Start, "start"
 	if !running {
 		script, did = d.Stop, "stop"
@@ -284,11 +281,9 @@ func (e *ExternalApp) read(ctx context.Context, _ *App, _ sequencer.Fired) (ownC
 	return found(&runningRead{unread: err.Error(), at: now}), err
 }
 
-func (e *ExternalApp) dueChecks() []Hook {
-	if _, p := e.trustedDefinition(); p == nil && e.running.Load() == nil {
-		return []Hook{e.checker}
-	}
-	return nil
+func (e *ExternalApp) neverRead() bool {
+	_, p := e.trustedDefinition()
+	return p == nil && e.running.Load() == nil
 }
 
 func (*ExternalApp) called() string { return "app" }

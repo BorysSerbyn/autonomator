@@ -11,7 +11,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 type graph struct {
@@ -30,7 +29,6 @@ type graph struct {
 	writer        *writer
 	sequencer     *sequencer.Sequencer
 	disp          *dispatch.Dispatcher
-	runner        atomic.Pointer[streams.Runner]
 	stopsFor      func(why error)
 }
 

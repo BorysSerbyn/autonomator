@@ -68,7 +68,7 @@ const mcpEndpointEvery = 5 * time.Minute
 func readMCPEndpoint(ctx context.Context, a *App, by sequencer.Fired) (ownChange[*mcpEndpoint], error) {
 	n, now := a.graph.mcpEndpoint(), time.Now()
 	check, readFor, err := n.itsCheck(a)
-	if err != nil || !by.ByHand && !n.missing.Load().due(now, mcpEndpointEvery, readFor) {
+	if err != nil || !readsAfresh(by) && !n.missing.Load().due(now, mcpEndpointEvery, readFor) {
 		return nil, err
 	}
 	why, err := check(ctx)
