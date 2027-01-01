@@ -151,13 +151,13 @@ func following(t *testing.T, a *App) (pass func()) {
 	g := a.graph
 	ctx, cancel := context.WithCancel(context.Background())
 	var wg sync.WaitGroup
-	running := map[string]context.CancelFunc{}
+	running := map[any]context.CancelFunc{}
 	pass = func() {
 		judgedOn(t, a, g, time.Now())
-		follows := map[string]*remoteNode{}
+		follows := map[any]*remoteNode{}
 		for n := range installed[*remoteNode](g) {
-			if reads := evaluating.Now(n.streams[0].from); reads.needed {
-				follows[reads.key] = n
+			if of := evaluating.Now(n.streams[0].from.of); of != nil {
+				follows[of] = n
 			}
 		}
 		for key, stop := range running {
@@ -173,7 +173,7 @@ func following(t *testing.T, a *App) (pass func()) {
 			session, stop := context.WithCancel(ctx)
 			running[key] = stop
 			out, in := io.Pipe()
-			lines := evaluating.Now(n.streams[0].from).lines
+			lines := n.streams[0].from.lines(key)
 			wg.Go(func() { _ = in.CloseWithError(lines(session, "", in)) })
 			wg.Go(func() {
 				lines := bufio.NewScanner(out)

@@ -12,41 +12,33 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-type toRun struct {
-	streams.Run
-	needed bool
-}
+func byItself(of any) toRun { return toRun{of: of, key: of} }
 
-func (r toRun) Same(as toRun) bool { return r.needed == as.needed && r.Key == as.Key }
-
-type streamGoal struct {
-	namedValue[toRun]
-	stream string
-}
-
-func (s *streamGoal) name() string { return "whether " + s.stream + " should run" }
-
-func (g *graph) runs(of thing, called string, d deed, goal *streamGoal, should evaluating.Input[toRun]) {
-	once := evaluating.Of2(should, &g.theApp().runner, func(is toRun, on *streamsRunner) toRun {
-		if on == nil {
-			return toRun{}
+func (g *graph) runs[N thing](of N, called string, d deed, goal func(N) *streamGoal, should evaluating.Input[toRun], opens func(of any) streams.Stream) {
+	once := evaluating.Of2(should, &g.theApp().runner, func(is toRun, by *streamsRunner) toRun {
+		if by != nil {
+			is.by = by.Runner
 		}
 		return is
 	})
-	g.actuator(of, d, said.Text{}, pace{}, g.startsAndStops(of, goal), g.goalOf(of, "whether "+called+" should run", once, &goal.namedValue))
+	g.actuator(of, d, said.Text{}, pace{}, g.startsAndStops(of, goal(of), opens), g.goalOf(of, "whether "+called+" should run", once, func(n N) *namedValue[toRun] { return &goal(n).namedValue }))
 }
 
-func (g *graph) startsAndStops(of thing, goal *streamGoal) acting {
+func (g *graph) startsAndStops(of thing, goal *streamGoal, opens func(of any) streams.Stream) acting {
 	return func(*App) toOutside {
-		r, should := g.theApp().runner.Load(), goal.Load()
-		if is, _ := g.streamCalled(goal.stream); r == nil || should == nil || is != of {
+		should := goal.Load()
+		if is, _ := g.streamCalled(goal.stream); should == nil || should.by == nil || is != of {
 			return toOutside{}
 		}
+		r := should.by
 		key, runs := r.Running(goal.stream)
 		switch {
-		case should.needed && (!runs || key != should.Key):
-			return doing(func(context.Context) error { r.Start(should.Run); return nil })
-		case !should.needed && runs:
+		case should.of != nil && (!runs || key != should.key):
+			return doing(func(context.Context) error {
+				r.Start(streams.Run{Stream: opens(should.of), Key: should.key})
+				return nil
+			})
+		case should.of == nil && runs:
 			return doing(func(context.Context) error { r.End(goal.stream); return nil })
 		}
 		return toOutside{}
@@ -87,8 +79,13 @@ func (s *Stream) shouldRun() evaluating.Input[toRun] {
 				return toRun{}
 			}
 			b, _ := json.Marshal(def.Approval)
-			return toRun{streams.Run{Stream: def.Stream(s.g.app.openProgram(def)), Key: string(b) + def.Mode}, true}
+			return toRun{of: def, key: string(b) + def.Mode}
 		})
+}
+
+func (s *Stream) opens(of any) streams.Stream {
+	def := of.(*streamDefinition)
+	return def.Stream(s.g.app.openProgram(def))
 }
 
 func allTakenIn(needed Dependencies, below []*statustree.Status) bool {

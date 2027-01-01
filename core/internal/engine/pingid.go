@@ -18,10 +18,8 @@ func pingKey(name string) string { return "ping/" + name }
 
 func onPings(on *automations.On) bool { return on != nil && on.Stream == pings.Stream.Name }
 
-func (a *App) pingsPort() int { return a.pingsPortIn(a.Settings()) }
-
-func (a *App) pingsPortIn(set settings.Values) int {
-	if port := set.Int(settings.PingsPort); port != 0 {
+func (a *App) pingsPort() int {
+	if port := a.Settings().Int(settings.PingsPort); port != 0 {
 		return port
 	}
 	return pings.PortOf(a.Layout.Config())

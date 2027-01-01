@@ -367,8 +367,6 @@ func (s *Stream) restore(states atomicfile.States, key string) error {
 	return err
 }
 
-func (s *Stream) appHeldClosed() string { return heldClosed(evaluating.Now(needsOfIts(s))) }
-
 func heldClosed(needs []dependsOn) string {
 	for _, n := range allNeeded(needs) {
 		if app := n.is.App; app != nil && !n.off && len(app.HeldBy) > 0 {

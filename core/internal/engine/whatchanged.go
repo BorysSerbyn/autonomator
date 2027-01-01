@@ -2,22 +2,12 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"maps"
 	"slices"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
-
-const followedFor = time.Minute
-
-var errStillFollows = errors.New("what follows is still going on after a minute")
-
-func aMinuteAtMost(ctx context.Context) (context.Context, context.CancelFunc) {
-	return context.WithTimeoutCause(ctx, followedFor, errStillFollows)
-}
 
 const itChanged = "changed"
 

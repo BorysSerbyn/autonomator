@@ -1,15 +1,16 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"crypto/subtle"
 	"io"
 	"slices"
-	"strconv"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/pings"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 func (g *graph) pingListeners() []*automation {
@@ -27,14 +28,16 @@ func (g *graph) pinging(n *pingAddresses) source {
 		return evaluating.Of2(of.set, &of.ping, func(is automationSet, ping *pingKept) bool { return is.listens() && ping != nil && ping.id != "" })
 	})
 	installed := evaluating.State(partOf((&dataFolder{}).Key(), "files"), func() bool { return !g.app.hearsBuiltIn(pings.Stream.Name) })
-	return evaluating.Of3(awaits, installed, g.settings(), func(awaits []bool, installed bool, set settings.Values) whatItReads {
-		if installed || !slices.Contains(awaits, true) {
-			return whatItReads{}
+	usual := pings.PortOf(g.app.Layout.Config())
+	return reads(evaluating.Of3(awaits, installed, g.settings(), func(awaits []bool, installed bool, set settings.Values) (port int) {
+		if !installed && slices.Contains(awaits, true) {
+			port = cmp.Or(set.Int(settings.PingsPort), usual)
 		}
-		port := g.app.pingsPortIn(set)
-		return whatItReads{func(ctx context.Context, _ string, w io.Writer) error {
+		return port
+	}), func(port int) streams.Lines {
+		return func(ctx context.Context, _ string, w io.Writer) error {
 			return pings.Serve(ctx, port, g.pinged, w, logf)
-		}, strconv.Itoa(port), true}
+		}
 	})
 }
 

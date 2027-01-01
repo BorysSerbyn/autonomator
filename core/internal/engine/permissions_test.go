@@ -162,7 +162,7 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	running := func() bool {
 		t.Helper()
 		loaded(a)
-		return evaluating.Now(a.graph.at(Streams, "keys").(*Stream).shouldRun()).needed
+		return evaluating.Now(a.graph.at(Streams, "keys").(*Stream).shouldRun()).of != nil
 	}
 	if running() {
 		t.Fatal("started without its permission")

@@ -39,18 +39,21 @@ const (
 	servedMCP  = "served"
 )
 
-func (g *graph) servesMCP(*streamsRunner) whatItReads {
-	return whatItReads{lines: func(ctx context.Context, _ string, w io.Writer) error {
-		events := streams.NewEmitter(w)
-		defer func() { _ = events.Emit(servedMCP, nil) }()
-		return g.mcp(ctx, func(url string) { _ = events.Emit(servesMCP, map[string]string{"at": url}) })
-	}, needed: g.mcp != nil}
+func (g *graph) servesMCP() source {
+	served := evaluating.State(partOf(theAppsKey, whatRunsTheStreams), func() bool { return g.mcp != nil })
+	return reads(served, func(bool) streams.Lines { return g.printMCP })
+}
+
+func (g *graph) printMCP(ctx context.Context, _ string, w io.Writer) error {
+	events := streams.NewEmitter(w)
+	defer func() { _ = events.Emit(servedMCP, nil) }()
+	return g.mcp(ctx, func(url string) { _ = events.Emit(servesMCP, map[string]string{"at": url}) })
 }
 
 func (n *mcpEndpoint) servesEarly(r *streams.Runner) {
 	for _, s := range n.streams {
-		if run := s.toRun(evaluating.Now(s.from)); run.needed {
-			r.Start(run.Run)
+		if of := evaluating.Now(s.from.of); of != nil {
+			r.Start(streams.Run{Stream: s.opens(of), Key: of})
 		}
 	}
 }
