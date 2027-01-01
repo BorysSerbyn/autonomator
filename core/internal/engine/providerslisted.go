@@ -81,7 +81,7 @@ func (g *graph) checksProviders(ctx context.Context, name string) ([]Provider, e
 	if err := errors.Join(g.follows(ctx, aCheck.to(each...)), g.looksAgainForCLIs(ctx)); err != nil {
 		return nil, err
 	}
-	for _, asked := range []happening{theModels, theUsage} {
+	for _, asked := range []request{theModels, theUsage} {
 		if err := g.follows(ctx, asked.to(each...)); err != nil {
 			return nil, err
 		}
@@ -107,6 +107,6 @@ func (g *graph) looksAgainForCLIs(ctx context.Context) error {
 	if len(missing) == 0 {
 		return nil
 	}
-	g.usesTheLoginPath(ctx, aCheck.to(g.loginShell()))
+	g.readsTheLoginPath(ctx)
 	return g.follows(ctx, aCheck.to(missing...))
 }

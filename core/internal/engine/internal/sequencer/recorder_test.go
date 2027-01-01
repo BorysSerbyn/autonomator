@@ -12,7 +12,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/going"
 )
 
-const stateChanges = "state changes"
+const (
+	stateChanges = "state changes"
+	itsTime      = "it's time"
+)
 
 type hook struct {
 	name   string
@@ -51,6 +54,7 @@ func onAFakeClock(t *testing.T, test func(t *testing.T, r *recorder)) {
 		r := &recorder{t: t, Sequencer: &Sequencer{
 			Going:      &going.Count{},
 			Changes:    stateChanges,
+			Time:       itsTime,
 			WhatsOver:  Event{Stream: stateChanges, Type: "a change is over"},
 			Stands:     anyHook,
 			StuckOrNot: func(string) {},

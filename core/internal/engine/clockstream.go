@@ -57,6 +57,28 @@ func ticks(ctx context.Context, _ string, w io.Writer) error {
 	})
 }
 
+func whatItsTimeFor(t occurrence.Tick) (each []string) {
+	for _, p := range periods {
+		if _, came := aSchedule(p.Event).Within("", t); came {
+			each = append(each, p.Event)
+		}
+	}
+	return each
+}
+
+func timesUp(ctx context.Context, _ string, w io.Writer) error {
+	events, since := streams.NewEmitter(w), time.Now()
+	return sysenv.Every(ctx, occurrence.TickEvery, func(at time.Time) error {
+		for _, each := range whatItsTimeFor(occurrence.Tick{Since: since, At: at}) {
+			if err := events.Emit(each, nil); err != nil {
+				return err
+			}
+		}
+		since = at
+		return nil
+	})
+}
+
 func readTime(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*clockStream], error) {
 	return func(n *clockStream) error {
 		is := n.read()

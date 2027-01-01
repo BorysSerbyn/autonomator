@@ -420,8 +420,8 @@ func TestWhatComesBeforeAnEditMadeByHandIsCheckedStillRuns(t *testing.T) {
 	if err := a.TrustNow("brief"); err != nil {
 		t.Fatal(err)
 	}
-	if !verdictNow(usedProvider(a.graph)).DueACheck || saysOf(t, a, "automation:brief") != "Not checked yet" {
-		t.Fatalf("checked before anything checked them: brief says %q", saysOf(t, a, "automation:brief"))
+	if saysOf(t, a, "automation:brief") != "Not checked yet" {
+		t.Fatalf("checked before anything checked it: brief says %q", saysOf(t, a, "automation:brief"))
 	}
 	hear(p, "cal", event("standup", "meeting.started", time.Now()))
 	for _, at := range []time.Time{hour.Add(time.Second), time.Now().Add(time.Second)} {

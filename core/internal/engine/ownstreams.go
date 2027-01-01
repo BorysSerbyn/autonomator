@@ -15,7 +15,7 @@ func (g *graph) stream(of thing, name string, from source) *heldStream {
 	b, logs := builtIn(name)
 	if !logs {
 		b = builtInStream{streams.Stream{Name: name, Mode: streams.ModeLive, LineCap: serve.MaxMessage}, name}
-		if name == theClock {
+		if name == theClock || name == itsTime {
 			b.doing = "tell the time"
 		}
 	}

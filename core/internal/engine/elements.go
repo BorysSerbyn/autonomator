@@ -79,14 +79,14 @@ func own[In input, Out output](g *graph, of thing, kind sequencer.Kind, d deed, 
 func (g *graph) sensor[T thing](of T, d deed, read changing[T], first fromOutside, more ...fromOutside) *Sensor {
 	s := own(g, of, sequencer.Sensor, d, append([]fromOutside{first}, more...), read.of(of))
 	of.tendedBy().sensors = append(of.tendedBy().sensors, s)
-	if first.Stream == theClock && first.Event != "" {
-		looksWhenTold(s)
+	if first.Stream == itsTime {
+		s.alsoHears(aCheck.about(theAppsKey).onlyWhile(first.while), whatIsOutdated.about(of.Key()).onlyWhile(first.while).heardOnlyIf(s.isOutdated))
 	}
 	return s
 }
 
 func (g *graph) check[T thing](of T, d deed, read changing[T], first fromOutside, more ...fromOutside) *Sensor {
-	s := g.sensor(of, d, read, first, more...).alsoHears(changedOutside.about(of.Key()), aCheck.about(of.Key())).outdatedWhile(func() bool { return !isChecked(of) })
+	s := g.sensor(of, d, read, first, append(more, aCheck.about(of.Key()))...).outdatedWhile(func() bool { return !isChecked(of) })
 	of.tendedBy().checker = s
 	return s
 }

@@ -48,7 +48,7 @@ app's element makes it: change what the thing holds.
 
 Every hook is a flow, and one of those in the table that heads hook.go: a new type is one more line there, never
 a type with a Fire, nor a flow the table doesn't have.
-Only the sequencer fires a hook: what should run it is an event it hears (whatjusthappened.go has those the app says itself).
+Only the sequencer fires a hook: what should run it is an event it hears (whatsaskedfor.go has those a command asks for).
 
 An evaluator's function uses nothing but its inputs (coding-standards), so what sets it off is one list: make what it
 reads an input, a piece of its own node's state, where a sensor or a controller put it, or an evaluator's output. What

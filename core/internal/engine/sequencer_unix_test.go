@@ -263,7 +263,7 @@ func TestAnAppThatWontOpenIsTriedOnceByEachThatBeginsToNeedIt(t *testing.T) {
 		setEnabled(t, a, name, false)
 	}
 	pipelineOf(t, a)
-	worked(t, a.graph.says(t.Context(), theAppStarted.to(a.graph.theApp())))
+	worked(t, a.graph.says(t.Context(), aCheck.to(a.graph.theApp())))
 	for i, name := range each {
 		if setEnabled(t, a, name, true); starts(log) != i+1 {
 			t.Fatalf("with %d that need it, tried %d times", i+1, starts(log))

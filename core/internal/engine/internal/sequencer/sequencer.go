@@ -26,6 +26,7 @@ type Sequencer struct {
 	Subscribed  func(streams []string)
 	Between     func(do func())
 	Changes     string
+	Time        string
 	WhatsOver   Event
 	Going       *going.Count
 	WaitsAtMost time.Duration

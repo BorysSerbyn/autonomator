@@ -7,9 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
@@ -57,7 +55,7 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		logf("undoing a page that was being installed as the daemon stopped: %v", err)
 	}
 	d.pl = newPipeline(ctx, a)
-	live.mcpEndpoint().servesEarly(d.pl.runner)
+	live.mcpEndpoint().runsItsStreams(d.pl.runner)
 	asked.daemon = d
 	toRead, stopReading := context.WithCancel(ctx)
 	var reading sync.WaitGroup
@@ -66,12 +64,11 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		reading.Wait()
 	}()
 
-	readLocally := live.sequencer.Heard(ctx, false, theAppStarts.to(live.theApp())...)
 	takeUp := live.streamsToHandOn()
 	settled := live.begins(ctx)
 	reading.Go(func() { takeUp(d.pl.waits) })
-	reading.Go(func() { d.hearsAll(toRead, d.readsAndStreamsWithTheLoginPath(toRead), settled) })
-	_ = readLocally(ctx)
+	reading.Go(func() { d.hearsAll(toRead, settled) })
+	_ = live.onceLooked(ctx, func(s *Sensor) bool { return s.isLocal })
 	asked.started()
 	select {
 	case <-ctx.Done():
@@ -108,50 +105,41 @@ func refusing(ctx context.Context, a *App) *daemon {
 	g := newGraph()
 	d := &daemon{live: g, runsNothing: true}
 	a.holding(g, whatRefuses)
-	if err := g.sequencer.OnceBuilt(ctx); err == nil {
-		_ = d.readsWhichVersion(ctx)
-	}
+	d.pl = newPipeline(ctx, a)
+	_ = g.sequencer.OnceBuilt(ctx)
+	_ = g.runStreams(ctx, d.pl.runner)
+	g.clock().runsItsStreams(d.pl.runner)
 	_ = g.writer.apply(&changeOf[*appNode]{g.theApp(), func(n *appNode) error { return errors.Join(n.started.holds(true), n.heardAll.holds(true)) }})
 	return d
 }
 
-func (d *daemon) readsWhichVersion(ctx context.Context) error {
-	now := time.Now()
-	return d.live.says(ctx, []sequencer.Event{{Stream: theClock, Type: occurrence.Ticked, At: now, Data: occurrence.Tick{At: now}.Data()}})
-}
-
 func (d *daemon) keepRefusing(ctx context.Context) error {
-	return sysenv.Every(ctx, occurrence.TickEvery, func(time.Time) error {
-		if err := d.readsWhichVersion(ctx); err != nil {
-			logf("reading which version converted the data folder: %v", err)
-		}
+	for {
+		changes := d.live.state.Changes()
 		if why := d.refuses(); errors.Is(why, errNoLongerRefuses) {
 			return why
 		}
-		return nil
-	})
+		select {
+		case <-changes:
+		case <-ctx.Done():
+			return nil
+		}
+	}
 }
 
 func (d *daemon) readNow(ctx context.Context) error {
 	return errors.Join(d.live.follows(ctx, aCheck.to(d.live.theApp())), d.live.looksAgainForCLIs(ctx))
 }
 
-func (d *daemon) readsAndStreamsWithTheLoginPath(ctx context.Context) (read func(context.Context) error) {
-	d.live.usesTheLoginPath(ctx, theAppBegan.to(d.live.theApp()))
-	read = d.live.sequencer.Heard(ctx, false, theAppStarted.to(d.live.theApp())...)
+func (d *daemon) hearsAll(ctx context.Context, settled func(context.Context) error) {
+	d.live.usesTheLoginPath(ctx)
 	if err := d.live.runStreams(ctx, d.pl.runner); err != nil {
 		logf("starting the streams: %v", err)
 	}
-	return read
-}
-
-func (d *daemon) hearsAll(ctx context.Context, read, settled func(context.Context) error) {
-	if err := errors.Join(read(ctx), settled(ctx)); ctx.Err() != nil {
-		return
-	} else if err != nil {
-		logf("reading everything as the daemon started: %v", err)
+	_ = errors.Join(d.live.onceLooked(ctx, func(*Sensor) bool { return true }), settled(ctx))
+	if ctx.Err() == nil {
+		d.live.hasHeardAll()
 	}
-	d.live.hasHeardAll()
 }
 
 func lockAlone(ctx context.Context, path string) (func(), error) {

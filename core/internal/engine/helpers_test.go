@@ -555,6 +555,15 @@ func waitOutcome(t *testing.T, a *App, name string, want runstatus.Outcome) {
 	t.Fatalf("%s never became %s", name, want)
 }
 
+func looksByTheClock(t testing.TB, g *graph) {
+	t.Helper()
+	runsNothing := &streams.Runner{}
+	runsNothing.Stop()
+	if err := g.runStreams(context.Background(), runsNothing); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func ticksOn(t testing.TB, p *pipeline) func(now time.Time) {
 	var since time.Time
 	return func(now time.Time) {
@@ -562,10 +571,16 @@ func ticksOn(t testing.TB, p *pipeline) func(now time.Time) {
 		g := loaded(p.a)
 		if since.IsZero() {
 			g.state.Between(func() { g.clock().ticked.Store(&timeRead{at: now}) })
+			if g.theApp().runner.Load() == nil {
+				looksByTheClock(t, g)
+			}
 		}
 		tick := occurrence.Tick{Since: since, At: now}
 		since = now
 		p.heard(theClock, []occurrence.Observed{{ID: now.Format(time.RFC3339Nano), Type: occurrence.Ticked, At: now, Stream: theClock, Data: tick.Data()}})
+		for _, each := range whatItsTimeFor(tick) {
+			p.heard(itsTime, []occurrence.Observed{{ID: now.Format(time.RFC3339Nano), Type: each, At: now, Stream: itsTime}})
+		}
 	}
 }
 

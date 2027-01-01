@@ -130,10 +130,10 @@ func TestTheStatusSaysWhatsStuckThoughItNeverFinishedSinceTheStart(t *testing.T)
 	synctest.Test(t, func(t *testing.T) {
 		a, finishes := testApp(t), make(chan struct{})
 		g, n := a.graph, &slow{hooks: func(g *graph, n *slow) {
-			g.sensor(n, does("hang"), reading(func() error { <-finishes; return nil }), every(time.Hour))
+			g.sensor(n, does("hang"), reading(func() error { <-finishes; return nil }), everyHour)
 		}}
 		needed(a, n)
-		(&daemon{live: g}).hearsAll(t.Context(), g.sequencer.Heard(t.Context(), false, theAppStarted.to(g.theApp())...), g.begins(t.Context()))
+		(&daemon{live: g, pl: newPipeline(t.Context(), a)}).hearsAll(t.Context(), g.begins(t.Context()))
 		is := ok(g.statusNow())(t).whole
 		if app := is.all.drawn().Nodes[0]; is.grey || app.Status.Health != runstatus.HealthError {
 			t.Fatalf("grey: %v, shown as %+v", is.grey, app)

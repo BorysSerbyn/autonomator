@@ -79,5 +79,5 @@ func (g *graph) openApps(ctx context.Context, names ...string) error {
 		return err
 	}
 	release()
-	return g.says(ctx, changedOutside.to(apps...))
+	return g.says(ctx, aCheck.to(apps...))
 }

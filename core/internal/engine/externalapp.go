@@ -226,8 +226,6 @@ type ExternalApp struct {
 	keeper  *Actuator
 }
 
-const appsEvery = 30 * time.Second
-
 var appRetry = 5 * time.Minute
 
 type runningRead struct {

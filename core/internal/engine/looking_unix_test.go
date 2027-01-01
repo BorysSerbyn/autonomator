@@ -23,27 +23,29 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
+var aMinuteWentBy = sequencer.Event{Stream: itsTime, Type: everyMinute.Event}
+
 func TestACheckThatsAskedForReadsAnewThoughATickWaitsBeforeIt(t *testing.T) {
 	var anew []bool
 	runs, goesOn := make(chan struct{}), make(chan struct{})
 	a, n := testApp(t), &slow{hooks: func(g *graph, n *slow) {
 		g.check(n, does("look"), func(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*slow], error) {
+			if by.Observed[0].Type == sequencer.JustSubscribed {
+				return nil, nil
+			}
 			if anew = append(anew, readsAfresh(by)); len(anew) == 1 {
 				close(runs)
 				<-goesOn
 			}
 			return nil, nil
-		}, every(time.Minute))
+		}, everyMinute)
 	}}
 	needed(a, n)
 	g := a.graph
-	ticks := func(at time.Time) {
-		tick := occurrence.Tick{Since: at.Add(-2 * time.Minute), At: at}
-		g.sequencer.Takes(t.Context(), sequencer.Event{Stream: theClock, Type: occurrence.Ticked, At: at, Data: tick.Data()})
-	}
-	ticks(time.Now())
+	looksByTheClock(t, g)
+	g.sequencer.Takes(t.Context(), aMinuteWentBy)
 	<-runs
-	ticks(time.Now())
+	g.sequencer.Takes(t.Context(), aMinuteWentBy)
 	asked := g.sequencer.Follows(t.Context(), aCheck.to(n)...)
 	close(goesOn)
 	if err := asked(t.Context()); err != nil || !slices.Equal(anew, []bool{false, true}) {
@@ -56,6 +58,9 @@ func TestOnlyWhoNeedsTheTimeHearsEachTickThatCameMeanwhile(t *testing.T) {
 	runs, goesOn := make(chan struct{}, 2), make(chan struct{})
 	hears := func(all *[]sequencer.Event) changing[*slow] {
 		return func(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*slow], error) {
+			if by.Observed[0].Type == sequencer.JustSubscribed {
+				return nil, nil
+			}
 			if *all = append(*all, by.Observed...); len(*all) == 1 {
 				runs <- struct{}{}
 				<-goesOn
@@ -66,13 +71,14 @@ func TestOnlyWhoNeedsTheTimeHearsEachTickThatCameMeanwhile(t *testing.T) {
 	a := testApp(t)
 	needed(a, &slow{hooks: func(g *graph, n *slow) {
 		g.sensor(n, does("keep the time"), hears(&times), onStream(theClock))
-		g.sensor(n, does("look"), hears(&looks), every(time.Minute))
+		g.sensor(n, does("look"), hears(&looks), everyMinute)
 	}})
+	looksByTheClock(t, a.graph)
 	at := time.Now()
 	for i := range 4 {
 		tick := occurrence.Tick{Since: at, At: at.Add(2 * time.Minute)}
 		at = tick.At
-		a.graph.sequencer.Takes(t.Context(), sequencer.Event{Stream: theClock, Type: occurrence.Ticked, At: at, Data: tick.Data()})
+		a.graph.sequencer.Takes(t.Context(), sequencer.Event{Stream: theClock, Type: occurrence.Ticked, At: at, Data: tick.Data()}, aMinuteWentBy)
 		if i == 0 {
 			<-runs
 			<-runs
@@ -185,7 +191,6 @@ func TestAnEarlierReadingHidesNoCheckThatFailedSince(t *testing.T) {
 	gone, stop := context.WithCancel(t.Context())
 	stop()
 	now := time.Now()
-	ticked := sequencer.Event{Stream: theClock, Type: occurrence.Ticked, At: now, Data: occurrence.Tick{Since: now.Add(-time.Minute), At: now}.Data()}
 	for what, reads := range map[string]func(t *testing.T) (h Hook, asked []sequencer.Event, breaks func()){
 		"a plugin": func(t *testing.T) (Hook, []sequencer.Event, func()) {
 			mail := addPlugin(t, testApp(t), "mail", "command: \"false\"\n")
@@ -225,16 +230,13 @@ func TestAnEarlierReadingHidesNoCheckThatFailedSince(t *testing.T) {
 				return h.whyFailed()
 			}
 			breaks()
-			if failed := fires(ticked); failed != "" {
+			if failed := fires(aMinuteWentBy); failed != "" {
 				t.Fatalf("it's read again though its reading stands: %s", failed)
 			}
 			if fires(asked...) == "" {
 				t.Fatal("the check didn't fail")
 			}
-			if fires(isSetUpAnew.to(h.of())...) == "" {
-				t.Error("an event it has no use for makes it well again, though nothing was read")
-			}
-			if fires(ticked) == "" {
+			if fires(aMinuteWentBy) == "" {
 				t.Error("a tick makes it well again")
 			}
 		})
