@@ -300,14 +300,18 @@ func UninstallStatusLine(e llm.Env) error {
 	return nil
 }
 
-var planLimit = regexp.MustCompile(`(?i)you've hit your (session|weekly) limit(?:\s*·\s*resets\s+(.+))?`)
+var planLimit = regexp.MustCompile(`(?i)you've hit your (session|5-hour|weekly) limit(?:\s*·\s*resets\s+(.+))?`)
 
 func planLimitError(msg string, now time.Time) *llm.PlanLimitError {
 	m := planLimit.FindStringSubmatch(msg)
 	if m == nil {
 		return nil
 	}
-	return &llm.PlanLimitError{Window: strings.ToLower(m[1]), ResetsAt: resetTime(strings.TrimSpace(m[2]), now), Message: strings.TrimSpace(msg)}
+	window := "session"
+	if strings.EqualFold(m[1], "weekly") {
+		window = "weekly"
+	}
+	return &llm.PlanLimitError{Window: window, ResetsAt: resetTime(strings.TrimSpace(m[2]), now), Message: strings.TrimSpace(msg)}
 }
 
 func resetTime(text string, now time.Time) time.Time {
@@ -315,6 +319,7 @@ func resetTime(text string, now time.Time) time.Time {
 	if i := strings.Index(text, " ("); i >= 0 {
 		text = text[:i]
 	}
+	text = strings.Replace(text, " at ", " ", 1)
 	now = now.Local()
 	at := func(t time.Time, y int, mo time.Month, d int) time.Time {
 		return time.Date(y, mo, d, t.Hour(), t.Minute(), 0, 0, time.Local)
