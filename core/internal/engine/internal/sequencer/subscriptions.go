@@ -16,7 +16,7 @@ const JustSubscribed = "just subscribed"
 type subscriptions struct {
 	hears     map[Hook][]Topic
 	heardBy   map[Topic][]Hook
-	putsOut   map[string]Hook
+	fedBy     map[string]Hook
 	steps     map[Hook]int
 	newcomers [kinds][]newcomer
 }
@@ -62,7 +62,7 @@ func (s *Sequencer) Subscribe(each map[Hook][]Topic) error {
 			s.waitsForItsTurn(now)
 		}
 	}
-	maps.DeleteFunc(sources, func(from string, _ bool) bool { return s.putsOut[from] != nil })
+	maps.DeleteFunc(sources, func(from string, _ bool) bool { return s.fedBy[from] != nil })
 	if s.Subscribed != nil {
 		s.Subscribed(slices.Collect(maps.Keys(sources)))
 	}
@@ -107,27 +107,25 @@ func (s *Sequencer) hearsNow(h Hook, to, more, less []Topic) {
 	} else {
 		delete(s.hears, h)
 	}
-	switch {
-	case !isInAPipe(h):
+	switch pipe := h.Feeds(); {
+	case pipe == "":
 	case to != nil:
-		s.putsOut[h.Name()] = h
-	case s.putsOut[h.Name()] == h:
-		delete(s.putsOut, h.Name())
+		s.fedBy[pipe] = h
+	case s.fedBy[pipe] == h:
+		delete(s.fedBy, pipe)
 	}
 }
-
-func isInAPipe(h Hook) bool { return h.Kind() == Stream || h.Kind() == Evaluator }
 
 func (s *Sequencer) findsSteps(moved iter.Seq[Hook]) (again map[Hook]bool, err error) {
 	again = map[Hook]bool{}
 	var above func(h Hook)
 	above = func(h Hook) {
-		if again[h] || !isInAPipe(h) {
+		if again[h] || h.Feeds() == "" {
 			return
 		}
 		again[h] = true
 		delete(s.steps, h)
-		for _, to := range s.heardBy[Topic{From: h.Name()}] {
+		for _, to := range s.heardBy[Topic{From: h.Feeds()}] {
 			above(to)
 		}
 	}
@@ -155,11 +153,7 @@ func (s *Sequencer) findsStep(h Hook) (step int, err error) {
 	}
 	s.steps[h] = underway
 	for _, t := range s.hears[h] {
-		below := s.putsOut[t.From]
-		if h.Kind() == Stream && (below == nil || below.Kind() != Evaluator) {
-			return 0, fmt.Errorf("%s is a stream, so it can't listen to %s", h.Name(), t.From)
-		}
-		if below != nil {
+		if below := s.fedBy[t.From]; below != nil {
 			of, err := s.findsStep(below)
 			if err != nil {
 				return 0, err
@@ -167,11 +161,8 @@ func (s *Sequencer) findsStep(h Hook) (step int, err error) {
 			step = max(step, of)
 		}
 	}
-	if h.Kind() == Evaluator {
-		step++
-	}
-	s.steps[h] = step
-	return step, nil
+	s.steps[h] = step + 1
+	return step + 1, nil
 }
 
 func (s *Sequencer) hearing(ev Event, kind Kind) iter.Seq[Hook] {
@@ -225,10 +216,10 @@ func (s *Sequencer) Subscribers(that func(h Hook) bool) (out []Hook) {
 	return out
 }
 
-func (s *Sequencer) WhatAPipeHears(hook string) []Topic {
+func (s *Sequencer) WhatGoesInto(pipe string) []Topic {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.hears[s.putsOut[hook]]
+	return s.hears[s.fedBy[pipe]]
 }
 
 func (s *Sequencer) HearsAlready(h Hook, these []Topic) bool {

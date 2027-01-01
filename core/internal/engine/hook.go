@@ -45,6 +45,7 @@ type flow[In input, Out output] struct {
 	outdated func() bool
 	heeds    func(ev sequencer.Event) bool
 	act      action[Out]
+	feeds    string
 }
 
 type lastRun struct {
@@ -59,6 +60,8 @@ func (f *flow[In, Out]) Name() string { return f.does.name }
 func (f *flow[In, Out]) of() statustree.Node { return f.node }
 
 func (f *flow[In, Out]) Kind() sequencer.Kind { return f.kind }
+
+func (f *flow[In, Out]) Feeds() (pipe string) { return f.feeds }
 
 func (f *flow[In, Out]) AtMost() time.Duration { return f.does.atMost }
 

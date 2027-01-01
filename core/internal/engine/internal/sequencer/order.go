@@ -5,8 +5,7 @@ import "slices"
 type Kind int
 
 const (
-	Stream Kind = iota
-	Builder
+	Builder Kind = iota
 	Sensor
 	Automator
 	Unawaited

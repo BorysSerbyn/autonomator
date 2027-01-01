@@ -27,6 +27,12 @@ func anyHook(Hook) bool { return true }
 func (h *hook) Name() string          { return h.name }
 func (h *hook) Kind() Kind            { return h.kind }
 func (h *hook) AtMost() time.Duration { return h.atMost }
+func (h *hook) Feeds() (pipe string) {
+	if h.kind == Evaluator {
+		pipe = h.name
+	}
+	return pipe
+}
 func (h *hook) Wants(ev Event, again bool) (Event, bool) {
 	return ev, ev.Type != JustSubscribed && (h.wants == nil || h.wants(ev, again))
 }

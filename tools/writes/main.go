@@ -47,7 +47,7 @@ bare atomic changes and nobody hears it. What exists follows from what each thin
 app's element makes it: change what the thing holds.
 
 Every hook is a flow, and one of those in the table that heads hook.go: a new type is one more line there, never
-a type with a Fire, nor a flow the table doesn't have. Only the stream an evaluator's output goes through isn't one.
+a type with a Fire, nor a flow the table doesn't have.
 Only the sequencer fires a hook: what should run it is an event it hears (whatjusthappened.go has those the app says itself).
 
 An evaluator's function uses nothing but its inputs (coding-standards), so what sets it off is one list: make what it
@@ -140,7 +140,7 @@ func check(dir, pattern, writersPath, judgementsPath, besidePath string) ([]stri
 	return found, nil
 }
 
-var namesRead = slices.Concat(handedOver, machinery, values, askTheDaemon, []string{givenToARun, "Mutation", "thing", "question", appsNode, appsElement, "flow", evaluatorsStream})
+var namesRead = slices.Concat(handedOver, machinery, values, askTheDaemon, []string{givenToARun, "Mutation", "thing", "question", appsNode, appsElement, "flow"})
 
 func namesGone(p *types.Package) (gone []string) {
 	for _, name := range namesRead {
@@ -217,8 +217,6 @@ func doesWhatOnlyTheAppDoes(p *packages.Package) (found []string) {
 	return found
 }
 
-const evaluatorsStream = "outputStream"
-
 func runsBesideTheFlow(p *packages.Package) (found []string) {
 	hook := lookedUpIn(p, "/sequencer", "Hook")
 	if hook == nil {
@@ -231,11 +229,11 @@ func runsBesideTheFlow(p *packages.Package) (found []string) {
 	}
 	for _, is := range p.TypesInfo.Defs {
 		t, ok := is.(*types.TypeName)
-		if !ok || t.IsAlias() || t.Name() == "flow" || t.Name() == evaluatorsStream || types.IsInterface(t.Type()) {
+		if !ok || t.IsAlias() || t.Name() == "flow" || types.IsInterface(t.Type()) {
 			continue
 		}
 		if types.Implements(types.NewPointer(t.Type()), hook) {
-			found = append(found, fmt.Sprintf("%s: %s is a hook of its own: every hook is a flow, which says what triggers it and what it puts out, but for the stream an evaluator's output goes through", p.Fset.Position(t.Pos()), t.Name()))
+			found = append(found, fmt.Sprintf("%s: %s is a hook of its own: every hook is a flow, which says what triggers it and what it puts out", p.Fset.Position(t.Pos()), t.Name()))
 		}
 	}
 	return found
