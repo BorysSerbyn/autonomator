@@ -853,6 +853,12 @@
         "icon": "loop",
         "title": "Control loops",
         "detail": "loops"
+      },
+      {
+        "icon": "sliders",
+        "title": "Evaluators",
+        "detail": "evaluators",
+        "drawnForARoom": true
       }
     ],
     "legend": [

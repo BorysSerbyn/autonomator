@@ -120,13 +120,11 @@ var graphOpenings = map[string]graphOpening{
 	"loops": {smallest: loopsZoom, below: keyRoom, corner: true},
 }
 
-var drawnForItsRoom = map[string]bool{"evaluators": true, "automations": true}
-
 func (g *Graph) sideOf(detail string) *graphSide {
 	side := g.sides[detail]
 	if side == nil {
 		side = &graphSide{detail: detail, shown: map[string]bool{}}
-		if drawnForItsRoom[detail] {
+		if slices.ContainsFunc(g.views, func(v contract.RunStatusGraphView) bool { return v.Detail == detail && v.DrawnForARoom }) {
 			side.asks = newFollowedView(g.open, g.turned, g.zooming())
 			side.view = side.asks
 		} else {

@@ -17,9 +17,10 @@ import (
 	pwa "github.com/BorysSerbyn/autonomator/relay/web"
 )
 
-var graphDetails = []string{"graph", "automations", "loops", "evaluators"}
-
-var drawnForARoom = []string{"automations", "evaluators"}
+var (
+	drawnForARoom = []string{"automations", "evaluators"}
+	graphDetails  = append([]string{"graph", "loops"}, drawnForARoom...)
+)
 
 type viewLink struct {
 	Icon, Title, Href string
