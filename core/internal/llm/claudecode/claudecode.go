@@ -300,6 +300,8 @@ func UninstallStatusLine(e llm.Env) error {
 	return nil
 }
 
+const justReset = time.Hour
+
 var planLimit = regexp.MustCompile(`(?i)you've hit your (session|5-hour|weekly) limit(?:\s*·\s*resets\s+(.+))?`)
 
 func planLimitError(msg string, now time.Time) *llm.PlanLimitError {
@@ -311,29 +313,29 @@ func planLimitError(msg string, now time.Time) *llm.PlanLimitError {
 	if strings.EqualFold(m[1], "weekly") {
 		window = "weekly"
 	}
-	return &llm.PlanLimitError{Window: window, ResetsAt: resetTime(strings.TrimSpace(m[2]), now), Message: strings.TrimSpace(msg)}
+	return &llm.PlanLimitError{Window: window, ResetsAt: nextReset(strings.TrimSpace(m[2]), now.Add(-justReset)), Message: strings.TrimSpace(msg)}
 }
 
-func resetTime(text string, now time.Time) time.Time {
+func nextReset(text string, after time.Time) time.Time {
 	text = strings.TrimSpace(strings.TrimRight(text, ".)"))
 	if i := strings.Index(text, " ("); i >= 0 {
 		text = text[:i]
 	}
 	text = strings.Replace(text, " at ", " ", 1)
-	now = now.Local()
+	after = after.Local()
 	at := func(t time.Time, y int, mo time.Month, d int) time.Time {
 		return time.Date(y, mo, d, t.Hour(), t.Minute(), 0, 0, time.Local)
 	}
 	clock := func(s string) (time.Time, bool) {
 		for _, layout := range []string{"3:04pm", "3pm"} {
 			if t, err := time.Parse(layout, strings.ToLower(s)); err == nil {
-				return at(t, now.Year(), now.Month(), now.Day()), true
+				return at(t, after.Year(), after.Month(), after.Day()), true
 			}
 		}
 		return time.Time{}, false
 	}
 	if r, ok := clock(text); ok {
-		if !r.After(now) {
+		if !r.After(after) {
 			r = r.AddDate(0, 0, 1)
 		}
 		return r
@@ -342,8 +344,8 @@ func resetTime(text string, now time.Time) time.Time {
 		if r, ok := clock(rest); ok {
 			for wd := range 7 {
 				if strings.EqualFold(day, time.Weekday(wd).String()[:3]) {
-					r = r.AddDate(0, 0, (wd-int(now.Weekday())+7)%7)
-					if !r.After(now) {
+					r = r.AddDate(0, 0, (wd-int(after.Weekday())+7)%7)
+					if !r.After(after) {
 						r = r.AddDate(0, 0, 7)
 					}
 					return r
@@ -353,8 +355,8 @@ func resetTime(text string, now time.Time) time.Time {
 	}
 	for _, layout := range []string{"Jan 2 3:04pm", "Jan 2 3pm"} {
 		if t, err := time.Parse(layout, text); err == nil {
-			r := at(t, now.Year(), t.Month(), t.Day())
-			if !r.After(now) {
+			r := at(t, after.Year(), t.Month(), t.Day())
+			if !r.After(after) {
 				r = r.AddDate(1, 0, 0)
 			}
 			return r

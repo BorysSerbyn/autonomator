@@ -15,6 +15,8 @@ func TestPlanLimitError(t *testing.T) {
 		"You've hit your session limit":                                          {},
 		"You've hit your 5-hour limit · resets 3:40pm (America/Toronto)":         time.Date(2026, 11, 20, 15, 40, 0, 0, time.Local),
 		"You've hit your weekly limit · resets Dec 18 at 10pm (America/Toronto)": time.Date(2026, 12, 18, 22, 0, 0, 0, time.Local),
+		"You've hit your 5-hour limit · resets 1:59pm":                           time.Date(2026, 11, 20, 13, 59, 0, 0, time.Local),
+		"You've hit your weekly limit · resets Nov 20 at 2pm":                    time.Date(2026, 11, 20, 14, 0, 0, 0, time.Local),
 	} {
 		e := planLimitError(msg, now)
 		if e == nil || !e.ResetsAt.Equal(want) {
