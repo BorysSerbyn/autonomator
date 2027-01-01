@@ -39,13 +39,10 @@ func readWakes(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*clockS
 
 func (a *App) untilSettled(ctx context.Context, name string, waits func()) bool {
 	woke := a.graph.clock().woke.Load()
-	if woke == nil {
+	if woke == nil || time.Since(*woke) >= WakeSettle {
 		return true
 	}
 	left := time.Until(woke.Add(WakeSettle))
-	if left <= 0 {
-		return true
-	}
 	logf("%s: waiting %s for the network, as the computer just woke", name, left.Round(time.Second))
 	waits()
 	return sysenv.Wait(ctx, left)

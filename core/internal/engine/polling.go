@@ -51,13 +51,7 @@ func (g *graph) onlyWhile(ctx context.Context, so func() bool) (while context.Co
 	while, done = context.WithCancel(ctx)
 	go func() {
 		defer done()
-		for changed := g.state.Changes(); so(); changed = g.state.Changes() {
-			select {
-			case <-changed:
-			case <-while.Done():
-				return
-			}
-		}
+		_ = g.state.Until(while, func() bool { return !so() })
 	}()
 	return while, done
 }

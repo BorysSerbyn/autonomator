@@ -56,13 +56,12 @@ func (g *graph) eachLog(do func(stream string, log streams.Log)) {
 type streamEnded struct{ name string }
 
 func (c *streamEnded) apply(g *graph) error {
-	if of, read := g.streamCalled(c.name); of != nil && !isInstalledStream(of) {
+	of, read := g.streamCalled(c.name)
+	if _, installed := of.(*Stream); of != nil && !installed {
 		read.close()
 	}
 	return nil
 }
-
-func isInstalledStream(of thing) bool { _, is := of.(*Stream); return is }
 
 type dismissedStreamError struct{ Name string }
 

@@ -13,23 +13,18 @@ func (g *graph) takeTurn(ctx context.Context, c *appsClaimed, waiting func(reaso
 		return func() {}, nil
 	}
 	told := ""
-	for {
-		changed := g.state.Changes()
-		release, err := g.claim(ctx, c)
+	gaveUp := g.state.Until(ctx, func() bool {
 		var busy appBusy
-		if !errors.As(err, &busy) {
-			return release, err
+		if release, err = g.claim(ctx, c); !errors.As(err, &busy) {
+			return true
 		}
 		if busy.Error() != told {
 			told = busy.Error()
 			waiting(told)
 		}
-		select {
-		case <-ctx.Done():
-			return nil, context.Cause(ctx)
-		case <-changed:
-		}
-	}
+		return false
+	})
+	return release, cmp.Or(gaveUp, err)
 }
 
 func (g *graph) claim(ctx context.Context, c *appsClaimed) (release func(), err error) {

@@ -41,6 +41,17 @@ func Every(ctx context.Context, period time.Duration, do func(at time.Time) erro
 	}
 }
 
+const awakePoll = 15 * time.Second
+
+func UntilFullyAwake(ctx context.Context) bool {
+	for !FullyAwake() {
+		if !Wait(ctx, awakePoll) {
+			return false
+		}
+	}
+	return true
+}
+
 func Wait(ctx context.Context, d time.Duration) bool {
 	t := time.NewTimer(d)
 	defer t.Stop()

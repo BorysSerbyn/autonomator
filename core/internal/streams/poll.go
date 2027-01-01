@@ -40,7 +40,7 @@ func (s Stream) readsWhatsNew(ctx context.Context, cursor string, log func(forma
 	}
 	now := time.Now()
 	next = cursor
-	undeclared := s.undeclared(log)
+	declares := s.declares(log)
 	for i, raw := range bytes.Split(out.buf.Bytes(), []byte("\n")) {
 		ev, c, err := ParseLine(raw, now)
 		if err != nil {
@@ -49,7 +49,7 @@ func (s Stream) readsWhatsNew(ctx context.Context, cursor string, log func(forma
 		if c != nil {
 			next = *c
 		}
-		if ev != nil && undeclared.keep(*ev) {
+		if ev != nil && declares(*ev) {
 			ev.Stream = s.Name
 			events = append(events, *ev)
 		}
@@ -57,23 +57,14 @@ func (s Stream) readsWhatsNew(ctx context.Context, cursor string, log func(forma
 	return events, next, nil
 }
 
-type undeclared struct {
-	stream Stream
-	log    func(format string, args ...any)
-	logged map[string]bool
-}
-
-func (s Stream) undeclared(log func(format string, args ...any)) *undeclared {
-	return &undeclared{stream: s, log: log, logged: map[string]bool{}}
-}
-
-func (u *undeclared) keep(ev occurrence.Observed) bool {
-	if u.stream.Events.Prints(ev.Type) {
-		return true
+func (s Stream) declares(log func(format string, args ...any)) func(ev occurrence.Observed) bool {
+	logged := map[string]bool{}
+	return func(ev occurrence.Observed) bool {
+		does := s.Events.Prints(ev.Type)
+		if !does && !logged[ev.Type] {
+			logged[ev.Type] = true
+			log("stream %s: dropped its %s events: it doesn't declare that type (it declares %s)", s.Name, ev.Type, strings.Join(s.Events.Types(), ", "))
+		}
+		return does
 	}
-	if !u.logged[ev.Type] {
-		u.logged[ev.Type] = true
-		u.log("stream %s: dropped its %s events: it doesn't declare that type (it declares %s)", u.stream.Name, ev.Type, strings.Join(u.stream.Events.Types(), ", "))
-	}
-	return false
 }

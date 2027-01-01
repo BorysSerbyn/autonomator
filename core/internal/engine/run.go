@@ -581,17 +581,9 @@ func (r *automationRun) finish(run runstatus.Run) {
 }
 
 func (r *automationRun) filesItsEnd(ctx context.Context) {
-	for !r.n.isGone() {
-		changed := r.g.state.Changes()
-		if !r.n.history().cantBeSaved() && r.g.writer.apply(&runEnds{r, *r.unfiled}) == nil {
-			return
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-changed:
-		}
-	}
+	_ = r.g.state.Until(ctx, func() bool {
+		return r.n.isGone() || !r.n.history().cantBeSaved() && r.g.writer.apply(&runEnds{r, *r.unfiled}) == nil
+	})
 }
 
 func planLimitIn(err error) *usage.LimitHit {

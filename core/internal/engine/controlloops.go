@@ -7,8 +7,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/pings"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 func (n *Stream) tend(g *graph) {
@@ -112,7 +114,7 @@ func (n *notifyTool) tend(g *graph) {
 	g.controller(n, does(NotifiesOfTheStatus), notifiesOfTheStatus, outputOf(app.whole).onlyWhile(evaluating.Of1(&app.running, isKept)))
 	g.controller(n, does("say how a catch-up went"), saysHowCatchUpsWent, howCatchUpsWent)
 	g.controller(n, does("say the app was updated"), fileUpdateNotice, changeTo(&appUpdate{}))
-	g.controller(n, does("forget what was last told of what's gone"), forgetToldOfGone, g.covers(n, changeToIts(n, "what may be gone").shownAsOf(&appNode{}), changeToIts(&dataFolder{}, readWholeAgain), changeToIts(&appNode{}, whatExists)))
+	g.controller(n, does("forget what was last told of what's gone"), forgetToldOfGone, g.covers(n, changeToIts(n, "what may be gone").shownAsOf(&appNode{}), changeToIts(&dataFolder{}, whichAreUnread), changeToIts(&appNode{}, whatExists)))
 	g.judges(n, evaluating.Of2(&n.why, g.hooksGoing(n), notifyToolJudged))
 	g.describes(n, evaluating.Fixed(DependencyFacts{}))
 }
@@ -154,8 +156,8 @@ func (n *pingAddresses) tend(g *graph) {
 
 func (n *clockStream) tend(g *graph) {
 	g.stream(n, theClock, always(ticks))
-	g.stream(n, itsTime, always(timesUp))
-	g.stream(n, eachSecond, g.whileHeard(n, eachSecond, seconds))
+	g.stream(n, itsTime, always(timesUp(occurrence.TickEvery, time.Minute, 5*time.Minute, time.Hour)))
+	g.stream(n, eachSecond, reads(evaluating.State(partOf(n.Key(), itsListeners), func() bool { return len(g.sequencer.WhoHears(eachSecond)) > 0 }), func(bool) streams.Lines { return timesUp(time.Second) }))
 	g.stream(n, watchingForWakes, always(wakes))
 	g.sensor(n, does("read the wakes"), readWakes, onStream(watchingForWakes))
 	g.sensor(n, does("read the time"), readTime, onStream(theClock))

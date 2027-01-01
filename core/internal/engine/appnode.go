@@ -115,8 +115,10 @@ func (g *graph) theApp() *appNode {
 	return n
 }
 
-func (*appNode) Name() string { return "" }
-func (*appNode) Key() string  { return theAppsKey }
+func (*appNode) Name() string          { return "" }
+func (*appNode) Key() string           { return theAppsKey }
+func (*appNode) decidesWhatOthersSay() {}
+
 func (n *appNode) Implies() (says desired.Says) {
 	for _, p := range n.boot {
 		says.Implies = append(says.Implies, p.name)

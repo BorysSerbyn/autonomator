@@ -134,18 +134,6 @@ func (a *App) writesTheConfig(ctx context.Context, w func() error) error {
 	}})
 }
 
-type fileSeen struct {
-	version string
-	looked  bool
-}
-
 func (g *graph) fileOf(n hasAFile) fromStateChange {
-	is := g.covers(n, changeToIts(n, "its file, or what the app wrote of it").shownAsOf(&dataFolder{}), changeToWhatIts(n, n.itsWrites()))
-	g.movesAs(n, is.part, func() (is fileSeen) {
-		if g.dataFolder() != nil {
-			is.version, is.looked = n.isOnDisk()
-		}
-		return is
-	}, partOf((&dataFolder{}).Key(), whatIsThere))
-	return is
+	return g.covers(n, changeToIts(n, "its file, or what the app wrote of it").shownAsOf(&dataFolder{}), changeToWhatIts(n, n.itsWrites()), changeToIts(&dataFolder{}, whichAreUnread), changeToIts(&dataFolder{}, theFileOf+n.Name()))
 }

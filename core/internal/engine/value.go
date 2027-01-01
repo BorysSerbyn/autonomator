@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
 
 type (
@@ -99,16 +98,6 @@ type archived interface{ Tells(says func()) }
 
 func (g *graph) movesWith(kept archived, streams ...string) {
 	kept.Tells(func() { g.state.Moved(streams...) })
-}
-
-func (g *graph) movesAs[V any](by statustree.Node, stream string, is func() V, to ...string) {
-	was := is()
-	g.state.Listens(by, func() {
-		if now := is(); !evaluating.Same(was, now) {
-			was = now
-			g.state.Moved(stream)
-		}
-	}, to...)
 }
 
 func isKept[V any](is *V) bool { return is != nil }

@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -73,7 +72,7 @@ func (h *heard) Logged() string {
 func testRunner(t *testing.T) (*streams.Runner, *heard) {
 	t.Helper()
 	h := &heard{states: map[string]streams.StreamState{}, logs: map[string]streams.Log{}, dir: t.TempDir()}
-	r := &streams.Runner{Under: t.Context(), Ended: func(string) {}, StreamLog: h.streamLog, Change: h.change, Awake: func() bool { return true }, AwakePoll: time.Millisecond, MinBackoff: time.Millisecond,
+	r := &streams.Runner{Under: t.Context(), Ended: func(string) {}, StreamLog: h.streamLog, Change: h.change, UntilAwake: func(context.Context) bool { return true }, MinBackoff: time.Millisecond,
 		Log: func(format string, args ...any) {
 			h.mu.Lock()
 			defer h.mu.Unlock()
@@ -118,14 +117,11 @@ func waitUntil(t *testing.T, what string, cond func() bool) {
 
 func TestRunnerWaitsUntilFullyAwake(t *testing.T) {
 	r, _ := testRunner(t)
-	var awake atomic.Bool
-	checked := make(chan struct{}, 1)
-	r.Awake = func() bool {
-		select {
-		case checked <- struct{}{}:
-		default:
-		}
-		return awake.Load()
+	checked, awake := make(chan struct{}), make(chan struct{})
+	r.UntilAwake = func(context.Context) bool {
+		close(checked)
+		<-awake
+		return true
 	}
 	read := make(chan struct{}, 1)
 	startAll(r, []streams.Run{{Stream: streams.Stream{Name: "cal", Mode: streams.ModeLive,
@@ -137,13 +133,13 @@ func TestRunnerWaitsUntilFullyAwake(t *testing.T) {
 			return nil, errors.New("not opened")
 		}}}})
 	<-checked
-	<-checked
 	select {
 	case <-read:
 		t.Fatal("started in a maintenance wake")
 	default:
 	}
-	awake.Store(true)
+	r.UntilAwake = func(context.Context) bool { return true }
+	close(awake)
 	<-read
 }
 

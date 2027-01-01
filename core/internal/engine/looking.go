@@ -26,7 +26,7 @@ func local(s *Sensor) *Sensor {
 }
 
 func (g *graph) onceLooked(ctx context.Context, which func(*Sensor) bool) error {
-	var hooks []sequencer.Hook
+	var hooks []*Sensor
 	for n := range all[thing](g) {
 		for _, h := range n.tendedBy().sensors {
 			if s := h.(*Sensor); which(s) {
@@ -71,9 +71,5 @@ func (g *graph) whatsOutdated() (outdated []thing) {
 }
 
 func (g *graph) onceDone(ctx context.Context, hooks ...Hook) error {
-	all := make([]sequencer.Hook, len(hooks))
-	for i, h := range hooks {
-		all[i] = h
-	}
-	return errors.Join(g.sequencer.OnceDone(ctx, all...), g.sequencer.OnceBuilt(ctx))
+	return errors.Join(g.sequencer.OnceDone(ctx, hooks...), g.sequencer.OnceBuilt(ctx))
 }

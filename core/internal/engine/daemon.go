@@ -115,17 +115,10 @@ func refusing(ctx context.Context, a *App) *daemon {
 }
 
 func (d *daemon) keepRefusing(ctx context.Context) error {
-	for {
-		changes := d.live.state.Changes()
-		if why := d.refuses(); errors.Is(why, errNoLongerRefuses) {
-			return why
-		}
-		select {
-		case <-changes:
-		case <-ctx.Done():
-			return nil
-		}
+	if d.live.state.Until(ctx, func() bool { return errors.Is(d.refuses(), errNoLongerRefuses) }) != nil {
+		return nil
 	}
+	return errNoLongerRefuses
 }
 
 func (d *daemon) readNow(ctx context.Context) error {

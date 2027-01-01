@@ -27,22 +27,19 @@ func (c *streamReading) apply(g *graph) error {
 
 func (n *stateAndLog) takes(g *graph, of thing, stream string, r streams.Read) error {
 	n.openLog(g, of, stream)
-	if n.ended.Load() != nil {
-		n.ended.Store(nil)
-	}
+	n.ended.Store(nil)
 	is := n.state()
 	if was := n.log().Failing(); !r.Failed.IsZero() && (was == nil || was.Error != r.Failed.String()) {
 		logf("stream %s: %s", stream, r.Failed)
 	}
 	fresh, err := r.To(&is, n.log(), g.whoTakes(stream))
-	if n.held.Store(&is); len(fresh) == 0 {
-		return err
+	if n.held.Store(&is); len(fresh) > 0 {
+		g.state.HasNews(stream, fresh)
+		if !g.sequencer.StillBuilds() {
+			err = errors.Join(err, g.haveTheirLines(stream, n.log()))
+		}
 	}
-	g.state.HasNews(stream, fresh)
-	if g.sequencer.StillBuilds() {
-		return err
-	}
-	return errors.Join(err, g.haveTheirLines(stream, n.log()))
+	return err
 }
 
 func (g *graph) handsOn(ctx context.Context, stream string, evs []occurrence.Observed, again bool) {
