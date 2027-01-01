@@ -26,7 +26,7 @@ func listsDiffer(g *graph) (differ []string) {
 			hooks = append(hooks, e.hook)
 		}
 		for _, h := range hooks {
-			if is, _ := g.listOf(h); !g.sequencer.HearsAlready(h, is) {
+			if is := g.listOf(h); !g.sequencer.HearsAlready(h, is.hears) {
 				differ = append(differ, h.Name()+" has other subscriptions than its triggers ask for")
 			}
 		}
@@ -110,7 +110,7 @@ func TestAThingIsListenedForInTheWriteThatMakesItAndNoMoreInTheOneThatTakesItAwa
 		t.Fatal("it isn't made")
 	}
 	for h := range of.itsHooks {
-		if is, _ := g.listOf(h); !g.sequencer.HearsAlready(h, is) {
+		if is := g.listOf(h); !g.sequencer.HearsAlready(h, is.hears) {
 			t.Errorf("%s doesn't listen yet", h.Name())
 		}
 	}
@@ -241,13 +241,13 @@ func TestEveryStreamAHookListensToIsTold(t *testing.T) {
 		hooks = append(hooks, e.hook)
 	}
 	for _, h := range hooks {
-		hears, restsOn := g.listOf(h)
-		for _, topic := range hears {
+		is := g.listOf(h)
+		for _, topic := range is.hears {
 			if topic.From == stateChanges {
-				restsOn = append(restsOn, topic.What)
+				is.restsOn = append(is.restsOn, topic.What)
 			}
 		}
-		for _, stream := range restsOn {
+		for _, stream := range is.restsOn {
 			if !told[stream] {
 				t.Errorf("%s listens to %q, which nothing tells", h.Name(), stream)
 			}

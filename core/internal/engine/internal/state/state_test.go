@@ -35,7 +35,7 @@ func TestAStreamPassesOnWhatItListensToOnceAWriteAndNeverInACircle(t *testing.T)
 	if got := writes("mail: place"); !slices.Equal(got, all[:1]) {
 		t.Fatalf("with no one listening any more, its place signals %q", got)
 	}
-	if s.ListensNoMore("the app"); len(s.heardBy) > 0 || len(s.each) > 0 {
+	if s.NoMoreOf(func(by any) bool { return by == "the app" }); len(s.heardBy) > 0 || len(s.each) > 0 {
 		t.Fatalf("still kept: %v, %v", s.heardBy, s.each)
 	}
 }
