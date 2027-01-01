@@ -60,3 +60,26 @@ func TestTheMainLoopTurnsIntoItsOtherViewAndItsLightOpensWhatTheAppReliesOn(t *t
 		t.Fatalf("pressing the light shows %s", s.wanted.detail)
 	}
 }
+
+func TestTheLightPulsesOnlyWhileItsPageIsShown(t *testing.T) {
+	s := showGraph(t, fyne.NewSize(700, 600))
+	var loop contract.RunStatus
+	if err := json.Unmarshal([]byte(aMainLoop), &loop); err != nil {
+		t.Fatal(err)
+	}
+	until := time.Now().Add(time.Hour)
+	loop.ValidUntil, loop.Nodes[0].Status.Idling = &until, false
+	s.loop, s.views = &loop, loop.Graph.Views
+	view := s.sideOf("main-loop").asks.(*mainLoopView)
+	view.turn = mainLoopTurning{at: 1, to: 1}
+	s.Graph.turn("main-loop")
+	s.Update(&loop)
+	if view.stage.pulse == nil {
+		t.Fatal("the light doesn't pulse while an automation runs")
+	}
+	s.Left()
+	s.Update(&loop)
+	if view.stage.pulse != nil {
+		t.Fatal("the light pulses on a page that isn't shown")
+	}
+}

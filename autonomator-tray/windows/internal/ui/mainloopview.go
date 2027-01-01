@@ -31,6 +31,7 @@ type mainLoopView struct {
 	tells     func(question []byte)
 	told      contract.RunStatusFollowedAsked
 	waits     bool
+	shown     bool
 	room      fyne.Size
 	status    *contract.RunStatus
 	is        *contract.RunStatusMainLoop
@@ -93,7 +94,7 @@ func (v *mainLoopView) fits(size fyne.Size) {
 }
 
 func (v *mainLoopView) watched(tells func(question []byte)) {
-	v.tells, v.told, v.waits = tells, contract.RunStatusFollowedAsked{}, false
+	v.tells, v.told, v.waits, v.shown = tells, contract.RunStatusFollowedAsked{}, false, true
 	v.asks()
 }
 
@@ -152,7 +153,7 @@ func (v *mainLoopView) turnOver() {
 	v.turn.to = 1 - v.turn.to
 	v.names()
 	if PrefersStillness() {
-		v.left()
+		v.lands()
 		v.stage.fadesIn()
 		return
 	}
@@ -168,12 +169,17 @@ func (v *mainLoopView) turnOver() {
 
 func (v *mainLoopView) tick() {
 	if v.is == nil || v.turn.steps(v.clock(), v.is.Pace) {
-		v.left()
+		v.lands()
 	}
 	v.stage.draws()
 }
 
 func (v *mainLoopView) left() {
+	v.shown = false
+	v.lands()
+}
+
+func (v *mainLoopView) lands() {
 	if v.animation != nil {
 		v.animation.Stop()
 		v.animation = nil
@@ -346,7 +352,7 @@ func (s *mainLoopStage) lights() {
 		return
 	}
 	seen := s.picture.now(s.v.is.Light.Opacity)
-	if pulses := seen > 0 && s.v.animation == nil && tray.Pulsing(s.v.status, s.v.clock()) && !PrefersStillness(); pulses != (s.pulse != nil) {
+	if pulses := s.v.shown && seen > 0 && s.v.animation == nil && tray.Pulsing(s.v.status, s.v.clock()) && !PrefersStillness(); pulses != (s.pulse != nil) {
 		if s.pulse != nil {
 			s.pulse.Stop()
 			s.pulse, s.dimmed = nil, 1
