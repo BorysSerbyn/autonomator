@@ -39,14 +39,14 @@ func (n *configFile) toTakeIn() (string, bool) {
 }
 
 func takeConfig(_ context.Context, a *App, later tryAgain) (ownChange[*configFile], error) {
-	was := a.graph.config().taken.Load()
+	writes := a.graph.config().written()
 	there, _ := a.graph.config().toTakeIn()
 	read, again := readConfig(a.Layout.Config())
 	if again {
 		later(readAgain)
 	}
 	return func(n *configFile) error {
-		n.took(was, there, again)
+		n.took(there, writes, again)
 		return n.content.holds(*read)
 	}, nil
 }

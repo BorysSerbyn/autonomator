@@ -93,8 +93,37 @@ func lookAtFiles(_ context.Context, a *App, by sequencer.Fired) (ownChange[*data
 			_ = n.untaken.holds(n.stillUntaken())
 			n.partsLeft.Store(nil)
 		}
-		return n.files.holds(is)
+		were, wasWhole := n.versions(), n.onDisk().whole()
+		n.files.Store(&is)
+		if !wasWhole && is.whole() {
+			n.g.writer.says(change{partOf(n.Key(), readWholeAgain), whoeverNamesIt})
+		}
+		for key, version := range n.versions() {
+			if were[key] != version {
+				n.g.writer.says(change{partOf(n.Key(), theFileOf+key), whoeverNamesIt})
+			}
+		}
+		return nil
 	}, err
+}
+
+const (
+	theFileOf      = "the file of "
+	readWholeAgain = "read whole again"
+)
+
+type versionSeen struct {
+	version string
+	looked  bool
+}
+
+func (n *dataFolder) versions() map[string]versionSeen {
+	is := map[string]versionSeen{configKey: {n.onDisk().config, n.onDisk().things != nil}}
+	for o := range all[definedByFile](n.g) {
+		version, looked := n.versionOf(o.fromFile().store, o.Name())
+		is[o.Key()] = versionSeen{version, looked}
+	}
+	return is
 }
 
 func (n *dataFolder) isAsItWasSeen() bool {

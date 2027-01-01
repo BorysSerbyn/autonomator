@@ -1,9 +1,9 @@
 package engine
 
 import (
-	"cmp"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
@@ -68,11 +68,11 @@ func (n *automation) whileOn() *automationDefinition {
 }
 
 func (n *automation) whyOff(is automationSet) (why string, stays bool) {
-	taken := cmp.Or(n.taken.Load(), &fileTaken{again: true})
-	stays = !taken.again && n.g.clock().read().at.After(taken.at)
+	settled := !n.isToTakeAgain()
+	stays = settled && n.g.clock().read().at.After(n.taken.Load().at)
 	switch {
 	case !is.installed:
-		return "it was deleted", !taken.again
+		return "it was deleted", settled
 	case !is.enabled:
 		return "it was paused", true
 	case is.wrong != nil:
@@ -253,6 +253,7 @@ type automation struct {
 	here       value[bool]
 	waiting    waitingNotices
 	place      ownValue[occurrence.Place]
+	stillOwes  namedValue[time.Time]
 	told       value[toldOfGaps]
 	caughtUp   value[caughtUp]
 }

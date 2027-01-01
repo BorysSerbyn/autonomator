@@ -33,8 +33,9 @@ type fromOutside struct {
 }
 
 type fromStateChange struct {
-	part string
-	of   string
+	part   string
+	of     string
+	covers []fromStateChange
 	gate
 	brings func(part string) bool
 }
@@ -63,11 +64,6 @@ func (g gate) only() evaluating.Input[bool] {
 }
 
 func (t fromOutside) bringing(brings func(ev occurrence.Observed) bool) fromOutside {
-	t.brings = brings
-	return t
-}
-
-func (t fromStateChange) bringing(brings func(part string) bool) fromStateChange {
 	t.brings = brings
 	return t
 }
@@ -131,7 +127,7 @@ func (t fromStateChange) hears(_ string, ev occurrence.Observed) bool {
 		return true
 	}
 	if t.part != anyPart {
-		return t.brings == nil || t.brings(t.part)
+		return true
 	}
 	return slices.ContainsFunc(ev.Parts, func(p occurrence.Part) bool { return p.ToAny && t.brings(p.Name) })
 }

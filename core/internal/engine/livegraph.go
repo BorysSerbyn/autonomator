@@ -53,6 +53,7 @@ type writer struct {
 	noneWaits *sync.Cond
 	changed   chan struct{}
 	heard     hears
+	wider     widerStreams
 	saying    sync.Mutex
 	said      []change
 }

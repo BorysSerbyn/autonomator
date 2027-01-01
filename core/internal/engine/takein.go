@@ -24,7 +24,7 @@ var templateOf func(g *graph, o needsTrust, x Installation) (*installs.Record, e
 func takeOwnFile(o definedByFile) deciding[definedByFile] {
 	return func(_ context.Context, a *App, later tryAgain) (ownChange[definedByFile], error) {
 		f := o.fromFile()
-		was := f.taken.Load()
+		writes := f.written()
 		there, _ := f.toTakeIn()
 		x, why, again := a.graph.readOwnFile(f.store, f.name)
 		if again {
@@ -36,7 +36,7 @@ func takeOwnFile(o definedByFile) deciding[definedByFile] {
 			if in, installed := o.(needsTrust); installed && from != nil && in.installed().template.Load() == nil {
 				in.installed().template.Store(from)
 			}
-			o.fromFile().took(was, there, again)
+			o.fromFile().took(there, writes, again)
 			return nil
 		}, err
 	}

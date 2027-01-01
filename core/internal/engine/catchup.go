@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
@@ -249,7 +248,7 @@ func (n *automation) recall(gap openGap) (whole, lost occurrence.Actual, err err
 	return occurrence.Of(n.name, why.Origin(), kept...), occurrence.Of(n.name, why.Origin(), gone...), nil
 }
 
-func isAnAutomation(key string) bool { return strings.HasPrefix(key, automationKey) }
+var howCatchUpsWent = changeToIts(&appNode{}, "how catch-ups went")
 
 const isNewsFor = 24 * time.Hour
 
