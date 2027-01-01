@@ -89,9 +89,15 @@ func (g *graph) listens(each map[sequencer.Hook]list) error {
 	if err := g.subscribes(hear); err != nil {
 		return err
 	}
+	g.state.ListenNoMore(func(yield func(any) bool) {
+		for h := range each {
+			if !yield(h) {
+				return
+			}
+		}
+	})
 	for h, is := range each {
 		delete(g.listsMoved, h)
-		g.state.ListensNoMore(h)
 		g.state.Listens(h, func() { g.movesLists(h) }, is.restsOn...)
 	}
 	return nil

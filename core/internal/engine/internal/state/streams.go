@@ -1,6 +1,7 @@
 package state
 
 import (
+	"iter"
 	"slices"
 	"sync"
 )
@@ -18,6 +19,7 @@ type streams struct {
 type listener struct {
 	to    []string
 	hears func()
+	left  bool
 }
 
 func (s *streams) Moved(each ...string) {
@@ -79,28 +81,37 @@ func (s *streams) Listens(by any, hears func(), to ...string) {
 	if s.each == nil {
 		s.heardBy, s.each = map[string][]*listener{}, map[any][]*listener{}
 	}
-	l := &listener{slices.Compact(slices.Sorted(slices.Values(to))), hears}
+	l := &listener{to: to, hears: hears}
 	s.each[by] = append(s.each[by], l)
 	for _, stream := range l.to {
 		s.heardBy[stream] = append(s.heardBy[stream], l)
 	}
 }
 
-func (s *streams) ListensNoMore(by any) {
-	for _, l := range s.each[by] {
-		for _, stream := range l.to {
-			if s.heardBy[stream] = slices.DeleteFunc(s.heardBy[stream], func(is *listener) bool { return is == l }); len(s.heardBy[stream]) == 0 {
-				delete(s.heardBy, stream)
+func (s *streams) NoMoreOf(gone func(by any) bool) {
+	s.ListenNoMore(func(yield func(any) bool) {
+		for by := range s.each {
+			if gone(by) && !yield(by) {
+				return
 			}
 		}
-	}
-	delete(s.each, by)
+	})
 }
 
-func (s *streams) NoMoreOf(gone func(by any) bool) {
-	for by := range s.each {
-		if gone(by) {
-			s.ListensNoMore(by)
+func (s *streams) ListenNoMore(these iter.Seq[any]) {
+	left := map[string]bool{}
+	for by := range these {
+		for _, l := range s.each[by] {
+			l.left = true
+			for _, stream := range l.to {
+				left[stream] = true
+			}
+		}
+		delete(s.each, by)
+	}
+	for stream := range left {
+		if s.heardBy[stream] = slices.DeleteFunc(s.heardBy[stream], func(l *listener) bool { return l.left }); len(s.heardBy[stream]) == 0 {
+			delete(s.heardBy, stream)
 		}
 	}
 }
