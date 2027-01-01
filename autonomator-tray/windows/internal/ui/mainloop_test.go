@@ -26,7 +26,7 @@ func TestTheMainLoopTurnsIntoItsOtherViewAndItsLightOpensWhatTheAppReliesOn(t *t
 		t.Fatal(err)
 	}
 	s.loop = &loop
-	s.Graph.views = loop.Graph.Views
+	s.views = loop.Graph.Views
 	view, at := s.sideOf("main-loop").asks.(*mainLoopView), time.Now()
 	view.clock = func() time.Time { return at }
 	s.Graph.turn("main-loop")
