@@ -56,9 +56,14 @@ func (g *graph) buildsItself(boot []part) *graph {
 	return g
 }
 
+func (g *graph) looksAround(ctx context.Context) {
+	_ = g.writer.apply(&changeOf[*appNode]{g.theApp(), func(n *appNode) error { return n.looks.holds(true) }})
+	_ = g.sequencer.OnceBuilt(ctx)
+}
+
 func (g *graph) begins(ctx context.Context) (settled func(ctx context.Context) error) {
 	settled, err := g.applies(ctx, &changeOf[*appNode]{g.theApp(), func(n *appNode) error {
-		return errors.Join(n.running.holds(true), n.started.holds(true))
+		return errors.Join(n.looks.holds(true), n.running.holds(true), n.started.holds(true))
 	}})
 	if err != nil {
 		logf("the app couldn't begin: %v", err)

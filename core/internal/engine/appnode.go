@@ -24,6 +24,7 @@ type appNode struct {
 	decider     *Controller
 	maker       *Controller
 	keeper      *Controller
+	looks       namedValue[bool]
 	running     hasBegun
 	started     hasStarted
 	runner      runsTheStreams

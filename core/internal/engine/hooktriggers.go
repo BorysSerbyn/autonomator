@@ -103,10 +103,7 @@ var (
 	everyMinute      = every(time.Minute)
 	everyFiveMinutes = every(5 * time.Minute)
 	everyHour        = every(time.Hour)
-	periods          = []fromOutside{everyTick, everyMinute, everyFiveMinutes, everyHour}
 )
-
-func aSchedule(period string) occurrence.Schedule { return occurrence.Schedule("@every " + period) }
 
 func changeTo(n statustree.Node) fromStateChange {
 	return fromStateChange{part: n.Key(), of: n.Key()}
@@ -162,7 +159,7 @@ func (t fromOutside) shownAs(by *runstatus.Waker) {
 	case theClock:
 		by.Schedule = t.Event
 	case itsTime:
-		by.Schedule = string(aSchedule(t.Event))
+		by.Schedule = "@every " + t.Event
 	default:
 		by.Stream = t.Stream
 	}

@@ -64,6 +64,7 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		reading.Wait()
 	}()
 
+	live.looksAround(ctx)
 	takeUp := live.streamsToHandOn()
 	settled := live.begins(ctx)
 	reading.Go(func() { takeUp(d.pl.waits) })

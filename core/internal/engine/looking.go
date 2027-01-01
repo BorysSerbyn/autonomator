@@ -26,10 +26,7 @@ func local(s *Sensor) *Sensor {
 }
 
 func (g *graph) onceLooked(ctx context.Context, which func(*Sensor) bool) error {
-	if err := g.sequencer.OnceBuilt(ctx); err != nil {
-		return err
-	}
-	var hooks []Hook
+	var hooks []sequencer.Hook
 	for n := range all[thing](g) {
 		for _, h := range n.tendedBy().sensors {
 			if s := h.(*Sensor); which(s) {
@@ -37,7 +34,7 @@ func (g *graph) onceLooked(ctx context.Context, which func(*Sensor) bool) error 
 			}
 		}
 	}
-	return g.onceDone(ctx, hooks...)
+	return g.sequencer.OnceDone(ctx, hooks...)
 }
 
 func readsAfresh(by sequencer.Fired) bool {
