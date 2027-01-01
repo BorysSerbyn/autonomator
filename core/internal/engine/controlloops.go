@@ -85,6 +85,7 @@ func (n *appNode) tend(g *graph) {
 	g.actuator(n, does("show the jobs"), said.Text{}, pace{}, showsWhoFollows(askAtWork, askLastChange), changeToIts(n, theJobs))
 	g.alsoTells(n, changeToIts(n, whatExists), whatHasALine)
 	n.keepsItsLogShort(g)
+	n.keptOpen = g.evaluator(n, "which apps are kept open", g.appsKeptOpen())
 	n.judgesTheWhole(g)
 	n.saysWhatDayItIs(g)
 	n.gathersNotifications(g)
