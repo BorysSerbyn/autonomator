@@ -109,22 +109,20 @@ func (g *graph) listensToWhatCame(came []thing) error {
 type subscribing map[sequencer.Hook][]sequencer.Topic
 
 func (g *graph) listOf(h Hook) (hears []sequencer.Topic, restsOn []string) {
-	app, works := g.theApp(), h.Kind() == sequencer.Evaluator || h.Kind() == sequencer.Stream
-	if works && !app.isShown() {
-		return nil, []string{partOf(theAppsKey, thatItStarted)}
+	app := g.theApp()
+	switch h.Kind() {
+	case sequencer.Evaluator, sequencer.Stream:
+		if !app.isShown() {
+			return nil, []string{partOf(theAppsKey, thatItStarted)}
+		}
+		hears, restsOn = h.itsList()
+		return append([]sequencer.Topic{}, hears...), restsOn
+	case sequencer.Controller, sequencer.Unawaited, sequencer.Actuator:
+		if !app.begun() {
+			return nil, []string{partOf(theAppsKey, thatItBegan)}
+		}
 	}
-	hears, restsOn = h.itsList()
-	if !works && h.Kind() != sequencer.Builder && !app.begun() {
-		hears = slices.DeleteFunc(hears, func(t sequencer.Topic) bool { return t.From == stateChanges })
-		restsOn = append(restsOn, partOf(theAppsKey, thatItBegan))
-	}
-	switch {
-	case len(hears) > 0:
-		return hears, restsOn
-	case works:
-		return []sequencer.Topic{}, restsOn
-	}
-	return nil, restsOn
+	return h.itsList()
 }
 
 func (g *graph) subscribes(each subscribing) error {
