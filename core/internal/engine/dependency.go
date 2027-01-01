@@ -4,7 +4,6 @@ import (
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -102,28 +101,6 @@ func itsOwnNeeds(n statustree.Node) []need {
 func standsOnItsOwn(n statustree.Node) bool {
 	of, tended := n.(thing)
 	return tended && of.seesToItsNeeds()
-}
-
-func hasBelow(n statustree.Node, needed line) evaluating.Input[bool] {
-	of, tended := n.(thing)
-	if !tended {
-		return evaluating.Fixed(false)
-	}
-	return isAny(evaluating.Each(&of.tendedBy().lines, func(along *pointers[line]) (each []evaluating.Input[bool]) {
-		for _, l := range along.each() {
-			if l == needed {
-				return []evaluating.Input[bool]{evaluating.Fixed(true)}
-			}
-			if !standsOnItsOwn(l.to) {
-				each = append(each, hasBelow(l.to, needed))
-			}
-		}
-		return each
-	}))
-}
-
-func isAny(of evaluating.Input[[]bool]) evaluating.Input[bool] {
-	return evaluating.Of1(of, func(is []bool) bool { return slices.Contains(is, true) })
 }
 
 func unusable(d Dependency, p problem.Problem) problem.Problem {

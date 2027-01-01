@@ -37,6 +37,7 @@ type appNode struct {
 	listsOfTheApp
 	notifications *evaluating.Output[*gathered]
 	toSetUp       *evaluating.Output[*ToSetUp]
+	keptOpen      *evaluating.Output[[]keepsAppsOpen]
 	remotes       *evaluating.Output[*AsOf[[]runstatus.Remote]]
 	providers     *evaluating.Output[*AsOf[[]Provider]]
 	listable      *evaluating.Output[[]listable]
@@ -62,6 +63,11 @@ type hasStarted struct{ namedValue[bool] }
 func (*hasStarted) name() string { return thatItStarted }
 
 func (n *appNode) isShown() bool { return n.started.Load() != nil }
+
+type keepsAppsOpen struct {
+	by   string
+	apps []string
+}
 
 type streamsRunner struct{ *streams.Runner }
 

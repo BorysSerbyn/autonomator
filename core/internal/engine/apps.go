@@ -72,31 +72,49 @@ type keepsOpen interface {
 	keepsOpen() evaluating.Input[bool]
 }
 
-func (e *ExternalApp) keptOpenFor() evaluating.Input[[]string] {
-	above := alongWhatExists(e.g, func(n keepsOpen) evaluating.Input[keepsOpen] {
-		return evaluating.Of1(hasBelow(n, line{e, false}), func(has bool) keepsOpen {
-			if has {
-				return n
+func (g *graph) appsKeptOpen() evaluating.Function[[]keepsAppsOpen] {
+	return evaluating.Of1(alongWhatExists(g, func(n keepsOpen) evaluating.Input[[]keepsAppsOpen] {
+		return evaluating.Each(appsBelow(n), func(apps []string) []evaluating.Input[keepsAppsOpen] {
+			if len(apps) == 0 {
+				return nil
 			}
-			return nil
+			return []evaluating.Input[keepsAppsOpen]{evaluating.Of1(n.keepsOpen(), func(does bool) keepsAppsOpen {
+				if !does {
+					return keepsAppsOpen{}
+				}
+				return keepsAppsOpen{n.Key(), apps}
+			})}
 		})
+	}), func(each [][]keepsAppsOpen) []keepsAppsOpen { return slices.Concat(each...) })
+}
+
+func (e *ExternalApp) keptOpenFor() evaluating.Input[[]string] {
+	return evaluating.Of1(e.g.theApp().keptOpen, func(all []keepsAppsOpen) (by []string) {
+		for _, is := range all {
+			if slices.Contains(is.apps, e.Key()) {
+				by = append(by, is.by)
+			}
+		}
+		return by
 	})
-	each := evaluating.Each(above, func(above []keepsOpen) (each []evaluating.Input[string]) {
-		for _, n := range above {
-			if n != nil {
-				each = append(each, evaluating.Of1(n.keepsOpen(), func(does bool) string {
-					if does {
-						return n.Key()
-					}
-					return ""
-				}))
+}
+
+func appsBelow(n statustree.Node) evaluating.Input[[]string] {
+	of, tended := n.(thing)
+	if !tended {
+		return evaluating.Fixed[[]string](nil)
+	}
+	return evaluating.Of1(evaluating.Each(&of.tendedBy().lines, func(along *pointers[line]) (each []evaluating.Input[[]string]) {
+		for _, l := range along.each() {
+			if _, is := l.to.(*ExternalApp); is && !l.off {
+				each = append(each, evaluating.Fixed([]string{l.to.Key()}))
+			}
+			if !standsOnItsOwn(l.to) {
+				each = append(each, appsBelow(l.to))
 			}
 		}
 		return each
-	})
-	return evaluating.Of1(each, func(each []string) []string {
-		return slices.DeleteFunc(slices.Clone(each), func(by string) bool { return by == "" })
-	})
+	}), func(each [][]string) []string { return slices.Concat(each...) })
 }
 
 func (n *automation) keepsOpen() evaluating.Input[bool] {
