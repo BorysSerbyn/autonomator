@@ -59,11 +59,10 @@ func (rd readiness) lacksItself() []problem.Problem {
 }
 
 func (n *automation) whileOn() *automationDefinition {
-	is := evaluating.Now(n.set)
-	if off, _ := n.whyOff(is); off != "" {
-		return nil
+	if is := evaluating.Now(n.set); is.listens() {
+		return is.def
 	}
-	return is.runnable()
+	return nil
 }
 
 func (n *automation) whyOff(is automationSet) (why string, stays bool) {

@@ -23,6 +23,13 @@ func (c checksFor) Fire(context.Context, sequencer.Fired) error {
 	return nil
 }
 
+type aThingChanges struct{}
+
+func (aThingChanges) apply(g *graph) error {
+	g.writer.says(change{"a thing", anyone})
+	return nil
+}
+
 func TestACommandWaitsAMinuteForWhatItSetsOffAndACheckThatsAskedForUntilItsDone(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		g, h := newGraph(), checksFor{90 * time.Second}
@@ -30,7 +37,8 @@ func TestACommandWaitsAMinuteForWhatItSetsOffAndACheckThatsAskedForUntilItsDone(
 			t.Fatal(err)
 		}
 		began := time.Now()
-		if err := g.tellsOfWhatChanged(t.Context(), []change{{"a thing", anyone}}, true)(t.Context()); err != nil || time.Since(began) != time.Minute {
+		heeded, _ := g.writer.applied(t.Context(), aThingChanges{})
+		if err := heeded(t.Context()); err != nil || time.Since(began) != time.Minute {
 			t.Errorf("a command waited %s: %v", time.Since(began), err)
 		}
 		g.sequencer.Going.Wait()

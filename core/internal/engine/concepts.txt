@@ -23,6 +23,7 @@ the app's own hooks: ownhooks.go
 the app's own streams: ownstreams.go pinging.go
 the app's announcements: announcements.go
 control loop elements: elements.go
+goals: goals.go
 control loops: controlloops.go
 pruning: pruning.go
 what's long gone: longgone.go

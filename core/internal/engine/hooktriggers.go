@@ -2,7 +2,6 @@ package engine
 
 import (
 	"cmp"
-	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
@@ -36,7 +35,6 @@ type fromStateChange struct {
 	of     string
 	covers []fromStateChange
 	gate
-	brings func(part string) bool
 }
 
 type fromWithin struct {
@@ -66,10 +64,6 @@ func (g gate) only() evaluating.Input[bool] {
 
 func (t fromOutside) shows() bool { return !t.isNews }
 
-func anyThing(brings func(part string) bool) fromStateChange {
-	return fromStateChange{part: anyPart, brings: brings}
-}
-
 func (t fromOutside) wants() wanted {
 	return wanted{stream: t.Stream, part: t.about, event: t.Event}
 }
@@ -82,7 +76,6 @@ const (
 	theClock       = "the clock"
 	stateChanges   = "state changes"
 	justSubscribed = sequencer.JustSubscribed
-	anyPart        = ""
 )
 
 func onStream(stream string) fromOutside { return fromOutside{Stream: stream} }
@@ -121,15 +114,7 @@ func (t fromOutside) hears(hook string, ev occurrence.Observed) bool {
 	return ev.Reaches(hook) && (automations.On{Stream: t.Stream, Type: t.Event}).Matches(ev.Type)
 }
 
-func (t fromStateChange) hears(_ string, ev occurrence.Observed) bool {
-	if ev.Type == justSubscribed {
-		return true
-	}
-	if t.part != anyPart {
-		return true
-	}
-	return slices.ContainsFunc(ev.Parts, func(p occurrence.Part) bool { return p.ToAny && t.brings(p.Name) })
-}
+func (fromStateChange) hears(string, occurrence.Observed) bool { return true }
 
 func (t fromOutside) shownAs(by *runstatus.Waker) {
 	if t.Stream == theClock {
@@ -144,7 +129,7 @@ func (t fromStateChange) shownAs(by *runstatus.Waker) { by.Thing = cmp.Or(t.of, 
 type wanted struct{ stream, part, event string }
 
 func (w wanted) isIn(ev occurrence.Observed) bool {
-	return w.stream == ev.Stream && (w.part == anyPart || ev.Names(w.part))
+	return w.stream == ev.Stream && (w.part == "" || ev.Names(w.part))
 }
 
 func (w wanted) topic() sequencer.Topic { return sequencer.Topic{From: w.stream, What: w.part} }

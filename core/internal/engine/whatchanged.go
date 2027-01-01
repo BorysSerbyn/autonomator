@@ -27,37 +27,31 @@ func (g *graph) tellsOfWhatChanged(by context.Context, said []change, awaited bo
 		g.sequencer.Takes(by, ev)
 		return nil
 	}
-	over := g.sequencer.Follows(by, ev)
-	return func(ctx context.Context) error {
-		enough, done := aMinuteAtMost(ctx)
-		defer done()
-		_ = over(enough)
-		return ctx.Err()
-	}
+	return g.sequencer.Follows(by, ev)
 }
 
 func (g *graph) whatIsTold(said []change) []occurrence.Part {
-	toAny := map[string]bool{}
-	tells := func(part string, toIt bool) {
-		toAny[part] = toAny[part] || toIt
+	told := map[string]bool{}
+	tells := func(part string) {
+		told[part] = true
 		for _, wider := range g.writer.wider.Over(part) {
-			toAny[wider] = false
+			told[wider] = true
 		}
 	}
 	for _, c := range said {
-		tells(c.piece, false)
+		tells(c.piece)
 		if c.to != whoeverNamesIt {
-			tells(c.thing(), c.to == anyone)
+			tells(c.thing())
 		}
 	}
 	for _, asks := range g.writer.alsoTells {
-		if stream, so := asks(toAny); so {
-			tells(stream, false)
+		if stream, so := asks(told); so {
+			tells(stream)
 		}
 	}
-	parts := make([]occurrence.Part, 0, len(toAny))
-	for _, name := range slices.Sorted(maps.Keys(toAny)) {
-		parts = append(parts, occurrence.Part{Name: name, ToAny: toAny[name]})
+	parts := make([]occurrence.Part, 0, len(told))
+	for _, name := range slices.Sorted(maps.Keys(told)) {
+		parts = append(parts, occurrence.Part{Name: name})
 	}
 	return parts
 }

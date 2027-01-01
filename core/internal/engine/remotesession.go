@@ -13,17 +13,19 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 func (n *remoteNode) following() string { return "follow " + n.name }
 
-func (n *remoteNode) follow() (lines streams.Lines, key string, needed bool) {
-	at, loads := n.at()
-	otherApps := n.g.app.Settings().Bool(OtherAppsSetting)
-	return func(ctx context.Context, _ string, w io.Writer) error {
+func (n *remoteNode) follow(def *remoteDefinition, set settings.Values) whatItReads {
+	if def == nil {
+		return whatItReads{}
+	}
+	at, otherApps := def.Address, set.Bool(OtherAppsSetting)
+	return whatItReads{func(ctx context.Context, _ string, w io.Writer) error {
 		return remote.Follow(ctx, w, RemoteTransport(at, true), otherApps)
-	}, strings.Join([]string{at.Destination, at.Command, strconv.FormatBool(otherApps)}, "\x00"), loads
+	}, strings.Join([]string{at.Destination, at.Command, strconv.FormatBool(otherApps)}, "\x00"), true}
 }
 
 func (n *remoteNode) hear(_ context.Context, a *App, by sequencer.Fired) (ownChange[*remoteNode], error) {

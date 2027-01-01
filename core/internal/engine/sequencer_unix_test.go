@@ -252,17 +252,22 @@ func TestATickThatComesWhileAPlaceIsKeptIsKeptToo(t *testing.T) {
 	}
 }
 
-func TestAnAppThatWontOpenIsTriedOnceByWhatBeginsToNeedIt(t *testing.T) {
+func TestAnAppThatWontOpenIsTriedOnceByEachThatBeginsToNeedIt(t *testing.T) {
 	a := testApp(t)
 	shortAppWait(t)
 	log := filepath.Join(t.TempDir(), "tried")
 	addApp(t, a, "stuck", "exit 1\n", "echo >> '"+log+"'\n", true)
-	trustedProgram(t, a, "backup", "needs: [stuck]\n", "true\n")
-	setEnabled(t, a, "backup", false)
+	each := []string{"backup", "album"}
+	for _, name := range each {
+		trustedProgram(t, a, name, "needs: [stuck]\n", "true\n")
+		setEnabled(t, a, name, false)
+	}
 	pipelineOf(t, a)
 	worked(t, a.graph.says(t.Context(), theAppStarted.to(a.graph.theApp())))
-	if setEnabled(t, a, "backup", true); starts(log) != 1 {
-		t.Fatalf("tried %d times", starts(log))
+	for i, name := range each {
+		if setEnabled(t, a, name, true); starts(log) != i+1 {
+			t.Fatalf("with %d that need it, tried %d times", i+1, starts(log))
+		}
 	}
 }
 

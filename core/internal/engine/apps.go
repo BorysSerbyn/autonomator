@@ -3,8 +3,11 @@ package engine
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -64,8 +67,43 @@ func (s *appStore) inUse(g *graph, name string) error {
 	return nil
 }
 
-func (n *automation) keepsOpen(e *ExternalApp) bool {
-	return n.g.app.Settings().Bool("apps.keep-open") && hasBelow(n, line{e, false}) && n.assess().isOn()
+type keepsOpen interface {
+	statustree.Node
+	keepsOpen() evaluating.Input[bool]
 }
 
-func (n *providerNode) keepsOpen(e *ExternalApp) bool { return n.hasLine(line{e, false}) }
+func (e *ExternalApp) keptOpenFor() evaluating.Input[[]string] {
+	above := alongWhatExists(e.g, func(n keepsOpen) evaluating.Input[keepsOpen] {
+		return evaluating.Of1(hasBelow(n, line{e, false}), func(has bool) keepsOpen {
+			if has {
+				return n
+			}
+			return nil
+		})
+	})
+	each := evaluating.Each(above, func(above []keepsOpen) (each []evaluating.Input[string]) {
+		for _, n := range above {
+			if n != nil {
+				each = append(each, evaluating.Of1(n.keepsOpen(), func(does bool) string {
+					if does {
+						return n.Key()
+					}
+					return ""
+				}))
+			}
+		}
+		return each
+	})
+	return evaluating.Of1(each, func(each []string) []string {
+		return slices.DeleteFunc(slices.Clone(each), func(by string) bool { return by == "" })
+	})
+}
+
+func (n *automation) keepsOpen() evaluating.Input[bool] {
+	return evaluating.Of2(n.status, n.g.settings(), func(is *statustree.Status, set settings.Values) bool {
+		shown := is.Shows.(automationShown)
+		return set.Bool("apps.keep-open") && shown.readiness(is).isOn() && allTakenIn(shown.runNeeds, is.Below)
+	})
+}
+
+func (n *providerNode) keepsOpen() evaluating.Input[bool] { return evaluating.Fixed(true) }

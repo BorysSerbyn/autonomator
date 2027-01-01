@@ -13,6 +13,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -141,6 +142,10 @@ func (n *configFile) read() *configRead {
 
 func (is *configRead) installedPages() ([]string, error) {
 	return is.values.List(settings.InstalledPages), is.unread
+}
+
+func (g *graph) settings() evaluating.Input[settings.Values] {
+	return evaluating.State(partOf(configKey, "content"), func() settings.Values { return g.config().read().values })
 }
 
 func (a *App) Settings() settings.Values { return a.graph.config().read().values }

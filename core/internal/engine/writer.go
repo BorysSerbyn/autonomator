@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"slices"
 )
 
@@ -21,7 +22,18 @@ func (w *writer) applyAndAwait(ctx context.Context, ms ...Mutation) error {
 }
 
 func (w *writer) applied(by context.Context, ms ...Mutation) (heeded func(context.Context) error, err error) {
-	return w.applies(by, true, ms)
+	over, err := w.applies(by, true, ms)
+	return func(ctx context.Context) error {
+		enough, done := aMinuteAtMost(ctx)
+		defer done()
+		_ = over(enough)
+		return ctx.Err()
+	}, err
+}
+
+func (w *writer) applyAndFollow(ctx context.Context, ms ...Mutation) error {
+	over, err := w.applies(ctx, true, ms)
+	return errors.Join(err, over(ctx))
 }
 
 func (w *writer) applies(by context.Context, awaited bool, ms []Mutation) (heeded func(context.Context) error, err error) {

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -55,21 +56,27 @@ func (n *stateAndLog) close() {
 	}
 }
 
-type source func() (lines streams.Lines, key string, needed bool)
+type source = evaluating.Input[whatItReads]
+
+type whatItReads struct {
+	lines  streams.Lines
+	key    string
+	needed bool
+}
 
 type heldStream struct {
 	stateAndLog
 	streams.Stream
 	doing string
 	from  source
+	goal  streamGoal
 	fix   said.Text
 }
 
-func (s *heldStream) needed() (streams.Run, bool) {
-	lines, key, needed := s.from()
-	run := streams.Run{Stream: s.Stream, Key: key}
-	run.Stream.Open = streams.Reading(lines)
-	return run, needed
+func (s *heldStream) toRun(from whatItReads) toRun {
+	run := streams.Run{Stream: s.Stream, Key: from.key}
+	run.Stream.Open = streams.Reading(from.lines)
+	return toRun{run, from.needed}
 }
 
 func howFarGoes(stream string) string { return "how far " + logOf(stream) + " goes" }

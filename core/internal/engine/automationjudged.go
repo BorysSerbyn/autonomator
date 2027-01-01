@@ -52,6 +52,10 @@ func (is automationSet) runnable() *automationDefinition {
 	return is.def
 }
 
+func (is automationSet) listens() bool {
+	return is.installed && is.enabled && is.wrong == nil && is.untrusted == nil && is.runnable() != nil
+}
+
 func (n *automation) howItsSet(def *automationDefinition, why *unloaded, going *runningVersion, rec *trust.Record, paused *pause) automationSet {
 	there := def != nil || why != nil
 	is := automationSet{gone: !there && going != nil, installed: there, enabled: there && paused == nil, neverTrusted: rec == nil, outdated: map[string]string{}}

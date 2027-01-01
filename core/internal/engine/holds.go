@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
@@ -60,7 +61,9 @@ func (c *appsClaimed) apply(g *graph) error {
 	if err := c.refused(g); err != nil {
 		return err
 	}
+	now := time.Now()
 	for _, e := range c.apps() {
+		e.neededSince.Store(&now)
 		holds := slices.Contains(c.hold, e)
 		e.claims.Store(new(pointers[appClaim](append(e.claimsNow(), appClaim{c, holds}))))
 		if holds && e.closed.Load() == nil {

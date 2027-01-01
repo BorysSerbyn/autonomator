@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -155,8 +156,9 @@ func following(t *testing.T, a *App) (pass func()) {
 		judgedOn(t, a, g, time.Now())
 		follows := map[string]*remoteNode{}
 		for n := range installed[*remoteNode](g) {
-			_, key, _ := n.follow()
-			follows[key] = n
+			if reads := evaluating.Now(n.streams[0].from); reads.needed {
+				follows[reads.key] = n
+			}
 		}
 		for key, stop := range running {
 			if follows[key] == nil {
@@ -171,7 +173,7 @@ func following(t *testing.T, a *App) (pass func()) {
 			session, stop := context.WithCancel(ctx)
 			running[key] = stop
 			out, in := io.Pipe()
-			lines, _, _ := n.follow()
+			lines := evaluating.Now(n.streams[0].from).lines
 			wg.Go(func() { _ = in.CloseWithError(lines(session, "", in)) })
 			wg.Go(func() {
 				lines := bufio.NewScanner(out)

@@ -66,7 +66,7 @@ type streamStore struct{ place }
 func (s *streamStore) node(name string) definedByFile { return newStream(name) }
 
 func newStream(name string) *Stream {
-	s := &Stream{}
+	s := &Stream{goal: streamGoal{stream: name}}
 	s.store, s.name = Streams, name
 	return s
 }
@@ -150,6 +150,7 @@ type Stream struct {
 	row    *evaluating.Output[row[StreamFacts]]
 	stateAndLog
 	unmoved value[json.RawMessage]
+	goal    streamGoal
 }
 
 func (s *Stream) joined(g *graph) {

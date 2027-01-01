@@ -29,8 +29,7 @@ type Observed struct {
 }
 
 type Part struct {
-	Name  string
-	ToAny bool
+	Name string
 }
 
 func (e Observed) IsTheSame(as Observed) bool {
