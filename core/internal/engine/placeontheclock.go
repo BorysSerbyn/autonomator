@@ -58,11 +58,6 @@ func (n *automation) movesOn(by func(is occurrence.Place) []occurrence.Tick) own
 	return func(n *automation) error { n.isNowAt(new(next())); return nil }
 }
 
-func (n *automation) isNowAt(is *occurrence.Place) {
-	n.place.Store(is)
-	n.keepsAPlace.Store(new(is != nil && is.Kept() != nil))
-}
-
 func (n *automation) listener() occurrence.Listener {
 	l := occurrence.Listener{Name: n.name, Back: n.g.clock().read().back, Listens: n.listens, Ran: n.latestTimeSince, Heard: n.heardSince, Owed: func(missed occurrence.Observed) bool { return !n.isOver(missed) }}
 	if def := n.runnable(); def != nil {

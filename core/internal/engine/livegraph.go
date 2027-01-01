@@ -57,7 +57,7 @@ type writer struct {
 	changed   chan struct{}
 	heard     hears
 	wider     widening.Streams[statustree.Node]
-	lists     resting.Lists[Hook]
+	lists     resting.Lists[sequencer.Hook]
 	alsoTells []func(told map[string]bool) (stream string, so bool)
 	saying    sync.Mutex
 	said      []change

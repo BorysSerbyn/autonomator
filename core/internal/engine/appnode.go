@@ -19,6 +19,7 @@ type appNode struct {
 	boot        []part
 	desired     desiredGraph
 	exists      *existing.List
+	onceMade    func(came []thing) error
 	comesWith   namedValue[comesWithTheApp]
 	decider     *Controller
 	maker       *Controller

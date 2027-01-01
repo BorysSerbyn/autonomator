@@ -6,6 +6,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 func (n *automation) hearsWhatsInItsFile(def *automationDefinition) []fromOutside {
@@ -84,4 +85,23 @@ func (n *automation) takes(ev occurrence.Observed) bool {
 		return false
 	}
 	return true
+}
+
+func (g *graph) lacksAutomations() bool {
+	return !g.dataFolder().looked(Hooks) && anyOf(all[*automation](g), func(n *automation) bool { return !n.TakenIn() })
+}
+
+func (g *graph) whoTakes(stream string) streams.WhoTakes {
+	return func(ev occurrence.Observed) (names []string, known bool) {
+		if g.sequencer.StillBuilds() || g.lacksAutomations() {
+			return nil, false
+		}
+		ev.Stream = stream
+		for _, h := range g.sequencer.WhoHears(stream) {
+			if n, is := h.(Hook).of().(*automation); is && h.Wants(ev, false) && n.takes(ev) {
+				names = append(names, n.name)
+			}
+		}
+		return names, true
+	}
 }

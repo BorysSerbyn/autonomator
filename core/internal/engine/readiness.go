@@ -333,6 +333,11 @@ type savedAutomation struct {
 	Gaps       *toldOfGaps       `json:"gaps,omitempty"`
 }
 
+func (n *automation) isNowAt(is *occurrence.Place) {
+	n.place.Store(is)
+	n.keepsAPlace.Store(new(is != nil && is.Kept() != nil))
+}
+
 func (n *automation) saved() any {
 	v := savedAutomation{savedInstallation: n.kept(), Paused: n.paused.Load(), Settings: n.chosen(), Memories: n.remembered(), Waiting: n.waiting.ids(), HeardPings: n.heardPings.Load(), Here: n.here.Load(), Clock: n.isAt().Kept()}
 	if told := n.toldOfGaps(); !told.empty() {

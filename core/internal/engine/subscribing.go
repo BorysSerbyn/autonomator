@@ -9,8 +9,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 const (
@@ -39,9 +37,11 @@ func (n *appNode) keepsTheSubscriptions(context.Context, *App, tryAgain) (ownCha
 }
 
 func (g *graph) listensFromNow(things iter.Seq[thing]) {
-	var hooks []Hook
+	var hooks []sequencer.Hook
 	for n := range things {
-		hooks = slices.AppendSeq(hooks, n.itsHooks)
+		for h := range n.itsHooks {
+			hooks = append(hooks, h)
+		}
 		for _, e := range n.tendedBy().each {
 			hooks = append(hooks, e.hook, e.stream)
 		}
@@ -52,10 +52,10 @@ func (g *graph) listensFromNow(things iter.Seq[thing]) {
 	}
 }
 
-func (g *graph) listen(hooks []Hook) error {
+func (g *graph) listen(hooks []sequencer.Hook) error {
 	each := subscribing{}
 	for _, h := range hooks {
-		if is := g.asksToHear(h); !g.sequencer.HearsAlready(h, is) {
+		if is := g.asksToHear(h.(Hook)); !g.sequencer.HearsAlready(h, is) {
 			each[h] = is
 		}
 	}
@@ -63,18 +63,20 @@ func (g *graph) listen(hooks []Hook) error {
 		return err
 	}
 	for _, h := range hooks {
-		g.writer.lists.RestsOn(h, h.listRestsOn())
+		g.writer.lists.RestsOn(h, h.(Hook).listRestsOn())
 	}
 	return nil
 }
 
-func (g *graph) whatsGoneListensNoMore() error {
+func (g *graph) listensToWhatCame(came []thing) error {
 	each := subscribing{}
 	for _, h := range g.sequencer.Subscribers(g.standsNoMore) {
 		each[h] = nil
-		g.writer.lists.Forget(h.(Hook))
+		g.writer.lists.Forget(h)
 	}
-	return g.subscribes(each)
+	err := g.subscribes(each)
+	g.listensFromNow(slices.Values(came))
+	return err
 }
 
 type subscribing map[sequencer.Hook][]sequencer.Topic
@@ -121,24 +123,5 @@ func (g *graph) evaluated(yield func(thing, evaluates) bool) {
 				return
 			}
 		}
-	}
-}
-
-func (g *graph) lacksAutomations() bool {
-	return !g.dataFolder().looked(Hooks) && anyOf(all[*automation](g), func(n *automation) bool { return !n.TakenIn() })
-}
-
-func (g *graph) whoTakes(stream string) streams.WhoTakes {
-	return func(ev occurrence.Observed) (names []string, known bool) {
-		if g.sequencer.StillBuilds() || g.lacksAutomations() {
-			return nil, false
-		}
-		ev.Stream = stream
-		for _, h := range g.sequencer.WhoHears(stream) {
-			if n, is := h.(Hook).of().(*automation); is && h.Wants(ev, false) && n.takes(ev) {
-				names = append(names, n.name)
-			}
-		}
-		return names, true
 	}
 }

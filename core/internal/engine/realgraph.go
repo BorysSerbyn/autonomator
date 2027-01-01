@@ -73,9 +73,7 @@ func makeWhatShouldExist(_ context.Context, a *App, _ tryAgain) (ownChange[*appN
 		if len(moved) == 0 {
 			return nil
 		}
-		err := a.graph.whatsGoneListensNoMore()
-		a.graph.listensFromNow(slices.Values(came))
-		return err
+		return n.onceMade(came)
 	}, nil
 }
 
