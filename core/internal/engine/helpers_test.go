@@ -821,11 +821,19 @@ func addPlugin(t *testing.T, a *App, name, source string) *Plugin {
 	return a.graph.pluginNamed(name)
 }
 func (p *pipeline) prints(stream string, evs []occurrence.Observed) {
-	p.runner.Change(stream, streams.Read{At: time.Now(), Events: evs})
+	p.runner.Change(stream, streams.Read{At: time.Now(), Events: from(stream, evs)})
 }
 
 func (p *pipeline) heard(stream string, evs []occurrence.Observed) {
-	p.a.graph.handsOn(p.sequencer.WaitsUnder(), stream, evs, false)
+	p.a.graph.handsOn(p.sequencer.WaitsUnder(), stream, from(stream, evs), false)
+}
+
+func from(stream string, evs []occurrence.Observed) []occurrence.Observed {
+	evs = slices.Clone(evs)
+	for i := range evs {
+		evs[i].Stream = stream
+	}
+	return evs
 }
 
 func addProvider(t *testing.T, a *App, name string, fields map[string]string) {

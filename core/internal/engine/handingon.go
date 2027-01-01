@@ -43,10 +43,6 @@ func (n *stateAndLog) takes(g *graph, of thing, stream string, r streams.Read) e
 }
 
 func (g *graph) handsOn(ctx context.Context, stream string, evs []occurrence.Observed, again bool) {
-	evs = slices.Clone(evs)
-	for i := range evs {
-		evs[i].Stream = stream
-	}
 	if _, read := g.streamCalled(stream); !read.keepsItsLog() {
 		g.sequencer.Takes(ctx, evs...)
 		return
