@@ -13,7 +13,10 @@ type Given struct {
 
 func (s *Sequencer) Gives(by context.Context, each ...Given) (ended func(ctx context.Context) error) {
 	w := newWaiter(false)
-	s.gives(whoAwaits(by, w), each)
+	s.mu.Lock()
+	who := whoAwaits(by, w)
+	s.mu.Unlock()
+	s.gives(who, each)
 	w.ends(nil)
 	return w.wait
 }

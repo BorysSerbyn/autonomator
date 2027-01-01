@@ -71,6 +71,7 @@ func (t Topic) compare(with Topic) int {
 }
 
 func inOrder(topics []Topic) []Topic {
+	topics = slices.Clone(topics)
 	slices.SortFunc(topics, Topic.compare)
 	return slices.Compact(topics)
 }

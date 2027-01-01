@@ -79,6 +79,21 @@ func TestAHookGoesOnlyForAnEventItWants(t *testing.T) {
 	})
 }
 
+func TestAHookThatAsksForTheSameTwiceHearsItOnceAndIsntSubscribedAnew(t *testing.T) {
+	onAFakeClock(t, func(t *testing.T, r *recorder) {
+		h := r.hook("h", Sensor, 0, stateChanges, "another stream", stateChanges)
+		asks := []Topic{{From: stateChanges}, {From: "another stream"}, {From: stateChanges}}
+		for range 2 {
+			if !r.HearsAlready(h, asks) {
+				t.Errorf("it's subscribed anew to %v", asks)
+			}
+		}
+		r.says("a")
+		r.Going.Wait()
+		r.wants("said once", "h a")
+	})
+}
+
 func TestWhatsSaidWhileTheGraphIsBuiltReachesTheHooksThatMakes(t *testing.T) {
 	onAFakeClock(t, func(t *testing.T, r *recorder) {
 		builds := r.hook("builds", Builder, 0, "what exists")
