@@ -177,7 +177,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 - **Watching is always read-only**; only an action asks for more
 
 ## The relay
-- **A binary of its own**, `autono-relay`, for amd64 and arm64. It works with any core on the same protocol, except that the evaluators view needs both on the same version
+- **A binary of its own**, `autono-relay`, for amd64 and arm64. It works with any core on the same protocol, except that the automations and evaluators views need both on the same version
 - **`relay.yaml`** holds where it listens (`127.0.0.1:8470` unless I change it), the proxies it trusts, whether it pushes and updates itself, the heartbeat address, and its remotes. The folders are given by `--config` and `--state`, and it needs to write only the second
 - **It reaches cores with its own SSH key and known hosts**, never mine, and prints the `authorized_keys` line a core needs
 - **Pages are never cached**

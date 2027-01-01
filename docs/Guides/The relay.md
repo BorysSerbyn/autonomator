@@ -91,10 +91,12 @@ It opens on its own, without the browser's bars. A page updates by itself within
 On a core's page, the graph button beside its name draws that core's tree, as the desktop app's graph does: the core in the middle, what it runs and needs on rings around it, each with its status dot.
 - **Move around** by dragging and pinching; double-tap to zoom in, and use + and −. The corner button shows it all. Names show once you've zoomed to full size
 - **Tap a thing** to light up what it's joined to and see its state in a card; **Open** goes to its runs when it's a routine or a hook. Tap elsewhere, or ×, to close it
-- **Control loops**, at the top when that core has `app.dev-mode` on, switches to another view: how each thing is checked and kept as you asked, with its sensors coming up from the line marked outside and its actuators going back down. **Evaluators**, beside it, shows how the core works out each thing it shows, its status among them, and plays each change as it happens; it needs the relay and the core on the same version. **Relies on** goes back. **Relies on** and **Control loops** each remember which kinds you hid
+- **Automations**, at the top, switches to another view: which streams feed your automations, and what's running and waiting its turn, live. Tap an automation to see its hooks. It needs the relay and the core on the same version
+- **Evaluators** and **Control loops** are beside it when that core has `app.dev-mode` on. The first shows how the core works out each thing it shows, its status among them, and plays each change as it happens; it needs the same version on both sides too. The second shows how each thing is checked and kept as you asked, with its sensors coming up from the line marked outside and its actuators going back down
+- **Relies on** goes back. It and **Control loops** each remember which kinds you hid
 - **The chips along the bottom** say what each icon is. Tap one to hide that kind (it turns grey and dashed), and again to bring it back; swipe the row for the rest. It opens with the app's own machinery hidden
 
-It follows the core while it's open. A core that says "serve doesn't run status" is older than the graph: it shows once that core updates. One without the switch has dev mode off, or is older than those views.
+It follows the core while it's open. A core that says "serve doesn't run status" is older than the graph: it shows once that core updates. One without the switch is older than those views.
 
 ## Notifications
 The relay pushes what turns red on your cores (a run that failed or was missed, a stream failing, an update) to your phone, and says when it hasn't reached a core for 2 minutes, then when it's back. What a routine sends you in its run stays on your desktops. Nothing from before the relay first reached a core is sent. After the relay has been off a while, it sends the newest 10 it missed, and one "<N> more notifications" for the rest.
