@@ -151,7 +151,7 @@ func (g *graph) listOf(h Hook) list {
 func (n *appNode) canLookWith(s *Sensor) (can bool, restsOn []string) {
 	can, restsOn = n.runner.Load() != nil, []string{partOf(theAppsKey, whatRunsTheStreams)}
 	if s.needsNoPath {
-		can, restsOn = n.begun(), []string{partOf(theAppsKey, thatItBegan)}
+		can, restsOn = n.looks.Load() != nil, []string{n.looks.Triggers()[0].Name()}
 	}
 	if of, is := s.node.(definedByFile); is {
 		taken := &of.fromFile().taken

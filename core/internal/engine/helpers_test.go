@@ -578,7 +578,7 @@ func ticksOn(t testing.TB, p *pipeline) func(now time.Time) {
 		tick := occurrence.Tick{Since: since, At: now}
 		since = now
 		p.heard(theClock, []occurrence.Observed{{ID: now.Format(time.RFC3339Nano), Type: occurrence.Ticked, At: now, Stream: theClock, Data: tick.Data()}})
-		for _, each := range whatItsTimeFor(tick) {
+		for _, each := range whatItsTimeFor(tick.Since, now) {
 			p.heard(itsTime, []occurrence.Observed{{ID: now.Format(time.RFC3339Nano), Type: each, At: now, Stream: itsTime}})
 		}
 	}
