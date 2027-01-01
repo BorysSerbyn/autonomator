@@ -26,6 +26,8 @@ type kept[V any] struct {
 
 func (k *kept[V]) Triggers() []evaluating.Trigger { return []evaluating.Trigger{{Piece: k.told.piece}} }
 
+func (*kept[V]) RestsOn() []evaluating.Trigger { return nil }
+
 func (k *kept[V]) Given(*evaluating.Look) (*V, bool) { return k.Load(), true }
 
 func (k *kept[V]) Load() *V { return k.is.Load() }

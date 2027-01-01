@@ -195,6 +195,13 @@ func (g *graph) afterEachChange(f func(changed []string, shown bool)) {
 	})
 }
 
+func (g *graph) listensToItsNewHooks(n thing) {
+	_ = g.writer.apply(&changeOf[thing]{n, func(n thing) error {
+		g.listensFromNow(slices.Values([]thing{n}))
+		return nil
+	}})
+}
+
 type everythingChanged struct{}
 
 func (*everythingChanged) apply(g *graph) error {
@@ -208,8 +215,8 @@ func (g *graph) withNothingFollowing(do func()) (said []string) {
 	follows := g.writer.heard
 	g.writer.onceWritten(func(_ context.Context, cs []change, _ bool) func(context.Context) error {
 		for _, c := range cs {
-			if of := c.thing(); !slices.Contains(said, of) {
-				said = append(said, of)
+			if !slices.Contains(said, c.piece) {
+				said = append(said, c.piece)
 			}
 		}
 		return func(context.Context) error { return nil }
@@ -306,7 +313,7 @@ func hooksThatRan(t testing.TB, g *graph) (sinceLast func() []string) {
 
 func heardBy(g *graph, ev occurrence.Observed) (hooks []Hook) {
 	for h := range g.hooks {
-		if slices.ContainsFunc(h.hearsOf(), func(t sequencer.Topic) bool { return wanted{stream: t.From, part: t.What}.isIn(ev) }) && h.Wants(ev, false) {
+		if hears, _ := h.itsList(); slices.ContainsFunc(hears, func(t sequencer.Topic) bool { return wanted{stream: t.From, part: t.What}.isIn(ev) }) && h.Wants(ev, false) {
 			hooks = append(hooks, h)
 		}
 	}
@@ -616,7 +623,7 @@ func (g *graph) eachStatus(saw func(*wholeStatus)) {
 	n := g.theApp()
 	g.evaluator(n, "what the test sees", evaluating.Of1(n.whole, func(is *wholeStatus) bool { saw(is); return true }))
 	_ = g.writer.applyAndAwait(context.Background(), &changeOf[*appNode]{n, func(n *appNode) error {
-		g.writer.says(change{partOf(n.Key(), whatExists), whoeverNamesIt})
+		g.listensFromNow(slices.Values([]thing{n}))
 		return nil
 	}})
 }

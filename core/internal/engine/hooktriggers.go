@@ -16,10 +16,10 @@ import (
 type input interface {
 	fromOutside | fromStateChange | fromInput | fromOutput | fromWithin
 	hears(hook string, ev occurrence.Observed) bool
-	takesOn() func(ev occurrence.Observed) bool
 	inForce() bool
 	shownAs(by *runstatus.Waker)
 	wants() wanted
+	shows() bool
 	only() evaluating.Input[bool]
 }
 
@@ -27,9 +27,8 @@ type fromOutside struct {
 	Stream string
 	Event  string
 	about  string
+	isNews bool
 	gate
-	brings func(ev occurrence.Observed) bool
-	takes  func(ev occurrence.Observed) bool
 }
 
 type fromStateChange struct {
@@ -56,6 +55,8 @@ type gate struct{ while evaluating.Input[bool] }
 
 func (g gate) inForce() bool { return g.while == nil || evaluating.Now(g.while) }
 
+func (gate) shows() bool { return true }
+
 func (g gate) only() evaluating.Input[bool] {
 	if g.while == nil {
 		return evaluating.Fixed(true)
@@ -63,10 +64,7 @@ func (g gate) only() evaluating.Input[bool] {
 	return g.while
 }
 
-func (t fromOutside) bringing(brings func(ev occurrence.Observed) bool) fromOutside {
-	t.brings = brings
-	return t
-}
+func (t fromOutside) shows() bool { return !t.isNews }
 
 func anyThing(brings func(part string) bool) fromStateChange {
 	return fromStateChange{part: anyPart, brings: brings}
@@ -116,9 +114,6 @@ func (t fromStateChange) onlyWhile(on evaluating.Input[bool]) fromStateChange {
 }
 
 func (t fromOutside) hears(hook string, ev occurrence.Observed) bool {
-	if t.brings != nil && !t.brings(ev) {
-		return false
-	}
 	if tick, ticked := occurrence.TickOf(ev); ticked && t.Stream == theClock && t.Event != "" {
 		_, came := occurrence.Schedule(t.Event).Within(hook, tick)
 		return came
@@ -143,11 +138,6 @@ func (t fromOutside) shownAs(by *runstatus.Waker) {
 		by.Stream = t.Stream
 	}
 }
-
-func (t fromOutside) takesOn() func(ev occurrence.Observed) bool     { return t.takes }
-func (t fromStateChange) takesOn() func(ev occurrence.Observed) bool { return nil }
-func (fromInput) takesOn() func(ev occurrence.Observed) bool         { return nil }
-func (fromOutput) takesOn() func(ev occurrence.Observed) bool        { return nil }
 
 func (t fromStateChange) shownAs(by *runstatus.Waker) { by.Thing = cmp.Or(t.of, by.Thing) }
 

@@ -19,8 +19,10 @@ type appNode struct {
 	boot        []part
 	desired     desiredGraph
 	exists      *existing.List
+	onceMade    func(came []thing) error
 	comesWith   namedValue[comesWithTheApp]
 	decider     *Controller
+	maker       *Controller
 	keeper      *Controller
 	running     hasBegun
 	started     hasStarted
@@ -50,13 +52,6 @@ const thatItBegan = "that it began"
 type hasBegun struct{ namedValue[bool] }
 
 func (*hasBegun) name() string { return thatItBegan }
-
-type linesAndWhatExists struct {
-	lines  *pointers[line]
-	exists existing.Now
-}
-
-func (n *appNode) along() any { return linesAndWhatExists{n.lines.Load(), n.exists.Now()} }
 
 func (n *appNode) begun() bool { return n.running.Load() != nil }
 

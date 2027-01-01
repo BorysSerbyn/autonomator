@@ -10,7 +10,6 @@ import (
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -82,15 +81,7 @@ func (g *graph) settle(ctx context.Context) error {
 	if err := g.sequencer.OnceBuilt(ctx); err != nil {
 		return err
 	}
-	folder := g.dataFolder()
-	if err := g.sequencer.OnceDone(ctx, folder.looker); err != nil {
-		return err
-	}
-	var changed error
-	if !folder.isAsItWasSeen() {
-		changed = g.followsForAMinute(ctx, []sequencer.Event{myFilesChanged})
-	}
-	return errors.Join(changed, g.sequencer.OnceBuilt(ctx))
+	return errors.Join(g.followsForAMinute(ctx, itsFilesAreNeeded.to(g.dataFolder())), g.sequencer.OnceBuilt(ctx))
 }
 
 type fileWritten struct {

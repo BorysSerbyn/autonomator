@@ -24,15 +24,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
-	"github.com/BorysSerbyn/autonomator/core/internal/watch"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 const readAgain = time.Minute
 
 const watchingMyFiles = "watch the installations"
-
-var myFilesChanged = sequencer.Event{Stream: watchingMyFiles, Type: watch.FilesChanged}
 
 type dataFolder struct {
 	leafOfTheApp
@@ -129,15 +126,6 @@ func (n *dataFolder) versions() map[string]versionSeen {
 		is[of.Key()] = versionSeen{version, looked}
 	}
 	return is
-}
-
-func (n *dataFolder) isAsItWasSeen() bool {
-	was, held := n.files.Load(), n.converted.Load()
-	if was == nil || held != nil && held.waitsToSee() {
-		return false
-	}
-	is, err := n.g.app.Layout.look(*was, n.untaken.all())
-	return err == nil && evaluating.Same(*was, is)
 }
 
 func (n *dataFolder) stillUntaken() atomicfile.States {

@@ -42,7 +42,7 @@ func (g *graph) listeningSince(raw json.RawMessage) error {
 		}
 		p := n.isAt()
 		p.Listening = &occurrence.Listening{Schedule: def.Config.Schedule, Since: since}
-		n.place.Store(&p)
+		n.isNowAt(&p)
 	}
 	return nil
 }

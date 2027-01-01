@@ -9,6 +9,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/resting"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/widening"
@@ -56,6 +57,7 @@ type writer struct {
 	changed   chan struct{}
 	heard     hears
 	wider     widening.Streams[statustree.Node]
+	lists     resting.Lists[sequencer.Hook]
 	alsoTells []func(told map[string]bool) (stream string, so bool)
 	saying    sync.Mutex
 	said      []change

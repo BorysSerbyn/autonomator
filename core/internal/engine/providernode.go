@@ -61,6 +61,7 @@ type providerNode struct {
 	hitUnrecorded namedValue[usage.Windows]
 	set           *evaluating.Output[setProvider]
 	row           *evaluating.Output[*Provider]
+	usageReader   *Sensor
 }
 
 type servedRead = stamped[llm.Served]

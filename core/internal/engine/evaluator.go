@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -26,9 +27,11 @@ func changesSoFar(ev occurrence.Observed) []passing.Change {
 	return nil
 }
 
+const workOut = "work out "
+
 func (g *graph) evaluator[V any](of thing, name string, works evaluating.Function[V]) *evaluating.Output[V] {
 	out := evaluating.NewOutput(partOf(of.Key(), name), works)
-	f := &Evaluator{g: g, node: of, does: deed{name: "work out " + out.Name()}, kind: sequencer.Evaluator, triggers: inputsOf(works)}
+	f := &Evaluator{g: g, node: of, does: deed{name: workOut + out.Name()}, kind: sequencer.Evaluator, triggers: inputsOf(works)}
 	f.act = func(_ context.Context, _ *App, by sequencer.Fired) (is toWhoListens, err error) {
 		to, moved, err := out.WorksOut()
 		if err != nil {
@@ -69,7 +72,20 @@ type outputStream struct {
 
 func (s *outputStream) Name() string { return s.name }
 
+func (g *graph) whatEachHears(output string) (names []string) {
+	for _, t := range g.sequencer.WhatAPipeHears(workOut + output) {
+		names = append(names, cmp.Or(t.What, t.From))
+	}
+	return names
+}
+
 func (s *outputStream) of() statustree.Node { return s.node }
+
+func (*outputStream) whyFailed() string { return "" }
+
+func (s *outputStream) itsList() (hears []sequencer.Topic, restsOn []string) {
+	return []sequencer.Topic{{From: workOut + s.name}}, nil
+}
 
 func (*outputStream) Kind() sequencer.Kind { return sequencer.Stream }
 
@@ -103,18 +119,23 @@ func outputNow[V any](g *graph, out *evaluating.Output[V]) (is V, err error) {
 }
 
 type inputs struct {
-	of interface{ Triggers() []evaluating.Trigger }
+	of interface {
+		Triggers() []evaluating.Trigger
+		RestsOn() []evaluating.Trigger
+	}
 }
 
 func inputsOf[V any](works evaluating.Function[V]) evaluating.Input[[]fromInput] {
 	return inputs{works}
 }
 
-func (in inputs) Triggers() []evaluating.Trigger { return in.of.Triggers() }
+func (in inputs) Triggers() []evaluating.Trigger { return in.of.RestsOn() }
+
+func (inputs) RestsOn() []evaluating.Trigger { return nil }
 
 func (in inputs) Given(*evaluating.Look) (once []fromInput, known bool) {
 	seen := map[evaluating.Trigger]bool{}
-	for _, t := range in.Triggers() {
+	for _, t := range in.of.Triggers() {
 		if !seen[t] {
 			seen[t] = true
 			once = append(once, fromInput{Trigger: t})

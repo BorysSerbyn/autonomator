@@ -18,19 +18,14 @@ type subscriptions struct {
 	heardBy   map[Topic][]Hook
 	putsOut   map[string]Hook
 	steps     map[Hook]int
-	newcomers [kinds][]newcomer
-}
-
-type newcomer struct {
-	Hook
-	isNew bool
+	newcomers [kinds][]Hook
 }
 
 func (s *Sequencer) Subscribe(each map[Hook][]Topic) (moved []string, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.hears == nil {
-		s.subscriptions = subscriptions{map[Hook][]Topic{}, map[Topic][]Hook{}, map[string]Hook{}, map[Hook]int{}, [kinds][]newcomer{}}
+		s.subscriptions = subscriptions{map[Hook][]Topic{}, map[Topic][]Hook{}, map[string]Hook{}, map[Hook]int{}, [kinds][]Hook{}}
 	}
 	were := make(map[Hook][]Topic, len(each))
 	sources, newcomers := map[string]bool{}, s.newcomers
@@ -40,7 +35,7 @@ func (s *Sequencer) Subscribe(each map[Hook][]Topic) (moved []string, err error)
 		were[h] = was
 		s.hearsNow(h, to, more, less)
 		if looksAtHowThingsAre[h.Kind()] && to != nil && (was == nil || len(more) > 0) {
-			newcomers[h.Kind()] = append(newcomers[h.Kind()], newcomer{h, was == nil})
+			newcomers[h.Kind()] = append(newcomers[h.Kind()], h)
 		}
 		for _, t := range slices.Concat(more, less) {
 			sources[t.From] = true
@@ -55,6 +50,7 @@ func (s *Sequencer) Subscribe(each map[Hook][]Topic) (moved []string, err error)
 		return nil, err
 	}
 	s.newcomers = newcomers
+	s.knowsWhoHasYetToLook(were)
 	for _, h := range s.hooks {
 		if h.inLine && h.kind == Evaluator {
 			s.waitsForItsTurn(h)
@@ -64,7 +60,7 @@ func (s *Sequencer) Subscribe(each map[Hook][]Topic) (moved []string, err error)
 	return slices.Collect(maps.Keys(sources)), nil
 }
 
-var looksAtHowThingsAre = [kinds]bool{Builder: true, Pruner: true, Controller: true, Evaluator: true, Actuator: true}
+var looksAtHowThingsAre = [kinds]bool{Builder: true, Unawaited: true, Controller: true, Evaluator: true, Actuator: true}
 
 func (t Topic) compare(with Topic) int {
 	return cmp.Or(strings.Compare(t.From, with.From), strings.Compare(t.What, with.What))
@@ -225,16 +221,17 @@ func (s *Sequencer) Subscribers(that func(h Hook) bool) (out []Hook) {
 	return out
 }
 
-func (s *Sequencer) Hears(h Hook) bool {
+func (s *Sequencer) WhatAPipeHears(hook string) []Topic {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.hears[h] != nil
+	return s.hears[s.putsOut[hook]]
 }
 
 func (s *Sequencer) HearsAlready(h Hook, these []Topic) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return slices.Equal(s.hears[h], inOrder(these))
+	is := s.hears[h]
+	return (is == nil) == (these == nil) && slices.Equal(is, inOrder(these))
 }
 
 func (s *Sequencer) WhoHears(source string) []Hook {

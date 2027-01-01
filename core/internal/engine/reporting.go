@@ -55,7 +55,7 @@ func (g *graph) toLog(is evaluating.Moved[*wholeStatus], through []passing.Chang
 	now, statuses := is.Is.all.drawn().Snapshot, sync.OnceValue(g.statuses)
 	red := reporters.WhatTurnedRed(was, now, func(key string) bool { return statuses()[key] != nil })
 	lines := reporters.Logged(was, now, red)
-	lines = append(lines, stories.Of(red, since, through, func(key string) evaluating.Tree { return evaluating.TreeOf(statuses()[key]) })...)
+	lines = append(lines, stories.Of(red, since, through, func(key string) evaluating.Tree { return evaluating.TreeOf(statuses()[key].Name(), g.whatEachHears) })...)
 	if len(lines) == 0 {
 		return nil
 	}

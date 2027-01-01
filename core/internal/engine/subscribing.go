@@ -2,15 +2,13 @@ package engine
 
 import (
 	"context"
+	"iter"
 	"maps"
 	"slices"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 const (
@@ -28,89 +26,109 @@ func (g *graph) listenersTo(stream string) (out []statustree.Node) {
 	return out
 }
 
-type subscribing map[sequencer.Hook][]sequencer.Topic
+const whoseListsMoved = "whose lists moved"
 
-func (g *graph) asksToHear(h Hook) (of []sequencer.Topic) {
-	if h.Kind() == sequencer.Builder || g.theApp().begun() {
-		return h.hearsOf()
-	}
-	for _, t := range h.hearsOf() {
-		if t.From != stateChanges {
-			of = append(of, t)
-		}
-	}
-	return of
+func (g *graph) whoseListsMove(told map[string]bool) (stream string, so bool) {
+	return partOf(theAppsKey, whoseListsMoved), g.writer.lists.Changed(maps.Keys(told))
 }
 
-func (g *graph) subscribesAnew(thingNamed string) bool {
-	n, _ := g.exists.At(thingNamed).(thing)
-	return n != nil && (len(g.toSubscribeAnew(n, false)) > 0 || !g.isWired(n))
-}
-
-func (g *graph) toSubscribeAnew(n thing, all bool) subscribing {
-	anew := subscribing{}
-	for h := range n.itsHooks {
-		if !all && h.alwaysHearsTheSame() && g.sequencer.Hears(h) {
-			continue
-		}
-		if is := g.asksToHear(h); !g.sequencer.HearsAlready(h, is) {
-			anew[h] = is
-		}
-	}
-	return anew
-}
-
-func (g *graph) isWired(n thing) bool {
-	each := n.tendedBy().each
-	return len(each) == 0 || !g.theApp().isShown() || each[0].puts.Wired().Along == n.along()
-}
-
-func (n *appNode) keepsTheSubscriptions(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*appNode], error) {
-	each, wired := subscribing{}, map[evaluating.Heard]evaluating.Wiring{}
-	isNamed, everything := n.namedIn(by.Observed)
-	for of := range all[thing](n.g) {
-		if isNamed(of.Key()) {
-			maps.Copy(each, n.g.toSubscribeAnew(of, everything))
-		}
-		if along := of.along(); !n.g.isWired(of) {
-			for _, e := range of.tendedBy().each {
-				inputs := evaluating.Now(e.hook.triggers)
-				wired[e.puts] = evaluating.Wiring{Hears: eachTriggerOf(inputs), Along: along}
-				each[e.hook], each[e.stream] = topicsOf(inputs), []sequencer.Topic{{From: e.hook.Name()}}
-			}
-		}
-	}
-	if isNamed(partOf(n.Key(), whatExists)) {
-		for _, h := range n.g.sequencer.Subscribers(n.g.standsNoMore) {
-			each[h] = nil
-		}
-	}
-	if len(each) == 0 {
-		return nil, nil
-	}
+func (n *appNode) keepsTheSubscriptions(context.Context, *App, tryAgain) (ownChange[*appNode], error) {
+	lists := &n.g.writer.lists
+	var moved []sequencer.Hook
+	n.g.writer.betweenChanges(func() { moved = lists.Renews() })
+	is := n.g.listsOf(moved)
 	return func(n *appNode) error {
-		if err := n.g.subscribes(each); err != nil {
-			return err
+		gone := func(h sequencer.Hook) bool { return !lists.HasMoved(h) }
+		maps.DeleteFunc(is.hears, func(h sequencer.Hook, _ []sequencer.Topic) bool { return gone(h) })
+		maps.DeleteFunc(is.restOn, func(h sequencer.Hook, _ []string) bool { return gone(h) })
+		err := n.g.listens(is)
+		if again := lists.Renewed(); again && err == nil {
+			n.g.saysWhoseListsMoved()
 		}
-		for puts, as := range wired {
-			puts.Wires(as)
-		}
-		return nil
+		return err
 	}, nil
 }
 
-func (n *appNode) namedIn(evs []sequencer.Event) (isNamed func(part string) bool, everything bool) {
-	named := map[string]bool{}
-	for _, ev := range evs {
-		for _, p := range ev.Parts {
-			named[p.Name] = true
+func (g *graph) saysWhoseListsMoved() {
+	g.writer.says(change{partOf(theAppsKey, whoseListsMoved), whoeverNamesIt})
+}
+
+func (g *graph) listensFromNow(things iter.Seq[thing]) {
+	var hooks []sequencer.Hook
+	for n := range things {
+		for h := range n.itsHooks {
+			hooks = append(hooks, h)
+		}
+		for _, e := range n.tendedBy().each {
+			hooks = append(hooks, e.hook, e.stream)
 		}
 	}
-	everything = len(named) == 0 || named[partOf(n.Key(), thatItBegan)] || n.keeper.whyFailed() != ""
-	return func(part string) bool { return everything || named[part] }, everything
+	if err := g.listens(g.listsOf(hooks)); err != nil {
+		g.writer.lists.Move(slices.Values(hooks))
+		g.saysWhoseListsMoved()
+	}
+}
+
+type lists struct {
+	hears  subscribing
+	restOn map[sequencer.Hook][]string
+}
+
+func (g *graph) listsOf(hooks []sequencer.Hook) lists {
+	is := lists{subscribing{}, make(map[sequencer.Hook][]string, len(hooks))}
+	for _, h := range hooks {
+		hears, restsOn := g.listOf(h.(Hook))
+		if is.restOn[h] = restsOn; !g.sequencer.HearsAlready(h, hears) {
+			is.hears[h] = hears
+		}
+	}
+	return is
+}
+
+func (g *graph) listens(is lists) error {
+	if err := g.subscribes(is.hears); err != nil {
+		return err
+	}
+	for h, pieces := range is.restOn {
+		g.writer.lists.RestsOn(h, pieces)
+	}
+	return nil
+}
+
+func (g *graph) listensToWhatCame(came []thing) error {
+	each := subscribing{}
+	for _, h := range g.sequencer.Subscribers(g.standsNoMore) {
+		each[h] = nil
+		g.writer.lists.Forget(h)
+	}
+	err := g.subscribes(each)
+	g.listensFromNow(slices.Values(came))
+	return err
+}
+
+type subscribing map[sequencer.Hook][]sequencer.Topic
+
+func (g *graph) listOf(h Hook) (hears []sequencer.Topic, restsOn []string) {
+	app := g.theApp()
+	switch h.Kind() {
+	case sequencer.Evaluator, sequencer.Stream:
+		if !app.isShown() {
+			return nil, []string{partOf(theAppsKey, thatItStarted)}
+		}
+		hears, restsOn = h.itsList()
+		return append([]sequencer.Topic{}, hears...), restsOn
+	case sequencer.Controller, sequencer.Unawaited, sequencer.Actuator:
+		if !app.begun() {
+			return nil, []string{partOf(theAppsKey, thatItBegan)}
+		}
+	}
+	return h.itsList()
 }
 
 func (g *graph) subscribes(each subscribing) error {
+	if len(each) == 0 {
+		return nil
+	}
 	moved, err := g.sequencer.Subscribe(each)
 	if err != nil {
 		return err
@@ -124,14 +142,6 @@ func (g *graph) subscribes(each subscribing) error {
 	return nil
 }
 
-func eachTriggerOf(inputs []fromInput) []evaluating.Trigger {
-	triggers := make([]evaluating.Trigger, len(inputs))
-	for i, in := range inputs {
-		triggers[i] = in.Trigger
-	}
-	return triggers
-}
-
 func (g *graph) evaluated(yield func(thing, evaluates) bool) {
 	for n := range all[thing](g) {
 		for _, e := range n.tendedBy().each {
@@ -139,24 +149,5 @@ func (g *graph) evaluated(yield func(thing, evaluates) bool) {
 				return
 			}
 		}
-	}
-}
-
-func (g *graph) lacksAutomations() bool {
-	return !g.dataFolder().looked(Hooks) && anyOf(all[*automation](g), func(n *automation) bool { return !n.TakenIn() })
-}
-
-func (g *graph) whoTakes(stream string) streams.WhoTakes {
-	return func(ev occurrence.Observed) (names []string, known bool) {
-		if g.sequencer.StillBuilds() || g.lacksAutomations() {
-			return nil, false
-		}
-		ev.Stream = stream
-		for _, h := range g.sequencer.WhoHears(stream) {
-			if h.(Hook).takes(ev) {
-				names = append(names, h.(Hook).of().Name())
-			}
-		}
-		return names, true
 	}
 }

@@ -117,11 +117,11 @@ func (e *ExternalApp) keepInLine(*App) toOutside {
 		if p != nil {
 			return (&problem.Problem{What: said.T("the app "+e.name+" ", p.What), Fix: p.Fix}).Err()
 		}
-		is, err := def.IsRunning(ctx)
+		is, err := e.asksWhetherItRuns(ctx, def.Definition)
 		switch {
-		case err == nil && is != running:
+		case err == nil && is.running != running:
 			err = e.bring(ctx, def.Definition, running)
-		case err == nil && was != nil && *was == is:
+		case err == nil && was != nil && *was == is.running:
 			return nil
 		}
 		_ = e.g.says(ctx, changedOutside.to(e))
@@ -270,15 +270,23 @@ func (e *ExternalApp) read(ctx context.Context, _ *App, _ sequencer.Fired) (ownC
 	if p != nil {
 		return found(nil), nil
 	}
-	running, err := def.IsRunning(ctx)
-	now := time.Now()
-	if err == nil {
-		return found(&runningRead{running: running, at: now}), nil
-	}
-	if last := e.running.Load(); last.answered() && now.Sub(last.at) < answerStands {
+	is, err := e.asksWhetherItRuns(ctx, def.Definition)
+	if is == e.running.Load() {
 		return nil, nil
 	}
-	return found(&runningRead{unread: err.Error(), at: now}), err
+	return found(is), err
+}
+
+func (e *ExternalApp) asksWhetherItRuns(ctx context.Context, d apps.Definition) (*runningRead, error) {
+	running, err := d.IsRunning(ctx)
+	now := time.Now()
+	if err == nil {
+		return &runningRead{running: running, at: now}, nil
+	}
+	if last := e.running.Load(); last.answered() && now.Sub(last.at) < answerStands {
+		return last, nil
+	}
+	return &runningRead{unread: err.Error(), at: now}, err
 }
 
 func (e *ExternalApp) neverRead() bool {

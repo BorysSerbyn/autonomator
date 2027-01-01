@@ -113,7 +113,7 @@ func reachKept(o *Plugin) bool {
 
 func (p *Plugin) tryReaching(ctx context.Context, a *App, by sequencer.Fired) (ownChange[*Plugin], error) {
 	def := p.definition.Load()
-	if def == nil || p.unusable() != nil || !readsAfresh(by) && reachKept(p) {
+	if def == nil || p.unusable() != nil || mayKeepItsReading(p.checker, by) && reachKept(p) {
 		return nil, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, plugins.TrialTimeout)

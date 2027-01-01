@@ -8,7 +8,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -21,7 +20,6 @@ type thing interface {
 	tendedBy() *tending
 	seesToItsNeeds() bool
 	check() Hook
-	along() any
 	itsHooks(yield func(Hook) bool)
 }
 
@@ -139,8 +137,6 @@ func (t *tending) seesWhatsStuck() {
 	t.stuck.Store(&stuck)
 }
 
-func (t *tending) along() any { return t.lines.Load() }
-
 func (t *tending) check() Hook { return t.checker }
 
 func (t *tending) itsHooks(yield func(Hook) bool) {
@@ -158,7 +154,7 @@ func restartTheDaemon() said.Text {
 type evaluates struct {
 	hook   *Evaluator
 	puts   evaluating.Heard
-	stream sequencer.Hook
+	stream Hook
 	health func() runstatus.Health
 }
 

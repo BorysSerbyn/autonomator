@@ -279,7 +279,7 @@ func TestAWindowMissedAsTheDaemonDiesIsToldOnce(t *testing.T) {
 	if got := gotEvents(a, "check"); len(got) != 1 {
 		t.Fatalf("told %q", got)
 	}
-	a.graph.automation("check").place.Store(&place)
+	a.graph.automation("check").isNowAt(&place)
 	through(hoursAgo(5).Add(14 * time.Minute))
 	if got := gotEvents(a, "check"); len(got) != 1 {
 		t.Fatalf("told again: %q", got)
