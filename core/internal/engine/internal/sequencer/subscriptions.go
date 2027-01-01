@@ -18,14 +18,19 @@ type subscriptions struct {
 	heardBy   map[Topic][]Hook
 	putsOut   map[string]Hook
 	steps     map[Hook]int
-	newcomers [kinds][]Hook
+	newcomers [kinds][]newcomer
+}
+
+type newcomer struct {
+	hook Hook
+	to   []Topic
 }
 
 func (s *Sequencer) Subscribe(each map[Hook][]Topic) (moved []string, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.hears == nil {
-		s.subscriptions = subscriptions{map[Hook][]Topic{}, map[Topic][]Hook{}, map[string]Hook{}, map[Hook]int{}, [kinds][]Hook{}}
+		s.subscriptions = subscriptions{map[Hook][]Topic{}, map[Topic][]Hook{}, map[string]Hook{}, map[Hook]int{}, [kinds][]newcomer{}}
 	}
 	were := make(map[Hook][]Topic, len(each))
 	sources, newcomers := map[string]bool{}, s.newcomers
@@ -35,7 +40,7 @@ func (s *Sequencer) Subscribe(each map[Hook][]Topic) (moved []string, err error)
 		were[h] = was
 		s.hearsNow(h, to, more, less)
 		if looksAtHowThingsAre[h.Kind()] && to != nil && (was == nil || len(more) > 0) {
-			newcomers[h.Kind()] = append(newcomers[h.Kind()], h)
+			newcomers[h.Kind()] = append(newcomers[h.Kind()], newcomer{h, more})
 		}
 		for _, t := range slices.Concat(more, less) {
 			sources[t.From] = true
@@ -186,7 +191,7 @@ func (s *Sequencer) kindsThatHear(ev Event) iter.Seq[Kind] {
 			}
 		}
 		for kind := Builder; kind < kinds; kind++ {
-			if (hear[kind] || s.left(Builder)) && !yield(kind) {
+			if (hear[kind] || ev.Stream != s.Changes && s.left(Builder)) && !yield(kind) {
 				return
 			}
 		}
@@ -195,13 +200,8 @@ func (s *Sequencer) kindsThatHear(ev Event) iter.Seq[Kind] {
 
 func topicsOf(ev Event) iter.Seq[Topic] {
 	return func(yield func(Topic) bool) {
-		if !yield(Topic{From: ev.Stream}) {
-			return
-		}
-		for _, p := range ev.Parts {
-			if !yield(Topic{ev.Stream, p.Name}) {
-				return
-			}
+		if yield(Topic{From: ev.Stream}) && ev.About != "" {
+			yield(Topic{ev.Stream, ev.About})
 		}
 	}
 }

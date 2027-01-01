@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 const followedFor = time.Minute
@@ -19,22 +18,24 @@ func aMinuteAtMost(ctx context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeoutCause(ctx, followedFor, errStillFollows)
 }
 
-const itChanged = "changed"
-
 func (g *graph) tellsOfWhatChanged(by context.Context, said []change, awaited bool) (heeded func(ctx context.Context) error) {
-	ev := sequencer.Event{Stream: stateChanges, Type: itChanged, Parts: g.whatIsTold(said)}
+	signals := g.whatIsTold(said)
 	if !awaited {
-		g.sequencer.Takes(by, ev)
+		g.sequencer.Takes(by, signals...)
 		return nil
 	}
-	return g.sequencer.Follows(by, ev)
+	return g.sequencer.Follows(by, signals...)
 }
 
-func (g *graph) whatIsTold(said []change) []occurrence.Part {
+func signalOf(stream string) sequencer.Event {
+	return sequencer.Event{Stream: stateChanges, About: stream}
+}
+
+func (g *graph) whatIsTold(said []change) []sequencer.Event {
 	told := map[string]bool{}
-	tells := func(part string) {
-		told[part] = true
-		for _, wider := range g.writer.wider.Over(part) {
+	tells := func(stream string) {
+		told[stream] = true
+		for _, wider := range g.writer.wider.Over(stream) {
 			told[wider] = true
 		}
 	}
@@ -49,9 +50,9 @@ func (g *graph) whatIsTold(said []change) []occurrence.Part {
 			tells(stream)
 		}
 	}
-	parts := make([]occurrence.Part, 0, len(told))
-	for _, name := range slices.Sorted(maps.Keys(told)) {
-		parts = append(parts, occurrence.Part{Name: name})
+	signals := make([]sequencer.Event, 0, len(told))
+	for _, stream := range slices.Sorted(maps.Keys(told)) {
+		signals = append(signals, signalOf(stream))
 	}
-	return parts
+	return signals
 }

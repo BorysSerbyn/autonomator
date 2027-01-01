@@ -79,7 +79,7 @@ func (f *flow[In, Out]) Wants(ev sequencer.Event, again bool) bool {
 		return false
 	}
 	return f.kind == sequencer.Evaluator || slices.ContainsFunc(evaluating.Now(f.triggers), func(t In) bool {
-		return (ev.Type == justSubscribed || t.wants().isIn(ev)) && t.hears(f.Name(), ev)
+		return t.wants().isIn(ev) && t.hears(f.Name(), ev)
 	})
 }
 

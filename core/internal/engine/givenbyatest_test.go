@@ -30,7 +30,7 @@ func gives(ctx context.Context, s *sequencer.Sequencer, h Hook, evs ...occurrenc
 	if _, err := s.Subscribe(map[sequencer.Hook][]sequencer.Topic{is: {{From: aTest, What: h.Name()}}}); err != nil {
 		panic(err)
 	}
-	return s.Heard(ctx, false, occurrence.Observed{Stream: aTest, Parts: []occurrence.Part{{Name: h.Name()}}})
+	return s.Heard(ctx, false, occurrence.Observed{Stream: aTest, About: h.Name()})
 }
 
 func (g *graph) asksFor(ctx context.Context, hooks ...Hook) (ran func(ctx context.Context) error) {

@@ -75,7 +75,6 @@ func (t fromStateChange) wants() wanted {
 const (
 	theClock       = "the clock"
 	stateChanges   = "state changes"
-	justSubscribed = sequencer.JustSubscribed
 )
 
 func onStream(stream string) fromOutside { return fromOutside{Stream: stream} }
@@ -90,6 +89,10 @@ func changeTo(n statustree.Node) fromStateChange {
 
 func changeToIts(n statustree.Node, value string) fromStateChange {
 	return fromStateChange{part: partOf(n.Key(), value), of: n.Key()}
+}
+
+func changeToWhatIts(n statustree.Node, holds interface{ Triggers() []evaluating.Trigger }) fromStateChange {
+	return fromStateChange{part: holds.Triggers()[0].Piece, of: n.Key()}
 }
 
 func toldByMany(what string) fromStateChange {
@@ -129,7 +132,7 @@ func (t fromStateChange) shownAs(by *runstatus.Waker) { by.Thing = cmp.Or(t.of, 
 type wanted struct{ stream, part, event string }
 
 func (w wanted) isIn(ev occurrence.Observed) bool {
-	return w.stream == ev.Stream && (w.part == "" || ev.Names(w.part))
+	return w.stream == ev.Stream && (w.part == "" || w.part == ev.About)
 }
 
 func (w wanted) topic() sequencer.Topic { return sequencer.Topic{From: w.stream, What: w.part} }

@@ -91,28 +91,24 @@ func (g *graph) check[T thing](of T, d deed, read changing[T], first fromOutside
 	return s
 }
 
-func (g *graph) controller[T thing](of T, d deed, decide deciding[T], first isWithin, more ...isWithin) *Controller {
-	return g.controls(of, sequencer.Controller, d, decide.once(), append([]isWithin{first}, more...)...)
+func (g *graph) controller[T thing](of T, d deed, decide deciding[T], on isWithin) *Controller {
+	return g.controls(of, sequencer.Controller, d, decide.once(), on)
 }
 
-func (g *graph) builder[T thing](of T, d deed, decide deciding[T], first isWithin, more ...isWithin) *Controller {
-	return g.controls(of, sequencer.Builder, d, decide.once(), append([]isWithin{first}, more...)...)
+func (g *graph) builder[T thing](of T, d deed, decide deciding[T], on isWithin) *Controller {
+	return g.controls(of, sequencer.Builder, d, decide.once(), on)
 }
 
-func (g *graph) controls[T thing](of T, kind sequencer.Kind, d deed, decide changing[T], on ...isWithin) *Controller {
-	hears := make([]fromWithin, len(on))
-	for i, t := range on {
-		hears[i] = t.within()
-	}
-	c := own(g, of, kind, d, hears, decide.of(of))
+func (g *graph) controls[T thing](of T, kind sequencer.Kind, d deed, decide changing[T], on isWithin) *Controller {
+	c := own(g, of, kind, d, []fromWithin{on.within()}, decide.of(of))
 	of.tendedBy().controllers = append(of.tendedBy().controllers, c)
 	return c
 }
 
 type acting func(a *App) toOutside
 
-func (g *graph) actuator(of thing, d deed, fix said.Text, p pace, act acting, first fromStateChange, more ...fromStateChange) *Actuator {
-	h := own(g, of, sequencer.Actuator, d, append([]fromStateChange{first}, more...), func(_ context.Context, a *App, _ sequencer.Fired) (toOutside, error) {
+func (g *graph) actuator(of thing, d deed, fix said.Text, p pace, act acting, on fromStateChange) *Actuator {
+	h := own(g, of, sequencer.Actuator, d, []fromStateChange{on}, func(_ context.Context, a *App, _ sequencer.Fired) (toOutside, error) {
 		return act(a), nil
 	})
 	h.pace, h.fix = p, fix
