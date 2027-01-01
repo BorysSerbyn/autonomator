@@ -13,11 +13,11 @@ import (
 
 type checksFor struct{ time.Duration }
 
-func (checksFor) Name() string                     { return "check" }
-func (checksFor) Kind() sequencer.Kind             { return sequencer.Controller }
-func (checksFor) AtMost() time.Duration            { return 3 * time.Minute }
-func (checksFor) Wants(sequencer.Event, bool) bool { return true }
-func (checksFor) of() statustree.Node              { return nil }
+func (checksFor) Name() string                                             { return "check" }
+func (checksFor) Kind() sequencer.Kind                                     { return sequencer.Controller }
+func (checksFor) AtMost() time.Duration                                    { return 3 * time.Minute }
+func (checksFor) Wants(ev sequencer.Event, _ bool) (sequencer.Event, bool) { return ev, true }
+func (checksFor) of() statustree.Node                                      { return nil }
 func (c checksFor) Fire(context.Context, sequencer.Fired) error {
 	time.Sleep(c.Duration)
 	return nil

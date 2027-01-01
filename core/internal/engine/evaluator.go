@@ -94,7 +94,7 @@ func (*outputStream) Kind() sequencer.Kind { return sequencer.Stream }
 
 func (*outputStream) AtMost() time.Duration { return 0 }
 
-func (*outputStream) Wants(sequencer.Event, bool) bool { return true }
+func (*outputStream) Wants(ev sequencer.Event, _ bool) (sequencer.Event, bool) { return ev, true }
 
 func (s *outputStream) Fire(ctx context.Context, by sequencer.Fired) error {
 	for _, ev := range by.Observed {

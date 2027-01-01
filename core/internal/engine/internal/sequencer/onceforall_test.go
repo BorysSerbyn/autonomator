@@ -53,4 +53,4 @@ func TestWhatANewHookFirstLooksAtIsNoCauseOfWhatItFinds(t *testing.T) {
 
 type looksAtFirst struct{ *hook }
 
-func (*looksAtFirst) Wants(Event, bool) bool { return true }
+func (*looksAtFirst) Wants(ev Event, _ bool) (Event, bool) { return ev, true }

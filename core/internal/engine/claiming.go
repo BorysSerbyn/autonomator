@@ -41,9 +41,6 @@ func (g *graph) claim(ctx context.Context, c *appsClaimed) (release func(), err 
 	if err := c.refused(g); err != nil {
 		return nil, err
 	}
-	if err := g.says(ctx, isAboutToBeUsed.to(c.apps()...)); err != nil {
-		return nil, err
-	}
 	if err := g.keptApps(ctx, c, c.apps()); err != nil {
 		return nil, errors.Join(err, g.writer.apply(appsReleased{c}))
 	}
@@ -82,5 +79,5 @@ func (g *graph) openApps(ctx context.Context, names ...string) error {
 		return err
 	}
 	release()
-	return nil
+	return g.says(ctx, changedOutside.to(apps...))
 }

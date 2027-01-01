@@ -139,6 +139,9 @@ func (f Folder) WriteRules(d Definition) error {
 	if err != nil {
 		return err
 	}
+	if held != nil && held.Rules != nil && held.Rules.Source() == d.Source() {
+		return nil
+	}
 	if held != nil && held.Version != d.Version {
 		if !held.Empty {
 			return fmt.Errorf("it holds files of version %d", held.Version)

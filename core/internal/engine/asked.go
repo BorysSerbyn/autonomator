@@ -37,6 +37,7 @@ func (p *pipeline) runAsked(ctx context.Context, q RunAsked, log io.Writer) (*Ru
 	if err := n.canBeRecorded(); err != nil {
 		return nil, err
 	}
+	n.triesFirst(ctx)
 	if !q.Detach {
 		ask := newRunAsk(ctx, occ, q.DryRun, q.Extra, log)
 		a.graph.asks(ctx, ask)
@@ -195,7 +196,8 @@ type catchUpAct struct {
 func (x *catchUpAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 	n, err := d.live.automationNamed(x.Name)
 	if err == nil {
-		err = n.canStart(ctx, onlyLooks)
+		n.looksFirst(ctx)
+		err = n.canStart()
 	}
 	if err != nil {
 		return nil, err

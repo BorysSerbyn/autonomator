@@ -61,22 +61,6 @@ func (w *waiting) isTheSame(as *waiting) bool {
 	return w.to == as.to && w.again == as.again && slices.EqualFunc(w.events, as.events, Event.IsTheSame)
 }
 
-func (w *waiting) isTheNextTickAfter(one *waiting) bool {
-	if w.to == nil || w.to != one.to || w.to.Kind() != Sensor || w.again != one.again {
-		return false
-	}
-	_, ticked := isATick(w.events)
-	was, waits := isATick(one.events)
-	return ticked && waits && !was.ComesBack()
-}
-
-func isATick(evs []Event) (occurrence.Tick, bool) {
-	if len(evs) != 1 {
-		return occurrence.Tick{}, false
-	}
-	return occurrence.TickOf(evs[0])
-}
-
 func (w *waiting) joins(as *waiting) {
 	w.because = passing.Joined(w.because, as.because)
 	w.awaited.byAll(as.awaited)
@@ -86,11 +70,6 @@ func (w *waiting) joins(as *waiting) {
 func addsTo(line []*waiting, w *waiting) []*waiting {
 	if at := slices.IndexFunc(line, w.isTheSame); at >= 0 {
 		line[at].joins(w)
-		return line
-	}
-	if at := slices.IndexFunc(line, w.isTheNextTickAfter); at >= 0 {
-		w.joins(line[at])
-		line[at] = w
 		return line
 	}
 	return append(line, w)
@@ -208,10 +187,15 @@ func (s *Sequencer) offers(kind Kind) {
 		}
 	}
 	s.mu.Unlock()
-	to = slices.DeleteFunc(to, func(h Hook) bool { return !h.Wants(w.events[0], w.again) })
-	s.mu.Lock()
+	each := make([]*waiting, 0, len(to))
 	for _, h := range to {
-		s.waitsInLine(&waiting{to: h, events: w.events, again: w.again, because: w.because}, w.awaited)
+		if ev, wanted := h.Wants(w.events[0], w.again); wanted {
+			each = append(each, &waiting{to: h, events: []Event{ev}, again: w.again, because: w.because})
+		}
+	}
+	s.mu.Lock()
+	for _, one := range each {
+		s.waitsInLine(one, w.awaited)
 	}
 	s.offering[kind] = nil
 	w.awaited.ended(nil)

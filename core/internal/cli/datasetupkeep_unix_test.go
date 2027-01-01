@@ -115,6 +115,7 @@ func TestANewVersionConvertsWhatsThereOnceAndNothingUsesItMeanwhile(t *testing.T
 	must(t, os.WriteFile(goOn, nil, 0o600))
 	must(t, <-trusted)
 	must(t, <-diary)
+	enginetest.FilesChanged(t, d.a)
 	aside := filepath.Join(d.folder, "set-aside", "v1", "files", "days", "tue.json")
 	if health, is := d.is(); health != runstatus.HealthAttention || !strings.Contains(is, "set aside a file that doesn't fit: v1/files/days/tue.json was written beside what the dataset holds") {
 		t.Fatalf("with a file written past it while it was converted: %s, %s", health, is)

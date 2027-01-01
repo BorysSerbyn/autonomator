@@ -8,16 +8,9 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
-)
-
-type whatActs int
-
-const (
-	onlyLooks whatActs = iota
-	waitsForWhatActs
-	triesAgain
 )
 
 type wontStart struct{ because []problem.Problem }
@@ -30,15 +23,8 @@ func (n *automation) isReady() bool {
 	return len(n.assess().keepsItFromRunning()) == 0 && n.knowsItsModel()
 }
 
-func (n *automation) canStart(ctx context.Context, then whatActs) error {
-	if !n.isReady() {
-		n.looksAgain(ctx, then)
-	}
-	why := n.assess().keepsItFromRunning()
-	switch {
-	case ctx.Err() != nil:
-		return ctx.Err()
-	case len(why) > 0:
+func (n *automation) canStart() error {
+	if why := n.assess().keepsItFromRunning(); len(why) > 0 {
 		return wontStart{why}
 	}
 	return nil
@@ -73,27 +59,53 @@ func whatsBroken(p problem.Problem) problem.Problem {
 	return p
 }
 
-func (n *automation) looksAgain(ctx context.Context, then whatActs) {
-	below := slices.Collect(withAllBelow(n))
-	follows := n.g.follows
-	if then == onlyLooks {
-		follows = n.g.followsForAMinute
+func (n *automation) looksFirst(ctx context.Context) {
+	if !n.isReady() {
+		_ = errors.Join(n.g.followsForAMinute(ctx, lookedAt(slices.Collect(withAllBelow(n)))), n.g.sequencer.OnceBuilt(ctx))
 	}
-	if _ = errors.Join(follows(ctx, isAboutToBeUsed.to(below...)), n.g.sequencer.OnceBuilt(ctx)); then == onlyLooks {
+}
+
+func (n *automation) triesFirst(ctx context.Context) {
+	if n.isReady() {
 		return
 	}
+	enough, done := aMinuteAtMost(ctx)
+	defer done()
+	below := slices.Collect(withAllBelow(n))
+	n.g.looksWhileItActs(enough, below, n.isReady, func() {
+		var tryAgain []Mutation
+		for _, of := range below {
+			if of.tendedBy().anActuatorFailed() {
+				tryAgain = append(tryAgain, &isNeededNow{of})
+			}
+		}
+		if len(tryAgain) > 0 {
+			_ = n.g.writer.applyAndFollow(enough, tryAgain...)
+		}
+	})
+}
+
+func lookedAt(things []thing) []sequencer.Event {
+	return slices.Concat(aCheck.to(things...), theModels.to(things...), theUsage.to(things...))
+}
+
+func (g *graph) looksWhileItActs(ctx context.Context, at []thing, isSo func() bool, looked func()) {
 	var actuators []Hook
-	var tryAgain []Mutation
-	for _, of := range below {
-		actuators = append(actuators, of.tendedBy().actuators...)
-		if then == triesAgain && of.tendedBy().anActuatorFailed() {
-			tryAgain = append(tryAgain, &isNeededNow{of})
+	for _, n := range at {
+		actuators = append(actuators, n.tendedBy().actuators...)
+	}
+	for {
+		began := time.Now()
+		_ = errors.Join(g.follows(ctx, lookedAt(at)), g.sequencer.OnceBuilt(ctx))
+		looked()
+		if isSo() {
+			return
+		}
+		_ = g.onceDone(ctx, actuators...)
+		if looked = func() {}; ctx.Err() != nil || !g.actedSince(began, at) {
+			return
 		}
 	}
-	if len(tryAgain) > 0 {
-		_ = n.g.writer.applyAndFollow(ctx, tryAgain...)
-	}
-	_ = n.g.onceDone(ctx, actuators...)
 }
 
 type isNeededNow struct{ of thing }

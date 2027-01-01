@@ -16,7 +16,9 @@ type givenByATest struct {
 	by  *sequencer.Sequencer
 }
 
-func (h *givenByATest) Wants(ev occurrence.Observed, _ bool) bool { return ev.Stream == aTest }
+func (h *givenByATest) Wants(ev occurrence.Observed, _ bool) (occurrence.Observed, bool) {
+	return ev, ev.Stream == aTest
+}
 
 func (h *givenByATest) Fire(ctx context.Context, by sequencer.Fired) error {
 	_, _ = h.by.Subscribe(map[sequencer.Hook][]sequencer.Topic{h: nil})

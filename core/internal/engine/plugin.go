@@ -167,18 +167,11 @@ func (p *Plugin) signedIn() bool {
 	return r != nil && r.found && r.state.SignedIn
 }
 
-func (g *graph) refusedBy(ctx context.Context, plugin string) (stoppedBy string) {
-	p := g.pluginNamed(plugin)
-	if p == nil || !p.present() {
-		return ""
-	}
-	s := lineTo[*SignIn](p)
-	if s == nil {
-		return ""
-	}
-	_ = g.says(ctx, wasRefused.to(s))
-	if stops := statustree.DeepestRed(statusNow(p)); stops != nil {
-		return stops.Of.Key()
+func (g *graph) signInOf(plugin string) (key string) {
+	if p := g.pluginNamed(plugin); p != nil && p.present() {
+		if s := lineTo[*SignIn](p); s != nil {
+			return s.Key()
+		}
 	}
 	return ""
 }

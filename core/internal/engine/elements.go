@@ -86,7 +86,7 @@ func (g *graph) sensor[T thing](of T, d deed, read changing[T], first fromOutsid
 }
 
 func (g *graph) check[T thing](of T, d deed, read changing[T], first fromOutside, more ...fromOutside) *Sensor {
-	s := g.sensor(of, d, read, first, more...).alsoHears(changedOutside.about(of.Key()), wasRefused.about(of.Key()), aCheck.about(of.Key())).outdatedWhile(func() bool { return !isChecked(of) })
+	s := g.sensor(of, d, read, first, more...).alsoHears(changedOutside.about(of.Key()), aCheck.about(of.Key())).outdatedWhile(func() bool { return !isChecked(of) })
 	of.tendedBy().checker = s
 	return s
 }

@@ -143,6 +143,9 @@ func (n *Dataset) converts(*App) toOutside {
 	}
 	from, to := is.held.Version, file.def
 	return doing(func(ctx context.Context) error {
+		if held, err := is.in.Held(); err != nil || held == nil || held.Version != from {
+			return err
+		}
 		within, cancel := context.WithTimeoutCause(ctx, ConvertsWithin, fmt.Errorf("it didn't finish within %s", settings.DurationText(ConvertsWithin)))
 		defer cancel()
 		c, err := is.in.Convert(within, from, to.Definition)
@@ -158,9 +161,12 @@ func (n *Dataset) converts(*App) toOutside {
 		if ctx.Err() != nil {
 			return nil
 		}
-		_ = n.g.says(ctx, changedOutside.to(n))
 		return err
 	}).onceFor(programs.ChecksumText(fmt.Sprint(from, is.held.ConvertedAt.UnixNano(), to.Checksum, to.Source())))
+}
+
+func (n *Dataset) isToBeLookedAt() bool {
+	return !isChecked(n) || n.converts(nil).job != nil || n.tidies(nil).job != nil
 }
 
 func (is *datasetFiles) readBy(file fileSays[datasetDefinition]) bool {
@@ -207,7 +213,6 @@ func (n *Dataset) tidies(*App) toOutside {
 			}
 			failed = cmp.Or(failed, n.moves(func() error { return is.in.MakeMove(m, is.held.Version) }))
 		}
-		_ = n.g.says(ctx, changedOutside.to(n))
 		return failed
 	})
 }

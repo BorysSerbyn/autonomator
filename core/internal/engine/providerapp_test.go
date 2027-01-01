@@ -77,7 +77,7 @@ func TestAProvidersClosedAppIsItsProblemWhileItsEnabled(t *testing.T) {
 	}
 }
 
-func TestAnAppThatClosesAgainAtOnceIsReopened(t *testing.T) {
+func TestAnAppThatsSeenToHaveClosedIsReopened(t *testing.T) {
 	a := testApp(t)
 	open, log := filepath.Join(t.TempDir(), "open"), filepath.Join(t.TempDir(), "started")
 	addApp(t, a, "server", "[ -e '"+open+"' ]\n", "touch '"+open+"'\necho >> '"+log+"'\n", true)
@@ -86,10 +86,8 @@ func TestAnAppThatClosesAgainAtOnceIsReopened(t *testing.T) {
 	startDaemon(t, a, "brief")
 	openAfter := func(opened int) {
 		t.Helper()
-		eventually(t, "closed, it wasn't reopened and seen to be", func() bool {
-			r := a.graph.externalApp("server").running.Load()
-			return starts(log) == opened && r.says(true)
-		})
+		eventually(t, "closed, it wasn't reopened", func() bool { return starts(log) == opened && exists(open) })
+		_ = a.graph.run(context.Background(), a.graph.externalApp("server").checker)
 	}
 	openAfter(1)
 	for closed := range 3 {
@@ -108,7 +106,7 @@ func TestTheAppOfAProviderIsOpenedByTheTimeItsSet(t *testing.T) {
 	if _, err := asked(a).SetSetting("providers.mine.app", "server"); err != nil {
 		t.Fatal(err)
 	}
-	if r := a.graph.externalApp("server").running.Load(); !exists(open) || !r.says(true) {
+	if !exists(open) {
 		t.Fatal("set as the provider's app, and not open by then")
 	}
 }

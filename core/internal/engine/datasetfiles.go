@@ -17,12 +17,16 @@ func (g *graph) datasetNamed(name string) (*Dataset, error) {
 	return nil, g.missing(Datasets, name)
 }
 
-func (g *graph) datasetToRead(name string) (*Dataset, *datasetDefinition, error) {
+func (g *graph) datasetToRead(ctx context.Context, name string) (*Dataset, *datasetDefinition, error) {
 	n, err := g.datasetNamed(name)
 	if err != nil {
 		return nil, nil, err
 	}
 	def, err := n.readable()
+	if err != nil {
+		_ = g.says(ctx, aCheck.to(n))
+		def, err = n.readable()
+	}
 	return n, def, err
 }
 
@@ -32,10 +36,7 @@ func (g *graph) datasetToChange(ctx context.Context, name string) (*Dataset, *da
 		return nil, nil, err
 	}
 	if _, err := n.usable(); err != nil {
-		_ = g.says(ctx, isAboutToBeUsed.to(n))
-	}
-	if !verdictNow(n).Checked() {
-		_ = g.onceDone(ctx, n.tendedBy().actuators...)
+		g.looksWhileItActs(ctx, []thing{n}, func() bool { return verdictNow(n).Checked() }, func() {})
 	}
 	def, err := n.usable()
 	return n, def, err
@@ -47,8 +48,8 @@ func (c *Client) ListDatasetFiles(dataset, like string) ([]datasets.Entry, error
 	return answered[[]datasets.Entry](c, &datasetFilesListed{dataset, like})
 }
 
-func (q *datasetFilesListed) answer(_ context.Context, g *graph) (any, error) {
-	n, def, err := g.datasetToRead(q.Dataset)
+func (q *datasetFilesListed) answer(ctx context.Context, g *graph) (any, error) {
+	n, def, err := g.datasetToRead(ctx, q.Dataset)
 	if err != nil {
 		return nil, err
 	}
@@ -61,8 +62,8 @@ func (c *Client) ReadDatasetFile(dataset, file string) ([]byte, error) {
 	return answered[[]byte](c, &datasetFileRead{dataset, file})
 }
 
-func (q *datasetFileRead) answer(_ context.Context, g *graph) (any, error) {
-	n, def, err := g.datasetToRead(q.Dataset)
+func (q *datasetFileRead) answer(ctx context.Context, g *graph) (any, error) {
+	n, def, err := g.datasetToRead(ctx, q.Dataset)
 	if err != nil {
 		return nil, err
 	}

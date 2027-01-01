@@ -15,7 +15,7 @@ import (
 type input interface {
 	fromOutside | fromStateChange | fromInput | fromOutput | fromWithin
 	topic() sequencer.Topic
-	letsIn(hook string, ev occurrence.Observed) bool
+	gives(hook string, ev occurrence.Observed) (as occurrence.Observed, lets bool)
 	inForce() bool
 	shownAs(by *runstatus.Waker)
 	shows() bool
@@ -27,6 +27,7 @@ type fromOutside struct {
 	Event  string
 	about  string
 	isNews bool
+	signal bool
 	gate
 }
 
@@ -55,7 +56,9 @@ func (g gate) inForce() bool { return g.while == nil || evaluating.Now(g.while) 
 
 func (gate) shows() bool { return true }
 
-func (gate) letsIn(string, occurrence.Observed) bool { return true }
+func (gate) gives(_ string, ev occurrence.Observed) (as occurrence.Observed, lets bool) {
+	return ev, true
+}
 
 func (g gate) only() evaluating.Input[bool] {
 	if g.while == nil {
@@ -86,7 +89,7 @@ func signalOf(stream string) sequencer.Event {
 func onStream(stream string) fromOutside { return fromOutside{Stream: stream} }
 
 func every(d time.Duration) fromOutside {
-	return fromOutside{Stream: theClock, Event: "@every " + d.String()}
+	return fromOutside{Stream: theClock, Event: "@every " + d.String(), signal: true}
 }
 
 func changeTo(n statustree.Node) fromStateChange {
@@ -113,6 +116,13 @@ func (t fromOutside) onlyWhile(on evaluating.Input[bool]) fromOutside {
 func (t fromStateChange) onlyWhile(on evaluating.Input[bool]) fromStateChange {
 	t.while = on
 	return t
+}
+
+func (t fromOutside) gives(hook string, ev occurrence.Observed) (as occurrence.Observed, lets bool) {
+	if t.signal {
+		return occurrence.Observed{Stream: t.Stream}, t.letsIn(hook, ev)
+	}
+	return ev, t.letsIn(hook, ev)
 }
 
 func (t fromOutside) letsIn(hook string, ev occurrence.Observed) bool {

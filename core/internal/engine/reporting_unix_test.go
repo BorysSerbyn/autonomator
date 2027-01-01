@@ -267,6 +267,7 @@ func (w listening) says(health map[string]runstatus.Health, want ...string) {
 
 func (w listening) runs(name string) error {
 	n := w.a.graph.automation(name)
+	n.triesFirst(w.t.Context())
 	return w.goes(n, occurrence.At(name, occurrence.Manual, time.Now()))
 }
 
@@ -501,6 +502,8 @@ func TestASignInRefusedInTheMiddleOfARunIsToldAsItsOwn(t *testing.T) {
 			if err := w.runs("agenda"); err == nil || w.a.graph.automation("agenda").lastRun().StoppedBy != "sign-in:cal" {
 				t.Fatalf("%v, recorded as %+v", err, w.a.graph.automation("agenda").lastRun())
 			}
+			w.says(nil, "agenda needs a sign-in")
+			w.checks(w.a.graph.signIn("cal"))
 			w.says(map[string]runstatus.Health{"digest": red}, "cal isn't signed in")
 			w.stopped("digest")
 			w.says(nil)

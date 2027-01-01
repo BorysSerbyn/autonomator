@@ -27,8 +27,8 @@ func anyHook(Hook) bool { return true }
 func (h *hook) Name() string          { return h.name }
 func (h *hook) Kind() Kind            { return h.kind }
 func (h *hook) AtMost() time.Duration { return h.atMost }
-func (h *hook) Wants(ev Event, again bool) bool {
-	return ev.Type != JustSubscribed && (h.wants == nil || h.wants(ev, again))
+func (h *hook) Wants(ev Event, again bool) (Event, bool) {
+	return ev, ev.Type != JustSubscribed && (h.wants == nil || h.wants(ev, again))
 }
 func (h *hook) Fire(ctx context.Context, by Fired) error { return h.runs(ctx, by) }
 

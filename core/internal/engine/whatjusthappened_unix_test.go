@@ -51,6 +51,40 @@ func TestACheckThatsAskedForReadsAnewThoughATickWaitsBeforeIt(t *testing.T) {
 	}
 }
 
+func TestOnlyWhoNeedsTheTimeHearsEachTickThatCameMeanwhile(t *testing.T) {
+	var times, looks []sequencer.Event
+	runs, goesOn := make(chan struct{}, 2), make(chan struct{})
+	hears := func(all *[]sequencer.Event) changing[*slow] {
+		return func(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*slow], error) {
+			if *all = append(*all, by.Observed...); len(*all) == 1 {
+				runs <- struct{}{}
+				<-goesOn
+			}
+			return nil, nil
+		}
+	}
+	a := testApp(t)
+	needed(a, &slow{hooks: func(g *graph, n *slow) {
+		g.sensor(n, does("keep the time"), hears(&times), onStream(theClock))
+		g.sensor(n, does("look"), hears(&looks), every(time.Minute))
+	}})
+	at := time.Now()
+	for i := range 4 {
+		tick := occurrence.Tick{Since: at, At: at.Add(2 * time.Minute)}
+		at = tick.At
+		a.graph.sequencer.Takes(t.Context(), sequencer.Event{Stream: theClock, Type: occurrence.Ticked, At: at, Data: tick.Data()})
+		if i == 0 {
+			<-runs
+			<-runs
+		}
+	}
+	close(goesOn)
+	a.graph.sequencer.Going.Wait()
+	if len(times) != 4 || len(looks) != 2 {
+		t.Errorf("the one that needs the time heard %d ticks of 4, and the one that looks again was told %d times, not 2", len(times), len(looks))
+	}
+}
+
 func TestAKeyStoredForAProviderThatNeededOneShowsItsModelsAtOnce(t *testing.T) {
 	a, was := testApp(t), whatItServes
 	const at = "https://models.example/v1"

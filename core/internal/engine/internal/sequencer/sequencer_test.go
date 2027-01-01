@@ -8,8 +8,6 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 func TestTheSameEventNeverWaitsTwiceAndNoOtherIsLeftOut(t *testing.T) {
@@ -214,42 +212,6 @@ func TestNothingIsKeptOfAHookThatsDone(t *testing.T) {
 		}
 		if _, err := r.Subscribe(map[Hook][]Topic{again: nil}); err != nil || len(r.Subscribers(anyHook)) > 0 || len(r.heardBy) > 0 {
 			t.Errorf("still subscribed: %v, %v", r.heardBy, err)
-		}
-	})
-}
-
-func TestATickThatStillWaitsForASensorGivesWayToTheNext(t *testing.T) {
-	onAFakeClock(t, func(t *testing.T, r *recorder) {
-		heard := map[string][]time.Time{}
-		for name, kind := range map[string]Kind{"sensor": Sensor, "automator": Automator} {
-			r.hook(name, kind, 0, "the clock").runs = func(_ context.Context, by Fired) error {
-				for _, ev := range by.Observed {
-					tick, _ := occurrence.TickOf(ev)
-					r.of.Lock()
-					heard[name] = append(heard[name], tick.At)
-					r.of.Unlock()
-				}
-				time.Sleep(time.Hour)
-				return nil
-			}
-		}
-		began := time.Now()
-		ticks := func(since, at time.Time) {
-			r.Takes(t.Context(), Event{Stream: "the clock", Type: occurrence.Ticked, At: at, Data: occurrence.Tick{Since: since, At: at}.Data()})
-		}
-		ticks(began, began)
-		r.says("nothing the sensor hears")
-		awake := began.Add(10 * time.Minute)
-		ticks(began, awake)
-		for i := range 20 {
-			ticks(awake.Add(time.Duration(i)*time.Second), awake.Add(time.Duration(i+1)*time.Second))
-		}
-		r.Going.Wait()
-		if want := []time.Time{began, awake, awake.Add(20 * time.Second)}; !slices.EqualFunc(heard["sensor"], want, time.Time.Equal) {
-			t.Errorf("the sensor heard %v, want %v", heard["sensor"], want)
-		}
-		if len(heard["automator"]) != 22 {
-			t.Errorf("the automator heard %d ticks", len(heard["automator"]))
 		}
 	})
 }

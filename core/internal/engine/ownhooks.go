@@ -183,6 +183,15 @@ type judged struct {
 	status      *evaluating.Output[*statustree.Status]
 }
 
+func (g *graph) actedSince(at time.Time, of []thing) (did bool) {
+	g.writer.betweenChanges(func() {
+		did = slices.ContainsFunc(of, func(n thing) bool {
+			return slices.ContainsFunc(n.tendedBy().actuators, func(h Hook) bool { return h.(*Actuator).last.ended.After(at) })
+		})
+	})
+	return did
+}
+
 func (t *tending) anActuatorFailed() bool {
 	return slices.ContainsFunc(t.actuators, func(h Hook) bool { return h.(*Actuator).whyFailed() != "" })
 }

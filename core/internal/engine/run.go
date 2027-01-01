@@ -152,10 +152,7 @@ func (r *automationRun) prepares(ctx context.Context) (release func(), err error
 	if err := r.g.sequencer.OnceBuilt(ctx); err != nil {
 		return nil, err
 	}
-	n, then := r.n, waitsForWhatActs
-	if r.byHand() {
-		then = triesAgain
-	}
+	n := r.n
 	switch {
 	case r.gap != nil:
 		gap, is := n.stillToRun(*r.gap)
@@ -178,11 +175,8 @@ func (r *automationRun) prepares(ctx context.Context) (release func(), err error
 			return nil, err
 		}
 	}
-	if !n.isReady() {
-		r.waits()
-		if err := n.canStart(ctx, then); err != nil {
-			return nil, err
-		}
+	if err := n.canStart(); err != nil {
+		return nil, err
 	}
 	r.entry.Folder, r.entry.Extra, r.needs = r.def.Config.WorkFolder, r.extra, n.actionNeeds(r.def)
 	needs := claimFor(needsOf(edgesTo(n, r.needs)), n, !r.dryRun)
@@ -627,7 +621,7 @@ func (r *automationRun) ended(ctx context.Context, started time.Time, err error)
 	}
 	var reauth *mcp.NeedsReauthError
 	if errors.As(err, &reauth) {
-		run.StoppedBy = r.g.refusedBy(ctx, reauth.Server)
+		run.StoppedBy = r.g.signInOf(reauth.Server)
 	}
 	r.entry.PlanLimit = planLimitIn(err)
 	r.finish(run)

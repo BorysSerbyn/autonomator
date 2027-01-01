@@ -108,11 +108,11 @@ const (
 var appWait, appPoll = 20 * time.Second, 250 * time.Millisecond
 
 type appGoal struct {
-	matters, claimed bool
-	open, seemsSo    bool
-	def              *appDefinition
-	unusable         *problem.Problem
-	triedAnewFor     whatNeedsIt
+	matters       bool
+	open, seemsSo bool
+	def           *appDefinition
+	unusable      *problem.Problem
+	triedAnewFor  whatNeedsIt
 }
 
 type whatNeedsIt struct {
@@ -133,13 +133,13 @@ func (e *ExternalApp) shouldBe(keptOpen evaluating.Input[[]bool]) evaluating.Fun
 		if !claimed && (!running.answered() || file.unusable != nil || !slices.Contains(kept, true) && (closed == nil || !closed.WasRunning)) {
 			return appGoal{}
 		}
-		return appGoal{true, claimed, open, running.says(open), file.def, file.unusable, whatNeedsIt{kept, needed}}
+		return appGoal{true, open, running.says(open), file.def, file.unusable, whatNeedsIt{kept, needed}}
 	})
 }
 
 func (e *ExternalApp) comesInLine(*App) toOutside {
 	goal := e.goal.Load()
-	if goal == nil || !goal.matters || goal.claimed && goal.seemsSo {
+	if goal == nil || !goal.matters {
 		return toOutside{}
 	}
 	return doing(func(ctx context.Context) error {
@@ -147,14 +147,10 @@ func (e *ExternalApp) comesInLine(*App) toOutside {
 			return (&problem.Problem{What: said.T("the app "+e.name+" ", p.What), Fix: p.Fix}).Err()
 		}
 		is, err := e.asksWhetherItRuns(ctx, goal.def.Definition)
-		switch {
-		case err == nil && is.running != goal.open:
-			err = e.bring(ctx, goal.def.Definition, goal.open)
-		case err == nil && goal.seemsSo:
-			return nil
+		if err != nil || is.running == goal.open {
+			return err
 		}
-		_ = e.g.says(ctx, changedOutside.to(e))
-		return err
+		return e.bring(ctx, goal.def.Definition, goal.open)
 	})
 }
 
@@ -299,9 +295,10 @@ func (e *ExternalApp) asksWhetherItRuns(ctx context.Context, d apps.Definition) 
 	return &runningRead{unread: err.Error(), at: now}, err
 }
 
-func (e *ExternalApp) neverRead() bool {
+func (e *ExternalApp) isToBeRead() bool {
 	_, p := e.trustedDefinition()
-	return p == nil && e.running.Load() == nil
+	goal := e.goal.Load()
+	return p == nil && (e.running.Load() == nil || goal != nil && goal.matters && !goal.seemsSo)
 }
 
 func (*ExternalApp) called() string { return "app" }

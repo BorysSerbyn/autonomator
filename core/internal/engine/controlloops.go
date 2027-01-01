@@ -134,7 +134,7 @@ func (n *spending) tend(g *graph) {
 
 func (n *loginShell) tend(g *graph) {
 	g.check(n, does("read the login shell's PATH"), readLoginPath, every(time.Hour), every(time.Minute).onlyWhile(g.aProvidersCLIIsMissing())).alsoHears(theAppBegan.about(theAppsKey))
-	n.keeper = g.actuator(n, does("use the login shell's PATH"), said.Text{}, pace{retryAfter: loginPathAgain}, n.use, changeTo(n))
+	n.keeper = g.actuator(n, does("use the login shell's PATH"), said.Text{}, pace{retryAfter: loginPathAgain}, n.use, changeToWhatIts(n, &n.read))
 	g.judges(n, evaluating.Of2(&n.read, g.hooksGoing(n), loginShellJudged))
 }
 
@@ -190,7 +190,7 @@ func (n *Plugin) tend(g *graph) {
 
 func (n *ExternalApp) tend(g *graph) {
 	g.tendInstalled(n)
-	g.check(n, does("check the app "+n.name).shortly("check it"), n.read, every(appsEvery)).outdatedWhile(n.neverRead)
+	g.check(n, does("check the app "+n.name).shortly("check it"), n.read, every(appsEvery)).outdatedWhile(n.isToBeRead)
 	g.judges(n, evaluating.Of5(n.readsItsFile(g, n), &n.running, &n.claims, &g.theApp().comesWith, g.hooksGoing(n), n.judged))
 	g.describes(n, evaluating.Of4(n.status, n.file, &n.running, &n.claims, n.described))
 	n.decider = g.goalOf(n, "whether it should be open", n.shouldBe(n.keptOpenByEach()), func(n *ExternalApp) *namedValue[appGoal] { return &n.goal })
@@ -199,7 +199,7 @@ func (n *ExternalApp) tend(g *graph) {
 
 func (n *Dataset) tend(g *graph) {
 	g.tendInstalled(n)
-	g.check(n, does("check the dataset "+n.name).shortly("check it").forAtMost(looksWithin), n.checkFiles, every(time.Minute))
+	g.check(n, does("check the dataset "+n.name).shortly("check it").forAtMost(looksWithin), n.checkFiles, every(time.Minute)).outdatedWhile(n.isToBeLookedAt)
 	g.actuator(n, does("tidy the dataset "+n.name).shortly("tidy it").forAtMost(looksWithin), said.T("let the app write there, and it's tried again by itself"), pace{retryAfter: tidiesAgain}, n.tidies, changeTo(n))
 	g.actuator(n, does("convert what's in the dataset "+n.name).shortly("convert what's in it").forAtMost(looksWithin+ConvertsWithin+time.Minute), n.convertFix(), pace{}, n.converts, changeTo(n))
 	g.judges(n, evaluating.Of3(n.readsItsFile(g, n), &n.files, g.hooksGoing(n), n.judged))

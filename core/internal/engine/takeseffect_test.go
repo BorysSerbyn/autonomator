@@ -424,15 +424,17 @@ func TestWhatComesBeforeAnEditMadeByHandIsCheckedStillRuns(t *testing.T) {
 		t.Fatalf("checked before anything checked them: brief says %q", saysOf(t, a, "automation:brief"))
 	}
 	hear(p, "cal", event("standup", "meeting.started", time.Now()))
-	tick(hour.Add(time.Second))
-	p.sequencer.Going.Wait()
+	for _, at := range []time.Time{hour.Add(time.Second), time.Now().Add(time.Second)} {
+		tick(at)
+		p.sequencer.Going.Wait()
+	}
 	for _, name := range []string{"brief", "sorter"} {
 		if run := lastRunOf(a, name); run == nil || run.Outcome != runstatus.OutcomeSuccess {
 			t.Errorf("%s: %+v", name, run)
 		}
 	}
 	if says := saysOf(t, a, "automation:brief"); says == "Not checked yet" {
-		t.Error("its folder isn't checked by its run")
+		t.Error("its folder isn't checked")
 	}
 }
 

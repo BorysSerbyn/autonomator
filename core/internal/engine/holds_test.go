@@ -161,9 +161,12 @@ func TestAHoldKeepsAnAppClosedForItsRun(t *testing.T) {
 	}
 
 	changeSetting(t, a, "apps.keep-open", "false")
+	looks := func() { worked(t, ranByHand(a, a.graph.externalApp("photos").checker)) }
+	looks()
 	if err := os.Remove(p.marker); err != nil {
 		t.Fatal(err)
 	}
+	looks()
 	finished(t, byDaemon(a, "backup", false))
 	if starts(p.starts) != 1 || starts(p.stops) != 1 {
 		t.Fatalf("a hold of a closed app opened or quit it: %d starts, %d stops", starts(p.starts), starts(p.stops))
@@ -433,7 +436,7 @@ func TestAnAppIsOpenedThoughWhatKeepsAnotherOpenIsUnknown(t *testing.T) {
 	g := pipelineOf(t, a).a.graph
 	trustedProgram(t, a, "uses", "needs: [another]\n", "true\n")
 	setEnabled(t, a, "uses", true)
-	worked(t, g.says(t.Context(), isAboutToBeUsed.to(g.externalApp("another"))))
+	worked(t, g.says(t.Context(), aCheck.to(g.externalApp("another"))))
 	waitUntil(t, "the app it needs opened", func() bool { _, err := os.Stat(another); return err == nil })
 	g.sequencer.Going.Wait()
 	if differ := listsDiffer(g); len(differ) > 0 {

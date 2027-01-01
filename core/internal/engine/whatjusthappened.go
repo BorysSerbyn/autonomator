@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
@@ -16,14 +17,11 @@ type happening struct{ on, what string }
 
 var (
 	changedOutside    = happening{whatJustHappened, "changed outside"}
-	wasRefused        = happening{whatJustHappened, "was refused"}
 	isSetUpAnew       = happening{whatJustHappened, "is set up differently than it was read"}
-	isAboutToBeUsed   = happening{whatJustHappened, "is about to be used"}
 	itsFilesAreNeeded = happening{whatJustHappened, "its files are about to be used"}
 	theAppStarts      = happening{whatJustHappened, "is starting"}
 	theAppBegan       = happening{whatJustHappened, "began"}
 	theAppStarted     = happening{whatJustHappened, "started"}
-	usesAnotherPath   = happening{whatJustHappened, "uses another PATH"}
 )
 
 func (h happening) to[T statustree.Node](things ...T) (evs []sequencer.Event) {
@@ -73,16 +71,10 @@ func whileOn(s *Sensor, each ...fromOutside) *Sensor {
 }
 
 func looksWhenTold(s *Sensor) {
-	whileOn(s, isAboutToBeUsed.about(s.node.Key()), theAppStarted.about(theAppsKey), aCheck.about(theAppsKey), isSetUpAnew.about(s.node.Key())).
-		onlyIf(isSetUpAnew, func() bool { return s.outdated != nil && s.outdated() })
-}
-
-func (f *flow[In, Out]) onlyIf(h happening, so func() bool) *flow[In, Out] {
-	heeds := f.heeds
-	f.heeds = func(ev sequencer.Event) bool {
-		return (heeds == nil || heeds(ev)) && (ev.Stream != h.on || ev.Type != h.what || so())
+	whileOn(s, theAppStarted.about(theAppsKey), aCheck.about(theAppsKey), isSetUpAnew.about(s.node.Key()))
+	s.heeds = func(ev sequencer.Event) bool {
+		return ev.Stream != isSetUpAnew.on || ev.Type != isSetUpAnew.what || s.outdated != nil && s.outdated()
 	}
-	return f
 }
 
 func local(s *Sensor) *Sensor {
@@ -111,11 +103,21 @@ func mayKeepItsReading(h Hook, by sequencer.Fired) bool {
 }
 
 func (g *graph) readsWhatsOutdated(ctx context.Context) error {
-	var outdated []statustree.Node
+	enough, done := aMinuteAtMost(ctx)
+	defer done()
+	for {
+		began, outdated := time.Now(), g.whatsOutdated()
+		if err := g.follows(enough, isSetUpAnew.to(outdated...)); err != nil || !g.actedSince(began, outdated) {
+			return err
+		}
+	}
+}
+
+func (g *graph) whatsOutdated() (outdated []thing) {
 	for n := range all[thing](g) {
 		if slices.ContainsFunc(n.tendedBy().sensors, func(h Hook) bool { return h.(*Sensor).isToReadAnew() }) {
 			outdated = append(outdated, n)
 		}
 	}
-	return g.followsForAMinute(ctx, isSetUpAnew.to(outdated...))
+	return outdated
 }

@@ -55,13 +55,9 @@ func (n *loginShell) use(a *App) toOutside {
 	if r == nil || r.Unread != "" {
 		return toOutside{}
 	}
-	return doing(func(ctx context.Context) error {
-		was := os.Getenv("PATH")
+	return doing(func(context.Context) error {
 		if err := sysenv.UseLoginShellPath(r.Path); err != nil {
 			return err
-		}
-		if os.Getenv("PATH") != was {
-			a.graph.sequencer.Takes(ctx, usesAnotherPath.to(a.graph.theApp())...)
 		}
 		if err := atomicfile.Write(a.Layout.LoginPath(), []byte(r.Path)); err != nil {
 			return fmt.Errorf("commands started from here won't have the login shell's PATH: %w", err)

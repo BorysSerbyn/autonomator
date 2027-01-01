@@ -75,7 +75,8 @@ func TestWhatCantRunSaysWhyAndIsWellAsSoonAsItCan(t *testing.T) {
 		}
 		at = at.Add(time.Minute)
 		worked(t, c.comesBack())
-		if err := n.canStart(t.Context(), triesAgain); err != nil {
+		n.triesFirst(t.Context())
+		if err := n.canStart(); err != nil {
 			t.Errorf("it could run again, and doesn't: %v", err)
 		}
 		if e := entryOf(t, w.a, "brief"); e.Health == red || e.NextRunAt == nil {
@@ -239,7 +240,7 @@ func TestWhatWaitsAsItsStreamIsPausedRunsOnceItsResumed(t *testing.T) {
 	}
 }
 
-func TestARunWaitsForAConversionThatSetsFilesAsideFirst(t *testing.T) {
+func TestARunWaitsForAConversionThatSetsFilesAsideFirstAndOneByHandHasItDone(t *testing.T) {
 	a := testApp(t)
 	listen(t, a)
 	const days = "version: 1\nfiles:\n  day: {path: days/*.json, keep: forever, schema: {type: object, required: [text]}}\n"
@@ -266,8 +267,12 @@ func TestARunWaitsForAConversionThatSetsFilesAsideFirst(t *testing.T) {
 	writeFile(t, filepath.Join(in, datasets.File), strings.NewReplacer("version: 1", "version: 2\nmigrate: ./migrate", "text", "said").Replace(days))
 	listen(t, a)
 	worked(t, ownOf(a).trustOne(Datasets, "days"))
-	if err := (listening{t, a}).comesDue("diary", time.Now()); err != nil || lastRunOf(a, "diary").Outcome != runstatus.OutcomeSuccess || len(notificationsOf(t, a)) != 0 {
+	w, before := listening{t, a}, lastRunOf(a, "diary").ID
+	if err := w.comesDue("diary", time.Now()); err == nil || lastRunOf(a, "diary").ID != before || len(notificationsOf(t, a)) != 0 {
 		t.Fatalf("it didn't wait: %v, and I'm told %+v", err, notificationsOf(t, a))
+	}
+	if err := w.runs("diary"); err != nil || lastRunOf(a, "diary").Outcome != runstatus.OutcomeSuccess || lastRunOf(a, "diary").ID == before {
+		t.Fatalf("asked to run by hand, it wasn't converted first: %v", err)
 	}
 }
 
@@ -296,7 +301,8 @@ func TestWhateverIsRedBelowAnAutomationStopsItsRunsAndIsToldOnce(t *testing.T) {
 
 	worked(t, known(w.a.graph, newStream("cal")).log().Failed("it can't connect", time.Now()))
 	notes := w.a.graph.automation("notes")
-	if err := notes.canStart(t.Context(), triesAgain); err == nil || !strings.Contains(err.Error(), "it can't connect") {
+	notes.triesFirst(t.Context())
+	if err := notes.canStart(); err == nil || !strings.Contains(err.Error(), "it can't connect") {
 		t.Fatalf("its stream is failing: %v", err)
 	}
 	w.ran("brief")
