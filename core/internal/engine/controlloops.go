@@ -193,7 +193,7 @@ func (n *ExternalApp) tend(g *graph) {
 	g.check(n, does("check the app "+n.name).shortly("check it"), n.read, every(appsEvery)).outdatedWhile(n.neverRead)
 	g.judges(n, evaluating.Of5(n.readsItsFile(g, n), &n.running, &n.claims, &g.theApp().comesWith, g.hooksGoing(n), n.judged))
 	g.describes(n, evaluating.Of4(n.status, n.file, &n.running, &n.claims, n.described))
-	n.decider = g.goalOf(n, "whether it should be open", n.shouldBe(n.keptOpenFor()), func(n *ExternalApp) *namedValue[appGoal] { return &n.goal })
+	n.decider = g.goalOf(n, "whether it should be open", n.shouldBe(n.keptOpenByEach()), func(n *ExternalApp) *namedValue[appGoal] { return &n.goal })
 	n.keeper = g.actuator(n, does("keep "+n.name+" open").shortly("keep it open").forAtMost(broughtWithin), said.T(said.Cmd("apps", "open", n.name)), pace{retryAfter: appRetry}, n.comesInLine, changeToWhatIts(n, &n.goal))
 }
 

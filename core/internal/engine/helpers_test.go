@@ -203,7 +203,7 @@ func (g *graph) listensToItsNewHooks(n thing) {
 }
 
 func actsOnItsGoal(g *graph, e *ExternalApp) error {
-	_ = g.writer.apply(&changeOf[*ExternalApp]{e, func(e *ExternalApp) error { return e.goal.holds(evaluating.Now(e.shouldBe(e.keptOpenFor()))) }})
+	_ = g.writer.apply(&changeOf[*ExternalApp]{e, func(e *ExternalApp) error { return e.goal.holds(evaluating.Now(e.shouldBe(e.keptOpenByEach()))) }})
 	return ranOn(g, e.keeper)
 }
 

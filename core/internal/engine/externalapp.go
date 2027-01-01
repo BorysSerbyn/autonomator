@@ -116,24 +116,24 @@ type appGoal struct {
 }
 
 type whatNeedsIt struct {
-	keptFor     []string
+	keptOpen    []bool
 	lastClaimed *time.Time
 }
 
-func (e *ExternalApp) shouldBe(keptFor evaluating.Input[[]string]) evaluating.Function[appGoal] {
-	unlessClaimed := evaluating.Each(&e.claims, func(claims *pointers[appClaim]) []evaluating.Input[[]string] {
+func (e *ExternalApp) shouldBe(keptOpen evaluating.Input[[]bool]) evaluating.Function[appGoal] {
+	unlessClaimed := evaluating.Each(&e.claims, func(claims *pointers[appClaim]) []evaluating.Input[[]bool] {
 		if len(claims.each()) > 0 {
 			return nil
 		}
-		return []evaluating.Input[[]string]{keptFor}
+		return []evaluating.Input[[]bool]{keptOpen}
 	})
-	return evaluating.Of6(e.file, &e.claims, &e.closed, &e.running, unlessClaimed, &e.neededSince, func(file fileSays[appDefinition], claims *pointers[appClaim], closed *closedApp, running *runningRead, kept [][]string, needed *time.Time) appGoal {
-		keptFor := slices.Concat(kept...)
+	return evaluating.Of6(e.file, &e.claims, &e.closed, &e.running, unlessClaimed, &e.neededSince, func(file fileSays[appDefinition], claims *pointers[appClaim], closed *closedApp, running *runningRead, each [][]bool, needed *time.Time) appGoal {
+		kept := slices.Concat(each...)
 		claimed, open := len(claims.each()) > 0, len(holdersIn(claims)) == 0
-		if !claimed && (!running.answered() || file.unusable != nil || len(keptFor) == 0 && (closed == nil || !closed.WasRunning)) {
+		if !claimed && (!running.answered() || file.unusable != nil || !slices.Contains(kept, true) && (closed == nil || !closed.WasRunning)) {
 			return appGoal{}
 		}
-		return appGoal{true, claimed, open, running.says(open), file.def, file.unusable, whatNeedsIt{keptFor, needed}}
+		return appGoal{true, claimed, open, running.says(open), file.def, file.unusable, whatNeedsIt{kept, needed}}
 	})
 }
 

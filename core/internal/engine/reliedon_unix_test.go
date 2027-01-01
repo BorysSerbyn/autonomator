@@ -153,10 +153,10 @@ func TestWhatAnAutomationNeedsIsntNeededByTheOneThatReliesOnIt(t *testing.T) {
 	if names := namesOf(app.Dependents, false); !slices.Equal(names, []string{"analysis"}) {
 		t.Fatalf("photos is needed by %q", names)
 	}
-	for enabled, want := range map[bool][]string{false: {}, true: {"automation:analysis"}} {
+	for _, enabled := range []bool{false, true} {
 		setEnabled(t, a, "analysis", enabled)
-		if by := evaluating.Now(a.graph.externalApp("photos").keptOpenFor()); !slices.Equal(by, want) {
-			t.Fatalf("with the one that needs it on: %v, it's kept open for %q", enabled, by)
+		if by := evaluating.Now(a.graph.externalApp("photos").keptOpenByEach()); !slices.Equal(by, []bool{enabled}) {
+			t.Fatalf("with the one that needs it on: %v, it's kept open: %v", enabled, by)
 		}
 	}
 }

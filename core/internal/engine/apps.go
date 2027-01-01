@@ -75,26 +75,15 @@ func (g *graph) whatMayKeepApps() evaluating.Function[appKeepers] {
 	})
 }
 
-func (e *ExternalApp) keptOpenFor() evaluating.Input[[]string] {
-	may := evaluating.Of1(e.g.theApp().appKeepers, func(all appKeepers) (its []keepsOpen) {
-		for _, k := range all {
+func (e *ExternalApp) keptOpenByEach() evaluating.Input[[]bool] {
+	return evaluating.Each(e.g.theApp().appKeepers, func(may appKeepers) (each []evaluating.Input[bool]) {
+		for _, k := range may {
 			if slices.Contains(k.apps, e.Key()) {
-				its = append(its, k.is)
+				each = append(each, k.is.keepsOpen())
 			}
 		}
-		return its
-	})
-	return evaluating.Of1(evaluating.Each(may, func(its []keepsOpen) (each []evaluating.Input[[]string]) {
-		for _, n := range its {
-			each = append(each, evaluating.Of1(n.keepsOpen(), func(does bool) []string {
-				if !does {
-					return nil
-				}
-				return []string{n.Key()}
-			}))
-		}
 		return each
-	}), func(each [][]string) []string { return slices.Concat(each...) })
+	})
 }
 
 func appsBelow(n statustree.Node) evaluating.Input[[]string] {
