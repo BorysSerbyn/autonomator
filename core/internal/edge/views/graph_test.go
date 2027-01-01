@@ -4,10 +4,12 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
+	"github.com/BorysSerbyn/autonomator/core/internal/icons"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -144,6 +146,9 @@ func TestEachNodeKeepsItsKindsTitleAndIconWhateverItsGroup(t *testing.T) {
 	for i, b := range below {
 		if d := s.Nodes[i+1].Drawn; d == nil || d.Group != b.group || d.Title != b.title || d.Icon != b.icon {
 			t.Fatalf("%s is drawn as %+v, not a %s, a %s in %s", b.key, d, b.title, b.icon, b.group)
+		}
+		if !slices.Contains(icons.Names, b.icon) {
+			t.Fatalf("the contract has no %s, so no window can read a graph with %s", b.icon, b.key)
 		}
 	}
 	if head := s.Nodes[0].Drawn; head.Icon != "home" || head.Group != "" {

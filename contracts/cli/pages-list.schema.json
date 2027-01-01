@@ -138,7 +138,8 @@
             "get",
             "gauge",
             "done",
-            "play"
+            "play",
+            "database"
           ],
           "description": "Icon names the symbol it's shown with, one the graph draws its nodes\nas; each frontend maps it, one to one, to a symbol of its own."
         },

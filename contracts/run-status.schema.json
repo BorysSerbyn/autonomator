@@ -71,7 +71,8 @@
             "get",
             "gauge",
             "done",
-            "play"
+            "play",
+            "database"
           ],
           "description": "Icon names the symbol it's shown with, one the graph draws its nodes\nas; each frontend maps it, one to one, to a symbol of its own."
         },
@@ -151,7 +152,8 @@
             "get",
             "gauge",
             "done",
-            "play"
+            "play",
+            "database"
           ],
           "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
         },
@@ -593,7 +595,8 @@
             "get",
             "gauge",
             "done",
-            "play"
+            "play",
+            "database"
           ],
           "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
         },
@@ -686,7 +689,8 @@
             "get",
             "gauge",
             "done",
-            "play"
+            "play",
+            "database"
           ],
           "description": "Name is one of those of a Graph's Icon."
         },
@@ -1512,7 +1516,8 @@
             "get",
             "gauge",
             "done",
-            "play"
+            "play",
+            "database"
           ],
           "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
         },
@@ -1558,7 +1563,8 @@
             "get",
             "gauge",
             "done",
-            "play"
+            "play",
+            "database"
           ],
           "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
         },
@@ -1655,7 +1661,8 @@
             "get",
             "gauge",
             "done",
-            "play"
+            "play",
+            "database"
           ],
           "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
         },
