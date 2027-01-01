@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/pings"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -14,7 +14,6 @@ import (
 
 func (n *Stream) tend(g *graph) {
 	g.tendInstalled(n)
-	g.keepsSubscribers(n, n.name, does("keep the subscribers of stream "+n.name).shortly("keep its subscribers"), func(n *Stream) *subscribedTo { return &n.subscribedTo })
 	g.starts(n, g.actuator(n, does("start and stop stream "+n.name).shortly("start and stop it"), said.Text{}, pace{}, g.startsAndStops(n, n.name, n.toRun), changeBelow(n, n.whatItRunsOn)))
 	g.prunes(n, does("prune the log of stream "+n.name).shortly("prune its log"), pruneLog(n, func(n *Stream) *stateAndLog { return &n.stateAndLog }))
 	g.letsGoOfWhatEnded(n, n.name, func(n *Stream) *stateAndLog { return &n.stateAndLog })
@@ -26,8 +25,6 @@ func (n *Stream) tend(g *graph) {
 func (n *appStream) tend(g *graph) {
 	if n.lines != nil {
 		g.stream(n, n.name, n.lines(g))
-	} else {
-		g.keepsSubscribers(n, n.name, does("keep the subscribers of "+n.name).shortly("keep its subscribers"), func(n *appStream) *subscribedTo { return &n.told })
 	}
 	g.judges(n, evaluating.Of1(g.hooksGoing(n), judgesNothing))
 }
@@ -46,7 +43,7 @@ func (n *automation) tend(g *graph) {
 
 func (n *automation) automates(g *graph) {
 	h := n.automator
-	h.g, h.node, h.eachAlone, h.triggers, h.act = g, n, true, evaluating.Of1(&n.definition, n.hearsWhatsInItsFile), n.runsForWhatItHears
+	h.g, h.node, h.triggers, h.act = g, n, evaluating.Of1(&n.definition, n.hearsWhatsInItsFile), n.runsForWhatItHears
 }
 
 func (n *automation) makesUpForWhatItMissed(g *graph) {
@@ -75,13 +72,11 @@ func (n *runHistory) tend(g *graph) {
 }
 
 func (n *appNode) tend(g *graph) {
-	g.keepsSubscribers(n, string(stateChanges), does("keep the subscribers of the state change"), func(n *appNode) *subscribedTo { return &n.told }, changeToIts(n, thatItBegan))
+	n.keeper = g.controls(n, sequencer.Builder, does("keep the subscriptions"), n.keepsTheSubscriptions, anyThing(g.subscribesAnew), changeToIts(n, whatExists), changeToIts(n, thatItBegan), changeToIts(n, thatItStarted))
 	g.actuator(n, does("stop the streams of what's gone"), said.Text{}, pace{}, g.stopStreamsOfWhatsGone, changeTo(n))
 	n.decider = g.builder(n, does("keep "+whatShouldExist), keepWhatShouldExist, anyThing(n.saysAnew))
 	g.builder(n, does("make "+whatShouldExist), makeWhatShouldExist, changeToIts(n, whatShouldExist))
-	g.controller(n, does("subscribe the evaluators"), n.subscribesEvaluators, changeToIts(n, whatExists), changeToIts(n, thatItStarted))
-	n.rememberer = g.controller(n, does("remember the last changes"), n.remembersWhatsOver, changeToIts(n, aChangeIsOver))
-	n.rememberer.turn = mainloop.Anytime
+	n.rememberer = g.controls(n, sequencer.Pruner, does("remember the last changes"), deciding[*appNode](n.remembersWhatsOver).once(), changeToIts(n, aChangeIsOver))
 	g.actuator(n, does("show the last changes"), said.Text{}, pace{}, showsWhoFollows(askEvaluators, askLastChange), changeToIts(n, theLastChanges))
 	g.actuator(n, does("show the jobs"), said.Text{}, pace{}, showsWhoFollows(askAtWork, askLastChange), changeToIts(n, theJobs))
 	n.keepsItsLogShort(g)
@@ -247,7 +242,7 @@ func (g *graph) tendInstalled(o needsTrust) {
 	g.sensor(o, does("forget "+called+" once it's long gone").shortly("forget it once it's long gone"), forgetOnceGone(o), every(time.Hour).onlyWhile(evaluating.Of1(&o.installed().fileGone, isKept)))
 }
 
-func readDataFolder(_ context.Context, a *App, _ mainloop.Fired) (ownChange[*dataFolder], error) {
+func readDataFolder(_ context.Context, a *App, _ sequencer.Fired) (ownChange[*dataFolder], error) {
 	read := folderReading{setAside: a.Layout.setAsideKept(), secrets: a.SecretsProblems()}
 	return func(n *dataFolder) error { return n.reading.holds(read) }, nil
 }

@@ -3,8 +3,9 @@
 package engine
 
 import (
-	"slices"
 	"testing"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 )
 
 func judgingOnChange(t *testing.T, a *App) (judge func()) {
@@ -15,7 +16,7 @@ func judgingOnChange(t *testing.T, a *App) (judge func()) {
 	a.graph.hasHeardAll()
 	return func() {
 		t.Helper()
-		if err := a.graph.run(t.Context(), append(slices.Clone(a.graph.theApp().hearPipes), a.graph.notifyTool().hearPipes...)...); err != nil {
+		if err := a.graph.run(t.Context(), heardBy(a.graph, sequencer.Event{Stream: a.graph.theApp().whole.Name()})...); err != nil {
 			t.Error(err)
 		}
 	}

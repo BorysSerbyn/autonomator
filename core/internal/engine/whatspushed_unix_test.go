@@ -20,8 +20,8 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -85,7 +85,7 @@ func (*trier) Key() string  { return "trier" }
 func (*trier) Name() string { return "trier" }
 
 func (n *trier) tend(g *graph) {
-	g.sensor(n, does("try"), func(context.Context, *App, mainloop.Fired) (ownChange[*trier], error) { return nil, n.fails }, onStream("tries"))
+	g.sensor(n, does("try"), func(context.Context, *App, sequencer.Fired) (ownChange[*trier], error) { return nil, n.fails }, onStream("tries"))
 	g.judges(n, evaluating.Of1(g.hooksGoing(n), func(hooks hooksGo) statustree.Verdict {
 		if n.judged++; n.breaks != nil {
 			panic(n.breaks)
@@ -234,7 +234,7 @@ func TestWhatsPushedIsWhatsWorkedOutFromTheState(t *testing.T) {
 		if pushed != now {
 			t.Fatalf("%s: what was pushed isn't what's so: %s", c.what, firstDifference(pushed, now))
 		}
-		until(t, c.what+": the evaluators to be subscribed to their inputs", func() bool { return len(evaluatorsDiffer(g)) == 0 })
+		until(t, c.what+": the evaluators to be subscribed to their inputs", func() bool { return len(listsDiffer(g)) == 0 })
 		was = pushed
 	}
 }
@@ -278,11 +278,11 @@ func TestAStatusThatCantBeWorkedOutIsShownNoMoreUntilItCan(t *testing.T) {
 	fails := func(why, asSaid error) {
 		tries.breaks, tries.fails = why, asSaid
 		_ = ranByHand(a, tries.hooks[0])
-		a.graph.loop.Going.Wait()
+		a.graph.sequencer.Going.Wait()
 	}
 	fails(errors.New("a bug"), errors.New("it broke"))
 	tick(now.Add(time.Minute))
-	a.graph.loop.Going.Wait()
+	a.graph.sequencer.Going.Wait()
 	if is, still := a.graph.watching.last(); still {
 		t.Fatalf("a status was still shown, valid until %s", is.until)
 	}
@@ -290,7 +290,7 @@ func TestAStatusThatCantBeWorkedOutIsShownNoMoreUntilItCan(t *testing.T) {
 		t.Fatalf("asked for the status: %v", err)
 	}
 	setEnabled(t, a, "standup", false)
-	a.graph.loop.Going.Wait()
+	a.graph.sequencer.Going.Wait()
 	const paused = "status: automation:standup attention → none"
 	if strings.Contains(logged(), paused) {
 		t.Fatalf("logged from a status there wasn't: %s", logged())
@@ -307,19 +307,19 @@ func TestAChangeWorksOutOnlyWhatDependsOnIt(t *testing.T) {
 	tick := ticksOn(t, pipelineOf(t, a))
 	now := time.Now().Truncate(time.Second)
 	tick(now)
-	a.graph.loop.Going.Wait()
+	a.graph.sequencer.Going.Wait()
 	was := tries.judged
 	writePrompt(t, a, "sheet", "autonomator.schedule: \"40 * * * *\"\nautonomator.servers: [cal]\n")
 	setEnabled(t, a, "standup", false)
 	recordRan(t, a, "standup", runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeFailed, Reason: "it broke"})
 	tick(now.Add(time.Minute))
-	a.graph.loop.Going.Wait()
+	a.graph.sequencer.Going.Wait()
 	if tries.judged != was {
 		t.Errorf("changes of other things judged it %d times", tries.judged-was)
 	}
 	tries.fails = errors.New("it broke")
 	_ = ranByHand(a, tries.hooks[0])
-	a.graph.loop.Going.Wait()
+	a.graph.sequencer.Going.Wait()
 	if tries.judged != was+1 {
 		t.Errorf("a change of its own judged it %d times, not once", tries.judged-was)
 	}
@@ -394,7 +394,7 @@ func TestNothingIsWorkedOutFromAHalfFinishedChange(t *testing.T) {
 	for i := range changes {
 		worked(t, a.graph.writer.apply(&changeOf[*followsItself]{n, func(n *followsItself) error { return n.leads.holds(i + 1) }}))
 	}
-	a.graph.loop.Going.Wait()
+	a.graph.sequencer.Going.Wait()
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if len(n.apart) > 0 || n.last != changes {
@@ -457,7 +457,7 @@ func TestANotificationSentDuringARunIsPushedAtOnceAndNothingElseIs(t *testing.T)
 		t.Error("the status changed too")
 	}
 	close(m.stays)
-	p.loop.Going.Wait()
+	p.sequencer.Going.Wait()
 }
 
 func TestAFollowerHearsWhyThereIsNothingAndThenOnlyWhatsNewToIt(t *testing.T) {
@@ -516,7 +516,7 @@ func TestABurstIsFollowedAsOneGo(t *testing.T) {
 	addOnEvents(t, a, "notes", "program.yaml", recordingHook, "read ev; echo \"$ev\" >> got.jsonl; sleep 0.02; case \"$ev\" in *m5*) exit 1;; esac\n")
 	setEnabled(t, a, "notes", true)
 	p := listen(t, a)
-	p.loop.Going.Wait()
+	p.sequencer.Going.Wait()
 	var shown atomic.Int32
 	began := make(chan struct{})
 	go func() {
@@ -578,7 +578,7 @@ func TestAWatchHearsEachTickWhateverItShows(t *testing.T) {
 	tick := ticksOn(t, pipelineOf(t, a))
 	now := time.Now().Truncate(time.Second)
 	tick(now)
-	a.graph.loop.Going.Wait()
+	a.graph.sequencer.Going.Wait()
 	for _, detail := range runstatus.Details {
 		ctx, stop := context.WithCancel(t.Context())
 		heard := make(chan *encodedStatus)
@@ -592,7 +592,7 @@ func TestAWatchHearsEachTickWhateverItShows(t *testing.T) {
 			})
 		}()
 		first := <-heard
-		a.graph.loop.Going.Wait()
+		a.graph.sequencer.Going.Wait()
 		now = now.Add(30 * time.Second)
 		tick(now)
 		select {
@@ -612,7 +612,7 @@ func TestOnlyWhatChangesSomethingShownTakesAPlaceAmongTheLastChanges(t *testing.
 	tick := ticksOn(t, pipelineOf(t, a))
 	now := time.Now().Truncate(time.Second)
 	remembered := func() (began []time.Time, quiet int) {
-		a.graph.loop.Going.Wait()
+		a.graph.sequencer.Going.Wait()
 		for _, c := range a.graph.evaluatorsFacts().Changes {
 			if len(c.Reached) > 0 {
 				began = append(began, c.Began)
@@ -655,7 +655,7 @@ func TestTheLastChangeOfEachThingThatsFollowedIsRemembered(t *testing.T) {
 	writePrompt(t, a, "standup", "")
 	g := a.graph
 	pipelineOf(t, a)
-	g.loop.Going.Wait()
+	g.sequencer.Going.Wait()
 	lastTo := func(word string) (is ChangeFacts) {
 		facts := g.evaluatorsFacts()
 		if len(facts.Changes) > passing.Remembered+len(facts.Ends) {
@@ -672,7 +672,7 @@ func TestTheLastChangeOfEachThingThatsFollowedIsRemembered(t *testing.T) {
 	worked(t, g.writer.apply(&changeOf[*appUpdate]{g.appUpdate(), func(n *appUpdate) error {
 		return n.release.holds(update.Reading{At: time.Now(), Latest: "v99.0.0"})
 	}}))
-	g.loop.Going.Wait()
+	g.sequencer.Going.Wait()
 	released := lastTo(EndUpdates)
 	for i := range passing.Remembered + 1 {
 		worked(t, g.writer.apply(&changeOf[*automation]{g.automation("standup"), func(n *automation) error {
@@ -682,7 +682,7 @@ func TestTheLastChangeOfEachThingThatsFollowedIsRemembered(t *testing.T) {
 			n.paused.Store(nil)
 			return nil
 		}}))
-		g.loop.Going.Wait()
+		g.sequencer.Going.Wait()
 	}
 	if is := lastTo(EndUpdates); !is.Began.Equal(released.Began) {
 		t.Errorf("after many others, the last change to the updates is %+v, not %+v", is, released)
@@ -703,7 +703,7 @@ func (*hangs) Key() string  { return "hangs" }
 func (*hangs) Name() string { return "hangs" }
 
 func (n *hangs) tend(g *graph) {
-	g.controller(n, does("settle"), func(context.Context, *App, tryAgain) (ownChange[*hangs], error) {
+	g.controller(n, does("settle").forAtMost(100*time.Millisecond), func(context.Context, *App, tryAgain) (ownChange[*hangs], error) {
 		if n.begins.Load() != nil {
 			<-n.until
 		}
@@ -726,8 +726,7 @@ func TestChangesAtTheSameTimeAreRememberedApartAndNoneWaitsForWhatHangs(t *testi
 	n := needed(a, &hangs{until: make(chan struct{})})
 	g := a.graph
 	pipelineOf(t, a)
-	g.loop.Going.Wait()
-	g.loop.WaitsAtMost = 100 * time.Millisecond
+	g.sequencer.Going.Wait()
 	worked(t, g.writer.apply(&changeOf[*hangs]{n, func(n *hangs) error { return n.begins.holds(true) }}))
 	pauses := func(name string) {
 		worked(t, g.writer.apply(&changeOf[*automation]{g.automation(name), func(n *automation) error { return n.paused.holds(pause{}) }}))
@@ -754,7 +753,7 @@ func TestChangesAtTheSameTimeAreRememberedApartAndNoneWaitsForWhatHangs(t *testi
 		}
 	}
 	close(n.until)
-	g.loop.Going.Wait()
+	g.sequencer.Going.Wait()
 }
 
 func TestAChangeThatLeavesTheStatusAsItWasIsToldOnce(t *testing.T) {
@@ -762,7 +761,7 @@ func TestAChangeThatLeavesTheStatusAsItWasIsToldOnce(t *testing.T) {
 	tick := ticksOn(t, pipelineOf(t, a))
 	now := time.Now().Truncate(time.Second)
 	tick(now)
-	a.graph.loop.Going.Wait()
+	a.graph.sequencer.Going.Wait()
 	heard := make(chan time.Time, 10)
 	go func() {
 		_ = a.graph.followables[askLastChange].follow(t.Context(), nil, func(began any, _ error) error {
@@ -774,7 +773,7 @@ func TestAChangeThatLeavesTheStatusAsItWasIsToldOnce(t *testing.T) {
 	for range 2 {
 		now = now.Add(30 * time.Second)
 		tick(now)
-		a.graph.loop.Going.Wait()
+		a.graph.sequencer.Going.Wait()
 		select {
 		case began := <-heard:
 			if !began.After(last) {
@@ -799,14 +798,14 @@ func TestRememberingAChangeBeginsNoOther(t *testing.T) {
 	app := a.graph.theApp()
 	remembered := partOf(app.Key(), theLastChanges)
 	for _, e := range a.graph.evaluated {
-		if slices.ContainsFunc(inputsNow(e.hook), func(in evaluating.Trigger) bool { return in.Piece == remembered }) {
+		if slices.ContainsFunc(eachTriggerOf(evaluating.Now(e.hook.triggers)), func(in evaluating.Trigger) bool { return in.Piece == remembered }) {
 			t.Fatalf("%s hears of the last changes, and each time it runs is one more of them, without end", e.puts.Name())
 		}
 	}
-	a.graph.loop.Going.Wait()
+	a.graph.sequencer.Going.Wait()
 	is := []*passing.Change{{Began: time.Now()}}
 	worked(t, a.graph.writer.apply(&changeOf[*appNode]{app, func(n *appNode) error { return n.lastChanges.holds(n.lastChanges.Load().Now(is)) }}))
-	a.graph.loop.Going.Wait()
+	a.graph.sequencer.Going.Wait()
 	if now := app.lastChanges.Load().All(); !slices.Equal(is, now) {
 		t.Errorf("remembering one change made it %d", len(now))
 	}

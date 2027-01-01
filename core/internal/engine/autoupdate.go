@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
@@ -43,7 +43,7 @@ var readLatestRelease = func(ctx context.Context, a *App) (*releaseRead, error) 
 	return read, err
 }
 
-func readRelease(ctx context.Context, a *App, _ mainloop.Fired) (ownChange[*appUpdate], error) {
+func readRelease(ctx context.Context, a *App, _ sequencer.Fired) (ownChange[*appUpdate], error) {
 	if product.ReleaseRepo == "" {
 		return nil, nil
 	}
@@ -199,7 +199,7 @@ func appUpdateJudged(a *update.Attempt, now time.Time, hooks hooksGo) (v statust
 	return hooks.shownIn(v)
 }
 
-func readUpdate(_ context.Context, a *App, _ mainloop.Fired) (ownChange[*appUpdate], error) {
+func readUpdate(_ context.Context, a *App, _ sequencer.Fired) (ownChange[*appUpdate], error) {
 	blocked := autoBlocked()
 	attempt, err := a.Layout.updateAttempt()
 	return func(n *appUpdate) error {

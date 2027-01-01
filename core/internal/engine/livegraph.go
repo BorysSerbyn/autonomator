@@ -9,7 +9,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
@@ -19,7 +19,6 @@ type graph struct {
 	watching      *followed[*pushedStatus, StatusQuery, *encodedStatus]
 	evaluating    *followed[*pushedStatus, StatusQuery, *encodedStatus]
 	atWork        *followed[*pushedStatus, StatusQuery, *encodedStatus]
-	lastChange    *followed[lastChanged, struct{}, lastChanged]
 	jobChanges    atomic.Int64
 	notifications *followed[*gathered, notifications.Which, *notifications.File]
 	followables   map[string]followable
@@ -29,7 +28,7 @@ type graph struct {
 	exists        existing.Things
 	untaken       untakenStates
 	writer        *writer
-	loop          *mainloop.Loop
+	sequencer     *sequencer.Sequencer
 	disp          *dispatch.Dispatcher
 	runner        atomic.Pointer[streams.Runner]
 	stopsFor      func(why error)

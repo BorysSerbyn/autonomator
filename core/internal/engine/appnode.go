@@ -20,12 +20,11 @@ type appNode struct {
 	exists      *existing.List
 	comesWith   namedValue[comesWithTheApp]
 	decider     *Controller
-	told        subscribedTo
+	keeper      *Controller
 	running     hasBegun
 	started     hasStarted
 	heardAll    namedValue[bool]
 	today       *evaluating.Output[time.Time]
-	tells       whoTellsWhom
 	lastChanges lastChanges
 	rememberer  *Controller
 	followers   namedValue[pointers[*follower]]

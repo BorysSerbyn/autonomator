@@ -19,7 +19,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
@@ -120,7 +120,7 @@ func listen(t *testing.T, a *App) *pipeline {
 
 func hear(p *pipeline, stream string, evs ...occurrence.Observed) {
 	p.prints(stream, evs)
-	p.loop.Going.Wait()
+	p.sequencer.Going.Wait()
 }
 
 func event(id, typ string, at time.Time) occurrence.Observed {
@@ -191,7 +191,7 @@ func TestABurstPausesItOnce(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(b.Layout.ProgramData("open-meet"), "go"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	q.loop.Going.Wait()
+	q.sequencer.Going.Wait()
 	outcomes, _ := ranFor(t, b, "open-meet")
 	if b.graph.automation("open-meet").pastRate() == nil || outcomes[runstatus.OutcomeSuccess] > 1 || outcomes[runstatus.OutcomeMissed] > 30 || outcomes[runstatus.OutcomeSuccess]+outcomes[runstatus.OutcomeMissed]+outcomes[runstatus.OutcomeStopped] != len(burst) {
 		t.Fatalf("one burst left %v", outcomes)
@@ -220,7 +220,7 @@ func TestPausingAStreamLeavesARoutineQueuedBehindItsWork(t *testing.T) {
 	}
 	p.runner.End("inbox")
 	close(m.gate)
-	p.loop.Going.Wait()
+	p.sequencer.Going.Wait()
 	runs, _ := history.List(a.Layout.History(), history.Filter{Hook: "standup"})
 	if len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeSuccess {
 		t.Fatalf("the routine queued behind the stream's work: %+v", runs)
@@ -269,7 +269,7 @@ func TestARunWaitingWhoseFileIsDeletedIsRecordedAsNotRun(t *testing.T) {
 	}
 	loaded(a)
 	close(m.gate)
-	p.loop.Going.Wait()
+	p.sequencer.Going.Wait()
 	runs, _ := history.List(a.Layout.History(), history.Filter{Hook: "second"})
 	if len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeStopped || !strings.Contains(runs[0].Reason, "no longer installed") {
 		t.Fatalf("runs %+v", runs)
@@ -301,7 +301,7 @@ func TestStoppingARunWaitingForItsTurn(t *testing.T) {
 
 func submit(p *pipeline, name string, evs ...occurrence.Observed) {
 	takesIn(p.a, name, evs...)
-	p.loop.Going.Wait()
+	p.sequencer.Going.Wait()
 }
 
 type fakeModel struct {
@@ -411,7 +411,7 @@ func TestBatching(t *testing.T) {
 	}
 	isFor(1, 3)
 	close(m.gate)
-	p.loop.Going.Wait()
+	p.sequencer.Going.Wait()
 	isFor(1, 3)
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -441,7 +441,7 @@ func TestMissedScheduledRunRecordedOnce(t *testing.T) {
 	morning := time.Date(2026, 11, 18, 9, 0, 0, 0, time.Local)
 	tick(morning)
 	tick(morning.Add(3 * time.Hour))
-	p.loop.Going.Wait()
+	p.sequencer.Going.Wait()
 	a = a.reloaded(t)
 	tick = ticksOn(t, pipelineOf(t, a))
 	tick(morning.Add(3*time.Hour + time.Minute))
@@ -556,7 +556,7 @@ func TestPausingDropsWaitingEventsAndStoppingOrPausingTheirStreamKeepsThem(t *te
 					t.Fatal(err)
 				}
 			}
-			p.loop.Going.Wait()
+			p.sequencer.Going.Wait()
 			if got := gotEvents(a, "open-meet"); !slices.Equal(got, []string{"1"}) || a.graph.runsOrWillRun("open-meet") {
 				t.Fatalf("ran after the %s: %v", how, got)
 			}
@@ -580,19 +580,19 @@ func TestAnEventItsStreamPrintedIsHeardThoughTheStreamStopsWhileItWaits(t *testi
 			ctx, stop := context.WithCancel(context.Background())
 			p := newPipeline(ctx, a)
 			t.Cleanup(func() { stop(); p.stop() })
-			keeper, hangs, kept := a.graph.subscribedTo("cal").keeper, atomic.Bool{}, make(chan struct{})
+			keeper, hangs, kept := Hook(a.graph.theApp().keeper), atomic.Bool{}, make(chan struct{})
 			free := sync.OnceFunc(func() { close(kept) })
 			t.Cleanup(free)
-			p.loop.Stands = func(h mainloop.Hook) bool {
+			p.sequencer.Stands = func(h sequencer.Hook) bool {
 				if h == keeper && hangs.Swap(false) {
 					<-kept
 				}
 				return a.graph.stands(h)
 			}
 			begun(t, p)
-			p.loop.Going.Wait()
+			p.sequencer.Going.Wait()
 			hangs.Store(true)
-			p.loop.Gives(t.Context(), byHandNow(keeper)...)
+			p.sequencer.Gives(t.Context(), byHandNow(keeper)...)
 			waitUntil(t, "its subscribers being kept", func() bool { return !hangs.Load() })
 			p.runner.Start(streams.Run{Stream: streams.Stream{Name: "cal", Mode: streams.ModeLive, Open: streams.Reading(func(ctx context.Context, _ string, w io.Writer) error {
 				_, err := io.WriteString(w, `{"id":"1","type":"meeting.started"}`+"\n")
@@ -616,7 +616,7 @@ func TestAnEventItsStreamPrintedIsHeardThoughTheStreamStopsWhileItWaits(t *testi
 			}
 			waitUntil(t, "the event kept for the next start", func() bool { return slices.Equal(stillWaiting(t, a, "cal"), []string{"1"}) })
 			free()
-			p.loop.Going.Wait()
+			p.sequencer.Going.Wait()
 			if run := lastRunOf(a, "open-meet"); run != nil {
 				t.Fatalf("recorded as %+v", run)
 			}
@@ -646,7 +646,7 @@ func TestARunThatNeverGetsItsTurnIsntLeftQueued(t *testing.T) {
 	time.Sleep(1100 * time.Millisecond)
 	came("3")
 	close(m.gate)
-	p.loop.Going.Wait()
+	p.sequencer.Going.Wait()
 	for _, name := range []string{"single", "batch"} {
 		for _, r := range ok(history.List(a.Layout.History(), history.Filter{Hook: name}))(t) {
 			if r.Outcome == runstatus.OutcomeQueued {
@@ -666,7 +666,7 @@ func TestSayingARunWaitsAfterItRanLeavesItAsItRan(t *testing.T) {
 	p := listen(t, a)
 	j := waitsInLine(a, occurrence.Of("triage", occurrence.OnEvent, occurrence.Observed{ID: "1", Type: "email.received", At: time.Now(), Stream: "inbox"}))
 	must(t, p.disp.Take(t.Context(), j))
-	p.loop.Going.Wait()
+	p.sequencer.Going.Wait()
 	p.disp.Applies(t.Context(), func() dispatch.Change { return dispatch.Change{Waits: j.Work, Since: time.Now()} })
 	if runs := ok(history.List(a.Layout.History(), history.Filter{Hook: "triage"}))(t); len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeSuccess {
 		t.Fatalf("it's left as %+v", runs)
@@ -689,7 +689,7 @@ func TestAnEventOfOneThatLostItsTrustIsDroppedWheneverItLostIt(t *testing.T) {
 	}
 	came("3")
 	writeFile(t, filepath.Join(a.Layout.ProgramData("open-meet"), "go"), "")
-	p.loop.Going.Wait()
+	p.sequencer.Going.Wait()
 	ticksOn(t, p)(time.Now())
 	must(t, decidedNow(a, n.history(), n.history().turnsAwayWhatWontRun))
 	if runs := ok(history.List(a.Layout.History(), history.Filter{Hook: "open-meet"}))(t); len(runs) != 2 || runs[0].Outcome != runstatus.OutcomeStopped || len(gotEvents(a, "open-meet")) != 1 {
@@ -789,7 +789,7 @@ func TestABusySensorStillHearsOfEachFileThatChanged(t *testing.T) {
 	a := testApp(t)
 	busy, free := make(chan struct{}), make(chan struct{})
 	var heard []string
-	a.graph.sensor(a.graph.dataFolder(), does("takes files in"), func(_ context.Context, _ *App, by mainloop.Fired) (ownChange[*dataFolder], error) {
+	a.graph.sensor(a.graph.dataFolder(), does("takes files in"), func(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*dataFolder], error) {
 		for _, ev := range by.Observed {
 			heard = append(heard, ev.ID)
 		}
@@ -811,7 +811,7 @@ func TestABusySensorStillHearsOfEachFileThatChanged(t *testing.T) {
 		changed(strconv.Itoa(i))
 	}
 	close(free)
-	p.loop.Going.Wait()
+	p.sequencer.Going.Wait()
 	if !slices.Equal(heard, want) {
 		t.Fatalf("heard %d of %d: %q", len(heard), len(want), heard)
 	}

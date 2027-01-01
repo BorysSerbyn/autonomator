@@ -304,7 +304,7 @@ func TestATimeStopsWaitingOnlyOnceALaterOneReplacesIt(t *testing.T) {
 	c.at(hoursAgo(3).Add(time.Minute))
 	waitUntil(t, "the later one replacing it, which is a gap then", func() bool { return waiting() == hours(3) && slices.Equal(c.gaps(), []string{hours(4)}) })
 	c.goes()
-	c.p.loop.Going.Wait()
+	c.p.sequencer.Going.Wait()
 }
 
 func TestATimeThatComesAsTheDaemonStopsWaitsOnRecord(t *testing.T) {

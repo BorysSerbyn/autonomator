@@ -47,7 +47,7 @@ bare atomic changes and nobody hears it. What exists follows from what each thin
 app's element makes it: change what the thing holds.
 
 Every hook is a flow, and one of those in the table that heads hook.go: a new type is one more line there, never
-a type with an Act, nor a flow the table doesn't have.
+a type with a Fire, nor a flow the table doesn't have. Only the stream an evaluator's output goes through isn't one.
 
 An evaluator's function uses nothing but its inputs (coding-standards), so what sets it off is one list: make what it
 reads an input, a piece of its own node's state, where a sensor or a controller put it, or an evaluator's output. What
@@ -139,7 +139,7 @@ func check(dir, pattern, writersPath, judgementsPath, besidePath string) ([]stri
 	return found, nil
 }
 
-var namesRead = slices.Concat(handedOver, machinery, values, askTheDaemon, []string{givenToARun, "Mutation", "thing", "question", appsElement, "Hook", "flow"})
+var namesRead = slices.Concat(handedOver, machinery, values, askTheDaemon, []string{givenToARun, "Mutation", "thing", "question", appsElement, "flow", evaluatorsStream})
 
 func namesGone(p *types.Package) (gone []string) {
 	for _, name := range namesRead {
@@ -184,7 +184,7 @@ func readExceptions(path string) ([]string, error) {
 	return names, nil
 }
 
-const appsElement, appsSubscriber = "makeWhatShouldExist", "subscribesEvaluators"
+const appsElement, appsSubscriber = "makeWhatShouldExist", "keepsTheSubscriptions"
 
 var onlyTheAppCalls = []struct{ pkg, method, in, what string }{
 	{"/existing", "Becomes", appsElement, "makes what exists"},
@@ -216,21 +216,35 @@ func doesWhatOnlyTheAppDoes(p *packages.Package) (found []string) {
 	return found
 }
 
+const evaluatorsStream = "outputStream"
+
 func runsBesideTheFlow(p *packages.Package) (found []string) {
-	hook := p.Types.Scope().Lookup("Hook")
+	hook := lookedUpIn(p, "/sequencer", "Hook")
 	if hook == nil {
-		return nil
+		return []string{"sequencer.Hook: nothing is called that any more: say in tools/writes what took its place, or it checks nothing"}
 	}
 	for _, is := range p.TypesInfo.Defs {
 		t, ok := is.(*types.TypeName)
-		if !ok || t.IsAlias() || t.Name() == "flow" || types.IsInterface(t.Type()) {
+		if !ok || t.IsAlias() || t.Name() == "flow" || t.Name() == evaluatorsStream || types.IsInterface(t.Type()) {
 			continue
 		}
-		if types.Implements(types.NewPointer(t.Type()), hook.Type().Underlying().(*types.Interface)) {
-			found = append(found, fmt.Sprintf("%s: %s is a Hook of its own: every hook is a flow, which says what triggers it and what it puts out", p.Fset.Position(t.Pos()), t.Name()))
+		if types.Implements(types.NewPointer(t.Type()), hook) {
+			found = append(found, fmt.Sprintf("%s: %s is a hook of its own: every hook is a flow, which says what triggers it and what it puts out, but for the stream an evaluator's output goes through", p.Fset.Position(t.Pos()), t.Name()))
 		}
 	}
 	return found
+}
+
+func lookedUpIn(p *packages.Package, pkg, name string) *types.Interface {
+	for path, in := range p.Imports {
+		if strings.HasSuffix(path, pkg) {
+			if t := in.Types.Scope().Lookup(name); t != nil {
+				is, _ := t.Type().Underlying().(*types.Interface)
+				return is
+			}
+		}
+	}
+	return nil
 }
 
 func flowOf(t types.Type) *types.Named {

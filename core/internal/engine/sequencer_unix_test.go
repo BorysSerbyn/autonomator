@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
@@ -37,7 +37,7 @@ func slowed(t *testing.T, a *App, by time.Duration, hooks ...string) *pipeline {
 	t.Helper()
 	p := newPipeline(t.Context(), a)
 	t.Cleanup(p.stop)
-	p.loop.Stands = func(h mainloop.Hook) bool {
+	p.sequencer.Stands = func(h sequencer.Hook) bool {
 		if slices.ContainsFunc(hooks, func(slow string) bool { return strings.HasPrefix(h.Name(), slow) }) {
 			time.Sleep(by)
 		}
@@ -55,7 +55,7 @@ func TestTheAppBuildsTheRestFromItselfAlone(t *testing.T) {
 	g, asked, held := newGraph(), make(chan struct{}), make(chan struct{})
 	once := sync.OnceFunc(func() { close(asked) })
 	var ran sync.Map
-	g.loop.Stands = func(h mainloop.Hook) bool {
+	g.sequencer.Stands = func(h sequencer.Hook) bool {
 		ran.Store(h.Name(), true)
 		if h.Name() == "make "+whatShouldExist {
 			once()
@@ -79,9 +79,9 @@ func TestTheAppBuildsTheRestFromItselfAlone(t *testing.T) {
 			t.Errorf("%s isn't there: %q", key, keysOf(g))
 		}
 	}
-	g.loop.Going.Wait()
+	g.sequencer.Going.Wait()
 	for h := range g.hooks {
-		if _, did := ran.Load(h.Name()); did && !h.builds() && h != Hook(g.dataFolder().looker) && len(h.listensTo()) == 0 {
+		if _, did := ran.Load(h.Name()); did && h.Kind() != sequencer.Builder && h != Hook(g.dataFolder().looker) {
 			t.Errorf("%s ran before the app began", h.Name())
 		}
 	}
@@ -225,10 +225,10 @@ func TestATickThatComesWhileAPlaceIsKeptIsKeptToo(t *testing.T) {
 	trustedProgram(t, a, "backup", "schedule: \"0 9 * * *\"\n", "true\n")
 	setEnabled(t, a, "backup", true)
 	n, p := a.graph.automation("backup"), pipelineOf(t, a)
-	p.loop.Going.Wait()
+	p.sequencer.Going.Wait()
 	runs, held := make(chan struct{}), make(chan struct{})
 	var holds atomic.Bool
-	p.loop.Stands = func(h mainloop.Hook) bool {
+	p.sequencer.Stands = func(h sequencer.Hook) bool {
 		if strings.HasPrefix(h.Name(), "keep the place of automation backup on") && !holds.Swap(true) {
 			close(runs)
 			<-held
@@ -237,14 +237,14 @@ func TestATickThatComesWhileAPlaceIsKeptIsKeptToo(t *testing.T) {
 	}
 	for h := range n.itsHooks {
 		if strings.HasPrefix(h.Name(), "keep the place of automation backup on") {
-			p.loop.Gives(t.Context(), byHandNow(h)...)
+			p.sequencer.Gives(t.Context(), byHandNow(h)...)
 		}
 	}
 	<-runs
 	now := time.Now()
-	p.loop.Gives(t.Context(), given(a.graph.subscribedTo(theClock).hearing(fromTheOutside), occurrence.Observed{ID: "tick", Type: occurrence.Ticked, At: now, Stream: theClock, Data: occurrence.Tick{At: now}.Data()})...)
+	p.sequencer.Takes(t.Context(), occurrence.Observed{ID: "tick", Type: occurrence.Ticked, At: now, Stream: theClock, Data: occurrence.Tick{At: now}.Data()})
 	close(held)
-	p.loop.Going.Wait()
+	p.sequencer.Going.Wait()
 	if n.isAt().Listening == nil {
 		t.Fatal("the tick that came while it ran was dropped")
 	}
@@ -269,7 +269,7 @@ func TestNothingBeginsOnAThingThatsToGo(t *testing.T) {
 	x := trustedProgram(t, a, "backup", "", "true\n")
 	setEnabled(t, a, "backup", true)
 	p, g := pipelineOf(t, a), a.graph
-	p.loop.Going.Wait()
+	p.sequencer.Going.Wait()
 	n, e := g.automation("backup"), g.externalApp("photos")
 	forgotten := func(o needsTrust) error {
 		return errors.Join(o.restore(nil, o.Key()), o.installed().fileGone.holds(time.Now()))
@@ -278,7 +278,7 @@ func TestNothingBeginsOnAThingThatsToGo(t *testing.T) {
 	letsGo := sync.OnceFunc(func() { close(held) })
 	defer letsGo()
 	var holds atomic.Bool
-	p.loop.Stands = func(h mainloop.Hook) bool {
+	p.sequencer.Stands = func(h sequencer.Hook) bool {
 		if h.Name() == "make "+whatShouldExist && !holds.Swap(true) {
 			<-held
 		}
@@ -289,7 +289,7 @@ func TestNothingBeginsOnAThingThatsToGo(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	p.loop.Gives(t.Context(), byHandNow(g.dataFolder().looker)...)
+	p.sequencer.Gives(t.Context(), byHandNow(g.dataFolder().looker)...)
 	eventually(t, "their files weren't taken in as gone", func() bool { return !hasFile(n) && !hasFile(e) })
 	if err := errors.Join(g.writer.apply(&changeOf[needsTrust]{n, forgotten}), g.writer.apply(&changeOf[needsTrust]{e, forgotten})); err != nil {
 		t.Fatal(err)
@@ -301,7 +301,7 @@ func TestNothingBeginsOnAThingThatsToGo(t *testing.T) {
 	runs := g.writer.apply(&runStarts{t.Context(), &automationRun{g: g, n: n, def: x, needs: n.actionNeeds(x), prepared: true, occ: occurrence.At("backup", occurrence.Manual, time.Now())}})
 	claims := g.writer.apply(&appsClaimed{by: n, hold: []*ExternalApp{e}})
 	letsGo()
-	if err := g.loop.OnceBuilt(t.Context()); err != nil {
+	if err := g.sequencer.OnceBuilt(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if runs == nil || claims == nil || g.has(n.Key()) || g.has(e.Key()) || n.goesWith() != nil || e.claimed() {
@@ -310,23 +310,13 @@ func TestNothingBeginsOnAThingThatsToGo(t *testing.T) {
 }
 
 func pointersIn(g *graph) (to []statustree.Node) {
-	kept := []*subscribedTo{&g.theApp().told}
 	for n := range all[thing](g) {
 		for _, l := range n.tendedBy().goesTo() {
 			to = append(to, l.to)
 		}
-		for _, s := range n.tendedBy().streams {
-			kept = append(kept, &s.subscribedTo)
-		}
-		switch n := n.(type) {
-		case *Stream:
-			kept = append(kept, &n.subscribedTo)
-		case *appStream:
-			kept = append(kept, &n.told)
-		}
 	}
-	for _, s := range kept {
-		to = append(to, s.listeners()...)
+	for _, h := range g.sequencer.Subscribers() {
+		to = append(to, whatHas(h))
 	}
 	return to
 }

@@ -7,6 +7,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -42,7 +43,6 @@ type tending struct {
 	actuators   []Hook
 	streams     []*heldStream
 	starters    []Hook
-	hearPipes   []Hook
 	stuck       namedValue[[]string]
 	failed      whichFailed
 	lines       value[pointers[line]]
@@ -127,7 +127,7 @@ func isAmong(hook string, these *[]string) bool { return these != nil && slices.
 func (t *tending) seesWhatsStuck() {
 	var stuck []string
 	for _, h := range t.hooks {
-		if t.g.loop.IsStuck(h.Name()) {
+		if t.g.sequencer.IsStuck(h.Name()) {
 			stuck = append(stuck, h.Name())
 		}
 	}
@@ -157,6 +157,7 @@ func restartTheDaemon() said.Text {
 type evaluates struct {
 	hook   *Evaluator
 	puts   evaluating.Heard
+	stream sequencer.Hook
 	health func() runstatus.Health
 }
 

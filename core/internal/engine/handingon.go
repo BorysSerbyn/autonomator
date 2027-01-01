@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
@@ -31,20 +30,20 @@ func (c *streamReading) apply(g *graph) (err error) {
 	}
 	is := read.state()
 	c.fresh, err = c.Read.To(&is, read.log(), g.whoTakes(c.Name))
-	if read.held.Store(&is); len(c.fresh) > 0 && !g.loop.StillBuilds() {
+	if read.held.Store(&is); len(c.fresh) > 0 && !g.sequencer.StillBuilds() {
 		err = errors.Join(err, g.haveTheirLines(c.Name, read.log()))
 	}
 	return err
 }
 
 func (g *graph) handsOn(ctx context.Context, stream string, evs []occurrence.Observed, again bool) {
-	if _, read := g.streamCalled(stream); !read.keepsItsLog() {
-		g.heard(ctx, stream, evs...)
-		return
+	evs = slices.Clone(evs)
+	for i := range evs {
+		evs[i].Stream = stream
 	}
-	to := g.listeningOnceBuilt(ctx, stream)
-	if again {
-		to = slices.DeleteFunc(slices.Clone(to), (*trigger).endsInALine)
+	if _, read := g.streamCalled(stream); !read.keepsItsLog() {
+		g.sequencer.Takes(ctx, evs...)
+		return
 	}
 	var unnamed error
 	log := g.streamLog(stream)
@@ -52,14 +51,14 @@ func (g *graph) handsOn(ctx context.Context, stream string, evs []occurrence.Obs
 		unnamed = g.sayWhoTheyWaitFor(ctx, whoTheyWaitFor{stream, some})
 	}
 	errs := []error{unnamed}
-	var each []mainloop.Given
-	for _, ev := range evs {
-		each = append(each, given(to, ev)...)
+	heard := make([]func(context.Context) error, len(evs))
+	for i, ev := range evs {
+		heard[i] = g.sequencer.Heard(ctx, ev, again)
 	}
 	left := map[string]bool{}
-	for i, err := range g.loop.GivesEach(ctx, each...)(ctx) {
-		if err != nil {
-			errs, left[each[i].Observed[0].ID] = append(errs, err), true
+	for i, once := range heard {
+		if err := once(ctx); err != nil {
+			errs, left[evs[i].ID] = append(errs, err), true
 		}
 	}
 	if err := errors.Join(errs...); err != nil {
@@ -88,7 +87,7 @@ var (
 )
 
 func (g *graph) sayWhoTheyWaitFor(ctx context.Context, are whoTheyWaitFor) (err error) {
-	for err = errNotKnownYet; errors.Is(err, errNotKnownYet) && ctx.Err() == nil && g.loop.OnceBuilt(ctx) == nil; {
+	for err = errNotKnownYet; errors.Is(err, errNotKnownYet) && ctx.Err() == nil && g.sequencer.OnceBuilt(ctx) == nil; {
 		err = g.writer.apply(&are)
 	}
 	return err

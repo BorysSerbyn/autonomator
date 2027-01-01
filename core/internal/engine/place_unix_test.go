@@ -47,7 +47,7 @@ func (c *onTheClock) dies() {
 func (c *onTheClock) at(now time.Time) {
 	c.t.Helper()
 	c.tick(now)
-	waitUntil(c.t, "its place noted", func() bool { return !c.p.loop.Busy("keep the place of automation sheet on the clock") })
+	waitUntil(c.t, "its place noted", func() bool { return !c.p.sequencer.Busy("keep the place of automation sheet on the clock") })
 }
 
 func (c *onTheClock) goes() {
@@ -106,7 +106,7 @@ func TestAPlaceNotedBeforeOrAfterTheTimeIsReadKeepsWhatCameDue(t *testing.T) {
 		},
 		"after": func(c *onTheClock, at time.Time, notes func()) {
 			c.reads(at)
-			c.p.loop.Going.Wait()
+			c.p.sequencer.Going.Wait()
 			notes()
 		},
 	} {
@@ -114,7 +114,7 @@ func TestAPlaceNotedBeforeOrAfterTheTimeIsReadKeepsWhatCameDue(t *testing.T) {
 			c := runsHourly(t, hourly)
 			c.goes()
 			c.at(hoursAgo(1).Add(-time.Minute))
-			c.p.loop.Going.Wait()
+			c.p.sequencer.Going.Wait()
 			due := hoursAgo(1).Add(time.Minute)
 			readsTheTime(c, due, func() { c.a.graph.automation("sheet").isAsOf(c.a, due) })
 			waitUntil(t, "it to run", func() bool { return len(c.ran()) == 1 })
@@ -143,14 +143,14 @@ func TestATimeHandedOverBeforeTheDaemonDiesRunsOnceItsBack(t *testing.T) {
 	c.dies()
 	c.goes()
 	c.at(hoursAgo(3).Add(2 * time.Minute))
-	c.p.loop.Going.Wait()
+	c.p.sequencer.Going.Wait()
 	c.has(hours(3), hours(5, 4))
 	_ = c.p.disp.Take(t.Context(), *c.a.graph.automation("sheet").jobFor(waits[0], nil))
-	c.p.loop.Going.Wait()
+	c.p.sequencer.Going.Wait()
 	c.at(hoursAgo(3).Add(3 * time.Minute))
 	c.dies()
 	c.at(hoursAgo(3).Add(4 * time.Minute))
-	c.p.loop.Going.Wait()
+	c.p.sequencer.Going.Wait()
 	c.has(hours(3), hours(5, 4))
 }
 
@@ -163,9 +163,9 @@ func TestTimesThatComeWhileItRunsAreOneRunAndGaps(t *testing.T) {
 		c.at(now)
 	}
 	c.goes()
-	c.p.loop.Going.Wait()
+	c.p.sequencer.Going.Wait()
 	c.at(hoursAgo(3).Add(3 * time.Minute))
-	c.p.loop.Going.Wait()
+	c.p.sequencer.Going.Wait()
 	c.has(hours(5, 3), hours(4))
 }
 
@@ -194,7 +194,7 @@ func TestWhatWaitedWhenTheDaemonDiedRunsOnceItsBack(t *testing.T) {
 	c.dies()
 	c.goes()
 	c.at(hoursAgo(3).Add(2 * time.Minute))
-	c.p.loop.Going.Wait()
+	c.p.sequencer.Going.Wait()
 	if ran := c.ran(); !slices.Equal(ran, strings.Fields(hours(5, 3))) {
 		t.Fatalf("it ran for %q", ran)
 	}
@@ -212,13 +212,13 @@ func TestPausedWhileATimeWaitsItDoesntRunItOnceResumed(t *testing.T) {
 			c.at(hoursAgo(3).Add(2 * time.Minute))
 		}
 		c.goes()
-		c.p.loop.Going.Wait()
+		c.p.sequencer.Going.Wait()
 		setEnabled(t, c.a, "sheet", true)
 		c.at(hoursAgo(3).Add(3 * time.Minute))
 		c.at(hoursAgo(2).Add(time.Minute))
-		c.p.loop.Going.Wait()
+		c.p.sequencer.Going.Wait()
 		c.at(hoursAgo(2).Add(2 * time.Minute))
-		c.p.loop.Going.Wait()
+		c.p.sequencer.Going.Wait()
 		if ran := c.ran(); !slices.Equal(ran, strings.Fields(hours(5, 2))) {
 			t.Fatalf("ticking while paused %v, it ran for %q", ticksWhilePaused, ran)
 		}
@@ -234,13 +234,13 @@ func TestAnotherScheduleWhileATimeWaitsLeavesTheNextTimesToIt(t *testing.T) {
 	_ = ok(asked(c.a).SetSetting("automations.sheet.schedule", "30 * * * *"))(t)
 	c.at(hoursAgo(4).Add(2 * time.Minute))
 	c.goes()
-	c.p.loop.Going.Wait()
+	c.p.sequencer.Going.Wait()
 	c.at(hoursAgo(4).Add(31 * time.Minute))
-	c.p.loop.Going.Wait()
+	c.p.sequencer.Going.Wait()
 	c.at(hoursAgo(4).Add(32 * time.Minute))
 	c.dies()
 	c.at(hoursAgo(4).Add(33 * time.Minute))
-	c.p.loop.Going.Wait()
+	c.p.sequencer.Going.Wait()
 	if ran := timesOf(t, c.a, "sheet"); len(ran) != 3 || !strings.HasPrefix(ran[1], hours(4)+":00") || !strings.HasPrefix(ran[2], hours(4)+":30") {
 		t.Fatalf("it ran %q", ran)
 	}
@@ -251,10 +251,10 @@ func TestATimeThatGoesStaleIsOneGapAcrossARestart(t *testing.T) {
 	c.at(hoursAgo(5).Add(-time.Minute))
 	for _, ago := range []int{5, 3} {
 		c.at(hoursAgo(ago).Add(5 * time.Minute))
-		c.p.loop.Going.Wait()
+		c.p.sequencer.Going.Wait()
 		c.dies()
 		c.at(hoursAgo(ago).Add(6 * time.Minute))
-		c.p.loop.Going.Wait()
+		c.p.sequencer.Going.Wait()
 	}
 	c.has("", hours(5, 4, 3))
 	if runs := timesOf(t, c.a, "sheet"); len(runs) != 3 {

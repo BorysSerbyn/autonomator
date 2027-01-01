@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
@@ -32,7 +32,7 @@ type providerReading struct {
 	unreadSignIn      bool
 }
 
-func (n *providerNode) read(ctx context.Context, _ *App, by mainloop.Fired) (ownChange[*providerNode], error) {
+func (n *providerNode) read(ctx context.Context, _ *App, by sequencer.Fired) (ownChange[*providerNode], error) {
 	def := n.definition.Load()
 	if def == nil || !n.enabled() && !by.ByHand {
 		return nil, nil
@@ -81,7 +81,7 @@ var whatItServes = func(ctx context.Context, on llm.ServesModels, named ...strin
 	return on.Served(ctx, named...)
 }
 
-func (n *providerNode) asksWhatItServes(ctx context.Context, _ *App, by mainloop.Fired) (ownChange[*providerNode], error) {
+func (n *providerNode) asksWhatItServes(ctx context.Context, _ *App, by sequencer.Fired) (ownChange[*providerNode], error) {
 	def, r := n.definition.Load(), n.reading.Load()
 	if def == nil || r == nil || r.state.SignIn != "" || !n.enabled() && !by.ByHand {
 		return nil, nil

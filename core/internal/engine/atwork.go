@@ -18,7 +18,7 @@ const (
 	SetOffByNone     = "no event came"
 	SetOffByMissing  = "it missed one"
 	SetOffByAGap     = "a gap"
-	StateChanges     = string(stateChanges)
+	StateChanges     = stateChanges
 	WhatsAskedFor    = whatsAskedFor
 	TheClock         = theClock
 	JobsComeInWithin = dispatch.Lately

@@ -6,9 +6,8 @@ import (
 	"maps"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -17,9 +16,9 @@ func (g *graph) run(ctx context.Context, hooks ...Hook) error {
 }
 
 func (g *graph) runInTheirPace(ctx context.Context, hooks ...Hook) error {
-	each := make([]mainloop.Given, len(hooks))
+	each := make([]sequencer.Given, len(hooks))
 	for i, h := range hooks {
-		each[i] = mainloop.Given{To: h, InItsPace: true}
+		each[i] = sequencer.Given{To: h, InItsPace: true}
 	}
 	return g.awaits(ctx, each)(ctx)
 }
@@ -28,15 +27,15 @@ func (g *graph) asksFor(ctx context.Context, hooks ...Hook) (ran func(ctx contex
 	return g.awaits(ctx, byHandNow(hooks...))
 }
 
-func (g *graph) awaits(ctx context.Context, each []mainloop.Given) (ran func(ctx context.Context) error) {
-	ended := g.loop.Gives(ctx, each...)
-	return func(ctx context.Context) error { return errors.Join(ended(ctx), g.loop.OnceBuilt(ctx)) }
+func (g *graph) awaits(ctx context.Context, each []sequencer.Given) (ran func(ctx context.Context) error) {
+	ended := g.sequencer.Gives(ctx, each...)
+	return func(ctx context.Context) error { return errors.Join(ended(ctx), g.sequencer.OnceBuilt(ctx)) }
 }
 
-func byHandNow(hooks ...Hook) []mainloop.Given {
-	each := make([]mainloop.Given, len(hooks))
+func byHandNow(hooks ...Hook) []sequencer.Given {
+	each := make([]sequencer.Given, len(hooks))
 	for i, h := range hooks {
-		each[i] = mainloop.Given{To: h, ByHand: true}
+		each[i] = sequencer.Given{To: h, ByHand: true}
 	}
 	return each
 }
@@ -71,7 +70,7 @@ func (f *flow[In, Out]) whyFailed() string { return f.failures.Load().why(f.Name
 
 func (f *flow[In, Out]) failure(why string) *problem.Problem {
 	is := &problem.Problem{What: said.T("can't " + f.Name() + ": " + why), Severity: problem.Attention, Quiet: true, PassesPause: true}
-	if f.kind == runstatus.Actuator {
+	if f.kind == sequencer.Actuator {
 		is.Severity, is.Quiet, is.Fix = problem.Error, false, f.fix
 	}
 	return is

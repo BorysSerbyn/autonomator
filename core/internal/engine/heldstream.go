@@ -8,7 +8,6 @@ import (
 )
 
 type stateAndLog struct {
-	subscribedTo
 	inMemory bool
 	held     ownValue[streams.StreamState]
 	opened   ownValue[streams.Log]

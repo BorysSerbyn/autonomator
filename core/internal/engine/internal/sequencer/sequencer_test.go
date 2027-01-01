@@ -1,0 +1,206 @@
+package sequencer
+
+import (
+	"context"
+	"errors"
+	"sync/atomic"
+	"testing"
+	"testing/synctest"
+	"time"
+)
+
+func TestTheSameEventNeverWaitsTwiceAndNoOtherIsLeftOut(t *testing.T) {
+	onAFakeClock(t, func(t *testing.T, r *recorder) {
+		r.hook("quick", Automator, 0, stateChanges)
+		r.hook("slow", Automator, time.Second, stateChanges)
+		for range 3 {
+			r.says("a", "b")
+			time.Sleep(time.Millisecond)
+		}
+		synctest.Wait()
+		r.wants("the quick one", "quick a", "quick b", "quick a", "quick b", "quick a", "quick b")
+		r.Going.Wait()
+		r.wants("the slow one", "slow a", "slow b", "slow a")
+	})
+}
+
+func TestRedGreenRedIsHeardAsThree(t *testing.T) {
+	onAFakeClock(t, func(t *testing.T, r *recorder) {
+		tells := r.hook("tells", Reporter, 0, "health")
+		tells.runs = func(_ context.Context, by Fired) error {
+			time.Sleep(time.Second)
+			for _, ev := range by.Observed {
+				r.did(ev.Says.(string))
+			}
+			return nil
+		}
+		for _, is := range []string{"green", "red", "green", "red"} {
+			r.Takes(t.Context(), Event{Stream: "health", At: time.Now(), Says: is})
+			time.Sleep(time.Millisecond)
+		}
+		r.Going.Wait()
+		r.wants("said", "green", "red", "green", "red")
+	})
+}
+
+func TestAHookRunsOnceAtATimeAndHearsWhatComesMeanwhileAfter(t *testing.T) {
+	onAFakeClock(t, func(t *testing.T, r *recorder) {
+		at := 0
+		h := r.hook("h", Controller, 0, stateChanges)
+		h.runs = func(_ context.Context, by Fired) error {
+			if at++; at > 1 {
+				t.Error("it runs twice at a time")
+			}
+			time.Sleep(time.Second)
+			at--
+			r.did(label(by.Observed))
+			return nil
+		}
+		r.says("first")
+		time.Sleep(time.Millisecond)
+		r.says("meanwhile")
+		r.Gives(t.Context(), Given{To: h, ByHand: true})
+		r.Going.Wait()
+		r.wants("ran on", "first", "meanwhile")
+	})
+}
+
+func TestAHookGoesOnlyForAnEventItWants(t *testing.T) {
+	onAFakeClock(t, func(t *testing.T, r *recorder) {
+		r.hook("h", Actuator, 0, stateChanges).wants = func(ev Event, again bool) bool { return ev.Type == "wanted" && !again }
+		r.says("another", "wanted")
+		r.Takes(t.Context(), Event{Stream: "a stream it doesn't hear", Type: "wanted"})
+		r.Going.Wait()
+		r.wants("ran on", "h wanted")
+		if err := r.Heard(t.Context(), changed("wanted"), true)(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		r.wants("handed on a second time")
+	})
+}
+
+func TestWhatsSaidWhileTheGraphIsBuiltReachesTheHooksThatMakes(t *testing.T) {
+	onAFakeClock(t, func(t *testing.T, r *recorder) {
+		builds := r.hook("builds", Builder, 0, "what exists")
+		builds.runs = func(ctx context.Context, _ Fired) error {
+			time.Sleep(time.Minute)
+			made := r.hook("made", Actuator, 0, stateChanges)
+			made.wants = func(ev Event, _ bool) bool { return true }
+			r.did("built")
+			return nil
+		}
+		r.Takes(t.Context(), Event{Stream: "what exists"})
+		time.Sleep(time.Second)
+		r.says("meanwhile")
+		r.Going.Wait()
+		r.wants("ran", "built", "made meanwhile")
+	})
+}
+
+func TestAHookThatWentWhileItWaitedNeverRuns(t *testing.T) {
+	onAFakeClock(t, func(t *testing.T, r *recorder) {
+		var gone atomic.Bool
+		r.Stands = func(h Hook) bool { return h.Name() != "goes" || !gone.Load() }
+		r.hook("settles", Controller, time.Millisecond, stateChanges)
+		r.hook("goes", Actuator, 0, stateChanges)
+		ended := r.Heard(t.Context(), changed("a"), false)
+		gone.Store(true)
+		if err := ended(t.Context()); !errors.Is(err, errGone) {
+			t.Errorf("whoever waited for it got %v", err)
+		}
+		r.wants("ran", "settles a")
+	})
+}
+
+func TestAHookThatAsksToBeTriedAgainIsUnlessSomethingFiresItFirst(t *testing.T) {
+	onAFakeClock(t, func(t *testing.T, r *recorder) {
+		ctx, stops := context.WithCancel(t.Context())
+		r.RunsUnder(ctx)
+		h := r.hook("h", Actuator, 0, stateChanges)
+		h.runs = func(_ context.Context, by Fired) error {
+			r.did(label(by.Observed))
+			by.Again(time.Minute)
+			return nil
+		}
+		r.says("failed")
+		time.Sleep(90 * time.Second)
+		r.wants("tried again on the same", "failed", "failed")
+		r.says("changed")
+		time.Sleep(59 * time.Second)
+		r.wants("before its next try", "changed")
+		time.Sleep(2 * time.Second)
+		r.wants("its next try", "changed")
+		stops()
+		r.Going.Wait()
+		r.wants("once it stopped")
+	})
+}
+
+func TestOneGivenInItsPaceLeavesItsNextTryAloneAndJoinsOneThatGoes(t *testing.T) {
+	onAFakeClock(t, func(t *testing.T, r *recorder) {
+		failed := errors.New("it doesn't open")
+		h := &hook{name: "opens", kind: Actuator, runs: func(_ context.Context, by Fired) error {
+			time.Sleep(time.Second)
+			r.did("tried")
+			by.Again(time.Hour)
+			return failed
+		}}
+		inItsPace := Given{To: h, InItsPace: true}
+		first, joins := r.Gives(t.Context(), Given{To: h}), r.Gives(t.Context(), inItsPace)
+		if one, other := first(t.Context()), joins(t.Context()); !errors.Is(one, failed) || !errors.Is(other, failed) {
+			t.Errorf("whoever asked first got %v, and whoever joined %v", one, other)
+		}
+		r.wants("for both", "tried")
+		if err := r.Gives(t.Context(), inItsPace)(t.Context()); err != nil {
+			t.Error(err)
+		}
+		r.wants("while it waits to be tried again")
+		if err := r.Gives(t.Context(), Given{To: h, ByHand: true})(t.Context()); !errors.Is(err, failed) {
+			t.Error(err)
+		}
+		r.wants("by hand", "tried")
+		r.Close()
+	})
+}
+
+func TestClosingLosesNothingThatCameBeforeTheLastHookWasDone(t *testing.T) {
+	onAFakeClock(t, func(t *testing.T, r *recorder) {
+		last := r.hook("last", Controller, time.Second, "first")
+		r.hook("acts", Actuator, 0, stateChanges)
+		done := last.runs
+		last.runs = func(ctx context.Context, by Fired) error {
+			r.Takes(ctx, changed("from the last"))
+			return done(ctx, by)
+		}
+		r.Takes(t.Context(), Event{Stream: "first", Type: "begun"})
+		closed := make(chan struct{})
+		go func() { r.Close(); close(closed) }()
+		time.Sleep(time.Millisecond)
+		r.says("while it closes")
+		<-closed
+		r.wants("ran", "acts from the last", "acts while it closes", "last begun")
+		if err := r.Heard(t.Context(), changed("after"), false)(t.Context()); !errors.Is(err, ErrDropped) {
+			t.Errorf("once it had closed: %v", err)
+		}
+		r.wants("once it had closed")
+	})
+}
+
+func TestNothingIsKeptOfAHookThatsDone(t *testing.T) {
+	onAFakeClock(t, func(t *testing.T, r *recorder) {
+		var gone atomic.Bool
+		r.Stands = func(Hook) bool { return !gone.Load() }
+		again := r.hook("gone before its next try", Actuator, 0, stateChanges)
+		again.runs = func(_ context.Context, by Fired) error { by.Again(time.Second); return nil }
+		r.says("a")
+		synctest.Wait()
+		gone.Store(true)
+		r.Going.Wait()
+		if r.hears(again); len(r.hooks) > 0 {
+			t.Errorf("still kept: %v", r.hooks)
+		}
+		if _, err := r.Subscribe(map[Hook][]Topic{again: nil}); err != nil || len(r.Subscribers()) > 0 || len(r.heardBy) > 0 {
+			t.Errorf("still subscribed: %v, %v", r.heardBy, err)
+		}
+	})
+}

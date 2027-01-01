@@ -42,5 +42,5 @@ func (g *graph) pinged(id string) (string, bool) {
 }
 
 func (n *pingAddresses) whatItRunsOn() []statustree.Node {
-	return append(heldBy(n, pings.Stream.Name).listeners(), n)
+	return append(n.g.listenersTo(pings.Stream.Name), n)
 }

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
@@ -78,7 +78,7 @@ const (
 	usageTicks = occurrence.TickEvery
 )
 
-func (n *providerNode) readsItsUsage(ctx context.Context, a *App, by mainloop.Fired) (ownChange[*providerNode], error) {
+func (n *providerNode) readsItsUsage(ctx context.Context, a *App, by sequencer.Fired) (ownChange[*providerNode], error) {
 	def := n.definition.Load()
 	if def == nil || !n.enabled() {
 		return nil, nil

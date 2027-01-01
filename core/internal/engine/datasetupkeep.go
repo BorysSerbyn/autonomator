@@ -10,8 +10,8 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/datasets"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -47,7 +47,7 @@ func rulesToLookBy(file fileSays[datasetDefinition], held *datasets.Held) *datas
 	return held.Rules
 }
 
-func (n *Dataset) checkFiles(ctx context.Context, _ *App, _ mainloop.Fired) (ownChange[*Dataset], error) {
+func (n *Dataset) checkFiles(ctx context.Context, _ *App, _ sequencer.Fired) (ownChange[*Dataset], error) {
 	is, file := datasetFiles{in: n.folder()}, evaluating.Now(n.file)
 	writesTo := 1
 	if file.unusable == nil && !file.unread {

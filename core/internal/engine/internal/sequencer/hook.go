@@ -1,4 +1,4 @@
-package mainloop
+package sequencer
 
 import (
 	"context"
@@ -8,28 +8,20 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
+type Event = occurrence.Observed
+
 type Hook interface {
 	Name() string
-	Way() Way
-	Step() int
+	Kind() Kind
+	AtMost() time.Duration
+	Wants(ev Event, again bool) bool
 	Fire(ctx context.Context, by Fired) error
 }
 
-type Way struct {
-	Turn      Turn
-	AtMost    time.Duration
-	EachAlone bool
-}
-
-type Trigger interface {
-	Fires() Hook
-	Hears(part string) bool
-}
-
 type Fired struct {
-	Observed []occurrence.Observed
-	ByHand   bool
+	Observed []Event
 	Because  []*passing.Change
+	ByHand   bool
 	again    *time.Duration
 }
 
