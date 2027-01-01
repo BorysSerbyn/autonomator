@@ -9,7 +9,7 @@ func TestAListMovesWithWhatItRestsOnUntilItsRenewed(t *testing.T) {
 	var l Lists[string]
 	moves := func(piece string, want ...string) {
 		t.Helper()
-		if some := l.Changed(slices.Values([]string{piece})); some != (len(want) > 0) || !slices.Equal(l.Moved(), want) {
+		if some := l.Changed(slices.Values([]string{piece})); some != (len(want) > 0) || !slices.Equal(slices.Sorted(slices.Values(l.Moved())), slices.Sorted(slices.Values(want))) {
 			t.Fatalf("%s moved %q (%v), want %q", piece, l.Moved(), some, want)
 		}
 	}

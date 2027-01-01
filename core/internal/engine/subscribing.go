@@ -47,7 +47,7 @@ func (g *graph) listensFromNow(things iter.Seq[thing]) {
 		}
 	}
 	if err := g.listen(hooks); err != nil {
-		g.writer.lists.Move(hooks...)
+		g.writer.lists.Move(slices.Values(hooks))
 		g.writer.says(change{partOf(theAppsKey, whoseListsMoved), whoeverNamesIt})
 	}
 }
@@ -85,11 +85,12 @@ type subscribing map[sequencer.Hook][]sequencer.Topic
 func (g *graph) listOf(h Hook) (hears []sequencer.Topic, restsOn []string) {
 	app, works := g.theApp(), h.Kind() == sequencer.Evaluator || h.Kind() == sequencer.Stream
 	if works && !app.isShown() {
-		return nil, nil
+		return nil, []string{partOf(theAppsKey, thatItStarted)}
 	}
 	hears, restsOn = h.itsList()
 	if !works && h.Kind() != sequencer.Builder && !app.begun() {
 		hears = slices.DeleteFunc(hears, func(t sequencer.Topic) bool { return t.From == stateChanges })
+		restsOn = append(restsOn, partOf(theAppsKey, thatItBegan))
 	}
 	switch {
 	case len(hears) > 0:

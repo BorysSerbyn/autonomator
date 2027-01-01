@@ -111,11 +111,7 @@ func refusing(ctx context.Context, a *App) *daemon {
 	if err := g.sequencer.OnceBuilt(ctx); err == nil {
 		_ = d.readsWhichVersion(ctx)
 	}
-	_ = g.writer.apply(&changeOf[*appNode]{g.theApp(), func(n *appNode) error {
-		err := errors.Join(n.started.holds(true), n.heardAll.holds(true))
-		g.listensFromNow(all[thing](g))
-		return err
-	}})
+	_ = g.writer.apply(&changeOf[*appNode]{g.theApp(), func(n *appNode) error { return errors.Join(n.started.holds(true), n.heardAll.holds(true)) }})
 	return d
 }
 

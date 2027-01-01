@@ -60,9 +60,7 @@ func (g *graph) buildsItself(boot []part) *graph {
 
 func (g *graph) begins(ctx context.Context) (settled func(ctx context.Context) error) {
 	settled, err := g.writer.applied(ctx, &changeOf[*appNode]{g.theApp(), func(n *appNode) error {
-		err := errors.Join(n.running.holds(true), n.started.holds(true))
-		g.listensFromNow(all[thing](g))
-		return err
+		return errors.Join(n.running.holds(true), n.started.holds(true))
 	}})
 	if err != nil {
 		logf("the app couldn't begin: %v", err)
