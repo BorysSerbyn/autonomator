@@ -67,7 +67,10 @@ func (f *namedValue[V]) toldBy(piece string, says func(change)) {
 
 type goesBy interface{ name() string }
 
-const ofThing = ": "
+const (
+	ofThing    = ": "
+	theAppsKey = "core"
+)
 
 func partOf(thing, name string) string { return thing + ofThing + name }
 

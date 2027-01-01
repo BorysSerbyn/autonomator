@@ -2,7 +2,6 @@ package engine
 
 import (
 	"maps"
-	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -68,11 +67,7 @@ func (c *ranOwn[In, Out]) apply(*graph) error {
 	return nil
 }
 
-func (t *tending) anActuatorFailed() bool {
-	return slices.ContainsFunc(t.actuators, func(h Hook) bool { return h.(*Actuator).whyFailed() != "" })
-}
-
 func (f *flow[In, Out]) isNeededSince(at time.Time) bool {
-	since := f.node.(thing).tendedBy().neededSince.Load()
+	since := f.needed.Load()
 	return since != nil && since.After(at)
 }

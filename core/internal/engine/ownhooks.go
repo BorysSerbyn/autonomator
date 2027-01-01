@@ -200,3 +200,7 @@ func changeBelow(of thing, tops func() []statustree.Node) fromStateChange {
 func reliesOn(n statustree.Node, part string) bool {
 	return n.Key() == part || slices.ContainsFunc(nodesBelow(n), func(b statustree.Node) bool { return reliesOn(b, part) })
 }
+
+func (t *tending) anActuatorFailed() bool {
+	return slices.ContainsFunc(t.actuators, func(h Hook) bool { return h.(*Actuator).whyFailed() != "" })
+}

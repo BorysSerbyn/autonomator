@@ -58,7 +58,7 @@ func (f *flow[In, Out]) stuck() *problem.Problem {
 var shownAs = map[sequencer.Kind]runstatus.ElementKind{sequencer.Sensor: runstatus.Sensor, sequencer.Builder: runstatus.Controller, sequencer.Controller: runstatus.Controller, sequencer.Pruner: runstatus.Controller, sequencer.Actuator: runstatus.Actuator}
 
 func own[In input, Out output](g *graph, of thing, kind sequencer.Kind, d deed, on []In, act action[Out]) *flow[In, Out] {
-	f := &flow[In, Out]{g: g, node: of, failures: &of.tendedBy().failed, kind: kind, does: d, triggers: evaluating.Fixed(on), act: act}
+	f := &flow[In, Out]{g: g, node: of, failures: &of.tendedBy().failed, needed: &of.tendedBy().neededSince, kind: kind, does: d, triggers: evaluating.Fixed(on), act: act}
 	t := of.tendedBy()
 	t.hooks = append(t.hooks, f)
 	return f
@@ -74,7 +74,7 @@ func (g *graph) sensor[T thing](of T, d deed, read changing[T], first fromOutsid
 }
 
 func (g *graph) check[T thing](of T, d deed, read changing[T], first fromOutside, more ...fromOutside) *Sensor {
-	s := g.sensor(of, d, read, first, more...).alsoHears(changedOutside.about(of), wasRefused.about(of), aCheck.about(of)).outdatedWhile(func() bool { return !isChecked(of) })
+	s := g.sensor(of, d, read, first, more...).alsoHears(changedOutside.about(of.Key()), wasRefused.about(of.Key()), aCheck.about(of.Key())).outdatedWhile(func() bool { return !isChecked(of) })
 	of.tendedBy().checker = s
 	return s
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 type appNode struct {
@@ -61,6 +62,16 @@ func (*hasStarted) name() string { return thatItStarted }
 
 func (n *appNode) isShown() bool { return n.started.Load() != nil }
 
+type streamsRunner struct{ *streams.Runner }
+
+func (r streamsRunner) Same(as streamsRunner) bool { return r.Runner == as.Runner }
+
+const whatRunsTheStreams = "what runs the streams"
+
+type runsTheStreams struct{ namedValue[streamsRunner] }
+
+func (*runsTheStreams) name() string { return whatRunsTheStreams }
+
 const theLastChanges = "the last changes"
 
 type lastChanges struct {
@@ -85,8 +96,6 @@ var (
 	bootGraph   []part
 	whatRefuses []part
 )
-
-const theAppsKey = "core"
 
 func (g *graph) theApp() *appNode {
 	n, _ := g.exists.At(theAppsKey).(*appNode)
