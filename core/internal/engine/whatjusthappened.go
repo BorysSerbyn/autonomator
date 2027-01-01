@@ -73,8 +73,19 @@ func (f *flow[In, Out]) alsoHearsWhileOn(each ...fromOutside) *flow[In, Out] {
 }
 
 func looksWhenTold(s *Sensor) {
-	s.alsoHearsWhileOn(isAboutToBeUsed.about(s.node.Key()), theAppStarted.about(theAppsKey), aCheckOfEverything.about(theAppsKey),
-		isSetUpAnew.about(s.node.Key()).bringing(func(occurrence.Observed) bool { return s.outdated != nil && s.outdated() }))
+	s.alsoHearsWhileOn(isAboutToBeUsed.about(s.node.Key()), theAppStarted.about(theAppsKey), aCheckOfEverything.about(theAppsKey), isSetUpAnew.about(s.node.Key()))
+	s.onlyIf(isSetUpAnew, func() bool { return s.outdated != nil && s.outdated() })
+}
+
+func (f *flow[In, Out]) onlyIf(h happening, so func() bool) *flow[In, Out] {
+	act := f.act
+	f.act = func(ctx context.Context, a *App, by sequencer.Fired) (out Out, err error) {
+		if len(by.Observed) > 0 && !so() && !slices.ContainsFunc(by.Observed, func(ev sequencer.Event) bool { return ev.Stream != h.on || ev.Type != h.what }) {
+			return out, nil
+		}
+		return act(ctx, a, by)
+	}
+	return f
 }
 
 func (f *flow[In, Out]) isLocal() *flow[In, Out] {
@@ -93,7 +104,7 @@ func readsAfresh(by sequencer.Fired) bool {
 func (g *graph) readsWhatsOutdated(ctx context.Context) error {
 	var outdated []statustree.Node
 	for n := range all[thing](g) {
-		if slices.ContainsFunc(n.tendedBy().sensors, func(s Hook) bool { return s.Wants(isSetUpAnew.to(n)[0], false) }) {
+		if slices.ContainsFunc(n.tendedBy().sensors, func(h Hook) bool { s := h.(*Sensor); return s.inForce() && s.outdated != nil && s.outdated() }) {
 			outdated = append(outdated, n)
 		}
 	}

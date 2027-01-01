@@ -317,7 +317,8 @@ func TestThatNothingCameRunsOnceThoughTheAutomationsWereAwayAtALaterStart(t *tes
 				addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
 				addOnEvents(t, a, "expects", "program.yaml", recordingHook+"expect: {schedule: \""+hourly+"\", grace: 10m}\neach-run: stands-alone\n", "cat >> got.jsonl\n")
 				must(t, a.change(&changeOf[*automation]{a.graph.automation("expects"), func(n *automation) error {
-					return n.place.holds(occurrence.Place{Missed: []time.Time{opened}})
+					n.isNowAt(&occurrence.Place{Missed: []time.Time{opened}})
+					return nil
 				}}))
 				if ranBefore {
 					recordRun(a, occurrence.Of("expects", occurrence.OnEvent, missed), runstatus.Run{StartedAt: time.Now(), FinishedAt: new(time.Now()), Outcome: runstatus.OutcomeSuccess})

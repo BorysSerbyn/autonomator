@@ -225,16 +225,17 @@ func (s *Sequencer) Subscribers(that func(h Hook) bool) (out []Hook) {
 	return out
 }
 
-func (s *Sequencer) Hears(h Hook) bool {
+func (s *Sequencer) WhatAPipeHears(hook string) []Topic {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.hears[h] != nil
+	return s.hears[s.putsOut[hook]]
 }
 
 func (s *Sequencer) HearsAlready(h Hook, these []Topic) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return slices.Equal(s.hears[h], inOrder(these))
+	is := s.hears[h]
+	return (is == nil) == (these == nil) && slices.Equal(is, inOrder(these))
 }
 
 func (s *Sequencer) WhoHears(source string) []Hook {

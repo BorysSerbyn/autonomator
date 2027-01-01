@@ -37,11 +37,13 @@ func makeWhatShouldExist(_ context.Context, a *App, _ tryAgain) (ownChange[*appN
 	}
 	return func(n *appNode) error {
 		should, is := n.desired.Load(), map[string]statustree.Node{}
+		var came []thing
 		for name := range should.All() {
 			there, made := n.standing(name)
 			if made != nil {
 				x := made()
 				a.graph.join(x)
+				came = append(came, x)
 				there = x
 			}
 			if there != nil {
@@ -68,7 +70,12 @@ func makeWhatShouldExist(_ context.Context, a *App, _ tryAgain) (ownChange[*appN
 		if len(moved) > 0 || redrawn {
 			a.graph.writer.says(change{partOf(n.Key(), whatExists), whoeverNamesIt})
 		}
-		return nil
+		if len(moved) == 0 {
+			return nil
+		}
+		err := a.graph.whatsGoneListensNoMore()
+		a.graph.listensFromNow(slices.Values(came))
+		return err
 	}, nil
 }
 

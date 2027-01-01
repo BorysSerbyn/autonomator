@@ -75,10 +75,10 @@ func (n *runHistory) tend(g *graph) {
 }
 
 func (n *appNode) tend(g *graph) {
-	n.keeper = g.controls(n, sequencer.Builder, does("keep the subscriptions"), n.keepsTheSubscriptions, anyThing(g.subscribesAnew), changeToIts(n, whatExists), changeToIts(n, thatItBegan), changeToIts(n, thatItStarted))
+	n.keeper = g.controls(n, sequencer.Builder, does("keep the subscriptions"), deciding[*appNode](n.keepsTheSubscriptions).once(), changeToIts(n, whoseListsMoved))
 	g.actuator(n, does("stop the streams of what's gone"), said.Text{}, pace{}, g.stopStreamsOfWhatsGone, changeTo(n))
 	n.decider = g.builder(n, does("keep "+whatShouldExist), keepWhatShouldExist, changeToIts(n, whatsAskedToExist))
-	g.builder(n, does("make "+whatShouldExist), makeWhatShouldExist, changeToIts(n, whatShouldExist))
+	n.maker = g.builder(n, does("make "+whatShouldExist), makeWhatShouldExist, changeToIts(n, whatShouldExist))
 	g.controller(n, does("say who still owes something after its turn"), n.saysWhoStillOwes, changeToIts(&clockStream{}, theTick))
 	n.rememberer = g.controls(n, sequencer.Pruner, does("remember the last changes"), deciding[*appNode](n.remembersWhatsOver).once(), changeToIts(n, aChangeIsOver))
 	g.actuator(n, does("show the last changes"), said.Text{}, pace{}, showsWhoFollows(askEvaluators, askLastChange), changeToIts(n, theLastChanges))

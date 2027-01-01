@@ -187,8 +187,6 @@ func (*appUpdate) Name() string             { return "installed app" }
 func (n *appUpdate) Key() string            { return n.Name() }
 func (*appUpdate) Target() runstatus.Target { return runstatus.Target{Action: "show-updates"} }
 
-func (n *appUpdate) along() any { return linesAndWhatExists{n.lines.Load(), n.g.theApp().exists.Now()} }
-
 func appUpdateJudged(a *update.Attempt, now time.Time, hooks hooksGo) (v statustree.Verdict) {
 	if a != nil {
 		if tag, why, _ := a.Failed(now); tag != "" && update.Newer(product.Version, tag) {

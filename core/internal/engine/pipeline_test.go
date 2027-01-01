@@ -839,7 +839,7 @@ func TestATimeOwedAsTheClockIsSetBackRunsOnceTheClockGetsThereAgain(t *testing.T
 	if !is.StillOwes("hourly", due) {
 		t.Fatal("it isn't a time of its schedule")
 	}
-	must(t, a.change(&changeOf[*automation]{a.graph.automation("hourly"), func(n *automation) error { return n.place.holds(is) }}))
+	must(t, a.change(&changeOf[*automation]{a.graph.automation("hourly"), func(n *automation) error { n.isNowAt(&is); return nil }}))
 	for _, c := range []struct {
 		at  time.Duration
 		ran int

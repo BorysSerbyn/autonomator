@@ -47,19 +47,21 @@ func (g *graph) buildsItself(boot []part) *graph {
 	n.exists = existing.Only(n)
 	g.exists = n.exists
 	g.join(n)
-	g.writer.alsoTells = append(g.writer.alsoTells, n.asksAnew)
+	g.writer.alsoTells = append(g.writer.alsoTells, n.asksAnew, g.whoseListsMove)
 	g.writer.onceWritten(g.tellsOfWhatChanged)
 	comes := readWhatComesWithTheApp()
 	_ = g.writer.apply(&changeOf[*appNode]{n, func(n *appNode) error {
-		subscribed := g.subscribes(subscribing{n.keeper: n.keeper.hearsOf()})
-		return errors.Join(subscribed, n.comesWith.holds(comes), n.desired.holds(desired.Only(n.Key()).OnceTheySay(map[string]desired.Says{n.Key(): saidBy(n)})))
+		g.listensFromNow(all[thing](g))
+		return errors.Join(n.comesWith.holds(comes), n.desired.holds(desired.Only(n.Key()).OnceTheySay(map[string]desired.Says{n.Key(): saidBy(n)})))
 	}})
 	return g
 }
 
 func (g *graph) begins(ctx context.Context) (settled func(ctx context.Context) error) {
 	settled, err := g.writer.applied(ctx, &changeOf[*appNode]{g.theApp(), func(n *appNode) error {
-		return errors.Join(n.running.holds(true), n.started.holds(true))
+		err := errors.Join(n.running.holds(true), n.started.holds(true))
+		g.listensFromNow(all[thing](g))
+		return err
 	}})
 	if err != nil {
 		logf("the app couldn't begin: %v", err)

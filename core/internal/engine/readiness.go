@@ -237,23 +237,24 @@ func actionNeeds(def *automationDefinition, provider string) (needs Dependencies
 
 type automation struct {
 	installedWith[automationDefinition, *automationDefinition]
-	settings   value[map[string]string]
-	memories   value[memory.List]
-	paused     value[pause]
-	automator  *Automator
-	runsMissed *Actuator
-	runsGaps   *Actuator
-	set        *evaluating.Output[automationSet]
-	runsGo     *evaluating.Output[runsGo]
-	row        *evaluating.Output[row[HookFacts]]
-	ping       value[pingKept]
-	folderIs   value[folderRead]
-	heardPings value[bool]
-	here       value[bool]
-	waiting    waitingNotices
-	place      ownValue[occurrence.Place]
-	told       value[toldOfGaps]
-	caughtUp   value[caughtUp]
+	settings    value[map[string]string]
+	memories    value[memory.List]
+	paused      value[pause]
+	automator   *Automator
+	runsMissed  *Actuator
+	runsGaps    *Actuator
+	set         *evaluating.Output[automationSet]
+	runsGo      *evaluating.Output[runsGo]
+	row         *evaluating.Output[row[HookFacts]]
+	ping        value[pingKept]
+	folderIs    value[folderRead]
+	heardPings  value[bool]
+	here        value[bool]
+	waiting     waitingNotices
+	place       ownValue[occurrence.Place]
+	keepsAPlace namedValue[bool]
+	told        value[toldOfGaps]
+	caughtUp    value[caughtUp]
 }
 
 func newAutomation(name string) *automation {
@@ -352,7 +353,7 @@ func (n *automation) restore(states atomicfile.States, key string) error {
 	n.waiting.held.Store(&v.Waiting)
 	n.heardPings.Store(v.HeardPings)
 	n.here.Store(v.Here)
-	n.place.Store(v.Clock)
+	n.isNowAt(v.Clock)
 	n.told.Store(v.Gaps)
 	return err
 }

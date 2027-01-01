@@ -9,21 +9,13 @@ import (
 
 type Heard interface {
 	Name() string
-	Wired() Wiring
 	With() any
-	Wires(as Wiring)
-}
-
-type Wiring struct {
-	Hears []Trigger
-	Along any
 }
 
 type Output[V any] struct {
 	name  string
 	works Function[V]
 	last  atomic.Pointer[putOut[V]]
-	wired atomic.Pointer[Wiring]
 }
 
 type putOut[V any] struct {
@@ -40,6 +32,8 @@ func NewOutput[V any](name string, works Function[V]) *Output[V] {
 func (o *Output[V]) Name() string { return o.name }
 
 func (o *Output[V]) Triggers() []Trigger { return []Trigger{{Output: o}} }
+
+func (*Output[V]) RestsOn() []Trigger { return nil }
 
 func (o *Output[V]) Given(look *Look) (is V, known bool) {
 	if look == nil {
@@ -77,15 +71,6 @@ func (o *Output[V]) Keeps(with any) {
 	now.with = with
 	o.last.Store(&now)
 }
-
-func (o *Output[V]) Wired() Wiring {
-	if w := o.wired.Load(); w != nil {
-		return *w
-	}
-	return Wiring{}
-}
-
-func (o *Output[V]) Wires(as Wiring) { o.wired.Store(&as) }
 
 type Moved[V any] struct {
 	Was, Is   V

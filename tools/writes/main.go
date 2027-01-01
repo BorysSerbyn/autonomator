@@ -185,11 +185,11 @@ func readExceptions(path string) ([]string, error) {
 	return names, nil
 }
 
-const appsElement, appsSubscriber = "makeWhatShouldExist", "keepsTheSubscriptions"
+const appsElement, appsSubscriber = "makeWhatShouldExist", "subscribes"
 
 var onlyTheAppCalls = []struct{ pkg, method, in, what string }{
 	{"/existing", "Becomes", appsElement, "makes what exists"},
-	{evaluating, "Wires", appsSubscriber, "says who hears an evaluator"},
+	{"/sequencer", "Subscribe", appsSubscriber, "says who hears what"},
 }
 
 func doesWhatOnlyTheAppDoes(p *packages.Package) (found []string) {

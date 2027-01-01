@@ -14,28 +14,20 @@ func (n *automation) hearsWhatsInItsFile(def *automationDefinition) []fromOutsid
 		return on
 	}
 	if c := def.Config; c.Schedule != "" {
-		on = append(on, fromOutside{Stream: theClock, Event: string(c.Schedule)}.bringing(whileItTicks))
+		on = append(on, fromOutside{Stream: theClock, Event: string(c.Schedule)})
 	}
 	if def.On != nil {
-		on = append(on, fromOutside{Stream: def.On.Stream, Event: def.On.Type, takes: n.takes})
+		on = append(on, fromOutside{Stream: def.On.Stream, Event: def.On.Type})
 	}
 	if def.Config.Expect.Set() {
-		on = append(on, onStream(theClock).bringing(func(ev occurrence.Observed) bool {
-			_, came := n.nothingCame(ev)
-			return came
-		}))
+		on = append(on, onStream(theClock))
 	}
 	return on
 }
 
-func whileItTicks(ev occurrence.Observed) bool {
-	t, ticked := occurrence.TickOf(ev)
-	return ticked && !t.ComesBack()
-}
-
 func (n *automation) nothingCame(ev occurrence.Observed) (missed occurrence.Observed, came bool) {
-	t, _ := occurrence.TickOf(ev)
-	if !whileItTicks(ev) {
+	t, ticked := occurrence.TickOf(ev)
+	if !ticked || t.ComesBack() {
 		return missed, false
 	}
 	l := n.listener()
@@ -63,6 +55,7 @@ func (n *automation) isDueFor(ev occurrence.Observed) (due occurrence.Actual) {
 	case def == nil:
 	case ev.Stream != theClock || !ticked:
 		return n.stillOwed(occurrence.Of(n.name, occurrence.OnEvent, ev))
+	case t.ComesBack():
 	case def.Config.Schedule != "":
 		if at, came := def.Config.Schedule.Within(n.name, t); came {
 			return at.Act(occurrence.OnEvent)

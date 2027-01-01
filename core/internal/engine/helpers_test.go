@@ -208,8 +208,8 @@ func (g *graph) withNothingFollowing(do func()) (said []string) {
 	follows := g.writer.heard
 	g.writer.onceWritten(func(_ context.Context, cs []change, _ bool) func(context.Context) error {
 		for _, c := range cs {
-			if of := c.thing(); !slices.Contains(said, of) {
-				said = append(said, of)
+			if !slices.Contains(said, c.piece) {
+				said = append(said, c.piece)
 			}
 		}
 		return func(context.Context) error { return nil }
@@ -616,7 +616,7 @@ func (g *graph) eachStatus(saw func(*wholeStatus)) {
 	n := g.theApp()
 	g.evaluator(n, "what the test sees", evaluating.Of1(n.whole, func(is *wholeStatus) bool { saw(is); return true }))
 	_ = g.writer.applyAndAwait(context.Background(), &changeOf[*appNode]{n, func(n *appNode) error {
-		g.writer.says(change{partOf(n.Key(), whatExists), whoeverNamesIt})
+		g.listensFromNow(slices.Values([]thing{n}))
 		return nil
 	}})
 }

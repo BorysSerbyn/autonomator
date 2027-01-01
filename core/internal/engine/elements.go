@@ -15,13 +15,7 @@ import (
 )
 
 func (f *flow[In, Out]) inForceAs() evaluating.Input[*runstatus.Element] {
-	only := evaluating.Each(f.triggers, func(ts []In) (each []evaluating.Input[bool]) {
-		for _, t := range ts {
-			each = append(each, t.only())
-		}
-		return each
-	})
-	return evaluating.Of2(f.triggers, only, func(ts []In, only []bool) *runstatus.Element {
+	return evaluating.Of2(f.triggers, eachOnlyWhile(f.triggers), func(ts []In, only []bool) *runstatus.Element {
 		if !slices.Contains(only, true) {
 			return nil
 		}

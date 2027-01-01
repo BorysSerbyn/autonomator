@@ -15,13 +15,13 @@ import (
 const itsPlace = "place"
 
 func (n *automation) keepsItsPlace(g *graph) {
-	onTheClock := evaluating.Of2(&n.definition, &n.place, hasAPlace)
+	onTheClock := evaluating.Of2(&n.definition, &n.keepsAPlace, hasAPlace)
 	g.sensor(n, does("keep the place of automation "+n.name+" on the clock").shortly("keep its place on the clock"), n.hearsTheClock, onStream(theClock).onlyWhile(onTheClock))
 	g.controller(n, does("keep the place of automation "+n.name+" as it's turned off or edited").shortly("keep its place as it's turned off or edited"), n.placeAsItChanges, changeTo(n).onlyWhile(onTheClock))
 }
 
-func hasAPlace(def *automationDefinition, place *occurrence.Place) bool {
-	return def.runs() && (def.Config.Schedule != "" || def.Config.Expect.Set()) || place != nil && place.Kept() != nil
+func hasAPlace(def *automationDefinition, keepsAPlace *bool) bool {
+	return def.runs() && (def.Config.Schedule != "" || def.Config.Expect.Set()) || keepsAPlace != nil && *keepsAPlace
 }
 
 func (n *automation) hearsTheClock(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*automation], error) {
@@ -55,7 +55,12 @@ func (n *automation) movesOn(by func(is occurrence.Place) []occurrence.Tick) own
 	if evaluating.Same(next(), n.isAt()) {
 		return nil
 	}
-	return func(n *automation) error { return n.place.holds(next()) }
+	return func(n *automation) error { n.isNowAt(new(next())); return nil }
+}
+
+func (n *automation) isNowAt(is *occurrence.Place) {
+	n.place.Store(is)
+	n.keepsAPlace.Store(new(is != nil && is.Kept() != nil))
 }
 
 func (n *automation) listener() occurrence.Listener {

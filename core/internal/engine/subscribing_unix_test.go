@@ -4,6 +4,7 @@ package engine
 
 import (
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -17,12 +18,13 @@ import (
 
 func listsDiffer(g *graph) (differ []string) {
 	for n := range all[thing](g) {
-		if g.subscribesAnew(n.Key()) {
-			differ = append(differ, n.Key()+" has other subscriptions than its triggers ask for")
-		}
+		hooks := slices.Collect(n.itsHooks)
 		for _, e := range n.tendedBy().each {
-			if !slices.Equal(e.puts.Wired().Hears, eachTriggerOf(evaluating.Now(e.hook.triggers))) {
-				differ = append(differ, e.hook.Name()+" is subscribed to other inputs than it has")
+			hooks = append(hooks, e.hook, e.stream)
+		}
+		for _, h := range hooks {
+			if !g.sequencer.HearsAlready(h, g.asksToHear(h)) {
+				differ = append(differ, h.Name()+" has other subscriptions than its triggers ask for")
 			}
 		}
 	}
@@ -64,5 +66,82 @@ func TestAnEventThatComesAsATriggerChangesIsHeardAndEveryListFollows(t *testing.
 	p.sequencer.Going.Wait()
 	if differ := listsDiffer(a.graph); len(differ) > 0 {
 		t.Fatalf("lists that don't match the triggers:\n%s", strings.Join(differ, "\n"))
+	}
+}
+
+func TestWhatIsTurnedOffHearsNothingUntilItsOnAgain(t *testing.T) {
+	a := testApp(t)
+	g := pipelineOf(t, a).a.graph
+	n, ran := g.provider("test"), hooksThatRan(t, g)
+	for _, off := range []*pause{{}, nil} {
+		worked(t, g.writer.applyAndAwait(t.Context(), &changeOf[*providerNode]{n, func(n *providerNode) error { n.paused.Store(off); return nil }}))
+		g.sequencer.Going.Wait()
+		ran()
+		worked(t, g.says(t.Context(), theAppStarted.to(g.theApp())))
+		g.sequencer.Going.Wait()
+		if read := slices.Contains(ran(), n.check().Name()); read != (off == nil) {
+			t.Errorf("as the app started it was read %v, while turned off %v", read, off != nil)
+		}
+		if differ := listsDiffer(g); len(differ) > 0 {
+			t.Errorf("turned off %v, lists that don't match the triggers: %q", off != nil, differ)
+		}
+	}
+}
+
+func TestAThingIsListenedForInTheWriteThatMakesItAndNoMoreInTheOneThatTakesItAway(t *testing.T) {
+	a := testApp(t)
+	g := pipelineOf(t, a).a.graph
+	remakes := func() {
+		t.Helper()
+		g.withNothingFollowing(func() {
+			for _, h := range []Hook{g.dataFolder().looker, g.theApp().decider, g.theApp().maker} {
+				worked(t, g.run(t.Context(), h))
+			}
+		})
+	}
+	path := automations.PromptPath(a.Layout.Automations(), "standup")
+	writeFile(t, path, standup)
+	remakes()
+	of := g.automation("standup")
+	if of == nil {
+		t.Fatal("it isn't made")
+	}
+	for h := range of.itsHooks {
+		if !g.sequencer.HearsAlready(h, g.asksToHear(h)) {
+			t.Errorf("%s doesn't listen yet", h.Name())
+		}
+	}
+	must(t, os.Remove(path))
+	remakes()
+	if left := g.sequencer.Subscribers(g.standsNoMore); g.automation("standup") != nil || len(left) > 0 {
+		t.Errorf("%d of its hooks still listen", len(left))
+	}
+}
+
+func TestListsThatCouldntBeRenewedAreOnceTheyCan(t *testing.T) {
+	a := testApp(t)
+	g := pipelineOf(t, a).a.graph
+	n, piece, circles := g.theApp(), partOf(theAppsKey, "whether it goes in a circle"), false
+	var other *evaluating.Output[int]
+	one := g.evaluator(n, "one", evaluating.Of1(evaluating.Each(evaluating.State(piece, func() bool { return circles }), func(so bool) (each []evaluating.Input[int]) {
+		if so {
+			each = append(each, other)
+		}
+		return each
+	}), func(all []int) int { return len(all) }))
+	other = g.evaluator(n, "other", evaluating.Of1(one, func(is int) int { return is }))
+	for i, so := range []bool{false, true, false} {
+		worked(t, g.writer.applyAndAwait(t.Context(), &changeOf[*appNode]{n, func(*appNode) error {
+			circles = so
+			if i == 0 {
+				g.listensFromNow(slices.Values([]thing{n}))
+			}
+			g.writer.says(change{piece, whoeverNamesIt})
+			return nil
+		}}))
+		g.sequencer.Going.Wait()
+		if failed, differ := n.keeper.whyFailed(), listsDiffer(g); (failed != "") != so || (len(differ) > 0) != so {
+			t.Fatalf("in a circle %v: %q, lists that don't match: %q", so, failed, differ)
+		}
 	}
 }
