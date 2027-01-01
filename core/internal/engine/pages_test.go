@@ -83,7 +83,7 @@ func untrustedOrOff(a *App) string {
 func uninstallsPage(t *testing.T, a *App, id string) PageChanged {
 	t.Helper()
 	writeTemplateFile(t, filepath.Join(a.Layout.BuiltForReview(id), "stage", "run"), "")
-	done := ok(a.uninstallPageHere(t.Context(), id))(t)
+	done := ok(a.uninstallPageHere(t.Context(), id, nil))(t)
 	if _, err := os.Stat(a.Layout.BuiltForReview(id)); err == nil {
 		t.Fatalf("what a review of %s built stays", id)
 	}
@@ -177,6 +177,24 @@ func TestUninstallingAPageKeepsWhatItDidntAddOrSomethingElseNeeds(t *testing.T) 
 	}
 }
 
+func TestUninstallingAPageTakesTheCopiesOfItsTemplates(t *testing.T) {
+	a := withPages(t)
+	product.Pages[2].Templates = []string{"work/counts"}
+	installsItself(t, a, "work/sums", "before-it-knew")
+	installsItself(t, a, "work/counts", "mine")
+	product.Pages[1].Copies = []string{"work/sums"}
+	installsPage(t, a, "work")
+	installsItself(t, a, "work/sums", "since")
+	before := whatsThere(a)
+	if _, err := a.uninstallPageHere(t.Context(), "work", []string{"since"}); err == nil || !strings.Contains(err.Error(), "automation before-it-knew") || whatsThere(a) != before {
+		t.Fatalf("with one I wasn't told of: %v; had %s, has %s", err, before, whatsThere(a))
+	}
+	ok(a.uninstallPageHere(t.Context(), "work", []string{"before-it-knew", "since"}))(t)
+	if got := whatsThere(a); got != "automation:mine stream:ticks" || shownPages(a) != "about" {
+		t.Fatalf("left %s, showing %s", got, shownPages(a))
+	}
+}
+
 func TestTheLastOfTwoPagesTakesWhatTheyShared(t *testing.T) {
 	a := withPages(t)
 	installsPage(t, a, "work")
@@ -213,7 +231,7 @@ func TestARefusedUninstallRemovesNothing(t *testing.T) {
 			installsPage(t, a, "work")
 			tc.does(t, a)
 			before := whatsThere(a)
-			if _, err := a.uninstallPageHere(t.Context(), "work"); err == nil || !strings.Contains(err.Error(), tc.says) || whatsThere(a) != before {
+			if _, err := a.uninstallPageHere(t.Context(), "work", nil); err == nil || !strings.Contains(err.Error(), tc.says) || whatsThere(a) != before {
 				t.Fatalf("%v: had %s, has %s", err, before, whatsThere(a))
 			}
 		})
@@ -519,7 +537,7 @@ func TestACancelledRequestAboutAPageChangesNothing(t *testing.T) {
 	before := whatsThere(a)
 	gone, cancel := context.WithCancel(t.Context())
 	cancel()
-	_, uninstalls := a.uninstallPageHere(gone, "work")
+	_, uninstalls := a.uninstallPageHere(gone, "work", nil)
 	_, installs := a.installPageHere(gone, "team", shown, io.Discard)
 	_, reviews := a.reviewPageAnew(gone, "team", io.Discard)
 	for what, err := range map[string]error{"uninstall": uninstalls, "install": installs, "review": reviews, "no": a.declinePageHere(gone, "team")} {

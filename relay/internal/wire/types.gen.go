@@ -266,6 +266,7 @@ type Page struct {
 	Menu        bool     `json:"menu,omitempty"`
 	Description string   `json:"description,omitempty"`
 	Templates   []string `json:"templates,omitempty"`
+	Copies      []string `json:"copies,omitempty"`
 }
 
 type Part struct {

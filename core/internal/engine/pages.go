@@ -28,6 +28,7 @@ type PageFacts struct {
 	Missing   []string        `json:"missing,omitempty"`
 	Kept      []KeptInstalled `json:"kept,omitempty"`
 	Blocked   said.Text       `json:"blocked,omitzero"`
+	Copies    []KeptInstalled `json:"copiesMade,omitempty"`
 }
 
 type pagesListed struct{}
@@ -50,7 +51,7 @@ func (*pagesListed) answer(_ context.Context, g *graph) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		is := PageFacts{Page: p, Installed: slices.Contains(installed, p.ID), Kept: plan.kept}
+		is := PageFacts{Page: p, Installed: slices.Contains(installed, p.ID), Kept: plan.kept, Copies: g.app.copiesOf(p)}
 		for _, t := range plan.adds {
 			is.Missing = append(is.Missing, calledByKey(t.id()))
 		}
@@ -74,14 +75,17 @@ type PageChanged struct {
 
 type pageInstallAct struct{ ID, Shown string }
 
-type pageUninstallAct struct{ ID string }
+type pageUninstallAct struct {
+	ID     string
+	Copies []string
+}
 
 func (c *Client) InstallPage(ctx context.Context, id, shown string, log io.Writer) (PageChanged, error) {
 	return requested[PageChanged](ctx, c, &pageInstallAct{id, shown}, log)
 }
 
-func (c *Client) UninstallPage(ctx context.Context, id string) (PageChanged, error) {
-	return requested[PageChanged](ctx, c, &pageUninstallAct{id}, io.Discard)
+func (c *Client) UninstallPage(ctx context.Context, id string, copies []string) (PageChanged, error) {
+	return requested[PageChanged](ctx, c, &pageUninstallAct{id, copies}, io.Discard)
 }
 
 func optionalPage(id string) (product.Page, error) {
@@ -95,7 +99,7 @@ func optionalPage(id string) (product.Page, error) {
 	return product.Page{}, fmt.Errorf("the page %s is always there: it has nothing to install", id)
 }
 
-func (a *App) uninstallPageHere(ctx context.Context, id string) (PageChanged, error) {
+func (a *App) uninstallPageHere(ctx context.Context, id string, copies []string) (PageChanged, error) {
 	p, err := optionalPage(id)
 	if err != nil {
 		return PageChanged{}, err
@@ -111,6 +115,9 @@ func (a *App) uninstallPageHere(ctx context.Context, id string) (PageChanged, er
 	}
 	_ = a.graph.settle(ctx)
 	going, kept, err := a.whatGoesWith(p)
+	if err == nil {
+		err = allNamed(a.copiesOf(p), copies)
+	}
 	if err == nil {
 		err = a.graph.canAllGo(going)
 	}
@@ -248,11 +255,44 @@ func CheckPages(pages []product.Page, dir string) error {
 		for _, t := range works {
 			err = errors.Join(err, asksForAValue(t))
 		}
+		for _, id := range p.Copies {
+			_, missing := findShipped(all, id)
+			err = errors.Join(err, missing)
+		}
 		if err != nil {
 			errs = append(errs, fmt.Errorf("page %q: %w", p.ID, err))
 		}
 	}
 	return errors.Join(errs...)
+}
+
+func isCopyOf(p product.Page, o needsTrust) bool {
+	rec := o.installed().template.Load()
+	return rec != nil && slices.Contains(p.Copies, rec.Template)
+}
+
+func (a *App) copiesOf(p product.Page) (copies []KeptInstalled) {
+	for o := range all[needsTrust](a.graph) {
+		if hasFile(o) && isCopyOf(p, o) {
+			copies = append(copies, keptAs(o))
+		}
+	}
+	slices.SortFunc(copies, func(x, y KeptInstalled) int { return strings.Compare(x.id, y.id) })
+	return copies
+}
+
+func allNamed(copies []KeptInstalled, named []string) error {
+	var names, unnamed []string
+	for _, c := range copies {
+		names = append(names, c.Name)
+		if !slices.Contains(named, c.Name) {
+			unnamed = append(unnamed, c.Kind+" "+c.Name)
+		}
+	}
+	if len(unnamed) == 0 {
+		return nil
+	}
+	return fmt.Errorf("that also removes the %s, made from its templates: to go ahead, add --copies %s", strings.Join(unnamed, ", the "), strings.Join(names, ","))
 }
 
 func (a *App) whatGoesWith(p product.Page) (going []definedByFile, kept []KeptInstalled, err error) {
@@ -279,10 +319,10 @@ func (a *App) whatGoesWith(p product.Page) (going []definedByFile, kept []KeptIn
 		return slices.ContainsFunc(list, func(k KeptInstalled) bool { return k.id == o.Key() })
 	}
 	for o := range all[needsTrust](a.graph) {
-		page := o.installed().addedByPage()
+		page, copied := o.installed().addedByPage(), isCopyOf(p, o)
 		switch {
-		case !hasFile(o) || page != p.ID && !among(its.kept, o):
-		case page == "" || among(others, o):
+		case !hasFile(o) || page != p.ID && !copied && !among(its.kept, o):
+		case page == "" && !copied || among(others, o):
 			kept = append(kept, keptAs(o))
 		default:
 			going = append(going, o)

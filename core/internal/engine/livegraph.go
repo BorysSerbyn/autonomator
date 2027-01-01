@@ -10,6 +10,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 )
 
@@ -28,6 +29,7 @@ type graph struct {
 	state         *state.State
 	writer        *writer
 	listsMoved    map[sequencer.Hook]bool
+	maySayOther   map[statustree.Node]bool
 	sequencer     *sequencer.Sequencer
 	disp          *dispatch.Dispatcher
 	stopsFor      func(why error)

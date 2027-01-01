@@ -90,7 +90,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 - **Pings** are taken at `http://127.0.0.1:<port>/ping/<id>`, by `GET`, `POST` or `HEAD`. The ID is kept with the other secrets and never logged. The port is `pings.port`, or one worked out from the config file's path
 
 ## Apps the automations need
-- **`app.yaml`** names three scripts: `running` exits 0 when the app is running and 1 when it isn't, and anything else, or 10 seconds without an answer, is an error. `start` and `stop` open and quit it. An app I trust is asked every 30 seconds whether it runs, used or not
+- **`app.yaml`** names three scripts: `running` exits 0 when the app is running and 1 when it isn't, and anything else, or 10 seconds without an answer, is an error. `start` and `stop` open and quit it. An app I trust is asked every 30 seconds whether it runs, used or not, and every second for up to 20 seconds after the app opened or closed it
 - **Never opened or quit twice at once**, and never quit while something uses it
 
 ## Permissions

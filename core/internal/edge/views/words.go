@@ -169,7 +169,7 @@ var actionLabels = map[string]string{
 	"run": "Run Now", "dry-run": "Dry Run", "stop": "Stop", "review": "Review", "turn-on": "Turn On", "turn-on-all": "Turn On All", "pause": "Pause",
 	"resume": "Resume", "logs": "Logs", "report": "Report a Problem", "fire": "Fire…", "fire-dry-run": "Dry Run…",
 	"sign-in": "Sign In", "catch-up": "Catch Up", "dismiss": "Dismiss", "edit": "Edit…", "delete": "Delete…", "memories": "Memories",
-	"allow": "Allow…", "open": "Open", "show": "Open…", "trust": "Review and Trust…", "install": "Install", "connect": "Connect", "enable": "Enable", "check": "Check Again", "disable": "Disable", "remove": "Remove…",
+	"allow": "Allow…", "open": "Open", "show": "Open…", "trust": "Review and Trust…", "install": "Install", "uninstall": "Uninstall…", "connect": "Connect", "enable": "Enable", "check": "Check Again", "disable": "Disable", "remove": "Remove…",
 }
 
 const reviewedTurnOnLabel = "Turn On…"

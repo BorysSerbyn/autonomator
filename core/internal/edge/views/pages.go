@@ -14,7 +14,7 @@ type OptionalPage struct {
 	Installed  bool    `json:"installed"`
 	CanInstall bool    `json:"canInstall" desc:"CanInstall is whether installing it would do something: it isn't installed,\nor something it works with isn't there any more, or is new. False while something is in\nthe way, which note then says."`
 	Note       string  `json:"note,omitempty" desc:"Note says what there is to know about installing it, or of it as it's\ninstalled: what's in the way, what it lacks, and what of mine it uses instead of its own."`
-	Actions    Actions `json:"actions,omitempty" desc:"Actions are what can be done to install it, while canInstall: review, whose\noutput is what to agree to, and install."`
+	Actions    Actions `json:"actions,omitempty" desc:"Actions are what can be done: while canInstall, review, whose output is\nwhat to agree to, and install; once it's installed, uninstall."`
 }
 
 type PageReview struct {
@@ -35,6 +35,9 @@ func optionalPage(f engine.PageFacts) OptionalPage {
 	is := OptionalPage{Page: f.Page, Installed: f.Installed, CanInstall: !blocked && (!f.Installed || lacks)}
 	if is.CanInstall {
 		is.Actions = Actions{{Name: "review", Label: actionLabels["review"], Command: []string{"pages", "review", f.ID}}, installsPage(f.Page, f.Installed)}
+	}
+	if f.Installed {
+		is.Actions = append(is.Actions, uninstallsPage(f))
 	}
 	var notes []string
 	if lacks {
@@ -59,6 +62,21 @@ func installsPage(p product.Page, installed bool, flags ...string) Action {
 	}
 	return Action{Name: "install", Label: label, Review: true, Command: append([]string{"pages", "install", p.ID, "--yes"}, flags...),
 		Confirm: &Confirm{Title: "Install, Trust and Turn On", Text: "It installs, trusts and turns on what's listed above."}}
+}
+
+func uninstallsPage(f engine.PageFacts) Action {
+	command, copies := []string{"pages", "uninstall", f.ID}, ""
+	if len(f.Copies) > 0 {
+		var called, names []string
+		for _, c := range f.Copies {
+			called, names = append(called, c.Kind+" "+c.Name), append(names, c.Name)
+		}
+		command = append(command, "--copies", strings.Join(names, ","))
+		copies = " What you made from its templates goes too: the " + strings.Join(called, ", the ") + "."
+	}
+	return Action{Name: "uninstall", Label: actionLabels["uninstall"], Command: command, Confirm: &Confirm{Title: "Uninstall " + f.Title + "?",
+		Text: "Its page and the automations added with it are removed, with their settings and any changes you made to them." + copies +
+			" What they saved and their run history are kept."}}
 }
 
 func ReviewOfPage(f engine.PageReview, now time.Time) PageReview {

@@ -10,10 +10,11 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/going"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
 
 func newGraph() *graph {
-	g := &graph{untaken: &savedUntaken{}, listsMoved: map[sequencer.Hook]bool{}, stopsFor: func(error) {}}
+	g := &graph{untaken: &savedUntaken{}, listsMoved: map[sequencer.Hook]bool{}, maySayOther: map[statustree.Node]bool{}, stopsFor: func(error) {}}
 	g.state = state.New()
 	g.state.Signals = func(by context.Context, streams []string) { g.sequencer.Takes(by, signalsOf(streams)...) }
 	g.state.HandsOn = func(is state.News) { g.handsOn(g.sequencer.WaitsUnder(), is.Stream, is.Events, false) }

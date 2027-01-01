@@ -58,6 +58,7 @@ components:
             - open
             - trust
             - install
+            - uninstall
             - connect
             - enable
             - disable
@@ -1824,14 +1825,21 @@ components:
         actions:
           $ref: '#/components/schemas/Actions'
           description: |-
-            Actions are what can be done to install it, while canInstall: review, whose
-            output is what to agree to, and install.
+            Actions are what can be done: while canInstall, review, whose output is
+            what to agree to, and install; once it's installed, uninstall.
         canInstall:
           description: |-
             CanInstall is whether installing it would do something: it isn't installed,
             or something it works with isn't there any more, or is new. False while something is in
             the way, which note then says.
           type: boolean
+        copies:
+          description: |-
+            Copies are the templates it makes automations of mine from, each under a
+            name of its own. Installing the page makes none; uninstalling it removes all that were made.
+          items:
+            type: string
+          type: array
         description:
           description: Description says in a sentence what it's for, where it's offered.
           type: string
@@ -1968,6 +1976,13 @@ components:
     Page:
       additionalProperties: false
       properties:
+        copies:
+          description: |-
+            Copies are the templates it makes automations of mine from, each under a
+            name of its own. Installing the page makes none; uninstalling it removes all that were made.
+          items:
+            type: string
+          type: array
         description:
           description: Description says in a sentence what it's for, where it's offered.
           type: string
@@ -2083,6 +2098,13 @@ components:
           description: |-
             Actions has install, which installs exactly what's reviewed here, trusts it
             and turns it on, or nothing if any of it has changed since. Absent when there's nothing left to install, trust or turn on.
+        copies:
+          description: |-
+            Copies are the templates it makes automations of mine from, each under a
+            name of its own. Installing the page makes none; uninstalling it removes all that were made.
+          items:
+            type: string
+          type: array
         dependencies:
           description: Dependencies are the permissions its automations need from the OS.
           items:

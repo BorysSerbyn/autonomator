@@ -29,6 +29,7 @@
             "open",
             "trust",
             "install",
+            "uninstall",
             "connect",
             "enable",
             "disable",
@@ -166,6 +167,13 @@
           "type": "array",
           "description": "Templates are the ones it works with. A page that has any is there only\nwhile it's installed, along with what they add; one with none always is."
         },
+        "copies": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Copies are the templates it makes automations of mine from, each under a\nname of its own. Installing the page makes none; uninstalling it removes all that were made."
+        },
         "installed": {
           "type": "boolean"
         },
@@ -179,7 +187,7 @@
         },
         "actions": {
           "$ref": "#/$defs/Actions",
-          "description": "Actions are what can be done to install it, while canInstall: review, whose\noutput is what to agree to, and install."
+          "description": "Actions are what can be done: while canInstall, review, whose output is\nwhat to agree to, and install; once it's installed, uninstall."
         }
       },
       "additionalProperties": false,

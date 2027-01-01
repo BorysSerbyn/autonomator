@@ -26,9 +26,6 @@ type listener struct {
 func (s *streams) Moved(each ...string) {
 	s.moving.Lock()
 	defer s.moving.Unlock()
-	if s.has == nil {
-		s.has = map[string]bool{}
-	}
 	for _, stream := range each {
 		if !s.has[stream] {
 			s.has[stream] = true
@@ -62,10 +59,9 @@ func (s *streams) passedOn() (moved []string) {
 	}
 	s.moving.Lock()
 	defer s.moving.Unlock()
-	moved, s.moved, s.has = s.moved, nil, nil
-	if s.writes++; s.movedIn == nil {
-		s.movedIn = map[string]int{}
-	}
+	moved, s.moved = s.moved, nil
+	clear(s.has)
+	s.writes++
 	for _, stream := range moved {
 		s.movedIn[stream] = s.writes
 	}
@@ -79,9 +75,6 @@ func (s *streams) MovedSince(writes int, each []string) bool {
 }
 
 func (s *streams) Listens(by any, hears func(), to ...string) {
-	if s.each == nil {
-		s.heardBy, s.each = map[string][]*listener{}, map[any][]*listener{}
-	}
 	l := &listener{to: to, hears: hears}
 	s.each[by] = append(s.each[by], l)
 	for _, stream := range l.to {

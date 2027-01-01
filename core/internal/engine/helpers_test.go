@@ -75,8 +75,7 @@ func endsBeforeItsFolder(t testing.TB, g *graph) {
 func withGraph(a *App) *App {
 	converted := a.convertsWhatWasLeft()
 	g := a.hold(newGraph())
-	g.startsFrom(converted)
-	_ = g.settle(context.Background())
+	g.startsFrom(context.Background(), converted)
 	providersRead(g)
 	g.afterEachChange(g.holdingAfter)
 	for n := range all[statustree.Node](g) {
@@ -579,7 +578,7 @@ func ticksOn(t testing.TB, p *pipeline) func(now time.Time) {
 		since = now
 		p.heard(theClock, []occurrence.Observed{{ID: now.Format(time.RFC3339Nano), Type: occurrence.Ticked, At: now, Stream: theClock, Data: tick.Data()}})
 		for _, each := range whatItsTimeFor([]time.Duration{occurrence.TickEvery, time.Minute, 5 * time.Minute, time.Hour}, tick.Since, now) {
-			p.heard(itsTime, []occurrence.Observed{{ID: now.Format(time.RFC3339Nano), Type: each, At: now, Stream: itsTime}})
+			p.heard(itsTime, []occurrence.Observed{{ID: now.Format(time.RFC3339Nano), Type: each.String(), At: now, Stream: itsTime}})
 		}
 	}
 }
@@ -821,11 +820,19 @@ func addPlugin(t *testing.T, a *App, name, source string) *Plugin {
 	return a.graph.pluginNamed(name)
 }
 func (p *pipeline) prints(stream string, evs []occurrence.Observed) {
-	p.runner.Change(stream, streams.Read{At: time.Now(), Events: evs})
+	p.runner.Change(stream, streams.Read{At: time.Now(), Events: from(stream, evs)})
 }
 
 func (p *pipeline) heard(stream string, evs []occurrence.Observed) {
-	p.a.graph.handsOn(p.sequencer.WaitsUnder(), stream, evs, false)
+	p.a.graph.handsOn(p.sequencer.WaitsUnder(), stream, from(stream, evs), false)
+}
+
+func from(stream string, evs []occurrence.Observed) []occurrence.Observed {
+	evs = slices.Clone(evs)
+	for i := range evs {
+		evs[i].Stream = stream
+	}
+	return evs
 }
 
 func addProvider(t *testing.T, a *App, name string, fields map[string]string) {
