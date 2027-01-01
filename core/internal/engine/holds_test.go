@@ -367,7 +367,7 @@ func keepAppOpen(a *App, name string) {
 		_ = ranByHand(a, e.checker)
 	}
 	read()
-	_ = ranOn(a.graph, e.keeper)
+	_ = actsOnItsGoal(a.graph, e)
 	read()
 }
 

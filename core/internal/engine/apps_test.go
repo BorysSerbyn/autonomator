@@ -313,7 +313,7 @@ func TestARunningScriptThatAnswersNeitherYesNorNoIsAnError(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := a.graph.externalApp("cal-app")
-	if err := ranOn(a.graph, e.keeper); err == nil || !strings.Contains(err.Error(), "neither 0 (running) nor 1") || starts(log) != 0 {
+	if err := actsOnItsGoal(a.graph, e); err == nil || !strings.Contains(err.Error(), "neither 0 (running) nor 1") || starts(log) != 0 {
 		t.Fatalf("opened on a broken answer: %v, %d starts", err, starts(log))
 	}
 	if v := ok(asked(a).AppView("cal-app"))(t); v.Running || v.RunningError == "" {
@@ -529,7 +529,7 @@ func TestAnAppIsOpenedThoughItsRunningScriptDoesntAnswerOnce(t *testing.T) {
 	e.running.Store(&runningRead{running: false, at: time.Now()})
 	must(t, a.graph.writer.apply(&appsClaimed{use: []*ExternalApp{e}}))
 	writeFile(t, silent, "")
-	if err := ranOn(a.graph, e.keeper); err != nil || starts(log) != 1 {
+	if err := actsOnItsGoal(a.graph, e); err != nil || starts(log) != 1 {
 		t.Errorf("started %d times: %v", starts(log), err)
 	}
 }

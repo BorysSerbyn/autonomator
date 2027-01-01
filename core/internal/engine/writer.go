@@ -2,7 +2,9 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"slices"
+	"time"
 )
 
 func (w *writer) apply(ms ...Mutation) error { return w.applyFor(context.Background(), ms...) }
@@ -21,7 +23,26 @@ func (w *writer) applyAndAwait(ctx context.Context, ms ...Mutation) error {
 }
 
 func (w *writer) applied(by context.Context, ms ...Mutation) (heeded func(context.Context) error, err error) {
-	return w.applies(by, true, ms)
+	over, err := w.applies(by, true, ms)
+	return func(ctx context.Context) error {
+		enough, done := aMinuteAtMost(ctx)
+		defer done()
+		_ = over(enough)
+		return ctx.Err()
+	}, err
+}
+
+const followedFor = time.Minute
+
+var errStillFollows = errors.New("what follows is still going on after a minute")
+
+func aMinuteAtMost(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeoutCause(ctx, followedFor, errStillFollows)
+}
+
+func (w *writer) applyAndFollow(ctx context.Context, ms ...Mutation) error {
+	over, err := w.applies(ctx, true, ms)
+	return errors.Join(err, over(ctx))
 }
 
 func (w *writer) applies(by context.Context, awaited bool, ms []Mutation) (heeded func(context.Context) error, err error) {

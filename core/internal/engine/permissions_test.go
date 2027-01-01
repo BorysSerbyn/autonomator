@@ -15,6 +15,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
@@ -161,8 +162,7 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	running := func() bool {
 		t.Helper()
 		loaded(a)
-		_, runs := a.graph.at(Streams, "keys").(*Stream).toRun()
-		return runs
+		return evaluating.Now(a.graph.at(Streams, "keys").(*Stream).shouldRun()).of != nil
 	}
 	if running() {
 		t.Fatal("started without its permission")

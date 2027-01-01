@@ -3,8 +3,11 @@ package engine
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -64,8 +67,61 @@ func (s *appStore) inUse(g *graph, name string) error {
 	return nil
 }
 
-func (n *automation) keepsOpen(e *ExternalApp) bool {
-	return n.g.app.Settings().Bool("apps.keep-open") && hasBelow(n, line{e, false}) && n.assess().isOn()
+type keepsOpen interface {
+	statustree.Node
+	keepsOpen() evaluating.Input[bool]
 }
 
-func (n *providerNode) keepsOpen(e *ExternalApp) bool { return n.hasLine(line{e, false}) }
+func (g *graph) appsKeptOpen() evaluating.Function[[]keepsAppsOpen] {
+	return evaluating.Of1(alongWhatExists(g, func(n keepsOpen) evaluating.Input[[]keepsAppsOpen] {
+		return evaluating.Each(appsBelow(n), func(apps []string) []evaluating.Input[keepsAppsOpen] {
+			if len(apps) == 0 {
+				return nil
+			}
+			return []evaluating.Input[keepsAppsOpen]{evaluating.Of1(n.keepsOpen(), func(does bool) keepsAppsOpen {
+				if !does {
+					return keepsAppsOpen{}
+				}
+				return keepsAppsOpen{n.Key(), apps}
+			})}
+		})
+	}), func(each [][]keepsAppsOpen) []keepsAppsOpen { return slices.Concat(each...) })
+}
+
+func (e *ExternalApp) keptOpenFor() evaluating.Input[[]string] {
+	return evaluating.Of1(e.g.theApp().keptOpen, func(all []keepsAppsOpen) (by []string) {
+		for _, is := range all {
+			if slices.Contains(is.apps, e.Key()) {
+				by = append(by, is.by)
+			}
+		}
+		return by
+	})
+}
+
+func appsBelow(n statustree.Node) evaluating.Input[[]string] {
+	of, tended := n.(thing)
+	if !tended {
+		return evaluating.Fixed[[]string](nil)
+	}
+	return evaluating.Of1(evaluating.Each(&of.tendedBy().lines, func(along *pointers[line]) (each []evaluating.Input[[]string]) {
+		for _, l := range along.each() {
+			if _, is := l.to.(*ExternalApp); is && !l.off {
+				each = append(each, evaluating.Fixed([]string{l.to.Key()}))
+			}
+			if !standsOnItsOwn(l.to) {
+				each = append(each, appsBelow(l.to))
+			}
+		}
+		return each
+	}), func(each [][]string) []string { return slices.Concat(each...) })
+}
+
+func (n *automation) keepsOpen() evaluating.Input[bool] {
+	return evaluating.Of2(n.status, n.g.settings(), func(is *statustree.Status, set settings.Values) bool {
+		shown := is.Shows.(automationShown)
+		return set.Bool("apps.keep-open") && shown.readiness(is).isOn() && allTakenIn(shown.runNeeds, is.Below)
+	})
+}
+
+func (n *providerNode) keepsOpen() evaluating.Input[bool] { return evaluating.Fixed(true) }

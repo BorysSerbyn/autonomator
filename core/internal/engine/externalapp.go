@@ -106,22 +106,39 @@ const (
 
 var appWait, appPoll = 20 * time.Second, 250 * time.Millisecond
 
-func (e *ExternalApp) keepInLine(*App) toOutside {
-	running, wants := e.wanted()
-	was, claimed := e.isRunning(), e.claimed()
-	if !wants || was == nil && !claimed || claimed && was != nil && *was == running {
+type appGoal struct {
+	matters, claimed bool
+	open, seemsSo    bool
+	def              *appDefinition
+	unusable         *problem.Problem
+	keptFor          []string
+	neededSince      *time.Time
+}
+
+func (e *ExternalApp) shouldBe(keptFor evaluating.Input[[]string]) evaluating.Function[appGoal] {
+	return evaluating.Of6(e.file, &e.claims, &e.closed, &e.running, keptFor, &e.neededSince, func(file fileSays[appDefinition], claims *pointers[appClaim], closed *closedApp, running *runningRead, keptFor []string, needed *time.Time) appGoal {
+		claimed, open := len(claims.each()) > 0, len(holdersIn(claims)) == 0
+		if !claimed && (!running.answered() || file.unusable != nil || len(keptFor) == 0 && (closed == nil || !closed.WasRunning)) {
+			return appGoal{}
+		}
+		return appGoal{true, claimed, open, running.says(open), file.def, file.unusable, keptFor, needed}
+	})
+}
+
+func (e *ExternalApp) comesInLine(*App) toOutside {
+	goal := e.goal.Load()
+	if goal == nil || !goal.matters || goal.claimed && goal.seemsSo {
 		return toOutside{}
 	}
 	return doing(func(ctx context.Context) error {
-		def, p := e.trustedDefinition()
-		if p != nil {
+		if p := goal.unusable; p != nil {
 			return (&problem.Problem{What: said.T("the app "+e.name+" ", p.What), Fix: p.Fix}).Err()
 		}
-		is, err := e.asksWhetherItRuns(ctx, def.Definition)
+		is, err := e.asksWhetherItRuns(ctx, goal.def.Definition)
 		switch {
-		case err == nil && is.running != running:
-			err = e.bring(ctx, def.Definition, running)
-		case err == nil && was != nil && *was == is.running:
+		case err == nil && is.running != goal.open:
+			err = e.bring(ctx, goal.def.Definition, goal.open)
+		case err == nil && goal.seemsSo:
 			return nil
 		}
 		_ = e.g.says(ctx, changedOutside.to(e))
@@ -144,20 +161,6 @@ func (e *ExternalApp) bring(ctx context.Context, d apps.Definition, running bool
 		return fmt.Errorf("it isn't running: its running script didn't say so within %s of its start script", appWait)
 	}
 	return fmt.Errorf("it's still running: its running script still said so %s after its stop script", appWait)
-}
-
-func (e *ExternalApp) wanted() (running, wants bool) {
-	closed := e.closed.Load()
-	_, unusable := e.trustedDefinition()
-	switch {
-	case len(e.holders()) > 0:
-		return false, true
-	case e.used():
-		return true, true
-	case unusable != nil:
-		return false, false
-	}
-	return true, closed != nil && closed.WasRunning || len(e.keptOpenFor()) > 0
 }
 
 func (e *ExternalApp) trustedDefinition() (*appDefinition, *problem.Problem) {
@@ -210,6 +213,7 @@ type ExternalApp struct {
 	closed  value[closedApp]
 	running value[runningRead]
 	claims  value[pointers[appClaim]]
+	goal    namedValue[appGoal]
 	keeper  *Actuator
 }
 
@@ -236,13 +240,6 @@ func (r *runningRead) unknown() string {
 		return "it hasn't been checked yet"
 	}
 	return r.unread
-}
-
-func (e *ExternalApp) isRunning() *bool {
-	if r := e.running.Load(); r.answered() {
-		return &r.running
-	}
-	return nil
 }
 
 func found(is *runningRead) ownChange[*ExternalApp] {
@@ -327,24 +324,6 @@ func (e *ExternalApp) judged(file fileSays[appDefinition], running *runningRead,
 	return hooks.shownIn(v)
 }
 
-func (e *ExternalApp) mayBeKeptOpenFor() (by []statustree.Node) {
-	for n := range installed[keepsOpen](e.g) {
-		if hasBelow(n, line{e, false}) {
-			by = append(by, n)
-		}
-	}
-	return by
-}
-
-func (e *ExternalApp) keptOpenFor() (by []statustree.Node) {
-	for n := range installed[keepsOpen](e.g) {
-		if n.keepsOpen(e) {
-			by = append(by, n)
-		}
-	}
-	return by
-}
-
 func (a *App) installShipped(ctx context.Context, name string) error {
 	t := a.graph.theApp().comesWith.Load().app(name)
 	if t == nil || a.graph.at(Apps, name) != nil {
@@ -358,9 +337,4 @@ func (a *App) installShipped(ctx context.Context, name string) error {
 	}
 	logf("apps: installed %s from %s", name, t.ID)
 	return nil
-}
-
-type keepsOpen interface {
-	statustree.Node
-	keepsOpen(e *ExternalApp) bool
 }

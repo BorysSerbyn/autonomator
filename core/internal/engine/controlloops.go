@@ -14,12 +14,12 @@ import (
 
 func (n *Stream) tend(g *graph) {
 	g.tendInstalled(n)
-	g.actuator(n, does("start and stop stream "+n.name).shortly("start and stop it"), said.Text{}, pace{}, g.startsAndStops(n, n.name, n.toRun), changeBelow(n, n.whatItRunsOn), theStreamsCanRun)
 	g.prunes(n, does("prune the log of stream "+n.name).shortly("prune its log"), pruneLog(n, func(n *Stream) *stateAndLog { return &n.stateAndLog }))
 	g.letsGoOfWhatEnded(n, n.name, func(n *Stream) *stateAndLog { return &n.stateAndLog })
 	g.judges(n, evaluating.Of5(n.readsItsFile(g, n), &n.unmoved, &n.paused, n.failing(n, n.name), g.hooksGoing(n), n.judged))
 	g.describes(n, evaluating.Of5(n.status, n.file, &n.paused, n.reads(), needsOfIts(n), n.described))
 	n.row = g.evaluator(n, ItsRow, evaluating.Of5(n.status, n.file, &n.unloaded, n.description, g.theApp().grey(), n.asRow))
+	g.runs(n, "it", does("start and stop stream "+n.name).shortly("start and stop it"), func(n *Stream) *streamGoal { return &n.goal }, n.shouldRun(), n.opens)
 }
 
 func (n *appStream) tend(g *graph) {
@@ -85,6 +85,7 @@ func (n *appNode) tend(g *graph) {
 	g.actuator(n, does("show the jobs"), said.Text{}, pace{}, showsWhoFollows(askAtWork, askLastChange), changeToIts(n, theJobs))
 	g.alsoTells(n, changeToIts(n, whatExists), whatHasALine)
 	n.keepsItsLogShort(g)
+	n.keptOpen = g.evaluator(n, "which apps are kept open", g.appsKeptOpen())
 	n.judgesTheWhole(g)
 	n.saysWhatDayItIs(g)
 	n.gathersNotifications(g)
@@ -138,7 +139,7 @@ func (n *loginShell) tend(g *graph) {
 }
 
 func (n *mcpEndpoint) tend(g *graph) {
-	g.stream(n, servingMCP, g.servesMCP).fix = said.T("fix what it says: it's tried again every few minutes")
+	g.stream(n, servingMCP, g.servesMCP()).fix = said.T("fix what it says: it's tried again every few minutes")
 	g.sensor(n, does("read where MCP is served"), readWhereMCPIsServed, onStream(servingMCP))
 	g.check(n, does("check the MCP connection"), readMCPEndpoint, every(occurrence.TickEvery))
 	g.actuator(n, does("connect the MCP server"), said.T(said.Cmd("mcp", "connect")), pace{retryAfter: mcpEndpointEvery}, n.connect, changeTo(n))
@@ -146,7 +147,7 @@ func (n *mcpEndpoint) tend(g *graph) {
 }
 
 func (n *pingAddresses) tend(g *graph) {
-	g.stream(n, pings.Stream.Name, g.pinging, changeBelow(n, n.whatItRunsOn))
+	g.stream(n, pings.Stream.Name, g.pinging(n))
 	g.judges(n, evaluating.Of1(g.hooksGoing(n), judgesNothing))
 }
 
@@ -190,9 +191,9 @@ func (n *Plugin) tend(g *graph) {
 func (n *ExternalApp) tend(g *graph) {
 	g.tendInstalled(n)
 	g.check(n, does("check the app "+n.name).shortly("check it"), n.read, every(appsEvery)).outdatedWhile(n.neverRead)
-	n.keeper = g.actuator(n, does("keep "+n.name+" open").shortly("keep it open").forAtMost(broughtWithin), said.T(said.Cmd("apps", "open", n.name)), pace{retryAfter: appRetry}, n.keepInLine, changeTo(&configFile{}), changeBelow(n, n.mayBeKeptOpenFor), changeTo(n))
 	g.judges(n, evaluating.Of5(n.readsItsFile(g, n), &n.running, &n.claims, &g.theApp().comesWith, g.hooksGoing(n), n.judged))
 	g.describes(n, evaluating.Of4(n.status, n.file, &n.running, &n.claims, n.described))
+	n.keeper = g.actuator(n, does("keep "+n.name+" open").shortly("keep it open").forAtMost(broughtWithin), said.T(said.Cmd("apps", "open", n.name)), pace{retryAfter: appRetry}, n.comesInLine, g.goalOf(n, "whether it should be open", n.shouldBe(n.keptOpenFor()), func(n *ExternalApp) *namedValue[appGoal] { return &n.goal }))
 }
 
 func (n *Dataset) tend(g *graph) {
@@ -205,7 +206,7 @@ func (n *Dataset) tend(g *graph) {
 }
 
 func (n *remoteNode) tend(g *graph) {
-	g.stream(n, n.following(), n.follow)
+	g.stream(n, n.following(), n.follows(g.settings()))
 	g.sensor(n, does("reach "+n.name).shortly("reach it"), n.hear, onStream(n.following()))
 	g.takesInItsFile(n)
 	g.judges(n, evaluating.Of6(&n.definition, &n.unloaded, &n.taken, &n.state, g.theTime(), g.hooksGoing(n), n.judged))

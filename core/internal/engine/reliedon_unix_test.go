@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -149,11 +150,13 @@ func TestWhatAnAutomationNeedsIsntNeededByTheOneThatReliesOnIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	by := a.graph.externalApp("photos").mayBeKeptOpenFor()
-	if names := namesOf(app.Dependents, false); !slices.Equal(names, []string{"analysis"}) || len(by) != 1 || by[0].Name() != "analysis" {
-		t.Fatalf("photos is needed by %q, and may be kept open for %+v", names, by)
+	if names := namesOf(app.Dependents, false); !slices.Equal(names, []string{"analysis"}) {
+		t.Fatalf("photos is needed by %q", names)
 	}
-	if keeps := a.graph.externalApp("photos").keptOpenFor(); len(keeps) != 0 {
-		t.Fatalf("it's kept open for %+v, though only a paused one needs it", keeps)
+	for enabled, want := range map[bool][]string{false: {}, true: {"automation:analysis"}} {
+		setEnabled(t, a, "analysis", enabled)
+		if by := evaluating.Now(a.graph.externalApp("photos").keptOpenFor()); !slices.Equal(by, want) {
+			t.Fatalf("with the one that needs it on: %v, it's kept open for %q", enabled, by)
+		}
 	}
 }

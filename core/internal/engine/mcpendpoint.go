@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
@@ -38,18 +39,21 @@ const (
 	servedMCP  = "served"
 )
 
-func (g *graph) servesMCP() (lines streams.Lines, key string, needed bool) {
-	return func(ctx context.Context, _ string, w io.Writer) error {
-		events := streams.NewEmitter(w)
-		defer func() { _ = events.Emit(servedMCP, nil) }()
-		return g.mcp(ctx, func(url string) { _ = events.Emit(servesMCP, map[string]string{"at": url}) })
-	}, "", g.mcp != nil
+func (g *graph) servesMCP() source {
+	served := evaluating.State(partOf(theAppsKey, whatRunsTheStreams), func() bool { return g.mcp != nil })
+	return reads(served, func(bool) streams.Lines { return g.printMCP })
+}
+
+func (g *graph) printMCP(ctx context.Context, _ string, w io.Writer) error {
+	events := streams.NewEmitter(w)
+	defer func() { _ = events.Emit(servedMCP, nil) }()
+	return g.mcp(ctx, func(url string) { _ = events.Emit(servesMCP, map[string]string{"at": url}) })
 }
 
 func (n *mcpEndpoint) servesEarly(r *streams.Runner) {
 	for _, s := range n.streams {
-		if run, needed := s.needed(); needed {
-			r.Start(run)
+		if of := evaluating.Now(s.from.of); of != nil {
+			r.Start(streams.Run{Stream: s.opens(of), Key: of})
 		}
 	}
 }

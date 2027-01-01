@@ -91,7 +91,7 @@ func (n *automation) looksAgain(ctx context.Context, then whatActs) {
 		}
 	}
 	if len(tryAgain) > 0 {
-		_ = n.g.writer.applyFor(ctx, tryAgain...)
+		_ = n.g.writer.applyAndFollow(ctx, tryAgain...)
 	}
 	_ = n.g.onceDone(ctx, actuators...)
 }

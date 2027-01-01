@@ -30,9 +30,6 @@ func (g *graph) join(n statustree.Node) {
 		g.eachValueSays(reflect.ValueOf(t).Elem(), t.Key(), "")
 		t.tend(g)
 		t.tendedBy().seesWhatsStuck()
-		for _, s := range t.tendedBy().streams {
-			g.eachValueSays(reflect.ValueOf(s).Elem(), t.Key(), s.Name)
-		}
 	}
 }
 

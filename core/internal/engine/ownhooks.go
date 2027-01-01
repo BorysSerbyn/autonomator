@@ -83,8 +83,6 @@ func (t *tending) itsCircles() [][]string {
 	return nil
 }
 
-func (t *tending) hasLine(l line) bool { return slices.Contains(t.goesTo(), l) }
-
 func lineTo[T statustree.Node](from thing) (to T) {
 	for _, l := range from.tendedBy().goesTo() {
 		if is, ok := l.to.(T); ok {
@@ -183,18 +181,6 @@ type judged struct {
 	description *evaluating.Output[*described]
 	verdict     *evaluating.Output[statustree.Verdict]
 	status      *evaluating.Output[*statustree.Status]
-}
-
-func changeBelow(of thing, tops func() []statustree.Node) fromStateChange {
-	t := anyThing(func(part string) bool {
-		return slices.ContainsFunc(tops(), func(n statustree.Node) bool { return reliesOn(n, part) })
-	})
-	t.of = of.Key()
-	return t
-}
-
-func reliesOn(n statustree.Node, part string) bool {
-	return n.Key() == part || slices.ContainsFunc(nodesBelow(n), func(b statustree.Node) bool { return reliesOn(b, part) })
 }
 
 func (t *tending) anActuatorFailed() bool {

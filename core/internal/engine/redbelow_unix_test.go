@@ -149,7 +149,7 @@ func TestEverythingThatStopsARunIsToldEvenIfItsWellAgainAtOnce(t *testing.T) {
 	for _, name := range []string{"bridge", "photos"} {
 		app := a.graph.externalApp(name)
 		w.checks(app)
-		if err := a.graph.run(t.Context(), app.keeper); err == nil {
+		if err := actsOnItsGoal(a.graph, app); err == nil {
 			t.Fatalf("%s opened, so this tests nothing", name)
 		}
 	}
