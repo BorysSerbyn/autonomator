@@ -397,8 +397,22 @@ func TestBatching(t *testing.T) {
 	<-m.started
 	p.prints("inbox", []occurrence.Observed{ev("2")})
 	p.prints("inbox", []occurrence.Observed{ev("3"), ev("4")})
+	isFor := func(events ...int) {
+		t.Helper()
+		var each []int
+		a.graph.writer.betweenChanges(func() {
+			for _, j := range a.graph.disp.Jobs() {
+				each = append(each, len(jobFacts(j).Events))
+			}
+		})
+		if !slices.Equal(each, events) {
+			t.Errorf("its jobs say they're for %v events, and are for %v", each, events)
+		}
+	}
+	isFor(1, 3)
 	close(m.gate)
 	p.loop.Going.Wait()
+	isFor(1, 3)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	ids := func(j llm.Job) []string {

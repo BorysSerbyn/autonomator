@@ -16,12 +16,12 @@ struct FollowedView: View {
             let line = page.changes
             ZStack(alignment: .topLeading) {
                 FollowedStageView(model: model, open: open).placed(page.drawing)
-                FollowedLegend(model: model).placed(page.legend)
+                if page.legend.height > 0 { FollowedLegend(model: model).placed(page.legend) }
                 if page.listed == true {
                     FollowedList(model: model)
                         .overlay(alignment: .trailing) { FollowedPalette.rule.frame(width: 1) }
                         .placed(line)
-                } else {
+                } else if line.height > 0 {
                     FollowedLatest(model: model)
                         .overlay(alignment: .top) { Divider() }
                         .placed(line)
@@ -38,7 +38,13 @@ struct FollowedView: View {
                     }
                 }
                 Group {
-                    if page.listed == true { zooming.padding(8).followedPopup() } else { zooming }
+                    if line.height == 0 {
+                        EmptyView()
+                    } else if page.listed == true {
+                        zooming.padding(8).followedPopup()
+                    } else {
+                        zooming
+                    }
                 }
                 .padding(.trailing, 12)
                 .frame(height: page.listed == true ? nil : line.height)
@@ -210,12 +216,18 @@ private struct FollowedStageView: View {
                         .accessibilityAction { model.go(to: press) }
                 }
             }
-            ForEach(told.marks.filter { $0.opens != nil }, id: \.key) { mark in
+            ForEach(told.marks.filter { $0.label != nil && ($0.opens != nil || $0.press != nil) }, id: \.key) { mark in
                 place(mark.x, mark.y, mark.width, mark.height)
                     .accessibilityLabel(mark.label ?? "")
                     .accessibilityValue((mark.says ?? []).joined(separator: ". "))
                     .accessibilityAddTraits(.isButton)
-                    .accessibilityAction { if let target = mark.opens { open(target.opens) } }
+                    .accessibilityAction {
+                        if let press = mark.press {
+                            model.go(to: press)
+                        } else if let target = mark.opens {
+                            open(target.opens)
+                        }
+                    }
             }
         }
     }
@@ -291,6 +303,22 @@ private struct FollowedLegend: View {
                     .padding(.horizontal, 6)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                     .overlay(alignment: .bottom) { Divider() }
+            case .path:
+                HStack(spacing: 6) {
+                    ForEach(told.graphs, id: \.word) { graph in
+                        if graph.word != told.graphs.first?.word { Text(verbatim: "›").foregroundStyle(.tertiary) }
+                        if graph.here == true {
+                            Text(graph.title).fontWeight(.semibold)
+                        } else {
+                            Button(graph.title) { model.go(to: graph.press) }.buttonStyle(.link)
+                        }
+                    }
+                }
+                .font(.system(size: 13))
+                .lineLimit(1)
+                .padding(.horizontal, 14)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .overlay(alignment: .bottom) { Divider() }
             }
         }
     }

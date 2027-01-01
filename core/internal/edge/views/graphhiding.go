@@ -35,14 +35,14 @@ type HowDrawn struct {
 }
 
 func (h HowDrawn) Check(detail runstatus.Detail) error {
-	if detail == runstatus.DetailEvaluators {
+	if detail.DrawnForARoom() {
 		if len(h.Hide)+len(h.Show) > 0 {
 			return errors.New("--hide and --show go with --detail graph or loops")
 		}
-		return CheckFollowed(h.Followed)
+		return CheckFollowed(detail, h.Followed)
 	}
 	if !reflect.DeepEqual(h.Followed, runstatus.FollowedAsked{}) {
-		return errors.New("--graph, --open, --change, --width and --height go with --detail evaluators")
+		return errors.New("--graph, --open, --change, --width and --height go with --detail evaluators or automations")
 	}
 	if !detail.Drawn() && len(h.Hide)+len(h.Show) > 0 {
 		return errors.New("--hide and --show go with --detail graph or loops")

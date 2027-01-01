@@ -241,6 +241,8 @@ type automation struct {
 	memories   value[memory.List]
 	paused     value[pause]
 	automator  *Automator
+	runsMissed *Actuator
+	runsGaps   *Actuator
 	set        *evaluating.Output[automationSet]
 	runsGo     *evaluating.Output[runsGo]
 	row        *evaluating.Output[row[HookFacts]]

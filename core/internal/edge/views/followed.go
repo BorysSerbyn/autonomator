@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/automationslayout"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/followedlayout"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
@@ -23,12 +24,12 @@ const (
 	leastHeight = 200
 )
 
-func CheckFollowed(asked runstatus.FollowedAsked) error {
-	if !followedlayout.Known(asked.Graph) {
+func CheckFollowed(detail runstatus.Detail, asked runstatus.FollowedAsked) error {
+	if detail == runstatus.DetailEvaluators && !followedlayout.Known(asked.Graph) {
 		return fmt.Errorf("%q isn't something that's followed: leave it out for all of them in one", asked.Graph)
 	}
 	if asked.Width <= 0 || asked.Height <= 0 {
-		return errors.New("the evaluators are drawn for the room there is, so it takes a --width and a --height. If the relay or an app asked, it's older than this core and doesn't give them: update it")
+		return errors.New("it's drawn for the room there is, so it takes a --width and a --height. If the relay or an app asked, it's older than this core and doesn't give them: update it")
 	}
 	return nil
 }
@@ -41,15 +42,22 @@ func Following(s *engine.StatusFacts) func(runstatus.FollowedAsked) *runstatus.S
 		is.Nodes[i].Summary = nodeSummary(is.Nodes[i])
 		is.Nodes[i].TendedBy, is.Nodes[i].Problems, is.Nodes[i].ProblemsBelow = nil, nil, nil
 	}
-	if s.Evaluators == nil || len(s.Nodes) == 0 {
+	var draw func(runstatus.FollowedAsked) *runstatus.Followed
+	switch now := time.Now(); {
+	case len(s.Nodes) > 0 && s.Evaluators != nil:
+		model := (&followed{facts: s.Evaluators, nodes: byKey(s.Nodes), groups: groupsBelowHead(s.Nodes), now: now}).model(words.Capitalize(is.Nodes[0].Summary))
+		draw = func(asked runstatus.FollowedAsked) *runstatus.Followed { return followedlayout.Draw(model, asked) }
+	case len(s.Nodes) > 0 && s.Automations != nil:
+		model := (&atWork{s.Automations, now}).model()
+		draw = func(asked runstatus.FollowedAsked) *runstatus.Followed { return automationslayout.Draw(model, asked) }
+	default:
 		is.Graph.Nothing = "There's nothing to draw until the daemon responds."
 		return func(runstatus.FollowedAsked) *runstatus.Status { return &is }
 	}
-	model := (&followed{facts: s.Evaluators, nodes: byKey(s.Nodes), groups: groupsBelowHead(s.Nodes), now: time.Now()}).model(words.Capitalize(is.Nodes[0].Summary))
 	return func(asked runstatus.FollowedAsked) *runstatus.Status {
 		drawn, graph := is, *is.Graph
 		asked.Width, asked.Height = max(leastWidth, asked.Width), max(leastHeight, asked.Height)
-		graph.Followed = followedlayout.Draw(model, asked)
+		graph.Followed = draw(asked)
 		graph.Width, graph.Height = graph.Followed.Width, graph.Followed.Height
 		drawn.Graph = &graph
 		return &drawn
@@ -206,7 +214,7 @@ func (f *followed) seen(m *followedlayout.Model, end engine.EndFacts) {
 	switch end.Word {
 	case engine.EndAutomations:
 		for _, h := range shownIn[struct{ Rows []engine.HookFacts }](end).Rows {
-			seen.Automations = append(seen.Automations, followedlayout.Row{Name: h.Name, Says: words.Capitalize(nodeSummary(h.Node)), Health: h.Health, Remote: h.Remote, By: f.each[automationPrefix+":"+h.Name+": "+engine.ItsRow]})
+			seen.Automations = append(seen.Automations, followedlayout.Row{Name: h.Name, Says: underItsName(h.Name, h.Node), Health: h.Health, Remote: h.Remote, By: f.each[automationPrefix+":"+h.Name+": "+engine.ItsRow]})
 		}
 		slices.SortStableFunc(seen.Automations, byName)
 	case engine.EndStreams:

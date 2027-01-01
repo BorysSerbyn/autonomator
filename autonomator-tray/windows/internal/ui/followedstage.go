@@ -48,17 +48,28 @@ type followedStage struct {
 	scrolled float32
 	landsAt  float32
 	pointed  *pointedAt
-	pointer  fyne.Position
-	slides   map[string]point
+	pointer  *fyne.Position
+	slides   map[string]slide
 	slidFrom time.Time
+	redrawn  bool
 	routes   []route
 	routedAt float64
 	renderer *followedStageRenderer
 }
 
+type slide struct{ x, y, width, height float64 }
+
+func (by slide) left(share float64) slide {
+	return slide{by.x * share, by.y * share, by.width * share, by.height * share}
+}
+
+func (by slide) isSeen() bool {
+	return max(math.Abs(by.x), math.Abs(by.y), math.Abs(by.width), math.Abs(by.height)) > 0.5
+}
+
 func newFollowedStage(v *followedView) *followedStage {
 	s := &followedStage{v: v, movable: movable{zoom: 1}}
-	s.renderer = &followedStageRenderer{s: s, lines: picture(), marks: picture(), words: unlaid(), band: canvas.NewRectangle(color.Transparent), bar: canvas.NewRectangle(color.Transparent), card: newPointedCard(), layers: unlaid()}
+	s.renderer = &followedStageRenderer{s: s, under: picture(), lines: picture(), marks: picture(), words: unlaid(), band: canvas.NewRectangle(color.Transparent), bar: canvas.NewRectangle(color.Transparent), card: newPointedCard(), layers: unlaid()}
 	s.renderer.all, s.renderer.bar.CornerRadius = container.NewClip(s.renderer.layers), 2
 	s.ExtendBaseWidget(s)
 	return s
@@ -86,26 +97,35 @@ func (s *followedStage) reveal(row contract.RunStatusFollowedSpan) {
 
 func (s *followedStage) stayed() float64 { return min(s.v.now.Stays, float64(s.scrolled)) }
 
-func (s *followedStage) spots() map[string]fyne.Position {
-	at := map[string]fyne.Position{}
+type spot struct {
+	at            fyne.Position
+	width, height float64
+}
+
+func (s *followedStage) spots() map[string]spot {
+	at, zoom := map[string]spot{}, float64(s.zoom)
 	if s.v.now != nil {
 		for _, m := range s.v.now.Marks {
-			at[m.Key] = s.onScreen(m.X, s.look(false).y(m.Y, m.Stays))
+			at[m.Key] = spot{s.onScreen(m.X, s.look(false).y(m.Y, m.Stays)), m.Width * zoom, m.Height * zoom}
 		}
 	}
 	return at
 }
 
-func (s *followedStage) slideFrom(spots map[string]fyne.Position) {
-	s.slides, s.slidFrom = map[string]point{}, s.v.clock()
+func (s *followedStage) slideFrom(spots map[string]spot, redrawn bool) {
+	slides, moves, zoom := map[string]slide{}, redrawn, float64(s.zoom)
 	for _, m := range s.v.now.Marks {
 		for _, key := range append([]string{m.Key}, m.Was...) {
 			if from, was := spots[key]; was {
-				x, y := s.inDrawing(from)
-				s.slides[m.Key] = point{x - m.X, y - s.look(false).y(m.Y, m.Stays)}
+				x, y := s.inDrawing(from.at)
+				slides[m.Key] = slide{x - m.X, y - s.look(false).y(m.Y, m.Stays), from.width/zoom - m.Width, from.height/zoom - m.Height}
+				moves = moves || slides[m.Key].isSeen()
 				break
 			}
 		}
+	}
+	if moves {
+		s.slides, s.slidFrom, s.redrawn = slides, s.v.clock(), redrawn
 	}
 }
 
@@ -116,10 +136,23 @@ func (s *followedStage) slid() float64 {
 	return min(1, float64(s.v.clock().Sub(s.slidFrom))/float64(inMilliseconds(s.v.now.Pace.Slides)))
 }
 
-func (s *followedStage) offset(key string) (off point, slides bool) {
+func (s *followedStage) offset(key string) (off slide, slides bool) {
 	off, slides = s.slides[key]
-	left := math.Pow(1-s.slid(), 3)
-	return point{off.x * left, off.y * left}, slides
+	return off.left(math.Pow(1-s.slid(), 3)), slides
+}
+
+func (s *followedStage) isNew(key string) bool {
+	_, slides := s.slides[key]
+	return s.slides != nil && !slides && (s.redrawn || s.v.now.marks[key] != nil)
+}
+
+func (s *followedStage) hides(key string) bool { return s.isNew(key) && s.slid() < wordsComeAt }
+
+func (s *followedStage) cameIn() float64 {
+	if s.slides == nil || !s.redrawn {
+		return 1
+	}
+	return max(0, s.slid()*2-1)
 }
 
 func (s *followedStage) look(moving bool) followedLook {
@@ -141,17 +174,17 @@ func (s *followedStage) route(i int) route {
 }
 
 func pointsOf(points []contract.RunStatusFollowedPoint, scrolled float64) []point {
-	low := func(p contract.RunStatusFollowedPoint) point {
-		if p.Stays {
-			return point{p.X, p.Y + scrolled}
+	low := func(x, y float64, with contract.RunStatusFollowedPoint) point {
+		if with.Stays {
+			y += scrolled
 		}
-		return point{p.X, p.Y}
+		return point{x, y}
 	}
-	at := []point{low(points[0])}
+	at := []point{low(points[0].X, points[0].Y, points[0])}
 	for i, p := range points[1:] {
-		from, to := low(points[i]), low(p)
+		from, to := low(points[i].X, points[i].Y, points[i]), low(p.X, p.Y, p)
 		if len(p.Bend) == 2 {
-			a, b := point{p.Bend[0].X, p.Bend[0].Y}, point{p.Bend[1].X, p.Bend[1].Y}
+			a, b := low(p.Bend[0].X, p.Bend[0].Y, points[i]), low(p.Bend[1].X, p.Bend[1].Y, p)
 			for n := 1; n <= bendPieces; n++ {
 				t := float64(n) / bendPieces
 				at = append(at, mixed(mixed(mixed(from, a, t), mixed(a, b, t), t), mixed(mixed(a, b, t), mixed(b, to, t), t), t))
@@ -162,7 +195,7 @@ func pointsOf(points []contract.RunStatusFollowedPoint, scrolled float64) []poin
 			at = append(at, to)
 			continue
 		}
-		after := low(points[i+2])
+		after := low(points[i+2].X, points[i+2].Y, points[i+2])
 		inward, outward := math.Hypot(to.x-from.x, to.y-from.y), math.Hypot(after.x-to.x, after.y-to.y)
 		turn := min(p.Turn, inward/2, outward/2)
 		if turn < 0.5 {
@@ -263,7 +296,7 @@ func (s *followedStage) under(p fyne.Position) *pointedAt {
 		}
 	}
 	if on != nil {
-		return &pointedAt{key: on.Key, hint: on.RunStatusHint, press: on.Press, opens: on.Opens, lit: s.v.now.litBy(on.Joined, []string{on.Key}, "")}
+		return &pointedAt{key: on.Key, hint: on.RunStatusHint, press: on.Press, opens: on.Opens, lit: s.v.now.litBy(on.Joined, append([]string{on.Key}, on.With...), "")}
 	}
 	for i, r := range s.v.now.Rows {
 		if y < r.Y || y >= r.Y+r.Height || x < r.X || x > r.X+r.Width {
@@ -301,11 +334,20 @@ func (d *followedDrawn) litBy(joined []int, marks []string, row string) *litUp {
 func (s *followedStage) MouseIn(ev *desktop.MouseEvent) { s.MouseMoved(ev) }
 
 func (s *followedStage) MouseMoved(ev *desktop.MouseEvent) {
-	s.pointer = ev.Position
+	s.pointer = &ev.Position
 	s.point(s.under(ev.Position))
 }
 
-func (s *followedStage) MouseOut() { s.point(nil) }
+func (s *followedStage) MouseOut() {
+	s.pointer = nil
+	s.point(nil)
+}
+
+func (s *followedStage) pointsAgain() {
+	if s.pointed = nil; s.pointer != nil {
+		s.pointed = s.under(*s.pointer)
+	}
+}
 
 func (s *followedStage) point(at *pointedAt) {
 	if (at == nil) == (s.pointed == nil) && (at == nil || at.key == s.pointed.key) {
@@ -361,13 +403,17 @@ func (s *followedStage) paintBase(p *painter, l followedLook) {
 			continue
 		case line.Unseen && (l.lit == nil || !lights):
 			continue
+		case line.Tone != "":
+			if c = l.colours[line.Tone]; line.Faint {
+				alpha = 0.5
+			}
 		case l.lit != nil && lights:
 			c, alpha = l.colours[""], 0.75
 		case line.Faint:
 			c = l.colours["faint"]
 		}
 		if !lights {
-			alpha = dimmedLine
+			alpha *= dimmedLine
 		}
 		p.line(s.route(i).at, line.Width, c, alpha)
 	}
@@ -441,12 +487,17 @@ func lightColour(light contract.RunStatusFollowedLight, l followedLook) color.Co
 	return l.colours[light.Health]
 }
 
-func (s *followedStage) paintMarks(p *painter, l followedLook) {
+func (s *followedStage) paintMarks(p *painter, l followedLook, under bool) {
 	for _, m := range s.v.now.Marks {
-		s.paintMark(p, m, l)
+		if m.Under == under {
+			s.paintMark(p, m, l)
+		}
 	}
+}
+
+func (s *followedStage) paintArrows(p *painter, l followedLook) {
 	for _, r := range s.v.now.Rows {
-		if r.Arrow == nil || s.slid() < wordsComeAt {
+		if r.Arrow == nil || s.hides(r.Key) {
 			continue
 		}
 		if p.alpha = 1; !l.lit.on(r.Key) {
@@ -470,11 +521,12 @@ func (s *followedStage) paintMark(p *painter, m contract.RunStatusFollowedMark, 
 	if p.alpha = 1; !l.lit.on(of) {
 		p.alpha = dimmedMark
 	}
-	off, slides := s.offset(m.Key)
-	if !slides {
+	off, _ := s.offset(m.Key)
+	if s.isNew(m.Key) {
 		p.alpha *= max(0, s.slid()*2-1)
 	}
-	m.X, m.Y = m.X+off.x, l.y(m.Y, m.Stays)+off.y
+	p.alpha *= l.landed(of)
+	m.X, m.Y, m.Width, m.Height = m.X+off.x, l.y(m.Y, m.Stays)+off.y, m.Width+off.width, m.Height+off.height
 	if is, known := followedPaints[m.Kind]; known {
 		is.paint(p, m, l)
 	}
@@ -484,6 +536,7 @@ func (s *followedStage) paintMark(p *painter, m contract.RunStatusFollowedMark, 
 type followedStageRenderer struct {
 	s              *followedStage
 	base           *image.RGBA
+	under          *canvas.Image
 	lines, marks   *canvas.Image
 	lights, moving sprites
 	words          *fyne.Container
@@ -545,7 +598,7 @@ func (r *followedStageRenderer) build(d *followedDrawn) {
 		}
 		r.texts = append(r.texts, is)
 	}
-	objects := []fyne.CanvasObject{r.lines, &r.lights.shown, r.marks, &r.moving.shown, r.words, r.band}
+	objects := []fyne.CanvasObject{r.under, r.lines, &r.lights.shown, r.marks, &r.moving.shown, r.words, r.band}
 	for _, h := range d.Headings {
 		title, says := canvas.NewText(withoutEmoji.Replace(h.Title), color.Transparent), canvas.NewText(h.Says, color.Transparent)
 		title.TextStyle.Bold = true
@@ -568,7 +621,7 @@ func (r *followedStageRenderer) Layout(size fyne.Size) {
 	}
 	r.all.Resize(size)
 	r.base = r.painted(r.whole(), nil, func(p *painter) { s.paintBase(p, s.look(false)) })
-	for _, o := range []*canvas.Image{r.lines, r.marks} {
+	for _, o := range []*canvas.Image{r.under, r.lines, r.marks} {
 		o.Resize(fyne.NewSize(float32(r.base.Rect.Dx())/r.scale(), float32(r.base.Rect.Dy())/r.scale()))
 	}
 	r.placeHeadings(s.look(false))
@@ -592,9 +645,16 @@ func (r *followedStageRenderer) turn() {
 
 func (r *followedStageRenderer) slide() {
 	l := r.s.look(false)
-	r.lines.Translucency = 1 - max(0, r.s.slid()*2-1)
-	r.marks.Image = r.painted(r.base.Rect, nil, func(p *painter) { r.s.paintMarks(p, l) })
+	r.lines.Translucency = 1 - r.s.cameIn()
+	r.marks.Image = r.painted(r.base.Rect, nil, func(p *painter) {
+		r.s.paintMarks(p, l, false)
+		r.s.paintArrows(p, l)
+	})
 	r.marks.Refresh()
+	if r.under.Hidden = !r.built.isLayered; !r.under.Hidden {
+		r.under.Image = r.painted(r.base.Rect, nil, func(p *painter) { r.s.paintMarks(p, l, true) })
+		r.under.Refresh()
+	}
 	r.placeWords(l)
 	r.placeIcons(l)
 	canvas.Refresh(r.words)
@@ -701,14 +761,15 @@ func (s *followedStage) paintLight(p *painter, light contract.RunStatusFollowedL
 
 func (r *followedStageRenderer) placeIcons(l followedLook) {
 	for _, i := range r.icons {
-		off, slides := r.s.offset(i.Of)
+		off, _ := r.s.offset(i.Of)
 		size := float32(i.Size) * r.s.zoom
 		at := r.s.onScreen(i.X+off.x, l.y(i.Y, i.Stays)+off.y).SubtractXY(size/2, size/2)
-		i.object.Hidden = r.beyond(at, fyne.NewSquareSize(size)) || !slides && r.s.slid() < wordsComeAt
-		was := i.object.Translucency
-		if i.object.Translucency = 0; !l.lit.on(i.Of) {
-			i.object.Translucency = 1 - dimmedText
+		i.object.Hidden = r.beyond(at, fyne.NewSquareSize(size)) || r.s.hides(i.Of)
+		was, shows := i.object.Translucency, l.landed(i.Of)
+		if !l.lit.on(i.Of) {
+			shows *= dimmedText
 		}
+		i.object.Translucency = 1 - shows
 		i.object.Move(at)
 		i.object.Resize(fyne.NewSquareSize(size))
 		if was != i.object.Translucency {
@@ -724,13 +785,16 @@ func (r *followedStageRenderer) beyond(at fyne.Position, size fyne.Size) bool {
 
 func (r *followedStageRenderer) placeWords(l followedLook) {
 	for _, t := range r.texts {
-		off, slides := r.s.offset(t.Of)
+		off, _ := r.s.offset(t.Of)
 		c, says := l.colours[t.Tone], t.Text
 		if l.sinceState(t.Of) >= 0 {
 			c = l.colours[""]
 		}
 		if !l.lit.on(t.Of) {
 			c = seeThrough(c, dimmedText)
+		}
+		if in := l.landed(t.Of); in < 1 {
+			c = seeThrough(c, in)
 		}
 		if was, wrote := l.before.written[t.Key]; wrote && t.Key != "" && l.yetToReach(t.Of, l.at) {
 			says = was
@@ -749,7 +813,7 @@ func (r *followedStageRenderer) placeWords(l followedLook) {
 		room := t.object.MinSize()
 		along := alignedAt(t.Align, room.Width)
 		at := r.s.onScreen(t.X+off.x, l.y(t.Y, t.Stays)+off.y)
-		hides := !slides && r.s.slid() < wordsComeAt
+		hides := r.s.hides(t.Of)
 		if t.upright != nil {
 			at = at.SubtractXY(room.Height/2, room.Width-along)
 			t.upright.Resize(fyne.NewSize(room.Height, room.Width))
@@ -839,5 +903,5 @@ func (r *followedStageRenderer) placeCard() {
 	if at.hint.Ran != "" && r.s.v.playing == nil {
 		says = append(says, at.hint.Ran)
 	}
-	r.card.show(at.hint.Label, says, at.hint.Does, r.s.pointer, r.s.Size())
+	r.card.show(at.hint.Label, says, at.hint.Does, *r.s.pointer, r.s.Size())
 }

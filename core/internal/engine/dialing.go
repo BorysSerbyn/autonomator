@@ -27,6 +27,7 @@ const (
 	askWatch         = "watch"
 	askEvaluators    = "evaluators"
 	askLastChange    = "last change"
+	askAtWork        = "automations at work"
 	askNotifications = EndNotifications
 	askAutomations   = EndAutomations
 	askStreams       = EndStreams

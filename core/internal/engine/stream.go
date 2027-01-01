@@ -197,9 +197,7 @@ func (s *Stream) described(is *statustree.Status, file fileSays[streamDefinition
 	found, untrusted := file.def.Definition, statustree.Untrusted(is.Below...)
 	v.FileFacts, v.Mode, v.Program = fileFacts(found.File), found.Mode, programView(needs, Streams, found.Name(), found.Program)
 	v.Undeclared, v.Unmet, v.Held = streamUndeclared(found), whatsOf(problem.EachOnce(statustree.AllRed(is.Below...))), heldClosed(needs)
-	for _, e := range found.Events {
-		v.Events = append(v.Events, StreamEventFacts{Type: e.Type, Label: e.Label, Hooks: []string{}})
-	}
+	v.Events = eventFacts(found.Events)
 	if found.Mode == streams.ModePoll {
 		v.Interval, v.Timeout = settings.DurationText(found.Interval), settings.DurationText(found.Timeout)
 	}
@@ -220,6 +218,13 @@ func (s *Stream) described(is *statustree.Status, file fileSays[streamDefinition
 	v.Actions.add("edit", Streams.Name(), s.name)
 	v.Actions.add("delete", Streams.Name(), s.name)
 	return DependencyFacts{Stream: &v}
+}
+
+func eventFacts(events streams.Events) (each []StreamEventFacts) {
+	for _, e := range events {
+		each = append(each, StreamEventFacts{Type: e.Type, Label: e.Label, Hooks: []string{}})
+	}
+	return each
 }
 
 func (s *Stream) asRow(is *statustree.Status, file fileSays[streamDefinition], why *unloaded, says *described, grey bool) row[StreamFacts] {

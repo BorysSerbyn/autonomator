@@ -23,6 +23,7 @@ type Dispatcher struct {
 	targets map[string]*target
 	queue   []*Job
 	working bool
+	over    []Listed
 }
 
 type Change struct {
@@ -69,6 +70,7 @@ func (d *Dispatcher) Take(ctx context.Context, j Job) error {
 		return j.atOnce(ctx)
 	}
 	j.at = time.Now()
+	j.taken = j.at
 	d.changes(ctx, func() Change { return d.place(&j) })
 	return nil
 }
@@ -92,7 +94,7 @@ func (d *Dispatcher) place(j *Job) (is Change) {
 	}
 	for _, waiting := range t.waits() {
 		if waiting.Way.OnlyLatest && j.Way.OnlyLatest {
-			waiting.Why, waiting.Way, waiting.Work = j.Why, j.Way, j.Work
+			waiting.Why, waiting.Way, waiting.Work, waiting.taken = j.Why, j.Way, j.Work, j.taken
 			if waiting == t.queued {
 				is = Change{Waits: j.Work, Since: waiting.at}
 			}
@@ -182,6 +184,7 @@ func (d *Dispatcher) next(after *target) (t *target) {
 
 func (d *Dispatcher) finished(t *target, byWorker bool) (is Change) {
 	t.isOver()
+	d.over = lately(append(d.over, t.goes.listed(Over)))
 	t.goes = nil
 	if len(t.pending) == 0 {
 		delete(d.targets, t.of)

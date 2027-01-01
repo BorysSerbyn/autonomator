@@ -4,7 +4,6 @@ import (
 	"context"
 	"sync"
 	"sync/atomic"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -19,7 +18,9 @@ type graph struct {
 	app           *App
 	watching      *followed[*pushedStatus, StatusQuery, *encodedStatus]
 	evaluating    *followed[*pushedStatus, StatusQuery, *encodedStatus]
-	lastChange    *followed[time.Time, struct{}, time.Time]
+	atWork        *followed[*pushedStatus, StatusQuery, *encodedStatus]
+	lastChange    *followed[lastChanged, struct{}, lastChanged]
+	jobChanges    atomic.Int64
 	notifications *followed[*gathered, notifications.Which, *notifications.File]
 	followables   map[string]followable
 	ends          []end

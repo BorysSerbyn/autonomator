@@ -2,7 +2,6 @@ package followedlayout
 
 import (
 	"cmp"
-	"reflect"
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/lettering"
@@ -49,7 +48,7 @@ func Draw(m *Model, asked runstatus.FollowedAsked) *runstatus.Followed {
 	for _, is := range l.marks {
 		drawing.Marks = append(drawing.Marks, is.FollowedMark)
 	}
-	inTenths(reflect.ValueOf(drawing).Elem())
+	tenths.All(drawing)
 	return drawing
 }
 
@@ -63,7 +62,7 @@ func (l *layout) finished() {
 		if !is.after {
 			for _, e := range is.brings {
 				if carriesHealth(e) && isBad(e.Health) {
-					is.Health = worse(is.Health, e.Health)
+					is.Health = runstatus.Worse(is.Health, e.Health)
 				}
 			}
 		}
@@ -107,23 +106,4 @@ func (l *layout) apart() []runstatus.FollowedHeading {
 		shown = append(shown, h)
 	}
 	return shown
-}
-
-func inTenths(v reflect.Value) {
-	switch v.Kind() {
-	case reflect.Float64:
-		v.SetFloat(tenths.Of(v.Float()))
-	case reflect.Struct:
-		for i := range v.NumField() {
-			inTenths(v.Field(i))
-		}
-	case reflect.Slice:
-		for i := range v.Len() {
-			inTenths(v.Index(i))
-		}
-	case reflect.Pointer:
-		if !v.IsNil() {
-			inTenths(v.Elem())
-		}
-	}
 }

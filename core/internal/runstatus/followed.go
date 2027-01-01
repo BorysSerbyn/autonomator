@@ -51,8 +51,8 @@ type FollowedPace struct {
 type FollowedPage struct {
 	Drawing  Frame   `json:"drawing" desc:"Drawing is where the drawing goes on the page, its headings included."`
 	Headings float64 `json:"headings" desc:"Headings is how high the band of them is; what's below it scrolls."`
-	Legend   Frame   `json:"legend"`
-	As       string  `json:"as" jsonschema:"enum=names,enum=icons,enum=column" desc:"As is what the legend is: names, on one line; icons, on one line, with\nthe name of the graph that's drawn; or a column, of an icon, a name and\nwhat it Says each."`
+	Legend   Frame   `json:"legend" desc:"Legend, and Changes, aren't shown at all where they have no Height."`
+	As       string  `json:"as" jsonschema:"enum=names,enum=icons,enum=column,enum=path" desc:"As is what the legend is: names, on one line; path, on one line too, each\ngraph inside the one before it; icons, on one line, with\nthe name of the graph that's drawn; or a column, of an icon, a name and\nwhat it Says each."`
 	Changes  Frame   `json:"changes"`
 	Listed   bool    `json:"listed,omitempty" desc:"Listed is true when the changes are a list that's always open; otherwise\nthey're one line, and the list opens over the drawing."`
 }
@@ -97,6 +97,7 @@ type Hint struct {
 	Ran    string   `json:"ran,omitempty" desc:"Ran is one more paragraph, on what the change shown did there: said once\nit's been played."`
 	Does   string   `json:"does,omitempty" desc:"Does is the last paragraph, on what pressing it does."`
 	Joined []int    `json:"joined,omitempty" desc:"Joined are the Lines to light where it's pointed at, with what they go\nbetween, by their places from 0: all that lead to it, and all it leads\nto. The rest dims."`
+	With   []string `json:"with,omitempty" desc:"With are the Keys of other marks to light with it."`
 	Leads  []string `json:"leads,omitempty" desc:"Leads are the Words of the graphs it leads to: the rest of the legend\ndims. Absent when it's all of them."`
 }
 
@@ -106,6 +107,7 @@ type FollowedLine struct {
 	Points []FollowedPoint `json:"points" desc:"Points are its route: where it starts, and where each stretch of it ends."`
 	Width  float64         `json:"width"`
 	Faint  bool            `json:"faint,omitempty" desc:"Faint is true for one paler than the rest."`
+	Tone   string          `json:"tone,omitempty" jsonschema:"enum=accent" desc:"Tone is its colour, when it isn't that of a plain line; with Faint, half\nas strong."`
 	Dashed bool            `json:"dashed,omitempty" desc:"Dashed is true for one that isn't heard: what's at its start caused what's\nat its end. It ends in an arrowhead."`
 	Unseen bool            `json:"unseen,omitempty" desc:"Unseen is true for one that's drawn only where something it joins is\npointed at, and as a light runs along it."`
 	Health Health          `json:"health,omitempty" jsonschema:"enum=error,enum=attention" desc:"Health is the colour it's drawn in when it brings a status that's red or\nyellow."`
@@ -118,24 +120,26 @@ type FollowedPoint struct {
 }
 
 type FollowedMark struct {
-	Key    string         `json:"key" desc:"Key names it in every drawing: a mark that's in two of them is the same\nthing."`
-	Was    []string       `json:"was,omitempty" desc:"Was are the Keys of what may have stood for it in the drawing before, when\nit wasn't there itself: it slides from the first that was."`
-	Of     string         `json:"of,omitempty" desc:"Of is the mark it's part of: it dims with that one."`
-	Row    string         `json:"row,omitempty" desc:"Row is the Key of the row it's in."`
-	Kind   string         `json:"kind" jsonschema:"enum=state,enum=told,enum=evaluator,enum=status,enum=app,enum=end,enum=reached,enum=box" desc:"Kind is what it looks like, at first and as a change comes through.\nstate: grey, and blue once it has changed.\ntold: a small empty circle, filled once it's reached.\nevaluator: an outline that fills while it runs, and stays filled if what\nit worked out was new; it has a \"=\" beside it if it wasn't.\nstatus: a disc in the colour of its Health.\napp: a ring in that colour, with its Icon in it.\nend: a card, outlined once it's reached.\nreached: not there until it's reached, then a pale blue over what's under\nit.\nbox: only a box in its Colour."`
-	X      float64        `json:"x" desc:"X and Y are its centre."`
-	Y      float64        `json:"y"`
-	Width  float64        `json:"width"`
-	Height float64        `json:"height"`
-	Radius *float64       `json:"radius,omitempty" desc:"Radius is its corners'; absent for half its shorter side."`
-	Down   bool           `json:"down,omitempty" desc:"Down is true for an evaluator that fills from the top, not from the left."`
-	Colour string         `json:"colour,omitempty" jsonschema:"enum=page,enum=paper,enum=faint,enum=accent,enum=attention,enum=ok,enum=none" desc:"Colour is a box's."`
-	Pale   bool           `json:"pale,omitempty" desc:"Pale is true for a Colour that lets most of what's under it through."`
-	Health Health         `json:"health,omitempty"`
-	Dashed bool           `json:"dashed,omitempty" desc:"Dashed is true for what's drawn in full in another graph: its outline is\ndashed, and a status has one around it."`
-	Stays  bool           `json:"stays,omitempty"`
-	Press  *FollowedAsked `json:"press,omitempty"`
-	Opens  *Target        `json:"opens,omitempty" desc:"Opens is the page pressing it goes to, when it's one of the app's."`
+	Key     string         `json:"key" desc:"Key names it in every drawing: a mark that's in two of them is the same\nthing."`
+	Was     []string       `json:"was,omitempty" desc:"Was are the Keys of what may have stood for it in the drawing before, when\nit wasn't there itself: it slides from the first that was."`
+	Of      string         `json:"of,omitempty" desc:"Of is the mark it's part of: it dims with that one."`
+	Row     string         `json:"row,omitempty" desc:"Row is the Key of the row it's in."`
+	Kind    string         `json:"kind" jsonschema:"enum=state,enum=told,enum=evaluator,enum=status,enum=app,enum=end,enum=reached,enum=box" desc:"Kind is what it looks like, at first and as a change comes through.\nstate: grey, and blue once it has changed.\ntold: a small empty circle, filled once it's reached.\nevaluator: an outline that fills while it runs, and stays filled if what\nit worked out was new; it has a \"=\" beside it if it wasn't.\nstatus: a disc in the colour of its Health.\napp: a ring in that colour, with its Icon in it.\nend: a card, outlined once it's reached.\nreached: not there until it's reached, then a pale blue over what's under\nit.\nbox: only a box in its Colour."`
+	X       float64        `json:"x" desc:"X and Y are its centre."`
+	Y       float64        `json:"y"`
+	Width   float64        `json:"width"`
+	Height  float64        `json:"height"`
+	Radius  *float64       `json:"radius,omitempty" desc:"Radius is its corners'; absent for half its shorter side."`
+	Down    bool           `json:"down,omitempty" desc:"Down is true for an evaluator that fills from the top, not from the left."`
+	Colour  string         `json:"colour,omitempty" jsonschema:"enum=page,enum=paper,enum=faint,enum=third,enum=soft,enum=accent,enum=attention,enum=error,enum=ok,enum=none" desc:"Colour is a box's, soft a light accent; absent for one that's only there to be pointed at, or\nto be moved with."`
+	Outline string         `json:"outline,omitempty" jsonschema:"enum=line,enum=faint,enum=third,enum=accent,enum=error" desc:"Outline is the colour of the line around a box, Dashed or not; absent for\nnone, but around paper."`
+	Under   bool           `json:"under,omitempty" desc:"Under is true for one that's drawn below the Lines."`
+	Pale    bool           `json:"pale,omitempty" desc:"Pale is true for a Colour that lets most of what's under it through."`
+	Health  Health         `json:"health,omitempty"`
+	Dashed  bool           `json:"dashed,omitempty" desc:"Dashed is true for what's drawn in full in another graph: its outline is\ndashed, and a status has one around it."`
+	Stays   bool           `json:"stays,omitempty"`
+	Press   *FollowedAsked `json:"press,omitempty"`
+	Opens   *Target        `json:"opens,omitempty" desc:"Opens is the page pressing it goes to, when it's one of the app's."`
 	Hint
 }
 
@@ -144,7 +148,7 @@ type FollowedIcon struct {
 	X     float64 `json:"x" desc:"X and Y are its middle."`
 	Y     float64 `json:"y"`
 	Size  float64 `json:"size"`
-	Tone  string  `json:"tone,omitempty" jsonschema:"enum=second,enum=third,enum=accent,enum=ok,enum=paper"`
+	Tone  string  `json:"tone,omitempty" jsonschema:"enum=second,enum=third,enum=accent,enum=ok,enum=paper,enum=onAccent"`
 	Of    string  `json:"of,omitempty" desc:"Of is the mark or the row it's part of: it moves and dims with it."`
 	Stays bool    `json:"stays,omitempty"`
 }
@@ -159,7 +163,7 @@ type FollowedText struct {
 	Size    float64 `json:"size"`
 	Align   string  `json:"align,omitempty" jsonschema:"enum=center,enum=right" desc:"Align is what of it is at X: its center or its right end; absent for its\nleft."`
 	Bold    bool    `json:"bold,omitempty"`
-	Tone    string  `json:"tone,omitempty" jsonschema:"enum=second,enum=third,enum=accent,enum=onAccent" desc:"Tone is its colour, when it isn't that of plain text."`
+	Tone    string  `json:"tone,omitempty" jsonschema:"enum=second,enum=third,enum=accent,enum=onAccent,enum=error" desc:"Tone is its colour, when it isn't that of plain text."`
 	Upright bool    `json:"upright,omitempty" desc:"Upright is true for one that's read from the bottom to the top."`
 	Of      string  `json:"of,omitempty" desc:"Of is the mark or the row it's part of: it moves and dims with it."`
 	Stays   bool    `json:"stays,omitempty"`

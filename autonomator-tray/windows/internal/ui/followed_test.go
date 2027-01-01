@@ -110,6 +110,29 @@ func TestWhatAChangeTurnsRedStaysAsItWasUntilItsLightArrives(t *testing.T) {
 	}
 }
 
+func TestWhatAChangeBringsComesWithItsLight(t *testing.T) {
+	s, view, pass := showFollowed(t)
+	pass(10 * time.Second)
+	brings := s.answer()
+	is := brings.Graph.Followed
+	is.Marks = append(is.Marks, contract.RunStatusFollowedMark{Key: "new", Kind: "box", Colour: "accent", X: 300, Y: 300, Width: 20, Height: 20})
+	is.Shown.Key, is.Changes.Each[0].Key = "a later one", "a later one"
+	is.Shown.Play.Reach = append(is.Shown.Play.Reach, contract.RunStatusFollowedArrival{Key: "new", At: 400})
+	shows := func() color.NRGBA { return s.pixel(s.onStage(view, 300, 300)) }
+	before := shows()
+	s.tell(brings)
+	pass(350 * time.Millisecond)
+	if shows() != before {
+		t.Fatal("it's there before the light that brings it")
+	}
+	for range 20 {
+		pass(20 * time.Millisecond)
+	}
+	if shows() == before {
+		t.Fatal("its light arrived, and it isn't there")
+	}
+}
+
 func TestAnyOfTheLatestChangesCanBePlayedAgain(t *testing.T) {
 	s, view, pass := showFollowed(t)
 	pass(10 * time.Second)

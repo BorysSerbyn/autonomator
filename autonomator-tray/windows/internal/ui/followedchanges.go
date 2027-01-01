@@ -102,8 +102,8 @@ func (c *followedChanges) turn() bool {
 
 func (c *followedChanges) build() {
 	page := c.v.now.Page
-	c.line.Hidden, c.list.Hidden = page.Listed, !page.Listed && !c.opened
-	if !page.Listed {
+	c.line.Hidden, c.list.Hidden = page.Listed || page.Changes.Height == 0, !page.Listed && !c.opened
+	if !c.line.Hidden {
 		c.buildLine(page.Changes)
 	}
 	if c.list.Hidden {

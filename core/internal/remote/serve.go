@@ -31,7 +31,7 @@ type Server struct {
 	Automations   <-chan json.RawMessage
 	Streams       <-chan json.RawMessage
 	Notifications <-chan *notifications.File
-	LastChange    <-chan time.Time
+	LastChange    <-chan struct{}
 	ReadOnly      bool
 	ReadOnlyKey   bool
 	Commands      []string

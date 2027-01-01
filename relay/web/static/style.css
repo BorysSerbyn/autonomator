@@ -203,7 +203,7 @@ main.graph-page { flex: 1; min-height: 0; width: 100%; max-width: none; padding:
 .sheet :is(.open, .glyph)[hidden] { display: none; }
 .sheet .says p { margin: 3px 0 0; color: var(--secondary); font-size: var(--fs-sub); }
 
-.followed { --paper: var(--card); --second: light-dark(#6e6e73, #a1a1a6); --third: light-dark(#8a8a90, #85858b); --line: light-dark(#c9c9ce, #4b4b50); --faint: light-dark(#dcdce0, #38383c); --rule: light-dark(rgb(0 0 0 / .1), rgb(255 255 255 / .14)); --over: light-dark(rgb(0 0 0 / .043), rgb(255 255 255 / .08));
+.followed { --paper: var(--card); --soft: light-dark(#e3effe, #1d3350); --second: light-dark(#6e6e73, #a1a1a6); --third: light-dark(#8a8a90, #85858b); --line: light-dark(#c9c9ce, #4b4b50); --faint: light-dark(#dcdce0, #38383c); --rule: light-dark(rgb(0 0 0 / .1), rgb(255 255 255 / .14)); --over: light-dark(rgb(0 0 0 / .043), rgb(255 255 255 / .08));
   margin-bottom: env(safe-area-inset-bottom);
   position: relative; flex: 1; min-height: 0; overflow: hidden; font: 13px/1.35 var(--font); color: var(--label); }
 .followed button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
@@ -274,6 +274,14 @@ main.graph-page { flex: 1; min-height: 0; width: 100%; max-width: none; padding:
 .followed-zoom button:hover { color: var(--label); }
 .followed-zoom svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 
+.followed :is(.followed-legend, .followed-changes, .followed-zoom)[hidden] { display: none; }
+.followed[data-as="path"] .followed-legend { gap: 0; padding: 4px 8px; }
+.followed[data-as="path"] .followed-legend b { font-size: 12.5px; color: var(--blue); }
+.followed[data-as="path"] .followed-legend button { padding: 0 6px; }
+.followed[data-as="path"] .followed-legend button:disabled { background: none; cursor: default; }
+.followed[data-as="path"] .followed-legend button:disabled b { color: inherit; }
+.followed[data-as="path"] .followed-legend button + button::before { content: "›"; margin: 0 4px 0 -6px; color: var(--third); }
+.followed[data-as="path"] .followed-legend .hit { display: none; }
 .followed[data-as="icons"] .followed-legend { justify-content: space-between; }
 .followed[data-as="icons"] .followed-legend svg { display: block; }
 .followed[data-as="icons"] .followed-legend button { padding: 0 3px 0 6px; }

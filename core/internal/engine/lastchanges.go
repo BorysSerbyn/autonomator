@@ -31,14 +31,11 @@ func whatReachesThem(ends []end) (names []string) {
 	return names
 }
 
-func showTheLastChanges(a *App) toOutside {
-	return doing(func(context.Context) error {
-		a.graph.showsNext(askEvaluators)
-		a.graph.showsNext(askLastChange)
-		return nil
-	})
+type lastChanged struct {
+	Evaluated time.Time `json:"evaluated"`
+	Jobs      int64     `json:"jobs"`
 }
 
-func (g *graph) lastChangesMoved() (time.Time, error) {
-	return g.theApp().lastChanges.Load().MovedAt(), nil
+func (g *graph) changedLast() (lastChanged, error) {
+	return lastChanged{g.theApp().lastChanges.Load().MovedAt(), g.jobChanges.Load()}, nil
 }

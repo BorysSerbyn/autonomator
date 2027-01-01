@@ -124,7 +124,7 @@ func (g *Graph) sideOf(detail string) *graphSide {
 	side := g.sides[detail]
 	if side == nil {
 		side = &graphSide{detail: detail, shown: map[string]bool{}}
-		if detail == "evaluators" {
+		if slices.ContainsFunc(g.views, func(v contract.RunStatusGraphView) bool { return v.Detail == detail && v.DrawnForARoom }) {
 			side.asks = newFollowedView(g.open, g.turned, g.zooming())
 			side.view = side.asks
 		} else {

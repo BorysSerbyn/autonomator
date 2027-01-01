@@ -44,6 +44,9 @@ what a file says: filesays.go
 the whole status: wholestatus.go
 what's followed: followed.go
 showing the evaluators: evaluatorsshown.go
+the automations at work: atwork.go
+what's told of the automations at work: atworkfacts.go
+what's drawn live: drawnlive.go
 what's told of the evaluators: evaluatorfacts.go
 remembering the last changes: lastchanges.go
 rows: rows.go

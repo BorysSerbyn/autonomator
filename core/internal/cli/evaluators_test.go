@@ -7,10 +7,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+
+	"github.com/google/jsonschema-go/jsonschema"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
@@ -50,6 +55,7 @@ func TestEveryGraphOfWhatsFollowedIsDrawnForItsRoom(t *testing.T) {
 					return drawn(asked).Graph.Followed
 				}
 				everything := ask(runstatus.FollowedAsked{})
+				keepsItsContract(t, everything)
 				if len(everything.Graphs) != 9 {
 					t.Fatalf("the legend holds %d graphs", len(everything.Graphs))
 				}
@@ -92,7 +98,7 @@ func TestWhatAnEvaluatorHearsIsDrawnWhateverItIs(t *testing.T) {
 
 func theFacts(t *testing.T, a *engine.CommandsOwn) *engine.StatusFacts {
 	t.Helper()
-	return ok(a.Status(t.Context(), engine.StatusQuery{Detail: runstatus.DetailEvaluators}))(t)
+	return factsAt(t, a, runstatus.DetailEvaluators)
 }
 
 func timesOver(t *testing.T, facts *engine.StatusFacts, thing string, n int) (many *engine.StatusFacts) {
@@ -151,6 +157,23 @@ func opensIn(d *runstatus.Followed) (folds, rows []string) {
 	return folds, rows
 }
 
+var drawingContract = sync.OnceValues(func() (*jsonschema.Resolved, error) {
+	b, err := os.ReadFile(filepath.Join(contractsDir, "run-status.schema.json"))
+	if err != nil {
+		return nil, err
+	}
+	var status jsonschema.Schema
+	if err := json.Unmarshal(b, &status); err != nil {
+		return nil, err
+	}
+	return (&jsonschema.Schema{Ref: "#/$defs/RunStatusFollowed", Defs: status.Defs}).Resolve(nil)
+})
+
+func keepsItsContract(t *testing.T, d *runstatus.Followed) {
+	t.Helper()
+	validates(t, ok(drawingContract())(t), "a drawing", d)
+}
+
 func holdsTogether(t *testing.T, d *runstatus.Followed) {
 	t.Helper()
 	joined := map[string]bool{}
@@ -173,6 +196,11 @@ func holdsTogether(t *testing.T, d *runstatus.Followed) {
 		}
 		if part := m.Key[strings.LastIndex(m.Key, ": ")+1:]; m.Kind == "state" && strings.EqualFold(" "+m.Label, part) && !strings.Contains(m.Label, " ") {
 			t.Errorf("%q has no plain name", m.Key)
+		}
+	}
+	for _, text := range d.Texts {
+		if text.X < 0 || text.X > d.Page.Drawing.Width || text.Y < text.Size/2 || text.Y > d.Height-text.Size/2 {
+			t.Errorf("%+v writes %q outside, at %g, %g", d.Asked, text.Text, text.X, text.Y)
 		}
 	}
 	for key := range joined {
@@ -199,7 +227,7 @@ func TestAChangeIsFollowedToWhatItReaches(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	cfg := a.Layout.Config()
 	enginetest.Daemon(t, cfg)
-	ask := asking(t, a)
+	ask := asking(t, a, runstatus.DetailEvaluators)
 	room := runstatus.FollowedAsked{Width: 759, Height: 723}
 	ask(room)
 	mustCLI(t, cfg, "routines", "pause", "standup")
@@ -245,7 +273,7 @@ func TestANotificationIsFollowedToTheStatusThatSentIt(t *testing.T) {
 	enginetest.Daemon(t, cfg)
 	enginetest.AddHook(t, a, "standup", "routine.yaml", "executable: ./act\nwrites: false\nschedule: 0 3 * * *\n", "exit 1\n", true)
 	cliFails(t, cfg, "exited with status 1", "run", "standup")
-	ask, width := asking(t, a), 760
+	ask, width := asking(t, a, runstatus.DetailEvaluators), 760
 	in := func(asked runstatus.FollowedAsked) *runstatus.Followed {
 		width++
 		asked.Width, asked.Height = width, 723
@@ -277,13 +305,13 @@ func TestANotificationIsFollowedToTheStatusThatSentIt(t *testing.T) {
 	}
 }
 
-func asking(t *testing.T, a *engine.CommandsOwn) func(runstatus.FollowedAsked) *runstatus.Followed {
+func asking(t *testing.T, a *engine.CommandsOwn, detail runstatus.Detail) func(runstatus.FollowedAsked) *runstatus.Followed {
 	t.Helper()
 	questions, asks := io.Pipe()
 	answers, w := io.Pipe()
 	ended := make(chan error, 1)
 	go func() {
-		ended <- answerQuestions(context.Background(), a.Client, engine.StatusQuery{Detail: runstatus.DetailEvaluators}, questions, w)
+		ended <- answerQuestions(context.Background(), a.Client, engine.StatusQuery{Detail: detail}, questions, w)
 		_ = w.Close()
 	}()
 	lines := bufio.NewReader(answers)
@@ -317,11 +345,16 @@ func TestOnlyDevModeOffersTheOtherDrawings(t *testing.T) {
 		}
 		return details
 	}
-	if is := offered(); !slices.Equal(is, []runstatus.Detail{runstatus.DetailGraph}) {
+	if is := offered(); !slices.Equal(is, []runstatus.Detail{runstatus.DetailGraph, runstatus.DetailAutomations}) {
 		t.Errorf("without it, the graph offers %q", is)
 	}
 	mustCLI(t, cfg, "settings", "set", "app.dev-mode", "true")
-	if is := offered(); !slices.Equal(is, []runstatus.Detail{runstatus.DetailGraph, runstatus.DetailLoops, runstatus.DetailEvaluators}) {
+	if is := offered(); !slices.Equal(is, []runstatus.Detail{runstatus.DetailGraph, runstatus.DetailAutomations, runstatus.DetailEvaluators, runstatus.DetailLoops}) {
 		t.Errorf("with it, the graph offers %q", is)
 	}
+}
+
+func factsAt(t *testing.T, a *engine.CommandsOwn, detail runstatus.Detail) *engine.StatusFacts {
+	t.Helper()
+	return ok(a.Status(t.Context(), engine.StatusQuery{Detail: detail}))(t)
 }

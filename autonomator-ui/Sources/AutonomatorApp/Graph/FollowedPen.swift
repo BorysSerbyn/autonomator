@@ -10,6 +10,12 @@ struct FollowedPalette {
     static let hover = Color.primary.opacity(0.06)
     static let line = over(light: 0.2, dark: 0.2)
     static let faint = over(light: 0.115, dark: 0.115)
+    static let soft = Color(
+        nsColor: NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+                ? NSColor(srgbRed: 0.114, green: 0.2, blue: 0.314, alpha: 1)
+                : NSColor(srgbRed: 0.89, green: 0.937, blue: 0.996, alpha: 1)
+        })
 
     static func of(_ health: String?) -> Color { Color(nsColor: RunStatus.Light(health: health).colour) }
 
@@ -23,6 +29,8 @@ struct FollowedPalette {
         case "page": page
         case "paper": paper
         case "faint": faint
+        case "line": line
+        case "soft": soft
         default: of(name)
         }
     }
@@ -71,7 +79,8 @@ struct FollowedPen {
 
     private var told: Components.Schemas.RunStatusFollowed { look.now.told }
     private var slid: Double { slide?.share(at: date) ?? 1 }
-    private var lateIn: Double { max(0, slid * 2 - 1) }
+
+    private func hides(_ key: String?) -> Bool { slide?.isNew(key) == true && slid < 0.75 }
 
     private func faded(_ opacity: Double) -> GraphicsContext {
         var context = context
@@ -82,6 +91,7 @@ struct FollowedPen {
     private func y(_ y: Double, _ stays: Bool?) -> Double { stage.y(y, stays, in: look.now) }
 
     func drawGround() {
+        for mark in told.marks where mark.under == true { draw(mark) }
         for frame in told.frames ?? [] {
             let box = CGRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height)
             context.stroke(Path(roundedRect: box, cornerRadius: frame.radius), with: .color(Palette.rule), lineWidth: 1)
@@ -90,7 +100,7 @@ struct FollowedPen {
             let box = CGRect(x: row.x, y: row.y, width: row.width, height: row.head ?? row.height)
             context.fill(Path(roundedRect: box, cornerRadius: 5), with: .color(Palette.hover))
         }
-        let context = faded(lateIn)
+        let context = faded(slide?.comesIn(at: date) ?? 1)
         for i in told.lines.indices { drawLine(i, in: context) }
         var joints = context
         if look.lit != nil { joints.opacity *= Self.dimmedLine }
@@ -134,6 +144,10 @@ struct FollowedPen {
             stroke(arrowhead(i), 1.2, colour, in: context)
             return
         }
+        if let tone = line.tone {
+            let colour = Palette.tone(tone.rawValue).opacity(line.faint == true ? 0.5 : 1)
+            return stroke(route(i), line.width, colour.opacity(lineOpacity(i)), in: context)
+        }
         let lit = look.lit?.lines.contains(i) == true
         let colour = lit ? Color.primary.opacity(0.75) : line.faint == true ? Palette.faint : Palette.line
         stroke(route(i), line.width, lit ? colour : colour.opacity(lineOpacity(i)), in: context)
@@ -156,8 +170,8 @@ struct FollowedPen {
         for n in at.indices.dropFirst() {
             if let bend = points[n].bend, bend.count == 2 {
                 path.addCurve(
-                    to: at[n], control1: CGPoint(x: bend[0].x, y: bend[0].y),
-                    control2: CGPoint(x: bend[1].x, y: bend[1].y))
+                    to: at[n], control1: CGPoint(x: bend[0].x, y: y(bend[0].y, points[n - 1].stays)),
+                    control2: CGPoint(x: bend[1].x, y: y(bend[1].y, points[n].stays)))
             } else if let turn = points[n].turn, n + 1 < at.count {
                 let sides = [at[n - 1], at[n + 1]].map { hypot($0.x - at[n].x, $0.y - at[n].y) }
                 path.addArc(tangent1End: at[n], tangent2End: at[n + 1], radius: min(turn, sides[0] / 2, sides[1] / 2))
@@ -191,9 +205,8 @@ struct FollowedPen {
     }
 
     func drawMarks() {
-        for mark in told.marks { draw(mark) }
-        guard slid >= 0.75 else { return }
-        for row in told.rows ?? [] {
+        for mark in told.marks where mark.under != true { draw(mark) }
+        for row in told.rows ?? [] where !hides(row.key) {
             guard let arrow = row.arrow else { continue }
             let (long, short) = (3.8, 2.15)
             var head = Path()
@@ -225,14 +238,16 @@ struct FollowedPen {
     }
 
     private func draw(_ mark: Mark) {
-        let offset = slide?.offset(of: mark.key, at: date)
-        let by = offset ?? .zero
+        let by = slide?.offset(of: mark.key, at: date)
         var context = context
         context.opacity = look.lit?.has(mark.of ?? mark.key) == false ? Self.dimmedMark : 1
-        if slide != nil, offset == nil { context.opacity *= lateIn }
+        context.opacity *= look.landed(mark.of ?? mark.key)
+        if slide?.isNew(mark.key) == true { context.opacity *= max(0, slid * 2 - 1) }
         var mark = mark
-        mark.x += by.width
-        mark.y = y(mark.y, mark.stays) + by.height
+        mark.x += by?.x ?? 0
+        mark.y = y(mark.y, mark.stays) + (by?.y ?? 0)
+        mark.width += by?.width ?? 0
+        mark.height += by?.height ?? 0
         switch mark.kind {
         case .state: drawState(mark, in: context)
         case .told: drawTold(mark, in: context)
@@ -364,9 +379,17 @@ struct FollowedPen {
     }
 
     private func drawBox(_ mark: Mark, in context: GraphicsContext) {
-        let colour = Palette.tone(mark.colour?.rawValue)
-        context.fill(outline(mark), with: .color(colour.opacity(mark.pale == true ? 0.24 : 1)))
-        if mark.colour == .paper { edge(mark, outline(mark), 1, [3, 2.5], in: context) }
+        if let colour = mark.colour {
+            let opacity = mark.pale == true ? 0.24 : 1
+            context.fill(outline(mark), with: .color(Palette.tone(colour.rawValue).opacity(opacity)))
+        }
+        if let line = mark.outline {
+            context.stroke(
+                outline(mark), with: .color(Palette.tone(line.rawValue)),
+                style: StrokeStyle(lineWidth: 1.2, dash: mark.dashed == true ? [3, 2.5] : []))
+        } else if mark.colour == .paper {
+            edge(mark, outline(mark), 1, [3, 2.5], in: context)
+        }
     }
 
     private func textOpacity(_ of: String?) -> Double { look.lit?.has(of) == false ? Self.dimmedText : 1 }
@@ -397,10 +420,10 @@ struct FollowedPen {
     private func write(
         _ of: String?, _ x: Double, _ y: Double, _ stays: Bool?, _ draw: (inout GraphicsContext, CGPoint) -> Void
     ) {
-        let offset = slide?.offset(of: of, at: date)
-        guard offset != nil || slid >= 0.75 else { return }
-        var context = faded(textOpacity(of))
-        draw(&context, CGPoint(x: x + (offset?.width ?? 0), y: self.y(y, stays) + (offset?.height ?? 0)))
+        guard !hides(of) else { return }
+        let by = slide?.offset(of: of, at: date)
+        var context = faded(textOpacity(of) * look.landed(of))
+        draw(&context, CGPoint(x: x + (by?.x ?? 0), y: self.y(y, stays) + (by?.y ?? 0)))
     }
 
     private func stroke(_ path: Path, _ width: Double, _ colour: Color, in context: GraphicsContext) {

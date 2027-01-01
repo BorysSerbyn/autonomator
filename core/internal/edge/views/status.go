@@ -35,7 +35,7 @@ func StatusesAt(detail runstatus.Detail, h HowDrawn) func(*engine.StatusFacts) *
 		if s == nil {
 			return nil
 		}
-		if detail == runstatus.DetailEvaluators {
+		if detail.DrawnForARoom() {
 			return Following(s)(h.Followed)
 		}
 		worded := s.Status

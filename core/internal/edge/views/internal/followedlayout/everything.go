@@ -8,6 +8,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/lettering"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/routes"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
@@ -157,7 +158,7 @@ func (l *layout) everything() {
 	}
 	if status, notices := l.named[endOf(engine.EndStatus)], l.named[endOf(engine.EndNotifications)]; !l.tall && status != nil && notices != nil {
 		x := endX + endWidth/2
-		l.causes(status, notices, bent(9, at{X: x, Y: status.Y}, at{X: x + 14, Y: status.Y}, at{X: x + 14, Y: notices.Y}, at{X: x + 4, Y: notices.Y}))
+		l.causes(status, notices, routes.Bent(9, at{X: x, Y: status.Y}, at{X: x + 14, Y: status.Y}, at{X: x + 14, Y: notices.Y}, at{X: x + 4, Y: notices.Y}))
 		l.write(runstatus.FollowedText{Text: "sends one when something turns red", X: x + 28, Y: (status.Y + notices.Y) / 2, Size: 11.5, Align: "center", Tone: second, Upright: true})
 	}
 	stateX, evaluatorsX := portX-34, autosX-14
@@ -259,7 +260,7 @@ func (l *layout) causes(from, to *mark, points []runstatus.FollowedPoint) {
 
 func (l *layout) wayInAll(from, to *mark, portX float64) route {
 	if from.Kind == endOfAll {
-		return route{points: plain(at{X: from.X, Y: from.Y + from.Height/2}, at{X: to.X, Y: to.Y - to.Height/2})}
+		return route{points: routes.Plain(at{X: from.X, Y: from.Y + from.Height/2}, at{X: to.X, Y: to.Y - to.Height/2})}
 	}
 	kind, isPort := strings.CutPrefix(from.Key, "state of all ")
 	block := l.named[allOf+kind]
@@ -268,12 +269,12 @@ func (l *layout) wayInAll(from, to *mark, portX float64) route {
 	}
 	low, past := from.Y+block.Height/2+6, block.X+block.Width/2+4
 	if to.X < past+20 {
-		return route{points: curve(from.right(), to.left()), faint: true}
+		return route{points: routes.Curve(from.right(), to.left()), faint: true}
 	}
 	under := at{X: portX + 26, Y: low}
-	points := curve(from.right(), under)
-	points = append(points, plain(at{X: past, Y: low})...)
-	return route{points: append(points, curve(at{X: past, Y: low}, to.left())[1]), faint: true}
+	points := routes.Curve(from.right(), under)
+	points = append(points, routes.Plain(at{X: past, Y: low})...)
+	return route{points: append(points, routes.Curve(at{X: past, Y: low}, to.left())[1]), faint: true}
 }
 
 func (l *layout) says(word string) string {

@@ -46,6 +46,7 @@ func statuses(on func([]byte)) func(*contract.RunStatus) {
 func showGraph(t *testing.T, size fyne.Size) *shownGraph {
 	t.Helper()
 	test.NewTempApp(t)
+	test.ApplyTheme(t, Theme())
 	read := func(name string) *contract.RunStatus {
 		b, err := os.ReadFile(filepath.Join("testdata", name))
 		if err != nil {

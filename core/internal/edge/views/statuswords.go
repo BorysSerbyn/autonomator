@@ -13,6 +13,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
+func underItsName(name string, n runstatus.Node) string {
+	return words.Capitalize(strings.TrimPrefix(nodeSummary(n), name+" "))
+}
+
 func nodeSummary(n runstatus.Node) string {
 	for _, why := range slices.Concat(n.Problems, n.ProblemsBelow) {
 		if why.Health == n.Status.Health {

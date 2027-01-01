@@ -60,9 +60,13 @@ final class FollowedModel: ObservableObject {
         if let landing { stage = FollowedStage(scrolled: elsewhere ? landing : stage.scrolled) }
         landing = nil
         stage.settle(on: drawing)
-        if let was, elsewhere || !drawing.hasRows(of: was) {
-            if let row = drawing.told.reveal { stage.reveal(row, on: drawing) }
-            slide = player.still ? nil : FollowedSlide(from: spots, to: drawing, on: stage, at: now)
+        if let was {
+            let redrawn = elsewhere || !drawing.hasRows(of: was)
+            if redrawn, let row = drawing.told.reveal { stage.reveal(row, on: drawing) }
+            let (asked, before) = (drawing.told.asked, was.told.asked)
+            if !player.still, redrawn || (asked.width, asked.height) == (before.width, before.height) {
+                slide = FollowedSlide(from: spots, to: drawing, on: stage, redrawn: redrawn, at: now) ?? slide
+            }
         }
         drawnAt = now
         pointed = nil
@@ -75,7 +79,8 @@ final class FollowedModel: ObservableObject {
 
     func tick(_ date: Date) {
         let (slides, over) = (slide != nil, player.isOver(at: date))
-        guard slides || over || player.turned(at: date) != player.turned(at: drawnAt) else { return }
+        let lands = player.isLanding(at: date) || player.isLanding(at: drawnAt)
+        guard slides || lands || over || player.turned(at: date) != player.turned(at: drawnAt) else { return }
         if slide?.share(at: date) == 1 { slide = nil }
         if over {
             player.advance(to: date)

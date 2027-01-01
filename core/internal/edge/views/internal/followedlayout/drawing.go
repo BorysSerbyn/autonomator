@@ -216,38 +216,15 @@ func (l *layout) joint(x, y float64) {
 	}
 }
 
-func plain(points ...at) []runstatus.FollowedPoint {
-	are := make([]runstatus.FollowedPoint, len(points))
-	for i, p := range points {
-		are[i].Point = p
-	}
-	return are
-}
-
-func bent(turn float64, points ...at) []runstatus.FollowedPoint {
-	are := plain(points...)
-	for i := 1; i < len(are)-1; i++ {
-		are[i].Turn = turn
-	}
-	return are
-}
-
-func curve(from, to at) []runstatus.FollowedPoint {
-	middle := (from.X + to.X) / 2
-	are := plain(from, to)
-	are[1].Bend = []at{{X: middle, Y: from.Y}, {X: middle, Y: to.Y}}
-	return are
-}
-
 func straight(from, to at) []runstatus.FollowedPoint {
 	if math.Abs(from.Y-to.Y) < 1 {
-		return plain(from, to)
+		return routes.Plain(from, to)
 	}
-	return curve(from, to)
+	return routes.Curve(from, to)
 }
 
 func along(turn float64, from at, lane float64, to at) []runstatus.FollowedPoint {
-	return bent(turn, from, at{X: lane, Y: from.Y}, at{X: lane, Y: to.Y}, to)
+	return routes.Bent(turn, from, at{X: lane, Y: from.Y}, at{X: lane, Y: to.Y}, to)
 }
 
 func staying(points []runstatus.FollowedPoint, last int) []runstatus.FollowedPoint {

@@ -417,7 +417,7 @@ func TestEvaluators(t *testing.T) {
 		t.Errorf("the page asks for %+v", asked())
 	}
 	for _, want := range []string{
-		`data-from="/cores/homelab/evaluators"`, `"hrefs":{"automation:standup: status":"/cores/homelab/automations/standup"}`,
+		`data-from="/cores/homelab/drawing/evaluators"`, `"hrefs":{"automation:standup: status":"/cores/homelab/automations/standup"}`,
 		`href="/cores/homelab/graph?evaluators=of%3Dstatus%26open%3Dgroup%2Bshared%26open%3Dstatus%2Bautomation%253Astandup&amp;hide=remote"`,
 	} {
 		if !strings.Contains(page, want) {
@@ -427,11 +427,11 @@ func TestEvaluators(t *testing.T) {
 	if strings.Contains(page, "Only in the app") {
 		t.Error("what only opens in the app can be pressed")
 	}
-	drawing := body(c.do("GET", "/cores/homelab/evaluators/drawing?of=status&change=b&width=390&height=690", "", c.cookie))
+	drawing := body(c.do("GET", "/cores/homelab/drawing/evaluators?of=status&change=b&width=390&height=690", "", c.cookie))
 	if want := (map[string]any{"detail": "evaluators", "graph": "status", "change": "b", "width": 390.0, "height": 690.0}); !reflect.DeepEqual(asked(), want) || !strings.Contains(drawing, `"key":"automation:standup: status"`) {
 		t.Errorf("a drawing asks for %+v and gets %s", asked(), drawing)
 	}
-	if res := c.do("GET", "/cores/homelab/evaluators/drawing?width=wide&height=1", "", c.cookie); res.StatusCode != http.StatusBadRequest {
+	if res := c.do("GET", "/cores/homelab/drawing/evaluators?width=wide&height=1", "", c.cookie); res.StatusCode != http.StatusBadRequest {
 		t.Errorf("no room at all is answered with %d", res.StatusCode)
 	}
 	c.fake.Set(func(s *fakeserve.Serve) { s.Failures["status"] = `unknown argument "width"` })

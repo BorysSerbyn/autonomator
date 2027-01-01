@@ -65,6 +65,19 @@ private func drawing(
     #expect(!player.busy && played.lights.allSatisfy(played.isMarked))
 }
 
+@Test func whatAChangeBringsComesWithItsLight() throws {
+    var player = FollowedPlayer()
+    var empty = try drawing("ok").told
+    empty.marks.removeAll { $0.key == "app" }
+    player.comes(FollowedDrawing(empty), at: start)
+    player.comes(try drawing("ok", shows: "brings", ["brings"]), at: start)
+    func landed(_ milliseconds: Double) -> Double? {
+        FollowedLook(player, at: after(milliseconds), moving: false, pointed: nil)?.landed("app")
+    }
+    #expect(landed(1400) == 0 && landed(1590) == 0.5 && landed(1700) == 1)
+    #expect(player.isLanding(at: after(1590)) && !player.isLanding(at: after(1700)))
+}
+
 @Test func changesFasterThanTheyPlayLeaveOnlyTheNewest() throws {
     var player = FollowedPlayer()
     player.comes(try drawing("ok"), at: start)

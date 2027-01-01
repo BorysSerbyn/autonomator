@@ -66,3 +66,26 @@ func Length(route []runstatus.LinePoint) float64 {
 	}
 	return length
 }
+
+func Plain(points ...runstatus.Point) []runstatus.FollowedPoint {
+	are := make([]runstatus.FollowedPoint, len(points))
+	for i, p := range points {
+		are[i].Point = p
+	}
+	return are
+}
+
+func Bent(turn float64, points ...runstatus.Point) []runstatus.FollowedPoint {
+	are := Plain(points...)
+	for i := 1; i < len(are)-1; i++ {
+		are[i].Turn = turn
+	}
+	return are
+}
+
+func Curve(from, to runstatus.Point) []runstatus.FollowedPoint {
+	middle := (from.X + to.X) / 2
+	are := Plain(from, to)
+	are[1].Bend = []runstatus.Point{{X: middle, Y: from.Y}, {X: middle, Y: to.Y}}
+	return are
+}

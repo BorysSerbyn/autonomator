@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/routes"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
@@ -278,19 +279,19 @@ func (l *layout) small(g graph) {
 	l.whatYouSee(g.word, end)
 	l.wire(func(from, to *mark, _, _ *Evaluator) route {
 		if l.tall && to == only {
-			return route{points: bent(9, from.right(), at{X: w - 18, Y: from.Y}, at{X: w - 18, Y: middle}, to.right())}
+			return route{points: routes.Bent(9, from.right(), at{X: w - 18, Y: from.Y}, at{X: w - 18, Y: middle}, to.right())}
 		}
 		return route{points: straight(from.right(), to.left())}
 	})
 	l.link(only, end, shows, func() route {
 		if l.tall {
-			return route{points: plain(at{X: only.X, Y: only.Y + 14}, at{X: only.X, Y: end.Y - high/2})}
+			return route{points: routes.Plain(at{X: only.X, Y: only.Y + 14}, at{X: only.X, Y: end.Y - high/2})}
 		}
 		return route{points: straight(only.right(), end.left())}
 	})
 	if sent {
 		from, to := l.named[theCircle], l.named[noticesKept]
-		l.causes(from, to, plain(at{X: to.X, Y: from.Y + 22}, at{X: to.X, Y: to.Y - 7}))
+		l.causes(from, to, routes.Plain(at{X: to.X, Y: from.Y + 22}, at{X: to.X, Y: to.Y - 7}))
 	}
 	if !l.tall {
 		l.heading("What it listens to", "", x.mark-60, nil)

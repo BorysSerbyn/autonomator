@@ -20,6 +20,7 @@ type Job struct {
 	line   *history.Entry
 	atOnce func(ctx context.Context) error
 	at     time.Time
+	taken  time.Time
 }
 
 type Work interface {

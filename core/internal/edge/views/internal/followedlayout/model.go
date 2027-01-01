@@ -223,13 +223,9 @@ func isBad(h runstatus.Health) bool {
 	return h == runstatus.HealthError || h == runstatus.HealthAttention
 }
 
-var healthsByWorst = []runstatus.Health{"", runstatus.HealthNone, runstatus.HealthOK, runstatus.HealthAttention, runstatus.HealthError}
-
 func worst(of []*Thing) (is runstatus.Health) {
 	for _, t := range of {
-		if h := t.health(); slices.Index(healthsByWorst, h) > slices.Index(healthsByWorst, is) {
-			is = h
-		}
+		is = runstatus.Worse(is, t.health())
 	}
 	return is
 }

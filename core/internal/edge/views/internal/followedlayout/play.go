@@ -281,7 +281,7 @@ func (p *played) play() runstatus.FollowedPlay {
 		drawn := runstatus.FollowedLight{Line: at, From: when(lit.from), To: when(lit.to)}
 		for _, e := range lit.brings {
 			if carriesHealth(e) {
-				drawn.Health = worse(drawn.Health, cmp.Or(p.change.Ran[e.Name].Health, runstatus.HealthNone))
+				drawn.Health = runstatus.Worse(drawn.Health, cmp.Or(p.change.Ran[e.Name].Health, runstatus.HealthNone))
 			}
 		}
 		if p.change.Quiet {
@@ -314,13 +314,6 @@ func (p *played) play() runstatus.FollowedPlay {
 		is.Took = max(is.Took, all[len(all)-1])
 	}
 	return is
-}
-
-func worse(a, b runstatus.Health) runstatus.Health {
-	if slices.Index(healthsByWorst, b) > slices.Index(healthsByWorst, a) {
-		return b
-	}
-	return a
 }
 
 func cameInto(c *Change, at func(word string) int) (into []runstatus.FollowedArrival) {

@@ -7,6 +7,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/lettering"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/routes"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
@@ -197,9 +198,7 @@ func (l *listLayout) ofRemotes() (remotes [][]Row) {
 				if isBad(r.Health) {
 					bad++
 				}
-				if slices.Index(healthsByWorst, r.Health) > slices.Index(healthsByWorst, more.Health) {
-					more.Health = r.Health
-				}
+				more.Health = runstatus.Worse(more.Health, r.Health)
 			}
 			if bad > 0 {
 				more.Says = words.Capitalize(needMe(bad))
@@ -540,14 +539,14 @@ func (l *listLayout) wayInAList(from, to *mark, _, _ *Evaluator) route {
 	under, isARow := at{X: in.X, Y: in.Y + 3}, l.isARow(to)
 	switch {
 	case to == l.bars:
-		return route{points: plain(out, at{X: in.X, Y: out.Y}), faint: from.Kind == state}
+		return route{points: routes.Plain(out, at{X: in.X, Y: out.Y}), faint: from.Kind == state}
 	case from.Key == "its start":
 		return route{points: along(4, out, l.toRow-12, under), faint: true, unseen: true}
 	case from.lane > 0 && isARow && from.fold == "":
 		l.joint(from.lane, under.Y)
 		return route{points: along(4, out, from.lane, under)}
 	case from.lane > 0 && isARow, from.Kind == box && to.Row != from.Row, from.fold != "" || to.fold != "" && from.Row != to.Row:
-		return route{points: curve(out, in), unseen: true}
+		return route{points: routes.Curve(out, in), unseen: true}
 	}
 	return route{points: straight(out, in), faint: from.Kind == state}
 }
@@ -568,7 +567,7 @@ func (l *listLayout) theList(to float64) {
 	for _, item := range l.items {
 		key := item.key + inTheList
 		is := l.put(mark{FollowedMark: runstatus.FollowedMark{Key: key, Kind: reached, Row: item.key, X: x + l.listWide/2, Y: item.y, Width: l.listWide - 8, Height: item.height - 1, Radius: rounded(5)}})
-		points := plain(at{X: l.bars.X + l.bars.Width/2, Y: item.y}, at{X: x, Y: item.y})
+		points := routes.Plain(at{X: l.bars.X + l.bars.Width/2, Y: item.y}, at{X: x, Y: item.y})
 		l.lines = append(l.lines, &line{FollowedLine: runstatus.FollowedLine{From: l.bars.Key, To: is.Key, Points: points}, forOnly: item.by, forPieces: item.pieces})
 		l.disc(mark{FollowedMark: runstatus.FollowedMark{Key: "health of " + key, Of: key, Kind: status, Health: item.health}, with: is}, x+pad+4, item.y, radius)
 		name, says := lettering.Cut(item.name, nameSize, l.listWide*.56), item.says
