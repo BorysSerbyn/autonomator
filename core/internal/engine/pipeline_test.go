@@ -799,6 +799,7 @@ func TestABusySensorStillHearsOfEachFileThatChanged(t *testing.T) {
 		}
 		return nil, nil
 	}, onStream(watchingMyFiles))
+	a.graph.listensToItsNewHooks(a.graph.dataFolder())
 	p := pipelineOf(t, a)
 	changed := func(file string) {
 		p.heard(watchingMyFiles, []occurrence.Observed{{ID: file, At: time.Now()}})

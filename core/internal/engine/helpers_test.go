@@ -195,6 +195,13 @@ func (g *graph) afterEachChange(f func(changed []string, shown bool)) {
 	})
 }
 
+func (g *graph) listensToItsNewHooks(n thing) {
+	_ = g.writer.apply(&changeOf[thing]{n, func(n thing) error {
+		g.listensFromNow(slices.Values([]thing{n}))
+		return nil
+	}})
+}
+
 type everythingChanged struct{}
 
 func (*everythingChanged) apply(g *graph) error {
