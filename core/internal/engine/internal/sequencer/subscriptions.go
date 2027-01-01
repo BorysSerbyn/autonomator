@@ -214,10 +214,21 @@ func (s *Sequencer) anEvaluatorHears(t Topic) bool {
 	return slices.ContainsFunc(s.heardBy[t], func(h Hook) bool { return h.Kind() == Evaluator })
 }
 
-func (s *Sequencer) Subscribers() []Hook {
+func (s *Sequencer) Subscribers(that func(h Hook) bool) (out []Hook) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return slices.Collect(maps.Keys(s.hears))
+	for h := range s.hears {
+		if that(h) {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+func (s *Sequencer) Hears(h Hook) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.hears[h] != nil
 }
 
 func (s *Sequencer) HearsAlready(h Hook, these []Topic) bool {

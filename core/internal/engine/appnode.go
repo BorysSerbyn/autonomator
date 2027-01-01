@@ -30,6 +30,7 @@ type appNode struct {
 	lastChanges lastChanges
 	rememberer  *Controller
 	followers   namedValue[pointers[*follower]]
+	stillOwing  namedValue[stillOwing]
 	topOfTheStatus
 	listsOfTheApp
 	notifications *evaluating.Output[*gathered]
@@ -37,6 +38,11 @@ type appNode struct {
 	remotes       *evaluating.Output[*AsOf[[]runstatus.Remote]]
 	providers     *evaluating.Output[*AsOf[[]Provider]]
 	listable      *evaluating.Output[[]listable]
+}
+
+type stillOwing struct {
+	after time.Time
+	by    []string
 }
 
 const thatItBegan = "that it began"

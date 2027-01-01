@@ -34,19 +34,24 @@ func (n *configFile) Implies() (says desired.Says) {
 }
 
 func (n *configFile) toTakeIn() (string, bool) {
+	there, looked := n.isOnDisk()
+	return there, looked && n.differsFrom(there)
+}
+
+func (n *configFile) isOnDisk() (version string, looked bool) {
 	is := n.g.dataFolder().onDisk()
-	return is.config, is.things != nil && n.differsFrom(is.config)
+	return is.config, is.things != nil
 }
 
 func takeConfig(_ context.Context, a *App, later tryAgain) (ownChange[*configFile], error) {
-	was := a.graph.config().taken.Load()
+	writes := a.graph.config().written()
 	there, _ := a.graph.config().toTakeIn()
 	read, again := readConfig(a.Layout.Config())
 	if again {
 		later(readAgain)
 	}
 	return func(n *configFile) error {
-		n.took(was, there, again)
+		n.took(there, writes, again)
 		return n.content.holds(*read)
 	}, nil
 }

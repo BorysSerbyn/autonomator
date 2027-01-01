@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -278,6 +279,30 @@ func begun(t testing.TB, p *pipeline) *pipeline {
 }
 
 func ranByHand(a *App, h Hook) error { return a.graph.run(context.Background(), h) }
+
+func hooksThatRan(t testing.TB, g *graph) (sinceLast func() []string) {
+	g.sequencer.Going.Wait()
+	var mu sync.Mutex
+	var ran []string
+	stands := g.sequencer.Stands
+	g.sequencer.Stands = func(h sequencer.Hook) bool {
+		mu.Lock()
+		ran = append(ran, h.Name())
+		mu.Unlock()
+		return stands(h)
+	}
+	t.Cleanup(func() {
+		g.sequencer.Going.Wait()
+		g.sequencer.Stands = stands
+	})
+	return func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		is := ran
+		ran = nil
+		return is
+	}
+}
 
 func heardBy(g *graph, ev occurrence.Observed) (hooks []Hook) {
 	for h := range g.hooks {

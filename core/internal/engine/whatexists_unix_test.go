@@ -17,7 +17,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -326,21 +325,18 @@ func TestAChangedFileTriggersOnlyItsOwnThing(t *testing.T) {
 		writeFile(t, automations.PromptPath(a.Layout.Automations(), name), standup)
 	}
 	told(t, a)
-	triggered := func() (names []string) {
-		for _, h := range heardBy(g, sequencer.Event{Stream: stateChanges, At: time.Now(), Parts: []occurrence.Part{{Name: g.dataFolder().Key(), ToAny: true}}}) {
-			if k := h.Kind(); k == sequencer.Builder || k == sequencer.Controller {
-				names = append(names, h.Name())
-			}
-		}
-		return names
+	ran := hooksThatRan(t, g)
+	look := func() []string {
+		g.asksFor(t.Context(), g.dataFolder().looker)
+		g.sequencer.Going.Wait()
+		return slices.DeleteFunc(ran(), func(name string) bool { return !strings.HasPrefix(name, "take in the file of") })
 	}
-	if names := triggered(); len(names) != 0 {
-		t.Fatalf("triggered with nothing to take in: %q", names)
+	if names := look(); len(names) != 0 {
+		t.Fatalf("took in with nothing changed: %q", names)
 	}
 	writeFile(t, automations.PromptPath(a.Layout.Automations(), "two"), standup+"More.\n")
-	g.withNothingFollowing(func() { _ = g.run(t.Context(), g.dataFolder().looker) })
-	if names := triggered(); !slices.Equal(names, []string{"take in the file of automation two"}) {
-		t.Fatalf("triggered: %q", names)
+	if names := look(); !slices.Equal(names, []string{"take in the file of automation two"}) {
+		t.Fatalf("took in: %q", names)
 	}
 }
 

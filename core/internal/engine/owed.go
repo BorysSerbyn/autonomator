@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"slices"
 	"time"
 
@@ -49,11 +50,31 @@ func (n *automation) owes() (is owed) {
 	return is
 }
 
-func (n *automation) owesSomething(string) bool { return !n.owes().nothing() }
+const stillOwes = "still owes"
 
-func (n *runHistory) owesSomething(part string) bool {
-	of := n.g.automation(n.name)
-	return of != nil && of.owesSomething(part)
+func stillOwedBy(n *automation) fromStateChange {
+	return changeToIts(&appNode{}, n.Key()+" "+stillOwes)
+}
+
+func (n *appNode) saysWhoStillOwes(context.Context, *App, tryAgain) (ownChange[*appNode], error) {
+	is := stillOwing{after: n.g.clock().read().at}
+	for of := range all[*automation](n.g) {
+		if of.catchesUp() || !of.owes().nothing() {
+			is.by = append(is.by, stillOwedBy(of).part)
+		}
+	}
+	switch {
+	case len(is.by) == 0 && n.stillOwing.Load() == nil:
+		return nil, nil
+	case len(is.by) == 0:
+		return func(n *appNode) error { n.stillOwing.Store(nil); return nil }, nil
+	}
+	return func(n *appNode) error {
+		for _, piece := range is.by {
+			n.g.writer.says(change{piece, whoeverNamesIt})
+		}
+		return n.stillOwing.holds(is)
+	}, nil
 }
 
 func (n *automation) asksToRun() (whys []occurrence.Actual) {

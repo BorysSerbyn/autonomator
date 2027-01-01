@@ -22,6 +22,8 @@ type hook struct {
 	runs   func(ctx context.Context, by Fired) error
 }
 
+func anyHook(Hook) bool { return true }
+
 func (h *hook) Name() string          { return h.name }
 func (h *hook) Kind() Kind            { return h.kind }
 func (h *hook) AtMost() time.Duration { return h.atMost }
@@ -44,7 +46,7 @@ func onAFakeClock(t *testing.T, test func(t *testing.T, r *recorder)) {
 			Going:      &going.Count{},
 			Changes:    stateChanges,
 			WhatsOver:  Event{Stream: stateChanges, Type: "a change is over"},
-			Stands:     func(Hook) bool { return true },
+			Stands:     anyHook,
 			StuckOrNot: func(string) {},
 			Between:    func(do func()) { do() },
 		}}

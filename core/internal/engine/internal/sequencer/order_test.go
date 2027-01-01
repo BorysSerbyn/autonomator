@@ -214,7 +214,7 @@ func TestACircleOfEvaluatorsAndAStreamOfAStreamAreRefusedAndChangeNothing(t *tes
 		if _, err := r.Subscribe(map[Hook][]Topic{&hook{name: "mail", kind: Stream}: {{From: "calls"}}}); err == nil {
 			t.Error("a stream listens to a stream")
 		}
-		if is := r.Subscribers(); !slices.Equal(is, []Hook{one}) || !r.HearsAlready(one, []Topic{{From: stateChanges}}) || r.Step(one) != 1 {
+		if is := r.Subscribers(anyHook); !slices.Equal(is, []Hook{one}) || !r.HearsAlready(one, []Topic{{From: stateChanges}}) || r.Step(one) != 1 {
 			t.Errorf("it's now %v", is)
 		}
 	})

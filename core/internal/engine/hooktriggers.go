@@ -33,8 +33,9 @@ type fromOutside struct {
 }
 
 type fromStateChange struct {
-	part string
-	of   string
+	part   string
+	of     string
+	covers []fromStateChange
 	gate
 	brings func(part string) bool
 }
@@ -63,11 +64,6 @@ func (g gate) only() evaluating.Input[bool] {
 }
 
 func (t fromOutside) bringing(brings func(ev occurrence.Observed) bool) fromOutside {
-	t.brings = brings
-	return t
-}
-
-func (t fromStateChange) bringing(brings func(part string) bool) fromStateChange {
 	t.brings = brings
 	return t
 }
@@ -105,6 +101,10 @@ func changeToIts(n statustree.Node, value string) fromStateChange {
 	return fromStateChange{part: partOf(n.Key(), value), of: n.Key()}
 }
 
+func toldByMany(what string) fromStateChange {
+	return fromStateChange{part: partOf(theAppsKey, what)}
+}
+
 func (t fromOutside) onlyWhile(on evaluating.Input[bool]) fromOutside {
 	t.while = on
 	return t
@@ -131,7 +131,7 @@ func (t fromStateChange) hears(_ string, ev occurrence.Observed) bool {
 		return true
 	}
 	if t.part != anyPart {
-		return t.brings == nil || t.brings(t.part)
+		return true
 	}
 	return slices.ContainsFunc(ev.Parts, func(p occurrence.Part) bool { return p.ToAny && t.brings(p.Name) })
 }
@@ -210,4 +210,17 @@ func (t fromWithin) shownAs(by *runstatus.Waker) {
 		return
 	}
 	t.fromStateChange.shownAs(by)
+}
+
+func (g *graph) wider(by statustree.Node, what string, covers ...fromStateChange) fromStateChange {
+	is := changeToIts(by, what)
+	is.of, is.covers = covers[len(covers)-1].of, covers
+	for _, t := range covers {
+		g.alsoTells(by, t, is)
+	}
+	return is
+}
+
+func (g *graph) alsoTells(by statustree.Node, narrower, wider fromStateChange) {
+	g.writer.wider.Covers(by, wider.part, narrower.part)
 }

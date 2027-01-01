@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
@@ -89,8 +88,6 @@ func (n *runHistory) joined(g *graph) {
 }
 
 func costMoney(e *history.Entry) bool { return e.Result != nil && e.Result.CostUSD > 0 }
-
-func isAHistory(key string) bool { return strings.HasPrefix(key, historyKey) }
 
 func tookTime(e history.Entry) bool {
 	return e.Outcome.Started() && (e.FinishedAt == nil || !e.FinishedAt.Equal(e.StartedAt))

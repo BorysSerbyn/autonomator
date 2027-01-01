@@ -149,51 +149,47 @@ type hasAFile interface {
 	rewrote()
 }
 
-type ownFile struct{ taken value[fileTaken] }
+type ownFile struct {
+	taken  value[fileTaken]
+	writes namedValue[int]
+}
 
 type fileTaken struct {
 	version string
+	writes  int
 	again   bool
-	written bool
 	at      time.Time
 }
 
 func (f *ownFile) TakenIn() bool { return f.taken.Load() != nil }
 
 func (f *ownFile) differsFrom(there string) bool {
+	return f.isToTakeAgain() || f.taken.Load().version != there
+}
+
+func (f *ownFile) isToTakeAgain() bool {
 	was := f.taken.Load()
-	return was == nil || was.again || was.version != there
+	return was == nil || was.again || was.writes != f.written()
 }
 
-func (f *ownFile) rewrote() {
-	if was := f.taken.Load(); was != nil {
-		f.taken.Store(&fileTaken{was.version, true, true, was.at})
+func (f *ownFile) written() int {
+	if is := f.writes.Load(); is != nil {
+		return *is
 	}
+	return 0
 }
 
-func (f *ownFile) rewritten(of thing) fromStateChange {
-	return fromStateChange{part: of.Key(), brings: func(string) bool {
-		is := f.taken.Load()
-		return is != nil && is.written
-	}}
+func (f *ownFile) rewrote() { _ = f.writes.holds(f.written() + 1) }
+
+func (f *ownFile) took(version string, writes int, again bool) {
+	f.taken.Store(&fileTaken{version, writes, again, time.Now()})
 }
 
-func (f *ownFile) took(was *fileTaken, version string, again bool) {
-	written := f.taken.Load() != was
-	f.taken.Store(&fileTaken{version, again || written, written, time.Now()})
-}
-
-func (g *graph) taker[T takesWhatsItsOwn](of T, d deed, from thing, take deciding[T], rewritten ...isWithin) {
-	var taker *Controller
-	waiting := func() bool {
-		_, there := of.toTakeIn()
-		return there
-	}
-	hears := changeTo(from).bringing(func(string) bool { return waiting() || taker.whyFailed() != "" })
-	taker = g.builder(of, d, func(ctx context.Context, a *App, again tryAgain) (ownChange[T], error) {
-		if !waiting() {
+func (g *graph) taker[T takesWhatsItsOwn](of T, d deed, take deciding[T], hears fromStateChange) {
+	g.builder(of, d, func(ctx context.Context, a *App, again tryAgain) (ownChange[T], error) {
+		if _, there := of.toTakeIn(); !there {
 			return nil, nil
 		}
 		return take(ctx, a, again)
-	}, hears, rewritten...)
+	}, hears)
 }

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -154,6 +153,8 @@ func (g *graph) haveTheirLines(stream string, log streams.Log) error {
 	return errors.Join(errs...)
 }
 
+var whatHasALine = toldByMany("what has a line")
+
 func (g *graph) letsGoOfWhatEnded[T thing](of T, stream string, log func(T) *stateAndLog) {
 	g.controller(of, does("let go of the events of "+stream+" that ended in a line").shortly("let go of what ended in a line"), func(_ context.Context, _ *App, again tryAgain) (ownChange[T], error) {
 		if ended, unread := g.whatEndedInALine(log(of).log()); len(ended) == 0 && (unread != nil || !log(of).log().SomeMayBeOver()) {
@@ -166,10 +167,7 @@ func (g *graph) letsGoOfWhatEnded[T thing](of T, stream string, log func(T) *sta
 			}
 			return nil
 		}, nil
-	}, anyThing(func(part string) bool {
-		_, name, _ := strings.Cut(part, ":")
-		return log(of).log().WaitsFor(name) && (isAHistory(part) || strings.HasPrefix(part, automationKey))
-	}))
+	}, whatHasALine)
 }
 
 type asItsLogsSay struct{}

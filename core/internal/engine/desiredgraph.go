@@ -32,6 +32,15 @@ func saidBy(n statustree.Node) desired.Says {
 
 type decidesForOthers interface{ decidesWhatOthersSay() }
 
+const whatsAskedToExist = "what's asked to exist"
+
+func (n *appNode) asksAnew(told map[string]bool) (stream string, so bool) {
+	for part, toAny := range told {
+		so = so || toAny && n.saysAnew(part)
+	}
+	return partOf(n.Key(), whatsAskedToExist), so
+}
+
 func (n *appNode) saysAnew(part string) bool {
 	x := n.exists.At(part)
 	if _, decides := x.(decidesForOthers); decides || part == n.Key() {
