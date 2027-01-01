@@ -8,7 +8,7 @@ import (
 
 func TestAHookTakesAlongAllThatWaitsForItUnlessEachIsItsOwnWork(t *testing.T) {
 	onAFakeClock(t, func(t *testing.T, r *recorder) {
-		for name, kind := range map[string]Kind{"builder": Builder, "sensor": Sensor, "pruner": Pruner, "controller": Controller, "actuator": Actuator, "automator": Automator, "reporter": Reporter} {
+		for name, kind := range map[string]Kind{"builder": Builder, "sensor": Sensor, "unawaited": Unawaited, "controller": Controller, "actuator": Actuator, "automator": Automator, "reporter": Reporter} {
 			r.hook(name, kind, time.Second, name+" hears")
 			for _, what := range []string{"a", "b", "c"} {
 				r.Takes(t.Context(), Event{Stream: name + " hears", Type: what})

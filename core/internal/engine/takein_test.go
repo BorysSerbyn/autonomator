@@ -5,6 +5,7 @@ package engine
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -310,4 +311,38 @@ func TestEveryFileOfABigDropIsTakenInWhileTheDataFolderIsBusy(t *testing.T) {
 	<-heardLast
 	close(free)
 	waitUntil(t, "every file to be taken in", func() bool { return len(slices.Collect(installed[*automation](a.graph))) == dropped+1 })
+}
+
+type answersLate struct {
+	fileStore
+	once <-chan struct{}
+}
+
+func (s answersLate) names(l Layout) ([]string, error) {
+	<-s.once
+	return s.fileStore.names(l)
+}
+
+func TestACommandWaitsNoLongerThanItWantsForADataFolderThatDoesntAnswer(t *testing.T) {
+	a := testApp(t)
+	p := pipelineOf(t, a)
+	p.sequencer.Going.Wait()
+	was, answers := fileStores, make(chan struct{})
+	fileStores = append([]fileStore{answersLate{was[0], answers}}, was[1:]...)
+	ctx, enough := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer enough()
+	settled := make(chan error, 1)
+	go func() { settled <- a.graph.settle(ctx) }()
+	select {
+	case err := <-settled:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("it's told %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("it still waits")
+		defer func() { <-settled }()
+	}
+	close(answers)
+	p.sequencer.Going.Wait()
+	fileStores = was
 }

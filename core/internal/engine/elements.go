@@ -15,19 +15,19 @@ import (
 )
 
 func (f *flow[In, Out]) inForceAs() evaluating.Input[*runstatus.Element] {
-	only := evaluating.Each(f.triggers, func(ts []In) (each []evaluating.Input[bool]) {
+	shown := evaluating.Each(f.triggers, func(ts []In) (each []evaluating.Input[bool]) {
 		for _, t := range ts {
-			each = append(each, t.only())
+			each = append(each, t.shownWhile())
 		}
 		return each
 	})
-	return evaluating.Of2(f.triggers, only, func(ts []In, only []bool) *runstatus.Element {
-		if !slices.Contains(only, true) {
+	return evaluating.Of2(f.triggers, shown, func(ts []In, shown []bool) *runstatus.Element {
+		if !slices.Contains(shown, true) {
 			return nil
 		}
 		is := &runstatus.Element{Kind: shownAs[f.kind], Name: f.does.name, Short: f.does.short}
 		for i, t := range ts {
-			if only[i] {
+			if shown[i] {
 				t.shownAs(&is.WokenBy)
 			}
 		}
@@ -55,7 +55,7 @@ func (f *flow[In, Out]) stuck() *problem.Problem {
 		Fix: said.T("if the computer is asking you for something, such as to unlock the Keychain or keyring, answer it; if not, ", restartTheDaemon()), Severity: problem.Error, PassesPause: true}
 }
 
-var shownAs = map[sequencer.Kind]runstatus.ElementKind{sequencer.Sensor: runstatus.Sensor, sequencer.Builder: runstatus.Controller, sequencer.Controller: runstatus.Controller, sequencer.Pruner: runstatus.Controller, sequencer.Actuator: runstatus.Actuator}
+var shownAs = map[sequencer.Kind]runstatus.ElementKind{sequencer.Sensor: runstatus.Sensor, sequencer.Builder: runstatus.Controller, sequencer.Controller: runstatus.Controller, sequencer.Unawaited: runstatus.Controller, sequencer.Actuator: runstatus.Actuator}
 
 func own[In input, Out output](g *graph, of thing, kind sequencer.Kind, d deed, on []In, act action[Out]) *flow[In, Out] {
 	f := &flow[In, Out]{g: g, node: of, failures: &of.tendedBy().failed, needed: &of.tendedBy().neededSince, kind: kind, does: d, triggers: evaluating.Fixed(on), act: act}

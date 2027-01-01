@@ -16,14 +16,15 @@ const whatJustHappened = "what just happened"
 type happening struct{ on, what string }
 
 var (
-	changedOutside  = happening{whatJustHappened, "changed outside"}
-	wasRefused      = happening{whatJustHappened, "was refused"}
-	isSetUpAnew     = happening{whatJustHappened, "is set up differently than it was read"}
-	isAboutToBeUsed = happening{whatJustHappened, "is about to be used"}
-	theAppStarts    = happening{whatJustHappened, "is starting"}
-	theAppBegan     = happening{whatJustHappened, "began"}
-	theAppStarted   = happening{whatJustHappened, "started"}
-	usesAnotherPath = happening{whatJustHappened, "uses another PATH"}
+	changedOutside    = happening{whatJustHappened, "changed outside"}
+	wasRefused        = happening{whatJustHappened, "was refused"}
+	isSetUpAnew       = happening{whatJustHappened, "is set up differently than it was read"}
+	isAboutToBeUsed   = happening{whatJustHappened, "is about to be used"}
+	itsFilesAreNeeded = happening{whatJustHappened, "its files are about to be used"}
+	theAppStarts      = happening{whatJustHappened, "is starting"}
+	theAppBegan       = happening{whatJustHappened, "began"}
+	theAppStarted     = happening{whatJustHappened, "started"}
+	usesAnotherPath   = happening{whatJustHappened, "uses another PATH"}
 )
 
 func (h happening) to[T statustree.Node](things ...T) (evs []sequencer.Event) {
@@ -59,26 +60,26 @@ func (g *graph) followsForAMinute(ctx context.Context, evs []sequencer.Event) er
 	return g.follows(enough, evs)
 }
 
-func (f *flow[In, Out]) alsoHears(each ...fromOutside) *flow[In, Out] {
-	f.told = append(f.told, each...)
+func (f *flow[In, Out]) alsoHears(each ...In) *flow[In, Out] {
+	f.triggers = evaluating.Fixed(append(evaluating.Now(f.triggers), each...))
 	return f
 }
 
-func (f *flow[In, Out]) alsoHearsWhileOn(each ...fromOutside) *flow[In, Out] {
-	on := evaluating.Now(f.triggers)[0].only()
-	for _, t := range each {
-		f.told = append(f.told, t.onlyWhile(on))
+func whileOn(s *Sensor, each ...fromOutside) *Sensor {
+	on := evaluating.Now(s.triggers)[0].while
+	for i := range each {
+		each[i] = each[i].onlyWhile(on)
 	}
-	return f
+	return s.alsoHears(each...)
 }
 
 func looksWhenTold(s *Sensor) {
-	s.alsoHearsWhileOn(isAboutToBeUsed.about(s.node.Key()), theAppStarted.about(theAppsKey), aCheckOfEverything.about(theAppsKey),
+	whileOn(s, isAboutToBeUsed.about(s.node.Key()), theAppStarted.about(theAppsKey), aCheck.about(theAppsKey),
 		isSetUpAnew.about(s.node.Key()).bringing(func(occurrence.Observed) bool { return s.outdated != nil && s.outdated() }))
 }
 
-func (f *flow[In, Out]) isLocal() *flow[In, Out] {
-	return f.alsoHearsWhileOn(theAppStarts.about(theAppsKey), whatsLeftToSetUp.about(theAppsKey))
+func local(s *Sensor) *Sensor {
+	return whileOn(s, theAppStarts.about(theAppsKey), whatsLeftToSetUp.about(theAppsKey))
 }
 
 func (f *flow[In, Out]) outdatedWhile(so func() bool) *flow[In, Out] {

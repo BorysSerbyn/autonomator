@@ -27,7 +27,6 @@ type (
 
 type Hook interface {
 	sequencer.Hook
-	inForce() bool
 	hearsOf() []sequencer.Topic
 	alwaysHearsTheSame() bool
 	takes(ev occurrence.Observed) bool
@@ -45,7 +44,6 @@ type flow[In input, Out output] struct {
 	pace     pace
 	last     lastRun
 	triggers evaluating.Input[[]In]
-	told     []fromOutside
 	outdated func() bool
 	act      action[Out]
 }
@@ -59,10 +57,6 @@ type action[Out output] func(ctx context.Context, a *App, by sequencer.Fired) (O
 
 func (f *flow[In, Out]) Name() string { return f.does.name }
 
-func (f *flow[In, Out]) inForce() bool {
-	return slices.ContainsFunc(evaluating.Now(f.triggers), func(t In) bool { return t.inForce() })
-}
-
 func (f *flow[In, Out]) of() statustree.Node { return f.node }
 
 func (f *flow[In, Out]) Kind() sequencer.Kind { return f.kind }
@@ -70,7 +64,7 @@ func (f *flow[In, Out]) Kind() sequencer.Kind { return f.kind }
 func (f *flow[In, Out]) AtMost() time.Duration { return f.does.atMost }
 
 func (f *flow[In, Out]) hearsOf() []sequencer.Topic {
-	return append(topicsOf(evaluating.Now(f.triggers)), topicsOf(f.told)...)
+	return topicsOf(evaluating.Now(f.triggers))
 }
 
 func (f *flow[In, Out]) alwaysHearsTheSame() bool { return len(f.triggers.Triggers()) == 0 }
@@ -84,12 +78,8 @@ func topicsOf[In input](triggers []In) []sequencer.Topic {
 }
 
 func (f *flow[In, Out]) Wants(ev sequencer.Event, again bool) bool {
-	return f.kind == sequencer.Evaluator || anyWants(evaluating.Now(f.triggers), f.Name(), ev, again) || anyWants(f.told, f.Name(), ev, again)
-}
-
-func anyWants[In input](triggers []In, hook string, ev sequencer.Event, again bool) bool {
-	return slices.ContainsFunc(triggers, func(t In) bool {
-		return (ev.Type == justSubscribed || t.wants().isIn(ev)) && t.inForce() && t.hears(hook, ev) && (!again || t.takesOn() == nil)
+	return f.kind == sequencer.Evaluator || slices.ContainsFunc(evaluating.Now(f.triggers), func(t In) bool {
+		return (ev.Type == justSubscribed || t.wants().isIn(ev)) && t.inForce() && t.hears(f.Name(), ev) && (!again || t.takesOn() == nil)
 	})
 }
 

@@ -15,7 +15,7 @@ import (
 )
 
 func (g *graph) prunes[T thing](of T, d deed, prune deciding[T]) {
-	g.controls(of, sequencer.Pruner, d, func(ctx context.Context, a *App, by sequencer.Fired) (ownChange[T], error) {
+	g.controls(of, sequencer.Unawaited, d, func(ctx context.Context, a *App, by sequencer.Fired) (ownChange[T], error) {
 		if !takenIn(g.config()) || !takenIn(of) {
 			return nil, nil
 		}

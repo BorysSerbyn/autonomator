@@ -1,9 +1,11 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"io"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -17,6 +19,7 @@ type runAsk struct {
 	log                  io.Writer
 	begun                chan struct{}
 	done                 chan struct{}
+	taken                atomic.Bool
 	beginning, answering sync.Once
 	recorded             func(ctx context.Context) error
 	res                  *RunResult
@@ -65,5 +68,8 @@ func (g *graph) asks(ctx context.Context, ask *runAsk) {
 		ask.answer(nil, errNotInstalled(name))
 		return
 	}
-	g.sequencer.Takes(ctx, asking(aRun, now.Format(time.RFC3339Nano), now, ask.occ, ask))
+	heard := g.sequencer.Heard(ctx, false, asking(aRun, now.Format(time.RFC3339Nano), now, ask.occ, ask))
+	if err := heard(ctx); ctx.Err() == nil && !ask.taken.Load() {
+		ask.answer(nil, cmp.Or(err, errNotInstalled(name)))
+	}
 }

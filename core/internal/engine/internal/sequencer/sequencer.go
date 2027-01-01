@@ -41,6 +41,7 @@ type Sequencer struct {
 	inLine     [kinds]inSteps
 	busy       [kinds]int
 	evaluators evaluators
+	yetToLook  yetToLook
 	limit      limit
 	moved      chan struct{}
 	closing    bool
@@ -49,10 +50,9 @@ type Sequencer struct {
 
 type waiting struct {
 	to        Hook
-	newcomers []newcomer
+	newcomers []Hook
 	events    []Event
 	again     bool
-	firstLook bool
 	because   []*passing.Change
 	awaited   awaited
 	came      int
@@ -60,6 +60,22 @@ type waiting struct {
 
 func (w *waiting) isTheSame(as *waiting) bool {
 	return w.to == as.to && w.again == as.again && slices.EqualFunc(w.events, as.events, Event.IsTheSame)
+}
+
+func (w *waiting) isTheNextTickAfter(one *waiting) bool {
+	if w.to == nil || w.to != one.to || w.to.Kind() != Sensor || w.again != one.again {
+		return false
+	}
+	_, ticked := isATick(w.events)
+	was, waits := isATick(one.events)
+	return ticked && waits && !was.ComesBack()
+}
+
+func isATick(evs []Event) (occurrence.Tick, bool) {
+	if len(evs) != 1 {
+		return occurrence.Tick{}, false
+	}
+	return occurrence.TickOf(evs[0])
 }
 
 func (w *waiting) joins(as *waiting) {
@@ -71,6 +87,11 @@ func (w *waiting) joins(as *waiting) {
 func addsTo(line []*waiting, w *waiting) []*waiting {
 	if at := slices.IndexFunc(line, w.isTheSame); at >= 0 {
 		line[at].joins(w)
+		return line
+	}
+	if at := slices.IndexFunc(line, w.isTheNextTickAfter); at >= 0 {
+		w.joins(line[at])
+		line[at] = w
 		return line
 	}
 	return append(line, w)
@@ -173,7 +194,7 @@ func (s *Sequencer) holdsTheNewcomers(because []*passing.Change, who awaited) {
 			s.offered[kind] = append(s.offered[kind], w)
 		}
 	}
-	s.newcomers = [kinds][]newcomer{}
+	s.newcomers = [kinds][]Hook{}
 }
 
 func (s *Sequencer) offers(kind Kind) {
@@ -183,14 +204,14 @@ func (s *Sequencer) offers(kind Kind) {
 	to := w.newcomers
 	if to == nil {
 		for h := range s.hearing(w.events[0], kind) {
-			to = append(to, newcomer{h, false})
+			to = append(to, h)
 		}
 	}
 	s.mu.Unlock()
-	to = slices.DeleteFunc(to, func(h newcomer) bool { return !h.Wants(w.events[0], w.again) })
+	to = slices.DeleteFunc(to, func(h Hook) bool { return !h.Wants(w.events[0], w.again) })
 	s.mu.Lock()
 	for _, h := range to {
-		s.waitsInLine(&waiting{to: h.Hook, events: w.events, again: w.again, firstLook: h.isNew, because: w.because}, w.awaited)
+		s.waitsInLine(&waiting{to: h, events: w.events, again: w.again, because: w.because}, w.awaited)
 	}
 	s.offering[kind] = nil
 	w.awaited.ended(nil)
@@ -248,7 +269,7 @@ func (s *Sequencer) takesUp(h *hookNow) *waiting {
 	w := h.line[0]
 	h.line[0] = nil
 	h.line = h.line[1:]
-	takesAlongAllThatWaits(h, w)
+	s.takesAlongAllThatWaits(h, w)
 	h.run = &run{kind: h.kind, because: w.because, awaited: w.awaited}
 	s.busy[h.kind]++
 	s.triesNoLater(h)

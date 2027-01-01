@@ -519,3 +519,17 @@ func TestAnAppIsCheckedAsItsTrusted(t *testing.T) {
 		t.Fatalf("just trusted, it shows as not running: %q", v.RunningError)
 	}
 }
+
+func TestAnAppIsOpenedThoughItsRunningScriptDoesntAnswerOnce(t *testing.T) {
+	a := testApp(t)
+	d := t.TempDir()
+	silent, up, log := filepath.Join(d, "silent"), filepath.Join(d, "up"), filepath.Join(d, "log")
+	addApp(t, a, "cal-app", "if [ -f '"+silent+"' ]; then rm '"+silent+"'; exit 3; fi\n[ -f '"+up+"' ] || exit 1\n", "echo >> '"+log+"'\ntouch '"+up+"'\n", true)
+	e := a.graph.externalApp("cal-app")
+	e.running.Store(&runningRead{running: false, at: time.Now()})
+	must(t, a.graph.writer.apply(&appsClaimed{use: []*ExternalApp{e}}))
+	writeFile(t, silent, "")
+	if err := ranOn(a.graph, e.keeper); err != nil || starts(log) != 1 {
+		t.Errorf("started %d times: %v", starts(log), err)
+	}
+}
