@@ -3,6 +3,7 @@ package engine
 import (
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
@@ -236,24 +237,24 @@ func actionNeeds(def *automationDefinition, provider string) (needs Dependencies
 
 type automation struct {
 	installedWith[automationDefinition, *automationDefinition]
-	settings    value[map[string]string]
-	memories    value[memory.List]
-	paused      value[pause]
-	automator   *Automator
-	runsMissed  *Actuator
-	runsGaps    *Actuator
-	set         *evaluating.Output[automationSet]
-	runsGo      *evaluating.Output[runsGo]
-	row         *evaluating.Output[row[HookFacts]]
-	ping        value[pingKept]
-	folderIs    value[folderRead]
-	heardPings  value[bool]
-	here        value[bool]
-	waiting     waitingNotices
-	place       ownValue[occurrence.Place]
-	keepsAPlace namedValue[bool]
-	told        value[toldOfGaps]
-	caughtUp    value[caughtUp]
+	settings   value[map[string]string]
+	memories   value[memory.List]
+	paused     value[pause]
+	automator  *Automator
+	runsMissed *Actuator
+	runsGaps   *Actuator
+	set        *evaluating.Output[automationSet]
+	runsGo     *evaluating.Output[runsGo]
+	row        *evaluating.Output[row[HookFacts]]
+	ping       value[pingKept]
+	folderIs   value[folderRead]
+	heardPings value[bool]
+	here       value[bool]
+	waiting    waitingNotices
+	place      ownValue[occurrence.Place]
+	owedLast   owedLast
+	told       value[toldOfGaps]
+	caughtUp   value[caughtUp]
 }
 
 func newAutomation(name string) *automation {
@@ -320,6 +321,12 @@ func (n *automation) pastRate() *said.Text {
 	return nil
 }
 
+const stillOwes = "still owes"
+
+type owedLast struct{ namedValue[time.Time] }
+
+func (*owedLast) name() string { return stillOwes }
+
 type savedAutomation struct {
 	savedInstallation
 	Paused     *pause            `json:"paused,omitempty"`
@@ -334,7 +341,6 @@ type savedAutomation struct {
 
 func (n *automation) isNowAt(is *occurrence.Place) {
 	n.place.Store(is)
-	n.keepsAPlace.Store(new(is != nil && is.Kept() != nil))
 }
 
 func (n *automation) saved() any {

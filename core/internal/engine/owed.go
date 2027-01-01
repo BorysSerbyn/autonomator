@@ -50,30 +50,21 @@ func (n *automation) owes() (is owed) {
 	return is
 }
 
-const stillOwes = "still owes"
-
-func stillOwedBy(n *automation) fromStateChange {
-	return changeToIts(&appNode{}, n.Key()+" "+stillOwes)
-}
-
 func (n *appNode) saysWhoStillOwes(context.Context, *App, tryAgain) (ownChange[*appNode], error) {
-	is := stillOwing{after: n.g.clock().read().at}
+	var owe []*automation
 	for of := range all[*automation](n.g) {
 		if of.catchesUp() || !of.owes().nothing() {
-			is.by = append(is.by, stillOwedBy(of).part)
+			owe = append(owe, of)
 		}
 	}
-	switch {
-	case len(is.by) == 0 && n.stillOwing.Load() == nil:
+	if len(owe) == 0 {
 		return nil, nil
-	case len(is.by) == 0:
-		return func(n *appNode) error { n.stillOwing.Store(nil); return nil }, nil
 	}
 	return func(n *appNode) error {
-		for _, piece := range is.by {
-			n.g.writer.says(change{piece, whoeverNamesIt})
+		for _, of := range owe {
+			of.owedLast.Store(new(n.g.clock().read().at))
 		}
-		return n.stillOwing.holds(is)
+		return nil
 	}, nil
 }
 

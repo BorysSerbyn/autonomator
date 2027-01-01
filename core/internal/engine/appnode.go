@@ -9,6 +9,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -19,7 +20,6 @@ type appNode struct {
 	boot        []part
 	desired     desiredGraph
 	exists      *existing.List
-	onceMade    func(came []thing) error
 	comesWith   namedValue[comesWithTheApp]
 	decider     *Controller
 	maker       *Controller
@@ -32,20 +32,14 @@ type appNode struct {
 	lastChanges lastChanges
 	rememberer  *Controller
 	followers   namedValue[pointers[*follower]]
-	stillOwing  namedValue[stillOwing]
 	topOfTheStatus
 	listsOfTheApp
 	notifications *evaluating.Output[*gathered]
 	toSetUp       *evaluating.Output[*ToSetUp]
-	keptOpen      *evaluating.Output[[]keepsAppsOpen]
+	appKeepers    *evaluating.Output[appKeepers]
 	remotes       *evaluating.Output[*AsOf[[]runstatus.Remote]]
 	providers     *evaluating.Output[*AsOf[[]Provider]]
 	listable      *evaluating.Output[[]listable]
-}
-
-type stillOwing struct {
-	after time.Time
-	by    []string
 }
 
 const thatItBegan = "that it began"
@@ -64,9 +58,20 @@ func (*hasStarted) name() string { return thatItStarted }
 
 func (n *appNode) isShown() bool { return n.started.Load() != nil }
 
-type keepsAppsOpen struct {
-	by   string
+type keepsOpen interface {
+	statustree.Node
+	keepsOpen() evaluating.Input[bool]
+}
+
+type appKeeper struct {
+	is   keepsOpen
 	apps []string
+}
+
+type appKeepers []appKeeper
+
+func (ks appKeepers) Same(as appKeepers) bool {
+	return slices.EqualFunc(ks, as, func(a, b appKeeper) bool { return a.is == b.is && slices.Equal(a.apps, b.apps) })
 }
 
 type streamsRunner struct{ *streams.Runner }

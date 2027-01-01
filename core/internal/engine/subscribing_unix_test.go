@@ -130,6 +130,28 @@ func TestAThingIsListenedForInTheWriteThatMakesItAndNoMoreInTheOneThatTakesItAwa
 	}
 }
 
+func TestWhatCameAndWentBeforeTheAppBeganIsNeverListenedFor(t *testing.T) {
+	a := testApp(t)
+	g, path := a.graph, automations.PromptPath(a.Layout.Automations(), "standup")
+	writeFile(t, path, standup)
+	worked(t, g.settle(t.Context()))
+	of := g.automation("standup")
+	if of == nil {
+		t.Fatal("it isn't made")
+	}
+	must(t, os.Remove(path))
+	worked(t, g.settle(t.Context()))
+	worked(t, g.writer.applyAndAwait(t.Context(), &changeOf[*automation]{of, func(n *automation) error { return n.restore(atomicfile.States{}, n.Key()) }}))
+	if g.automation("standup") != nil {
+		t.Fatal("it's still there, so this tests nothing")
+	}
+	pipelineOf(t, a)
+	g.sequencer.Going.Wait()
+	if differ := listsDiffer(g); len(differ) > 0 {
+		t.Errorf("once the app began: %q", differ)
+	}
+}
+
 func TestListsThatCouldntBeRenewedAreOnceTheyCan(t *testing.T) {
 	a := testApp(t)
 	g := pipelineOf(t, a).a.graph
@@ -200,10 +222,7 @@ func TestEveryStreamAHookListensToIsTold(t *testing.T) {
 			holds = append(holds, reflect.ValueOf(s).Elem())
 			told[partOf(n.Key(), logOf(s.Name))], told[partOf(n.Key(), howFarGoes(s.Name))] = true, true
 		}
-		switch s := n.(type) {
-		case *automation:
-			told[stillOwedBy(s).part] = true
-		case *Stream:
+		if s, is := n.(*Stream); is {
 			told[partOf(n.Key(), logOf(s.name))], told[partOf(n.Key(), howFarGoes(s.name))] = true, true
 		}
 		for _, in := range holds {
@@ -214,11 +233,15 @@ func TestEveryStreamAHookListensToIsTold(t *testing.T) {
 		told[e.puts.Name()] = true
 	}
 	for stream := range maps.Clone(told) {
-		for _, wider := range g.writer.wider.Over(stream) {
+		for _, wider := range g.wider.Over(stream) {
 			told[wider] = true
 		}
 	}
-	for h := range g.hooks {
+	hooks := slices.Collect(g.hooks)
+	for _, e := range g.evaluated {
+		hooks = append(hooks, e.hook)
+	}
+	for _, h := range hooks {
 		hears, restsOn := g.listOf(h)
 		for _, topic := range hears {
 			if topic.From == stateChanges {

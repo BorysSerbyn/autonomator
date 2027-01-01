@@ -15,13 +15,13 @@ import (
 const itsPlace = "place"
 
 func (n *automation) keepsItsPlace(g *graph) {
-	onTheClock := evaluating.Of2(&n.definition, &n.keepsAPlace, hasAPlace)
+	onTheClock := g.evaluator(n, "whether it's on the clock", evaluating.Of2(&n.definition, &n.place, isOnTheClock))
 	g.sensor(n, does("keep the place of automation "+n.name+" on the clock").shortly("keep its place on the clock"), n.hearsTheClock, onStream(theClock).onlyWhile(onTheClock))
 	g.controller(n, does("keep the place of automation "+n.name+" as it's turned off or edited").shortly("keep its place as it's turned off or edited"), n.placeAsItChanges, changeTo(n).onlyWhile(onTheClock))
 }
 
-func hasAPlace(def *automationDefinition, keepsAPlace *bool) bool {
-	return def.runs() && (def.Config.Schedule != "" || def.Config.Expect.Set()) || keepsAPlace != nil && *keepsAPlace
+func isOnTheClock(def *automationDefinition, place *occurrence.Place) bool {
+	return def.runs() && (def.Config.Schedule != "" || def.Config.Expect.Set()) || place != nil && place.Kept() != nil
 }
 
 func (n *automation) hearsTheClock(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*automation], error) {

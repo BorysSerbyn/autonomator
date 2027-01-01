@@ -78,12 +78,9 @@ func looksWhenTold(s *Sensor) {
 }
 
 func (f *flow[In, Out]) onlyIf(h happening, so func() bool) *flow[In, Out] {
-	act := f.act
-	f.act = func(ctx context.Context, a *App, by sequencer.Fired) (out Out, err error) {
-		if len(by.Observed) > 0 && !so() && !slices.ContainsFunc(by.Observed, func(ev sequencer.Event) bool { return ev.Stream != h.on || ev.Type != h.what }) {
-			return out, nil
-		}
-		return act(ctx, a, by)
+	heeds := f.heeds
+	f.heeds = func(ev sequencer.Event) bool {
+		return (heeds == nil || heeds(ev)) && (ev.Stream != h.on || ev.Type != h.what || so())
 	}
 	return f
 }

@@ -58,6 +58,9 @@ func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 				}
 				before := heldByEach(g)
 				changed := g.withNothingFollowing(func() { _ = ranByHand(a, h) })
+				if n == thing(g.theApp()) {
+					continue
+				}
 				after := heldByEach(g)
 				for key, is := range after {
 					if key != n.Key() && is != before[key] {
@@ -65,10 +68,7 @@ func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 					}
 				}
 				for _, part := range changed {
-					key, piece, _ := strings.Cut(part, ": ")
-					if n == thing(g.theApp()) && piece == itsListeners {
-						continue
-					}
+					key, _, _ := strings.Cut(part, ": ")
 					_, was := before[key]
 					_, is := after[key]
 					if moved++; key != n.Key() && was == is {

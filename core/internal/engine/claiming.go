@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -55,7 +56,7 @@ func (g *graph) keptApps(ctx context.Context, c Mutation, apps []*ExternalApp) e
 	}
 	var errs []error
 	for _, e := range apps {
-		if why := e.keeper.whyFailed(); why != "" {
+		if why := cmp.Or(e.decider.whyFailed(), e.keeper.whyFailed()); why != "" {
 			errs = append(errs, fmt.Errorf("%s: %s", e.name, why))
 		}
 	}

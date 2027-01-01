@@ -20,7 +20,7 @@ func TestAListMovesWithWhatItRestsOnUntilItsRenewed(t *testing.T) {
 	moves("mail: definition", "read the ping address", "check the folder")
 	l.RestsOn("check the folder", []string{"mail: folder"})
 	moves("mail: definition", "read the ping address")
-	l.Forget("read the ping address")
+	l.Forget(func(list string) bool { return list == "read the ping address" })
 	moves("mail: definition")
 	l.RestsOn("check the folder", nil)
 	if moves("mail: folder"); len(l.of) > 0 || len(l.on) > 0 {

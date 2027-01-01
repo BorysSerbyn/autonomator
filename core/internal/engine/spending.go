@@ -86,7 +86,7 @@ func (s spend) isFor(as spend) bool {
 	return s.StartedAt.Equal(as.StartedAt) && s.CostUSD == as.CostUSD
 }
 
-var whatRunsCost = toldByMany("what runs cost")
+var whatRunsCost = changeAcrossThings("what runs cost")
 
 func (n *spending) countsWhatRunsCost(context.Context, *App, tryAgain) (ownChange[*spending], error) {
 	if len(n.uncounted()) == 0 {

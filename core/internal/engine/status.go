@@ -70,7 +70,7 @@ func (g *graph) devMode() evaluating.Input[bool] {
 }
 
 func (g *graph) pagesShown() evaluating.Input[[]product.Page] {
-	return evaluating.State(partOf((&configFile{}).Key(), "content"), func() []product.Page {
+	return evaluating.State(partOf(configKey, itsContent), func() []product.Page {
 		installed, err := g.config().read().installedPages()
 		if err != nil {
 			return nil

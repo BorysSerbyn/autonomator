@@ -17,15 +17,11 @@ func (g *graph) tellsOfWhatChanged(by context.Context, said []change, awaited bo
 	return g.sequencer.Follows(by, signals...)
 }
 
-func signalOf(stream string) sequencer.Event {
-	return sequencer.Event{Stream: stateChanges, About: stream}
-}
-
 func (g *graph) whatIsTold(said []change) []sequencer.Event {
 	told := map[string]bool{}
 	tells := func(stream string) {
 		told[stream] = true
-		for _, wider := range g.writer.wider.Over(stream) {
+		for _, wider := range g.wider.Over(stream) {
 			told[wider] = true
 		}
 	}
@@ -35,10 +31,11 @@ func (g *graph) whatIsTold(said []change) []sequencer.Event {
 			tells(c.thing())
 		}
 	}
-	for _, asks := range g.writer.alsoTells {
-		if stream, so := asks(told); so {
-			tells(stream)
-		}
+	if g.theApp().asksAnew(said) {
+		tells(partOf(theAppsKey, whatsAskedToExist))
+	}
+	if g.lists.Changed(maps.Keys(told)) {
+		tells(partOf(theAppsKey, whoseListsMoved))
 	}
 	signals := make([]sequencer.Event, 0, len(told))
 	for _, stream := range slices.Sorted(maps.Keys(told)) {

@@ -248,7 +248,7 @@ func (n *automation) recall(gap openGap) (whole, lost occurrence.Actual, err err
 	return occurrence.Of(n.name, why.Origin(), kept...), occurrence.Of(n.name, why.Origin(), gone...), nil
 }
 
-var howCatchUpsWent = toldByMany("how catch-ups went")
+var howCatchUpsWent = changeAcrossThings("how catch-ups went")
 
 const isNewsFor = 24 * time.Hour
 

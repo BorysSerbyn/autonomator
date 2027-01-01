@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -420,4 +422,39 @@ func appRunning(a *App, name string) bool {
 	}
 	running, err := def.IsRunning(context.Background())
 	return err == nil && running
+}
+
+func TestAnAppIsOpenedThoughWhatKeepsAnotherOpenIsUnknown(t *testing.T) {
+	a := testApp(t)
+	shortAppWait(t)
+	p := photosApp(t, a)
+	another := filepath.Join(t.TempDir(), "running")
+	addApp(t, a, "another", "[ -e '"+another+"' ]\n", "touch '"+another+"'\n", true)
+	g := pipelineOf(t, a).a.graph
+	trustedProgram(t, a, "uses", "needs: [another]\n", "true\n")
+	setEnabled(t, a, "uses", true)
+	worked(t, g.says(t.Context(), isAboutToBeUsed.to(g.externalApp("another"))))
+	waitUntil(t, "the app it needs opened", func() bool { _, err := os.Stat(another); return err == nil })
+	g.sequencer.Going.Wait()
+	if differ := listsDiffer(g); len(differ) > 0 {
+		t.Errorf("lists that don't match the triggers: %q", differ)
+	}
+	must(t, errors.Join(os.Remove(p.marker), os.Remove(another)))
+	worked(t, g.writer.applyAndAwait(t.Context(), &changeOf[*automation]{g.automation("uses"), func(n *automation) error {
+		n.status = evaluating.NewOutput("broken", evaluating.Of1(evaluating.Fixed(0), func(int) *statustree.Status { panic("broken") }))
+		return nil
+	}}))
+	changeSetting(t, a, "apps.keep-open", "false")
+	for _, name := range []string{"photos", "another"} {
+		worked(t, g.openApps(t.Context(), name))
+		if !appRunning(a, name) {
+			t.Errorf("%s isn't open, and nothing says so", name)
+		}
+	}
+	if v := ok(asked(a).AppView("another"))(t); problemSaying(v.Problems, "can't decide for app another whether it should be open") == nil {
+		t.Errorf("nothing says that whether another should be open is unknown: %+v", v.Problems)
+	}
+	if v := ok(asked(a).AppView("photos"))(t); len(v.Problems) > 0 {
+		t.Errorf("what photos needs to know is known: %+v", v.Problems)
+	}
 }

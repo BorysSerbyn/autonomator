@@ -144,8 +144,10 @@ func (is *configRead) installedPages() ([]string, error) {
 	return is.values.List(settings.InstalledPages), is.unread
 }
 
+const itsContent = "content"
+
 func (g *graph) settings() evaluating.Input[settings.Values] {
-	return evaluating.State(partOf(configKey, "content"), func() settings.Values { return g.config().read().values })
+	return evaluating.State(partOf(configKey, itsContent), func() settings.Values { return g.config().read().values })
 }
 
 func (a *App) Settings() settings.Values { return a.graph.config().read().values }

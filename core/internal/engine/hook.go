@@ -43,6 +43,7 @@ type flow[In input, Out output] struct {
 	last     lastRun
 	triggers evaluating.Input[[]In]
 	outdated func() bool
+	heeds    func(ev sequencer.Event) bool
 	act      action[Out]
 }
 
@@ -83,6 +84,9 @@ func (f *flow[In, Out]) Wants(ev sequencer.Event, again bool) bool {
 }
 
 func (f *flow[In, Out]) Fire(ctx context.Context, by sequencer.Fired) error {
+	if f.heeds != nil && len(by.Observed) > 0 && !slices.ContainsFunc(by.Observed, f.heeds) {
+		return nil
+	}
 	if left := f.pace.left(f.last); left > 0 && !f.isNeededSince(f.last.ended) {
 		by.Again(left)
 		return nil

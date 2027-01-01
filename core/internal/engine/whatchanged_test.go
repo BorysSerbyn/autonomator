@@ -6,6 +6,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
@@ -31,7 +32,9 @@ func (aThingChanges) apply(g *graph) error {
 
 func TestACommandWaitsAMinuteForWhatItSetsOffAndACheckThatsAskedForUntilItsDone(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		g, h := newGraph(), checksFor{90 * time.Second}
+		g, app, h := newGraph(), &appNode{}, checksFor{90 * time.Second}
+		app.exists = existing.Only(app)
+		g.exists = app.exists
 		g.writer.onceWritten(g.tellsOfWhatChanged)
 		if _, err := g.sequencer.Subscribe(map[sequencer.Hook][]sequencer.Topic{h: {{From: stateChanges, What: "a thing"}}}); err != nil {
 			t.Fatal(err)

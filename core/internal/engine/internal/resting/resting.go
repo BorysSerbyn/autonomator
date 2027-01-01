@@ -14,7 +14,7 @@ type Lists[Of comparable] struct {
 }
 
 func (l *Lists[Of]) RestsOn(of Of, pieces []string) {
-	l.Forget(of)
+	l.forget(of)
 	if len(pieces) == 0 {
 		return
 	}
@@ -33,7 +33,17 @@ func (l *Lists[Of]) RestsOn(of Of, pieces []string) {
 	}
 }
 
-func (l *Lists[Of]) Forget(of Of) {
+func (l *Lists[Of]) Forget(gone func(Of) bool) {
+	for _, each := range []iter.Seq[Of]{maps.Keys(l.on), maps.Keys(l.moved)} {
+		for of := range each {
+			if gone(of) {
+				l.forget(of)
+			}
+		}
+	}
+}
+
+func (l *Lists[Of]) forget(of Of) {
 	for _, piece := range l.on[of] {
 		if delete(l.of[piece], of); len(l.of[piece]) == 0 {
 			delete(l.of, piece)

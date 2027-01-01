@@ -77,6 +77,12 @@ const (
 	stateChanges = "state changes"
 )
 
+const whoseListsMoved = "whose lists moved"
+
+func signalOf(stream string) sequencer.Event {
+	return sequencer.Event{Stream: stateChanges, About: stream}
+}
+
 func onStream(stream string) fromOutside { return fromOutside{Stream: stream} }
 
 func every(d time.Duration) fromOutside {
@@ -95,7 +101,7 @@ func changeToWhatIts(n statustree.Node, holds interface{ Triggers() []evaluating
 	return fromStateChange{part: holds.Triggers()[0].Piece, of: n.Key()}
 }
 
-func toldByMany(what string) fromStateChange {
+func changeAcrossThings(what string) fromStateChange {
 	return fromStateChange{part: partOf(theAppsKey, what)}
 }
 
@@ -174,15 +180,15 @@ func (t fromWithin) shownAs(by *runstatus.Waker) {
 	t.fromStateChange.shownAs(by)
 }
 
-func (g *graph) wider(by statustree.Node, what string, covers ...fromStateChange) fromStateChange {
-	is := changeToIts(by, what)
-	is.of, is.covers = covers[len(covers)-1].of, covers
-	for _, t := range covers {
-		g.alsoTells(by, t, is)
-	}
-	return is
+func (t fromStateChange) shownAsOf(n statustree.Node) fromStateChange {
+	t.of = n.Key()
+	return t
 }
 
-func (g *graph) alsoTells(by statustree.Node, narrower, wider fromStateChange) {
-	g.writer.wider.Covers(by, wider.part, narrower.part)
+func (g *graph) covers(by statustree.Node, wider fromStateChange, each ...fromStateChange) fromStateChange {
+	wider.covers = each
+	for _, narrower := range each {
+		g.wider.Covers(by, wider.part, narrower.part)
+	}
+	return wider
 }

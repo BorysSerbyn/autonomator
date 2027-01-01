@@ -67,36 +67,34 @@ func (s *appStore) inUse(g *graph, name string) error {
 	return nil
 }
 
-type keepsOpen interface {
-	statustree.Node
-	keepsOpen() evaluating.Input[bool]
-}
-
-func (g *graph) appsKeptOpen() evaluating.Function[[]keepsAppsOpen] {
-	return evaluating.Of1(alongWhatExists(g, func(n keepsOpen) evaluating.Input[[]keepsAppsOpen] {
-		return evaluating.Each(appsBelow(n), func(apps []string) []evaluating.Input[keepsAppsOpen] {
-			if len(apps) == 0 {
-				return nil
-			}
-			return []evaluating.Input[keepsAppsOpen]{evaluating.Of1(n.keepsOpen(), func(does bool) keepsAppsOpen {
-				if !does {
-					return keepsAppsOpen{}
-				}
-				return keepsAppsOpen{n.Key(), apps}
-			})}
-		})
-	}), func(each [][]keepsAppsOpen) []keepsAppsOpen { return slices.Concat(each...) })
+func (g *graph) whatMayKeepApps() evaluating.Function[appKeepers] {
+	return evaluating.Of1(alongWhatExists(g, func(n keepsOpen) evaluating.Input[appKeeper] {
+		return evaluating.Of1(appsBelow(n), func(apps []string) appKeeper { return appKeeper{n, apps} })
+	}), func(all []appKeeper) appKeepers {
+		return slices.DeleteFunc(all, func(k appKeeper) bool { return len(k.apps) == 0 })
+	})
 }
 
 func (e *ExternalApp) keptOpenFor() evaluating.Input[[]string] {
-	return evaluating.Of1(e.g.theApp().keptOpen, func(all []keepsAppsOpen) (by []string) {
-		for _, is := range all {
-			if slices.Contains(is.apps, e.Key()) {
-				by = append(by, is.by)
+	may := evaluating.Of1(e.g.theApp().appKeepers, func(all appKeepers) (its []keepsOpen) {
+		for _, k := range all {
+			if slices.Contains(k.apps, e.Key()) {
+				its = append(its, k.is)
 			}
 		}
-		return by
+		return its
 	})
+	return evaluating.Of1(evaluating.Each(may, func(its []keepsOpen) (each []evaluating.Input[[]string]) {
+		for _, n := range its {
+			each = append(each, evaluating.Of1(n.keepsOpen(), func(does bool) []string {
+				if !does {
+					return nil
+				}
+				return []string{n.Key()}
+			}))
+		}
+		return each
+	}), func(each [][]string) []string { return slices.Concat(each...) })
 }
 
 func appsBelow(n statustree.Node) evaluating.Input[[]string] {

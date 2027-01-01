@@ -134,6 +134,6 @@ func (a *App) writesTheConfig(ctx context.Context, w func() error) error {
 	}})
 }
 
-func (g *graph) fileOf(n thing) fromStateChange {
-	return g.wider(n, "its file, or what the app wrote of it", changeToIts(n, "writes"), changeToIts(&dataFolder{}, theFileOf+n.Key()))
+func (g *graph) fileOf(n hasAFile) fromStateChange {
+	return g.covers(n, changeToIts(n, "its file, or what the app wrote of it").shownAsOf(&dataFolder{}), changeToWhatIts(n, n.itsWrites()), changeToIts(&dataFolder{}, theFileOf+n.Key()))
 }

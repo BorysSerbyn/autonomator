@@ -31,50 +31,51 @@ const whatExists = "what exists"
 
 var kindsOfThings []kindOfThing
 
-func makeWhatShouldExist(_ context.Context, a *App, _ tryAgain) (ownChange[*appNode], error) {
-	if a.graph.theApp().isAsDesired() {
-		return nil, nil
-	}
-	return func(n *appNode) error {
-		should, is := n.desired.Load(), map[string]statustree.Node{}
-		var came []thing
-		for name := range should.All() {
-			there, made := n.standing(name)
-			if made != nil {
-				x := made()
-				a.graph.join(x)
-				came = append(came, x)
-				there = x
-			}
-			if there != nil {
-				is[name] = there
-			}
+func makeWhatShouldExist(onceMade func(came []thing) error) deciding[*appNode] {
+	return func(_ context.Context, a *App, _ tryAgain) (ownChange[*appNode], error) {
+		if a.graph.theApp().isAsDesired() {
+			return nil, nil
 		}
-		moved := n.exists.Becomes(is)
-		redrawn := false
-		for _, lines := range []func(statustree.Node) []line{n.linesThatStay, n.linesOf} {
-			for _, x := range n.exists.All() {
-				if of, tended := x.(thing); tended {
-					redrawn = of.tendedBy().goTo(lines(x)) || redrawn
-					of.tendedBy().goesInCircles(n.circlesOf(x))
+		return func(n *appNode) error {
+			should, is := n.desired.Load(), map[string]statustree.Node{}
+			var came []thing
+			for name := range should.All() {
+				there, made := n.standing(name)
+				if made != nil {
+					x := made()
+					a.graph.join(x)
+					came = append(came, x)
+					there = x
+				}
+				if there != nil {
+					is[name] = there
 				}
 			}
-		}
-		for _, key := range moved {
-			a.graph.writer.says(change{key, anyone})
-		}
-		if len(moved) > 0 {
-			a.graph.writer.wider.Forget(func(by statustree.Node) bool { return n.exists.At(by.Key()) != by })
-			a.graph.writer.says(change{n.Key(), anyone})
-		}
-		if len(moved) > 0 || redrawn {
-			a.graph.writer.says(change{partOf(n.Key(), whatExists), whoeverNamesIt})
-		}
-		if len(moved) == 0 {
-			return nil
-		}
-		return n.onceMade(came)
-	}, nil
+			moved := n.exists.Becomes(is)
+			redrawn := false
+			for _, lines := range []func(statustree.Node) []line{n.linesThatStay, n.linesOf} {
+				for _, x := range n.exists.All() {
+					if of, tended := x.(thing); tended {
+						redrawn = of.tendedBy().goTo(lines(x)) || redrawn
+						of.tendedBy().goesInCircles(n.circlesOf(x))
+					}
+				}
+			}
+			for _, key := range moved {
+				a.graph.writer.says(change{key, anyone})
+			}
+			if len(moved) > 0 {
+				a.graph.writer.says(change{n.Key(), anyone})
+			}
+			if len(moved) > 0 || redrawn {
+				a.graph.writer.says(change{partOf(n.Key(), whatExists), whoeverNamesIt})
+			}
+			if len(moved) == 0 {
+				return nil
+			}
+			return onceMade(came)
+		}, nil
+	}
 }
 
 func (n *appNode) isAsDesired() bool {

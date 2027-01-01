@@ -32,7 +32,7 @@ const workOut = "work out "
 func (g *graph) evaluator[V any](of thing, name string, works evaluating.Function[V]) *evaluating.Output[V] {
 	out := evaluating.NewOutput(partOf(of.Key(), name), works)
 	f := &Evaluator{g: g, node: of, does: deed{name: workOut + out.Name()}, kind: sequencer.Evaluator, triggers: inputsOf(works)}
-	f.act = func(_ context.Context, _ *App, by sequencer.Fired) (is toWhoListens, err error) {
+	f.act = func(ctx context.Context, _ *App, by sequencer.Fired) (is toWhoListens, err error) {
 		to, moved, err := out.WorksOut()
 		if err != nil {
 			logf("%s can't be worked out: %v", out.Name(), err)
@@ -43,6 +43,9 @@ func (g *graph) evaluator[V any](of thing, name string, works evaluating.Functio
 		}
 		if !moved {
 			return is, err
+		}
+		if g.lists.Changed(slices.Values([]string{out.Name()})) {
+			g.sequencer.Takes(ctx, signalOf(partOf(theAppsKey, whoseListsMoved)))
 		}
 		told := &whatMoved{moved: to}
 		if ran.TurnedRed() || len(g.toldOf(out.Name())) > 0 {

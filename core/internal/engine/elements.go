@@ -155,6 +155,7 @@ type takesWhatsItsOwn interface {
 type hasAFile interface {
 	statustree.Node
 	rewrote()
+	itsWrites() *namedValue[int]
 }
 
 type ownFile struct {
@@ -186,6 +187,8 @@ func (f *ownFile) written() int {
 	}
 	return 0
 }
+
+func (f *ownFile) itsWrites() *namedValue[int] { return &f.writes }
 
 func (f *ownFile) rewrote() { _ = f.writes.holds(f.written() + 1) }
 

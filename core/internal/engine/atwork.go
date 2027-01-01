@@ -74,11 +74,7 @@ func (n *automation) hookAtWork(h *Actuator) HookAtWork {
 	for _, t := range evaluating.Now(h.triggers) {
 		if t.inForce() {
 			for _, narrower := range t.covers {
-				part := narrower.part
-				if part == stillOwedBy(n).part {
-					part = partOf(n.Key(), stillOwes)
-				}
-				is.Triggers = append(is.Triggers, TriggerFacts{Stream: stateChanges, Part: part})
+				is.Triggers = append(is.Triggers, TriggerFacts{Stream: stateChanges, Part: narrower.part})
 			}
 		}
 	}

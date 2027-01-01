@@ -34,11 +34,16 @@ type decidesForOthers interface{ decidesWhatOthersSay() }
 
 const whatsAskedToExist = "what's asked to exist"
 
-func (n *appNode) asksAnew(told map[string]bool) (stream string, so bool) {
-	for part, toAny := range told {
-		so = so || toAny && n.saysAnew(part)
-	}
-	return partOf(n.Key(), whatsAskedToExist), so
+func (n *appNode) asksAnew(said []change) bool {
+	seen := map[string]bool{}
+	return slices.ContainsFunc(said, func(c change) bool {
+		of := c.thing()
+		if c.to != anyone || seen[of] {
+			return false
+		}
+		seen[of] = true
+		return n.saysAnew(of)
+	})
 }
 
 func (n *appNode) saysAnew(part string) bool {

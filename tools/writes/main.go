@@ -34,7 +34,7 @@ func main() {
 		fmt.Println("\n" + advice)
 		os.Exit(1)
 	}
-	fmt.Println("writes: nothing but the writer writes a node, an action hands its change over, an element's is only of its own thing, and only the app makes what exists and subscribes the evaluators; and an evaluator's function reads only its inputs; and nothing is remembered beside the graph")
+	fmt.Println("writes: nothing but the writer writes a node, an action hands its change over, an element's is only of its own thing, but the app's, and only the app makes what exists and subscribes the evaluators; and an evaluator's function reads only its inputs; and nothing is remembered beside the graph")
 }
 
 const advice = `Only the writer writes (coding-standards): write a change as a Mutation's apply, or as a changing
@@ -42,7 +42,7 @@ func, and hand it over. A writer that can't move yet is named in the interim wri
 that moves it; take its line out when it does. An action changes nothing itself: an element's returns its
 change, a reporter's what it tells, and an automation's run uses what its run context gives it. An element's
 change writes only the thing it's handed: when something else should change too, that thing is triggered by
-this one and changes itself. What a thing holds is a value (value.go), which says itself that it changed: a
+this one and changes itself. Only the app's may change any thing. What a thing holds is a value (value.go), which says itself that it changed: a
 bare atomic changes and nobody hears it. What exists follows from what each thing holds (Implies), and the
 app's element makes it: change what the thing holds.
 
@@ -140,7 +140,7 @@ func check(dir, pattern, writersPath, judgementsPath, besidePath string) ([]stri
 	return found, nil
 }
 
-var namesRead = slices.Concat(handedOver, machinery, values, askTheDaemon, []string{givenToARun, "Mutation", "thing", "question", appsElement, "flow", evaluatorsStream})
+var namesRead = slices.Concat(handedOver, machinery, values, askTheDaemon, []string{givenToARun, "Mutation", "thing", "question", appsNode, appsElement, "flow", evaluatorsStream})
 
 func namesGone(p *types.Package) (gone []string) {
 	for _, name := range namesRead {
@@ -185,7 +185,7 @@ func readExceptions(path string) ([]string, error) {
 	return names, nil
 }
 
-const appsElement, appsSubscriber = "makeWhatShouldExist", "subscribes"
+const appsNode, appsElement, appsSubscriber = "appNode", "makeWhatShouldExist", "subscribes"
 
 var onlyTheAppCalls = []struct{ pkg, method, in, what string }{
 	{"/existing", "Becomes", appsElement, "makes what exists"},

@@ -27,7 +27,7 @@ func (g *graph) pinging(n *pingAddresses) source {
 	awaits := g.whoListens(n, pings.Stream.Name, func(of *automation) evaluating.Input[bool] {
 		return evaluating.Of2(of.set, &of.ping, func(is automationSet, ping *pingKept) bool { return is.listens() && ping != nil && ping.id != "" })
 	})
-	installed := evaluating.State(partOf((&dataFolder{}).Key(), "files"), func() bool { return !g.app.hearsBuiltIn(pings.Stream.Name) })
+	installed := evaluating.State(partOf((&dataFolder{}).Key(), whatIsThere), func() bool { return !g.app.hearsBuiltIn(pings.Stream.Name) })
 	usual := pings.PortOf(g.app.Layout.Config())
 	return reads(evaluating.Of3(awaits, installed, g.settings(), func(awaits []bool, installed bool, set settings.Values) (port int) {
 		if !installed && slices.Contains(awaits, true) {

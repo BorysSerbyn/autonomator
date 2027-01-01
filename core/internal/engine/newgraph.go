@@ -46,8 +46,6 @@ func (g *graph) buildsItself(boot []part) *graph {
 	n.exists = existing.Only(n)
 	g.exists = n.exists
 	g.join(n)
-	g.writer.alsoTells = append(g.writer.alsoTells, n.asksAnew, g.whoseListsMove)
-	n.onceMade = g.listensToWhatCame
 	g.writer.onceWritten(g.tellsOfWhatChanged)
 	comes := readWhatComesWithTheApp()
 	_ = g.writer.apply(&changeOf[*appNode]{n, func(n *appNode) error {

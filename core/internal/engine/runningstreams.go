@@ -21,7 +21,8 @@ func (g *graph) runs[N thing](of N, called string, d deed, goal func(N) *streamG
 		}
 		return is
 	})
-	g.actuator(of, d, said.Text{}, pace{}, g.startsAndStops(of, goal(of), opens), g.goalOf(of, "whether "+called+" should run", once, func(n N) *namedValue[toRun] { return &goal(n).namedValue }))
+	g.goalOf(of, "whether "+called+" should run", once, func(n N) *namedValue[toRun] { return &goal(n).namedValue })
+	g.actuator(of, d, said.Text{}, pace{}, g.startsAndStops(of, goal(of), opens), changeToWhatIts(of, goal(of)))
 }
 
 func (g *graph) startsAndStops(of thing, goal *streamGoal, opens func(of any) streams.Stream) acting {

@@ -197,6 +197,9 @@ func TestAnEarlierReadingHidesNoCheckThatFailedSince(t *testing.T) {
 			if fires(asked...) == "" {
 				t.Fatal("the check didn't fail")
 			}
+			if fires(isSetUpAnew.to(h.of())...) == "" {
+				t.Error("an event it has no use for makes it well again, though nothing was read")
+			}
 			if fires(ticked) == "" {
 				t.Error("a tick makes it well again")
 			}

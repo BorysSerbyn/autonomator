@@ -62,7 +62,7 @@ func programOf(all []*packages.Package, engine *packages.Package, interim []stri
 
 func (c *engineCode) writesBeyondItsThing() (found []string) {
 	for _, f := range c.functions {
-		if f.Pkg != c.p && (f.Origin() == nil || f.Origin().Pkg != c.p) || strings.HasSuffix(f.Prog.Fset.Position(f.Pos()).Filename, "_test.go") || f.Name() == appsElement || f.Name() == appsSubscriber {
+		if f.Pkg != c.p && (f.Origin() == nil || f.Origin().Pkg != c.p) || strings.HasSuffix(f.Prog.Fset.Position(f.Pos()).Filename, "_test.go") {
 			continue
 		}
 		for _, b := range f.Blocks {
@@ -71,7 +71,7 @@ func (c *engineCode) writesBeyondItsThing() (found []string) {
 				if !ok || namedOf(made.X.Type()) == namedOf(made.Type()) {
 					continue
 				}
-				if namedOf(made.Type()) == ownChange {
+				if namedOf(made.Type()) == ownChange && !isOfTheApp(made.Type()) {
 					found = append(found, c.beyondItsThing(f.Prog.Fset, made)...)
 				}
 			}
@@ -95,6 +95,15 @@ func (c *engineCode) beyondItsThing(fset *token.FileSet, made *ssa.ChangeType) [
 		}
 	}
 	return out
+}
+
+func isOfTheApp(change types.Type) bool {
+	of := types.Unalias(change).(*types.Named).TypeArgs()
+	if of.Len() == 0 {
+		return false
+	}
+	p, isPointer := of.At(0).(*types.Pointer)
+	return isPointer && namedOf(p.Elem()) == appsNode
 }
 
 func madeAt(made *ssa.ChangeType) token.Pos {

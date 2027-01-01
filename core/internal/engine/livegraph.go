@@ -30,6 +30,8 @@ type graph struct {
 	exists        existing.Things
 	untaken       untakenStates
 	writer        *writer
+	wider         widening.Streams[statustree.Node]
+	lists         resting.Lists[sequencer.Hook]
 	sequencer     *sequencer.Sequencer
 	disp          *dispatch.Dispatcher
 	stopsFor      func(why error)
@@ -56,9 +58,6 @@ type writer struct {
 	noneWaits *sync.Cond
 	changed   chan struct{}
 	heard     hears
-	wider     widening.Streams[statustree.Node]
-	lists     resting.Lists[sequencer.Hook]
-	alsoTells []func(told map[string]bool) (stream string, so bool)
 	saying    sync.Mutex
 	said      []change
 }

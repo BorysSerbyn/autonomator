@@ -106,6 +106,7 @@ func lookAtFiles(_ context.Context, a *App, by sequencer.Fired) (ownChange[*data
 
 const (
 	theFileOf      = "the file of "
+	whatIsThere    = "files"
 	readWholeAgain = "read whole again"
 )
 
