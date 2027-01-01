@@ -300,7 +300,7 @@ func UninstallStatusLine(e llm.Env) error {
 	return nil
 }
 
-const justReset = time.Hour
+const justReset = 5 * time.Minute
 
 var planLimit = regexp.MustCompile(`(?i)you've hit your (session|5-hour|weekly) limit(?:\s*·\s*resets\s+(.+))?`)
 
