@@ -24,15 +24,13 @@ struct MainLoopPalette {
     let dark: Bool
 
     func colour(_ tone: String) -> Colour {
-        let (light, dark) = Self.tones[tone] ?? (0x6E6E73, 0xA1A1A6)
+        let (light, dark) = Self.tones[tone] ?? Self.text
         return Colour(self.dark ? dark : light)
     }
 
     func color(_ tone: String) -> Color {
         switch tone {
         case "page": Color(nsColor: .windowBackgroundColor)
-        case "text": .primary
-        case "second": .secondary
         case "onMiddle": .white
         case "onMiddleSoft": .white.opacity(0.2)
         default: colour(tone).color
@@ -49,6 +47,7 @@ struct MainLoopPalette {
         return NSColor(srgbRed: is.red, green: is.green, blue: is.blue, alpha: 1)
     }
 
+    private static let text: (UInt32, UInt32) = (0x1D1D1F, 0xECECF0)
     private static let tones: [String: (UInt32, UInt32)] = [
         "state": (0x0A8FC0, 0x3CC4F0), "dispatcher": (0x1F7CF2, 0x55A2FF), "outside": (0x4F5CF0, 0x868FFF),
         "writer": (0x7C4DF0, 0xAB8BFF), "middle": (0x4B52E0, 0x7D83FF),
@@ -56,7 +55,7 @@ struct MainLoopPalette {
         "writerPale": (0xE4DAFD, 0x3A2D5E), "middlePale": (0xE8E9FD, 0x2B2D52),
         "stateVeil": (0x9DE3F9, 0x0F5D79), "dispatcherVeil": (0xA9D1FF, 0x15498F), "outsideVeil": (0xBDC3FF, 0x353B97),
         "writerVeil": (0xD3BFFF, 0x553B9B), "middleVeil": (0xDBDDFF, 0x373B83),
-        "paper": (0xFFFFFF, 0x2A2A2D), "line": (0xC4C4CA, 0x515157),
+        "paper": (0xFFFFFF, 0x2A2A2D), "line": (0xC4C4CA, 0x515157), "text": text, "second": (0x6E6E73, 0xA1A1A6),
         "green": (0xC4ECCE, 0x22502F), "yellow": (0xF7E6A1, 0x57491A), "red": (0xF9CDCA, 0x612D2D),
         "grey": (0xD9D9DE, 0x46464B),
     ]
