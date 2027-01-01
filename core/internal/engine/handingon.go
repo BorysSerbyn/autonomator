@@ -153,7 +153,7 @@ func (g *graph) haveTheirLines(stream string, log streams.Log) error {
 	return errors.Join(errs...)
 }
 
-var whatHasALine = changeToIts(&appNode{}, "what has a line")
+var whatHasALine = toldByMany("what has a line")
 
 func (g *graph) letsGoOfWhatEnded[T thing](of T, stream string, log func(T) *stateAndLog) {
 	g.controller(of, does("let go of the events of "+stream+" that ended in a line").shortly("let go of what ended in a line"), func(_ context.Context, _ *App, again tryAgain) (ownChange[T], error) {

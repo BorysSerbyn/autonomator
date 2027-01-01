@@ -15,8 +15,12 @@ import (
 )
 
 func (f *FromFile) toTakeIn() (string, bool) {
-	there, looked := f.g.dataFolder().versionOf(f.store, f.name)
+	there, looked := f.isOnDisk()
 	return there, looked && f.differsFrom(there)
+}
+
+func (f *FromFile) isOnDisk() (version string, looked bool) {
+	return f.g.dataFolder().versionOf(f.store, f.name)
 }
 
 var templateOf func(g *graph, o needsTrust, x Installation) (*installs.Record, error)
@@ -137,4 +141,8 @@ func (a *App) writesTheConfig(ctx context.Context, w func() error) error {
 		}
 		return nil
 	}})
+}
+
+func (g *graph) fileOf(n thing) fromStateChange {
+	return g.wider(n, "its file, or what the app wrote of it", changeToIts(n, "writes"), changeToIts(&dataFolder{}, theFileOf+n.Key()))
 }

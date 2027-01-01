@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
@@ -37,43 +36,12 @@ func (g *graph) tellsOfWhatChanged(by context.Context, said []change, awaited bo
 	}
 }
 
-type widerStreams map[string][]widerStream
-
-type widerStream struct {
-	named string
-	by    statustree.Node
-}
-
-func (g *graph) wider(by thing, what string, covers ...fromStateChange) fromStateChange {
-	is := fromStateChange{part: partOf(by.Key(), what), of: covers[len(covers)-1].of, covers: covers}
-	for _, t := range covers {
-		g.alsoTells(by, t, is)
-	}
-	return is
-}
-
-func (g *graph) alsoTells(by thing, narrower, wider fromStateChange) {
-	if g.writer.wider == nil {
-		g.writer.wider = widerStreams{}
-	}
-	g.writer.wider[narrower.part] = append(g.writer.wider[narrower.part], widerStream{wider.part, by})
-}
-
-func (g *graph) tellsNoMoreForWhatsGone() {
-	gone := func(w widerStream) bool { return g.exists.At(w.by.Key()) != w.by }
-	for narrower, each := range g.writer.wider {
-		if g.writer.wider[narrower] = slices.DeleteFunc(each, gone); len(g.writer.wider[narrower]) == 0 {
-			delete(g.writer.wider, narrower)
-		}
-	}
-}
-
 func (g *graph) whatIsTold(said []change) []occurrence.Part {
 	toAny := map[string]bool{}
 	tells := func(part string, toIt bool) {
 		toAny[part] = toAny[part] || toIt
-		for _, wider := range g.writer.wider[part] {
-			toAny[wider.named] = false
+		for _, wider := range g.writer.wider.Over(part) {
+			toAny[wider] = false
 		}
 	}
 	for _, c := range said {
@@ -82,8 +50,10 @@ func (g *graph) whatIsTold(said []change) []occurrence.Part {
 			tells(c.thing(), c.to == anyone)
 		}
 	}
-	if g.theApp().isAskedAnew(toAny) {
-		tells(partOf(theAppsKey, whatsAskedToExist), false)
+	for _, asks := range g.writer.alsoTells {
+		if stream, so := asks(toAny); so {
+			tells(stream, false)
+		}
 	}
 	parts := make([]occurrence.Part, 0, len(toAny))
 	for _, name := range slices.Sorted(maps.Keys(toAny)) {

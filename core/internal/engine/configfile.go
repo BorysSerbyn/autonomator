@@ -34,8 +34,13 @@ func (n *configFile) Implies() (says desired.Says) {
 }
 
 func (n *configFile) toTakeIn() (string, bool) {
+	there, looked := n.isOnDisk()
+	return there, looked && n.differsFrom(there)
+}
+
+func (n *configFile) isOnDisk() (version string, looked bool) {
 	is := n.g.dataFolder().onDisk()
-	return is.config, is.things != nil && n.differsFrom(is.config)
+	return is.config, is.things != nil
 }
 
 func takeConfig(_ context.Context, a *App, later tryAgain) (ownChange[*configFile], error) {

@@ -3,7 +3,6 @@ package engine
 import (
 	"fmt"
 	"slices"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
@@ -253,7 +252,6 @@ type automation struct {
 	here       value[bool]
 	waiting    waitingNotices
 	place      ownValue[occurrence.Place]
-	stillOwes  namedValue[time.Time]
 	told       value[toldOfGaps]
 	caughtUp   value[caughtUp]
 }

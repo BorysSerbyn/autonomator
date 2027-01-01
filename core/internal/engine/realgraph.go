@@ -62,7 +62,7 @@ func makeWhatShouldExist(_ context.Context, a *App, _ tryAgain) (ownChange[*appN
 			a.graph.writer.says(change{key, anyone})
 		}
 		if len(moved) > 0 {
-			a.graph.tellsNoMoreForWhatsGone()
+			a.graph.writer.wider.Forget(func(by statustree.Node) bool { return n.exists.At(by.Key()) != by })
 			a.graph.writer.says(change{n.Key(), anyone})
 		}
 		if len(moved) > 0 || redrawn {

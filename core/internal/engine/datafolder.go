@@ -112,16 +112,21 @@ const (
 	readWholeAgain = "read whole again"
 )
 
+type seenOnDisk interface {
+	statustree.Node
+	isOnDisk() (version string, looked bool)
+}
+
 type versionSeen struct {
 	version string
 	looked  bool
 }
 
 func (n *dataFolder) versions() map[string]versionSeen {
-	is := map[string]versionSeen{configKey: {n.onDisk().config, n.onDisk().things != nil}}
-	for o := range all[definedByFile](n.g) {
-		version, looked := n.versionOf(o.fromFile().store, o.Name())
-		is[o.Key()] = versionSeen{version, looked}
+	is := map[string]versionSeen{}
+	for of := range all[seenOnDisk](n.g) {
+		version, looked := of.isOnDisk()
+		is[of.Key()] = versionSeen{version, looked}
 	}
 	return is
 }

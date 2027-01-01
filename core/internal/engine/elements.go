@@ -185,10 +185,6 @@ func (f *ownFile) took(version string, writes int, again bool) {
 	f.taken.Store(&fileTaken{version, writes, again, time.Now()})
 }
 
-func (g *graph) fileOf(n thing) fromStateChange {
-	return g.wider(n, "its file, or what the app wrote of it", changeToIts(n, "writes"), changeToIts(&dataFolder{}, theFileOf+n.Key()))
-}
-
 func (g *graph) taker[T takesWhatsItsOwn](of T, d deed, take deciding[T], hears fromStateChange) {
 	g.builder(of, d, func(ctx context.Context, a *App, again tryAgain) (ownChange[T], error) {
 		if _, there := of.toTakeIn(); !there {
