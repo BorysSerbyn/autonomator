@@ -10,7 +10,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/going"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 func newGraph() *graph {
@@ -26,7 +25,7 @@ func newGraph() *graph {
 	g.disp = &dispatch.Dispatcher{Going: under, Applies: func(by context.Context, change func() dispatch.Change) {
 		_ = g.writer.applyFor(by, jobsChanged(change))
 	}}
-	g.sequencer = &sequencer.Sequencer{Going: under, Stands: g.stands, StuckOrNot: g.saysStuckOrNot, Between: g.writer.betweenChanges, Changes: stateChanges, WhatsOver: sequencer.Event{Stream: stateChanges, Type: itChanged, Parts: []occurrence.Part{{Name: partOf(theAppsKey, aChangeIsOver)}}}}
+	g.sequencer = &sequencer.Sequencer{Going: under, Stands: g.stands, StuckOrNot: g.saysStuckOrNot, Between: g.writer.betweenChanges, Changes: stateChanges, WhatsOver: signalOf(partOf(theAppsKey, aChangeIsOver))}
 	return g
 }
 

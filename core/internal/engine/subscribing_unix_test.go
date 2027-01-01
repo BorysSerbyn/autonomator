@@ -4,7 +4,9 @@ package engine
 
 import (
 	"fmt"
+	"maps"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -175,5 +177,73 @@ func TestAHookLooksOnceAsTheAppBegins(t *testing.T) {
 		if times[h] != 1 {
 			t.Errorf("as the app began, it did this %d times: %s", times[h], h)
 		}
+	}
+}
+
+func TestEveryStreamAHookListensToIsTold(t *testing.T) {
+	a := testApp(t)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
+	addApp(t, a, "photos", "true\n", "true\n", true)
+	addPlugin(t, a, "mail", "command: /bin/true\n")
+	trustedProgram(t, a, "analysis", "needs: [photos]\n", "true\n")
+	addOnEvents(t, a, "hears", automations.ProgramFile, "executable: ./act\nwrites: false\non: {stream: cal}\nrelies-on: [analysis]\n", "true\n")
+	pipelineOf(t, a)
+	g, told := a.graph, map[string]bool{}
+	for n := range all[thing](g) {
+		told[n.Key()] = true
+		for _, name := range []string{theRuns, theUnfiled, theGaps, theJobs, stillOwes, theTick, theLastChanges, theNotices, whatExists, whatShouldExist, whatsAskedToExist, whoseListsMoved, aChangeIsOver, itsListeners, whoHearsWhat, readWholeAgain, "what runs cost"} {
+			told[partOf(n.Key(), name)] = true
+		}
+		told[partOf(g.dataFolder().Key(), theFileOf+n.Key())] = true
+		holds := []reflect.Value{reflect.ValueOf(n).Elem()}
+		for _, s := range n.tendedBy().streams {
+			holds = append(holds, reflect.ValueOf(s).Elem())
+			told[partOf(n.Key(), logOf(s.Name))], told[partOf(n.Key(), howFarGoes(s.Name))] = true, true
+		}
+		switch s := n.(type) {
+		case *automation:
+			told[stillOwedBy(s).part] = true
+		case *Stream:
+			told[partOf(n.Key(), logOf(s.name))], told[partOf(n.Key(), howFarGoes(s.name))] = true, true
+		}
+		for _, in := range holds {
+			eachStreamIn(in, told)
+		}
+	}
+	for _, e := range g.evaluated {
+		told[e.puts.Name()] = true
+	}
+	for stream := range maps.Clone(told) {
+		for _, wider := range g.writer.wider.Over(stream) {
+			told[wider] = true
+		}
+	}
+	for h := range g.hooks {
+		hears, restsOn := g.listOf(h)
+		for _, topic := range hears {
+			if topic.From == stateChanges {
+				restsOn = append(restsOn, topic.What)
+			}
+		}
+		for _, stream := range restsOn {
+			if !told[stream] {
+				t.Errorf("%s listens to %q, which nothing tells", h.Name(), stream)
+			}
+		}
+	}
+}
+
+func eachStreamIn(in reflect.Value, told map[string]bool) {
+	if in.Kind() != reflect.Struct {
+		return
+	}
+	if holds, is := reflect.NewAt(in.Type(), in.Addr().UnsafePointer()).Interface().(interface{ Triggers() []evaluating.Trigger }); is {
+		for _, t := range holds.Triggers() {
+			told[t.Piece] = true
+		}
+		return
+	}
+	for i := range in.NumField() {
+		eachStreamIn(in.Field(i), told)
 	}
 }

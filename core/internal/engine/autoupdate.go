@@ -17,6 +17,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
@@ -247,7 +248,7 @@ type updatesStand struct {
 }
 
 func (n *appUpdate) saysWhereItStands(g *graph) {
-	automatic := evaluating.State(partOf((&configFile{}).Key(), "content"), func() bool { return g.app.Settings().Bool(AutoUpdateSetting) })
+	automatic := evaluating.Of1(g.settings(), func(set settings.Values) bool { return set.Bool(AutoUpdateSetting) })
 	tried := evaluating.Of2(&n.attempt, evaluating.Fixed(&update.Attempt{Log: g.app.Layout.UpdateLog()}), func(read, none *update.Attempt) *update.Attempt { return cmp.Or(read, none) })
 	n.stands = g.evaluator(n, "where updates stand", evaluating.Of6(automatic, &n.blocked, &n.release, tried, g.whatRuns(), g.theTime(), whereUpdatesStand))
 	g.letsFollow(askUpdates, n, n.stands, func(is *updatesStand, _ struct{}) (*UpdateFacts, error) { return &is.UpdateFacts, nil })

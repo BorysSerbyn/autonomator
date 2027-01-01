@@ -2,7 +2,17 @@ package sequencer
 
 import "slices"
 
-var eachIsItsOwnWork = [kinds]bool{Automator: true, Reporter: true}
+var looksOnceForAll = [kinds]bool{Evaluator: true, Sensor: true}
+
+func (n newcomer) firstHears() (evs []Event) {
+	if looksOnceForAll[n.hook.Kind()] {
+		return []Event{{Type: JustSubscribed}}
+	}
+	for _, t := range n.to {
+		evs = append(evs, Event{Stream: t.From, About: t.What})
+	}
+	return evs
+}
 
 type yetToLook map[Hook]bool
 
@@ -14,14 +24,14 @@ func (s *Sequencer) knowsWhoHasYetToLook(were map[Hook][]Topic) {
 		switch {
 		case s.hears[h] == nil:
 			delete(s.yetToLook, h)
-		case was == nil && looksAtHowThingsAre[h.Kind()]:
+		case was == nil && h.Kind() == Evaluator:
 			s.yetToLook[h] = true
 		}
 	}
 }
 
 func (s *Sequencer) takesAlongAllThatWaits(h *hookNow, w *waiting) {
-	if eachIsItsOwnWork[h.kind] {
+	if !looksOnceForAll[h.kind] {
 		return
 	}
 	looksFirst := s.yetToLook[w.to] && w.events[0].Type == JustSubscribed

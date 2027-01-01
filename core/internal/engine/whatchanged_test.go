@@ -8,7 +8,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 type checksFor struct{ time.Duration }
@@ -44,7 +43,7 @@ func TestACommandWaitsAMinuteForWhatItSetsOffAndACheckThatsAskedForUntilItsDone(
 		}
 		g.sequencer.Going.Wait()
 		began = time.Now()
-		if err := g.sequencer.Heard(t.Context(), false, sequencer.Event{Stream: stateChanges, Parts: []occurrence.Part{{Name: "a thing"}}})(t.Context()); err != nil || time.Since(began) != 90*time.Second {
+		if err := g.sequencer.Heard(t.Context(), false, signalOf("a thing"))(t.Context()); err != nil || time.Since(began) != 90*time.Second {
 			t.Errorf("whoever asked for the check waited %s: %v", time.Since(began), err)
 		}
 	})

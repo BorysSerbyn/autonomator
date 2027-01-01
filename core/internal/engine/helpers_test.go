@@ -318,7 +318,7 @@ func hooksThatRan(t testing.TB, g *graph) (sinceLast func() []string) {
 
 func heardBy(g *graph, ev occurrence.Observed) (hooks []Hook) {
 	for h := range g.hooks {
-		if hears, _ := h.itsList(); slices.ContainsFunc(hears, func(t sequencer.Topic) bool { return wanted{stream: t.From, part: t.What}.isIn(ev) }) && h.Wants(ev, false) {
+		if hears, _ := h.itsList(); slices.ContainsFunc(hears, func(t sequencer.Topic) bool { return t.From == ev.Stream && (t.What == "" || t.What == ev.About) }) && h.Wants(ev, false) {
 			hooks = append(hooks, h)
 		}
 	}

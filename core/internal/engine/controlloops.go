@@ -38,7 +38,7 @@ func (n *automation) tend(g *graph) {
 	g.sensor(n, does("read the ping address of automation "+n.name).shortly("read its ping address"), n.readPing, every(time.Minute).onlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hearsPings))).outdatedWhile(n.awaitsPing)
 	local(g.check(n, does("check the folder automation "+n.name+" runs in").shortly("check its folder").forAtMost(folderAnswersWithin).stuckInItsThingsWords(), n.checkFolder, every(time.Minute).onlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hasAFolder)))).outdatedWhile(n.folderUnchecked)
 	g.actuator(n, does("make the ping address of automation "+n.name).shortly("make its ping address"), said.Text{}, pace{retryAfter: pingIDRetry}, makePing(n), changeTo(n).onlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hearsPings)))
-	g.alsoTells(n, changeToIts(n, "caughtUp"), howCatchUpsWent)
+	g.alsoTells(n, changeToWhatIts(n, &n.caughtUp), howCatchUpsWent)
 	g.judgesAutomation(n)
 }
 
@@ -69,8 +69,8 @@ func (n *runHistory) tend(g *graph) {
 	g.controller(n, does("end the runs of automation "+n.name+" that a crash cut off").shortly("end what a crash cut off"), n.endsWhatACrashCutOff, changeToIts(n, theRuns))
 	g.controller(n, does("look whether the history of automation "+n.name+" can be saved again").shortly("look whether it can be saved"), n.looksWhetherItCanBeSaved, changeToIts(n, theUnfiled)).pace = pace{atMostEvery: fileAgain}
 	g.prunes(n, does("prune the history of automation "+n.name).shortly("prune it"), n.prune)
-	g.alsoTells(n, changeToIts(n, "lined"), whatHasALine)
-	g.alsoTells(n, changeToIts(n, "costing"), whatRunsCost)
+	g.alsoTells(n, changeToWhatIts(n, &n.lined), whatHasALine)
+	g.alsoTells(n, changeToWhatIts(n, &n.costing), whatRunsCost)
 	g.judges(n, evaluating.Of2(&n.unfiled.why, g.hooksGoing(n), n.judged))
 }
 

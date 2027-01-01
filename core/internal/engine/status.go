@@ -8,6 +8,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 const HeartbeatTTL = 2 * occurrence.TickEvery
@@ -65,7 +66,7 @@ func lastingFrom(is *wholeStatus, ticked time.Time, devMode bool, pages []produc
 const devModeSetting = "app.dev-mode"
 
 func (g *graph) devMode() evaluating.Input[bool] {
-	return evaluating.State(partOf((&configFile{}).Key(), "content"), func() bool { return g.app.Settings().Bool(devModeSetting) })
+	return evaluating.Of1(g.settings(), func(set settings.Values) bool { return set.Bool(devModeSetting) })
 }
 
 func (g *graph) pagesShown() evaluating.Input[[]product.Page] {

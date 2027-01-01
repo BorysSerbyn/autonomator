@@ -75,6 +75,11 @@ func (r *recorder) hears(h Hook, from ...string) {
 	if _, err := r.Subscribe(map[Hook][]Topic{h: topics}); err != nil {
 		r.t.Fatal(err)
 	}
+	if h.Kind() != Evaluator {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.newcomers[h.Kind()] = nil
+	}
 }
 
 func (r *recorder) did(what string) {

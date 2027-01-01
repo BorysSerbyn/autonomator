@@ -8,7 +8,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 const whatJustHappened = "what just happened"
@@ -29,7 +28,7 @@ var (
 
 func (h happening) to[T statustree.Node](things ...T) (evs []sequencer.Event) {
 	for _, n := range things {
-		evs = append(evs, sequencer.Event{Stream: h.on, Type: h.what, Parts: []occurrence.Part{{Name: n.Key()}}})
+		evs = append(evs, sequencer.Event{Stream: h.on, Type: h.what, About: n.Key()})
 	}
 	return evs
 }

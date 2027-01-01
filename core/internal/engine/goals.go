@@ -15,5 +15,5 @@ func (g *graph) goalOf[N thing, V any](of N, what string, works evaluating.Funct
 		}
 		return func(n N) error { return goal(n).holds(is) }, nil
 	}, outputOf(out))
-	return fromStateChange{part: goal(of).told.piece, of: of.Key()}
+	return changeToWhatIts(of, goal(of))
 }

@@ -14,10 +14,10 @@ import (
 
 type input interface {
 	fromOutside | fromStateChange | fromInput | fromOutput | fromWithin
-	hears(hook string, ev occurrence.Observed) bool
+	topic() sequencer.Topic
+	letsIn(hook string, ev occurrence.Observed) bool
 	inForce() bool
 	shownAs(by *runstatus.Waker)
-	wants() wanted
 	shows() bool
 	only() evaluating.Input[bool]
 }
@@ -55,6 +55,8 @@ func (g gate) inForce() bool { return g.while == nil || evaluating.Now(g.while) 
 
 func (gate) shows() bool { return true }
 
+func (gate) letsIn(string, occurrence.Observed) bool { return true }
+
 func (g gate) only() evaluating.Input[bool] {
 	if g.while == nil {
 		return evaluating.Fixed(true)
@@ -64,18 +66,15 @@ func (g gate) only() evaluating.Input[bool] {
 
 func (t fromOutside) shows() bool { return !t.isNews }
 
-func (t fromOutside) wants() wanted {
-	return wanted{stream: t.Stream, part: t.about, event: t.Event}
-}
+func (t fromOutside) topic() sequencer.Topic { return sequencer.Topic{From: t.Stream, What: t.about} }
 
-func (t fromStateChange) wants() wanted {
-	return wanted{stream: stateChanges, part: t.part}
+func (t fromStateChange) topic() sequencer.Topic {
+	return sequencer.Topic{From: stateChanges, What: t.part}
 }
 
 const (
-	theClock       = "the clock"
-	stateChanges   = "state changes"
-	justSubscribed = sequencer.JustSubscribed
+	theClock     = "the clock"
+	stateChanges = "state changes"
 )
 
 func onStream(stream string) fromOutside { return fromOutside{Stream: stream} }
@@ -92,6 +91,10 @@ func changeToIts(n statustree.Node, value string) fromStateChange {
 	return fromStateChange{part: partOf(n.Key(), value), of: n.Key()}
 }
 
+func changeToWhatIts(n statustree.Node, holds interface{ Triggers() []evaluating.Trigger }) fromStateChange {
+	return fromStateChange{part: holds.Triggers()[0].Piece, of: n.Key()}
+}
+
 func toldByMany(what string) fromStateChange {
 	return fromStateChange{part: partOf(theAppsKey, what)}
 }
@@ -106,15 +109,16 @@ func (t fromStateChange) onlyWhile(on evaluating.Input[bool]) fromStateChange {
 	return t
 }
 
-func (t fromOutside) hears(hook string, ev occurrence.Observed) bool {
+func (t fromOutside) letsIn(hook string, ev occurrence.Observed) bool {
+	if ev.Stream != t.Stream || t.about != "" && ev.About != t.about {
+		return false
+	}
 	if tick, ticked := occurrence.TickOf(ev); ticked && t.Stream == theClock && t.Event != "" {
 		_, came := occurrence.Schedule(t.Event).Within(hook, tick)
 		return came
 	}
 	return ev.Reaches(hook) && (automations.On{Stream: t.Stream, Type: t.Event}).Matches(ev.Type)
 }
-
-func (fromStateChange) hears(string, occurrence.Observed) bool { return true }
 
 func (t fromOutside) shownAs(by *runstatus.Waker) {
 	if t.Stream == theClock {
@@ -125,14 +129,6 @@ func (t fromOutside) shownAs(by *runstatus.Waker) {
 }
 
 func (t fromStateChange) shownAs(by *runstatus.Waker) { by.Thing = cmp.Or(t.of, by.Thing) }
-
-type wanted struct{ stream, part, event string }
-
-func (w wanted) isIn(ev occurrence.Observed) bool {
-	return w.stream == ev.Stream && (w.part == "" || ev.Names(w.part))
-}
-
-func (w wanted) topic() sequencer.Topic { return sequencer.Topic{From: w.stream, What: w.part} }
 
 type fromInput struct {
 	evaluating.Trigger
@@ -151,30 +147,21 @@ func (t fromOutput) onlyWhile(on evaluating.Input[bool]) fromOutput {
 	return t
 }
 
-func (t fromInput) wants() wanted {
+func (t fromInput) topic() sequencer.Topic {
 	if t.Output != nil {
-		return wanted{stream: t.Output.Name()}
+		return sequencer.Topic{From: t.Output.Name()}
 	}
-	return wanted{stream: stateChanges, part: t.Piece}
+	return sequencer.Topic{From: stateChanges, What: t.Piece}
 }
 
-func (t fromOutput) wants() wanted {
-	return wanted{stream: t.of.Name()}
-}
+func (t fromOutput) topic() sequencer.Topic { return sequencer.Topic{From: t.of.Name()} }
 
-func (t fromWithin) wants() wanted {
+func (t fromWithin) topic() sequencer.Topic {
 	if t.pipe != nil {
-		return wanted{stream: t.pipe.Name()}
+		return sequencer.Topic{From: t.pipe.Name()}
 	}
-	return t.fromStateChange.wants()
+	return t.fromStateChange.topic()
 }
-
-func (t fromWithin) hears(hook string, ev occurrence.Observed) bool {
-	return t.pipe != nil || t.fromStateChange.hears(hook, ev)
-}
-
-func (fromInput) hears(string, occurrence.Observed) bool  { return true }
-func (fromOutput) hears(string, occurrence.Observed) bool { return true }
 
 func (t fromInput) shownAs(by *runstatus.Waker)  { by.Stream = t.Name() }
 func (t fromOutput) shownAs(by *runstatus.Waker) { by.Stream = t.of.Name() }

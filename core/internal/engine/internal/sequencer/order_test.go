@@ -51,7 +51,7 @@ func TestALaterKindWaitsUntilNothingOfAnEarlierOneIsLeft(t *testing.T) {
 		r.hook("acts", Actuator, 0, stateChanges)
 		r.says("first")
 		r.Going.Wait()
-		r.wants("ran", "settles first", "settles what that changed", "shows first+what that changed", "acts first+what that changed")
+		r.wants("ran", "settles first", "settles what that changed", "shows first+what that changed", "acts first", "acts what that changed")
 	})
 }
 
@@ -63,7 +63,7 @@ func TestWhatWaitedBehindItsOwnRunWaitsForAnEarlierKindToo(t *testing.T) {
 		r.Takes(t.Context(), Event{Stream: "another stream", Type: "now"})
 		r.says("third")
 		r.Going.Wait()
-		r.wants("ran", "acts first", "settles now", "acts second+third")
+		r.wants("ran", "acts first", "settles now", "acts second", "acts third")
 	})
 }
 

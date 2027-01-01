@@ -49,13 +49,12 @@ type Sequencer struct {
 }
 
 type waiting struct {
-	to        Hook
-	newcomers []Hook
-	events    []Event
-	again     bool
-	because   []*passing.Change
-	awaited   awaited
-	came      int
+	to      Hook
+	events  []Event
+	again   bool
+	because []*passing.Change
+	awaited awaited
+	came    int
 }
 
 func (w *waiting) isTheSame(as *waiting) bool {
@@ -170,10 +169,8 @@ func (s *Sequencer) because(by context.Context, evs []Event) []*passing.Change {
 		if ev.Stream != s.Changes {
 			return nil
 		}
-		for _, p := range ev.Parts {
-			if s.anEvaluatorHears(Topic{ev.Stream, p.Name}) {
-				of = append(of, p.Name)
-			}
+		if s.anEvaluatorHears(Topic{ev.Stream, ev.About}) {
+			of = append(of, ev.About)
 		}
 	}
 	s.began = occurrence.Later(time.Now(), s.began.Add(1))
@@ -187,22 +184,25 @@ func (s *Sequencer) holds(kind Kind, w *waiting, who awaited) {
 }
 
 func (s *Sequencer) holdsTheNewcomers(because []*passing.Change, who awaited) {
-	for kind, hooks := range s.newcomers {
-		if len(hooks) > 0 {
-			w := &waiting{newcomers: hooks, events: []Event{{Type: JustSubscribed}}, because: because, came: s.taken}
-			w.awaited.byAll(who)
-			s.offered[kind] = append(s.offered[kind], w)
+	for kind, each := range s.newcomers {
+		for _, h := range each {
+			for _, ev := range h.firstHears() {
+				w := &waiting{to: h.hook, events: []Event{ev}, because: because, came: s.taken}
+				w.awaited.byAll(who)
+				s.offered[kind] = append(s.offered[kind], w)
+			}
 		}
 	}
-	s.newcomers = [kinds][]Hook{}
+	s.newcomers = [kinds][]newcomer{}
 }
 
 func (s *Sequencer) offers(kind Kind) {
 	w := s.offered[kind][0]
 	s.offered[kind][0] = nil
 	s.offered[kind], s.offering[kind] = s.offered[kind][1:], w
-	to := w.newcomers
-	if to == nil {
+	to := []Hook{w.to}
+	if w.to == nil {
+		to = nil
 		for h := range s.hearing(w.events[0], kind) {
 			to = append(to, h)
 		}
