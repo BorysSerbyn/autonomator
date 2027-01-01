@@ -610,7 +610,8 @@ func TestAWatchHearsEachTickWhateverItShows(t *testing.T) {
 func TestOnlyWhatChangesSomethingShownTakesAPlaceAmongTheLastChanges(t *testing.T) {
 	a := testApp(t)
 	tick := ticksOn(t, pipelineOf(t, a))
-	now := time.Now().Truncate(time.Second)
+	year, month, day := time.Now().Date()
+	now := time.Date(year, month, day, 12, 0, 0, 0, time.Local)
 	remembered := func() (began []time.Time, quiet int) {
 		a.graph.sequencer.Going.Wait()
 		for _, c := range a.graph.evaluatorsFacts().Changes {
