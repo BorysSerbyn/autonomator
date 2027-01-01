@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -91,17 +92,17 @@ func TestWhatIsTurnedOffHearsNothingUntilItsOnAgain(t *testing.T) {
 func TestAThingIsListenedForInTheWriteThatMakesItAndNoMoreInTheOneThatTakesItAway(t *testing.T) {
 	a := testApp(t)
 	g := pipelineOf(t, a).a.graph
-	remakes := func() {
+	runs := func(hooks ...Hook) {
 		t.Helper()
 		g.withNothingFollowing(func() {
-			for _, h := range []Hook{g.dataFolder().looker, g.theApp().decider, g.theApp().maker} {
+			for _, h := range hooks {
 				worked(t, g.run(t.Context(), h))
 			}
 		})
 	}
 	path := automations.PromptPath(a.Layout.Automations(), "standup")
 	writeFile(t, path, standup)
-	remakes()
+	runs(g.dataFolder().looker, g.theApp().decider, g.theApp().maker)
 	of := g.automation("standup")
 	if of == nil {
 		t.Fatal("it isn't made")
@@ -111,10 +112,19 @@ func TestAThingIsListenedForInTheWriteThatMakesItAndNoMoreInTheOneThatTakesItAwa
 			t.Errorf("%s doesn't listen yet", h.Name())
 		}
 	}
+	g.sequencer.Going.Wait()
 	must(t, os.Remove(path))
-	remakes()
+	worked(t, g.run(t.Context(), g.dataFolder().looker))
+	g.sequencer.Going.Wait()
+	if hasFile(of) || g.automation("standup") != of {
+		t.Fatalf("its file is taken in as gone: %t, and it stands: %t, so this tests nothing", !hasFile(of), g.automation("standup") == of)
+	}
+	g.withNothingFollowing(func() {
+		worked(t, g.writer.apply(&changeOf[*automation]{of, func(n *automation) error { return n.restore(atomicfile.States{}, n.Key()) }}))
+	})
+	runs(g.theApp().decider, g.theApp().maker)
 	if left := g.sequencer.Subscribers(g.standsNoMore); g.automation("standup") != nil || len(left) > 0 {
-		t.Errorf("%d of its hooks still listen", len(left))
+		t.Errorf("it's still there: %t, and %d of its hooks still listen", g.automation("standup") != nil, len(left))
 	}
 }
 
