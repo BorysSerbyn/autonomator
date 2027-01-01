@@ -226,15 +226,17 @@ func offerEachPage(out io.Writer, pages []views.OptionalPage, install func(id st
 }
 
 func newPagesUninstallCmd() *cobra.Command {
+	var copies []string
 	cmd := &cobra.Command{
 		Use:   "uninstall <page>",
 		Short: "Uninstall a page: removes what installing it added, and takes it out of the window and the menu",
 		Long: "Removes what was added for the page, also what you changed since, with its settings, trust, secrets and memories, then hides the page. Run history and the files in " +
 			"datasets are kept, so installing it again finds them. What you installed yourself stays, and so does what another page or anything else needs. " +
-			"It refuses, and removes nothing, while an automation of your own relies on one of the page's, or one of them is running.",
+			"What was made from the templates the page is for making your own of goes too, once --copies names each: until then it refuses, and lists them. " +
+			"It also refuses, and removes nothing, while an automation of your own relies on one of the page's, or one of them is running.",
 		Args: cobra.ExactArgs(1),
 		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
-			done, err := client.UninstallPage(cmd.Context(), args[0])
+			done, err := client.UninstallPage(cmd.Context(), args[0], copies)
 			if err != nil {
 				return err
 			}
@@ -245,6 +247,7 @@ func newPagesUninstallCmd() *cobra.Command {
 			return emit(cmd, done, "Uninstalled "+args[0]+"."+listed("Removed", done.Removed)+listed("Kept, as you installed it yourself or something else needs it", kept))
 		}),
 	}
+	cmd.Flags().StringSliceVar(&copies, "copies", nil, "what was made from its templates and goes with it, by name")
 	jsonFlag(cmd.Flags(), engine.PageChanged{})
 	return cmd
 }
