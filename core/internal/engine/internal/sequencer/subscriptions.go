@@ -46,19 +46,20 @@ func (s *Sequencer) Subscribe(each map[Hook][]Topic) (moved []string, err error)
 			sources[t.From] = true
 		}
 	}
-	if err := s.findsSteps(maps.Keys(each)); err != nil {
+	again, err := s.findsSteps(maps.Keys(each))
+	if err != nil {
 		for h, was := range were {
 			is := s.hears[h]
 			s.hearsNow(h, was, without(was, is), without(is, was))
 		}
-		_ = s.findsSteps(maps.Keys(each))
+		_, _ = s.findsSteps(maps.Keys(each))
 		return nil, err
 	}
 	s.newcomers = newcomers
 	s.knowsWhoHasYetToLook(were)
-	for _, h := range s.hooks {
-		if h.inLine && h.kind == Evaluator {
-			s.waitsForItsTurn(h)
+	for h := range again {
+		if now := s.hooks[h.Name()]; now != nil && now.inLine && now.kind == Evaluator {
+			s.waitsForItsTurn(now)
 		}
 	}
 	maps.DeleteFunc(sources, func(from string, _ bool) bool { return s.putsOut[from] != nil })
@@ -114,8 +115,8 @@ func (s *Sequencer) hearsNow(h Hook, to, more, less []Topic) {
 
 func isInAPipe(h Hook) bool { return h.Kind() == Stream || h.Kind() == Evaluator }
 
-func (s *Sequencer) findsSteps(moved iter.Seq[Hook]) error {
-	again := map[Hook]bool{}
+func (s *Sequencer) findsSteps(moved iter.Seq[Hook]) (again map[Hook]bool, err error) {
+	again = map[Hook]bool{}
 	var above func(h Hook)
 	above = func(h Hook) {
 		if again[h] || !isInAPipe(h) {
@@ -135,10 +136,10 @@ func (s *Sequencer) findsSteps(moved iter.Seq[Hook]) error {
 			continue
 		}
 		if _, err := s.findsStep(h); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return nil
+	return again, nil
 }
 
 const underway = -1
