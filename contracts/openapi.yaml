@@ -1867,6 +1867,14 @@ components:
             - done
             - play
             - database
+            - pen
+            - steps
+            - layers
+            - globe
+            - turns
+            - hook
+            - hourglass
+            - rings
           type: string
         id:
           type: string
@@ -1995,6 +2003,14 @@ components:
             - done
             - play
             - database
+            - pen
+            - steps
+            - layers
+            - globe
+            - turns
+            - hook
+            - hourglass
+            - rings
           type: string
         id:
           type: string
@@ -2107,6 +2123,14 @@ components:
             - done
             - play
             - database
+            - pen
+            - steps
+            - layers
+            - globe
+            - turns
+            - hook
+            - hourglass
+            - rings
           type: string
         id:
           type: string
@@ -3561,7 +3585,7 @@ components:
         graph:
           $ref: '#/components/schemas/RunStatusGraph'
           description: |-
-            Graph is how to draw Nodes, with detail graph, loops or evaluators: each node's Drawn
+            Graph is how to draw Nodes, with detail graph, main-loop, loops, evaluators or automations: each node's Drawn
             is its place in it.
         nodes:
           description: |-
@@ -3661,6 +3685,14 @@ components:
             - done
             - play
             - database
+            - pen
+            - steps
+            - layers
+            - globe
+            - turns
+            - hook
+            - hourglass
+            - rings
           type: string
         key:
           description: 'Key names it among all that''s drawn: a node''s is the node''s own.'
@@ -4049,6 +4081,14 @@ components:
             - done
             - play
             - database
+            - pen
+            - steps
+            - layers
+            - globe
+            - turns
+            - hook
+            - hourglass
+            - rings
           type: string
         press:
           $ref: '#/components/schemas/RunStatusFollowedAsked'
@@ -4122,6 +4162,14 @@ components:
             - done
             - play
             - database
+            - pen
+            - steps
+            - layers
+            - globe
+            - turns
+            - hook
+            - hourglass
+            - rings
           type: string
         of:
           description: 'Of is the mark or the row it''s part of: it moves and dims with it.'
@@ -4849,6 +4897,11 @@ components:
           description: |-
             Loops is the rest of the drawing, with detail loops: what tends the
             nodes and closes their loops, drawn around them.
+        mainLoop:
+          $ref: '#/components/schemas/RunStatusMainLoop'
+          description: |-
+            MainLoop is the whole drawing, with detail main-loop: how the app works,
+            as one loop, in two views. Nodes then has only the first.
         nothing:
           description: |-
             Nothing says why there's nothing in the drawing, when there isn't, to
@@ -4910,6 +4963,14 @@ components:
             - done
             - play
             - database
+            - pen
+            - steps
+            - layers
+            - globe
+            - turns
+            - hook
+            - hourglass
+            - rings
           type: string
         title:
           description: |-
@@ -4928,6 +4989,7 @@ components:
           description: Detail is what status takes in --detail for it.
           enum:
             - graph
+            - main-loop
             - loops
             - evaluators
             - automations
@@ -4969,6 +5031,14 @@ components:
             - done
             - play
             - database
+            - pen
+            - steps
+            - layers
+            - globe
+            - turns
+            - hook
+            - hourglass
+            - rings
           type: string
         title:
           description: |-
@@ -5050,6 +5120,14 @@ components:
             - done
             - play
             - database
+            - pen
+            - steps
+            - layers
+            - globe
+            - turns
+            - hook
+            - hourglass
+            - rings
           type: string
         shown:
           description: |-
@@ -5210,6 +5288,460 @@ components:
         - outside
         - each
         - key
+      type: object
+    RunStatusMainLoop:
+      additionalProperties: false
+      properties:
+        arrows:
+          description: Arrows are drawn over the bands, each with a tip at its end.
+          items:
+            $ref: '#/components/schemas/RunStatusMainLoopLine'
+          type: array
+        asked:
+          $ref: '#/components/schemas/RunStatusFollowedAsked'
+          description: Asked is what this answers.
+        bands:
+          description: |-
+            Bands are wide lines drawn over the light as one layer, which as a whole is
+            half see-through: two that cross don't darken each other.
+          items:
+            $ref: '#/components/schemas/RunStatusMainLoopLine'
+          type: array
+        height:
+          $ref: '#/components/schemas/RunStatusTrack'
+          description: |-
+            Height is the drawing's own. It's as wide as what was asked, and scrolled
+            down where it's higher than that.
+        light:
+          $ref: '#/components/schemas/RunStatusMainLoopLight'
+        moments:
+          description: |-
+            Moments is how many there are from the first of Views to the second, both
+            included, evenly spaced. Each Track has a value for every one of them, or
+            a single one if it never changes. What's shown between two moments is as
+            far between their values.
+          type: integer
+        pace:
+          $ref: '#/components/schemas/RunStatusMainLoopPace'
+        says:
+          description: Says is what it shows, for who can't see it.
+          type: string
+        shapes:
+          description: Shapes are drawn over the arrows, in this order.
+          items:
+            $ref: '#/components/schemas/RunStatusMainLoopShape'
+          type: array
+        tints:
+          description: 'Tints are at the very back: each is filled, not drawn as a line.'
+          items:
+            $ref: '#/components/schemas/RunStatusMainLoopLine'
+          type: array
+        views:
+          description: 'Views are the two it turns into each other: the first is shown at first.'
+          items:
+            $ref: '#/components/schemas/RunStatusGraphKind'
+          type: array
+      required:
+        - asked
+        - moments
+        - views
+        - says
+        - height
+        - tints
+        - light
+        - bands
+        - arrows
+        - shapes
+        - pace
+      type: object
+    RunStatusMainLoopBox:
+      additionalProperties: false
+      properties:
+        height:
+          $ref: '#/components/schemas/RunStatusTrack'
+        outline:
+          description: Outline is the tone of the line around it; absent for none.
+          enum:
+            - writer
+            - state
+            - dispatcher
+            - outside
+            - middle
+            - writerPale
+            - statePale
+            - dispatcherPale
+            - outsidePale
+            - middlePale
+            - writerVeil
+            - stateVeil
+            - dispatcherVeil
+            - outsideVeil
+            - middleVeil
+            - page
+            - paper
+            - line
+            - text
+            - second
+            - onMiddle
+            - onMiddleSoft
+          type: string
+        radius:
+          $ref: '#/components/schemas/RunStatusTrack'
+          description: Radius is its corners'.
+        tone:
+          enum:
+            - writer
+            - state
+            - dispatcher
+            - outside
+            - middle
+            - writerPale
+            - statePale
+            - dispatcherPale
+            - outsidePale
+            - middlePale
+            - writerVeil
+            - stateVeil
+            - dispatcherVeil
+            - outsideVeil
+            - middleVeil
+            - page
+            - paper
+            - line
+            - text
+            - second
+            - onMiddle
+            - onMiddleSoft
+          type: string
+        width:
+          $ref: '#/components/schemas/RunStatusTrack'
+        x:
+          $ref: '#/components/schemas/RunStatusTrack'
+          description: X and Y are its centre.
+        "y":
+          $ref: '#/components/schemas/RunStatusTrack'
+      required:
+        - x
+        - "y"
+        - width
+        - height
+        - radius
+        - tone
+      type: object
+    RunStatusMainLoopIcon:
+      additionalProperties: false
+      properties:
+        name:
+          description: Name is one of those of a Graph's Icon.
+          enum:
+            - home
+            - clock
+            - bolt
+            - wave
+            - gear
+            - key
+            - plug
+            - lock
+            - window
+            - server
+            - wrench
+            - circle
+            - eye
+            - sliders
+            - hand
+            - person
+            - arrow
+            - graph
+            - loop
+            - history
+            - bell
+            - checklist
+            - get
+            - gauge
+            - done
+            - play
+            - database
+            - pen
+            - steps
+            - layers
+            - globe
+            - turns
+            - hook
+            - hourglass
+            - rings
+          type: string
+        size:
+          type: number
+        tone:
+          enum:
+            - writer
+            - state
+            - dispatcher
+            - outside
+            - middle
+            - writerPale
+            - statePale
+            - dispatcherPale
+            - outsidePale
+            - middlePale
+            - writerVeil
+            - stateVeil
+            - dispatcherVeil
+            - outsideVeil
+            - middleVeil
+            - page
+            - paper
+            - line
+            - text
+            - second
+            - onMiddle
+            - onMiddleSoft
+          type: string
+        x:
+          $ref: '#/components/schemas/RunStatusTrack'
+          description: X and Y are its middle.
+        "y":
+          $ref: '#/components/schemas/RunStatusTrack'
+      required:
+        - name
+        - x
+        - "y"
+        - size
+        - tone
+      type: object
+    RunStatusMainLoopLight:
+      additionalProperties: false
+      properties:
+        does:
+          description: |-
+            Does is what pressing it does, which is showing the view graph. It's the
+            last paragraph where it's pointed at, after what the menu says of the
+            status. It can be pointed at and pressed once it's all there.
+          type: string
+        opacity:
+          $ref: '#/components/schemas/RunStatusTrack'
+        radius:
+          type: number
+        x:
+          description: X and Y are the centre of a faint dot with the app's status.
+          type: number
+        "y":
+          type: number
+      required:
+        - x
+        - "y"
+        - radius
+        - opacity
+        - does
+      type: object
+    RunStatusMainLoopLine:
+      additionalProperties: false
+      properties:
+        along:
+          description: Along is where its colour starts to change, and where it's done.
+          items:
+            $ref: '#/components/schemas/RunStatusMainLoopPoint'
+          type: array
+        both:
+          description: Both is true for an arrow with a tip at its start too.
+          type: boolean
+        ends:
+          $ref: '#/components/schemas/RunStatusTrack'
+        from:
+          description: From and To are the tones it goes from and to, evenly, along Along.
+          enum:
+            - writer
+            - state
+            - dispatcher
+            - outside
+            - middle
+            - writerPale
+            - statePale
+            - dispatcherPale
+            - outsidePale
+            - middlePale
+            - writerVeil
+            - stateVeil
+            - dispatcherVeil
+            - outsideVeil
+            - middleVeil
+            - page
+            - paper
+            - line
+            - text
+            - second
+            - onMiddle
+            - onMiddleSoft
+          type: string
+        opacity:
+          $ref: '#/components/schemas/RunStatusTrack'
+        path:
+          description: |-
+            Path has round ends and corners. It's where it starts, and then three points for each piece of it: a
+            Bézier curve's two controls and its end.
+          items:
+            $ref: '#/components/schemas/RunStatusMainLoopPoint'
+          type: array
+        starts:
+          $ref: '#/components/schemas/RunStatusTrack'
+          description: Starts and Ends are how much of To is in its colour at either end of Along.
+        to:
+          enum:
+            - writer
+            - state
+            - dispatcher
+            - outside
+            - middle
+            - writerPale
+            - statePale
+            - dispatcherPale
+            - outsidePale
+            - middlePale
+            - writerVeil
+            - stateVeil
+            - dispatcherVeil
+            - outsideVeil
+            - middleVeil
+            - page
+            - paper
+            - line
+            - text
+            - second
+            - onMiddle
+            - onMiddleSoft
+          type: string
+        width:
+          $ref: '#/components/schemas/RunStatusTrack'
+      required:
+        - path
+        - from
+        - to
+        - along
+        - starts
+        - ends
+        - opacity
+      type: object
+    RunStatusMainLoopPace:
+      additionalProperties: false
+      properties:
+        dims:
+          type: number
+        fades:
+          description: |-
+            Fades is how long the other view fades in instead, where less motion is
+            asked for.
+          type: integer
+        longest:
+          description: Longest is the most one frame counts for.
+          type: integer
+        pulses:
+          description: |-
+            Pulses is how long the light takes to go to Dims of itself, and as long
+            back, while an automation runs.
+          type: integer
+        ramp:
+          type: integer
+        smooths:
+          description: |-
+            Smooths is how slowly its speed follows, twice in a row: each time by the
+            part of the difference that a frame is of this. Turning round halfway
+            only changes where it goes: its speed and the ramp go on.
+          type: integer
+        starts:
+          type: number
+        takes:
+          description: |-
+            Takes is how long turning takes at full speed, and Ramp how long it takes
+            to come from Starts of it, from standing still, to all of it. All are in
+            milliseconds but Starts and Dims.
+          type: integer
+      required:
+        - takes
+        - ramp
+        - starts
+        - smooths
+        - longest
+        - fades
+        - pulses
+        - dims
+      type: object
+    RunStatusMainLoopPoint:
+      additionalProperties: false
+      properties:
+        x:
+          $ref: '#/components/schemas/RunStatusTrack'
+        "y":
+          $ref: '#/components/schemas/RunStatusTrack'
+      required:
+        - x
+        - "y"
+      type: object
+    RunStatusMainLoopShape:
+      additionalProperties: false
+      properties:
+        box:
+          $ref: '#/components/schemas/RunStatusMainLoopBox'
+          description: Box, Icon or Text is what it is.
+        icon:
+          $ref: '#/components/schemas/RunStatusMainLoopIcon'
+        opacity:
+          $ref: '#/components/schemas/RunStatusTrack'
+        text:
+          $ref: '#/components/schemas/RunStatusMainLoopText'
+      required:
+        - opacity
+      type: object
+    RunStatusMainLoopText:
+      additionalProperties: false
+      properties:
+        align:
+          $ref: '#/components/schemas/RunStatusTrack'
+          description: |-
+            Align is which part of its width is at X: 0 is its left end, 0.5 its middle
+            and 1 its right end.
+        bold:
+          type: boolean
+        size:
+          $ref: '#/components/schemas/RunStatusTrack'
+        text:
+          type: string
+        tone:
+          enum:
+            - writer
+            - state
+            - dispatcher
+            - outside
+            - middle
+            - writerPale
+            - statePale
+            - dispatcherPale
+            - outsidePale
+            - middlePale
+            - writerVeil
+            - stateVeil
+            - dispatcherVeil
+            - outsideVeil
+            - middleVeil
+            - page
+            - paper
+            - line
+            - text
+            - second
+            - onMiddle
+            - onMiddleSoft
+          type: string
+        x:
+          $ref: '#/components/schemas/RunStatusTrack'
+          description: X is the point of it that Align says, and Y its middle.
+        "y":
+          $ref: '#/components/schemas/RunStatusTrack'
+      required:
+        - text
+        - x
+        - "y"
+        - size
+        - align
+        - tone
       type: object
     RunStatusNode:
       additionalProperties: false
@@ -5675,6 +6207,10 @@ components:
       required:
         - action
       type: object
+    RunStatusTrack:
+      items:
+        type: number
+      type: array
     RunStatusWaker:
       additionalProperties: false
       properties:

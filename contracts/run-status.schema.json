@@ -72,7 +72,15 @@
             "gauge",
             "done",
             "play",
-            "database"
+            "database",
+            "pen",
+            "steps",
+            "layers",
+            "globe",
+            "turns",
+            "hook",
+            "hourglass",
+            "rings"
           ],
           "description": "Icon names the symbol it's shown with, one the graph draws its nodes\nas; each frontend maps it, one to one, to a symbol of its own."
         },
@@ -153,7 +161,15 @@
             "gauge",
             "done",
             "play",
-            "database"
+            "database",
+            "pen",
+            "steps",
+            "layers",
+            "globe",
+            "turns",
+            "hook",
+            "hourglass",
+            "rings"
           ],
           "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
         },
@@ -596,7 +612,15 @@
             "gauge",
             "done",
             "play",
-            "database"
+            "database",
+            "pen",
+            "steps",
+            "layers",
+            "globe",
+            "turns",
+            "hook",
+            "hourglass",
+            "rings"
           ],
           "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
         },
@@ -690,7 +714,15 @@
             "gauge",
             "done",
             "play",
-            "database"
+            "database",
+            "pen",
+            "steps",
+            "layers",
+            "globe",
+            "turns",
+            "hook",
+            "hourglass",
+            "rings"
           ],
           "description": "Name is one of those of a Graph's Icon."
         },
@@ -1471,6 +1503,10 @@
           "$ref": "#/$defs/RunStatusFollowed",
           "description": "Followed is the whole drawing, with detail evaluators: how one of the things that's followed is worked out, or all of\nthem. Nodes then has only the first."
         },
+        "mainLoop": {
+          "$ref": "#/$defs/RunStatusMainLoop",
+          "description": "MainLoop is the whole drawing, with detail main-loop: how the app works,\nas one loop, in two views. Nodes then has only the first."
+        },
         "nothing": {
           "type": "string",
           "description": "Nothing says why there's nothing in the drawing, when there isn't, to\nshow in its place."
@@ -1517,7 +1553,15 @@
             "gauge",
             "done",
             "play",
-            "database"
+            "database",
+            "pen",
+            "steps",
+            "layers",
+            "globe",
+            "turns",
+            "hook",
+            "hourglass",
+            "rings"
           ],
           "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
         },
@@ -1564,7 +1608,15 @@
             "gauge",
             "done",
             "play",
-            "database"
+            "database",
+            "pen",
+            "steps",
+            "layers",
+            "globe",
+            "turns",
+            "hook",
+            "hourglass",
+            "rings"
           ],
           "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
         },
@@ -1576,6 +1628,7 @@
           "type": "string",
           "enum": [
             "graph",
+            "main-loop",
             "loops",
             "evaluators",
             "automations"
@@ -1666,7 +1719,15 @@
             "gauge",
             "done",
             "play",
-            "database"
+            "database",
+            "pen",
+            "steps",
+            "layers",
+            "globe",
+            "turns",
+            "hook",
+            "hourglass",
+            "rings"
           ],
           "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
         },
@@ -1845,6 +1906,534 @@
         "outside",
         "each",
         "key"
+      ]
+    },
+    "RunStatusMainLoop": {
+      "properties": {
+        "asked": {
+          "$ref": "#/$defs/RunStatusFollowedAsked",
+          "description": "Asked is what this answers."
+        },
+        "moments": {
+          "type": "integer",
+          "description": "Moments is how many there are from the first of Views to the second, both\nincluded, evenly spaced. Each Track has a value for every one of them, or\na single one if it never changes. What's shown between two moments is as\nfar between their values."
+        },
+        "views": {
+          "items": {
+            "$ref": "#/$defs/RunStatusGraphKind"
+          },
+          "type": "array",
+          "description": "Views are the two it turns into each other: the first is shown at first."
+        },
+        "says": {
+          "type": "string",
+          "description": "Says is what it shows, for who can't see it."
+        },
+        "height": {
+          "$ref": "#/$defs/RunStatusTrack",
+          "description": "Height is the drawing's own. It's as wide as what was asked, and scrolled\ndown where it's higher than that."
+        },
+        "tints": {
+          "items": {
+            "$ref": "#/$defs/RunStatusMainLoopLine"
+          },
+          "type": "array",
+          "description": "Tints are at the very back: each is filled, not drawn as a line."
+        },
+        "light": {
+          "$ref": "#/$defs/RunStatusMainLoopLight"
+        },
+        "bands": {
+          "items": {
+            "$ref": "#/$defs/RunStatusMainLoopLine"
+          },
+          "type": "array",
+          "description": "Bands are wide lines drawn over the light as one layer, which as a whole is\nhalf see-through: two that cross don't darken each other."
+        },
+        "arrows": {
+          "items": {
+            "$ref": "#/$defs/RunStatusMainLoopLine"
+          },
+          "type": "array",
+          "description": "Arrows are drawn over the bands, each with a tip at its end."
+        },
+        "shapes": {
+          "items": {
+            "$ref": "#/$defs/RunStatusMainLoopShape"
+          },
+          "type": "array",
+          "description": "Shapes are drawn over the arrows, in this order."
+        },
+        "pace": {
+          "$ref": "#/$defs/RunStatusMainLoopPace"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "asked",
+        "moments",
+        "views",
+        "says",
+        "height",
+        "tints",
+        "light",
+        "bands",
+        "arrows",
+        "shapes",
+        "pace"
+      ]
+    },
+    "RunStatusMainLoopBox": {
+      "properties": {
+        "x": {
+          "$ref": "#/$defs/RunStatusTrack",
+          "description": "X and Y are its centre."
+        },
+        "y": {
+          "$ref": "#/$defs/RunStatusTrack"
+        },
+        "width": {
+          "$ref": "#/$defs/RunStatusTrack"
+        },
+        "height": {
+          "$ref": "#/$defs/RunStatusTrack"
+        },
+        "radius": {
+          "$ref": "#/$defs/RunStatusTrack",
+          "description": "Radius is its corners'."
+        },
+        "tone": {
+          "type": "string",
+          "enum": [
+            "writer",
+            "state",
+            "dispatcher",
+            "outside",
+            "middle",
+            "writerPale",
+            "statePale",
+            "dispatcherPale",
+            "outsidePale",
+            "middlePale",
+            "writerVeil",
+            "stateVeil",
+            "dispatcherVeil",
+            "outsideVeil",
+            "middleVeil",
+            "page",
+            "paper",
+            "line",
+            "text",
+            "second",
+            "onMiddle",
+            "onMiddleSoft"
+          ]
+        },
+        "outline": {
+          "type": "string",
+          "enum": [
+            "writer",
+            "state",
+            "dispatcher",
+            "outside",
+            "middle",
+            "writerPale",
+            "statePale",
+            "dispatcherPale",
+            "outsidePale",
+            "middlePale",
+            "writerVeil",
+            "stateVeil",
+            "dispatcherVeil",
+            "outsideVeil",
+            "middleVeil",
+            "page",
+            "paper",
+            "line",
+            "text",
+            "second",
+            "onMiddle",
+            "onMiddleSoft"
+          ],
+          "description": "Outline is the tone of the line around it; absent for none."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height",
+        "radius",
+        "tone"
+      ]
+    },
+    "RunStatusMainLoopIcon": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "enum": [
+            "home",
+            "clock",
+            "bolt",
+            "wave",
+            "gear",
+            "key",
+            "plug",
+            "lock",
+            "window",
+            "server",
+            "wrench",
+            "circle",
+            "eye",
+            "sliders",
+            "hand",
+            "person",
+            "arrow",
+            "graph",
+            "loop",
+            "history",
+            "bell",
+            "checklist",
+            "get",
+            "gauge",
+            "done",
+            "play",
+            "database",
+            "pen",
+            "steps",
+            "layers",
+            "globe",
+            "turns",
+            "hook",
+            "hourglass",
+            "rings"
+          ],
+          "description": "Name is one of those of a Graph's Icon."
+        },
+        "x": {
+          "$ref": "#/$defs/RunStatusTrack",
+          "description": "X and Y are its middle."
+        },
+        "y": {
+          "$ref": "#/$defs/RunStatusTrack"
+        },
+        "size": {
+          "type": "number"
+        },
+        "tone": {
+          "type": "string",
+          "enum": [
+            "writer",
+            "state",
+            "dispatcher",
+            "outside",
+            "middle",
+            "writerPale",
+            "statePale",
+            "dispatcherPale",
+            "outsidePale",
+            "middlePale",
+            "writerVeil",
+            "stateVeil",
+            "dispatcherVeil",
+            "outsideVeil",
+            "middleVeil",
+            "page",
+            "paper",
+            "line",
+            "text",
+            "second",
+            "onMiddle",
+            "onMiddleSoft"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "x",
+        "y",
+        "size",
+        "tone"
+      ]
+    },
+    "RunStatusMainLoopLight": {
+      "properties": {
+        "x": {
+          "type": "number",
+          "description": "X and Y are the centre of a faint dot with the app's status."
+        },
+        "y": {
+          "type": "number"
+        },
+        "radius": {
+          "type": "number"
+        },
+        "opacity": {
+          "$ref": "#/$defs/RunStatusTrack"
+        },
+        "does": {
+          "type": "string",
+          "description": "Does is what pressing it does, which is showing the view graph. It's the\nlast paragraph where it's pointed at, after what the menu says of the\nstatus. It can be pointed at and pressed once it's all there."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "x",
+        "y",
+        "radius",
+        "opacity",
+        "does"
+      ]
+    },
+    "RunStatusMainLoopLine": {
+      "properties": {
+        "path": {
+          "items": {
+            "$ref": "#/$defs/RunStatusMainLoopPoint"
+          },
+          "type": "array",
+          "description": "Path has round ends and corners. It's where it starts, and then three points for each piece of it: a\nBézier curve's two controls and its end."
+        },
+        "width": {
+          "$ref": "#/$defs/RunStatusTrack"
+        },
+        "from": {
+          "type": "string",
+          "enum": [
+            "writer",
+            "state",
+            "dispatcher",
+            "outside",
+            "middle",
+            "writerPale",
+            "statePale",
+            "dispatcherPale",
+            "outsidePale",
+            "middlePale",
+            "writerVeil",
+            "stateVeil",
+            "dispatcherVeil",
+            "outsideVeil",
+            "middleVeil",
+            "page",
+            "paper",
+            "line",
+            "text",
+            "second",
+            "onMiddle",
+            "onMiddleSoft"
+          ],
+          "description": "From and To are the tones it goes from and to, evenly, along Along."
+        },
+        "to": {
+          "type": "string",
+          "enum": [
+            "writer",
+            "state",
+            "dispatcher",
+            "outside",
+            "middle",
+            "writerPale",
+            "statePale",
+            "dispatcherPale",
+            "outsidePale",
+            "middlePale",
+            "writerVeil",
+            "stateVeil",
+            "dispatcherVeil",
+            "outsideVeil",
+            "middleVeil",
+            "page",
+            "paper",
+            "line",
+            "text",
+            "second",
+            "onMiddle",
+            "onMiddleSoft"
+          ]
+        },
+        "along": {
+          "items": {
+            "$ref": "#/$defs/RunStatusMainLoopPoint"
+          },
+          "type": "array",
+          "description": "Along is where its colour starts to change, and where it's done."
+        },
+        "starts": {
+          "$ref": "#/$defs/RunStatusTrack",
+          "description": "Starts and Ends are how much of To is in its colour at either end of Along."
+        },
+        "ends": {
+          "$ref": "#/$defs/RunStatusTrack"
+        },
+        "opacity": {
+          "$ref": "#/$defs/RunStatusTrack"
+        },
+        "both": {
+          "type": "boolean",
+          "description": "Both is true for an arrow with a tip at its start too."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "path",
+        "from",
+        "to",
+        "along",
+        "starts",
+        "ends",
+        "opacity"
+      ]
+    },
+    "RunStatusMainLoopPace": {
+      "properties": {
+        "takes": {
+          "type": "integer",
+          "description": "Takes is how long turning takes at full speed, and Ramp how long it takes\nto come from Starts of it, from standing still, to all of it. All are in\nmilliseconds but Starts and Dims."
+        },
+        "ramp": {
+          "type": "integer"
+        },
+        "starts": {
+          "type": "number"
+        },
+        "smooths": {
+          "type": "integer",
+          "description": "Smooths is how slowly its speed follows, twice in a row: each time by the\npart of the difference that a frame is of this. Turning round halfway\nonly changes where it goes: its speed and the ramp go on."
+        },
+        "longest": {
+          "type": "integer",
+          "description": "Longest is the most one frame counts for."
+        },
+        "fades": {
+          "type": "integer",
+          "description": "Fades is how long the other view fades in instead, where less motion is\nasked for."
+        },
+        "pulses": {
+          "type": "integer",
+          "description": "Pulses is how long the light takes to go to Dims of itself, and as long\nback, while an automation runs."
+        },
+        "dims": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "takes",
+        "ramp",
+        "starts",
+        "smooths",
+        "longest",
+        "fades",
+        "pulses",
+        "dims"
+      ]
+    },
+    "RunStatusMainLoopPoint": {
+      "properties": {
+        "x": {
+          "$ref": "#/$defs/RunStatusTrack"
+        },
+        "y": {
+          "$ref": "#/$defs/RunStatusTrack"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "x",
+        "y"
+      ]
+    },
+    "RunStatusMainLoopShape": {
+      "properties": {
+        "box": {
+          "$ref": "#/$defs/RunStatusMainLoopBox",
+          "description": "Box, Icon or Text is what it is."
+        },
+        "icon": {
+          "$ref": "#/$defs/RunStatusMainLoopIcon"
+        },
+        "text": {
+          "$ref": "#/$defs/RunStatusMainLoopText"
+        },
+        "opacity": {
+          "$ref": "#/$defs/RunStatusTrack"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "opacity"
+      ]
+    },
+    "RunStatusMainLoopText": {
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "x": {
+          "$ref": "#/$defs/RunStatusTrack",
+          "description": "X is the point of it that Align says, and Y its middle."
+        },
+        "y": {
+          "$ref": "#/$defs/RunStatusTrack"
+        },
+        "size": {
+          "$ref": "#/$defs/RunStatusTrack"
+        },
+        "align": {
+          "$ref": "#/$defs/RunStatusTrack",
+          "description": "Align is which part of its width is at X: 0 is its left end, 0.5 its middle\nand 1 its right end."
+        },
+        "bold": {
+          "type": "boolean"
+        },
+        "tone": {
+          "type": "string",
+          "enum": [
+            "writer",
+            "state",
+            "dispatcher",
+            "outside",
+            "middle",
+            "writerPale",
+            "statePale",
+            "dispatcherPale",
+            "outsidePale",
+            "middlePale",
+            "writerVeil",
+            "stateVeil",
+            "dispatcherVeil",
+            "outsideVeil",
+            "middleVeil",
+            "page",
+            "paper",
+            "line",
+            "text",
+            "second",
+            "onMiddle",
+            "onMiddleSoft"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "text",
+        "x",
+        "y",
+        "size",
+        "align",
+        "tone"
       ]
     },
     "RunStatusNode": {
@@ -2157,6 +2746,12 @@
       ],
       "description": "Target is where choosing something leads (a reason, a notification): its action, worked out by the core, and what it's about."
     },
+    "RunStatusTrack": {
+      "items": {
+        "type": "number"
+      },
+      "type": "array"
+    },
     "RunStatusWaker": {
       "properties": {
         "schedule": {
@@ -2246,7 +2841,7 @@
     },
     "graph": {
       "$ref": "#/$defs/RunStatusGraph",
-      "description": "Graph is how to draw Nodes, with detail graph, loops or evaluators: each node's Drawn\nis its place in it."
+      "description": "Graph is how to draw Nodes, with detail graph, main-loop, loops, evaluators or automations: each node's Drawn\nis its place in it."
     }
   },
   "additionalProperties": false,

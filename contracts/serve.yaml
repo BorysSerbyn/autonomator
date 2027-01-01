@@ -237,13 +237,13 @@ commands:
           description: 'with --detail evaluators, the change to show, by its key (default: the last one that got to what the graph is of)'
           type: string
         detail:
-          description: 'how much to show: minimum, tree, all, graph, loops, evaluators or automations (default tree)'
+          description: 'how much to show: minimum, tree, all, graph, main-loop, loops, evaluators or automations (default tree)'
           type: string
         graph:
           description: 'with --detail evaluators, which of the things that are followed to draw the graph of, by its word in the legend, and with automations, the name of one (default: all of them in one)'
           type: string
         height:
-          description: with --detail evaluators or automations, how high the room for it is (default 0)
+          description: with --detail evaluators, automations or main-loop, how high the room for it is (default 0)
           type: integer
         hide:
           description: with --detail graph or loops, a group not to draw, by its word in the legend (repeatable)
@@ -261,7 +261,7 @@ commands:
             type: string
           type: array
         width:
-          description: with --detail evaluators or automations, how wide the room for it is (default 0)
+          description: with --detail evaluators, automations or main-loop, how wide the room for it is (default 0)
           type: integer
       type: object
     output: cli/status.schema.json

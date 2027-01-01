@@ -671,6 +671,7 @@ type RunStatusGraph struct {
 	Legend   []RunStatusLegendGroup `json:"legend"`
 	Loops    *RunStatusLoops        `json:"loops,omitempty"`
 	Followed *RunStatusFollowed     `json:"followed,omitempty"`
+	MainLoop *RunStatusMainLoop     `json:"mainLoop,omitempty"`
 	Nothing  string                 `json:"nothing,omitempty"`
 }
 
@@ -740,6 +741,91 @@ type RunStatusLoops struct {
 	Outside     []RunStatusOutside   `json:"outside"`
 	Each        []RunStatusLoop      `json:"each"`
 	Key         []RunStatusGraphKind `json:"key"`
+}
+
+type RunStatusMainLoop struct {
+	Asked   RunStatusFollowedAsked   `json:"asked"`
+	Moments int                      `json:"moments"`
+	Views   []RunStatusGraphKind     `json:"views"`
+	Says    string                   `json:"says"`
+	Height  []float64                `json:"height"`
+	Tints   []RunStatusMainLoopLine  `json:"tints"`
+	Light   RunStatusMainLoopLight   `json:"light"`
+	Bands   []RunStatusMainLoopLine  `json:"bands"`
+	Arrows  []RunStatusMainLoopLine  `json:"arrows"`
+	Shapes  []RunStatusMainLoopShape `json:"shapes"`
+	Pace    RunStatusMainLoopPace    `json:"pace"`
+}
+
+type RunStatusMainLoopBox struct {
+	X       []float64 `json:"x"`
+	Y       []float64 `json:"y"`
+	Width   []float64 `json:"width"`
+	Height  []float64 `json:"height"`
+	Radius  []float64 `json:"radius"`
+	Tone    string    `json:"tone"`
+	Outline string    `json:"outline,omitempty"`
+}
+
+type RunStatusMainLoopIcon struct {
+	Name string    `json:"name"`
+	X    []float64 `json:"x"`
+	Y    []float64 `json:"y"`
+	Size float64   `json:"size"`
+	Tone string    `json:"tone"`
+}
+
+type RunStatusMainLoopLight struct {
+	X       float64   `json:"x"`
+	Y       float64   `json:"y"`
+	Radius  float64   `json:"radius"`
+	Opacity []float64 `json:"opacity"`
+	Does    string    `json:"does"`
+}
+
+type RunStatusMainLoopLine struct {
+	Path    []RunStatusMainLoopPoint `json:"path"`
+	Width   []float64                `json:"width,omitempty"`
+	From    string                   `json:"from"`
+	To      string                   `json:"to"`
+	Along   []RunStatusMainLoopPoint `json:"along"`
+	Starts  []float64                `json:"starts"`
+	Ends    []float64                `json:"ends"`
+	Opacity []float64                `json:"opacity"`
+	Both    bool                     `json:"both,omitempty"`
+}
+
+type RunStatusMainLoopPace struct {
+	Takes   int     `json:"takes"`
+	Ramp    int     `json:"ramp"`
+	Starts  float64 `json:"starts"`
+	Smooths int     `json:"smooths"`
+	Longest int     `json:"longest"`
+	Fades   int     `json:"fades"`
+	Pulses  int     `json:"pulses"`
+	Dims    float64 `json:"dims"`
+}
+
+type RunStatusMainLoopPoint struct {
+	X []float64 `json:"x"`
+	Y []float64 `json:"y"`
+}
+
+type RunStatusMainLoopShape struct {
+	Box     *RunStatusMainLoopBox  `json:"box,omitempty"`
+	Icon    *RunStatusMainLoopIcon `json:"icon,omitempty"`
+	Text    *RunStatusMainLoopText `json:"text,omitempty"`
+	Opacity []float64              `json:"opacity"`
+}
+
+type RunStatusMainLoopText struct {
+	Text  string    `json:"text"`
+	X     []float64 `json:"x"`
+	Y     []float64 `json:"y"`
+	Size  []float64 `json:"size"`
+	Align []float64 `json:"align"`
+	Bold  bool      `json:"bold,omitempty"`
+	Tone  string    `json:"tone"`
 }
 
 type RunStatusNode struct {

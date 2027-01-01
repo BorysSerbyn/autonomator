@@ -36,7 +36,7 @@ func StatusesAt(detail runstatus.Detail, h HowDrawn) func(*engine.StatusFacts) *
 			return nil
 		}
 		if detail.DrawnForARoom() {
-			return Following(s)(h.Followed)
+			return Following(detail, s)(h.Followed)
 		}
 		worded := s.Status
 		worded.Nodes = slices.Clone(s.Nodes)

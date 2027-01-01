@@ -48,7 +48,7 @@ func TestEveryGraphOfWhatsFollowedIsDrawnForItsRoom(t *testing.T) {
 	many := timesOver(t, timesOver(t, some, "standup", 60), "mailbox", 90)
 	for name, facts := range map[string]*engine.StatusFacts{"nothing yet": nothingYet, "some": some, "many": many} {
 		t.Run(name, func(t *testing.T) {
-			drawn := views.Following(facts)
+			drawn := views.Following(runstatus.DetailEvaluators, facts)
 			for _, room := range [][2]int{{340, 300}, {340, 690}, {390, 690}, {440, 900}, {733, 699}, {760, 723}, {1100, 900}, {1440, 930}} {
 				ask := func(asked runstatus.FollowedAsked) *runstatus.Followed {
 					asked.Width, asked.Height = room[0], room[1]
@@ -85,7 +85,7 @@ func TestWhatAnEvaluatorHearsIsDrawnWhateverItIs(t *testing.T) {
 		at := slices.IndexFunc(facts.Evaluators.Each, func(e engine.EvaluatorFacts) bool { return e.Name == end.Shows })
 		facts.Evaluators.Each[at].State = append(facts.Evaluators.Each[at].State, unheardOf)
 	}
-	drawn := views.Following(facts)
+	drawn := views.Following(runstatus.DetailEvaluators, facts)
 	for _, end := range facts.Evaluators.Ends {
 		d := drawn(runstatus.FollowedAsked{Graph: end.Word, Width: 760, Height: 723}).Graph.Followed
 		if !slices.ContainsFunc(d.Marks, func(m runstatus.FollowedMark) bool {
@@ -345,11 +345,11 @@ func TestOnlyDevModeOffersTheOtherDrawings(t *testing.T) {
 		}
 		return details
 	}
-	if is := offered(); !slices.Equal(is, []runstatus.Detail{runstatus.DetailGraph, runstatus.DetailAutomations}) {
+	if is := offered(); !slices.Equal(is, []runstatus.Detail{runstatus.DetailGraph, runstatus.DetailMainLoop, runstatus.DetailAutomations}) {
 		t.Errorf("without it, the graph offers %q", is)
 	}
 	mustCLI(t, cfg, "settings", "set", "app.dev-mode", "true")
-	if is := offered(); !slices.Equal(is, []runstatus.Detail{runstatus.DetailGraph, runstatus.DetailAutomations, runstatus.DetailEvaluators, runstatus.DetailLoops}) {
+	if is := offered(); !slices.Equal(is, []runstatus.Detail{runstatus.DetailGraph, runstatus.DetailMainLoop, runstatus.DetailAutomations, runstatus.DetailEvaluators, runstatus.DetailLoops}) {
 		t.Errorf("with it, the graph offers %q", is)
 	}
 }
