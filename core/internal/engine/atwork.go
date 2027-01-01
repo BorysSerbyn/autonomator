@@ -66,7 +66,7 @@ func (g *graph) automationsFacts() *AutomationsFacts {
 }
 
 func (n *automation) atWork(as HookFacts) AutomationAtWork {
-	return AutomationAtWork{HookFacts: as, RunIt: n.automator.runsIt(), RunMissed: n.hookAtWork(n.runsMissed), RunGaps: n.hookAtWork(n.runsGaps)}
+	return AutomationAtWork{HookFacts: as, RunIt: whatWakes(n.automator), RunMissed: n.hookAtWork(n.runsMissed), RunGaps: n.hookAtWork(n.runsGaps)}
 }
 
 func (n *automation) hookAtWork(h *Actuator) HookAtWork {
@@ -113,10 +113,9 @@ func (f *HookFacts) asDrawn() HookFacts {
 	return is
 }
 
-func (f *flow[In, Out]) runsIt() (each []TriggerFacts) {
-	for _, t := range evaluating.Now(f.triggers) {
-		w := t.wants()
-		each = append(each, TriggerFacts{Stream: w.stream, Event: w.event})
+func whatWakes(h *Automator) (each []TriggerFacts) {
+	for _, t := range evaluating.Now(h.triggers) {
+		each = append(each, TriggerFacts{Stream: t.Stream, Event: t.Event})
 	}
 	return each
 }

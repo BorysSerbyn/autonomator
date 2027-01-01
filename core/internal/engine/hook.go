@@ -65,7 +65,7 @@ func (f *flow[In, Out]) itsList() (hears []sequencer.Topic, restsOn []string) {
 	rests := f.triggers.Triggers()
 	for _, t := range evaluating.Now(f.triggers) {
 		if t.inForce() {
-			hears = append(hears, t.wants().topic())
+			hears = append(hears, t.topic())
 		}
 		rests = append(rests, t.only().Triggers()...)
 	}
@@ -79,9 +79,7 @@ func (f *flow[In, Out]) Wants(ev sequencer.Event, again bool) bool {
 	if again && f.kind == sequencer.Automator {
 		return false
 	}
-	return f.kind == sequencer.Evaluator || slices.ContainsFunc(evaluating.Now(f.triggers), func(t In) bool {
-		return t.wants().isIn(ev) && t.hears(f.Name(), ev)
-	})
+	return f.kind == sequencer.Evaluator || slices.ContainsFunc(evaluating.Now(f.triggers), func(t In) bool { return t.letsIn(f.Name(), ev) })
 }
 
 func (f *flow[In, Out]) Fire(ctx context.Context, by sequencer.Fired) error {
