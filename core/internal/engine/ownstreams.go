@@ -26,25 +26,25 @@ func (g *graph) stream(of thing, name string, from source) *heldStream {
 	}
 	of.tendedBy().streams = append(of.tendedBy().streams, s)
 	g.eachValueSays(reflect.ValueOf(s).Elem(), of.Key(), name)
-	g.runs(of, called, does("start and stop "+name+" of "+calledByKey(of.Key())).shortly("start and stop "+called), &s.goal, evaluating.Of1(from, s.toRun))
+	g.runs(of, called, does("start and stop "+name+" of "+calledByKey(of.Key())).shortly("start and stop "+called), func(of thing) *streamGoal { return &heldBy(of, name).goal }, evaluating.Of1(from.of, byItself), s.opens)
 	if logs {
-		g.prunes(of, does("prune the log of "+name).shortly("prune its log"), pruneLog(of, func(of thing) *stateAndLog { return heldBy(of, name) }))
-		g.letsGoOfWhatEnded(of, name, func(of thing) *stateAndLog { return heldBy(of, name) })
+		g.prunes(of, does("prune the log of "+name).shortly("prune its log"), pruneLog(of, func(of thing) *stateAndLog { return &heldBy(of, name).stateAndLog }))
+		g.letsGoOfWhatEnded(of, name, func(of thing) *stateAndLog { return &heldBy(of, name).stateAndLog })
 	}
 	return s
 }
 
-func heldBy(of thing, stream string) *stateAndLog {
+func heldBy(of thing, stream string) *heldStream {
 	for _, s := range of.tendedBy().streams {
 		if s.Name == stream {
-			return &s.stateAndLog
+			return s
 		}
 	}
-	return &stateAndLog{}
+	return &heldStream{}
 }
 
 func always(lines streams.Lines) source {
-	return evaluating.Fixed(whatItReads{lines: lines, needed: true})
+	return reads(evaluating.Fixed(true), func(bool) streams.Lines { return lines })
 }
 
 func watching(paths func() []string) streams.Lines {

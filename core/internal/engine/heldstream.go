@@ -56,12 +56,34 @@ func (n *stateAndLog) close() {
 	}
 }
 
-type source = evaluating.Input[whatItReads]
+type toRun struct {
+	of, key any
+	by      *streams.Runner
+}
 
-type whatItReads struct {
-	lines  streams.Lines
-	key    string
-	needed bool
+func (r toRun) Same(as toRun) bool { return r.key == as.key && r.by == as.by }
+
+type streamGoal struct {
+	namedValue[toRun]
+	stream string
+}
+
+func (s *streamGoal) name() string { return "whether " + s.stream + " should run" }
+
+type source struct {
+	of    evaluating.Input[any]
+	lines func(of any) streams.Lines
+}
+
+func reads[Of comparable](of evaluating.Input[Of], lines func(Of) streams.Lines) source {
+	return source{evaluating.Of1(of, unlessNone[Of]), func(of any) streams.Lines { return lines(of.(Of)) }}
+}
+
+func unlessNone[Of comparable](of Of) any {
+	if of == *new(Of) {
+		return nil
+	}
+	return of
 }
 
 type heldStream struct {
@@ -73,10 +95,10 @@ type heldStream struct {
 	fix   said.Text
 }
 
-func (s *heldStream) toRun(from whatItReads) toRun {
-	run := streams.Run{Stream: s.Stream, Key: from.key}
-	run.Stream.Open = streams.Reading(from.lines)
-	return toRun{run, from.needed}
+func (s *heldStream) opens(of any) streams.Stream {
+	is := s.Stream
+	is.Open = streams.Reading(s.from.lines(of))
+	return is
 }
 
 func howFarGoes(stream string) string { return "how far " + logOf(stream) + " goes" }

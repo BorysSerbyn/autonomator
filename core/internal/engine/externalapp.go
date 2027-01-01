@@ -115,8 +115,8 @@ type appGoal struct {
 	neededSince      *time.Time
 }
 
-func (e *ExternalApp) shouldBe() evaluating.Function[appGoal] {
-	return evaluating.Of6(e.file, &e.claims, &e.closed, &e.running, e.keptOpenFor(), &e.neededSince, func(file fileSays[appDefinition], claims *pointers[appClaim], closed *closedApp, running *runningRead, keptFor []string, needed *time.Time) appGoal {
+func (e *ExternalApp) shouldBe(keptFor evaluating.Input[[]string]) evaluating.Function[appGoal] {
+	return evaluating.Of6(e.file, &e.claims, &e.closed, &e.running, keptFor, &e.neededSince, func(file fileSays[appDefinition], claims *pointers[appClaim], closed *closedApp, running *runningRead, keptFor []string, needed *time.Time) appGoal {
 		claimed, open := len(claims.each()) > 0, len(holdersIn(claims)) == 0
 		if !claimed && (!running.answered() || file.unusable != nil || len(keptFor) == 0 && (closed == nil || !closed.WasRunning)) {
 			return appGoal{}

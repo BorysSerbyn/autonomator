@@ -41,21 +41,21 @@ type Runner struct {
 
 type Run struct {
 	Stream Stream
-	Key    string
+	Key    any
 }
 
 type running struct {
 	cancel context.CancelFunc
-	key    string
+	key    any
 }
 
-func (r *Runner) Running(name string) (key string, runs bool) {
+func (r *Runner) Running(name string) (key any, runs bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if is := r.running[name]; is != nil {
 		return is.key, true
 	}
-	return "", false
+	return nil, false
 }
 
 func (r *Runner) Names() []string {

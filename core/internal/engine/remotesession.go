@@ -4,28 +4,36 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 func (n *remoteNode) following() string { return "follow " + n.name }
 
-func (n *remoteNode) follow(def *remoteDefinition, set settings.Values) whatItReads {
-	if def == nil {
-		return whatItReads{}
-	}
-	at, otherApps := def.Address, set.Bool(OtherAppsSetting)
-	return whatItReads{func(ctx context.Context, _ string, w io.Writer) error {
-		return remote.Follow(ctx, w, RemoteTransport(at, true), otherApps)
-	}, strings.Join([]string{at.Destination, at.Command, strconv.FormatBool(otherApps)}, "\x00"), true}
+type session struct {
+	at        remote.Address
+	otherApps bool
+}
+
+func (n *remoteNode) follows(set evaluating.Input[settings.Values]) source {
+	return reads(evaluating.Of2(&n.definition, set, func(def *remoteDefinition, set settings.Values) (is session) {
+		if def != nil {
+			is = session{def.Address, set.Bool(OtherAppsSetting)}
+		}
+		return is
+	}), func(is session) streams.Lines {
+		return func(ctx context.Context, _ string, w io.Writer) error {
+			return remote.Follow(ctx, w, RemoteTransport(is.at, true), is.otherApps)
+		}
+	})
 }
 
 func (n *remoteNode) hear(_ context.Context, a *App, by sequencer.Fired) (ownChange[*remoteNode], error) {

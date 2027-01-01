@@ -184,7 +184,7 @@ func TestEveryStreamAHookListensToIsTold(t *testing.T) {
 	a := testApp(t)
 	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
 	addApp(t, a, "photos", "true\n", "true\n", true)
-	addPlugin(t, a, "mail", "command: ./mail\n")
+	addPlugin(t, a, "mail", "command: /bin/true\n")
 	trustedProgram(t, a, "analysis", "needs: [photos]\n", "true\n")
 	addOnEvents(t, a, "hears", automations.ProgramFile, "executable: ./act\nwrites: false\non: {stream: cal}\nrelies-on: [analysis]\n", "true\n")
 	pipelineOf(t, a)
