@@ -9,6 +9,8 @@ type streams struct {
 	moving  sync.Mutex
 	moved   []string
 	has     map[string]bool
+	writes  int
+	movedIn map[string]int
 	heardBy map[string][]*listener
 	each    map[any][]*listener
 }
@@ -58,7 +60,19 @@ func (s *streams) passedOn() (moved []string) {
 	s.moving.Lock()
 	defer s.moving.Unlock()
 	moved, s.moved, s.has = s.moved, nil, nil
+	if s.writes++; s.movedIn == nil {
+		s.movedIn = map[string]int{}
+	}
+	for _, stream := range moved {
+		s.movedIn[stream] = s.writes
+	}
 	return moved
+}
+
+func (s *streams) Writes() int { return s.writes }
+
+func (s *streams) MovedSince(writes int, each []string) bool {
+	return slices.ContainsFunc(each, func(stream string) bool { return s.movedIn[stream] > writes || s.has[stream] })
 }
 
 func (s *streams) Listens(by any, hears func(), to ...string) {
