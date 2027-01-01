@@ -4,6 +4,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -12,12 +13,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/datasets"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 func TestACheckThatsAskedForReadsAnewThoughATickWaitsBeforeIt(t *testing.T) {
@@ -141,5 +144,62 @@ func TestAKeyringThatNeverAnswersHoldsUpNeitherTheStreamsNorARunThatDoesntNeedIt
 	eventually(t, "what its stream says isn't run for", func() bool { return len(gotEvents(a, "notes")) == 1 })
 	if !keyring.asked.Load() {
 		t.Error("the keyring was never asked, so this tests nothing")
+	}
+}
+
+func TestAnEarlierReadingHidesNoCheckThatFailedSince(t *testing.T) {
+	gone, stop := context.WithCancel(t.Context())
+	stop()
+	now := time.Now()
+	ticked := sequencer.Event{Stream: theClock, Type: occurrence.Ticked, At: now, Data: occurrence.Tick{Since: now.Add(-time.Minute), At: now}.Data()}
+	for what, reads := range map[string]func(t *testing.T) (h Hook, asked []sequencer.Event, breaks func()){
+		"a plugin": func(t *testing.T) (Hook, []sequencer.Event, func()) {
+			mail := addPlugin(t, testApp(t), "mail", "command: \"false\"\n")
+			mail.reach.Store(&pluginReach{of: mail.definition.Load(), ran: mail.runs(), builtAt: builtAt(mail.runs()), listed: true, at: now})
+			return mail.checker, aCheck.to(mail), func() {}
+		},
+		"a provider's usage": func(t *testing.T) (Hook, []sequencer.Event, func()) {
+			a := testApp(t)
+			addProvider(t, a, "mine", map[string]string{"url": "https://api.anthropic.com"})
+			mine, was := a.graph.provider("mine"), measureUsage
+			t.Cleanup(func() { measureUsage = was })
+			must(t, sensedNow(a, mine, mine.readsItsUsage))
+			return mine.usageReader, theUsage.to(mine), func() {
+				measureUsage = func(context.Context, *providerNode, usageAsked) (usage.Measured, error) {
+					return usage.Measured{}, errors.New("no answer")
+				}
+			}
+		},
+		"the MCP endpoint": func(t *testing.T) (Hook, []sequencer.Event, func()) {
+			home := t.TempDir()
+			for _, folder := range []string{"HOME", "XDG_CONFIG_HOME", "CLAUDE_CONFIG_DIR"} {
+				t.Setenv(folder, home)
+			}
+			a := withGraph(NewApp(LayoutOf(ok(config.DefaultPath())(t)), secrets.NewMemory()))
+			endsBeforeItsFolder(t, a.graph)
+			addProvider(t, a, "claude-code", nil)
+			n := a.graph.mcpEndpoint()
+			must(t, a.graph.writer.apply(&changeOf[*mcpEndpoint]{n, func(n *mcpEndpoint) error { return n.servedAt.holds("http://127.0.0.1:1/mcp") }}))
+			must(t, sensedNow(a, n, readMCPEndpoint))
+			return n.checker, aCheck.to(n), func() { writeFile(t, filepath.Join(home, ".claude.json"), "{") }
+		},
+	} {
+		t.Run(what, func(t *testing.T) {
+			h, asked, breaks := reads(t)
+			fires := func(evs ...sequencer.Event) string {
+				_ = h.Fire(gone, sequencer.Fired{Observed: evs})
+				return h.whyFailed()
+			}
+			breaks()
+			if failed := fires(ticked); failed != "" {
+				t.Fatalf("it's read again though its reading stands: %s", failed)
+			}
+			if fires(asked...) == "" {
+				t.Fatal("the check didn't fail")
+			}
+			if fires(ticked) == "" {
+				t.Error("a tick makes it well again")
+			}
+		})
 	}
 }

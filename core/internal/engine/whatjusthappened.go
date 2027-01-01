@@ -91,6 +91,10 @@ func readsAfresh(by sequencer.Fired) bool {
 	return slices.ContainsFunc(by.Observed, func(ev sequencer.Event) bool { return ev.Stream != theClock })
 }
 
+func mayKeepItsReading(h Hook, by sequencer.Fired) bool {
+	return !readsAfresh(by) && h.whyFailed() == ""
+}
+
 func (g *graph) readsWhatsOutdated(ctx context.Context) error {
 	var outdated []statustree.Node
 	for n := range all[thing](g) {

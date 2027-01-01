@@ -30,6 +30,7 @@ type Hook interface {
 	hearsOf() []sequencer.Topic
 	alwaysHearsTheSame() bool
 	takes(ev occurrence.Observed) bool
+	whyFailed() string
 	of() statustree.Node
 }
 
