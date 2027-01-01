@@ -239,7 +239,7 @@ func (a *App) converts() error {
 
 func (a *App) convertsWith(g *graph) error {
 	NewApp(a.Layout, a.Plugins.Secrets).hold(g)
-	defer g.loop.Close()
+	defer g.sequencer.Close()
 	if err := errors.Join(g.settle(context.Background()), g.readSaved()); err != nil {
 		logf("loading what an earlier version left: %v", err)
 	}

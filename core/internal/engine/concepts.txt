@@ -37,7 +37,7 @@ the state files: statefile.go
 what can't be saved: unsaved.go
 dependents: dependents.go
 hooks: hook.go hooktriggers.go ownhookruns.go
-subscribing: subscribing.go whohears.go hooksnamed.go
+subscribing: subscribing.go hooksnamed.go
 evaluators: evaluator.go
 what a thing judges: judged.go
 what a file says: filesays.go
@@ -53,7 +53,7 @@ rows: rows.go
 the lists: lists.go
 automations: automation.go runsofone.go pingid.go hookstore.go runconfig.go trigger.go attached.go llm.go cantdo.go providersofaprompt.go program.go readiness.go lastrun.go automationjudged.go reliedon.go opengaps.go
 the app's node: appnode.go desiredgraph.go realgraph.go
-the main loop: mainloop.go
+telling what changed: whatchanged.go
 the status: status.go
 streams: stream.go
 streams' readings: streamread.go

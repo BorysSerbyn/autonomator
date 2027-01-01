@@ -6,23 +6,23 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
 type pipeline struct {
-	a      *App
-	ctx    context.Context
-	waits  context.Context
-	loop   *mainloop.Loop
-	disp   *dispatch.Dispatcher
-	runner *streams.Runner
+	a         *App
+	ctx       context.Context
+	waits     context.Context
+	sequencer *sequencer.Sequencer
+	disp      *dispatch.Dispatcher
+	runner    *streams.Runner
 }
 
 func newPipeline(ctx context.Context, a *App) *pipeline {
-	p := &pipeline{a: a, ctx: ctx, waits: outlasting(ctx, mainloop.WaitsAtMost), loop: a.graph.loop, disp: a.graph.disp}
+	p := &pipeline{a: a, ctx: ctx, waits: outlasting(ctx, sequencer.WaitsAtMost), sequencer: a.graph.sequencer, disp: a.graph.disp}
 	p.runner = &streams.Runner{Under: ctx, Awake: sysenv.FullyAwake, Slept: sysenv.Slept, Settle: WakeSettle, AwakePoll: awakePoll, MinBackoff: time.Second,
 		Log: logf, Heard: p.heard, Ended: p.ended, State: a.graph.streamRead, StreamLog: a.graph.streamLog, Change: func(stream string, r streams.Read) []occurrence.Observed {
 			c := &streamReading{Name: stream, Read: r}
@@ -31,7 +31,7 @@ func newPipeline(ctx context.Context, a *App) *pipeline {
 			}
 			return c.fresh
 		}}
-	p.loop.RunsUnder(ctx)
+	p.sequencer.RunsUnder(ctx)
 	p.disp.RunsUnder(ctx)
 	return p
 }
@@ -55,6 +55,6 @@ func (p *pipeline) ended(stream string) {
 func (p *pipeline) stop() {
 	var stopped sync.WaitGroup
 	stopped.Go(p.runner.Stop)
-	stopped.Go(p.loop.Close)
+	stopped.Go(p.sequencer.Close)
 	stopped.Wait()
 }

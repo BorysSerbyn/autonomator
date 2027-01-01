@@ -13,8 +13,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
@@ -130,7 +130,7 @@ func (*permissionSystem) Name() string             { return "permissions" }
 func (n *permissionSystem) Key() string            { return n.Name() }
 func (*permissionSystem) Target() runstatus.Target { return runstatus.Target{Action: "show-setup"} }
 
-func checkPermissions(_ context.Context, _ *App, _ mainloop.Fired) (ownChange[*permissionSystem], error) {
+func checkPermissions(_ context.Context, _ *App, _ sequencer.Fired) (ownChange[*permissionSystem], error) {
 	started := time.Now()
 	statuses, err := checkAll()
 	return func(n *permissionSystem) error { return n.found.holds(permissionsFound{statuses, started}) }, err

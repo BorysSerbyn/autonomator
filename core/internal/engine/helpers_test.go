@@ -15,7 +15,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/going"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
@@ -57,12 +57,12 @@ func hasAProvider(t testing.TB, a *App) {
 
 func endsBeforeItsFolder(t testing.TB, g *graph) {
 	ctx, stop := context.WithCancel(context.Background())
-	g.loop.RunsUnder(ctx)
+	g.sequencer.RunsUnder(ctx)
 	g.disp.RunsUnder(ctx)
 	t.Cleanup(func() {
 		stop()
 		ended := make(chan struct{})
-		go func() { g.loop.Close(); close(ended) }()
+		go func() { g.sequencer.Close(); close(ended) }()
 		select {
 		case <-ended:
 		case <-time.After(10 * time.Second):
@@ -229,12 +229,12 @@ func (g *graph) holdingAfter(changed []string, _ bool) {
 func do(g *graph, o toOutside) { _, _ = o.putOut(context.Background(), g) }
 
 func restarted(a *App) {
-	a.graph.loop.Close()
+	a.graph.sequencer.Close()
 	withGraph(a)
 }
 
 func sensedNow[T thing](a *App, of T, read changing[T]) error {
-	change, err := read(context.Background(), a, mainloop.Fired{})
+	change, err := read(context.Background(), a, sequencer.Fired{})
 	if change == nil {
 		return err
 	}
@@ -270,8 +270,20 @@ func begun(t testing.TB, p *pipeline) *pipeline {
 
 func ranByHand(a *App, h Hook) error { return a.graph.run(context.Background(), h) }
 
+func heardBy(g *graph, ev occurrence.Observed) (hooks []Hook) {
+	for h := range g.hooks {
+		if slices.ContainsFunc(h.hearsOf(), func(t sequencer.Topic) bool { return wanted{stream: t.From, part: t.What}.isIn(ev) }) && h.Wants(ev, false) {
+			hooks = append(hooks, h)
+		}
+	}
+	return hooks
+}
+
 func ranOn(g *graph, h Hook, evs ...occurrence.Observed) error {
-	return g.loop.Gives(context.Background(), mainloop.Given{To: h, Observed: evs})(context.Background())
+	if len(evs) == 0 {
+		return g.sequencer.Gives(context.Background(), sequencer.Given{To: h})(context.Background())
+	}
+	return h.Fire(context.Background(), sequencer.Fired{Observed: evs})
 }
 
 func askedToRun(a *App, name string) {
@@ -421,15 +433,15 @@ func (n *automation) waits() []occurrence.Actual { return n.owes().each(n.name, 
 func (n *automation) waitsForNothing() bool { return n.owes().nothing() }
 
 func (g *graph) runsOrWillRun(automation string) bool {
-	return g.loop.Busy(automation) || g.disp.Busy(automation)
+	return g.sequencer.Busy(automation) || g.disp.Busy(automation)
 }
 
 func runsNow(p *pipeline, occ occurrence.Actual) {
 	_ = p.disp.Take(context.Background(), *p.a.graph.automation(occ.Hook()).jobFor(occ, nil))
 }
 
-func onALoopOfItsOwn(ctx context.Context) *mainloop.Loop {
-	l := &mainloop.Loop{Going: &going.Count{}, Stands: func(mainloop.Hook) bool { return true }, StuckOrNot: func(string) {}}
+func onALoopOfItsOwn(ctx context.Context) *sequencer.Sequencer {
+	l := &sequencer.Sequencer{Going: &going.Count{}, Stands: func(sequencer.Hook) bool { return true }, StuckOrNot: func(string) {}}
 	l.RunsUnder(ctx)
 	return l
 }
@@ -447,8 +459,8 @@ func waitsInLine(a *App, why occurrence.Actual) dispatch.Job {
 
 func (n *automation) isAsOf(a *App, now time.Time) {
 	moves := func(since time.Time) {
-		_ = sensedNow(a, n, func(context.Context, *App, mainloop.Fired) (ownChange[*automation], error) {
-			return n.movesOn(func(occurrence.Place) occurrence.Tick { return occurrence.Tick{Since: since, At: now} }), nil
+		_ = sensedNow(a, n, func(context.Context, *App, sequencer.Fired) (ownChange[*automation], error) {
+			return n.movesOn(func(occurrence.Place) []occurrence.Tick { return []occurrence.Tick{{Since: since, At: now}} }), nil
 		})
 	}
 	if n.isAt().Listening == nil {
@@ -467,7 +479,7 @@ func takesIn(a *App, name string, evs ...occurrence.Observed) {
 	}
 	for _, ev := range evs {
 		waitsInLine(a, occurrence.Of(name, occurrence.OnEvent, ev))
-		if does, _ := a.graph.automation(name).runsForWhatItHears(context.Background(), a, mainloop.Fired{Observed: []occurrence.Observed{ev}}); does.job != nil {
+		if does, _ := a.graph.automation(name).runsForWhatItHears(context.Background(), a, sequencer.Fired{Observed: []occurrence.Observed{ev}}); does.job != nil {
 			_ = a.graph.disp.Take(context.Background(), *does.job)
 		}
 	}
@@ -528,7 +540,7 @@ func ticksOf(t *testing.T, a *App) func(time.Time) {
 	return func(now time.Time) {
 		t.Helper()
 		tick(now)
-		p.loop.Going.Wait()
+		p.sequencer.Going.Wait()
 	}
 }
 

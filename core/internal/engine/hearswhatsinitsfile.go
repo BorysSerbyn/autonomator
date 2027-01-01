@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
@@ -45,7 +45,7 @@ func (n *automation) nothingCame(ev occurrence.Observed) (missed occurrence.Obse
 	return missed, came
 }
 
-func (n *automation) runsForWhatItHears(_ context.Context, _ *App, by mainloop.Fired) (toOutside, error) {
+func (n *automation) runsForWhatItHears(_ context.Context, _ *App, by sequencer.Fired) (toOutside, error) {
 	ev := by.Observed[0]
 	if ev.Stream == whatsAskedFor {
 		return toOutside{job: n.jobFor(whatsAsked(ev))}, nil

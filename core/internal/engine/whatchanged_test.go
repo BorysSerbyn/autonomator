@@ -1,0 +1,41 @@
+package engine
+
+import (
+	"context"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+)
+
+type checksFor struct{ time.Duration }
+
+func (checksFor) Name() string                     { return "check" }
+func (checksFor) Kind() sequencer.Kind             { return sequencer.Controller }
+func (checksFor) AtMost() time.Duration            { return 3 * time.Minute }
+func (checksFor) Wants(sequencer.Event, bool) bool { return true }
+func (checksFor) of() statustree.Node              { return nil }
+func (c checksFor) Fire(context.Context, sequencer.Fired) error {
+	time.Sleep(c.Duration)
+	return nil
+}
+
+func TestACommandWaitsAMinuteForWhatItSetsOffAndACheckThatsAskedForUntilItsDone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		g, h := newGraph(), checksFor{90 * time.Second}
+		if _, err := g.sequencer.Subscribe(map[sequencer.Hook][]sequencer.Topic{h: {{From: stateChanges, What: "a thing"}}}); err != nil {
+			t.Fatal(err)
+		}
+		began := time.Now()
+		if err := g.tellsOfWhatChanged(t.Context(), []change{{"a thing", anyone}}, true)(t.Context()); err != nil || time.Since(began) != time.Minute {
+			t.Errorf("a command waited %s: %v", time.Since(began), err)
+		}
+		g.sequencer.Going.Wait()
+		began = time.Now()
+		if err := g.sequencer.Gives(t.Context(), sequencer.Given{To: h})(t.Context()); err != nil || time.Since(began) != 90*time.Second {
+			t.Errorf("whoever asked for the check waited %s: %v", time.Since(began), err)
+		}
+	})
+}

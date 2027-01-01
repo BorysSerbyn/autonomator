@@ -224,14 +224,14 @@ func TestWhatWaitsAsItsStreamIsPausedRunsOnceItsResumed(t *testing.T) {
 	must(t, a.graph.writer.apply(appsReleased{holds}))
 	waitUntil(t, "it no longer in line", func() bool { return !a.graph.runsOrWillRun("acts") })
 	tick(time.Now())
-	p.loop.Going.Wait()
+	p.sequencer.Going.Wait()
 	if gaps := ok(asked(a).Gaps("acts", time.Now()))(t); len(gotEvents(a, "acts")) != 0 || n.lastRun() != nil || len(gaps) != 0 || len(n.waits()) != 1 {
 		t.Fatalf("its stream paused, it ran for %v, with the gaps %v, and %v waits", gotEvents(a, "acts"), gaps, n.waits())
 	}
 	streamIs(true)
 	for range 2 {
 		tick(time.Now())
-		p.loop.Going.Wait()
+		p.sequencer.Going.Wait()
 	}
 	if got := gotEvents(a, "acts"); !slices.Equal(got, []string{"1"}) || !n.waitsForNothing() {
 		t.Fatalf("its stream resumed, it ran for %v", got)

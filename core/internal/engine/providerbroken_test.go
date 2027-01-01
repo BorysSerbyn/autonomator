@@ -43,7 +43,7 @@ func TestARunOnAProviderThatIsBrokenDoesntStart(t *testing.T) {
 	comes := func(id string) *runstatus.Run {
 		t.Helper()
 		p.prints("inbox", []occurrence.Observed{{ID: id, Type: "email.received", At: time.Now(), Stream: "inbox"}})
-		p.loop.Going.Wait()
+		p.sequencer.Going.Wait()
 		return a.graph.automation("triage").lastRun()
 	}
 	down := llm.Served{Problem: "nothing answers at it", Unreachable: true}
@@ -59,7 +59,7 @@ func TestARunOnAProviderThatIsBrokenDoesntStart(t *testing.T) {
 		t.Fatalf("it answers again since it was last asked: %d runs started, and it's recorded as %+v", len(m.jobs), run)
 	}
 	ticksOn(t, p)(time.Now())
-	p.loop.Going.Wait()
+	p.sequencer.Going.Wait()
 	if len(m.jobs) != 2 || !a.graph.automation("triage").waitsForNothing() {
 		t.Fatalf("what came while nothing answered hasn't run: %d runs started", len(m.jobs))
 	}

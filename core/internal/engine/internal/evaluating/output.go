@@ -3,29 +3,20 @@ package evaluating
 import (
 	"fmt"
 	"reflect"
-	"slices"
 	"sync/atomic"
 	"time"
 )
-
-type Listener interface{ Name() string }
 
 type Heard interface {
 	Name() string
 	Wired() Wiring
 	With() any
-	Wires(as Wiring) (newcomers []Listener)
+	Wires(as Wiring)
 }
 
 type Wiring struct {
-	Hears   []Trigger
-	HeardBy []Listener
-	Step    int
-	Along   any
-}
-
-func (w Wiring) Same(as Wiring) bool {
-	return w.Along == as.Along && w.Step == as.Step && slices.Equal(w.HeardBy, as.HeardBy) && slices.Equal(w.Hears, as.Hears)
+	Hears []Trigger
+	Along any
 }
 
 type Output[V any] struct {
@@ -94,11 +85,7 @@ func (o *Output[V]) Wired() Wiring {
 	return Wiring{}
 }
 
-func (o *Output[V]) Wires(as Wiring) (newcomers []Listener) {
-	was := o.Wired().HeardBy
-	o.wired.Store(&as)
-	return slices.DeleteFunc(slices.Clone(as.HeardBy), func(l Listener) bool { return slices.Contains(was, l) })
-}
+func (o *Output[V]) Wires(as Wiring) { o.wired.Store(&as) }
 
 type Moved[V any] struct {
 	Was, Is   V

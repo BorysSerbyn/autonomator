@@ -17,7 +17,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -177,7 +177,7 @@ func TestThingsDroppedTogetherNeverSayTheOthersAreMissing(t *testing.T) {
 	if err := g.settle(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	p.loop.Going.Wait()
+	p.sequencer.Going.Wait()
 	if err := g.needsTakenIn(g.automation("sorter")); err != nil || judged == 0 {
 		t.Fatalf("judged %d times: %v", judged, err)
 	}
@@ -296,7 +296,7 @@ func TestWhatChangesTogetherIsShownOnceAllTakenIn(t *testing.T) {
 		}
 	})
 	p := pipelineOf(t, a)
-	p.loop.Going.Wait()
+	p.sequencer.Going.Wait()
 	for what, change := range map[string]func(){
 		"one broken":      func() { writeFile(t, automations.PromptPath(dir, "standup"), "---\ntools: [\n---\nGo.\n") },
 		"several dropped": func() { write("one", "two", "three") },
@@ -312,7 +312,7 @@ func TestWhatChangesTogetherIsShownOnceAllTakenIn(t *testing.T) {
 		if err := g.run(t.Context(), g.dataFolder().looker); err != nil {
 			t.Fatal(err)
 		}
-		if p.loop.Going.Wait(); shown == 0 {
+		if p.sequencer.Going.Wait(); shown == 0 {
 			t.Errorf("%s: never shown", what)
 		}
 	}
@@ -327,13 +327,9 @@ func TestAChangedFileTriggersOnlyItsOwnThing(t *testing.T) {
 	}
 	told(t, a)
 	triggered := func() (names []string) {
-		for _, turn := range []mainloop.Turn{mainloop.Anytime, mainloop.Building, mainloop.Settling} {
-			for _, part := range []string{g.dataFolder().Key(), mainloop.AnyPart} {
-				g.hearsAChange(turn, part, func(t mainloop.Trigger) {
-					if t.Hears(g.dataFolder().Key()) {
-						names = append(names, t.Fires().Name())
-					}
-				})
+		for _, h := range heardBy(g, sequencer.Event{Stream: stateChanges, At: time.Now(), Parts: []occurrence.Part{{Name: g.dataFolder().Key(), ToAny: true}}}) {
+			if k := h.Kind(); k == sequencer.Builder || k == sequencer.Controller {
+				names = append(names, h.Name())
 			}
 		}
 		return names
@@ -388,7 +384,7 @@ func TestConvertingWhatWasLeftLeavesNothingToRunLater(t *testing.T) {
 	if err := a.convertsWith(g); err != nil || exists(a.Layout.MigrationLeft()) || exists(a.Layout.formerTrust()) {
 		t.Fatalf("it wasn't converted, so this tests nothing: %v", err)
 	}
-	if g.loop.Going.Any() {
+	if g.sequencer.Going.Any() {
 		t.Fatal("the graph it was converted with still has something to do later")
 	}
 }

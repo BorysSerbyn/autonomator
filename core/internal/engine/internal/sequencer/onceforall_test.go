@@ -1,0 +1,56 @@
+package sequencer
+
+import (
+	"context"
+	"testing"
+	"time"
+)
+
+func TestAHookTakesAlongAllThatWaitsForItUnlessEachIsItsOwnWork(t *testing.T) {
+	onAFakeClock(t, func(t *testing.T, r *recorder) {
+		for name, kind := range map[string]Kind{"builder": Builder, "sensor": Sensor, "pruner": Pruner, "controller": Controller, "actuator": Actuator, "automator": Automator, "reporter": Reporter} {
+			r.hook(name, kind, time.Second, name+" hears")
+			for _, what := range []string{"a", "b", "c"} {
+				r.Takes(t.Context(), Event{Stream: name + " hears", Type: what})
+				time.Sleep(time.Millisecond)
+			}
+			r.Going.Wait()
+			if kind == Automator || kind == Reporter {
+				r.wants(name, name+" a", name+" b", name+" c")
+			} else {
+				r.wants(name, name+" a", name+" b+c")
+			}
+		}
+	})
+}
+
+func TestWhoeverWaitsForAnEventThatsTakenAlongIsTold(t *testing.T) {
+	onAFakeClock(t, func(t *testing.T, r *recorder) {
+		r.hook("h", Controller, time.Second, stateChanges)
+		r.says("first", "second")
+		began := time.Now()
+		if err := r.Heard(t.Context(), changed("third"), false)(t.Context()); err != nil || time.Since(began) != 2*time.Second {
+			t.Errorf("told after %s: %v", time.Since(began), err)
+		}
+		r.wants("ran", "h first", "h second+third")
+	})
+}
+
+func TestWhatANewHookFirstLooksAtIsNoCauseOfWhatItFinds(t *testing.T) {
+	onAFakeClock(t, func(t *testing.T, r *recorder) {
+		r.hook("settles", Controller, time.Millisecond, "first")
+		r.Takes(t.Context(), Event{Stream: "first"})
+		var causes int
+		looks := &hook{name: "looks", kind: Evaluator, runs: func(_ context.Context, by Fired) error { causes += len(by.Because); return nil }}
+		r.hears(&looksAtFirst{looks}, stateChanges)
+		r.says("it's subscribed", "one", "another")
+		r.Going.Wait()
+		if causes != 1 {
+			t.Errorf("its first look has %d causes", causes)
+		}
+	})
+}
+
+type looksAtFirst struct{ *hook }
+
+func (*looksAtFirst) Wants(Event, bool) bool { return true }

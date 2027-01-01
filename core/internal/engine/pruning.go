@@ -8,19 +8,19 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 func (g *graph) prunes[T thing](of T, d deed, prune deciding[T]) {
-	g.controller(of, d, func(ctx context.Context, a *App, again tryAgain) (ownChange[T], error) {
+	g.controls(of, sequencer.Pruner, d, func(ctx context.Context, a *App, by sequencer.Fired) (ownChange[T], error) {
 		if !takenIn(g.config()) || !takenIn(of) {
 			return nil, nil
 		}
-		return prune(ctx, a, again)
-	}, aNewHour).turn = mainloop.Anytime
+		return prune(ctx, a, by.Again)
+	}, aNewHour)
 }
 
 func pruneNotices(_ context.Context, a *App, _ tryAgain) (ownChange[*notifyTool], error) {

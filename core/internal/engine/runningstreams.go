@@ -55,7 +55,7 @@ func (g *graph) runStreams(ctx context.Context, r *streams.Runner) error {
 
 func (s *Stream) toRun() (streams.Run, bool) {
 	def := s.definition.Load()
-	if def == nil || !s.reviewOf(def).Trusted || !slices.ContainsFunc(s.listeners(), listens) || s.appHeldClosed() != "" || s.g.needsTakenIn(s) != nil || s.unusable() != nil || statustree.DeepestRed(statusesBelow(s)...) != nil {
+	if def == nil || !s.reviewOf(def).Trusted || !slices.ContainsFunc(s.g.listenersTo(s.name), listens) || s.appHeldClosed() != "" || s.g.needsTakenIn(s) != nil || s.unusable() != nil || statustree.DeepestRed(statusesBelow(s)...) != nil {
 		return streams.Run{}, false
 	}
 	b, _ := json.Marshal(def.Approval)
@@ -67,4 +67,4 @@ func listens(n statustree.Node) bool {
 	return is && x.listens()
 }
 
-func (s *Stream) whatItRunsOn() []statustree.Node { return append(s.listeners(), s) }
+func (s *Stream) whatItRunsOn() []statustree.Node { return append(s.g.listenersTo(s.name), s) }

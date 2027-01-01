@@ -9,7 +9,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -59,7 +59,7 @@ func TestAnActuatorRunsAtItsPace(t *testing.T) {
 					time.Sleep(s.after)
 					synctest.Wait()
 					now.Store(&s)
-					l.Gives(ctx, mainloop.Given{To: h})
+					l.Gives(ctx, sequencer.Given{To: h})
 					synctest.Wait()
 					if runs := int(runs.Load()); runs != s.runs {
 						t.Errorf("step %d: %d runs, not %d", i, runs, s.runs)
@@ -89,7 +89,7 @@ func TestAStateFileIsWrittenAtOnceAfterATriggerThatChangedNothing(t *testing.T) 
 		defer l.Going.Wait()
 		defer cancel()
 		saved := func() bool {
-			l.Gives(ctx, mainloop.Given{To: h})
+			l.Gives(ctx, sequencer.Given{To: h})
 			synctest.Wait()
 			_, err := os.Stat(file)
 			return err == nil
@@ -131,7 +131,7 @@ func TestAnActuatorFiredWhileItsJobRunsDecidesAgainAfterwardsAndDoesNothingTwice
 		l := onALoopOfItsOwn(t.Context())
 		fires := func(to int32) {
 			wanted.Store(to)
-			l.Gives(t.Context(), mainloop.Given{To: h})
+			l.Gives(t.Context(), sequencer.Given{To: h})
 			synctest.Wait()
 		}
 		done := func(times int32) {

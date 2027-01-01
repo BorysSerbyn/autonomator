@@ -11,8 +11,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
@@ -55,7 +55,7 @@ type signInReading struct {
 	state  signin.State
 }
 
-func (s *SignIn) read(_ context.Context, a *App, _ mainloop.Fired) (ownChange[*SignIn], error) {
+func (s *SignIn) read(_ context.Context, a *App, _ sequencer.Fired) (ownChange[*SignIn], error) {
 	set := a.signIns()
 	x, found := set.Find(s.name)
 	st := signin.State{SignedIn: true}
@@ -130,8 +130,10 @@ func (g *graph) checkWhatsDue(ctx context.Context) error {
 			checks = append(checks, s.checker)
 		}
 	}
-	followed := g.loop.GivesAndFollows(ctx, byHandNow(checks...)...)(ctx)
-	return errors.Join(followed, g.loop.OnceBuilt(ctx))
+	enough, done := aMinuteAtMost(ctx)
+	defer done()
+	followed := g.sequencer.GivesAndFollows(ctx, byHandNow(checks...)...)(enough)
+	return errors.Join(followed, g.sequencer.OnceBuilt(ctx))
 }
 
 func (s *SignIn) isRead(x signin.SignIn) bool {

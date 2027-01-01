@@ -3,30 +3,33 @@ package engine
 import (
 	"context"
 	"fmt"
-	"sync"
+	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-const (
-	theOutput  = "output"
-	theirSoFar = "their changes so far"
-)
+type whatMoved struct {
+	moved any
+	soFar []passing.Change
+}
 
 func changesSoFar(ev occurrence.Observed) []passing.Change {
-	changes, _ := ev.Data[theirSoFar].([]passing.Change)
-	return changes
+	if is, has := ev.Says.(*whatMoved); has {
+		return is.soFar
+	}
+	return nil
 }
 
 func (g *graph) evaluator[V any](of thing, name string, works evaluating.Function[V]) *evaluating.Output[V] {
 	out := evaluating.NewOutput(partOf(of.Key(), name), works)
-	f := &Evaluator{g: g, node: of, does: deed{name: out.Name()}, turn: mainloop.Showing, wired: out.Wired, triggers: inputsOf(works)}
-	f.act = func(_ context.Context, _ *App, by mainloop.Fired) (is toWhoListens, err error) {
+	f := &Evaluator{g: g, node: of, does: deed{name: "work out " + out.Name()}, kind: sequencer.Evaluator, triggers: inputsOf(works)}
+	f.act = func(_ context.Context, _ *App, by sequencer.Fired) (is toWhoListens, err error) {
 		to, moved, err := out.WorksOut()
 		if err != nil {
 			logf("%s can't be worked out: %v", out.Name(), err)
@@ -38,17 +41,48 @@ func (g *graph) evaluator[V any](of thing, name string, works evaluating.Functio
 		if !moved {
 			return is, err
 		}
-		soFar := sync.OnceValue(func() []passing.Change { return passing.SoFar(by.Because) })
-		if ran.TurnedRed() {
-			out.Keeps(soFar())
+		told := &whatMoved{moved: to}
+		if ran.TurnedRed() || len(g.toldOf(out.Name())) > 0 {
+			told.soFar = passing.SoFar(by.Because)
 		}
-		return toWhoListens{out.Wired().HeardBy, func() occurrence.Observed { return putOut(out.Name(), to, soFar()) }}, err
+		if ran.TurnedRed() {
+			out.Keeps(told.soFar)
+		}
+		return toWhoListens{&sequencer.Event{Stream: f.Name(), At: to.At, Says: told}}, err
 	}
-	of.tendedBy().evaluates(evaluates{f, out, func() runstatus.Health {
+	of.tendedBy().evaluates(evaluates{f, out, &outputStream{g, of, out.Name()}, func() runstatus.Health {
 		last, _, _ := out.Last()
 		return healthOf(last)
 	}})
 	return out
+}
+
+func (g *graph) toldOf(output string) []sequencer.Hook {
+	return slices.DeleteFunc(g.sequencer.WhoHears(output), func(h sequencer.Hook) bool { return h.Kind() == sequencer.Evaluator })
+}
+
+type outputStream struct {
+	g    *graph
+	node statustree.Node
+	name string
+}
+
+func (s *outputStream) Name() string { return s.name }
+
+func (s *outputStream) of() statustree.Node { return s.node }
+
+func (*outputStream) Kind() sequencer.Kind { return sequencer.Stream }
+
+func (*outputStream) AtMost() time.Duration { return 0 }
+
+func (*outputStream) Wants(sequencer.Event, bool) bool { return true }
+
+func (s *outputStream) Fire(ctx context.Context, by sequencer.Fired) error {
+	for _, ev := range by.Observed {
+		ev.Stream = s.name
+		s.g.sequencer.Takes(ctx, ev)
+	}
+	return nil
 }
 
 func healthOf[V any](is V) runstatus.Health {
@@ -89,11 +123,9 @@ func (in inputs) Given(*evaluating.Look) (once []fromInput, known bool) {
 	return once, true
 }
 
-func putOut[V any](name string, is evaluating.Moved[V], soFar []passing.Change) occurrence.Observed {
-	return occurrence.Observed{ID: is.At.Format(time.RFC3339Nano), At: is.At, Stream: name, Data: map[string]any{theOutput: is, theirSoFar: soFar}}
-}
-
 func outputIn[V any](ev occurrence.Observed) (is evaluating.Moved[V], there bool) {
-	is, there = ev.Data[theOutput].(evaluating.Moved[V])
+	if told, has := ev.Says.(*whatMoved); has {
+		is, there = told.moved.(evaluating.Moved[V])
+	}
 	return is, there && !is.Gone
 }

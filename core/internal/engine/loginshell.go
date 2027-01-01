@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
@@ -38,7 +38,7 @@ const loginPathAgain = time.Minute
 
 var readLoginShellPath = sysenv.LoginShellPath
 
-func readLoginPath(_ context.Context, _ *App, by mainloop.Fired) (ownChange[*loginShell], error) {
+func readLoginPath(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*loginShell], error) {
 	var read loginPathRead
 	path, err := readLoginShellPath()
 	if err != nil {

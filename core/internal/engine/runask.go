@@ -61,7 +61,9 @@ func (q *runAsk) wait(ctx context.Context) (*RunResult, error) {
 
 func (g *graph) asks(ctx context.Context, ask *runAsk) {
 	now, name := time.Now(), ask.occ.Hook()
-	if g.heard(ctx, whatsAskedFor, asking(aRun, now.Format(time.RFC3339Nano), now, ask.occ, ask)) == 0 {
+	if _ = g.sequencer.OnceBuilt(ctx); g.automation(name) == nil {
 		ask.answer(nil, errNotInstalled(name))
+		return
 	}
+	g.sequencer.Takes(ctx, asking(aRun, now.Format(time.RFC3339Nano), now, ask.occ, ask))
 }

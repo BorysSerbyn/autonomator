@@ -16,6 +16,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 )
@@ -265,7 +266,7 @@ func newAutomation(name string) *automation {
 
 func (n *automation) joined(g *graph) {
 	n.FromFile.joined(g)
-	n.automator = &Automator{does: deed{name: n.name}}
+	n.automator = &Automator{kind: sequencer.Automator, does: deed{name: n.name}}
 }
 
 func (a *App) runsOf(name string) (*archive.Archive[history.Entry], error) {

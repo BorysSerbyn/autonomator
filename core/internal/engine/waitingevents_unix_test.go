@@ -239,7 +239,7 @@ func TestAnEventLoggedBeforeACrashIsHandedOnAfterIt(t *testing.T) {
 				waitOutcome(t, a, "acts", runstatus.OutcomeSuccess)
 				must(t, os.CopyFS(filepath.Join(b.Layout.History(), "acts"), os.DirFS(filepath.Join(a.Layout.History(), "acts"))))
 			}
-			p.loop.Going.Wait()
+			p.sequencer.Going.Wait()
 			if c.want == runstatus.OutcomeMissed {
 				time.Sleep(time.Second)
 			}
@@ -408,7 +408,7 @@ func TestAnEventThatEndedInALineWhileItsStreamWasAwayDoesntRunOnceItsBack(t *tes
 	waitUntil(t, "nothing of it waits", func() bool { return !a.graph.streamLog("cal").WaitsFor("open-meet") })
 	for range 2 {
 		tick(time.Now())
-		p.loop.Going.Wait()
+		p.sequencer.Going.Wait()
 	}
 	b := whatACrashLeaves(t, a)
 	startedAgain(t, b, "open-meet")
@@ -573,7 +573,7 @@ func TestFiftyWaitBehindARunAndMoreAreMissed(t *testing.T) {
 	missed := func() int { outcomes, _ := ranFor(t, a, "open-meet"); return outcomes[runstatus.OutcomeMissed] }
 	waitUntil(t, "those that are too many missed while the first runs", func() bool { return missed() == 9 })
 	writeFile(t, filepath.Join(a.Layout.ProgramData("open-meet"), "go"), "")
-	p.loop.Going.Wait()
+	p.sequencer.Going.Wait()
 	waitUntil(t, "the rest", func() bool { return len(gotEvents(a, "open-meet")) == dispatch.MaxPending+1 })
 	if missed() != 9 {
 		t.Fatalf("%d missed", missed())
@@ -651,7 +651,7 @@ func TestAnEventStaysOnItsStreamUntilEachThatTookItHasALine(t *testing.T) {
 		t.Fatalf("the content it still needs: %+v", left)
 	}
 	must(t, os.RemoveAll(filepath.Dir(Hooks.file(a.Layout, "deleted"))))
-	p.loop.Gives(t.Context(), byHandNow(a.graph.dataFolder().looker)...)
+	p.sequencer.Gives(t.Context(), byHandNow(a.graph.dataFolder().looker)...)
 	writeFile(t, filepath.Join(a.Layout.ProgramData("slow"), "go"), "")
 	writeFile(t, filepath.Join(a.Layout.ProgramData("deleted"), "go"), "")
 	waitUntil(t, "nothing waiting", func() bool { return len(stillWaiting(t, a, "cal")) == 0 })

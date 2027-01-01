@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 )
 
-func readConvertedBy(_ context.Context, a *App, _ mainloop.Fired) (ownChange[*dataFolder], error) {
+func readConvertedBy(_ context.Context, a *App, _ sequencer.Fired) (ownChange[*dataFolder], error) {
 	newer := a.Layout.migratedByNewer()
 	return func(n *dataFolder) error {
 		if newer == nil {

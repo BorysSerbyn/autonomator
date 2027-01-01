@@ -17,8 +17,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -71,7 +71,7 @@ func (n *dataFolder) joined(g *graph) {
 
 func (is filesOnDisk) whole() bool { return is.things != nil && len(is.unread) == 0 }
 
-func lookAtFiles(_ context.Context, a *App, by mainloop.Fired) (ownChange[*dataFolder], error) {
+func lookAtFiles(_ context.Context, a *App, by sequencer.Fired) (ownChange[*dataFolder], error) {
 	was := a.graph.dataFolder().onDisk()
 	is, err := a.Layout.look(was, a.graph.untaken.all())
 	if err != nil {
@@ -224,7 +224,7 @@ type notSeen struct{ error }
 func (c *conversion) waitsToSee() bool { return errors.As(c.failed, new(notSeen)) }
 
 func (g *graph) startsFrom(is conversion) {
-	_ = g.loop.OnceBuilt(context.Background())
+	_ = g.sequencer.OnceBuilt(context.Background())
 	_ = g.writer.apply(&changeOf[*dataFolder]{g.dataFolder(), func(n *dataFolder) error { return n.converted.holds(is) }})
 }
 

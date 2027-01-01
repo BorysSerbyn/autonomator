@@ -19,9 +19,9 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -185,7 +185,7 @@ func TestAServerThatRejectedASignInIsAskedAgainOnlyOnceItHasANewOne(t *testing.T
 		t.Helper()
 		before := asked.Load()
 		ownOf(a).asksToCheck(Providers.node(testProvider), &SignIn{name: "cal"})
-		p.loop.Going.Wait()
+		p.sequencer.Going.Wait()
 		return asked.Load() - before
 	}
 	if err := a.graph.run(context.Background(), cal.checker); err != nil || !cal.needsSignIn() {
@@ -196,7 +196,7 @@ func TestAServerThatRejectedASignInIsAskedAgainOnlyOnceItHasANewOne(t *testing.T
 			t.Fatalf("a command that has nothing to do with it asked its server %d times", n)
 		}
 	}
-	if did, err := cal.tryReaching(context.Background(), a, mainloop.Fired{}); err != nil || did != nil {
+	if did, err := cal.tryReaching(context.Background(), a, sequencer.Fired{}); err != nil || did != nil {
 		t.Fatalf("the clock asked again at once: %v %v", did, err)
 	}
 	signIn("new")
@@ -393,7 +393,7 @@ func watchedAs(t *testing.T, a *App) (shows func(v StatusQuery) *runstatus.Statu
 	}
 	return func(v StatusQuery) *runstatus.Status {
 		t.Helper()
-		a.graph.loop.Going.Wait()
+		a.graph.sequencer.Going.Wait()
 		is, _ := a.graph.watching.last()
 		part := ok(is.partFor(v))(t)
 		return decoded(t, part)

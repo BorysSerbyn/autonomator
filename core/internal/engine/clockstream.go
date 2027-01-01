@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
@@ -57,7 +57,7 @@ func ticks(ctx context.Context, _ string, w io.Writer) error {
 	})
 }
 
-func readTime(_ context.Context, _ *App, by mainloop.Fired) (ownChange[*clockStream], error) {
+func readTime(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*clockStream], error) {
 	return func(n *clockStream) error {
 		is := n.read()
 		is.at = time.Now()

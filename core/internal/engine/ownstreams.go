@@ -19,12 +19,11 @@ func (g *graph) stream(of thing, name string, from source, on ...fromStateChange
 		}
 	}
 	s := &heldStream{stateAndLog: stateAndLog{inMemory: !logs}, Stream: b.Stream, doing: b.doing, from: from}
-	its, called := "its subscribers", "it"
+	called := "it"
 	if len(of.tendedBy().streams) > 0 {
-		its, called = "the subscribers of "+name, name
+		called = name
 	}
 	of.tendedBy().streams = append(of.tendedBy().streams, s)
-	g.keepsSubscribers(of, name, does("keep the subscribers of "+name+" of "+calledByKey(of.Key())).shortly("keep "+its), func(of thing) *subscribedTo { return &heldBy(of, name).subscribedTo })
 	g.starts(of, g.actuator(of, does("start and stop "+name+" of "+calledByKey(of.Key())).shortly("start and stop "+called), said.Text{}, pace{}, g.startsAndStops(of, name, s.needed), changeTo(of), append(on, changeTo(&configFile{}))...))
 	if logs {
 		g.prunes(of, does("prune the log of "+name).shortly("prune its log"), pruneLog(of, func(of thing) *stateAndLog { return heldBy(of, name) }))

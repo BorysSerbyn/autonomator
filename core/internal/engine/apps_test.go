@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 
@@ -294,7 +294,7 @@ func triedByTheDispatcher(t *testing.T, h Hook, until func() bool) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	l := onALoopOfItsOwn(ctx)
-	l.Gives(ctx, mainloop.Given{To: h})
+	l.Gives(ctx, sequencer.Given{To: h})
 	eventually(t, h.Name()+" wasn't tried again", until)
 	cancel()
 	l.Going.Wait()
