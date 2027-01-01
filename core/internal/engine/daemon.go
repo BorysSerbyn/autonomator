@@ -67,7 +67,7 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 	live.looksAround(ctx)
 	takeUp := live.streamsToHandOn()
 	settled := live.begins(ctx)
-	reading.Go(func() { takeUp(d.pl.waits) })
+	reading.Go(func() { takeUp(live.sequencer.WaitsUnder()) })
 	reading.Go(func() { d.hearsAll(toRead, settled) })
 	_ = live.onceLooked(ctx, func(s *Sensor) bool { return s.isLocal })
 	asked.started()

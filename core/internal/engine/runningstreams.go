@@ -34,12 +34,12 @@ func (g *graph) startsAndStops(of thing, goal *streamGoal, opens func(of any) st
 		r := should.by
 		key, runs := r.Running(goal.stream)
 		switch {
-		case should.of != nil && (!runs || key != should.key):
+		case should.isLive() && (!runs || key != should.key):
 			return doing(func(context.Context) error {
 				r.Start(streams.Run{Stream: opens(should.of), Key: should.key})
 				return nil
 			})
-		case should.of == nil && runs:
+		case !should.isLive() && runs:
 			return doing(func(context.Context) error { r.End(goal.stream); return nil })
 		}
 		return toOutside{}
@@ -80,7 +80,7 @@ func (s *Stream) shouldRun() evaluating.Input[toRun] {
 				return toRun{}
 			}
 			b, _ := json.Marshal(def.Approval)
-			return toRun{of: def, key: string(b) + def.Mode}
+			return toRun{of: def, key: string(b) + def.Mode, polled: def.Mode == streams.ModePoll}
 		})
 }
 

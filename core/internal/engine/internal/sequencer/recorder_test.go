@@ -18,11 +18,12 @@ const (
 )
 
 type hook struct {
-	name   string
-	kind   Kind
-	atMost time.Duration
-	wants  func(ev Event, again bool) bool
-	runs   func(ctx context.Context, by Fired) error
+	name      string
+	kind      Kind
+	atMost    time.Duration
+	unawaited bool
+	wants     func(ev Event, again bool) bool
+	runs      func(ctx context.Context, by Fired) error
 }
 
 func anyHook(Hook) bool { return true }
@@ -30,6 +31,7 @@ func anyHook(Hook) bool { return true }
 func (h *hook) Name() string          { return h.name }
 func (h *hook) Kind() Kind            { return h.kind }
 func (h *hook) AtMost() time.Duration { return h.atMost }
+func (h *hook) IsAwaited() bool       { return !h.unawaited }
 func (h *hook) Feeds() (pipe string) {
 	if h.kind == Evaluator {
 		pipe = h.name

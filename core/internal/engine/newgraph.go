@@ -16,6 +16,7 @@ func newGraph() *graph {
 	g := &graph{untaken: &savedUntaken{}, listsMoved: map[sequencer.Hook]bool{}, stopsFor: func(error) {}}
 	g.state = state.New()
 	g.state.Signals = func(by context.Context, streams []string) { g.sequencer.Takes(by, signalsOf(streams)...) }
+	g.state.HandsOn = func(is state.News) { g.handsOn(g.sequencer.WaitsUnder(), is.Stream, is.Events, false) }
 	g.writer = &writer{g}
 	g.watching = &followed[*pushedStatus, StatusQuery, *encodedStatus]{by: g, what: []string{askWatch}, last: g.lastWatched, now: g.watchedNow, part: (*pushedStatus).partFor}
 	g.evaluating = &followed[*pushedStatus, StatusQuery, *encodedStatus]{by: g, what: []string{askEvaluators}, last: neverKept[*pushedStatus], now: g.drawnFrom(func(is *pushedStatus) { is.Evaluators = g.evaluatorsFacts() }), part: (*pushedStatus).partFor, pace: drawnEvery}

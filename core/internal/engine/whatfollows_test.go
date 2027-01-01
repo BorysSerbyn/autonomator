@@ -16,6 +16,7 @@ type checksFor struct{ time.Duration }
 func (checksFor) Name() string                                             { return "check" }
 func (checksFor) Kind() sequencer.Kind                                     { return sequencer.Controller }
 func (checksFor) Feeds() string                                            { return "" }
+func (checksFor) IsAwaited() bool                                          { return true }
 func (checksFor) AtMost() time.Duration                                    { return 3 * time.Minute }
 func (checksFor) Wants(ev sequencer.Event, _ bool) (sequencer.Event, bool) { return ev, true }
 func (checksFor) of() statustree.Node                                      { return nil }

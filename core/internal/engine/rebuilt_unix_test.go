@@ -113,7 +113,7 @@ func TestNothingIsSavedWhileNothingHappens(t *testing.T) {
 	writePrompt(t, a, "sheet", "autonomator.schedule: \"0 9 * * *\"\n")
 	addOnEvents(t, a, "quiet", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: pings}\nexpect: {schedule: \"0 3 * * *\", grace: 1h}\n", "true\n")
 	setEnabled(t, a, "quiet", false)
-	cal := addStream(t, a, "cal", "executable: ./watch\nmode: poll\ninterval: 5s\n", "true\n").Name()
+	cal := addStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n").Name()
 	tick := ticksOf(t, a)
 	now := time.Date(2026, 11, 18, 12, 0, 0, 0, time.Local)
 	saved := func() map[string]string {

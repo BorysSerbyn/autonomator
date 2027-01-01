@@ -420,22 +420,13 @@ func TestAnEventThatEndedInALineWhileItsStreamWasAwayDoesntRunOnceItsBack(t *tes
 
 func TestABuiltInStreamHandsAnEventOnOnceAcrossARestart(t *testing.T) {
 	a := testApp(t)
-	addOnEvents(t, a, "tells", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: app-events, type: status}\n", "true\n")
-	listen(t, a)
-	read := func() int {
-		t.Helper()
-		r := &streamReading{Name: appevents.Stream.Name, Read: streams.Read{At: time.Now(), Events: []occurrence.Observed{{ID: "n1", Type: "status", At: time.Now()}, {ID: "n2", Type: "notification", At: time.Now()}}}}
-		if err := a.graph.writer.apply(r); err != nil {
-			t.Fatal(err)
+	addOnEvents(t, a, "tells", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: app-events, type: status}\n", "cat >> got.jsonl\n")
+	for range 2 {
+		hear(listen(t, a), appevents.Stream.Name, occurrence.Observed{ID: "n1", Type: "status", At: time.Now()}, occurrence.Observed{ID: "n2", Type: "notification", At: time.Now()})
+		if got := gotEvents(a, "tells"); !slices.Equal(got, []string{"n1"}) {
+			t.Fatalf("it ran for %v", got)
 		}
-		return len(r.fresh)
-	}
-	if read() != 2 || !slices.Equal(stillWaiting(t, a, appevents.Stream.Name), []string{"n1"}) {
-		t.Fatalf("a new event isn't kept, or one nobody asked for is: %v", stillWaiting(t, a, appevents.Stream.Name))
-	}
-	restarted(a)
-	if read() != 0 {
-		t.Fatal("app-events handed on again what it printed before the restart")
+		restarted(a)
 	}
 }
 
@@ -640,11 +631,13 @@ func TestAnEventStaysOnItsStreamUntilEachThatTookItHasALine(t *testing.T) {
 		return names
 	}
 	first, second, old := event("1", "meeting.started", time.Now()), event("2", "meeting.started", time.Now()), event("old", "meeting.started", hoursAgo(5))
-	must(t, a.graph.writer.apply(&streamReading{Name: "cal", Read: streams.Read{At: time.Now(), Events: []occurrence.Observed{first, second, old}}}))
-	if got := isFor(a, "1"); !slices.Equal(got, []string{"at-once", "slow", "deleted"}) || len(isFor(a, "old")) != 0 {
-		t.Fatalf("taken by %v, and one too old by %v", got, isFor(a, "old"))
-	}
-	p.heard("cal", []occurrence.Observed{first, second, old})
+	look := &changeOf[*appNode]{a.graph.theApp(), func(*appNode) error {
+		if got := isFor(a, "1"); !slices.Equal(got, []string{"at-once", "slow", "deleted"}) || len(isFor(a, "old")) != 0 {
+			t.Errorf("taken by %v, and one too old by %v", got, isFor(a, "old"))
+		}
+		return nil
+	}}
+	must(t, a.graph.writer.apply(&streamReading{Name: "cal", Read: streams.Read{At: time.Now(), Events: []occurrence.Observed{first, second, old}}}, look))
 	waitUntil(t, "only what still waits is left", func() bool {
 		return slices.Equal(isFor(a, "1"), []string(nil)) && slices.Equal(isFor(a, "2"), []string{"slow", "deleted"})
 	})

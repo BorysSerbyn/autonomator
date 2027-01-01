@@ -129,7 +129,7 @@ func event(id, typ string, at time.Time) occurrence.Observed {
 
 func failStream(t *testing.T, p *pipeline, name string, err error) {
 	t.Helper()
-	p.runner.Change(name, streams.Read{At: time.Now(), Failed: said.TextOf(err)})
+	p.came(name, streams.Read{At: time.Now(), Failed: said.TextOf(err)})
 }
 
 func TestRateLimitAndLoopPause(t *testing.T) {
@@ -700,7 +700,7 @@ func TestAnEventOfOneThatLostItsTrustIsDroppedWheneverItLostIt(t *testing.T) {
 func TestStaleEventIsAGapOnce(t *testing.T) {
 	a := testApp(t)
 	now := time.Now()
-	addStream(t, a, "cal", "executable: ./watch\nmode: poll\ninterval: 5s\n", "true\n")
+	addStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n")
 	addOnEvents(t, a, "notes", "routine.yaml", recordingHook+"each-run: stands-alone\nstaleness: 1m\n", "cat >> got.jsonl\n")
 	x, err := a.InstalledAutomation("notes")
 	if err != nil {

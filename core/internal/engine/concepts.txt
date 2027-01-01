@@ -59,7 +59,7 @@ the status: status.go
 streams: stream.go
 streams' readings: streamread.go
 handing events on: handingon.go
-running streams: runningstreams.go
+running streams: runningstreams.go polling.go
 a stream's state and log: heldstream.go
 plugins: plugin.go pluginstore.go
 a remote: remotenode.go remotetree.go

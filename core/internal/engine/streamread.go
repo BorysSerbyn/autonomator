@@ -22,11 +22,6 @@ func (g *graph) streamCalled(name string) (of thing, read *stateAndLog) {
 	return nil, &stateAndLog{}
 }
 
-func (g *graph) streamRead(name string) streams.StreamState {
-	_, read := g.streamCalled(name)
-	return read.state()
-}
-
 func (g *graph) streamLog(name string) streams.Log {
 	_, read := g.streamCalled(name)
 	return read.log()

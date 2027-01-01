@@ -185,7 +185,7 @@ func TestAPingRunsOnlyTheAutomationWhoseURLItIs(t *testing.T) {
 
 func TestAWindowWithAnEventHeardIsNotMissed(t *testing.T) {
 	a := testApp(t)
-	addStream(t, a, "cal", "executable: ./watch\nmode: poll\ninterval: 5s\n", "true\n")
+	addStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n")
 	addOnEvents(t, a, "standup-check", "routine.yaml", recordingHook+"staleness: 2000h\nexpect: {schedule: \"0 9 * * *\", grace: 30m}\n", "cat >> got.jsonl\n")
 	p := listen(t, a)
 	at := func(day, hour, minute, second int) time.Time {
