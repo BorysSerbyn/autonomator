@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"iter"
 	"slices"
 	"time"
 
@@ -15,24 +16,35 @@ import (
 )
 
 func (f *flow[In, Out]) inForceAs() evaluating.Input[*runstatus.Element] {
-	shown := evaluating.Each(f.triggers, func(ts []In) (each []evaluating.Input[bool]) {
-		for _, t := range ts {
-			each = append(each, t.shownWhile())
+	only := evaluating.Each(f.triggers, func(ts []In) (each []evaluating.Input[bool]) {
+		for t := range thatShow(ts) {
+			each = append(each, t.only())
 		}
 		return each
 	})
-	return evaluating.Of2(f.triggers, shown, func(ts []In, shown []bool) *runstatus.Element {
-		if !slices.Contains(shown, true) {
+	return evaluating.Of2(f.triggers, only, func(ts []In, only []bool) *runstatus.Element {
+		if !slices.Contains(only, true) {
 			return nil
 		}
 		is := &runstatus.Element{Kind: shownAs[f.kind], Name: f.does.name, Short: f.does.short}
-		for i, t := range ts {
-			if shown[i] {
+		for t := range thatShow(ts) {
+			if only[0] {
 				t.shownAs(&is.WokenBy)
 			}
+			only = only[1:]
 		}
 		return is
 	})
+}
+
+func thatShow[In input](triggers []In) iter.Seq[In] {
+	return func(yield func(In) bool) {
+		for _, t := range triggers {
+			if t.shows() && !yield(t) {
+				return
+			}
+		}
+	}
 }
 
 func (f *flow[In, Out]) goes(of thing) evaluating.Input[hookGoes] {
