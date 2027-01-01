@@ -57,8 +57,8 @@ func ticks(ctx context.Context, _ string, w io.Writer) error {
 	})
 }
 
-func whatItsTimeFor(since, at time.Time) (each []string) {
-	for _, p := range []time.Duration{occurrence.TickEvery, time.Minute, 5 * time.Minute, time.Hour} {
+func whatItsTimeFor(beats []time.Duration, since, at time.Time) (each []string) {
+	for _, p := range beats {
 		if at.Truncate(p).After(since) {
 			each = append(each, p.String())
 		}
@@ -66,22 +66,19 @@ func whatItsTimeFor(since, at time.Time) (each []string) {
 	return each
 }
 
-func timesUp(ctx context.Context, _ string, w io.Writer) error {
-	events, since := streams.NewEmitter(w), time.Now()
-	return sysenv.Every(ctx, occurrence.TickEvery, func(at time.Time) error {
-		for _, each := range whatItsTimeFor(since, at) {
-			if err := events.Emit(each, nil); err != nil {
-				return err
+func timesUp(beats ...time.Duration) streams.Lines {
+	return func(ctx context.Context, _ string, w io.Writer) error {
+		events, since := streams.NewEmitter(w), time.Now()
+		return sysenv.Every(ctx, beats[0], func(at time.Time) error {
+			for _, each := range whatItsTimeFor(beats, since, at) {
+				if err := events.Emit(each, nil); err != nil {
+					return err
+				}
 			}
-		}
-		since = at
-		return nil
-	})
-}
-
-func seconds(ctx context.Context, _ string, w io.Writer) error {
-	events := streams.NewEmitter(w)
-	return sysenv.Every(ctx, time.Second, func(time.Time) error { return events.Emit(everySecond.Event, nil) })
+			since = at
+			return nil
+		})
+	}
 }
 
 func readTime(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*clockStream], error) {

@@ -17,8 +17,6 @@ import (
 
 const LoopFactor = 3
 
-const awakePoll = 15 * time.Second
-
 const theClockIsSetBackBy = 24 * time.Hour
 
 type turnedAway struct {
@@ -232,12 +230,7 @@ func untilFullyAwake(ctx context.Context, name string, waits func()) bool {
 	}
 	logf("%s: waiting for the computer to wake fully (it's in a maintenance wake)", name)
 	waits()
-	for !sysenv.FullyAwake() {
-		if !sysenv.Wait(ctx, awakePoll) {
-			return false
-		}
-	}
-	return sysenv.Wait(ctx, WakeSettle)
+	return sysenv.UntilFullyAwake(ctx) && sysenv.Wait(ctx, WakeSettle)
 }
 
 func droppedRun(queuedAt *time.Time, reason string) runstatus.Run {

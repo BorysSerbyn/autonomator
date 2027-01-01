@@ -129,7 +129,7 @@ func event(id, typ string, at time.Time) occurrence.Observed {
 
 func failStream(t *testing.T, p *pipeline, name string, err error) {
 	t.Helper()
-	p.came(name, streams.Read{At: time.Now(), Failed: said.TextOf(err)})
+	p.runner.Change(name, streams.Read{At: time.Now(), Failed: said.TextOf(err)})
 }
 
 func TestRateLimitAndLoopPause(t *testing.T) {

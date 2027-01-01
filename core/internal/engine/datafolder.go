@@ -35,7 +35,7 @@ type dataFolder struct {
 	leafOfTheApp
 	tending
 	reading   value[folderReading]
-	files     value[filesOnDisk]
+	files     filesThere
 	untaken   untakenStates
 	partsLeft value[[]string]
 	newer     value[error]
@@ -54,7 +54,6 @@ func (n *dataFolder) joined(g *graph) {
 	n.tending.joined(g)
 	n.untaken = g.untaken
 	n.untaken.isStateOf(n.Key(), "untaken", g.state.Moved)
-	g.movesAs(n, partOf(n.Key(), readWholeAgain), func() bool { return n.onDisk().whole() }, partOf(n.Key(), whatIsThere))
 	var parts []string
 	for _, k := range kindsOfThings {
 		if k.folder == nil {
@@ -97,8 +96,44 @@ func lookAtFiles(_ context.Context, a *App, by sequencer.Fired) (ownChange[*data
 
 const (
 	whatIsThere    = "files"
-	readWholeAgain = "read whole again"
+	theFileOf      = "the file of "
+	configKey      = "config"
+	whichAreUnread = "which files are unread"
 )
+
+type filesThere struct {
+	value[filesOnDisk]
+	moves func(its string)
+}
+
+func (f *filesThere) isStateOf(thing, called string, moved func(streams ...string)) {
+	f.value.isStateOf(thing, called, moved)
+	f.moves = func(its string) { moved(partOf(thing, its)) }
+}
+
+func (f *filesThere) holds(is filesOnDisk) error {
+	was := f.now()
+	if is.config != was.config {
+		f.moves(theFileOf + configKey)
+	}
+	if was.things == nil || !slices.Equal(is.unread, was.unread) {
+		f.moves(whichAreUnread)
+	}
+	for _, key := range slices.AppendSeq(slices.Collect(maps.Keys(is.things)), maps.Keys(was.things)) {
+		if is.things[key] != was.things[key] {
+			_, name, _ := strings.Cut(key, ":")
+			f.moves(theFileOf + name)
+		}
+	}
+	return f.value.holds(is)
+}
+
+func (f *filesThere) now() filesOnDisk {
+	if is := f.Load(); is != nil {
+		return *is
+	}
+	return filesOnDisk{}
+}
 
 func (n *dataFolder) stillUntaken() atomicfile.States {
 	left := maps.Clone(n.untaken.all())
@@ -163,12 +198,7 @@ func keyedIn(s fileStore, keys iter.Seq[string]) (names []string) {
 	return names
 }
 
-func (n *dataFolder) onDisk() filesOnDisk {
-	if is := n.files.Load(); is != nil {
-		return *is
-	}
-	return filesOnDisk{}
-}
+func (n *dataFolder) onDisk() filesOnDisk { return n.files.now() }
 
 func (n *dataFolder) versionOf(s fileStore, name string) (version string, looked bool) {
 	is := n.onDisk().things

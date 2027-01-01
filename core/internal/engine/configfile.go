@@ -66,8 +66,6 @@ type configRead struct {
 	problem   *problem.Problem
 }
 
-const configKey = "config"
-
 func (*configFile) Name() string { return configKey }
 func (*configFile) Key() string  { return configKey }
 

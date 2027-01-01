@@ -154,7 +154,6 @@ type takesWhatsItsOwn interface {
 
 type hasAFile interface {
 	statustree.Node
-	isOnDisk() (version string, looked bool)
 	rewrote()
 	itsWrites() *namedValue[int]
 }

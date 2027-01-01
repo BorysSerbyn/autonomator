@@ -88,3 +88,17 @@ func (s *State) Changes() <-chan struct{} {
 	defer s.mu.Unlock()
 	return s.changed
 }
+
+func (s *State) Until(ctx context.Context, so func() bool) error {
+	for {
+		changed := s.Changes()
+		if so() {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return context.Cause(ctx)
+		case <-changed:
+		}
+	}
+}

@@ -80,9 +80,7 @@ func (n *automation) triesFirst(ctx context.Context) {
 			}
 		}
 		if len(tryAgain) > 0 {
-			if settled, err := n.g.applies(enough, tryAgain...); err == nil {
-				_ = settled(enough)
-			}
+			_ = n.g.appliesAndSettles(enough, tryAgain...)
 		}
 	})
 }

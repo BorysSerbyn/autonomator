@@ -40,9 +40,8 @@ func (n *stateAndLog) openLog(g *graph, of statustree.Node, stream string) {
 			logf("%s: its log can't all be read: %v", stream, err)
 		}
 	}
-	goes := partOf(of.Key(), howFarGoes(stream))
-	g.movesWith(opened, goes, of.Key())
-	g.movesAs(of, partOf(of.Key(), logOf(stream)), opened.Failing, goes)
+	g.movesWith(opened, partOf(of.Key(), howFarGoes(stream)), of.Key())
+	opened.TellsOfFailing(func() { g.state.Moved(partOf(of.Key(), logOf(stream))) })
 	n.opened.Store(&opened)
 }
 

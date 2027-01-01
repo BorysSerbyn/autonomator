@@ -11,6 +11,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
 const (
@@ -19,13 +20,13 @@ const (
 )
 
 type Runner struct {
-	Under                 context.Context
-	Awake                 func() bool
-	AwakePoll, MinBackoff time.Duration
-	Log                   func(format string, args ...any)
-	StreamLog             func(stream string) Log
-	Change                func(stream string, r Read)
-	Ended                 func(stream string)
+	Under      context.Context
+	UntilAwake func(ctx context.Context) bool
+	MinBackoff time.Duration
+	Log        func(format string, args ...any)
+	StreamLog  func(stream string) Log
+	Change     func(stream string, r Read)
+	Ended      func(stream string)
 
 	mu      sync.Mutex
 	running map[string]*running
@@ -100,19 +101,10 @@ func (r *Runner) Stop() {
 	r.runs.Wait()
 }
 
-func (r *Runner) awake(ctx context.Context) bool {
-	for !r.Awake() {
-		if !sleepCtx(ctx, r.AwakePoll) {
-			return false
-		}
-	}
-	return true
-}
-
 func (r *Runner) live(ctx context.Context, stream Stream) {
 	backoff := r.MinBackoff
 	for {
-		if !r.awake(ctx) {
+		if !r.UntilAwake(ctx) {
 			return
 		}
 		lines, err := stream.Open()
@@ -137,7 +129,7 @@ func (r *Runner) live(ctx context.Context, stream Stream) {
 		} else {
 			r.Change(stream.Name, Read{At: time.Now(), Failed: said.TextOf(err)})
 		}
-		if !sleepCtx(ctx, backoff) {
+		if !sysenv.Wait(ctx, backoff) {
 			return
 		}
 		backoff = min(backoff*2, MaxLiveBackoff)
@@ -145,7 +137,7 @@ func (r *Runner) live(ctx context.Context, stream Stream) {
 }
 
 func (r *Runner) readLive(ctx context.Context, stream Stream, lines Lines, cursor string, read func(Read)) error {
-	undeclared := stream.undeclared(r.Log)
+	declares := stream.declares(r.Log)
 	var unread Read
 	readIt := func() {
 		if len(unread.Events) > 0 || unread.Cursor != nil {
@@ -168,7 +160,7 @@ func (r *Runner) readLive(ctx context.Context, stream Stream, lines Lines, curso
 		case c != nil:
 			unread.Cursor = c
 			readIt()
-		case ev != nil && undeclared.keep(*ev):
+		case ev != nil && declares(*ev):
 			readIt()
 			ev.Stream = stream.Name
 			unread.Events = []occurrence.Observed{*ev}
@@ -180,15 +172,4 @@ func (r *Runner) readLive(ctx context.Context, stream Stream, lines Lines, curso
 		return nil
 	}
 	return err
-}
-
-func sleepCtx(ctx context.Context, d time.Duration) bool {
-	t := time.NewTimer(d)
-	defer t.Stop()
-	select {
-	case <-ctx.Done():
-		return false
-	case <-t.C:
-		return true
-	}
 }

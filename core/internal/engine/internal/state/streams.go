@@ -2,6 +2,7 @@ package state
 
 import (
 	"iter"
+	"maps"
 	"slices"
 	"sync"
 )
@@ -89,16 +90,10 @@ func (s *streams) Listens(by any, hears func(), to ...string) {
 }
 
 func (s *streams) NoMoreOf(gone func(by any) bool) {
-	s.ListenNoMore(func(yield func(any) bool) {
-		for by := range s.each {
-			if gone(by) && !yield(by) {
-				return
-			}
-		}
-	})
+	s.ListenNoMore(slices.Values(slices.DeleteFunc(slices.Collect(maps.Keys(s.each)), func(by any) bool { return !gone(by) })))
 }
 
-func (s *streams) ListenNoMore(these iter.Seq[any]) {
+func (s *streams) ListenNoMore[By any](these iter.Seq[By]) {
 	left := map[string]bool{}
 	for by := range these {
 		for _, l := range s.each[by] {

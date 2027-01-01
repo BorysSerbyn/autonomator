@@ -35,18 +35,12 @@ type decidesForOthers interface{ decidesWhatOthersSay() }
 const whatsAskedToExist = "what's asked to exist"
 
 func (g *graph) asksToExist(x statustree.Node, by string) {
+	_, decides := x.(decidesForOthers)
 	g.state.Listens(x, func() {
-		if g.theApp().saysAnew(x) {
+		if decides || g.theApp().saysOther(x) {
 			g.state.Moved(partOf(theAppsKey, whatsAskedToExist))
 		}
 	}, by)
-}
-
-func (n *appNode) saysAnew(x statustree.Node) bool {
-	if _, decides := x.(decidesForOthers); decides || x == statustree.Node(n) {
-		return slices.ContainsFunc(n.exists.All(), n.saysOther)
-	}
-	return n.exists.At(x.Key()) == x && n.saysOther(x)
 }
 
 func (n *appNode) saysOther(x statustree.Node) bool {

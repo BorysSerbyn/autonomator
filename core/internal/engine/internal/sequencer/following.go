@@ -34,12 +34,12 @@ func (s *Sequencer) Heard(by context.Context, again bool, evs ...Event) (done fu
 	return w.wait
 }
 
-func (s *Sequencer) OnceDone(ctx context.Context, hooks ...Hook) error {
+func (s *Sequencer) OnceDone[H Hook](ctx context.Context, hooks ...H) error {
 	s.mu.Lock()
 	asked := s.taken
 	s.mu.Unlock()
 	return s.once(ctx, func() bool {
-		return !slices.ContainsFunc(hooks, func(h Hook) bool {
+		return !slices.ContainsFunc(hooks, func(h H) bool {
 			now := s.hooks[h.Name()]
 			return now.atWork() && !now.stuck || s.stillToOffer(h.Kind(), asked)
 		})

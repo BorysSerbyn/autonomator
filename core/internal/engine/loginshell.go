@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"time"
@@ -74,8 +75,5 @@ func (g *graph) readsTheLoginPath(ctx context.Context) {
 }
 
 func (g *graph) usesTheLoginPath(ctx context.Context) {
-	_ = g.sequencer.OnceBuilt(ctx)
-	for _, h := range []Hook{g.loginShell().checker, g.loginShell().keeper} {
-		_ = g.onceDone(ctx, h)
-	}
+	_ = errors.Join(g.sequencer.OnceBuilt(ctx), g.onceDone(ctx, g.loginShell().checker), g.onceDone(ctx, g.loginShell().keeper))
 }

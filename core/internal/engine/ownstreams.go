@@ -48,10 +48,6 @@ func always(lines streams.Lines) source {
 	return reads(evaluating.Fixed(true), func(bool) streams.Lines { return lines })
 }
 
-func (g *graph) whileHeard(of thing, stream string, lines streams.Lines) source {
-	return reads(evaluating.State(partOf(of.Key(), itsListeners), func() bool { return len(g.sequencer.WhoHears(stream)) > 0 }), func(bool) streams.Lines { return lines })
-}
-
 func watching(paths func() []string) streams.Lines {
 	return func(ctx context.Context, _ string, w io.Writer) error { return watch.Print(ctx, w, paths, watch.Every) }
 }
