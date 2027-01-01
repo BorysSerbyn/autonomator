@@ -290,7 +290,7 @@ func heardBy(g *graph, ev occurrence.Observed) (hooks []Hook) {
 
 func ranOn(g *graph, h Hook, evs ...occurrence.Observed) error {
 	if len(evs) == 0 {
-		return g.sequencer.Gives(context.Background(), sequencer.Given{To: h})(context.Background())
+		return gives(context.Background(), g.sequencer, h)(context.Background())
 	}
 	return h.Fire(context.Background(), sequencer.Fired{Observed: evs})
 }

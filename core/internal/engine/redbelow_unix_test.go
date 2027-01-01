@@ -75,7 +75,7 @@ func TestWhatCantRunSaysWhyAndIsWellAsSoonAsItCan(t *testing.T) {
 		}
 		at = at.Add(time.Minute)
 		worked(t, c.comesBack())
-		if err := n.canStart(t.Context(), n.g.run); err != nil {
+		if err := n.canStart(t.Context(), triesAgain); err != nil {
 			t.Errorf("it could run again, and doesn't: %v", err)
 		}
 		if e := entryOf(t, w.a, "brief"); e.Health == red || e.NextRunAt == nil {
@@ -241,6 +241,7 @@ func TestWhatWaitsAsItsStreamIsPausedRunsOnceItsResumed(t *testing.T) {
 
 func TestARunWaitsForAConversionThatSetsFilesAsideFirst(t *testing.T) {
 	a := testApp(t)
+	listen(t, a)
 	const days = "version: 1\nfiles:\n  day: {path: days/*.json, keep: forever, schema: {type: object, required: [text]}}\n"
 	src := filepath.Join(t.TempDir(), datasets.File)
 	writeFile(t, src, days)
@@ -295,7 +296,7 @@ func TestWhateverIsRedBelowAnAutomationStopsItsRunsAndIsToldOnce(t *testing.T) {
 
 	worked(t, known(w.a.graph, newStream("cal")).log().Failed("it can't connect", time.Now()))
 	notes := w.a.graph.automation("notes")
-	if err := notes.canStart(t.Context(), notes.g.run); err == nil || !strings.Contains(err.Error(), "it can't connect") {
+	if err := notes.canStart(t.Context(), triesAgain); err == nil || !strings.Contains(err.Error(), "it can't connect") {
 		t.Fatalf("its stream is failing: %v", err)
 	}
 	w.ran("brief")

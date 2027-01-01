@@ -584,7 +584,7 @@ func TestAnEventItsStreamPrintedIsHeardThoughTheStreamStopsWhileItWaits(t *testi
 			free := sync.OnceFunc(func() { close(kept) })
 			t.Cleanup(free)
 			p.sequencer.Stands = func(h sequencer.Hook) bool {
-				if h == keeper && hangs.Swap(false) {
+				if h.Name() == keeper.Name() && hangs.Swap(false) {
 					<-kept
 				}
 				return a.graph.stands(h)
@@ -592,7 +592,7 @@ func TestAnEventItsStreamPrintedIsHeardThoughTheStreamStopsWhileItWaits(t *testi
 			begun(t, p)
 			p.sequencer.Going.Wait()
 			hangs.Store(true)
-			p.sequencer.Gives(t.Context(), byHandNow(keeper)...)
+			p.a.graph.asksFor(t.Context(), keeper)
 			waitUntil(t, "its subscribers being kept", func() bool { return !hangs.Load() })
 			p.runner.Start(streams.Run{Stream: streams.Stream{Name: "cal", Mode: streams.ModeLive, Open: streams.Reading(func(ctx context.Context, _ string, w io.Writer) error {
 				_, err := io.WriteString(w, `{"id":"1","type":"meeting.started"}`+"\n")

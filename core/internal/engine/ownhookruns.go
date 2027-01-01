@@ -1,49 +1,14 @@
 package engine
 
 import (
-	"context"
-	"errors"
 	"maps"
+	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
-
-func (g *graph) run(ctx context.Context, hooks ...Hook) error {
-	return g.asksFor(ctx, hooks...)(ctx)
-}
-
-func (g *graph) runInTheirPace(ctx context.Context, hooks ...Hook) error {
-	each := make([]sequencer.Given, len(hooks))
-	for i, h := range hooks {
-		each[i] = sequencer.Given{To: h, InItsPace: true}
-	}
-	return g.awaits(ctx, each)(ctx)
-}
-
-func (g *graph) asksFor(ctx context.Context, hooks ...Hook) (ran func(ctx context.Context) error) {
-	return g.awaits(ctx, byHandNow(hooks...))
-}
-
-func (g *graph) awaits(ctx context.Context, each []sequencer.Given) (ran func(ctx context.Context) error) {
-	ended, hooks := g.sequencer.Gives(ctx, each...), make([]sequencer.Hook, len(each))
-	for i, one := range each {
-		hooks[i] = one.To
-	}
-	return func(ctx context.Context) error {
-		return errors.Join(ended(ctx), g.sequencer.OnceDone(ctx, hooks...), g.sequencer.OnceBuilt(ctx))
-	}
-}
-
-func byHandNow(hooks ...Hook) []sequencer.Given {
-	each := make([]sequencer.Given, len(hooks))
-	for i, h := range hooks {
-		each[i] = sequencer.Given{To: h, ByHand: true}
-	}
-	return each
-}
 
 type whichFailed struct{ namedValue[failedHooks] }
 
@@ -101,4 +66,13 @@ func (c *ranOwn[In, Out]) apply(*graph) error {
 	c.hook.last = c.run
 	c.hook.failures.ran(c.hook.Name(), c.failed)
 	return nil
+}
+
+func (t *tending) anActuatorFailed() bool {
+	return slices.ContainsFunc(t.actuators, func(h Hook) bool { return h.(*Actuator).whyFailed() != "" })
+}
+
+func (f *flow[In, Out]) isNeededSince(at time.Time) bool {
+	since := f.node.(thing).tendedBy().neededSince.Load()
+	return since != nil && since.After(at)
 }

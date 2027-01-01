@@ -87,7 +87,7 @@ func (f *flow[In, Out]) outdatedWhile(so func() bool) *flow[In, Out] {
 }
 
 func readsAfresh(by sequencer.Fired) bool {
-	return by.ByHand || slices.ContainsFunc(by.Observed, func(ev sequencer.Event) bool { return ev.Stream != theClock })
+	return slices.ContainsFunc(by.Observed, func(ev sequencer.Event) bool { return ev.Stream != theClock })
 }
 
 func (g *graph) readsWhatsOutdated(ctx context.Context) error {

@@ -12,9 +12,13 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
-type runsHooks func(ctx context.Context, hooks ...Hook) error
+type whatActs int
 
-func onlyLooks(context.Context, ...Hook) error { return nil }
+const (
+	onlyLooks whatActs = iota
+	waitsForWhatActs
+	triesAgain
+)
 
 type wontStart struct{ because []problem.Problem }
 
@@ -26,9 +30,9 @@ func (n *automation) isReady() bool {
 	return len(n.assess().keepsItFromRunning()) == 0 && n.knowsItsModel()
 }
 
-func (n *automation) canStart(ctx context.Context, acts runsHooks) error {
+func (n *automation) canStart(ctx context.Context, then whatActs) error {
 	if !n.isReady() {
-		n.looksAgain(ctx, acts)
+		n.looksAgain(ctx, then)
 	}
 	why := n.assess().keepsItFromRunning()
 	switch {
@@ -69,26 +73,32 @@ func whatsBroken(p problem.Problem) problem.Problem {
 	return p
 }
 
-func (n *automation) looksAgain(ctx context.Context, acts runsHooks) {
-	var checks, sensors, controllers, actuators []Hook
-	add := func(to *[]Hook, hooks ...Hook) {
-		for _, h := range hooks {
-			if h != nil && h.inForce() && !slices.Contains(checks, h) {
-				*to = append(*to, h)
-			}
+func (n *automation) looksAgain(ctx context.Context, then whatActs) {
+	below := slices.Collect(withAllBelow(n))
+	follows := n.g.follows
+	if then == onlyLooks {
+		follows = n.g.followsForAMinute
+	}
+	if _ = errors.Join(follows(ctx, isAboutToBeUsed.to(below...)), n.g.sequencer.OnceBuilt(ctx)); then == onlyLooks {
+		return
+	}
+	var actuators []Hook
+	var tryAgain []Mutation
+	for _, of := range below {
+		actuators = append(actuators, of.tendedBy().actuators...)
+		if then == triesAgain && of.tendedBy().anActuatorFailed() {
+			tryAgain = append(tryAgain, &isNeededNow{of})
 		}
 	}
-	for of := range withAllBelow(n) {
-		add(&checks, of.check())
-		add(&sensors, of.tendedBy().sensors...)
-		add(&controllers, of.tendedBy().controllers...)
-		add(&actuators, of.tendedBy().actuators...)
+	if len(tryAgain) > 0 {
+		_ = n.g.writer.applyFor(ctx, tryAgain...)
 	}
-	for _, hooks := range [][]Hook{checks, sensors, controllers} {
-		_ = n.g.run(ctx, hooks...)
-	}
-	_ = acts(ctx, actuators...)
+	_ = n.g.onceDone(ctx, actuators...)
 }
+
+type isNeededNow struct{ of thing }
+
+func (c *isNeededNow) apply(*graph) error { return c.of.tendedBy().neededSince.holds(time.Now()) }
 
 func claimFor(ns []need, by statustree.Node, holds bool) *appsClaimed {
 	c := &appsClaimed{by: by}

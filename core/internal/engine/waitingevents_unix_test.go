@@ -651,7 +651,7 @@ func TestAnEventStaysOnItsStreamUntilEachThatTookItHasALine(t *testing.T) {
 		t.Fatalf("the content it still needs: %+v", left)
 	}
 	must(t, os.RemoveAll(filepath.Dir(Hooks.file(a.Layout, "deleted"))))
-	p.sequencer.Gives(t.Context(), byHandNow(a.graph.dataFolder().looker)...)
+	p.a.graph.asksFor(t.Context(), a.graph.dataFolder().looker)
 	writeFile(t, filepath.Join(a.Layout.ProgramData("slow"), "go"), "")
 	writeFile(t, filepath.Join(a.Layout.ProgramData("deleted"), "go"), "")
 	waitUntil(t, "nothing waiting", func() bool { return len(stillWaiting(t, a, "cal")) == 0 })

@@ -151,9 +151,9 @@ func (r *automationRun) prepares(ctx context.Context) (release func(), err error
 	if err := r.g.sequencer.OnceBuilt(ctx); err != nil {
 		return nil, err
 	}
-	n, acts := r.n, r.g.run
-	if !r.byHand() {
-		acts = r.g.runInTheirPace
+	n, then := r.n, waitsForWhatActs
+	if r.byHand() {
+		then = triesAgain
 	}
 	switch {
 	case r.gap != nil:
@@ -179,7 +179,7 @@ func (r *automationRun) prepares(ctx context.Context) (release func(), err error
 	}
 	if !n.isReady() {
 		r.waits()
-		if err := n.canStart(ctx, acts); err != nil {
+		if err := n.canStart(ctx, then); err != nil {
 			return nil, err
 		}
 	}

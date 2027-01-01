@@ -237,7 +237,7 @@ func TestATickThatComesWhileAPlaceIsKeptIsKeptToo(t *testing.T) {
 	}
 	for h := range n.itsHooks {
 		if strings.HasPrefix(h.Name(), "keep the place of automation backup on") {
-			p.sequencer.Gives(t.Context(), byHandNow(h)...)
+			p.a.graph.asksFor(t.Context(), h)
 		}
 	}
 	<-runs
@@ -290,7 +290,7 @@ func TestNothingBeginsOnAThingThatsToGo(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	p.sequencer.Gives(t.Context(), byHandNow(g.dataFolder().looker)...)
+	p.a.graph.asksFor(t.Context(), g.dataFolder().looker)
 	eventually(t, "their files weren't taken in as gone", func() bool { return !hasFile(n) && !hasFile(e) })
 	if err := errors.Join(g.writer.apply(&changeOf[needsTrust]{n, forgotten}), g.writer.apply(&changeOf[needsTrust]{e, forgotten})); err != nil {
 		t.Fatal(err)

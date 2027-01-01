@@ -96,7 +96,7 @@ func (f *flow[In, Out]) takes(ev occurrence.Observed) bool {
 }
 
 func (f *flow[In, Out]) Fire(ctx context.Context, by sequencer.Fired) error {
-	if left := f.pace.left(f.last); left > 0 && !by.ByHand {
+	if left := f.pace.left(f.last); left > 0 && !f.isNeededSince(f.last.ended) {
 		by.Again(left)
 		return nil
 	}

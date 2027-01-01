@@ -133,6 +133,7 @@ func TestStateThatCantBeSavedIsAProblemOfItsThing(t *testing.T) {
 	if err := os.Remove(a.Layout.State()); err != nil {
 		t.Fatal(err)
 	}
+	must(t, a.graph.writer.apply(&isNeededNow{a.graph.automation("standup")}))
 	if saying() != nil || !exists(a.Layout.StateOf("automation:standup")) {
 		t.Fatal("still a problem once saved")
 	}

@@ -49,7 +49,7 @@ func TestAnEventThatComesAsATriggerChangesIsHeardAndEveryListFollows(t *testing.
 	var sent []string
 	for i, stream := range []string{"mail", "cal", "mail"} {
 		writeFile(t, path, hearing(stream))
-		p.sequencer.Gives(t.Context(), byHandNow(a.graph.dataFolder().looker)...)
+		p.a.graph.asksFor(t.Context(), a.graph.dataFolder().looker)
 		waitUntil(t, "its file to be taken in", func() bool { return n.runnable().On.Stream == stream && a.graph.needsTakenIn(n) == nil })
 		x, err := a.InstalledAutomation("hears")
 		if err != nil {

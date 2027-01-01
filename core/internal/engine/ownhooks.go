@@ -4,6 +4,7 @@ import (
 	"iter"
 	"reflect"
 	"slices"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -44,6 +45,7 @@ type tending struct {
 	streams     []*heldStream
 	stuck       namedValue[[]string]
 	failed      whichFailed
+	neededSince ownValue[time.Time]
 	lines       value[pointers[line]]
 	circles     value[[][]string]
 	evaluators

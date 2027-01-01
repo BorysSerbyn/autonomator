@@ -120,20 +120,28 @@ func (k *Kept) Now(each []*Change) Kept {
 func (k Kept) Same(as Kept) bool { return k.at.Equal(as.at) }
 
 func Joined(one, other []*Change) []*Change {
-	if len(one) == 0 {
+	switch {
+	case len(one) == 0:
 		return slices.Clip(other)
+	case len(other) == 0 || began(one[len(one)-1], other[0]) < 0:
+		return append(one, other...)
 	}
-	all := one
+	var more []*Change
 	for _, c := range other {
 		if _, has := slices.BinarySearchFunc(one, c, began); !has {
-			all = append(all, c)
+			more = append(more, c)
 		}
 	}
-	if len(all) > len(one) && began(all[len(one)], one[len(one)-1]) < 0 {
-		all = slices.Clone(all)
-		slices.SortFunc(all, began)
+	if len(more) == 0 {
+		return one
 	}
-	return all
+	all := make([]*Change, 0, len(one)+len(more))
+	for _, c := range more {
+		before, _ := slices.BinarySearchFunc(one, c, began)
+		all = append(append(all, one[:before]...), c)
+		one = one[before:]
+	}
+	return append(all, one...)
 }
 
 func began(a, b *Change) int { return a.Began.Compare(b.Began) }
