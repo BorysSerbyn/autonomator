@@ -29,13 +29,22 @@ type graphDrawing interface {
 	left()
 }
 
+type roomDrawing interface {
+	graphDrawing
+	fits(fyne.Size)
+	watched(tells func(question []byte))
+	repaint()
+	CanStep(back bool) bool
+	Step(back bool)
+}
+
 type graphSide struct {
 	detail string
 	shown  map[string]bool
 	status *contract.RunStatus
 	view   graphDrawing
 	legend func(*contract.RunStatus) fyne.CanvasObject
-	asks   *followedView
+	asks   roomDrawing
 }
 
 type Graph struct {
@@ -47,6 +56,7 @@ type Graph struct {
 	side   *graphSide
 	reveal *Reveal
 	views  []contract.RunStatusGraphView
+	status *contract.RunStatus
 
 	bar     *fyne.Container
 	drawing *fyne.Container
@@ -125,7 +135,7 @@ func (g *Graph) sideOf(detail string) *graphSide {
 	if side == nil {
 		side = &graphSide{detail: detail, shown: map[string]bool{}}
 		if slices.ContainsFunc(g.views, func(v contract.RunStatusGraphView) bool { return v.Detail == detail && v.DrawnForARoom }) {
-			side.asks = newFollowedView(g.open, g.turned, g.zooming())
+			side.asks = g.drawnForARoom(detail)
 			side.view = side.asks
 		} else {
 			view := newGraphView(graphOpenings[detail], g.open)
@@ -134,6 +144,24 @@ func (g *Graph) sideOf(detail string) *graphSide {
 		g.sides[detail] = side
 	}
 	return side
+}
+
+func (g *Graph) drawnForARoom(detail string) roomDrawing {
+	if detail != "main-loop" {
+		return newFollowedView(g.open, g.turned, g.zooming())
+	}
+	v := newMainLoopView(func() { g.turn("graph") })
+	v.Update(g.status)
+	return v
+}
+
+func (g *Graph) Update(s *contract.RunStatus) {
+	g.status = s
+	for _, side := range g.sides {
+		if f, follows := side.view.(interface{ Update(*contract.RunStatus) }); follows {
+			f.Update(s)
+		}
+	}
 }
 
 func (g *Graph) turn(detail string) {
