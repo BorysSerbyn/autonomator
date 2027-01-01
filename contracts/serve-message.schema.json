@@ -132,6 +132,13 @@
           },
           "type": "array",
           "description": "Templates are the ones it works with. A page that has any is there only\nwhile it's installed, along with what they add; one with none always is."
+        },
+        "copies": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Copies are the templates it makes automations of mine from, each under a\nname of its own. Installing the page makes none; uninstalling it removes all that were made."
         }
       },
       "additionalProperties": false,

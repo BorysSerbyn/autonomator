@@ -63,9 +63,9 @@ func (o *optionalPages) install(p contract.OptionalPage) *turnOn {
 	return o.installs[p.ID]
 }
 
-func (o *optionalPages) uninstall(p contract.OptionalPage) {
-	o.confirm("Uninstall "+p.Title+"?", "Its page and the automations added with it are removed, with their settings and any changes you made to them. What they saved and their run history are kept.", "Uninstall", func() {
-		o.change(p.ID, "Uninstalling…", func() error { _, err := o.cli.PagesUninstall(p.ID); return err })
+func (o *optionalPages) uninstall(p contract.OptionalPage, a contract.Action) {
+	o.confirm(a.Confirm.Title, a.Confirm.Text, "Uninstall", func() {
+		o.change(p.ID, "Uninstalling…", func() error { return o.cli.Take(nil, a) })
 	})
 }
 
@@ -126,8 +126,8 @@ func (o *optionalPages) buttons(p contract.OptionalPage) []fyne.CanvasObject {
 		blocked.Disable()
 		buttons = append(buttons, blocked)
 	}
-	if p.Installed {
-		buttons = append(buttons, widget.NewButton("Uninstall…", func() { o.uninstall(p) }))
+	if a, offered := cli.Find(p.Actions, "uninstall"); offered && a.Confirm != nil {
+		buttons = append(buttons, widget.NewButton(a.Label, func() { o.uninstall(p, a) }))
 	}
 	return buttons
 }
