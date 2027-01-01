@@ -311,7 +311,7 @@ func (b partialsBackend) Run(ctx context.Context, j llm.Job) (*llm.Output, error
 			Structured: map[string]any{"memories": []any{"Weeks start on Monday", "Use the staging API"}},
 		}, nil
 	}
-	*b.memories = append(*b.memories, j.Partials["memories"])
+	*b.memories = append(*b.memories, j.Input["appMemories"].(string))
 	for _, tool := range j.Tools {
 		if tool.Name == "report_outcome" {
 			_, _ = tool.Call(ctx, map[string]any{"outcome": "done"})

@@ -371,8 +371,8 @@ func runPrompt(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 	attempt := func() (*llm.Result, error) {
 		return ag.Run(ctx, llm.Request{
 			Name: d.Name(), Section: d.Section(), Source: source, Origin: d.Path(),
-			Input: withParams(input, cfg.Params), Tools: r.Tools, Servers: r.Servers, Fixed: r.Fixed,
-			Partials: prompts.WithMemories(d.Partials, d.Memories.Render()),
+			Input: withParams(withParams(input, cfg.Params), map[string]any{memoriesInput: d.Memories.Render()}), Tools: r.Tools, Servers: r.Servers, Fixed: r.Fixed,
+			Partials: prompts.WithMemories(d.Partials, "{{@root."+memoriesInput+"}}"),
 			Model:    rc.on.Model, Effort: rc.on.Effort,
 			Folder: cfg.WorkFolder, SaveSession: saveSession, SessionID: sessionID, BuiltinTools: cfg.BuiltinTools,
 			Contract: r.Outcome, AppTools: theAppsOwnTools.forRun(rc.tell),
@@ -421,7 +421,10 @@ const (
 	EventBlockTag  = "outside-event-data"
 )
 
-const eventBlockInput = "appEventBlock"
+const (
+	eventBlockInput = "appEventBlock"
+	memoriesInput   = "appMemories"
+)
 
 const (
 	extraInstructionsInput    = "appExtraInstructions"

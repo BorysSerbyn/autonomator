@@ -85,13 +85,17 @@ func lookAtFiles(_ context.Context, a *App, by sequencer.Fired) (ownChange[*data
 	if evaluating.Same(was, is) {
 		return nil, err
 	}
+	return nowThere(is), err
+}
+
+func nowThere(is filesOnDisk) ownChange[*dataFolder] {
 	return func(n *dataFolder) error {
 		if is.whole() {
 			_ = n.untaken.holds(n.stillUntaken())
 			n.partsLeft.Store(nil)
 		}
 		return n.files.holds(is)
-	}, err
+	}
 }
 
 const (
@@ -261,9 +265,10 @@ type notSeen struct{ error }
 
 func (c *conversion) waitsToSee() bool { return errors.As(c.failed, new(notSeen)) }
 
-func (g *graph) startsFrom(is conversion) {
+func (g *graph) startsFrom(ctx context.Context, is conversion) {
 	_ = g.sequencer.OnceBuilt(context.Background())
 	_ = g.writer.apply(&changeOf[*dataFolder]{g.dataFolder(), func(n *dataFolder) error { return n.converted.holds(is) }})
+	_ = errors.Join(g.sequencer.OnceBuilt(ctx), g.onceDone(ctx, g.dataFolder().looker))
 }
 
 func (c *conversion) problems() (out []problem.Problem) {

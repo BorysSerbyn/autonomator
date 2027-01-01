@@ -27,7 +27,7 @@ type State struct {
 }
 
 func New() *State {
-	s := &State{changed: make(chan struct{})}
+	s := &State{changed: make(chan struct{}), streams: streams{has: map[string]bool{}, movedIn: map[string]int{}, heardBy: map[string][]*listener{}, each: map[any][]*listener{}}}
 	s.noneWaits.L = &s.mu
 	return s
 }

@@ -132,7 +132,7 @@ func TestNothingIsSavedWhileNothingHappens(t *testing.T) {
 		tick(now)
 		for _, r := range []*streamReading{
 			{Name: cal, Read: streams.Read{At: now, Polled: true}},
-			{Name: watchingForWakes, Read: streams.Read{At: now, Events: []occurrence.Observed{{ID: fmt.Sprint(i), At: now}}}},
+			{Name: watchingForWakes, Read: streams.Read{At: now, Events: from(watchingForWakes, []occurrence.Observed{{ID: fmt.Sprint(i), At: now}})}},
 		} {
 			if err := a.graph.writer.apply(r); err != nil {
 				t.Fatal(err)

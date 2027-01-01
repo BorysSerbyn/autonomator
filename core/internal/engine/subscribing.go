@@ -134,7 +134,7 @@ func (g *graph) listOf(h Hook) list {
 	hears, restsOn := h.itsList()
 	if s, is := h.(*Sensor); is {
 		can, restsToo := app.canLookWith(s)
-		if !can {
+		if !can && !s.looksFirst {
 			hears = slices.DeleteFunc(hears, func(t sequencer.Topic) bool { return t.From == itsTime })
 		}
 		restsOn = append(restsOn, restsToo...)

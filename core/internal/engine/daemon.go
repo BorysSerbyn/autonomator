@@ -47,10 +47,7 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		}
 	}
 	live.mcp = serve
-	a.hold(live).startsFrom(converted)
-	if err := live.settle(ctx); err != nil {
-		logf("loading what's installed: %v", err)
-	}
+	a.hold(live).startsFrom(ctx, converted)
 	if err := a.undoesHalfInstalledPages(ctx); err != nil {
 		logf("undoing a page that was being installed as the daemon stopped: %v", err)
 	}

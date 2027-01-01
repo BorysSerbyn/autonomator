@@ -17,6 +17,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -225,8 +226,9 @@ func TestAnEventLoggedBeforeACrashIsHandedOnAfterIt(t *testing.T) {
 			addOnEvents(t, a, "acts", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: "+c.stream+", type: status}\nstaleness: "+c.staleness+"\n", "cat >> got.jsonl\n")
 			p := listen(t, a)
 			evs := []occurrence.Observed{{ID: "1", Type: "status", At: time.Now(), Stream: c.stream}}
+			var b *App
+			a.graph.state.HandsOn = func(state.News) { b = whatACrashLeaves(t, a) }
 			must(t, a.graph.writer.apply(&streamReading{Name: c.stream, Read: streams.Read{At: time.Now(), Events: evs}}))
-			b := whatACrashLeaves(t, a)
 			for _, file := range ok(filepath.Glob(filepath.Join(b.Layout.StreamLog(c.stream), "*.json")))(t) {
 				if logged := mustRead(t, file); c.older {
 					writeFile(t, file, regexp.MustCompile(`,\s*"heardBy":\s*\[[^]]*\]`).ReplaceAllString(logged, ""))

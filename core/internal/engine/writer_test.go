@@ -124,7 +124,7 @@ func TestAReadingThatChangesNothingTriggersNothing(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if !reflect.DeepEqual(named, [][]string{{"probe: seen", "probe"}}) {
+	if !reflect.DeepEqual(named, [][]string{{"probe: seen", "probe", "core: what's asked to exist"}}) {
 		t.Fatalf("named: %q", named)
 	}
 }

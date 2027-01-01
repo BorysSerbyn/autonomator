@@ -476,8 +476,9 @@ extension CLI {
         return call(Components.Schemas.PageReview.self, arguments, trailing: trailing)
     }
 
-    public func pagesUninstall(_ page: String) -> Result<Components.Schemas.PageChanged, Failure> {
+    public func pagesUninstall(_ page: String, copies: [String] = []) -> Result<Components.Schemas.PageChanged, Failure> {
         var arguments: [String] = ["pages", "uninstall"]
+        for value in copies { arguments += ["--copies", value] }
         var trailing: [String] = []
         trailing.append(page)
         return call(Components.Schemas.PageChanged.self, arguments, trailing: trailing)

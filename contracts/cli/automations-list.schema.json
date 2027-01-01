@@ -29,6 +29,7 @@
             "open",
             "trust",
             "install",
+            "uninstall",
             "connect",
             "enable",
             "disable",

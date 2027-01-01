@@ -43,6 +43,7 @@ type flow[In input, Out output] struct {
 	triggers    evaluating.Input[[]In]
 	needsNoPath bool
 	isLocal     bool
+	looksFirst  bool
 	outdated    func() bool
 	act         action[Out]
 	feeds       string
