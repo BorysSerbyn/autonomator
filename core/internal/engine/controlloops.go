@@ -233,7 +233,8 @@ func (n *dataFolder) tend(g *graph) {
 	g.sensor(n, does("read which version converted the data folder").shortly("read which version converted it"), readConvertedBy, everyTick)
 	g.actuator(n, does("stop, to start again once the data folder can be converted, or as the version that did").shortly("stop, to start again converted"), said.Text{}, pace{}, n.stopToStartAgain, changeTo(n).onlyWhile(evaluating.Of2(&n.newer, &n.canGoOn, func(newer *error, goes *bool) bool { return newer != nil || goes != nil })))
 	local(g.check(n, does("check the data folder"), readDataFolder, everyFiveMinutes))
-	n.looker = g.sensor(n, does("look at which files are there"), lookAtFiles, onStream(watchingMyFiles), itsFiles.about(n.Key()), aCheck.about(theAppsKey))
+	n.looker = g.sensor(n, does("look at which files are there"), lookAtFiles, everyFiveMinutes.onlyWhile(evaluating.Of1(&n.converted, isKept)), onStream(watchingMyFiles), itsFiles.about(n.Key()), aCheck.about(theAppsKey))
+	n.looker.looksFirst = true
 	g.actuator(n, does("delete the state files of what's gone"), said.Text{}, pace{retryAfter: savingRetry}, deleteGoneStateFiles, changeTo(&appNode{}))
 	g.judges(n, evaluating.Of4(&n.newer, &n.converted, &n.reading, g.hooksGoing(n), dataFolderJudged))
 }

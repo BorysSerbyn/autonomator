@@ -75,8 +75,7 @@ func endsBeforeItsFolder(t testing.TB, g *graph) {
 func withGraph(a *App) *App {
 	converted := a.convertsWhatWasLeft()
 	g := a.hold(newGraph())
-	g.startsFrom(converted)
-	_ = g.settle(context.Background())
+	g.startsFrom(context.Background(), converted)
 	providersRead(g)
 	g.afterEachChange(g.holdingAfter)
 	for n := range all[statustree.Node](g) {
@@ -579,7 +578,7 @@ func ticksOn(t testing.TB, p *pipeline) func(now time.Time) {
 		since = now
 		p.heard(theClock, []occurrence.Observed{{ID: now.Format(time.RFC3339Nano), Type: occurrence.Ticked, At: now, Stream: theClock, Data: tick.Data()}})
 		for _, each := range whatItsTimeFor([]time.Duration{occurrence.TickEvery, time.Minute, 5 * time.Minute, time.Hour}, tick.Since, now) {
-			p.heard(itsTime, []occurrence.Observed{{ID: now.Format(time.RFC3339Nano), Type: each, At: now, Stream: itsTime}})
+			p.heard(itsTime, []occurrence.Observed{{ID: now.Format(time.RFC3339Nano), Type: each.String(), At: now, Stream: itsTime}})
 		}
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
@@ -57,13 +58,8 @@ func ticks(ctx context.Context, _ string, w io.Writer) error {
 	})
 }
 
-func whatItsTimeFor(beats []time.Duration, since, at time.Time) (each []string) {
-	for _, p := range beats {
-		if at.Truncate(p).After(since) {
-			each = append(each, p.String())
-		}
-	}
-	return each
+func whatItsTimeFor(beats []time.Duration, since, at time.Time) []time.Duration {
+	return slices.DeleteFunc(slices.Clone(beats), func(beat time.Duration) bool { return !at.Truncate(beat).After(since) })
 }
 
 func timesUp(beats ...time.Duration) streams.Lines {
@@ -71,7 +67,7 @@ func timesUp(beats ...time.Duration) streams.Lines {
 		events, since := streams.NewEmitter(w), time.Now()
 		return sysenv.Every(ctx, beats[0], func(at time.Time) error {
 			for _, each := range whatItsTimeFor(beats, since, at) {
-				if err := events.Emit(each, nil); err != nil {
+				if err := events.Emit(each.String(), nil); err != nil {
 					return err
 				}
 			}
