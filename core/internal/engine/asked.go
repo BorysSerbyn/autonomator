@@ -181,7 +181,7 @@ func (x *checkAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error)
 			things = append(things, n)
 		}
 	}
-	return nil, errors.Join(d.live.follows(ctx, changedOutside.to(things...)), d.live.readsWhatsOutdated(ctx))
+	return nil, errors.Join(d.live.follows(ctx, aCheck.to(things...)), d.live.readsWhatsOutdated(ctx))
 }
 
 func (x *exportAct) act(_ context.Context, d *daemon, _ io.Writer) (any, error) {

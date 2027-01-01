@@ -81,7 +81,7 @@ func (g *graph) settle(ctx context.Context) error {
 	if err := g.sequencer.OnceBuilt(ctx); err != nil {
 		return err
 	}
-	return errors.Join(g.followsForAMinute(ctx, itsFilesAreNeeded.to(g.dataFolder())), g.sequencer.OnceBuilt(ctx))
+	return errors.Join(g.followsForAMinute(ctx, itsFiles.to(g.dataFolder())), g.sequencer.OnceBuilt(ctx))
 }
 
 type fileWritten struct {

@@ -26,8 +26,7 @@ type fromOutside struct {
 	Stream string
 	Event  string
 	about  string
-	isNews bool
-	signal bool
+	onlyIf func() bool
 	gate
 }
 
@@ -67,7 +66,7 @@ func (g gate) only() evaluating.Input[bool] {
 	return g.while
 }
 
-func (t fromOutside) shows() bool { return !t.isNews }
+func (t fromOutside) shows() bool { return t.about == "" }
 
 func (t fromOutside) topic() sequencer.Topic { return sequencer.Topic{From: t.Stream, What: t.about} }
 
@@ -77,6 +76,7 @@ func (t fromStateChange) topic() sequencer.Topic {
 
 const (
 	theClock     = "the clock"
+	itsTime      = "it's time"
 	stateChanges = "state changes"
 )
 
@@ -96,9 +96,17 @@ func signalsOf(streams []string) []sequencer.Event {
 
 func onStream(stream string) fromOutside { return fromOutside{Stream: stream} }
 
-func every(d time.Duration) fromOutside {
-	return fromOutside{Stream: theClock, Event: "@every " + d.String(), signal: true}
-}
+func every(d time.Duration) fromOutside { return fromOutside{Stream: itsTime, Event: d.String()} }
+
+var (
+	everyTick        = every(occurrence.TickEvery)
+	everyMinute      = every(time.Minute)
+	everyFiveMinutes = every(5 * time.Minute)
+	everyHour        = every(time.Hour)
+	periods          = []fromOutside{everyTick, everyMinute, everyFiveMinutes, everyHour}
+)
+
+func aSchedule(period string) occurrence.Schedule { return occurrence.Schedule("@every " + period) }
 
 func changeTo(n statustree.Node) fromStateChange {
 	return fromStateChange{part: n.Key(), of: n.Key()}
@@ -126,15 +134,20 @@ func (t fromStateChange) onlyWhile(on evaluating.Input[bool]) fromStateChange {
 	return t
 }
 
+func (t fromOutside) heardOnlyIf(so func() bool) fromOutside {
+	t.onlyIf = so
+	return t
+}
+
 func (t fromOutside) gives(hook string, ev occurrence.Observed) (as occurrence.Observed, lets bool) {
-	if t.signal {
+	if t.Stream == itsTime {
 		return occurrence.Observed{Stream: t.Stream}, t.letsIn(hook, ev)
 	}
 	return ev, t.letsIn(hook, ev)
 }
 
 func (t fromOutside) letsIn(hook string, ev occurrence.Observed) bool {
-	if ev.Stream != t.Stream || t.about != "" && ev.About != t.about {
+	if ev.Stream != t.Stream || t.about != "" && ev.About != t.about || t.onlyIf != nil && !t.onlyIf() {
 		return false
 	}
 	if tick, ticked := occurrence.TickOf(ev); ticked && t.Stream == theClock && t.Event != "" {
@@ -145,9 +158,12 @@ func (t fromOutside) letsIn(hook string, ev occurrence.Observed) bool {
 }
 
 func (t fromOutside) shownAs(by *runstatus.Waker) {
-	if t.Stream == theClock {
+	switch t.Stream {
+	case theClock:
 		by.Schedule = t.Event
-	} else {
+	case itsTime:
+		by.Schedule = string(aSchedule(t.Event))
+	default:
 		by.Stream = t.Stream
 	}
 }

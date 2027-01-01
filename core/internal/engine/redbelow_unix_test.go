@@ -110,7 +110,7 @@ func TestWhatComesWhileSomethingIsRedNeitherHurriesAnActuatorNorPausesIt(t *test
 	addOnEvents(t, a, "notes", "hook.yaml", recordingHook+"needs: [bridge]\nrate: 2\n", "true\n")
 	setEnabled(t, a, "notes", true)
 	p, n, came := listen(t, a), a.graph.automation("notes"), 0
-	worked(t, a.graph.follows(t.Context(), theAppStarted.to(a.graph.theApp())))
+	worked(t, a.graph.follows(t.Context(), aCheck.to(a.graph.theApp())))
 	comes := func() {
 		came++
 		p.prints("cal", []occurrence.Observed{event(fmt.Sprint(came), "meeting.started", time.Now())})

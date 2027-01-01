@@ -18,7 +18,7 @@ func (d *daemon) permissionRequest(ctx context.Context, name string) (Permission
 	if err := d.live.appliesAndSettles(ctx, &permissionRequested{Name: name, At: time.Now()}); err != nil {
 		return PermissionRequestFacts{}, err
 	}
-	if err := d.live.says(ctx, changedOutside.to(d.live.permissionSystem())); err != nil {
+	if err := d.live.says(ctx, aCheck.to(d.live.permissionSystem())); err != nil {
 		return PermissionRequestFacts{}, err
 	}
 	p := d.live.permission(name)

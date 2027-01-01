@@ -93,7 +93,7 @@ func (x *datasetWriteAct) act(ctx context.Context, d *daemon, _ io.Writer) (any,
 	if _, err := def.Fits(x.File, x.Content); err != nil {
 		return nil, err
 	}
-	defer func() { _ = g.followsForAMinute(ctx, changedOutside.to(n)) }()
+	defer func() { _ = g.followsForAMinute(ctx, aCheck.to(n)) }()
 	in := n.folder()
 	staged, err := in.Stage(x.Content)
 	if err != nil {
@@ -117,7 +117,7 @@ func (x *datasetDeleteAct) act(ctx context.Context, d *daemon, _ io.Writer) (any
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = g.followsForAMinute(ctx, changedOutside.to(n)) }()
+	defer func() { _ = g.followsForAMinute(ctx, aCheck.to(n)) }()
 	return nil, g.writer.applyFor(ctx, &datasetFileMoved{n, def, func() error { return n.folder().Delete(def.Definition, x.File) }})
 }
 

@@ -50,8 +50,8 @@ func (g *graph) printMCP(ctx context.Context, _ string, w io.Writer) error {
 	return g.mcp(ctx, func(url string) { _ = events.Emit(servesMCP, map[string]string{"at": url}) })
 }
 
-func (n *mcpEndpoint) servesEarly(r *streams.Runner) {
-	for _, s := range n.streams {
+func (t *tending) runsItsStreams(r *streams.Runner) {
+	for _, s := range t.streams {
 		if of := evaluating.Now(s.from.of); of != nil {
 			r.Start(streams.Run{Stream: s.opens(of), Key: of})
 		}

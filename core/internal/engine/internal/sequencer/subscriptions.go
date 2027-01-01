@@ -39,7 +39,7 @@ func (s *Sequencer) Subscribe(each map[Hook][]Topic) error {
 		more, less := without(to, was), without(was, to)
 		were[h] = was
 		s.hearsNow(h, to, more, less)
-		if looksAtHowThingsAre[h.Kind()] && to != nil && (was == nil || len(more) > 0) {
+		if looksAtHowThingsAre[h.Kind()] && to != nil && (was == nil || len(more) > 0) && (h.Kind() != Sensor || slices.ContainsFunc(more, s.isForTheTime)) {
 			newcomers[h.Kind()] = append(newcomers[h.Kind()], newcomer{h, more})
 		}
 		for _, t := range slices.Concat(more, less) {
@@ -69,7 +69,9 @@ func (s *Sequencer) Subscribe(each map[Hook][]Topic) error {
 	return nil
 }
 
-var looksAtHowThingsAre = [kinds]bool{Builder: true, Unawaited: true, Controller: true, Evaluator: true, Actuator: true}
+func (s *Sequencer) isForTheTime(t Topic) bool { return t.From == s.Time }
+
+var looksAtHowThingsAre = [kinds]bool{Builder: true, Unawaited: true, Sensor: true, Controller: true, Evaluator: true, Actuator: true}
 
 func (t Topic) compare(with Topic) int {
 	return cmp.Or(strings.Compare(t.From, with.From), strings.Compare(t.What, with.What))

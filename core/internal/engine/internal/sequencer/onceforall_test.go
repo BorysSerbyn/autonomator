@@ -54,3 +54,27 @@ func TestWhatANewHookFirstLooksAtIsNoCauseOfWhatItFinds(t *testing.T) {
 type looksAtFirst struct{ *hook }
 
 func (*looksAtFirst) Wants(ev Event, _ bool) (Event, bool) { return ev, true }
+
+func TestASensorLooksAsItSubscribesToTheTimeAndAtNothingElse(t *testing.T) {
+	onAFakeClock(t, func(t *testing.T, r *recorder) {
+		var looked int
+		looks := &looksAtFirst{&hook{name: "looks", kind: Sensor, runs: func(context.Context, Fired) error { looked++; return nil }}}
+		for _, c := range []struct {
+			to   []string
+			want int
+		}{{[]string{"outside"}, 0}, {[]string{"outside", itsTime}, 1}, {[]string{itsTime, "elsewhere"}, 1}, {[]string{"outside"}, 1}, {[]string{itsTime}, 2}} {
+			topics := []Topic{}
+			for _, from := range c.to {
+				topics = append(topics, Topic{From: from})
+			}
+			if err := r.Subscribe(map[Hook][]Topic{looks: topics}); err != nil {
+				t.Fatal(err)
+			}
+			r.says("whoever listens to it")
+			r.Going.Wait()
+			if looked != c.want {
+				t.Errorf("once it listens to %q it has looked %d times, not %d", c.to, looked, c.want)
+			}
+		}
+	})
+}

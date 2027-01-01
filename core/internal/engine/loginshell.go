@@ -68,7 +68,14 @@ func (n *loginShell) use(a *App) toOutside {
 
 func (n *loginShell) Key() string { return n.Name() }
 
-func (g *graph) usesTheLoginPath(ctx context.Context, asItReads []sequencer.Event) {
-	_ = g.says(ctx, asItReads)
-	_ = g.sequencer.OnceDone(ctx, g.loginShell().keeper)
+func (g *graph) readsTheLoginPath(ctx context.Context) {
+	_ = g.says(ctx, aCheck.to(g.loginShell()))
+	g.usesTheLoginPath(ctx)
+}
+
+func (g *graph) usesTheLoginPath(ctx context.Context) {
+	_ = g.sequencer.OnceBuilt(ctx)
+	for _, h := range []Hook{g.loginShell().checker, g.loginShell().keeper} {
+		_ = g.onceDone(ctx, h)
+	}
 }

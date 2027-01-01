@@ -80,10 +80,10 @@ func TestWhatIsTurnedOffHearsNothingUntilItsOnAgain(t *testing.T) {
 		worked(t, g.appliesAndSettles(t.Context(), &changeOf[*providerNode]{n, func(n *providerNode) error { n.paused.Store(off); return nil }}))
 		g.sequencer.Going.Wait()
 		ran()
-		worked(t, g.says(t.Context(), theAppStarted.to(g.theApp())))
+		worked(t, g.says(t.Context(), aCheck.to(g.theApp())))
 		g.sequencer.Going.Wait()
 		if read := slices.Contains(ran(), n.check().Name()); read != (off == nil) {
-			t.Errorf("as the app started it was read %v, while turned off %v", read, off != nil)
+			t.Errorf("as all was checked it was read %v, while turned off %v", read, off != nil)
 		}
 		if differ := listsDiffer(g); len(differ) > 0 {
 			t.Errorf("turned off %v, lists that don't match the triggers: %q", off != nil, differ)

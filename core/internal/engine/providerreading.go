@@ -272,9 +272,9 @@ func (n *providerNode) enabled() bool { return n.paused.Load() == nil }
 
 func (n *providerNode) tendsItself(g *graph) {
 	on := evaluating.Of1(&n.paused, func(p *pause) bool { return p == nil })
-	local(g.check(n, does("check the provider "+n.name).shortly("check it"), n.read, every(time.Minute).onlyWhile(on)))
-	g.sensor(n, does("ask what the provider "+n.name+" serves").shortly("ask what it serves"), n.asksWhatItServes, every(time.Minute).onlyWhile(on)).outdatedWhile(n.needsAsking).alsoHears(theModels.about(n.Key()))
-	n.usageReader = g.sensor(n, does("read how much of the provider "+n.name+" is used").shortly("read how much of it is used"), n.readsItsUsage, every(usageTicks).onlyWhile(on)).outdatedWhile(n.needsCounting).alsoHears(theUsage.about(n.Key()))
+	local(g.check(n, does("check the provider "+n.name).shortly("check it"), n.read, everyMinute.onlyWhile(on)))
+	g.sensor(n, does("ask what the provider "+n.name+" serves").shortly("ask what it serves"), n.asksWhatItServes, everyMinute.onlyWhile(on), theModels.about(n.Key())).outdatedWhile(n.needsAsking)
+	n.usageReader = g.sensor(n, does("read how much of the provider "+n.name+" is used").shortly("read how much of it is used"), n.readsItsUsage, everyTick.onlyWhile(on), theUsage.about(n.Key())).outdatedWhile(n.needsCounting)
 }
 
 func statusLineMissing(e llm.Env) (bool, error) {

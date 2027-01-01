@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 	"errors"
-	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -32,20 +31,21 @@ type Hook interface {
 }
 
 type flow[In input, Out output] struct {
-	g        *graph
-	node     statustree.Node
-	failures *whichFailed
-	needed   *value[time.Time]
-	kind     sequencer.Kind
-	does     deed
-	fix      said.Text
-	pace     pace
-	last     lastRun
-	triggers evaluating.Input[[]In]
-	outdated func() bool
-	heeds    func(ev sequencer.Event) bool
-	act      action[Out]
-	feeds    string
+	g           *graph
+	node        statustree.Node
+	failures    *whichFailed
+	needed      *value[time.Time]
+	kind        sequencer.Kind
+	does        deed
+	fix         said.Text
+	pace        pace
+	last        lastRun
+	triggers    evaluating.Input[[]In]
+	needsNoPath bool
+	isLocal     bool
+	outdated    func() bool
+	act         action[Out]
+	feeds       string
 }
 
 type lastRun struct {
@@ -65,6 +65,8 @@ func (f *flow[In, Out]) Feeds() (pipe string) { return f.feeds }
 
 func (f *flow[In, Out]) AtMost() time.Duration { return f.does.atMost }
 
+func (f *flow[In, Out]) isOutdated() bool { return f.outdated != nil && f.outdated() }
+
 func (f *flow[In, Out]) itsList() (hears []sequencer.Topic, restsOn []string) {
 	rests := f.triggers.Triggers()
 	for _, t := range evaluating.Now(f.triggers) {
@@ -80,10 +82,10 @@ func (f *flow[In, Out]) itsList() (hears []sequencer.Topic, restsOn []string) {
 }
 
 func (f *flow[In, Out]) Wants(ev sequencer.Event, again bool) (as sequencer.Event, wanted bool) {
-	if f.kind == sequencer.Evaluator {
+	switch {
+	case ev.Type == sequencer.JustSubscribed || f.kind == sequencer.Evaluator:
 		return ev, true
-	}
-	if again && f.kind == sequencer.Automator {
+	case again && f.kind == sequencer.Automator:
 		return ev, false
 	}
 	for _, t := range evaluating.Now(f.triggers) {
@@ -95,9 +97,6 @@ func (f *flow[In, Out]) Wants(ev sequencer.Event, again bool) (as sequencer.Even
 }
 
 func (f *flow[In, Out]) Fire(ctx context.Context, by sequencer.Fired) error {
-	if f.heeds != nil && len(by.Observed) > 0 && !slices.ContainsFunc(by.Observed, f.heeds) {
-		return nil
-	}
 	if left := f.pace.left(f.last); left > 0 && !f.isNeededSince(f.last.ended) {
 		by.Again(left)
 		return nil

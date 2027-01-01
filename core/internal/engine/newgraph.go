@@ -26,7 +26,7 @@ func newGraph() *graph {
 	g.disp = &dispatch.Dispatcher{Going: under, Tells: g.jobsMoved, Applies: func(by context.Context, change func() dispatch.Change) {
 		_ = g.writer.applyFor(by, jobsChanged(change))
 	}}
-	g.sequencer = &sequencer.Sequencer{Going: under, Stands: g.stands, StuckOrNot: g.saysStuckOrNot, Between: g.state.Between, Changes: stateChanges, Subscribed: g.hearersMoved, WhatsOver: signalOf(partOf(theAppsKey, aChangeIsOver))}
+	g.sequencer = &sequencer.Sequencer{Going: under, Stands: g.stands, StuckOrNot: g.saysStuckOrNot, Between: g.state.Between, Changes: stateChanges, Time: itsTime, Subscribed: g.hearersMoved, WhatsOver: signalOf(partOf(theAppsKey, aChangeIsOver))}
 	return g
 }
 

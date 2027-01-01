@@ -168,7 +168,6 @@ func (c *Client) WatchUpdateStatus(ctx context.Context, each func(UpdateFacts, e
 }
 
 const (
-	updateReadEvery  = 30 * time.Second
 	updateWaitsEvery = time.Minute
 )
 
