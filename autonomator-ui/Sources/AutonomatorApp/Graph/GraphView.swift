@@ -3,6 +3,17 @@ import AutonomatorUICore
 import SwiftUI
 
 @MainActor
+protocol DrawnForARoom: AnyObject {
+    var turned: () -> Void { get set }
+    func watched(_ tells: @escaping (Data) -> Void)
+    func resized(to room: CGSize)
+    func keepStill(_ still: Bool)
+    func hears(_ status: RunStatus?, _ drawing: FollowedDrawing?)
+    func title(back: Bool) -> String?
+    func step(back: Bool)
+}
+
+@MainActor
 final class GraphModel: ObservableObject, Stepped {
     private struct Shown {
         var groups: GraphGroups
@@ -16,13 +27,15 @@ final class GraphModel: ObservableObject, Stepped {
     @Published private var sides = Dictionary(
         uniqueKeysWithValues: GraphSide.allCases.map { ($0, Shown(groups: GraphGroups(of: $0))) })
     private let cli: CLI
-    private let forARoom = Dictionary(uniqueKeysWithValues: GraphSide.allCases.map { ($0, FollowedModel()) })
+    private let mainLoop = MainLoopModel()
+    private let forARoom: [GraphSide: any DrawnForARoom]
     let reveal = Reveal()
     private let turning = Reveal()
     private var following: Following?
 
     init(cli: CLI) {
         self.cli = cli
+        forARoom = [.evaluators: FollowedModel(), .automations: FollowedModel(), .mainLoop: mainLoop]
     }
 
     var status: RunStatus? { side.flatMap { sides[$0]?.status } }
@@ -39,9 +52,14 @@ final class GraphModel: ObservableObject, Stepped {
         set { for each in forARoom.values { each.turned = newValue } }
     }
 
-    var followed: FollowedModel? { side.flatMap(drawnForARoom) }
+    var inItsRoom: (any DrawnForARoom)? { side.flatMap(drawnForARoom) }
 
-    private func drawnForARoom(_ side: GraphSide) -> FollowedModel? {
+    var appStatus: RunStatus? {
+        get { mainLoop.appStatus }
+        set { mainLoop.appStatus = newValue }
+    }
+
+    private func drawnForARoom(_ side: GraphSide) -> (any DrawnForARoom)? {
         views.contains { $0.detail.rawValue == side.rawValue && $0.drawnForARoom == true } ? forARoom[side] : nil
     }
 
@@ -49,9 +67,9 @@ final class GraphModel: ObservableObject, Stepped {
 
     func keepStill(_ still: Bool) { for each in forARoom.values { each.keepStill(still) } }
 
-    func title(back: Bool) -> String? { followed?.title(back: back) }
+    func title(back: Bool) -> String? { inItsRoom?.title(back: back) }
 
-    func step(back: Bool) { followed?.step(back: back) }
+    func step(back: Bool) { inItsRoom?.step(back: back) }
 
     func load() {
         guard following == nil else { return }
@@ -107,7 +125,7 @@ final class GraphModel: ObservableObject, Stepped {
     private func heard(_ status: RunStatus?, _ drawing: FollowedDrawing?, asked: GraphGroups) {
         guard sides[asked.side]?.groups == asked else { return }
         sides[asked.side]?.status = status
-        drawnForARoom(asked.side)?.hears(drawing)
+        drawnForARoom(asked.side)?.hears(status, drawing)
         guard let offered = status?.graph?.views, !offered.isEmpty else { return }
         views = offered
         let sides = offered.compactMap { GraphSide(rawValue: $0.detail.rawValue) }
@@ -166,7 +184,9 @@ struct GraphView: View {
     var body: some View {
         GeometryReader { geometry in
             Group {
-                if let followed = model.followed, model.drawing != nil {
+                if let mainLoop = model.inItsRoom as? MainLoopModel, model.drawing != nil {
+                    MainLoopView(model: mainLoop) { model.turn(to: .graph) }
+                } else if let followed = model.inItsRoom as? FollowedModel, model.drawing != nil {
                     FollowedView(
                         model: followed,
                         zooming: GraphZooming(by: { followed.zoom(by: $0) }, fit: followed.showWhole), open: open

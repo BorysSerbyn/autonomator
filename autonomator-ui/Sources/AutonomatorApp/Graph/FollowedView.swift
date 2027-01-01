@@ -63,7 +63,7 @@ extension View {
         self.frame(width: frame.width, height: frame.height, alignment: .topLeading).offset(x: frame.x, y: frame.y)
     }
 
-    fileprivate func followedPopup() -> some View {
+    func followedPopup() -> some View {
         background(FollowedPalette.paper, in: RoundedRectangle(cornerRadius: 10))
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.1)))
             .shadow(color: .black.opacity(0.24), radius: 13, y: 6)
@@ -94,7 +94,12 @@ private struct FollowedStageView: View {
                 }
             }
             if dragged == nil, let pointed = model.pointed, pointed.label != nil, let pointer = model.pointer {
-                NearPointer(pointer: pointer) { FollowedCard(pointed: pointed, played: !model.player.isPlaying) }
+                NearPointer(pointer: pointer) {
+                    PointedCard(
+                        label: pointed.label ?? "",
+                        says: pointed.says + [model.player.isPlaying ? nil : pointed.ran].compactMap { $0 },
+                        does: pointed.does)
+                }
                     .allowsHitTesting(false)
             }
         }
@@ -240,17 +245,18 @@ private struct FollowedStageView: View {
     }
 }
 
-private struct FollowedCard: View {
-    let pointed: FollowedPointed
-    let played: Bool
+struct PointedCard: View {
+    let label: String
+    let says: [String]
+    let does: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(pointed.label ?? "").font(.headline)
-            ForEach(pointed.says + [played ? pointed.ran : nil].compactMap { $0 }, id: \.self) { said in
+            Text(label).font(.headline)
+            ForEach(says, id: \.self) { said in
                 Text(said).font(.subheadline).foregroundStyle(.secondary)
             }
-            if let does = pointed.does { Text(does).font(.subheadline).foregroundStyle(Color.accentColor) }
+            if let does { Text(does).font(.subheadline).foregroundStyle(Color.accentColor) }
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 10)
@@ -259,7 +265,7 @@ private struct FollowedCard: View {
     }
 }
 
-private struct NearPointer: Layout {
+struct NearPointer: Layout {
     let pointer: CGPoint
     private static let widest: CGFloat = 270
     private static let margin: CGFloat = 6

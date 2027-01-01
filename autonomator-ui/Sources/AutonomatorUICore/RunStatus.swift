@@ -53,6 +53,11 @@ extension RunStatus {
         return now <= validUntil
     }
 
+    public static func says(_ status: RunStatus?, now: Date = Date()) -> [String] {
+        guard let status, responding(status, now: now) else { return ["Not responding"] }
+        return status.reaching.isEmpty ? [status.head?.summary ?? ""] : status.reaching.map(\.text)
+    }
+
     public static func light(for status: RunStatus?, now: Date = Date()) -> Light {
         guard let status, responding(status, now: now) else { return .red }
         return Light(health: status.head?.status.health.rawValue)

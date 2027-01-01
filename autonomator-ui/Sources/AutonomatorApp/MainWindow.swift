@@ -231,6 +231,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
             return DrawnPage(id, of: drawnPages, cli: cli)
         case .graph:
             let model = GraphModel(cli: cli)
+            model.appStatus = status
             model.turned = { [weak self] in self?.objectWillChange.send() }
             return model
         case .automation(let name):
@@ -272,6 +273,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         for case let page as any RowsFollower in pages.values {
             page.reveal.hold { page.update(status, rows) }
         }
+        (pages[.graph] as? GraphModel)?.appStatus = status
         guard heard else { return }
         for come in unheard { come() }
         unheard = []
@@ -487,6 +489,13 @@ func iconSymbol(_ icon: String) -> String {
     case "get": "arrow.down.circle"
     case "gauge": "gauge.with.needle"
     case "done": "checkmark.circle.fill"
+    case "pen": "pencil"
+    case "steps": "list.bullet.indent"
+    case "layers": "square.3.layers.3d"
+    case "globe": "globe.americas.fill"
+    case "turns": "text.line.first.and.arrowtriangle.forward"
+    case "hourglass": "hourglass"
+    case "rings": "circlebadge.2"
     case "graph": "point.3.connected.trianglepath.dotted"
     default: "circle"
     }

@@ -149,12 +149,10 @@ final class Indicator: NSObject, NSMenuDelegate {
     }
 
     private func statusItems() -> [NSMenuItem] {
-        guard RunStatus.responding(status), let status else {
-            return [NSMenuItem(title: "Not responding", action: nil, keyEquivalent: "")]
+        if RunStatus.responding(status), let reaching = status?.reaching, !reaching.isEmpty {
+            return reaching.map(reasonItem)
         }
-        let reaching = status.reaching
-        if !reaching.isEmpty { return reaching.map(reasonItem) }
-        return [NSMenuItem(title: status.head?.summary ?? "", action: nil, keyEquivalent: "")]
+        return RunStatus.says(status).map { NSMenuItem(title: $0, action: nil, keyEquivalent: "") }
     }
 
     private func reasonItem(_ reason: RunStatusReason) -> NSMenuItem {

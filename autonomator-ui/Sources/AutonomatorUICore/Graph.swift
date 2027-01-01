@@ -6,6 +6,7 @@ public typealias GraphLegendGroup = Components.Schemas.RunStatusLegendGroup
 
 public enum GraphSide: String, CaseIterable, Sendable {
     case graph, automations, evaluators, loops
+    case mainLoop = "main-loop"
 
     var opensAtLeast: CGFloat { self == .graph ? 0.5 : 0.7 }
     var opensAtTheCorner: Bool { self == .loops }
