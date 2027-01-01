@@ -90,7 +90,10 @@ func (a App) Validate() error {
 }
 
 func (a App) validatePages() (errs []error) {
-	var listed []string
+	var listed, works, copied []string
+	for _, p := range a.Pages {
+		works = append(works, p.Templates...)
+	}
 	for _, p := range a.Pages {
 		switch {
 		case !names.Valid(p.ID):
@@ -103,6 +106,15 @@ func (a App) validatePages() (errs []error) {
 		}
 		if !slices.Contains(icons.Names, p.Icon) {
 			errs = append(errs, fmt.Errorf("page %q: Icon %q isn't one of %s", p.ID, p.Icon, strings.Join(icons.Names, ", ")))
+		}
+		if len(p.Copies) > 0 && !p.Optional() {
+			errs = append(errs, fmt.Errorf("page %q: it has Copies, which go when it's uninstalled, and no Templates, so it never is", p.ID))
+		}
+		for _, id := range p.Copies {
+			if slices.Contains(works, id) || slices.Contains(copied, id) {
+				errs = append(errs, fmt.Errorf("page %q: a page already has the template %s, and one in Copies is that page's alone", p.ID, id))
+			}
+			copied = append(copied, id)
 		}
 		listed = append(listed, p.ID)
 	}

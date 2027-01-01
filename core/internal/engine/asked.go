@@ -142,7 +142,7 @@ func (x *pageDeclinedAct) act(ctx context.Context, d *daemon, _ io.Writer) (any,
 }
 
 func (x *pageUninstallAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	return d.live.app.uninstallPageHere(ctx, x.ID)
+	return d.live.app.uninstallPageHere(ctx, x.ID, x.Copies)
 }
 
 func (x *templatesOverrideAct) act(ctx context.Context, d *daemon, log io.Writer) (any, error) {

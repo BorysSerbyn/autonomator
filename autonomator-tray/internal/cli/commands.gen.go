@@ -827,8 +827,15 @@ func (c CLI) PagesReview(page string) (contract.PageReview, error) {
 	return out, c.answer(&out, args, trailing)
 }
 
-func (c CLI) PagesUninstall(page string) (contract.PageChanged, error) {
+type PagesUninstallFlags struct {
+	Copies []string
+}
+
+func (c CLI) PagesUninstall(page string, f PagesUninstallFlags) (contract.PageChanged, error) {
 	args := []string{"pages", "uninstall"}
+	for _, v := range f.Copies {
+		args = append(args, "--copies", v)
+	}
 	var trailing []string
 	trailing = append(trailing, page)
 	var out contract.PageChanged

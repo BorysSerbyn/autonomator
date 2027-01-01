@@ -24,7 +24,7 @@ func TestValidate(t *testing.T) {
 	if err := paged.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	paged.Pages[0].Templates = []string{"x/y"}
+	paged.Pages[0].Templates, paged.Pages[0].Copies = []string{"x/y"}, []string{"x/z"}
 	if err := paged.Validate(); err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,13 @@ func TestValidate(t *testing.T) {
 		},
 		"a page with no title": func(a *App) { a.Pages = []Page{{ID: "today", Icon: "clock"}} },
 		"an unknown icon":      func(a *App) { a.Pages = []Page{{ID: "today", Title: "Today", Icon: "sun"}} },
-		"landing nowhere":      func(a *App) { a.Landing = "today" },
+		"copies on a page that stays": func(a *App) {
+			a.Pages = []Page{{ID: "today", Title: "Today", Icon: "clock", Copies: []string{"x/y"}}}
+		},
+		"copies of what a page works with": func(a *App) {
+			a.Pages = []Page{{ID: "today", Title: "Today", Icon: "clock", Templates: []string{"x/y"}, Copies: []string{"x/y"}}}
+		},
+		"landing nowhere": func(a *App) { a.Landing = "today" },
 	} {
 		a := good
 		change(&a)

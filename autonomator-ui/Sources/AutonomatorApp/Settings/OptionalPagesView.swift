@@ -3,6 +3,10 @@ import SwiftUI
 
 typealias OptionalPage = Components.Schemas.OptionalPage
 
+extension OptionalPage {
+    fileprivate var uninstall: Components.Schemas.Action? { actions?.first { $0.name == .uninstall } }
+}
+
 @MainActor
 final class OptionalPagesModel: ObservableObject {
     @Published var list: [OptionalPage] = []
@@ -29,7 +33,8 @@ final class OptionalPagesModel: ObservableObject {
     }
 
     func uninstall(_ page: OptionalPage) {
-        change(page.id, "Uninstalling…") { $0.pagesUninstall(page.id).failureMessage }
+        let uninstall = page.uninstall
+        change(page.id, "Uninstalling…") { $0.take(uninstall)?.message }
     }
 
     private func change(_ id: String, _ what: String, _ change: @escaping @Sendable (CLI) -> String?) {
@@ -54,16 +59,14 @@ struct OptionalPagesCards: View {
             }
         }
         .alert(
-            "Uninstall \(uninstalling?.title ?? "")?",
+            uninstalling?.uninstall?.confirm?.title ?? "",
             isPresented: Binding(get: { uninstalling != nil }, set: { if !$0 { uninstalling = nil } }),
             presenting: uninstalling
         ) { page in
             Button("Uninstall", role: .destructive) { model.uninstall(page) }
             Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text(
-                "Its page and the automations added with it are removed, with their settings and any changes you made to them. What they saved and their run history are kept."
-            )
+        } message: { page in
+            Text(page.uninstall?.confirm?.text ?? "")
         }
     }
 }
@@ -100,7 +103,7 @@ struct OptionalPageRow: View {
             if action != nil || !page.installed {
                 Button(action?.label ?? "Install…") { install.open() }.disabled(action == nil)
             }
-            if page.installed { Button("Uninstall…", action: uninstall) }
+            if let action = page.uninstall { Button(action.label, action: uninstall) }
         }
     }
 

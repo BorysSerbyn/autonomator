@@ -16,6 +16,7 @@ type Page struct {
 
 	Description string   `json:"description,omitempty" desc:"Description says in a sentence what it's for, where it's offered."`
 	Templates   []string `json:"templates,omitempty" desc:"Templates are the ones it works with. A page that has any is there only\nwhile it's installed, along with what they add; one with none always is."`
+	Copies      []string `json:"copies,omitempty" desc:"Copies are the templates it makes automations of mine from, each under a\nname of its own. Installing the page makes none; uninstalling it removes all that were made."`
 }
 
 func (p Page) Optional() bool { return len(p.Templates) > 0 }
@@ -31,5 +32,5 @@ func PagesShown(installed []string) []Page {
 }
 
 func OfAPage(template string) bool {
-	return slices.ContainsFunc(Pages, func(p Page) bool { return slices.Contains(p.Templates, template) })
+	return slices.ContainsFunc(Pages, func(p Page) bool { return slices.Contains(slices.Concat(p.Templates, p.Copies), template) })
 }
