@@ -79,6 +79,11 @@ func timesUp(ctx context.Context, _ string, w io.Writer) error {
 	})
 }
 
+func seconds(ctx context.Context, _ string, w io.Writer) error {
+	events := streams.NewEmitter(w)
+	return sysenv.Every(ctx, time.Second, func(time.Time) error { return events.Emit(everySecond.Event, nil) })
+}
+
 func readTime(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*clockStream], error) {
 	return func(n *clockStream) error {
 		is := n.read()

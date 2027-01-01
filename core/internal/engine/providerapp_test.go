@@ -88,13 +88,30 @@ func TestAnAppThatsSeenToHaveClosedIsReopened(t *testing.T) {
 		t.Helper()
 		eventually(t, "closed, it wasn't reopened", func() bool { return starts(log) == opened && exists(open) })
 		_ = a.graph.onceDone(context.Background(), a.graph.externalApp("server").keeper)
-		_ = a.graph.run(context.Background(), a.graph.externalApp("server").checker)
+		eventually(t, "opened, it's still seen as closed", func() bool { return a.graph.externalApp("server").running.Load().says(true) })
 	}
 	openAfter(1)
 	for closed := range 3 {
 		_ = os.Remove(open)
 		_ = a.graph.run(context.Background(), a.graph.externalApp("server").checker)
 		openAfter(closed + 2)
+	}
+}
+
+func TestAnAppThatDoesntStayOpenIsntLookedAtEachSecondForGood(t *testing.T) {
+	shortAppWait(t)
+	a := testApp(t)
+	dir := t.TempDir()
+	open, looked := filepath.Join(dir, "open"), filepath.Join(dir, "looked")
+	addApp(t, a, "server", "echo >> '"+looked+"'\nrm '"+open+"'\n", "touch '"+open+"'\n", true)
+	writePrompt(t, a, "brief", "autonomator.outcome: {done: Done, nothingToDo: []}\n")
+	addProvider(t, a, "mine", map[string]string{"url": "http://localhost:1/v1", "app": "server"})
+	startDaemon(t, a, "brief")
+	eventually(t, "it was never opened", func() bool { return a.graph.externalApp("server").goal.Load().isUnmet() && starts(looked) > 1 })
+	time.Sleep(200 * time.Millisecond)
+	was := starts(looked)
+	if time.Sleep(2500 * time.Millisecond); starts(looked) > was+1 {
+		t.Fatalf("looked at %d times in 2.5 s", starts(looked)-was)
 	}
 }
 

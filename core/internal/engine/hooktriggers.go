@@ -77,6 +77,7 @@ func (t fromStateChange) topic() sequencer.Topic {
 const (
 	theClock     = "the clock"
 	itsTime      = "it's time"
+	eachSecond   = "each second"
 	stateChanges = "state changes"
 )
 
@@ -99,6 +100,7 @@ func onStream(stream string) fromOutside { return fromOutside{Stream: stream} }
 func every(d time.Duration) fromOutside { return fromOutside{Stream: itsTime, Event: d.String()} }
 
 var (
+	everySecond      = fromOutside{Stream: eachSecond, Event: time.Second.String()}
 	everyTick        = every(occurrence.TickEvery)
 	everyMinute      = every(time.Minute)
 	everyFiveMinutes = every(5 * time.Minute)
@@ -158,7 +160,7 @@ func (t fromOutside) shownAs(by *runstatus.Waker) {
 	switch t.Stream {
 	case theClock:
 		by.Schedule = t.Event
-	case itsTime:
+	case itsTime, eachSecond:
 		by.Schedule = "@every " + t.Event
 	default:
 		by.Stream = t.Stream

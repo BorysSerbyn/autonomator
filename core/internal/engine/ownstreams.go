@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"reflect"
+	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -15,7 +16,7 @@ func (g *graph) stream(of thing, name string, from source) *heldStream {
 	b, logs := builtIn(name)
 	if !logs {
 		b = builtInStream{streams.Stream{Name: name, Mode: streams.ModeLive, LineCap: serve.MaxMessage}, name}
-		if name == theClock || name == itsTime {
+		if slices.Contains([]string{theClock, itsTime, eachSecond}, name) {
 			b.doing = "tell the time"
 		}
 	}
@@ -45,6 +46,10 @@ func heldBy(of thing, stream string) *heldStream {
 
 func always(lines streams.Lines) source {
 	return reads(evaluating.Fixed(true), func(bool) streams.Lines { return lines })
+}
+
+func (g *graph) whileHeard(of thing, stream string, lines streams.Lines) source {
+	return reads(evaluating.State(partOf(of.Key(), itsListeners), func() bool { return len(g.sequencer.WhoHears(stream)) > 0 }), func(bool) streams.Lines { return lines })
 }
 
 func watching(paths func() []string) streams.Lines {
