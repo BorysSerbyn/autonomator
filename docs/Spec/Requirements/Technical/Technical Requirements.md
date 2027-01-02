@@ -24,7 +24,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 | `dataset-data/<name>/` | What's in a dataset, changed only through its commands: a folder per version (`v2/`), with its files beside the `dataset.yaml` they fit. The highest is what it holds. What didn't fit is in `set-aside/` | |
 | `history/<name>/`, `notifications/` | Runs, the gaps among them, and notifications, a JSON file each | |
 | `session-folders/<name>/`, `reports/` | Where a prompt that saves its session works, and runs written out to read | |
-| `state/`, `seen/`, `spent/` | What the daemon must know after a restart: what it keeps of each thing I installed (its trust, pause, settings and memories, the template it came from, up to when it has heard the clock, the times I backfilled, and which gaps I dismissed or asked to catch up on), a file each, each stream's log (the events it gave, with what they hold until each has run or is recorded as missed, where it's read to and what it's failing of), and the week's spend | |
+| `state/`, `seen/`, `spent/` | What the daemon must know after a restart: what it keeps of each thing I installed (its trust, pause, settings and memories, the template it came from, since when it's on, the times I backfilled, and which gaps I dismissed or asked to catch up on), a file each, each stream's log (which events it gave, and where it's read to), and the week's spend | |
 | `to-do-converted/` | What an upgrade replaced of the lists earlier versions kept of what's to run, as it was | |
 | `built-for-review/` | What a page's last review built. It goes once the page is installed or uninstalled, I say no in the terminal, or the daemon starts; Cancel in Settings leaves it | |
 | `daemon.sock` | Where commands reach the daemon | |
@@ -135,7 +135,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 - **Records** keep the inputs, each tool call with its arguments and result (4 KiB a call, 64 KiB a run), tokens, the final text, or a program's output. What looks like a secret is removed before anything is saved
 - **Timeout**: 20 minutes unless it says, from when the run starts, not while it waits. One still going 5 minutes past it is shown as stuck
 - **After sleep**, nothing starts for 15 seconds, for the network
-- **Put on record before it begins**: a crash never runs the same occurrence twice, and a run that the daemon was stopped in is failed as interrupted, also one whose end couldn't be put on record in time. One that hadn't begun runs at the next start. Once runs can be put on record again, what waited for that goes on by itself
+- **Put on record before it begins**: a crash never runs the same occurrence twice, and a run that the daemon was stopped in is failed as interrupted, also one whose end couldn't be put on record in time. A time that hadn't begun runs at the next start. Once runs can be put on record again, what waited for that goes on by itself
 
 ## Notifications
 - **`notify_me(title, body?, url?, urgent?, acknowledge?)`** is the tool, given to a prompt that lists it; programs use `PA_NOTIFY`

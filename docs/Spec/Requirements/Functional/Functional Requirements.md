@@ -16,11 +16,11 @@ What the app does for me. Its words are in the [[Glossary]]. Commands, their fla
 - **Relying on others**: an automation can name the automations it relies on. While one of them is red, paused or not installed, or has failed and not succeeded since, it's red too and doesn't run, by hand and as a dry run included; yellow doesn't stop it, nor does its own red. What comes due meanwhile is missed, and runs once that's over ([[#Status]]). Automations that rely on each other in a circle are red until I break it
 - **Run now**: any routine can be run by hand, in the terminal or the background, as a dry run or for real. A hook is given a sample event instead
 - **Something extra for one run** (`--extra`): a run by hand can be given instructions (a prompt) or arguments (a program) for that run alone. A prompt's come after it, under a line saying I added them and that they win where the two conflict. The run's record keeps them
-- **Pause and resume**: one that's paused runs only by hand, and holds back what relies on it
+- **Pause and resume**: one that's paused runs only by hand, and holds back what relies on it. What comes while it's paused never runs, and is no gap: it hears only what happens while it's on
 - **Stop**: a run in progress, or waiting its turn, can be stopped; it's recorded as stopped, not failed
 - **Deleting** one removes its settings, trust, secrets, memories and the notifications waiting on it, and keeps its run history and, for a program, its data folder. One with a run going or waiting, or catching up, isn't deleted until it's stopped; nor is one that others rely on, or whose secrets the keychain won't let go, which stays as it was
 - **Its schedule** can be changed in settings, without editing the file
-- **Missed while asleep or off**: a routine runs when the computer is next fully awake, unless that's past its staleness; then it's recorded as missed. A run that was waiting for its turn when the daemon stopped goes the same way, and one that can't run any more says why. A Mac waking for maintenance doesn't count as awake
+- **Missed while asleep or off**: a routine runs when the computer is next fully awake, unless that's past its staleness; then it's recorded as missed. A time that was waiting for its turn when the daemon stopped goes the same way, and one that can't run any more says why. A Mac waking for maintenance doesn't count as awake
 - **Sleep during a run**: a prompt's run cut off by sleep runs again from the start, once, if it changed nothing. A program that doesn't write does the same; one that writes never does
 - **Turns**: prompts run one at a time unless one says it may run alongside others. A run waiting its turn shows as queued. Nothing ever overlaps itself
 - **Nothing runs without a trace**: while a run can't be written to the history (a full disk, say), none starts. One I start by hand is refused, with the reason
@@ -47,7 +47,7 @@ Each left out keeps the default.
 ## Hooks
 - **What it hears**: one stream, and one of the event types that stream declares, or all of them. It's said in words everywhere: "When End key pressed (from nav-keys)"
 - **What its action gets**: a prompt gets the event, or every event that waited when it takes them in batches; a program gets the event
-- **An event is acted on once**, even when its stream prints it again or the app restarts. One already older than the hook's staleness when it comes is dropped; one taken on and never run is recorded as missed. One still waiting for its turn when the daemon stops, however it stops, runs after the restart, or is recorded as missed if it's too old by then
+- **An event is acted on once**, even when its stream prints it again or the app restarts. One already older than the hook's staleness when it comes is dropped; one taken on and never run is recorded as missed. One still waiting for its turn when the daemon stops is lost, and is recorded as not run unless the daemon was killed
 - **Floods and loops**: a hook starts at most its rate of runs an hour, and events past it are recorded as missed. One due more than three times its rate is paused, stays red, and says why, until I resume or pause it
 - **Expecting events**: a hook can say when its events should come and how long to wait. If none came, it gets a `missed` event, once, so silence can turn it red. After the computer slept or the daemon started, it gets its wait again
 
