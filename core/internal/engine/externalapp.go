@@ -300,6 +300,16 @@ func (e *ExternalApp) isToBeRead() bool {
 
 func (e *ExternalApp) mayHaveJustMoved() bool { return time.Since(e.keeper.lastRan().ended) < appWait }
 
+func (e *ExternalApp) waitsToBeReadAgain() bool {
+	return e.goal.Load().isUnmet() && e.mayHaveJustMoved() && e.keeper.whyFailed() == ""
+}
+
+func (g *graph) onceOpenedAppsAreRead(ctx context.Context) error {
+	ctx, done := context.WithTimeout(ctx, appWait)
+	defer done()
+	return g.state.Until(ctx, func() bool { return !anyOf(all[*ExternalApp](g), (*ExternalApp).waitsToBeReadAgain) })
+}
+
 func (is *appGoal) isUnmet() bool { return is != nil && is.matters && !is.seemsSo }
 
 func (*ExternalApp) called() string { return "app" }

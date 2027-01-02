@@ -3,6 +3,7 @@ package engine
 import (
 	"cmp"
 	"context"
+	"errors"
 	"io"
 	"sync"
 	"time"
@@ -68,7 +69,7 @@ func (q *runAsk) answer(res *RunResult, err error) {
 func (q *runAsk) wait(ctx context.Context) (*RunResult, error) {
 	select {
 	case <-q.done:
-		if q.recorded != nil {
+		if q.recorded != nil && !errors.Is(q.err, ErrStopped) {
 			_ = q.recorded(ctx)
 		}
 		return q.res, q.err

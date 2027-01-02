@@ -371,8 +371,9 @@ func (m *madeUp) Does(ctx context.Context) (left func(ctx context.Context)) {
 	return nil
 }
 
-func (m *madeUp) Queued(time.Time) {}
-func (m *madeUp) Dropped(error)    {}
+func (m *madeUp) NothingLeft() bool { return false }
+func (m *madeUp) Queued(time.Time)  {}
+func (m *madeUp) Dropped(error)     {}
 
 func (m *madeUp) goesWith() *automationDefinition { return m.with }
 

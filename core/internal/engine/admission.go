@@ -179,6 +179,7 @@ func (n *runHistory) turnsAwayEach(away []*turnedAway) error {
 			return err
 		}
 	}
+	n.g.disp.LetsGoOfWhatsOver(n.name)
 	return nil
 }
 

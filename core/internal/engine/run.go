@@ -272,6 +272,7 @@ func (r *runStarts) apply(g *graph) error {
 		}
 		r.nowShows(&line)
 	}
+	g.disp.LetsGoOfWhatsOver(n.name)
 	r.ask.begin()
 	return nil
 }
@@ -394,7 +395,7 @@ func (r *automationRun) neverBegan(ctx context.Context, err error) error {
 		now := time.Now()
 		r.finish(runstatus.Run{StartedAt: r.called, FinishedAt: &now, Outcome: runstatus.OutcomeMissed, Reason: notStartedReason})
 		return errors.New("missed: " + notStartedReason)
-	case ctx.Err() != nil && r.wasTurnedAway():
+	case ctx.Err() != nil && r.NothingLeft():
 		r.applies(&runForgotten{r})
 		return ErrStopped
 	case errors.As(err, &apps):
@@ -417,7 +418,11 @@ func (r *automationRun) neverBegan(ctx context.Context, err error) error {
 	return err
 }
 
-func (r *automationRun) wasTurnedAway() bool {
+func (r *automationRun) NothingLeft() bool {
+	if r.gap != nil {
+		_, is := r.n.stillToRun(*r.gap)
+		return !is
+	}
 	return r.isDue() && r.n.stillOwed(r.occ).Empty()
 }
 
@@ -431,7 +436,7 @@ func (r *automationRun) Queued(since time.Time) {
 	logf("%s: queued behind another run %s", r.n.name, r.occ.ForText())
 	r.ask.begin()
 	r.queuedAt = &since
-	if r.gap != nil || r.wasTurnedAway() {
+	if r.gap != nil || r.NothingLeft() {
 		return
 	}
 	r.shows(runstatus.Run{StartedAt: since, Outcome: runstatus.OutcomeQueued})

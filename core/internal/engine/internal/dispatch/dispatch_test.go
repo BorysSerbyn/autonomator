@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -28,14 +29,16 @@ type work struct {
 	r         *recorder
 	of, label string
 	left      func(ctx context.Context)
+	isTaken   *atomic.Bool
 }
 
 func (w *work) Does(ctx context.Context) (left func(ctx context.Context)) {
 	w.r.does(ctx, w)
 	return w.left
 }
-func (w *work) Queued(time.Time) { w.r.notes(&w.r.queued, w.of) }
-func (w *work) Dropped(error)    { w.r.notes(&w.r.dropped, w.label) }
+func (w *work) NothingLeft() bool { return w.isTaken != nil && w.isTaken.Load() }
+func (w *work) Queued(time.Time)  { w.r.notes(&w.r.queued, w.of) }
+func (w *work) Dropped(error)     { w.r.notes(&w.r.dropped, w.label) }
 
 func newRecorder() *recorder {
 	r := &recorder{gates: map[string]chan struct{}{}}
@@ -310,17 +313,36 @@ func TestWhatARunLeavesToDoHoldsUpItsOwnTargetButNotTheOthers(t *testing.T) {
 	}
 }
 
-func TestAJobThatEndsWithoutALineTellsThatItsOverToo(t *testing.T) {
-	r, toldOnceOver := newRecorder(), 0
-	ran := func(r *recorder) bool { ran, _ := r.got(); return len(ran) == 1 }
-	r.d.Tells = func(of ...string) {
-		if slices.Contains(of, "sheet") && ran(r) {
-			toldOnceOver++
-		}
-	}
-	r.takes(job("sheet", "1", Way{}))
+func TestWhoHearsTheJobsOfATargetIsToldWhenOneIsOverOrDropped(t *testing.T) {
+	r := newRecorder()
+	var told []string
+	r.d.Tells = func(of ...string) { told = append(told, of...) }
+	first := r.gate("first")
+	r.takes(job("sheet", "first", beside), job("sheet", "second", beside))
+	r.d.Drop(context.Background(), "sheet", context.Canceled)
+	close(first)
 	r.d.Going.Wait()
-	if toldOnceOver == 0 {
-		t.Error("nobody's told that its job is over")
+	if !slices.Equal(told, []string{"sheet", "sheet"}) {
+		t.Fatalf("told of %q", told)
+	}
+}
+
+func TestAJobWhoseAllIsTakenNeverBegins(t *testing.T) {
+	r, taken := newRecorder(), &atomic.Bool{}
+	takenAlong := func(label string) Job {
+		j := job("h", label, beside)
+		j.Work.(*work).isTaken = taken
+		return j
+	}
+	first := r.gate("first")
+	r.takes(job("h", "first", beside), takenAlong("waits as it's taken"), job("h", "last", beside))
+	taken.Store(true)
+	r.takes(takenAlong("comes once it's taken"))
+	close(first)
+	r.d.Going.Wait()
+	r.takes(takenAlong("comes as none goes"))
+	r.d.Going.Wait()
+	if ran, _ := r.got(); !slices.Equal(ran, []string{"first", "last"}) || r.d.Busy("h") {
+		t.Fatalf("ran %v", ran)
 	}
 }
