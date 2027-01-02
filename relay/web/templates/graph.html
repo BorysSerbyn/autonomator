@@ -1,6 +1,6 @@
 {{define "body"}}{{template "bar" .}}<main class="graph-page">
 <h1 class="unseen">Graph of {{.Core.Name}}{{range .Views}}{{if .Here}}: {{.Title}}{{end}}{{end}}</h1>
-{{with .Graph}}{{with .Followed}}<div class="followed" data-from="/cores/{{$.Core.Name}}/drawing/{{$.Graph.Detail}}" data-icons="{{icons}}"><script type="application/json">{{.}}</script></div>{{else}}<div class="graph" data-view="{{.Detail}}" data-width="{{.Width}}" data-height="{{.Height}}">
+{{with .Graph}}{{with .Followed}}<div class="followed" data-from="/cores/{{$.Core.Name}}/drawing/{{$.Graph.Detail}}" data-icons="{{icons}}"><script type="application/json">{{.}}</script></div>{{else with .MainLoop}}<div class="main-loop" data-core="/cores/{{$.Core.Name}}" data-icons="{{icons}}"><script type="application/json">{{.}}</script></div>{{else}}<div class="graph" data-view="{{.Detail}}" data-width="{{.Width}}" data-height="{{.Height}}">
 {{with .Nothing}}<p class="lede nothing">{{.}}</p>{{else}}<svg class="drawing" viewBox="0 0 {{.Width}} {{.Height}}" aria-label="Graph of {{$.Core.Name}}">
 {{with .Loops}}{{template "loops" .}}{{else}}<g class="edges">{{range .Edges}}<path d="{{.Path}}" data-from="{{.From}}" data-to="{{.To}}"/>{{end}}</g>
 <g class="nodes">{{range .Nodes}}{{template "node" .}}{{end}}</g>{{end}}

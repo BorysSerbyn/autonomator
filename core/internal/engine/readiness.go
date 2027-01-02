@@ -253,6 +253,7 @@ type automation struct {
 	waiting    waitingNotices
 	onSince    state.Value[occurrence.OnSince]
 	owedLast   owedLast
+	heldBack   state.Value[time.Time]
 	told       state.Value[toldOfGaps]
 	caughtUp   state.Value[caughtUp]
 }

@@ -35,7 +35,7 @@ func (s *shownGraph) answer() *contract.RunStatus {
 func showFollowed(t *testing.T) (*shownGraph, *followedView, func(time.Duration)) {
 	t.Helper()
 	s := showGraph(t, fyne.NewSize(750, 720))
-	view, at := s.sideOf("evaluators").asks, time.Now()
+	view, at := s.sideOf("evaluators").asks.(*followedView), time.Now()
 	view.clock = func() time.Time { return at }
 	s.Graph.turn("evaluators")
 	test.LaidOutObjects(s.w.Content())

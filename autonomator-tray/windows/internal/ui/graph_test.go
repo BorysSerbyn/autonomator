@@ -31,6 +31,7 @@ type shownGraph struct {
 	asked    []string
 	drawing  *contract.RunStatus
 	loops    *contract.RunStatus
+	loop     *contract.RunStatus
 	question contract.RunStatusFollowedAsked
 	tell     func(*contract.RunStatus)
 	patience clock
@@ -58,13 +59,18 @@ func showGraph(t *testing.T, size fyne.Size) *shownGraph {
 	follow := func(_ context.Context, on func([]byte), args ...string) func([]byte) {
 		s.asked = append(s.asked, strings.Join(args, " "))
 		s.tell = statuses(on)
-		if args[3] != "evaluators" {
+		if args[3] != "evaluators" && args[3] != "main-loop" {
 			s.tell(map[string]*contract.RunStatus{"graph": s.drawing, "loops": s.loops}[args[3]])
 			return nil
 		}
 		return func(question []byte) {
 			s.question = contract.RunStatusFollowedAsked{}
 			_ = json.Unmarshal(question, &s.question)
+			if args[3] == "main-loop" {
+				s.loop.Graph.MainLoop.Asked = s.question
+				s.tell(s.loop)
+				return
+			}
 			s.tell(s.answer())
 		}
 	}

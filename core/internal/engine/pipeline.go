@@ -21,8 +21,17 @@ type pipeline struct {
 
 func newPipeline(ctx context.Context, a *App) *pipeline {
 	p := &pipeline{a: a, ctx: ctx, sequencer: a.graph.sequencer, disp: a.graph.disp}
+	onceItsHeard := func(stream string, tells func()) {
+		if a.graph.onceWhoHearsItIsKnown(ctx, stream) == nil {
+			tells()
+		}
+	}
 	p.runner = &outside.Runner{Under: ctx, UntilAwake: sysenv.UntilFullyAwake, MinBackoff: time.Second, Log: logf,
-		Tells: a.graph.isTold, Went: a.graph.streamWent, Ended: func(stream string) { a.graph.writes(stream, &streamEnded{stream}) }}
+		Tells: func(ev sequencer.Event) { onceItsHeard(ev.Stream, func() { a.graph.isTold(ev) }) },
+		Went: func(stream string, how outside.Went) {
+			onceItsHeard(stream, func() { a.graph.streamWent(stream, how) })
+		},
+		Ended: func(stream string) { a.graph.writes(stream, &streamEnded{stream}) }}
 	p.sequencer.RunsUnder(ctx)
 	p.disp.RunsUnder(ctx)
 	return p

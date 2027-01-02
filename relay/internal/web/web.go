@@ -42,6 +42,7 @@ func (s *Server) Handler() http.Handler {
 		pages.HandleFunc("GET /cores/{name}/"+detail, compressed(s.graph(detail)))
 	}
 	pages.HandleFunc("GET /cores/{name}/drawing/{detail}", compressed(s.drawing))
+	pages.HandleFunc("GET /cores/{name}/light", s.light)
 	pages.HandleFunc("GET /cores/{name}/automations/{row}", s.runs())
 	pages.HandleFunc("GET /cores/{name}/runs/{id...}", s.run)
 	formerly := func(w http.ResponseWriter, r *http.Request) {

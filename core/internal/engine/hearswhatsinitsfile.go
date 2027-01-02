@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
@@ -47,11 +48,11 @@ func (n *automation) isDueFor(came sequencer.Event) (due occurrence.Actual) {
 		}
 	case t.ComesBack():
 	case def.Config.Schedule != "":
-		if at, came := def.Config.Schedule.Within(n.name, t); came && at.At().After(n.isOnSince()) {
+		if at, came := def.Config.Schedule.Within(n.name, t); came && at.At().After(n.sinceWhenOn()) {
 			return at.Act(occurrence.OnEvent)
 		}
 	default:
-		if missed, some := n.nothingCame(t.At); some && missed.Heard.After(t.Since) {
+		if missed, some := n.nothingCame(t.At); some && !slices.ContainsFunc(n.itsJobsAreFor(), missed.Is) {
 			return occurrence.Of(n.name, occurrence.OnEvent, missed)
 		}
 	}
@@ -76,7 +77,7 @@ func (n *automation) takes(ev occurrence.Observed) bool {
 		logf("%s: %s", n.name, log)
 		return false
 	}
-	ran, _ := n.ranBeforeItsStreamWasRead(ev)
+	ran, _ := n.ranBeforeWhatItsLogRemembers(ev)
 	return !ran
 }
 
@@ -84,15 +85,11 @@ func (g *graph) lacksAutomations() bool {
 	return !g.dataFolder().looked(Hooks) && anyOf(all[*automation](g), func(n *automation) bool { return !n.TakenIn() })
 }
 
-func (g *graph) handsOn(evs []sequencer.Event) {
-	under := g.sequencer.WaitsUnder()
-	if _, read := g.streamCalled(evs[0].Stream); !read.hasLog() || !g.lacksAutomations() {
-		g.sequencer.Takes(under, evs...)
-		return
+func (g *graph) handsOn(evs []sequencer.Event) { g.sequencer.Takes(g.sequencer.WaitsUnder(), evs...) }
+
+func (g *graph) onceWhoHearsItIsKnown(ctx context.Context, stream string) error {
+	if _, read := g.streamCalled(stream); !read.hasLog() {
+		return nil
 	}
-	go func() {
-		if g.state.Until(under, func() bool { return !g.lacksAutomations() }) == nil {
-			g.sequencer.Takes(under, evs...)
-		}
-	}()
+	return g.state.Until(ctx, func() bool { return !g.lacksAutomations() })
 }

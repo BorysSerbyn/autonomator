@@ -27,6 +27,7 @@ var (
 
 	graphViews = []runstatus.GraphView{
 		graphView("Relies on", edge.IconGraph, runstatus.DetailGraph),
+		graphView("Main loop", edge.IconCircle, runstatus.DetailMainLoop),
 		graphView(edge.Titles, edge.IconBolt, runstatus.DetailAutomations),
 		graphView("Evaluators", edge.IconSliders, runstatus.DetailEvaluators),
 		graphView("Control loops", edge.IconLoop, runstatus.DetailLoops),

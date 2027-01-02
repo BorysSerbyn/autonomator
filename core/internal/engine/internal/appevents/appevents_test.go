@@ -75,6 +75,19 @@ func TestARestartTellsWhatTheRunnerMayHaveMissedAndNoHealthItHad(t *testing.T) {
 	}
 }
 
+func TestWhatTurnsOutRedAsItsFirstReadAfterAStartIsntTold(t *testing.T) {
+	now := time.Now()
+	unread := status(runstatus.HealthOK, now, node("core", runstatus.HealthOK, false), node("stream:cal", runstatus.HealthOK, false))
+	unread.StillToRead = map[string]bool{"stream:cal": true}
+	events, _ := told(t, now.Format(time.RFC3339Nano), now,
+		Heard{Status: unread},
+		Heard{Status: status(runstatus.HealthError, now.Add(time.Second), node("core", runstatus.HealthOK, false), node("stream:cal", runstatus.HealthError, false))},
+		Heard{Status: status(runstatus.HealthOK, now.Add(2*time.Second), node("core", runstatus.HealthOK, false), node("stream:cal", runstatus.HealthOK, false))})
+	if len(events) != 1 || events[0].Data["health"] != string(runstatus.HealthOK) {
+		t.Fatalf("%+v", events)
+	}
+}
+
 func TestHealthIsToldOnceNothingThatChangedIsHeld(t *testing.T) {
 	now := time.Now()
 	events, _ := told(t, now.Format(time.RFC3339Nano), now,

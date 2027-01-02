@@ -14,7 +14,8 @@ extension RunStatus {
     }
 
     public static func read(_ line: Data) -> RunStatus? {
-        guard let status = try? decode(line), status.schemaVersion == supportedSchemaVersion, !status.nodes.isEmpty
+        guard let status = try? decode(line), status.schemaVersion == supportedSchemaVersion,
+            !status.nodes.isEmpty || status.graph?.mainLoop != nil
         else { return nil }
         return status
     }
@@ -51,6 +52,11 @@ extension RunStatus {
     public static func responding(_ status: RunStatus?, now: Date = Date()) -> Bool {
         guard let status, let validUntil = status.validUntil else { return false }
         return now <= validUntil
+    }
+
+    public static func says(_ status: RunStatus?, now: Date = Date()) -> [String] {
+        guard let status, responding(status, now: now) else { return ["Not responding"] }
+        return status.reaching.isEmpty ? [status.head?.summary ?? ""] : status.reaching.map(\.text)
     }
 
     public static func light(for status: RunStatus?, now: Date = Date()) -> Light {

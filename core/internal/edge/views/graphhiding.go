@@ -42,7 +42,7 @@ func (h HowDrawn) Check(detail runstatus.Detail) error {
 		return CheckFollowed(detail, h.Followed)
 	}
 	if !reflect.DeepEqual(h.Followed, runstatus.FollowedAsked{}) {
-		return errors.New("--graph, --open, --change, --width and --height go with --detail evaluators or automations")
+		return errors.New("--graph, --open, --change, --width and --height go with --detail evaluators, automations or main-loop")
 	}
 	if !detail.Drawn() && len(h.Hide)+len(h.Show) > 0 {
 		return errors.New("--hide and --show go with --detail graph or loops")

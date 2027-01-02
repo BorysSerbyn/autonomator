@@ -1,6 +1,7 @@
 package occurrence
 
 import (
+	"slices"
 	"time"
 )
 
@@ -117,6 +118,12 @@ func (a Actual) IsATime() bool {
 	return is && len(a.events) > 0 && a.origin == OnEvent
 }
 
+func (a Actual) Without(others Actual) Actual {
+	return Actual{a.holding(slices.DeleteFunc(slices.Clone(a.events), func(e Event) bool {
+		return slices.ContainsFunc(others.events, func(o Event) bool { return o.Key() == e.Key() })
+	}))}
+}
+
 func (a Actual) Split(now time.Time, staleness time.Duration) (fresh, stale Actual) {
 	fresh, stale = Actual{a.holding(nil)}, Actual{a.holding(nil)}
 	for _, e := range a.events {
@@ -132,6 +139,10 @@ func (a Actual) Split(now time.Time, staleness time.Duration) (fresh, stale Actu
 func (a Actual) Latest(most int) (latest, older Actual) {
 	at := max(0, len(a.events)-most)
 	return Actual{a.holding(a.events[at:])}, Actual{a.holding(a.events[:at])}
+}
+
+func (a Actual) And(later Actual) Actual {
+	return Actual{a.holding(slices.Concat(a.events, later.events))}
 }
 
 func (e Expected) Act(origin string) Actual {

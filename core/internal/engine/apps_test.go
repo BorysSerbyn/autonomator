@@ -14,6 +14,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 
@@ -535,15 +536,16 @@ func TestAnAppIsOpenedThoughItsRunningScriptDoesntAnswerOnce(t *testing.T) {
 	}
 }
 
-func TestAnAppTheDaemonOpensAsItStartsIsntToldAsClosed(t *testing.T) {
+func TestAnEventRunsAsSoonAsTheAppThatsOpenedForItsStreamIsOpen(t *testing.T) {
 	a, opened := testApp(t), filepath.Join(t.TempDir(), "opened")
-	addApp(t, a, "shut", "[ -e '"+opened+"' ]\n", "sleep 0.3; touch '"+opened+"'\n", true)
-	addStream(t, a, "cal", "executable: ./watch\nmode: live\nneeds: [shut]\n", "exec sleep 100\n")
-	addOnEvents(t, a, "notes", "program.yaml", recordingHook, "true\n")
+	addApp(t, a, "shut", "sleep 0.2; [ -e '"+opened+"' ]\n", "sleep 0.3; touch '"+opened+"'\n", true)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\nneeds: [shut]\n", `echo '{"id":"1","type":"meeting.started","data":{}}'; exec sleep 100`+"\n")
+	addOnEvents(t, a, "notes", "program.yaml", recordingHook, "cat >> got.jsonl; [ -e '"+opened+"' ]\n")
 	setEnabled(t, a, "notes", true)
 	startDaemon(t, a, "notes")
-	waitUntil(t, "all is heard, and the app is known to be open", func() bool {
-		return a.graph.theApp().heardAll.Load() != nil && a.graph.externalApp("shut").running.Load().says(true)
+	waitUntil(t, "its run, before the clock ticks, and all is heard", func() bool {
+		last := a.graph.automation("notes").lastRun()
+		return a.graph.theApp().heardAll.Load() != nil && last != nil && last.Outcome == runstatus.OutcomeSuccess
 	})
 	a.graph.sequencer.Going.Wait()
 	for _, n := range notificationsOf(t, a) {

@@ -167,7 +167,8 @@ func (n *Dataset) converts(*App) toOutside {
 }
 
 func (n *Dataset) isToBeLookedAt() bool {
-	return !isChecked(n) || n.converts(nil).job != nil || n.tidies(nil).job != nil
+	isWorkedOn := n.converts(nil).job != nil || n.tidies(nil).job != nil
+	return !isChecked(n) || isWorkedOn && !n.tendedBy().anActuatorFailed()
 }
 
 func (is *datasetFiles) readBy(file fileSays[datasetDefinition]) bool {

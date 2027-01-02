@@ -110,7 +110,13 @@ func (w *Watch) once(ctx context.Context, onLine func([]byte)) error {
 
 func ParseStatus(line []byte) *contract.RunStatus {
 	var s contract.RunStatus
-	if err := json.Unmarshal(line, &s); err != nil || s.SchemaVersion != SupportedSchemaVersion || len(s.Nodes) == 0 {
+	if err := json.Unmarshal(line, &s); err != nil || s.SchemaVersion != SupportedSchemaVersion {
+		return nil
+	}
+	if s.Graph != nil && s.Graph.MainLoop != nil {
+		return &s
+	}
+	if len(s.Nodes) == 0 {
 		return nil
 	}
 	switch s.Nodes[0].Status.Health {

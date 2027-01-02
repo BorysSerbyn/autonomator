@@ -43,7 +43,6 @@ type automationRun struct {
 	g        *graph
 	n        *automation
 	ask      *runAsk
-	why      occurrence.Actual
 	occ      occurrence.Actual
 	missed   bool
 	gap      *gapToRun
@@ -64,7 +63,7 @@ type automationRun struct {
 }
 
 func (n *automation) runFor(why occurrence.Actual, ask *runAsk) *automationRun {
-	r := &automationRun{g: n.g, n: n, ask: ask, why: why, occ: why, log: logWriter{n.name}}
+	r := &automationRun{g: n.g, n: n, ask: ask, occ: why, log: logWriter{n.name}}
 	_, r.entry.StandsAlone = n.standsAlone()
 	if ask != nil {
 		ask.taken = true
@@ -75,7 +74,7 @@ func (n *automation) runFor(why occurrence.Actual, ask *runAsk) *automationRun {
 
 func (r *automationRun) byHand() bool { return r.occ.Origin() == occurrence.Manual }
 
-func (r *automationRun) Does(ctx context.Context) (left func(ctx context.Context)) {
+func (r *automationRun) Does(ctx context.Context) dispatch.Went {
 	ctx = r.g.sequencer.OnItsOwn(ctx)
 	if ask := r.ask; ask != nil {
 		var cancel context.CancelCauseFunc
@@ -96,12 +95,9 @@ func (r *automationRun) Does(ctx context.Context) (left func(ctx context.Context
 		logf("%s: done [%s]", r.n.name, r.res.Line)
 	}
 	if r.ask.answer(r.res, err); r.unfiled != nil {
-		return r.filesItsEnd
+		return dispatch.Went{Left: r.filesItsEnd}
 	}
-	if r.stillWaits() {
-		r.applies(&runPutOff{r})
-	}
-	return nil
+	return dispatch.Went{StillWaits: r.stillWaits()}
 }
 
 func (r *automationRun) run(ctx context.Context) error {
@@ -181,7 +177,7 @@ func (r *automationRun) prepares(ctx context.Context) (release func(), err error
 			return nil, err
 		}
 	}
-	if err := n.canStart(); err != nil {
+	if err := r.canStart(ctx); err != nil {
 		return nil, err
 	}
 	r.entry.Folder, r.entry.Extra, r.needs = r.def.Config.WorkFolder, r.extra, n.actionNeeds(r.def)
@@ -299,7 +295,7 @@ func (r *automationRun) files(w state.Write, e history.Entry) (line history.Entr
 func (r *automationRun) whatGoes(now time.Time) (goes occurrence.Actual, lines []*turnedAway) {
 	n, def := r.n, r.n.whileOn()
 	due := n.stillOwed(r.occ)
-	if due.Empty() || def == nil || r.missed && !n.isMadeUpFor(due) {
+	if due.Empty() || def == nil {
 		return goes, nil
 	}
 	due, unread := n.whatItsLinesLeave(n.withItsBatch(due))
@@ -351,6 +347,17 @@ func (n *automation) isOneTooMany(w state.Write, what occurrence.Actual) error {
 		is.paused = &pause{PastRate: new(dueTooOften(def.Config.Rate, attempts, ""))}
 	}
 	return n.turnsAwayAndPauses(w, is)
+}
+
+func (n *automation) isDropped(w state.Write, what occurrence.Actual, why error) error {
+	if what = n.stillOwed(what); what.Empty() {
+		return nil
+	}
+	run := stoppedWaiting(nil, why.Error())
+	if errors.Is(why, dispatch.ErrTooManyHeldUp) {
+		run = droppedRun(nil, why.Error())
+	}
+	return n.turnsAwayAndPauses(w, notRun(what, run))
 }
 
 func daemonStops(ctx context.Context) bool {
@@ -423,11 +430,23 @@ func (r *automationRun) NothingLeft() bool {
 		_, is := r.n.stillToRun(*r.gap)
 		return !is
 	}
-	return r.isDue() && (r.n.stillOwed(r.occ).Empty() || r.missed && !r.n.isMadeUpFor(r.occ))
+	return r.isDue() && r.n.stillOwed(r.occ).Empty()
+}
+
+func (r *automationRun) MayBegin() bool {
+	return !r.isDue() || r.occ.IsATime() || r.n.mayRunByItself()
+}
+
+func (r *automationRun) IsFor(why occurrence.Actual) { r.occ = why }
+
+func (r *automationRun) HeldUp() dispatch.Work {
+	again := r.n.runFor(r.occ, nil)
+	again.missed = true
+	return again
 }
 
 func (r *automationRun) stillWaits() bool {
-	return r.isDue() && !r.why.IsATime() && !r.n.isGone() && !r.n.stillOwed(r.why).Empty()
+	return r.isDue() && r.started.IsZero() && !r.occ.IsATime() && !r.n.isGone() && !r.n.stillOwed(r.occ).Empty()
 }
 
 func (r *automationRun) isDue() bool { return r.gap == nil && !r.byHand() }
@@ -461,11 +480,11 @@ func (r *automationRun) showsItWaits(why string) {
 func (r *automationRun) Dropped(w state.Write, why error) {
 	var err error
 	switch {
-	case !r.isDue():
-	case errors.Is(why, dispatch.ErrFull) && !r.missed && r.n.mayRunByItself():
-		err = r.n.isOneTooMany(w, r.why)
+	case !r.isDue() || r.occ.IsATime():
+	case errors.Is(why, dispatch.ErrFull):
+		err = r.n.isOneTooMany(w, r.occ)
 	default:
-		err = r.n.holdsUp(w, r.why)
+		err = r.n.isDropped(w, r.occ, why)
 	}
 	if err != nil {
 		logf("%s: %v", r.n.name, err)
@@ -538,10 +557,6 @@ func (r *runForgotten) apply(state.Write, *graph) error {
 	r.shownNoMore()
 	return nil
 }
-
-type runPutOff struct{ *automationRun }
-
-func (r *runPutOff) apply(w state.Write, _ *graph) error { return r.n.holdsUp(w, r.why) }
 
 type runEnds struct {
 	*automationRun

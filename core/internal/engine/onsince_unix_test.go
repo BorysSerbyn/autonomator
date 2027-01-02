@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -63,7 +64,7 @@ func TestATimeThatsHeldUpAsItsScheduleIsEditedIsPutOnRecordAndDoesntRun(t *testi
 func TestWhatCameDueWhileTheAppWasOffIsOwedThoughItsFileIsReadLate(t *testing.T) {
 	c := runsHourly(t, hourly)
 	c.at(hoursAgo(5).Add(-time.Minute))
-	since := c.a.graph.automation("sheet").isOnSince()
+	since := c.a.graph.automation("sheet").sinceWhenOn()
 	c.a.graph.savedAtStop()
 	back := awayFor["missing"](t, c.a)
 	c.a = c.a.reloaded(t)
@@ -72,7 +73,7 @@ func TestWhatCameDueWhileTheAppWasOffIsOwedThoughItsFileIsReadLate(t *testing.T)
 	back()
 	c.a = c.a.reloaded(t)
 	c.starts()
-	if is := c.a.graph.automation("sheet").isOnSince(); !is.Equal(since) {
+	if is := c.a.graph.automation("sheet").sinceWhenOn(); !is.Equal(since) {
 		t.Fatalf("on since %s, was %s", is, since)
 	}
 	c.goes()
@@ -93,7 +94,7 @@ func TestAClockSetBackIsFollowed(t *testing.T) {
 	wasOnSince(t, a, "sheet", ahead)
 	tick(hoursAgo(5).Add(-time.Minute))
 	tick(hoursAgo(5).Add(time.Minute))
-	if since := n.isOnSince(); !since.Equal(hoursAgo(5).Add(-time.Minute)) {
+	if since := n.sinceWhenOn(); !since.Equal(hoursAgo(5).Add(-time.Minute)) {
 		t.Fatalf("on since %s", since)
 	}
 	runs := ok(history.List(a.Layout.History(), history.Filter{Hook: "sheet"}))(t)
@@ -131,14 +132,8 @@ func TestAWindowIsMissedOnceItClosesWithNothingHeard(t *testing.T) {
 			addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
 			addOnEvents(t, a, "check", "program.yaml", recordingHook+"expect: {schedule: \""+c.schedule+"\", grace: "+c.grace+"}\n", "true\n")
 			wasOnSince(t, a, "check", c.since)
-			if n := a.graph.automation("check"); !c.came.IsZero() {
-				p := n.g.at(Streams, "cal").(*Stream)
-				sets(n.g, func(w state.Write) {
-					must(t, p.logged.Change(w, func(l streams.Log) error {
-						_, err := l.New([]occurrence.Observed{{ID: "1", Type: "meeting.started", At: c.came}}, "", c.came)
-						return err
-					}))
-				})
+			if !c.came.IsZero() {
+				cameOn(t, a, "cal", occurrence.Observed{ID: "1", Type: "meeting.started", At: c.came})
 			}
 			clockReads(t, a, c.now, c.back)
 			n := a.graph.automation("check")
@@ -156,33 +151,95 @@ func TestAWindowIsMissedOnceItClosesWithNothingHeard(t *testing.T) {
 	}
 }
 
-func TestWhereAnEarlierVersionWasOnTheClockSaysSinceWhenItsOn(t *testing.T) {
+func TestWhereAnEarlierVersionWasOnTheClockSaysSinceWhenItsOnAndWhatItStillOwedGetsItsLine(t *testing.T) {
 	type fields = map[string]any
 	a, ago := testApp(t), hoursAgo
 	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
 	addOnEvents(t, a, "hears", "routine.yaml", recordingHook, "true\n")
-	addOnEvents(t, a, "expects", "routine.yaml", recordingHook+"expect: {schedule: \"0 * * * *\", grace: 10m}\n", "true\n")
-	for _, name := range []string{"hourly", "off"} {
-		addOnEvents(t, a, name, "routine.yaml", "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\n", "true\n")
+	addOnEvents(t, a, "expects", "routine.yaml", recordingHook+"expect: {schedule: \"0 * * * *\", grace: 10m}\neach-run: stands-alone\n", "true\n")
+	for name, each := range map[string]string{"hourly": "", "off": "", "edited": "", "each edited": "each-run: stands-alone\n"} {
+		addOnEvents(t, a, strings.ReplaceAll(name, " ", "-"), "routine.yaml", "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\n"+each, "true\n")
 	}
 	setEnabled(t, a, "off", false)
 	a.graph.savedAtStop()
 	trusted := a.graph.automation("hears").trusted.Load().TrustedAt
+	recordRun(a, occurrence.At("each-edited", occurrence.OnEvent, ago(7)), runstatus.Run{StartedAt: ago(7), FinishedAt: new(ago(7)), Outcome: runstatus.OutcomeSuccess})
+	wasDaily := fields{"listening": fields{"schedule": "0 */1 * * *", "since": ago(9), "until": ago(4)}, "upTo": ago(4)}
 	for name, clock := range map[string]fields{
-		"hourly":  {"listening": fields{"schedule": "0 * * * *", "since": ago(9)}, "upTo": ago(2)},
-		"off":     {"listening": fields{"schedule": "0 * * * *", "since": ago(9), "until": ago(4)}, "upTo": ago(2)},
-		"expects": {"expected": ago(3), "missed": []time.Time{ago(5)}, "upTo": ago(2)},
+		"hourly":      {"listening": fields{"schedule": "0 * * * *", "since": ago(9)}, "upTo": ago(2)},
+		"off":         {"listening": fields{"schedule": "0 * * * *", "since": ago(9), "until": ago(4)}, "upTo": ago(2)},
+		"edited":      wasDaily,
+		"each-edited": wasDaily,
+		"expects":     {"expected": ago(3), "missed": []time.Time{ago(6), ago(5), ago(3)}, "upTo": ago(2)},
 	} {
 		must(t, editsState(a.Layout, name, "clock", func(fields) fields { return clock }))
 	}
-	for name := range map[string]bool{"hourly": true, "off": true, "expects": true, "hears": true} {
+	for _, name := range []string{"hourly", "off", "expects", "hears", "edited", "each-edited"} {
 		must(t, editsState(a.Layout, name, "onSince", func(*occurrence.OnSince) *occurrence.OnSince { return nil }))
 	}
-	must(t, eachIsOnSince(&App{Layout: a.Layout}, nil))
+	for range 2 {
+		must(t, eachIsOnSince(&App{Layout: a.Layout}, nil))
+	}
 	b := a.reloaded(t)
-	for name, since := range map[string]time.Time{"hourly": ago(9), "off": {}, "expects": ago(5).Add(-time.Nanosecond), "hears": trusted} {
-		if is := b.graph.automation(name).isOnSince(); !is.Equal(since) {
+	for name, since := range map[string]time.Time{"hourly": ago(9), "off": {}, "expects": ago(3), "hears": trusted, "edited": ago(4), "each-edited": ago(4)} {
+		if is := b.graph.automation(name).sinceWhenOn(); !is.Equal(since) {
 			t.Errorf("%s is on since %s, want %s", name, is, since)
 		}
+	}
+	wasEdited, wasOff := "not run: its schedule was edited while it waited for its turn", "not run: it was turned off while it waited for its turn"
+	for name, want := range map[string][]string{
+		"hourly":      nil,
+		"hears":       nil,
+		"off":         {occurrence.Key(ago(4)) + " " + wasOff},
+		"edited":      {occurrence.Key(ago(4)) + " " + wasEdited},
+		"each-edited": {occurrence.Key(ago(6)) + " " + wasEdited, occurrence.Key(ago(5)) + " " + wasEdited, occurrence.Key(ago(4)) + " " + wasEdited},
+		"expects":     {"cal:missed:" + occurrence.Key(ago(6)) + " " + cutByTheStop, "cal:missed:" + occurrence.Key(ago(5)) + " " + cutByTheStop, "cal:missed:" + occurrence.Key(ago(3)) + " " + cutByTheStop},
+	} {
+		var lines []string
+		for _, r := range ok(history.List(b.Layout.History(), history.Filter{Hook: name}))(t) {
+			if r.Outcome != runstatus.OutcomeSuccess {
+				lines = append(lines, r.Occurrence+" "+r.Reason)
+			}
+		}
+		if slices.Sort(lines); !slices.Equal(lines, want) {
+			t.Errorf("%s: %q, want %q", name, lines, want)
+		}
+	}
+}
+
+func TestEachWindowNothingCameInRunsOnceWhatHeldItUpIsWellOrGetsItsLineAtAStop(t *testing.T) {
+	for _, stops := range []bool{false, true} {
+		t.Run(fmt.Sprintf("the app stops first: %t", stops), func(t *testing.T) {
+			a := testApp(t)
+			addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
+			addOnEvents(t, a, "expects", "program.yaml", recordingHook+"expect: {schedule: \"0 * * * *\", grace: 10m}\nstaleness: 24h\neach-run: stands-alone\n", "cat >> got.jsonl\n")
+			p, n := listen(t, a), a.graph.automation("expects")
+			wasOnSince(t, a, "expects", hoursAgo(5).Add(-time.Minute))
+			tick := ticksOn(t, p)
+			tick(hoursAgo(6))
+			ok(asked(a).SetEnabled(Streams, "cal", false))(t)
+			var want []string
+			for _, at := range []int{5, 4, 3} {
+				for after := time.Duration(0); after <= 11*time.Minute; after += time.Minute {
+					tick(hoursAgo(at).Add(after))
+				}
+				p.sequencer.Going.Wait()
+				p.disp.Going.Wait()
+				want = append(want, "missed:"+occurrence.Key(hoursAgo(at)))
+			}
+			if waits := n.waits(); len(waits) != 3 {
+				t.Fatalf("waiting: %+v", waits)
+			}
+			if stops {
+				a.graph.saysWhatTheStopCut()
+			} else {
+				ok(asked(a).SetEnabled(Streams, "cal", true))(t)
+				waitUntil(t, "its runs", func() bool { return len(gotEvents(a, "expects")) == 3 && !a.graph.runsOrWillRun("expects") })
+			}
+			outcomes, events := ranFor(t, a, "expects")
+			if !slices.Equal(events, want) || outcomes[runstatus.OutcomeStopped] != map[bool]int{true: 3}[stops] || len(outcomes) != 1 {
+				t.Errorf("%v for %q, want %q", outcomes, events, want)
+			}
+		})
 	}
 }

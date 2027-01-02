@@ -28,4 +28,12 @@
 <symbol id="gauge" viewBox="0 0 24 24"><path d="M12 4a9 9 0 0 0-6.500 15.200l1.400-1.400a7 7 0 1 1 10.200 0l1.400 1.400A9 9 0 0 0 12 4zm4.500 4.800L11.200 12a1.600 1.600 0 1 0 2 2z"/></symbol>
 <symbol id="play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></symbol>
 <symbol id="done" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1.2 14.6-4.4-4.4 1.5-1.5 2.9 2.9 5.9-5.9 1.5 1.5z"/></symbol>
+<symbol id="pen" viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75z"/></symbol>
+<symbol id="steps" viewBox="0 0 24 24"><path d="M4 4.500h8a1 1 0 0 1 1 1v1.500a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5.500a1 1 0 0 1 1-1zm4 6h8a1 1 0 0 1 1 1V13a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1v-1.500a1 1 0 0 1 1-1zm4 6h8a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-1.500a1 1 0 0 1 1-1z"/></symbol>
+<symbol id="layers" viewBox="0 0 24 24"><path d="M12 18.54l-7.38-5.73L3 14.07l9 7 9-7-1.63-1.27zM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27z"/></symbol>
+<symbol id="globe" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1 17.93A8 8 0 0 1 4.21 10.200L9 15v1c0 1.100.9 2 2 2zm6.900-2.540A2 2 0 0 0 16 16h-1v-3a1 1 0 0 0-1-1H8v-2h2a1 1 0 0 0 1-1V7h2a2 2 0 0 0 2-2v-.41a8 8 0 0 1 2.900 12.800z"/></symbol>
+<symbol id="turns" viewBox="0 0 24 24"><path d="M3 5h16v2.200H3zm0 5h16v2.200H3zm0 5h9v2.200H3zm12-1v7l6-3.500z"/></symbol>
+<symbol id="hook" viewBox="0 0 24 24"><path d="M15 6.500V15a5 5 0 0 1-10 0v-3.500L8.500 14" fill="none" stroke="currentColor" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/><circle cx="15" cy="4" r="2.200" fill="none" stroke="currentColor" stroke-width="1.900"/></symbol>
+<symbol id="hourglass" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" d="M5 4h14L5 20h14z"/></symbol>
+<symbol id="rings" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="8.500" cy="12" r="6.500"/><circle cx="15.500" cy="12" r="6.500"/></g></symbol>
 </svg>

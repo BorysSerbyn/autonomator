@@ -17,15 +17,14 @@ import (
 func (n *automation) keepsSinceWhenItsOn(g *graph) {
 	g.controls(n, sequencer.Controller, does("note since when automation "+n.name+" is on").shortly("note since when it's on"), n.notesSinceWhenItsOn,
 		g.covers(n, changeToIts(n, "since when it may be on").shownAsOf(n), changeTo(n), changeToIts(n, stillOwes), changeToIts(&runHistory{name: n.name}, theRuns), changeToIts(&clockStream{}, itWentBack)))
-	g.controller(n, does("note that automation "+n.name+" is on since now at the latest").shortly("note it's on since now at the latest"), n.isOnSinceNoLaterThanNow, changeToIts(&clockStream{}, itWentBack))
+	g.controller(n, does("note that automation "+n.name+" is on since now at the latest").shortly("note it's on since now at the latest"), n.followsTheClockBack, changeToIts(&clockStream{}, itWentBack))
 }
 
 func (n *automation) notesSinceWhenItsOn(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*automation], error) {
-	def, off := n.whileOn(), false
-	if n.isYetToNoteItsOff() {
-		_, off = n.whyOff(evaluating.Now(n.set))
-	}
-	if n.isToTakeAgain() || n.mayHaveTimesToLetGoOf() || !n.isToStartOver() && !off {
+	def, was := n.whileOn(), n.onSince.Load()
+	of, why := n.letsGoOf()
+	hasYetToLetGo := was != nil && was.Schedule != "" && (n.g.clock().read().lastTick().IsZero() || len(of.times) > 0)
+	if why == "" || n.isToTakeAgain() || hasYetToLetGo || def == nil && was == nil {
 		return nil, nil
 	}
 	return func(w state.Write, n *automation) error {
@@ -38,6 +37,16 @@ func (n *automation) notesSinceWhenItsOn(_ context.Context, _ *App, by sequencer
 	}, nil
 }
 
+func (n *automation) letsGoOf() (of owed, why string) {
+	switch off, stays := n.whyOff(evaluating.Now(n.set)); {
+	case off != "" && stays:
+		return n.owes(), off
+	case off == "" && n.isToStartOver():
+		return owed{times: n.timesNoJobIsFor()}, "its schedule was edited"
+	}
+	return of, ""
+}
+
 func changedAt(by sequencer.Fired) time.Time {
 	at := time.Now()
 	for _, c := range by.Because {
@@ -48,7 +57,7 @@ func changedAt(by sequencer.Fired) time.Time {
 	return at
 }
 
-func (n *automation) isOnSinceNoLaterThanNow(context.Context, *App, tryAgain) (ownChange[*automation], error) {
+func (n *automation) followsTheClockBack(context.Context, *App, tryAgain) (ownChange[*automation], error) {
 	is, now := n.onSince.Load(), n.g.clock().read().at
 	if is == nil || !is.Since.After(now) {
 		return nil, nil
@@ -58,8 +67,6 @@ func (n *automation) isOnSinceNoLaterThanNow(context.Context, *App, tryAgain) (o
 		return nil
 	}, nil
 }
-
-func (n *automation) isYetToNoteItsOff() bool { return n.onSince.Load() != nil && n.whileOn() == nil }
 
 func (n *automation) isToStartOver() bool {
 	is, def := n.onSince.Load(), n.whileOn()
@@ -74,22 +81,12 @@ func (x *automationDefinition) listensTo() occurrence.ListensTo {
 	return to
 }
 
-func (n *automation) letsGoOfItsTimes() bool {
-	is := n.onSince.Load()
-	return is != nil && is.Schedule != "" && (n.isYetToNoteItsOff() || n.isToStartOver())
+func (n *automation) timesNoJobIsFor() []time.Time {
+	return slices.DeleteFunc(n.timesOwed(n.g.clock().read().lastTick()), n.hasAJobFor)
 }
 
-func (n *automation) mayHaveTimesToLetGoOf() bool {
-	return n.letsGoOfItsTimes() && (n.g.clock().read().lastTick().IsZero() || len(n.timesToLetGoOf()) > 0)
-}
-
-func (n *automation) timesToLetGoOf() []time.Time {
-	if !n.letsGoOfItsTimes() {
-		return nil
-	}
-	return slices.DeleteFunc(n.timesOwed(n.g.clock().read().lastTick()), func(at time.Time) bool {
-		return slices.ContainsFunc(n.asksToRun(), func(why occurrence.Actual) bool { return why.IsATime() && why.At().Equal(at) })
-	})
+func (n *automation) hasAJobFor(at time.Time) bool {
+	return slices.ContainsFunc(n.asksToRun(), func(why occurrence.Actual) bool { return why.IsATime() && why.At().Equal(at) })
 }
 
 func (n *automation) timesOwed(upTo time.Time) []time.Time {
@@ -149,7 +146,7 @@ func (n *automation) heardSince(opened time.Time) (heard bool) {
 	return heard
 }
 
-func (n *automation) isOnSince() time.Time {
+func (n *automation) sinceWhenOn() time.Time {
 	if is := n.onSince.Load(); is != nil && !n.isToStartOver() {
 		return is.Since
 	}
@@ -157,7 +154,7 @@ func (n *automation) isOnSince() time.Time {
 }
 
 func (n *automation) wasOnAt(at time.Time) bool {
-	since := n.isOnSince()
+	since := n.sinceWhenOn()
 	if at.Nanosecond() == 0 {
 		since = since.Truncate(time.Second)
 	}

@@ -72,11 +72,11 @@ func TestTheToDoListOfAnEarlierVersionIsWhereItAllCameFromWhereverItWasCutOff(t 
 		formerly(t, a.Layout.formerToDo("hourly"), ago(2), fields{"since": ago(2), "time": ago(2)})
 		addOnEvents(t, a, "edited", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\neach-run: stands-alone\n", "true\n")
 		formerly(t, a.Layout.formerToDo("edited"), ago(1), fields{"since": ago(1), "time": ago(1).Add(-time.Minute)})
-		writeFile(t, a.Layout.formerPlace("hourly"), string(ok(json.Marshal(fields{"clock": fields{"listening": fields{"schedule": "0 * * * *", "since": ago(1)}, "heard": ago(1)}}))(t)))
+		writeFile(t, a.Layout.formerPlacePath("hourly"), string(ok(json.Marshal(fields{"clock": fields{"listening": fields{"schedule": "0 * * * *", "since": ago(1)}, "heard": ago(1)}}))(t)))
 		addOnEvents(t, a, "expects", "program.yaml", recordingHook+"expect: {schedule: \"0 * * * *\", grace: 10m}\n", "true\n")
 		missed := occurrence.Expectation{Schedule: "0 * * * *", Grace: 10 * time.Minute}.MissedEvent("cal", ago(6))
 		formerly(t, a.Layout.formerToDo("expects"), ago(5), fields{"since": ago(5), "events": []any{missed}})
-		writeFile(t, a.Layout.formerPlace("expects"), string(ok(json.Marshal(fields{"clock": fields{"expected": ago(3)}}))(t)))
+		writeFile(t, a.Layout.formerPlacePath("expects"), string(ok(json.Marshal(fields{"clock": fields{"expected": ago(3)}}))(t)))
 		formerly(t, a.Layout.formerGaps("sheet"), ago(10), fields{"occurrence": occurrence.Key(ago(10)), "at": ago(10), "origin": "schedule", "outcome": "missed", "reason": "not run"})
 		record(occurrence.OnEvent, 12, runstatus.OutcomeFailed, came("of before each counted", 12, "old"))
 	}
@@ -118,10 +118,10 @@ func TestTheToDoListOfAnEarlierVersionIsWhereItAllCameFromWhereverItWasCutOff(t 
 		if gaps := ok(asked(b).Gaps("edited", time.Now()))(t); len(gaps) != 1 || !gaps[0].At.Equal(ago(1).Add(-time.Minute)) {
 			t.Errorf("a time that's none of its schedule's: %+v", gaps)
 		}
-		if waits := b.graph.automation("expects").waits(); len(waits) != 1 || waits[0].Key() != "cal:"+occurrence.Missed+":"+occurrence.Key(ago(1)) {
-			t.Errorf("what nothing came for: %+v", waits)
+		if missed, some := b.graph.automation("expects").nothingCame(hour.Add(time.Minute)); !some || missed.ID != occurrence.Missed+":"+occurrence.Key(ago(1)) {
+			t.Errorf("what nothing came for: %t %+v", some, missed)
 		}
-		for _, former := range []string{a.Layout.formerGaps(""), a.Layout.formerToDo(""), filepath.Dir(a.Layout.formerPlace(""))} {
+		for _, former := range []string{a.Layout.formerGaps(""), a.Layout.formerToDo(""), filepath.Dir(a.Layout.formerPlacePath(""))} {
 			if exists(former) {
 				t.Errorf("%s is still there", former)
 			}
@@ -135,7 +135,7 @@ func TestTheToDoListOfAnEarlierVersionIsWhereItAllCameFromWhereverItWasCutOff(t 
 	cut := testApp(t)
 	fill(t, cut)
 	was := map[string]string{}
-	for _, folder := range []string{cut.Layout.formerToDo(""), filepath.Dir(cut.Layout.formerPlace("")), cut.Layout.formerGaps("sheet"), cut.Layout.History(), filepath.Dir(cut.Layout.StateOf("automation:sheet"))} {
+	for _, folder := range []string{cut.Layout.formerToDo(""), filepath.Dir(cut.Layout.formerPlacePath("")), cut.Layout.formerGaps("sheet"), cut.Layout.History(), filepath.Dir(cut.Layout.StateOf("automation:sheet"))} {
 		_ = filepath.WalkDir(folder, func(path string, f fs.DirEntry, err error) error {
 			if err == nil && !f.IsDir() {
 				was[path] = mustRead(t, path)
@@ -151,7 +151,7 @@ func TestTheToDoListOfAnEarlierVersionIsWhereItAllCameFromWhereverItWasCutOff(t 
 		}
 		if writeFile(t, path, text); !waited {
 			for other, is := range was {
-				if strings.HasPrefix(other, filepath.Dir(cut.Layout.formerPlace(""))) || strings.HasPrefix(other, cut.Layout.formerToDo("")) || strings.HasPrefix(other, cut.Layout.formerGaps("sheet")) {
+				if strings.HasPrefix(other, filepath.Dir(cut.Layout.formerPlacePath(""))) || strings.HasPrefix(other, cut.Layout.formerToDo("")) || strings.HasPrefix(other, cut.Layout.formerGaps("sheet")) {
 					writeFile(t, other, is)
 				}
 			}
@@ -269,7 +269,7 @@ func TestWhatADeletedAutomationStillHadToRunIsAGap(t *testing.T) {
 	for from, waits := range map[string]func(t *testing.T, a *App){
 		"an earlier version": func(t *testing.T, a *App) {
 			formerly(t, a.Layout.formerToDo("hourly"), ago(2), fields{"since": ago(2), "time": ago(2)})
-			writeFile(t, a.Layout.formerPlace("hourly"), string(ok(json.Marshal(fields{"clock": fields{"listening": fields{"schedule": "0 * * * *", "since": ago(3)}, "heard": ago(2)}}))(t)))
+			writeFile(t, a.Layout.formerPlacePath("hourly"), string(ok(json.Marshal(fields{"clock": fields{"listening": fields{"schedule": "0 * * * *", "since": ago(3)}, "heard": ago(2)}}))(t)))
 		},
 		"the one before": func(t *testing.T, a *App) {
 			must(t, editsState(a.Layout, "hourly", "clock", func(formerPlace) formerPlace {
@@ -301,7 +301,7 @@ func TestWhatADeletedAutomationStillHadToRunIsAGap(t *testing.T) {
 			if len(gaps) != 1 || gaps[0].Occurrence != want || !strings.Contains(gaps[0].Reason, "it was deleted") {
 				t.Errorf("once it's back, its gaps are %+v, want one of %s", gaps, want)
 			}
-			if exists(filepath.Dir(a.Layout.formerPlace(""))) {
+			if exists(filepath.Dir(a.Layout.formerPlacePath(""))) {
 				t.Error("where it was on the clock is still there")
 			}
 		})

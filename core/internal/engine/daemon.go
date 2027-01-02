@@ -130,7 +130,7 @@ func (d *daemon) hearsAll(ctx context.Context, settled func(context.Context) err
 	if err := d.live.runStreams(ctx, d.pl.runner); err != nil {
 		logf("starting the streams: %v", err)
 	}
-	_ = errors.Join(d.live.onceLooked(ctx, func(*Sensor) bool { return true }), settled(ctx), d.live.onceOpenedAppsAreRead(ctx))
+	_ = errors.Join(d.live.onceLooked(ctx, func(*Sensor) bool { return true }), settled(ctx), d.live.readsOpenedApps(ctx))
 	if ctx.Err() == nil {
 		d.live.hasHeardAll()
 	}

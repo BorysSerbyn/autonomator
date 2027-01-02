@@ -17,7 +17,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
-func (l Layout) formerPlace(name string) string {
+func (l Layout) formerPlacePath(name string) string {
 	return filepath.Join(l.State(), "to-do", name+".json")
 }
 
@@ -107,7 +107,7 @@ func (l Layout) eachOfItsRunsCounts(name string) bool {
 }
 
 func (l Layout) whereItWas(name string) (place formerPlace, err error) {
-	raw, err := os.ReadFile(l.formerPlace(name))
+	raw, err := os.ReadFile(l.formerPlacePath(name))
 	if errors.Is(err, fs.ErrNotExist) {
 		raw, err = os.ReadFile(l.StateOf(automationKey + name))
 	}
@@ -128,13 +128,13 @@ func (l Layout) whereItWas(name string) (place formerPlace, err error) {
 }
 
 func (w *whatWaited) keepsItsPlace() error {
-	if err := w.isOnSince(w.name, w.place); err != nil {
+	if err := w.keepsWhatItsPlaceSaid(w.name, w.place); err != nil {
 		return err
 	}
-	if !exists(w.formerPlace(w.name)) {
+	if !exists(w.formerPlacePath(w.name)) {
 		return nil
 	}
-	return movesTo(w.convertedToDo(w.name), w.formerPlace(w.name))
+	return movesTo(w.convertedToDo(w.name), w.formerPlacePath(w.name))
 }
 
 func (w *whatWaited) stillWaits(i formerItem) error {
@@ -149,9 +149,6 @@ func (w *whatWaited) stillWaits(i formerItem) error {
 		return w.isNotRun(occurrence.At(w.name, occurrence.OnEvent, left.Time.Local()), droppedRun(nil, "not run"))
 	}
 	for _, ev := range left.Events {
-		if w.place.stillOwesThatNothingCame(ev) {
-			continue
-		}
 		why, run := occurrence.Of(w.name, occurrence.OnEvent, ev), stoppedWaiting(nil, cutByTheStop)
 		if _, own := builtIn(ev.Stream); !own && !exists(Streams.file(w.Layout, ev.Stream)) {
 			run = droppedRun(nil, "not run: its stream "+ev.Stream+" isn't installed")

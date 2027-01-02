@@ -100,7 +100,7 @@ func theToDoListIsGone(a *App, _ secrets.Store) error {
 			errs = append(errs, leftAsIs(fmt.Errorf("what %s still has to run: %w", name, err)))
 		}
 	}
-	for _, folder := range []string{l.formerGaps(""), l.formerToDo(""), filepath.Dir(l.formerPlace(""))} {
+	for _, folder := range []string{l.formerGaps(""), l.formerToDo(""), filepath.Dir(l.formerPlacePath(""))} {
 		_ = os.Remove(folder)
 	}
 	return errors.Join(errs...)

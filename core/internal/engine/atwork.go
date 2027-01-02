@@ -141,6 +141,8 @@ func jobFacts(j dispatch.Listed) JobFacts {
 		is.Events = append(is.Events, ev.Type)
 	}
 	switch {
+	case j.HeldUp:
+		is.WaitsFor = r.n.whatHoldsItUp()
 	case j.Standing != dispatch.Goes:
 	case !r.started.IsZero():
 		is.Stands, is.Runs = Running, r.runsAt()
@@ -152,11 +154,18 @@ func jobFacts(j dispatch.Listed) JobFacts {
 	return is
 }
 
+func (n *automation) whatHoldsItUp() string {
+	for _, p := range n.assess().keepsItFromRunning() {
+		return p.What.String()
+	}
+	return "its rate: it ran as often as it may in an hour"
+}
+
 func (r *automationRun) setOffBy(why occurrence.Actual) string {
 	switch evs := why.Observed(); {
 	case r.gap != nil:
 		return SetOffByAGap
-	case r.missed:
+	case r.missed && why.IsATime():
 		return SetOffByMissing
 	case r.byHand():
 		return SetOffByHand

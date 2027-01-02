@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -11,12 +10,19 @@ import (
 )
 
 func (n *automation) runsWhatItMissed(*App) toOutside {
-	missed, def := n.hasMissed(), n.whileOn()
-	if missed.Empty() || def == nil || !n.mayRunByItself() || !n.isWithin(def.Config.Rate, time.Now()) || n.g.disp.Waits(n.name, wasMissed) {
+	def := n.whileOn()
+	if def == nil || !n.mayRunByItself() || !n.isWithin(def.Config.Rate, time.Now()) {
+		return toOutside{}
+	}
+	if n.g.disp.HoldsUp(n.name) {
+		return doing(func(ctx context.Context) error { n.g.disp.GoesOn(ctx, n.name); return nil })
+	}
+	missed := n.hasMissed()
+	if missed.Empty() || n.g.disp.Waits(n.name, wasMissed) {
 		return toOutside{}
 	}
 	j := n.jobFor(missed, nil)
-	j.Work.(*automationRun).missed = true
+	j.Work = j.Work.HeldUp()
 	return toOutside{job: j}
 }
 
@@ -33,26 +39,19 @@ func wasMissed(w dispatch.Work) bool {
 }
 
 func (n *automation) hasMissed() (missed occurrence.Actual) {
-	def := n.runnable()
-	if def == nil {
+	def, times := n.runnable(), n.owes().times
+	if def == nil || len(times) == 0 {
 		return missed
 	}
-	asks, hadItsTurn := n.asksToRun(), n.g.clock().read().hadItsTurn
-	if def.Config.Batch && len(asks) > 0 {
+	at, now, hadItsTurn := times[len(times)-1], occurrence.ByTheClock(time.Now()), n.g.clock().read().hadItsTurn
+	if last := n.heldBack.Load(); last != nil {
+		hadItsTurn = occurrence.Later(hadItsTurn, *last)
+	}
+	what := occurrence.At(n.name, occurrence.OnEvent, at)
+	_, stale := what.Stale(now, def.Config.Staleness)
+	waitsItsTurn := at.After(hadItsTurn) && !at.After(now)
+	if stale || waitsItsTurn || n.hasAJobFor(at) {
 		return missed
 	}
-	is, now := n.owes(), occurrence.ByTheClock(time.Now())
-	for _, what := range is.each(n.name, false) {
-		heardAt, hadIt := what.At(), false
-		for _, ev := range what.Observed() {
-			heardAt, hadIt = ev.Heard, slices.ContainsFunc(n.history().heldUp(), ev.Is)
-		}
-		_, stale := what.Stale(now, def.Config.Staleness)
-		waitsItsTurn := !hadIt && heardAt.After(hadItsTurn) && !heardAt.After(now)
-		if stale || waitsItsTurn || slices.ContainsFunc(asks, func(why occurrence.Actual) bool { return why.Key() == what.Key() }) {
-			continue
-		}
-		return what
-	}
-	return missed
+	return what
 }
