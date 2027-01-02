@@ -11,22 +11,15 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 )
 
-type reach bool
-
-const (
-	here     reach = true
-	wherever reach = false
-)
-
 func (g *graph) looksEvery[T thing](of T, at reach, d looper.Deed, read looper.Reading[T], beat looper.FromOutside, more ...looper.FromOutside) *look {
-	l, on, canLook := &look{local: bool(at)}, append([]looper.FromOutside{beat}, more...), g.canLook(of, at)
+	l, on, canLook := &look{at: at}, append([]looper.FromOutside{beat}, more...), g.canLook(of, at)
 	for i, t := range on {
 		if t.Waker().Stream == string(looper.ItsTime) && !t.SaysFromWhen() {
 			on[i] = t.NotBefore(canLook)
 		}
 	}
 	asked := []looper.FromOutside{aCheck.about(g.theApp()), whatIsOutdated.about(of).OnlyIf(l.isOutdated)}
-	if l.local {
+	if l.at == here {
 		asked = append(asked, whatsLeftToSetUp.about(g.theApp()))
 	}
 	for _, t := range asked {
@@ -63,7 +56,7 @@ func (g *graph) onceWhatsHereIsLookedAt(ctx context.Context) error {
 	var hooks []*looper.Hook
 	for n := range all[thing](g) {
 		for _, l := range n.tendedBy().looks {
-			if l.local {
+			if l.at == here {
 				hooks = append(hooks, l.Hook)
 			}
 		}

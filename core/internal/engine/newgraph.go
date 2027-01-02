@@ -3,8 +3,9 @@ package engine
 import (
 	"context"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 func newGraph() *graph {
@@ -15,9 +16,7 @@ func newGraph() *graph {
 	g.atWork = &followed[*pushedStatus, StatusQuery, *encodedStatus]{by: g, what: []string{askAtWork, askWatch, askAutomations, askStreams}, last: neverKept[*pushedStatus], now: g.drawnFrom(func(is *pushedStatus) { is.Automations = g.automationsFacts() }), part: (*pushedStatus).partFor, pace: drawnEvery}
 	lastChange := &followed[lastChanged, struct{}, lastChanged]{by: g, what: []string{askLastChange}, last: neverKept[lastChanged], now: g.changedLast, part: allOfIt[lastChanged], pace: drawnEvery}
 	g.followables = map[string]followable{askWatch: g.watching, askEvaluators: g.evaluating, askAtWork: g.atWork, askLastChange: lastChange}
-	g.disp = &dispatch.Dispatcher{Going: g.Going, Tells: g.jobsMoved, Applies: func(by context.Context, change func() dispatch.Change) {
-		_ = g.applyFor(by, jobsChanged(change))
-	}}
+	g.queue = looper.NewQueue[occurrence.Actual, history.Entry](g.Loop, looper.MostJobs{Pending: MostWait, HeldUp: mostHeldUp}, looper.WhyDropped{Full: errFull, GaveWay: errGaveWay, TooManyHeldUp: errTooManyHeldUp})
 	return g
 }
 
@@ -49,17 +48,4 @@ func (g *graph) begins(ctx context.Context) (settled func(ctx context.Context) e
 		logf("the app couldn't begin: %v", err)
 	}
 	return aMinuteOf(over)
-}
-
-type jobsChanged func() dispatch.Change
-
-func (c jobsChanged) apply(w looper.Write, _ *graph) error {
-	is := c()
-	if is.Waits != nil {
-		is.Waits.Queued(is.Since)
-	}
-	for _, lost := range is.Dropped {
-		lost.Dropped(w, is.Why)
-	}
-	return nil
 }

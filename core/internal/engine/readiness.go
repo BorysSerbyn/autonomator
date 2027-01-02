@@ -98,7 +98,7 @@ func (n *automation) assess() readiness {
 	return rd
 }
 
-func (n *automation) present() bool { return hasFile(n) || n.gone() }
+func (n *automation) present() bool { return hasFile(n) || n.goesWith() != nil }
 
 func (n *automation) BelowTheApp() looper.Place { return amongMyAutomations.OnlyIf(n.present()) }
 
@@ -108,19 +108,19 @@ type runningVersion struct {
 }
 
 func (n *automation) goesWith() *runningVersion {
-	work, line := n.g.disp.GoesAs(n.name)
-	if r, does := work.(interface {
-		goesWith() *automationDefinition
-	}); does && line != nil && line.Outcome == runstatus.OutcomeRunning {
-		return &runningVersion{line.ID, r.goesWith()}
+	for _, j := range n.jobs() {
+		if r, is := j.Work.(interface {
+			goesWith() *automationDefinition
+		}); is && j.Goes() && j.Shown != nil && j.Shown.Outcome == runstatus.OutcomeRunning {
+			return &runningVersion{j.Shown.ID, r.goesWith()}
+		}
 	}
 	return nil
 }
 
-func (n *automation) gone() bool { return !hasFile(n) && n.goesWith() != nil }
-
 func (n *automation) shown() *automationDefinition {
-	return shownOf(n.definition.Load(), n.gone(), n.goesWith())
+	def, going := n.definition.Load(), n.goesWith()
+	return shownOf(def, def == nil && n.unloaded.Load() == nil && going != nil, going)
 }
 
 func shownOf(def *automationDefinition, gone bool, going *runningVersion) *automationDefinition {
@@ -192,7 +192,7 @@ func (n *automation) wrongAs(def *automationDefinition, why *unloaded, present b
 }
 
 func (n *automation) Implies() desired.Says {
-	says := itself(n, len(n.itsJobs()) > 0).Needing(n.saysItNeeds()...).Hearing(streamKey + whatsAskedFor).Needing(desired.Line{To: configKey})
+	says := itself(n, len(n.itsJobs()) > 0).Needing(n.saysItNeeds()...).Hearing(streamKey + string(whatsAskedFor)).Needing(desired.Line{To: configKey})
 	for _, part := range whatComesTo(automationKey) {
 		says = says.Needing(desired.Line{To: part + n.name})
 	}

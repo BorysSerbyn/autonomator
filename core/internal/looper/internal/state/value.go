@@ -42,7 +42,10 @@ func (k *kept[V]) Starts(is *V) {
 
 func (k *kept[V]) Holds(w Write, is V) error {
 	k.Store(w, &is)
-	return nil
+	if k.of == nil {
+		return nil
+	}
+	return w.in.refused
 }
 
 func (k *kept[V]) Store(w Write, is *V) {
@@ -57,12 +60,13 @@ func (k *kept[V]) Store(w Write, is *V) {
 	if Same(was, is) {
 		return
 	}
-	k.of.state.Moved(k.stream)
+	w.in.undoes = append(w.in.undoes, func() { k.is.Store(was) })
+	w.in.moves(k.stream)
 	if !k.alone {
-		k.of.state.Moved(k.of.thing)
+		w.in.moves(k.of.thing)
 	}
 	for _, part := range partsThatDiffer(was, is) {
-		k.of.state.Moved(PartOf(k.of.thing, part))
+		w.in.moves(PartOf(k.of.thing, part))
 	}
 }
 

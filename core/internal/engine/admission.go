@@ -3,9 +3,9 @@ package engine
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -71,7 +71,7 @@ func (r *automationRun) whyNot(def *automationDefinition, due occurrence.Actual,
 
 func (n *automation) mayRunByItself() bool {
 	def := n.runnable()
-	return !n.g.disp.Stops() && def != nil && n.mayRun(def, false) == nil && n.isReady() && !n.history().cantBeSaved()
+	return !n.g.Stops() && def != nil && n.mayRun(def, false) == nil && n.isReady() && !n.history().cantBeSaved()
 }
 
 func (n *automation) isWithin(rate int, now time.Time) bool {
@@ -134,9 +134,12 @@ func (n *automation) passesOver(times []time.Time) (away []*turnedAway) {
 	if _, alone := n.standsAlone(); !alone || len(times) == 0 {
 		return nil
 	}
-	goes, some := n.g.disp.Goes(n.name)
+	jobs := n.jobs()
+	goesFor := func(at time.Time) bool {
+		return slices.ContainsFunc(jobs, func(j itsJob) bool { return j.Goes() && j.Why.IsATime() && j.Why.At().Equal(at) })
+	}
 	for _, at := range times[:len(times)-1] {
-		if some && goes.Origin() == occurrence.OnEvent && goes.IsATime() && goes.At().Equal(at) {
+		if goesFor(at) {
 			break
 		}
 		away = append(away, wasPassedOver(occurrence.At(n.name, occurrence.OnEvent, at)))
@@ -161,7 +164,7 @@ func (n *runHistory) turnsAwayEach(w looper.Write, away []*turnedAway) error {
 			return err
 		}
 	}
-	n.g.disp.LetsGoOfWhatsOver(n.name)
+	n.g.queue.LetsGoOfWhatsOver(w, automationKey+n.name)
 	return nil
 }
 
@@ -235,14 +238,17 @@ func stoppedWaiting(queuedAt *time.Time, reason string) runstatus.Run {
 	return runstatus.Run{StartedAt: now, FinishedAt: &now, QueuedAt: queuedAt, Outcome: runstatus.OutcomeStopped, Reason: reason}
 }
 
-func (n *automation) jobFor(why occurrence.Actual, asked any) *dispatch.Job {
-	ask, _ := asked.(*runAsk)
-	return &dispatch.Job{Why: why, Way: n.way(why), Work: n.runFor(why, ask)}
+func (n *automation) jobFor(why occurrence.Actual, ask *runAsk) looper.Job {
+	return n.runFor(why, ask).asAJob()
 }
 
-func (n *automation) way(why occurrence.Actual) dispatch.Way {
+func (r *automationRun) asAJob() looper.Job {
+	return r.g.queue.Job(r.n.Key(), r.occ, r.n.way(r.occ), r)
+}
+
+func (n *automation) way(why occurrence.Actual) looper.Way {
 	isDue := why.Origin() == occurrence.OnEvent
-	w := dispatch.Way{OnlyLatest: isDue && why.IsATime()}
+	w := looper.Way{OnlyLatest: why.IsATime(), AfterOthers: why.CatchesUp()}
 	if def := n.runnable(); def != nil {
 		if w.OneAtATime = def.Config.Queued; isDue {
 			w.InBatches, w.StaleAfter = def.Config.Batch && !why.IsATime(), def.Config.Staleness

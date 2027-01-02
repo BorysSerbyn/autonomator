@@ -59,7 +59,7 @@ type notStarted struct {
 }
 
 func (c *notStarted) apply(w looper.Write, g *graph) error {
-	c.run.shownNoMore()
+	c.run.shownNoMore(w)
 	if c.run.occ.IsATime() {
 		c.run.n.heldBack.Store(w, new(c.run.occ.At()))
 	}
@@ -154,7 +154,5 @@ func claimFor(ns []need, by statustree.Node, holds bool) *appsClaimed {
 	}
 	return c
 }
-
-var ErrStopped = errors.New("stopped on request")
 
 var stoppedWhileWaiting = said.T("stopped on request (", said.Cmd("stop"), ") while waiting for its turn").String()

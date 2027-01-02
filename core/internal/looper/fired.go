@@ -13,23 +13,16 @@ import (
 type (
 	Fired = sequencer.Fired
 	Turn  = sequencer.Turn
+	Kind  = sequencer.Kind
 )
 
 var ErrStuck = sequencer.ErrStuck
 
-type Kind string
-
 const (
-	ASensor     Kind = "sensor"
-	AnAutomator Kind = "automator"
-	AController Kind = "controller"
-	AnEvaluator Kind = "evaluator"
-	AnActuator  Kind = "actuator"
-	AReporter   Kind = "reporter"
+	ASensor     = sequencer.Sensor
+	AController = sequencer.Controller
+	AnActuator  = sequencer.Actuator
 )
-
-var kindOf = map[sequencer.Kind]Kind{sequencer.Sensor: ASensor, sequencer.Automator: AnAutomator, sequencer.Evaluator: AnEvaluator, sequencer.Actuator: AnActuator, sequencer.Reporter: AReporter,
-	sequencer.Builder: AController, sequencer.Controller: AController, sequencer.Unawaited: AController}
 
 type Hook struct {
 	of       *Node
@@ -57,7 +50,15 @@ func (h *Hook) Name() string { return h.deed.name }
 
 func (h *Hook) Short() string { return h.deed.short }
 
-func (h *Hook) Kind() Kind { return kindOf[h.kind] }
+func (h *Hook) Kind() Kind {
+	switch h.kind {
+	case sequencer.Builder, sequencer.Unawaited:
+		return AController
+	}
+	return h.kind
+}
+
+func (h *Hook) Note() any { return h.deed.note }
 
 func (h *Hook) Of() Thing { return h.of.thing }
 
@@ -147,22 +148,6 @@ func (h *Hook) hears() (to []sequencer.Topic, restsOn []string) {
 	return to, restsOn
 }
 
-type Job struct {
-	does  func(ctx context.Context) error
-	asked string
-}
-
-func Do(does func(ctx context.Context) error) Job { return Job{does: does} }
-
-func (j Job) OnceFor(request string) Job {
-	j.asked = request
-	return j
-}
-
-func (j Job) IsNone() bool { return j.does == nil }
-
-func (j Job) putOut() puts { return puts{j.does, j.asked} }
-
 func writes[T Thing](of T, change Change[T]) puts {
 	if change == nil {
 		return puts{}
@@ -173,4 +158,12 @@ func writes[T Thing](of T, change Change[T]) puts {
 			return n.itsOwn(w, func() error { return change(w, of) })
 		})
 	}}
+}
+
+func dispatches(of Thing, j Job) puts {
+	is := puts{asked: j.Asked()}
+	if !j.IsNone() {
+		is.out = func(ctx context.Context) error { return of.node().loop.dispatcher.Takes(ctx, j) }
+	}
+	return is
 }

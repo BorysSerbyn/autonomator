@@ -74,6 +74,16 @@ func always[E any](tells looper.Bringing[E]) source[E] {
 	return reads(evaluating.Fixed(true), func(bool) looper.Bringing[E] { return tells })
 }
 
+func (s source[E]) givesWay(once evaluating.Input[bool]) source[E] {
+	s.of = evaluating.Of2(s.of, once, func(of any, gone bool) any {
+		if gone {
+			return nil
+		}
+		return of
+	})
+	return s
+}
+
 func unlessNone[Of comparable](of Of) any {
 	if of == *new(Of) {
 		return nil
@@ -81,9 +91,9 @@ func unlessNone[Of comparable](of Of) any {
 	return of
 }
 
-func (from source[E]) opens(stream looper.Stream[E]) func(of any) func() (looper.Source, error) {
+func (s source[E]) opens(stream looper.Stream[E]) func(of any) func() (looper.Source, error) {
 	return func(of any) func() (looper.Source, error) {
-		return func() (looper.Source, error) { return stream.From(from.tells(of)), nil }
+		return func() (looper.Source, error) { return stream.From(s.tells(of)), nil }
 	}
 }
 

@@ -229,3 +229,17 @@ func TestNothingIsKeptOfAHookThatsDone(t *testing.T) {
 		}
 	})
 }
+
+func TestEventsThatCantBeComparedAreEachHeard(t *testing.T) {
+	onAFakeClock(t, func(t *testing.T, r *recorder) {
+		heard := 0
+		door := r.hook("door", Controller, 0, "door")
+		door.runs = func(_ context.Context, by Fired) error { heard += len(by.Events); return nil }
+		rings := Event{Stream: "door", Says: []int{1, 2}}
+		r.Takes(t.Context(), rings, rings)
+		r.Going.Wait()
+		if heard != 2 {
+			t.Errorf("%d heard", heard)
+		}
+	})
+}

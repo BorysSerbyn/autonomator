@@ -20,7 +20,7 @@ Most concepts cut across layers (engine, edge, CLI, contract, three frontends, r
 | 2 | Hooks / automations | Trigger + action. A routine is a hook on the clock; the action is a prompt or a program | `engine/hook*.go`, `hooks`, `trigger.go`, `readiness.go` |
 | 3 | Prompts | Dotprompt files, partials, the outcome a prompt declares | `prompts`, `llm/outcome.go` |
 | 4 | Programs | An executable plus a description file; process groups and stopping | `programs`, `procgroup`, `winproc` |
-| 5 | Streams & events | Programs that print events; polled or live; batching | `streams`, `engine/stream.go`, `dispatch` |
+| 5 | Streams & events | Programs that print events; polled or live; batching | `streams`, `engine/stream.go`, `looper` |
 | 6 | Schedules & occurrences | Cron or day-time schedules, "when it was on", occurrence arithmetic | `occurrence`, `clock`, `edge/schedule`, `schedulecmd` |
 | 7 | Gaps, catch-up, backfill, dismiss | Missed occurrences turning yellow and being resolved | `engine/gaps.go`, `catchup.go`, `gapscmd` |
 | 8 | Runs & history | Run lifecycle, locks, stop requests, outcome contract, run records | `engine/run.go`, `turn.go`, `history`, `llm/record.go`, CLI runs |
@@ -93,7 +93,7 @@ Loose estimates of non-test Go and Swift lines, across every layer a concept tou
 | L | Edge: words, views, `said` (29) | 3k | `edge/views` 2k |
 | L | Setup & doctor (23) | 2.8k | setup flows in every frontend, plus engine and edge setup |
 | L | Templates & template updates (20) | 2.7k | `templates`, engine templates 0.8k, UI |
-| L | Streams & events (5) | 2.7k | `streams` 0.7k, engine, dispatch, UI Streams |
+| L | Streams & events (5) | 2.7k | `streams` 0.7k, engine, `looper`, UI Streams |
 | L | Notifications (17) | 2.2k | spread across engine, CLI, UI, tray, relay push |
 | L | Settings & config (16) | 2.1k | `settings`, `config`, CLI, UI Settings 0.7k |
 | L | CLI contract (30) | 2k | `contracts/`, `internal/contract` 0.7k, the tray's mirror 1k |

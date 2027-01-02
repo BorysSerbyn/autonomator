@@ -33,7 +33,7 @@ func reading(does func() error) looper.Reading[*slow] {
 	return func(context.Context, looper.Fired) (looper.Change[*slow], error) { return nil, does() }
 }
 
-func whatsWrong(t *testing.T, n thing, when string, says ...string) []problem.Problem {
+func saysWhatsWrong(t *testing.T, n thing, when string, says ...string) []problem.Problem {
 	t.Helper()
 	is := verdictNow(n).Problems
 	for i, p := range is {
@@ -77,17 +77,17 @@ func TestAHookPastItsMaximumTimeIsShownAsStuckUntilItFinishes(t *testing.T) {
 				if err := ranNamed(a, "hang"); err == nil {
 					t.Fatal("it didn't fail")
 				}
-				whatsWrong(t, n, "after it failed", "can't hang: it broke")
+				saysWhatsWrong(t, n, "after it failed", "can't hang: it broke")
 				finishes := make(chan struct{})
 				runs = func() error { <-finishes; return nil }
 				waited := make(chan error, 1)
 				go func() { waited <- ranNamed(a, "hang") }()
 				time.Sleep(c.atMost - time.Second)
 				synctest.Wait()
-				whatsWrong(t, n, "within its time", "can't hang: it broke")
+				saysWhatsWrong(t, n, "within its time", "can't hang: it broke")
 				time.Sleep(2 * time.Second)
 				synctest.Wait()
-				p := whatsWrong(t, n, "past its time", c.says)[0]
+				p := saysWhatsWrong(t, n, "past its time", c.says)[0]
 				if p.Severity != problem.Error || p.Quiet || !strings.Contains(p.Fix.String(), "restart the daemon") {
 					t.Fatalf("shown as %+v", p)
 				}
@@ -96,7 +96,7 @@ func TestAHookPastItsMaximumTimeIsShownAsStuckUntilItFinishes(t *testing.T) {
 				}
 				close(finishes)
 				a.graph.Going.Wait()
-				whatsWrong(t, n, "once it finished")
+				saysWhatsWrong(t, n, "once it finished")
 			})
 		})
 	}
@@ -119,10 +119,10 @@ func TestAThingThatsThereAgainIsStuckWhileItsHookStillHangs(t *testing.T) {
 		if n == was {
 			t.Fatal("it was never gone")
 		}
-		whatsWrong(t, n, "there again", "began to hang")
+		saysWhatsWrong(t, n, "there again", "began to hang")
 		close(finishes)
 		a.graph.Going.Wait()
-		whatsWrong(t, n, "once it finished")
+		saysWhatsWrong(t, n, "once it finished")
 	})
 }
 

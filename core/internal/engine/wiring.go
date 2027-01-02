@@ -42,7 +42,7 @@ func init() {
 		func() thing {
 			return &appStream{name: appevents.Stream.Name, from: func(g *graph) source[streams.Read] { return always(g.tellsTheAppsEvents) }}
 		},
-		func() thing { return &appStream{name: whatsAskedFor} })
+		func() thing { return &appStream{name: string(whatsAskedFor)} })
 	theAppsOwnTools = ownTools{notifyMe}
 	whyNotDeletable = []func(definedByFile) error{stoppedFirst}
 }

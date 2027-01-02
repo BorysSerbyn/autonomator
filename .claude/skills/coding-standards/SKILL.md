@@ -165,7 +165,7 @@ A reading that neither an actuator nor a verdict uses is an open loop, and it go
 **What checks these rules:**
 
 - **The compiler:** what each type of hook hears and returns, that an evaluator's function takes what its triggers name, that only the sequencer starts a hook, that only one controller makes what should exist and one subscribes the evaluators, that a controller or a sensor changes only its own kind of thing, but for the app's controllers, that nothing changes a value or what's kept on disk without a write, which only the writer hands out, and that only the dispatcher runs a job.
-- **The app as it runs:** that a hook changes only its own thing, but for the app's controllers, at every write. One that's refused shows as failed.
+- **The app as it runs:** that a hook changes only its own thing, but for the app's controllers, at every write. One that's refused changes nothing in memory, and shows as failed.
 - **`make writes`:** that a value on a node says itself that it changed, an action changes nothing itself, an evaluator's function uses nothing but its inputs, and nothing is remembered beside the graph. `judgements.txt` and `besidethegraph.txt` name the exceptions, and why.
 - **Review:** what an action reads.
 

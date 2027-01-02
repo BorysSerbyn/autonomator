@@ -14,7 +14,7 @@ func (n *appNode) keepsItsLogShort() {
 	if path == "" && err == nil {
 		return
 	}
-	n.fixedBy(said.T("check that "+cmp.Or(path, "it")+" can be written"), looper.Actuator(n, looper.Does("keep the daemon's log short"), looper.Pace{RetryAfter: time.Hour}, keepsShort(path, err), looper.ChangeToIts(&clockStream{}, theTick)))
+	looper.Actuator(n, looper.Does("keep the daemon's log short").Noting(fixedBy(said.T("check that "+cmp.Or(path, "it")+" can be written"))), looper.Pace{RetryAfter: time.Hour}, keepsShort(path, err), looper.ChangeToIts(&clockStream{}, theTick))
 }
 
 func keepsShort(path string, unknown error) func() looper.Job {

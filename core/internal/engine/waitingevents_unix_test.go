@@ -17,7 +17,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper"
@@ -249,7 +248,7 @@ func TestWhileItsHistoryCantBeSavedNothingStartsAndWhatCameRunsOnceItCan(t *test
 			return n.history().cantBeSaved() && len(n.waits()) == i+1 && !n.g.runsOrWillRun("open-meet")
 		})
 	}
-	for what, err := range map[string]error{"by hand": listening{t, p.a}.runs("open-meet"), "a dry run": dryRunOf(t.Context(), n).run(t.Context())} {
+	for what, err := range map[string]error{"by hand": listening{t, p.a}.runs("open-meet"), "a dry run": dryRunOf(t.Context(), n).run(t.Context(), n.g.startsItself)} {
 		if err == nil || !strings.Contains(err.Error(), "its run history can't be saved") {
 			t.Fatalf("%s: %v", what, err)
 		}
@@ -303,7 +302,7 @@ func TestFiftyWaitBehindARunAndMoreAreMissed(t *testing.T) {
 	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
 	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook+"rate: 3600\n", "cat >> got.jsonl\n"+untilExists("go"))
 	p := listen(t, a)
-	burst := make([]occurrence.Observed, dispatch.MaxPending+10)
+	burst := make([]occurrence.Observed, MostWait+10)
 	for i := range burst {
 		burst[i] = event(fmt.Sprint(i), "meeting.started", time.Now())
 	}
@@ -312,7 +311,7 @@ func TestFiftyWaitBehindARunAndMoreAreMissed(t *testing.T) {
 	waitUntil(t, "those that are too many missed while the first runs", func() bool { return missed() == 9 })
 	writeFile(t, filepath.Join(a.Layout.ProgramData("open-meet"), "go"), "")
 	p.a.graph.Going.Wait()
-	waitUntil(t, "the rest", func() bool { return len(gotEvents(a, "open-meet")) == dispatch.MaxPending+1 })
+	waitUntil(t, "the rest", func() bool { return len(gotEvents(a, "open-meet")) == MostWait+1 })
 	if missed() != 9 {
 		t.Fatalf("%d missed", missed())
 	}
@@ -447,7 +446,7 @@ func TestWhatWaitsAsTheAppStopsGetsALineAndAtACrashNone(t *testing.T) {
 			if outcomes, _ := ranFor(t, crashed, "open-meet"); outcomes[runstatus.OutcomeStopped] != 0 || len(gotEvents(crashed, "open-meet")) > 1 {
 				t.Errorf("after a crash: %v, ran for %v", outcomes, gotEvents(crashed, "open-meet"))
 			}
-			a.graph.disp.RunsUnder(stopped(t))
+			a.graph.RunsUnder(stopped(t))
 			writeFile(t, filepath.Join(a.Layout.ProgramData("open-meet"), "go"), "")
 			p.stop()
 			a.graph.saysWhatTheStopCut()
@@ -536,12 +535,12 @@ func TestAnOutageLosesNoneOfWhatCameAndPausesNothing(t *testing.T) {
 	if outcomes, _ := ranFor(t, a, "open-meet"); len(outcomes) != 0 || n.whileOn() == nil {
 		t.Fatalf("recorded %v, on: %t", outcomes, n.whileOn() != nil)
 	}
-	flood := make([]occurrence.Observed, dispatch.MaxHeldUp)
+	flood := make([]occurrence.Observed, mostHeldUp)
 	for i := range flood {
 		flood[i] = event(fmt.Sprint("flood ", i), "meeting.started", time.Now())
 	}
 	p.prints("cal", flood)
-	waitUntil(t, "as many as may waiting", func() bool { return len(n.waits()) == dispatch.MaxHeldUp && !a.graph.runsOrWillRun("open-meet") })
+	waitUntil(t, "as many as may waiting", func() bool { return len(n.waits()) == mostHeldUp && !a.graph.runsOrWillRun("open-meet") })
 	outcomes, events := ranFor(t, a, "open-meet")
 	if outcomes[runstatus.OutcomeMissed] != 82 || len(outcomes) != 1 || !slices.Contains(events, "1") || n.whileOn() == nil || n.history().attempts(time.Now()) != 0 {
 		t.Fatalf("recorded %v, for %v, on: %t, counted: %d", outcomes, events, n.whileOn() != nil, n.history().attempts(time.Now()))
@@ -576,7 +575,7 @@ func TestAnEventPrintedAgainAfterAWeekDoesntRunAgainAndItsIDMayComeAgain(t *test
 			cameOn(t, a, "cal", again)
 			recordRun(a, occurrence.Of("open-meet", occurrence.OnEvent, again), runstatus.Run{StartedAt: long, FinishedAt: new(long.Add(time.Second)), Outcome: runstatus.OutcomeSuccess})
 			hear(p, "cal", again)
-			p.disp.Going.Wait()
+			p.a.graph.Going.Wait()
 			if outcomes, events := ranFor(t, a, "open-meet"); len(events) != 1 || outcomes[runstatus.OutcomeSuccess] != 1 {
 				t.Fatalf("printed again: %v for %v", outcomes, events)
 			}
@@ -599,13 +598,13 @@ func TestAnEventPrintedAgainAfterAWeekDoesntWaitTwice(t *testing.T) {
 	cameOn(t, a, "cal", first)
 	isHeldUp(t, n, first)
 	hear(p, "cal", event("1", "meeting.started", time.Now()))
-	p.disp.Going.Wait()
+	p.a.graph.Going.Wait()
 	if waits := n.waits(); len(waits) != 1 {
 		t.Fatalf("waiting: %+v", waits)
 	}
 	a.graph.Between(func() {
-		for _, j := range a.graph.disp.Jobs() {
-			if r := j.Work.(*automationRun); j.Standing == dispatch.Held && (r.entry.ID != "" || r.queuedAt != nil) {
+		for _, j := range a.graph.queue.Jobs() {
+			if r := j.Work.(*automationRun); !j.Goes() && (r.entry.ID != "" || r.queuedAt != nil) {
 				t.Errorf("held up, it still has what it was shown as: %q since %v", r.entry.ID, r.queuedAt)
 			}
 			if is := jobFacts(j); is.Stands == Held && (!strings.Contains(is.WaitsFor, "the stream cal is paused") || is.SetOffBy != SetOffByAnEvent) {

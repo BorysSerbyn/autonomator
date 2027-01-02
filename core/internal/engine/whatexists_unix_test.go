@@ -49,7 +49,7 @@ func TestANeedNotReadYetLetsNothingRunOrBeTrusted(t *testing.T) {
 	g, ctx := a.reloaded(t).graph, t.Context()
 	n, byHand := g.automation("backup"), g.automation("report")
 	_, trusts := g.review(Hooks, "backup")
-	runs := byHand.runFor(occurrence.At(byHand.name, occurrence.Manual, time.Now()), nil).run(ctx)
+	runs := byHand.runFor(occurrence.At(byHand.name, occurrence.Manual, time.Now()), nil).run(ctx, g.startsItself)
 	for asked, err := range map[string]error{"trusted": trusts, "run": runs} {
 		if err == nil || !strings.Contains(err.Error(), "bridge isn't read yet") {
 			t.Errorf("%s before the app it needs is read: %v", asked, err)
@@ -62,8 +62,7 @@ func TestANeedNotReadYetLetsNothingRunOrBeTrusted(t *testing.T) {
 	_ = g.settle(ctx)
 	looksBack(n.history())
 	gap := n.toCatchUpOn()[0]
-	j := n.jobForGap(gapToRun{gap, n.toldOfGaps().CatchUp.Asked})
-	if err := j.Work.(*automationRun).run(ctx); err != nil {
+	if err := n.runForGap(gapToRun{gap, n.toldOfGaps().CatchUp.Asked}).run(ctx, g.startsItself); err != nil {
 		t.Errorf("its catch-up doesn't have the app it needs read, and go on: %v", err)
 	}
 	if _, err := g.review(Hooks, "backup"); err != nil || !n.assess().isOn() {
@@ -91,7 +90,7 @@ func TestAStreamNotReadYetHoldsNeitherARunByHandNorACatchUp(t *testing.T) {
 		if unmet := ok(asked(g.app).HookView(name))(t).Unmet; unread == "" && len(unmet) > 0 || unread != "" && (len(unmet) != 1 || unmet[0].String() != unread) {
 			t.Errorf("%s: it won't run for %v, not %q", name, unmet, unread)
 		}
-		run := dryRunOf(ctx, n).run(ctx)
+		run := dryRunOf(ctx, n).run(ctx, g.startsItself)
 		_, catchesUp := (&catchUpAct{Name: name}).act(ctx, &daemon{live: g}, io.Discard)
 		for asked, err := range map[string]error{"a run by hand": run, "a catch-up": catchesUp} {
 			if unread == "" && err != nil && strings.Contains(err.Error(), "read yet") || unread != "" && (err == nil || err.Error() != unread) {
@@ -357,7 +356,7 @@ func TestWhatOnlyADeletedAutomationsRunNeededGoesAsTheRunEnds(t *testing.T) {
 	})
 	worked(t, run.ends())
 	g.Between(func() {
-		if !slices.Contains(heard, looper.PartOf(theAppsKey, looper.WhatsAskedToExist)) {
+		if !slices.Contains(heard, looper.PartOf(theAppsKey, "what's asked to exist")) {
 			t.Errorf("its end told %q", heard)
 		}
 	})

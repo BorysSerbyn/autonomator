@@ -224,7 +224,7 @@ func TestEachWindowNothingCameInRunsOnceWhatHeldItUpIsWellOrGetsItsLineAtAStop(t
 					tick(hoursAgo(at).Add(after))
 				}
 				p.a.graph.Going.Wait()
-				p.disp.Going.Wait()
+				p.a.graph.Going.Wait()
 				want = append(want, "missed:"+occurrence.Key(hoursAgo(at)))
 			}
 			if waits := n.waits(); len(waits) != 3 {

@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
@@ -58,7 +57,6 @@ func hasAProvider(t testing.TB, a *App) {
 func endsBeforeItsFolder(t testing.TB, g *graph) {
 	ctx, stop := context.WithCancel(context.Background())
 	g.RunsUnder(ctx)
-	g.disp.RunsUnder(ctx)
 	t.Cleanup(func() {
 		stop()
 		ended := make(chan struct{})
@@ -342,22 +340,22 @@ type madeUp struct {
 	with *automationDefinition
 }
 
-func (m *madeUp) Does(ctx context.Context) dispatch.Went {
-	m.of.g.disp.Going.Ends()
-	defer m.of.g.disp.Going.Begins()
+func (m *madeUp) Does(ctx context.Context, _ looper.Starts) looper.Left {
+	m.of.g.Going.Ends()
+	defer m.of.g.Going.Begins()
 	select {
 	case <-m.over:
 	case <-ctx.Done():
 	}
-	return dispatch.Went{}
+	return looper.Left{}
 }
 
-func (m *madeUp) NothingLeft() bool           { return false }
-func (m *madeUp) MayBegin() bool              { return true }
-func (m *madeUp) IsFor(occurrence.Actual)     {}
-func (m *madeUp) HeldUp() dispatch.Work       { return m }
-func (m *madeUp) Queued(time.Time)            {}
-func (m *madeUp) Dropped(looper.Write, error) {}
+func (m *madeUp) NothingLeft() bool                      { return false }
+func (m *madeUp) MayBegin() bool                         { return true }
+func (m *madeUp) IsFor(occurrence.Actual)                {}
+func (m *madeUp) HeldUp() looper.Work[occurrence.Actual] { return m }
+func (m *madeUp) Queued(looper.Write, time.Time)         {}
+func (m *madeUp) Dropped(looper.Write, error)            {}
 
 func (m *madeUp) goesWith() *automationDefinition { return m.with }
 
@@ -377,7 +375,7 @@ func (m *madeUp) shows(run *runstatus.Run, with *automationDefinition) error {
 		if run == nil && m.line != "" {
 			_ = n.history().drops(w, m.line)
 		}
-		n.g.disp.Shows(n.name, m, line)
+		n.g.queue.Shows(w, n.Key(), m, line)
 		return nil
 	}})
 }
@@ -385,7 +383,7 @@ func (m *madeUp) shows(run *runstatus.Run, with *automationDefinition) error {
 func (m *madeUp) ends() error {
 	defer func() {
 		close(m.over)
-		for m.of.g.disp.Busy(m.of.name) {
+		for m.of.g.queue.Busy(m.of.Key()) {
 			time.Sleep(time.Millisecond)
 		}
 	}()
@@ -394,8 +392,8 @@ func (m *madeUp) ends() error {
 
 func goes(n *automation, run runstatus.Run) (*madeUp, error) {
 	m := &madeUp{of: n, over: make(chan struct{})}
-	n.g.disp.Take(context.Background(), dispatch.Job{Why: occurrence.At(n.name, occurrence.Manual, run.StartedAt), Work: m})
-	return m, m.shows(&run, n.definition.Load())
+	byHand := n.g.queue.Job(n.Key(), occurrence.At(n.name, occurrence.Manual, run.StartedAt), looper.Way{}, m)
+	return m, errors.Join(n.g.inside().Does(byHand), m.shows(&run, n.definition.Load()))
 }
 
 func recordRan(t testing.TB, a *App, name string, run runstatus.Run) {
@@ -451,19 +449,23 @@ func (n *automation) waits() []occurrence.Actual { return n.owes().each(n.name, 
 func isHeldUp(t *testing.T, n *automation, evs ...occurrence.Observed) {
 	t.Helper()
 	for _, ev := range evs {
-		n.g.disp.Take(t.Context(), *n.jobFor(occurrence.Of(n.name, occurrence.OnEvent, ev), nil))
+		must(t, n.g.inside().Does(n.jobFor(occurrence.Of(n.name, occurrence.OnEvent, ev), nil)))
 	}
-	n.g.disp.Going.Wait()
+	n.g.Going.Wait()
+}
+
+func (g *graph) startsItself(write func(w looper.Write) error) error {
+	return g.Write(context.Background(), write)
 }
 
 func (n *automation) waitsForNothing() bool { return n.owes().nothing() }
 
 func (g *graph) runsOrWillRun(automation string) bool {
-	return g.inside().Busy(automation) || g.disp.Busy(automation)
+	return g.inside().Busy(automation) || g.queue.Busy(automationKey+automation)
 }
 
 func runsNow(p *pipeline, occ occurrence.Actual) {
-	p.disp.Take(context.Background(), *p.a.graph.automation(occ.Hook()).jobFor(occ, nil))
+	_ = p.a.graph.inside().Does(p.a.graph.automation(occ.Hook()).jobFor(occ, nil))
 }
 
 func (p *pipeline) reads(stream string, what streams.Read) {
@@ -481,12 +483,12 @@ func cameOn(t *testing.T, a *App, stream string, ev occurrence.Observed) {
 	})
 }
 
-func dueJob(a *App, why occurrence.Actual) dispatch.Job {
+func dueJob(a *App, why occurrence.Actual) looper.Job {
 	n := a.graph.automation(why.Hook())
 	if why.IsATime() {
 		n.isAsOf(a, why.At())
 	}
-	return *n.jobFor(why, nil)
+	return n.jobFor(why, nil)
 }
 
 func (n *automation) isAsOf(a *App, now time.Time) {
@@ -902,4 +904,9 @@ func must[T any](v T, err error) T {
 		panic(err)
 	}
 	return v
+}
+
+func endsStream(p *pipeline, stream string) {
+	as, _ := p.runner.Running(stream)
+	p.runner.End(stream, as)
 }

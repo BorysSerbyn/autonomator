@@ -4,12 +4,14 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
-const MostWait = dispatch.MaxPending
+const (
+	MostWait   = 50
+	mostHeldUp = 1000
+)
 
 const cutByTheStop = "not run: the app stopped while it waited for its turn"
 
