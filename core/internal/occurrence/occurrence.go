@@ -119,6 +119,9 @@ func (a Actual) IsATime() bool {
 }
 
 func (a Actual) Without(others Actual) Actual {
+	if a.origin != OnEvent || others.origin != OnEvent {
+		return a
+	}
 	return Actual{a.holding(slices.DeleteFunc(slices.Clone(a.events), func(e Event) bool {
 		return slices.ContainsFunc(others.events, func(o Event) bool { return o.Key() == e.Key() })
 	}))}

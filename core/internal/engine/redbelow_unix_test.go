@@ -28,15 +28,15 @@ func (w listening) due(name string, at time.Time) (goes func() error) {
 	if def := n.runnable(); def.On != nil {
 		why = occurrence.Of(name, occurrence.OnEvent, event(at.Format(time.RFC3339Nano), def.On.Type, at))
 	}
-	j := dueJob(w.a, why)
-	return func() error { return w.goes(n, j.Why) }
+	dueJob(w.a, why)
+	return func() error { return w.goes(n, why) }
 }
 
 func (w listening) goes(n *automation, why occurrence.Actual) error {
 	ctx, cancel := context.WithTimeout(w.t.Context(), 20*time.Second)
 	defer cancel()
 	ask := newRunAsk(w.t.Context(), why, false, "", io.Discard)
-	w.a.graph.disp.Take(ctx, *n.jobFor(why, ask))
+	must(w.t, w.a.graph.inside().Does(n.jobFor(why, ask)))
 	_, err := ask.wait(ctx)
 	return err
 }

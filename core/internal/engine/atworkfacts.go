@@ -3,7 +3,7 @@ package engine
 import (
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -27,15 +27,17 @@ type HookAtWork struct {
 	Triggers []TriggerFacts `json:"triggers"`
 }
 
-type Standing = dispatch.Standing
+type Standing string
 
 const (
 	Running  Standing = "running"
 	Starting Standing = "starting"
-	Queued            = dispatch.Queued
-	Held              = dispatch.Held
-	Over              = dispatch.Over
+	Queued   Standing = "queued"
+	Held     Standing = "held"
+	Over     Standing = "over"
 )
+
+var standsAs = map[looper.Standing]Standing{looper.IsStarting: Starting, looper.IsRunning: Running, looper.IsQueued: Queued, looper.IsPending: Held, looper.IsHeldUp: Held, looper.IsOver: Over}
 
 type TriggerFacts struct {
 	Stream string `json:"stream"`

@@ -3,37 +3,30 @@ package engine
 import (
 	"slices"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
-func (n *automation) catchesUpOnItsGaps() looper.Job { return n.g.handsOver(n.nextCatchUp()) }
-
-func (n *automation) nextCatchUp() *dispatch.Job {
+func (n *automation) catchesUpOnItsGaps() looper.Job {
 	asks := n.toldOfGaps().CatchUp
-	if asks == nil || !n.mayRunByItself() || n.g.disp.Waits(n.name, isACatchUp) {
-		return nil
+	if asks == nil || !n.mayRunByItself() || n.hasWaiting(isACatchUp) {
+		return looper.Job{}
 	}
-	asked := n.g.disp.Whys(n.name)
+	jobs := n.jobs()
 	for _, gap := range n.toCatchUpOn() {
-		if !slices.ContainsFunc(asked, func(why occurrence.Actual) bool { return why.CatchesUp() && why.Key() == gap.Key() }) {
-			return n.jobForGap(gapToRun{gap, asks.Asked})
+		if !slices.ContainsFunc(jobs, func(j itsJob) bool { return j.Why.CatchesUp() && j.Why.Key() == gap.Key() }) {
+			return n.runForGap(gapToRun{gap, asks.Asked}).asAJob()
 		}
 	}
-	return nil
+	return looper.Job{}
 }
 
-func isACatchUp(w dispatch.Work) bool {
+func isACatchUp(w itsWork) bool {
 	r, is := w.(*automationRun)
 	return is && r.gap != nil
 }
 
-func (n *automation) jobForGap(gap gapToRun) *dispatch.Job {
-	why := gap.occurrence(n.name)
-	j := &dispatch.Job{Why: why, Way: n.way(why)}
-	r := n.runFor(why, nil)
+func (n *automation) runForGap(gap gapToRun) *automationRun {
+	r := n.runFor(gap.occurrence(n.name), nil)
 	r.gap, r.entry.AskedAt = &gap, &gap.asked
-	j.Work = r
-	return j
+	return r
 }

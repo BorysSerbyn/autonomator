@@ -271,7 +271,7 @@ func TestARunWhoseTurnComesAsTheDaemonStopsDoesntBegin(t *testing.T) {
 	addOnEvents(t, a, "acts", "program.yaml", "executable: ./act\nwrites: false\n"+hourly, "echo ran >> ran\n")
 	ctx, stop := context.WithCancel(context.Background())
 	stop()
-	if err := a.graph.automation("acts").runFor(occurrence.At("acts", occurrence.OnEvent, hoursAgo(0)), nil).run(ctx); !errors.Is(err, errStopsFirst) || lastRunOf(a, "acts") != nil {
+	if err := a.graph.automation("acts").runFor(occurrence.At("acts", occurrence.OnEvent, hoursAgo(0)), nil).run(ctx, a.graph.startsItself); !errors.Is(err, errStopsFirst) || lastRunOf(a, "acts") != nil {
 		t.Fatalf("%v, recorded as %+v", err, lastRunOf(a, "acts"))
 	}
 }
@@ -305,7 +305,9 @@ func TestATimeThatComesAsTheDaemonStopsWaitsOnRecord(t *testing.T) {
 	ctx, stop := context.WithCancel(context.Background())
 	stop()
 	n := a.graph.automation("acts")
-	dueJob(a, occurrence.At("acts", occurrence.OnEvent, hoursAgo(0))).Work.Does(ctx)
+	why := occurrence.At("acts", occurrence.OnEvent, hoursAgo(0))
+	dueJob(a, why)
+	n.runFor(why, nil).Does(ctx, a.graph.startsItself)
 	if waits := n.waits(); len(n.itsJobs()) > 0 || len(waits) != 1 || !waits[0].At().Equal(hoursAgo(0)) {
 		t.Fatalf("it ran as %+v, on record: %+v", n.itsJobs(), waits)
 	}
@@ -452,7 +454,7 @@ func TestALineSaysWhetherEachRunCountedAsItWasQueuedAndWhichCatchUpItWasFor(t *t
 	must(t, a.change(&catchUpRequested{Name: "sheet", At: asked}))
 	waitUntil(t, "it runs", func() bool { return has(n, runstatus.OutcomeRunning) })
 	byHand := newRunAsk(t.Context(), occurrence.At("sheet", occurrence.Manual, time.Now()), false, "", io.Discard)
-	p.disp.Take(t.Context(), *n.jobFor(byHand.occ, byHand))
+	must(t, p.a.graph.inside().Does(n.jobFor(byHand.occ, byHand)))
 	changeSetting(t, a, "automations.sheet.each-run", settings.EachRunSupersedes)
 	writeFile(t, filepath.Join(a.Layout.ProgramData("sheet"), "go"), "")
 	_, err := byHand.wait(t.Context())

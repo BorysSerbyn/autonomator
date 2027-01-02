@@ -4,7 +4,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -21,7 +20,7 @@ const (
 	StateChanges     = looper.StateChanges
 	WhatsAskedFor    = whatsAskedFor
 	TheClock         = theClock
-	JobsComeInWithin = dispatch.Lately
+	JobsComeInWithin = looper.JobsShowFor
 	ItStillOwes      = stillOwes
 	ItsJobs          = theJobs
 	ItsRuns          = theRuns
@@ -132,21 +131,20 @@ func ranToItsEnd(e history.Entry) bool {
 	return e.Ended() && e.Outcome.Started() && e.FinishedAt != nil && e.StartedAt.Before(*e.FinishedAt)
 }
 
-func jobFacts(j dispatch.Listed) JobFacts {
+func jobFacts(j itsJob) JobFacts {
 	r := j.Work.(*automationRun)
-	is := JobFacts{Of: r.n.name, Taken: j.Taken, SetOffBy: r.setOffBy(j.Why), Stands: j.Standing, Place: j.Place, For: j.Why.At(), Came: j.Came, LateAfter: j.LateAfter, DryRun: r.dryRun, Extra: r.extra != ""}
+	is := JobFacts{Of: r.n.name, Taken: j.Taken, SetOffBy: r.setOffBy(j.Why), Stands: standsAs[j.Standing], Place: j.Place, For: j.Why.At(), Came: j.Came, LateAfter: j.LateAfter, DryRun: r.dryRun, Extra: r.extra != ""}
 	for _, ev := range r.wholeBatch(j.Why).Observed() {
 		is.Events = append(is.Events, ev.Type)
 	}
-	switch {
-	case j.HeldUp:
+	switch j.Standing {
+	case looper.IsHeldUp:
 		is.WaitsFor = r.n.whatHoldsItUp()
-	case j.Standing != dispatch.Goes:
-	case !r.started.IsZero():
-		is.Stands, is.Runs = Running, r.runsAt()
-	default:
-		if is.Stands = Starting; j.Line != nil {
-			is.WaitsFor = j.Line.Reason
+	case looper.IsRunning:
+		is.Runs = r.runsAt()
+	case looper.IsStarting:
+		if line := r.shownAs(); line != nil {
+			is.WaitsFor = line.Reason
 		}
 	}
 	return is

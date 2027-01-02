@@ -113,7 +113,7 @@ func TestATimeHandedOverBeforeTheDaemonDiesRunsOnceItsBack(t *testing.T) {
 	c.at(hoursAgo(3).Add(2 * time.Minute))
 	c.p.a.graph.Going.Wait()
 	c.has(hours(3), hours(5, 4))
-	c.p.disp.Take(t.Context(), *c.a.graph.automation("sheet").jobFor(waits[0], nil))
+	must(t, c.p.a.graph.inside().Does(c.a.graph.automation("sheet").jobFor(waits[0], nil)))
 	c.p.a.graph.Going.Wait()
 	c.at(hoursAgo(3).Add(3 * time.Minute))
 	c.dies()

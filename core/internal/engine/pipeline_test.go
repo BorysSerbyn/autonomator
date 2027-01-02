@@ -19,7 +19,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/datasets"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
@@ -215,7 +214,7 @@ func TestPausingAStreamLeavesARoutineQueuedBehindItsWork(t *testing.T) {
 	p := listen(t, a)
 	p.prints("inbox", []occurrence.Observed{{ID: "1", Type: "email.received", At: time.Now(), Stream: "inbox"}})
 	<-m.started
-	p.disp.Take(t.Context(), dueJob(a, occurrence.At("standup", occurrence.OnEvent, time.Now())))
+	must(t, p.a.graph.inside().Does(dueJob(a, occurrence.At("standup", occurrence.OnEvent, time.Now()))))
 	if _, err := asked(a).SetEnabled(Streams, "inbox", false); err != nil {
 		t.Fatal(err)
 	}
@@ -292,7 +291,7 @@ func TestStoppingARunWaitingForItsTurn(t *testing.T) {
 	if out, err := p.stopAsked(context.Background(), "second"); err != nil || out.Outcome != runstatus.OutcomeStopped || !strings.Contains(out.Reason, "while waiting for its turn") {
 		t.Fatalf("stopped: %+v %v", out, err)
 	}
-	if p.disp.Busy("second") {
+	if p.a.graph.disp.Busy(automationKey + "second") {
 		t.Fatal("still queued after being stopped")
 	}
 	if _, err := p.stopAsked(context.Background(), "second"); err == nil {
@@ -449,7 +448,7 @@ func TestWhatABatchTakesAlongHasNoJobOfItsOwn(t *testing.T) {
 	isFor := jobsSayWhatFor(t, a)
 	must(t, a.graph.apply(&changeOf[*clockStream]{a.graph.clock(), func(w looper.Write, n *clockStream) error { return n.woke.Holds(w, now.Add(2*time.Second-WakeSettle)) }}))
 	p.prints("inbox", []occurrence.Observed{event("1", "email.received", now)})
-	waitUntil(t, "its run waits, as the computer just woke", func() bool { return len(a.graph.disp.Shown("triage")) == 1 })
+	waitUntil(t, "its run waits, as the computer just woke", func() bool { return len(a.graph.automation("triage").itsJobs()) == 1 })
 	p.prints("inbox", []occurrence.Observed{event("2", "email.received", now)})
 	<-m.started
 	isFor(2)
@@ -690,10 +689,10 @@ func TestSayingARunWaitsAfterItRanLeavesItAsItRan(t *testing.T) {
 	addStream(t, a, "inbox", "executable: ./watch\nmode: live\n", "true\n")
 	addOnEvents(t, a, "triage", "triage.prompt", "---\nautonomator.on: {stream: inbox}\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
 	p := listen(t, a)
-	j := dueJob(a, occurrence.Of("triage", occurrence.OnEvent, occurrence.Observed{ID: "1", Type: "email.received", At: time.Now(), Stream: "inbox"}))
-	p.disp.Take(t.Context(), j)
+	r := a.graph.automation("triage").runFor(occurrence.Of("triage", occurrence.OnEvent, occurrence.Observed{ID: "1", Type: "email.received", At: time.Now(), Stream: "inbox"}), nil)
+	must(t, a.graph.inside().Does(r.asAJob()))
 	p.a.graph.Going.Wait()
-	p.disp.Applies(t.Context(), func() dispatch.Change { return dispatch.Change{Waits: j.Work, Since: time.Now()} })
+	must(t, a.graph.Write(t.Context(), func(w looper.Write) error { r.Queued(w, time.Now()); return nil }))
 	if runs := ok(history.List(a.Layout.History(), history.Filter{Hook: "triage"}))(t); len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeSuccess {
 		t.Fatalf("it's left as %+v", runs)
 	}
@@ -876,10 +875,10 @@ func TestATimeOwedAsTheClockIsSetBackRunsOnceTheClockGetsThereAgain(t *testing.T
 }
 
 func TestARunWhoseAppIsBeingOpenedShowsAsQueuedAndCanBeStopped(t *testing.T) {
-	for what, comes := range map[string]func(a *App) occurrence.Actual{
-		"by hand": func(*App) occurrence.Actual { return occurrence.At("sheet", occurrence.Manual, time.Now()) },
-		"due": func(a *App) occurrence.Actual {
-			return dueJob(a, occurrence.Of("sheet", occurrence.OnEvent, event("1", "meeting.started", time.Now()))).Why
+	for what, comes := range map[string]func() occurrence.Actual{
+		"by hand": func() occurrence.Actual { return occurrence.At("sheet", occurrence.Manual, time.Now()) },
+		"due": func() occurrence.Actual {
+			return occurrence.Of("sheet", occurrence.OnEvent, event("1", "meeting.started", time.Now()))
 		},
 	} {
 		t.Run(what, func(t *testing.T) {
@@ -891,8 +890,8 @@ func TestARunWhoseAppIsBeingOpenedShowsAsQueuedAndCanBeStopped(t *testing.T) {
 			t.Cleanup(func() { writeFile(t, goOn, "") })
 			writeFile(t, slowly, "")
 			must(t, os.RemoveAll(open))
-			why := comes(a)
-			p.disp.Take(t.Context(), *n.jobFor(why, newRunAsk(t.Context(), why, false, "", io.Discard)))
+			why := comes()
+			must(t, p.a.graph.inside().Does(n.jobFor(why, newRunAsk(t.Context(), why, false, "", io.Discard))))
 			waitUntil(t, "its app is being opened", func() bool { _, err := os.Stat(opening); return err == nil })
 			if last := n.lastRun(); last == nil || last.Outcome != runstatus.OutcomeQueued {
 				t.Fatalf("while its app is being opened: %+v", last)

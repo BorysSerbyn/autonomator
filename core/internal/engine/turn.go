@@ -59,7 +59,7 @@ type notStarted struct {
 }
 
 func (c *notStarted) apply(w looper.Write, g *graph) error {
-	c.run.shownNoMore()
+	c.run.shownNoMore(w)
 	if c.run.occ.IsATime() {
 		c.run.n.heldBack.Store(w, new(c.run.occ.At()))
 	}

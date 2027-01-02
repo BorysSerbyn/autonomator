@@ -124,4 +124,6 @@ func (l *Loop) OnItsOwn(ctx context.Context) context.Context { return l.sequence
 
 func (l *Loop) RunsUnder(ctx context.Context) { l.sequencer.RunsUnder(ctx) }
 
+func (l *Loop) Stops() bool { return l.sequencer.Under().Err() != nil }
+
 func (l *Loop) Close() { l.sequencer.Close() }

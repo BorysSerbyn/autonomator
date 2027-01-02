@@ -5,7 +5,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
@@ -13,12 +12,11 @@ import (
 type pipeline struct {
 	a      *App
 	ctx    context.Context
-	disp   *dispatch.Dispatcher
 	runner *looper.Runner
 }
 
 func newPipeline(ctx context.Context, a *App) *pipeline {
-	p := &pipeline{a: a, ctx: ctx, disp: a.graph.disp}
+	p := &pipeline{a: a, ctx: ctx}
 	onceItsHeard := func(stream string, tells func()) {
 		if a.graph.onceWhoHearsItIsKnown(ctx, stream) == nil {
 			tells()
@@ -31,7 +29,6 @@ func newPipeline(ctx context.Context, a *App) *pipeline {
 		},
 		Ended: func(stream string) { a.graph.writes(stream, &streamEnded{stream}) }}
 	a.graph.RunsUnder(ctx)
-	p.disp.RunsUnder(ctx)
 	return p
 }
 

@@ -108,11 +108,12 @@ type runningVersion struct {
 }
 
 func (n *automation) goesWith() *runningVersion {
-	work, line := n.g.disp.GoesAs(n.name)
-	if r, does := work.(interface {
-		goesWith() *automationDefinition
-	}); does && line != nil && line.Outcome == runstatus.OutcomeRunning {
-		return &runningVersion{line.ID, r.goesWith()}
+	for _, j := range n.jobs() {
+		if r, is := j.Work.(shownAsARun); is && j.Goes() {
+			if line := r.shownAs(); line != nil && line.Outcome == runstatus.OutcomeRunning {
+				return &runningVersion{line.ID, r.goesWith()}
+			}
+		}
 	}
 	return nil
 }

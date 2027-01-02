@@ -276,7 +276,9 @@ func TestNothingBeginsOnAThingThatsToGo(t *testing.T) {
 	if g.thingAt(n.Key()) == nil || g.thingAt(e.Key()) == nil {
 		t.Fatal("they're gone already, so this tests nothing")
 	}
-	runs := g.apply(&runStarts{t.Context(), &automationRun{g: g, n: n, def: x, needs: n.actionNeeds(x), prepared: true, occ: occurrence.At("backup", occurrence.Manual, time.Now())}})
+	runs := g.startsItself(func(w looper.Write) error {
+		return (&automationRun{g: g, n: n, def: x, needs: n.actionNeeds(x), prepared: true, occ: occurrence.At("backup", occurrence.Manual, time.Now())}).startsNow(t.Context(), w)
+	})
 	claims := g.apply(&appsClaimed{by: n, hold: []*ExternalApp{e}})
 	letsGo()
 	if err := g.OnceBuilt(t.Context()); err != nil {

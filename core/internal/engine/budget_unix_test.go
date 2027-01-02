@@ -62,8 +62,8 @@ func TestOnlyWhatComesDueOnAProviderPastItsLimitIsHeldBack(t *testing.T) {
 		t.Fatalf("held back by hand: %v", err)
 	}
 	worked(t, a.change(&catchUpRequested{Name: "brief", At: time.Now()}))
-	catchUp := brief.jobForGap(gapToRun{brief.toCatchUpOn()[0], brief.toldOfGaps().CatchUp.Asked})
-	if err := catchUp.Work.(*automationRun).run(t.Context()); err != nil {
+	catchUp := brief.runForGap(gapToRun{brief.toCatchUpOn()[0], brief.toldOfGaps().CatchUp.Asked})
+	if err := catchUp.run(t.Context(), a.graph.startsItself); err != nil {
 		t.Fatalf("held back a catch-up: %v", err)
 	}
 }

@@ -1,13 +1,11 @@
 package engine
 
 import (
-	"context"
 	"iter"
 	"reflect"
 	"slices"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper"
@@ -173,14 +171,4 @@ func taskOutcome(started, finished time.Time, err error) runstatus.Run {
 func reasonOf(err error) (reason string, says said.Text) {
 	reason, says = said.FromErr(err)
 	return words.Clip(reason, words.LineCap), says
-}
-
-func (g *graph) handsOver(j *dispatch.Job) looper.Job {
-	if j == nil {
-		return looper.Job{}
-	}
-	return looper.Do(func(ctx context.Context) error {
-		g.disp.Take(ctx, *j)
-		return nil
-	})
 }

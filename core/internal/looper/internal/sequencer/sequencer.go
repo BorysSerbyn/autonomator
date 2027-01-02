@@ -278,7 +278,7 @@ func (s *Sequencer) runs(h *hookNow, w *waiting) error {
 		return errGone
 	}
 	s.getsStuckAfter(w.to.AtMost(), h, h.run)
-	return w.to.Fire(s.in(s.runsUnder(), within{h.run, passing.First(w.because)}), Fired{w.events, Turn{w.because, &h.run.again}})
+	return w.to.Fire(s.in(s.Under(), within{h.run, passing.First(w.because)}), Fired{w.events, Turn{w.because, &h.run.again}})
 }
 
 func (s *Sequencer) finished(h *hookNow, w *waiting, err error) {
@@ -320,7 +320,7 @@ func (s *Sequencer) forgetsIfDone(h *hookNow) {
 	}
 }
 
-func (s *Sequencer) runsUnder() context.Context {
+func (s *Sequencer) Under() context.Context {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return cmp.Or(s.ctx, context.Background())

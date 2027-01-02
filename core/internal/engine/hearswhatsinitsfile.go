@@ -29,10 +29,10 @@ func (n *automation) hearsWhatsInItsFile(def *automationDefinition) []looper.Fro
 func (n *automation) runsForWhatItHears(by looper.Fired) looper.Job {
 	ev := by.Events[0]
 	if ev.Stream == whatsAskedFor {
-		return n.g.handsOver(n.jobFor(whatsAsked(observed(ev))))
+		return n.jobFor(whatsAsked(observed(ev)))
 	}
 	if due := n.isDueFor(ev); !due.Empty() && n.listens() {
-		return n.g.handsOver(n.jobFor(due, nil))
+		return n.jobFor(due, nil)
 	}
 	return looper.Job{}
 }

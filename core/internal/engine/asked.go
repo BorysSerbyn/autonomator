@@ -73,9 +73,9 @@ func (p *pipeline) stopAsked(ctx context.Context, name string) (Stopped, error) 
 	waiting, err := x.turnsAwayWhatWaits(stoppedWhileWaiting)
 	dropped := 0
 	if err == nil {
-		dropped = p.disp.Drop(ctx, name, errors.New(stoppedWhileWaiting))
+		dropped = p.a.graph.disp.Drop(ctx, x.Key(), errors.New(stoppedWhileWaiting))
 	}
-	running := p.disp.Stop(ctx, name, ErrStopped)
+	running := p.a.graph.disp.Stop(ctx, x.Key(), ErrStopped)
 	if err != nil {
 		return Stopped{}, err
 	}
