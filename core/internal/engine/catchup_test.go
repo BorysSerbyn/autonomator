@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -470,4 +471,35 @@ func TestACatchUpIsOverWithItsLastGapWhateverElseRuns(t *testing.T) {
 	if told := notificationsOf(t, a); len(told) != 1 || !strings.Contains(told[0].Title, "Caught up 0 of ") {
 		t.Fatalf("told %+v", told)
 	}
+}
+
+type holdsItsTurn chan struct{}
+
+func (h holdsItsTurn) Does(context.Context) (left func(ctx context.Context)) { <-h; return nil }
+func (holdsItsTurn) Queued(time.Time)                                        {}
+func (holdsItsTurn) Dropped(error)                                           {}
+
+func TestACatchUpDoesntAskTwiceForAGapWhoseRunShowsNoLineYet(t *testing.T) {
+	a := testApp(t)
+	addOnEvents(t, a, "sheet", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\neach-run: stands-alone\n", "true\n")
+	setEnabled(t, a, "sheet", true)
+	occ := hourlyGaps(t, a, "sheet", 3)
+	must(t, a.requestCatchUp(t.Context(), "sheet", nil))
+	n := a.graph.automation("sheet")
+	asksFor := func() *dispatch.Job {
+		t.Helper()
+		job := n.catchesUpOnItsGaps(a).job
+		if job == nil {
+			t.Fatal("it asks for nothing")
+		}
+		return job
+	}
+	first, held := *asksFor(), make(holdsItsTurn)
+	first.Work = held
+	must(t, a.graph.disp.Take(t.Context(), first))
+	if next := asksFor().Why.Key(); first.Why.Key() != occ[0] || next != occ[1] {
+		t.Errorf("it asks for %s, then %s, of %v", first.Why.Key(), next, occ)
+	}
+	close(held)
+	a.graph.disp.Going.Wait()
 }

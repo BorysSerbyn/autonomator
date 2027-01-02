@@ -761,7 +761,7 @@ func TestAPollIsOverThoughWhatHearsItsEventsIsHeldUp(t *testing.T) {
 	}})
 	over := make(chan struct{})
 	go func() {
-		p.prints("cal", []occurrence.Observed{event("1", "meeting.started", time.Now())})
+		p.runner.Change("cal", streams.Read{At: time.Now(), Events: []occurrence.Observed{event("1", "meeting.started", time.Now())}})
 		close(over)
 	}()
 	<-heard

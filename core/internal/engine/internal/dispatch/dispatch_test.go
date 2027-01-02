@@ -309,3 +309,17 @@ func TestWhatARunLeavesToDoHoldsUpItsOwnTargetButNotTheOthers(t *testing.T) {
 		t.Fatalf("ran %v", ran)
 	}
 }
+
+func TestWhoHearsTheJobsOfATargetIsToldWhenOneIsOverOrDropped(t *testing.T) {
+	r := newRecorder()
+	var told []string
+	r.d.Tells = func(of ...string) { told = append(told, of...) }
+	first := r.gate("first")
+	r.takes(job("sheet", "first", beside), job("sheet", "second", beside))
+	r.d.Drop(context.Background(), "sheet", context.Canceled)
+	close(first)
+	r.d.Going.Wait()
+	if !slices.Equal(told, []string{"sheet", "sheet"}) {
+		t.Fatalf("told of %q", told)
+	}
+}

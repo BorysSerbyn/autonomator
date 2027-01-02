@@ -821,6 +821,11 @@ func addPlugin(t *testing.T, a *App, name, source string) *Plugin {
 }
 func (p *pipeline) prints(stream string, evs []occurrence.Observed) {
 	p.runner.Change(stream, streams.Read{At: time.Now(), Events: from(stream, evs)})
+	var automators []*Automator
+	for n := range all[*automation](p.a.graph) {
+		automators = append(automators, n.automator)
+	}
+	_ = p.sequencer.OnceDone(context.Background(), automators...)
 }
 
 func (p *pipeline) heard(stream string, evs []occurrence.Observed) {

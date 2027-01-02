@@ -186,7 +186,6 @@ func TestABurstPausesItOnce(t *testing.T) {
 		burst[i] = event(fmt.Sprint(i), "meeting.started", time.Now())
 	}
 	q.prints("cal", burst)
-	waitUntil(t, "it's paused", func() bool { return b.graph.automation("open-meet").pastRate() != nil })
 	if err := os.MkdirAll(b.Layout.ProgramData("open-meet"), 0o700); err != nil {
 		t.Fatal(err)
 	}
