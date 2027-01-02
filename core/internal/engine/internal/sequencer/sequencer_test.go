@@ -67,15 +67,11 @@ func TestAHookRunsOnceAtATimeAndHearsWhatComesMeanwhileAfter(t *testing.T) {
 
 func TestAHookGoesOnlyForAnEventItWants(t *testing.T) {
 	onAFakeClock(t, func(t *testing.T, r *recorder) {
-		r.hook("h", Actuator, 0, stateChanges).wants = func(ev Event, again bool) bool { return ev.Type == "wanted" && !again }
+		r.hook("h", Actuator, 0, stateChanges).wants = func(ev Event) bool { return ev.Type == "wanted" }
 		r.says("another", "wanted")
 		r.Takes(t.Context(), Event{Stream: "a stream it doesn't hear", Type: "wanted"})
 		r.Going.Wait()
 		r.wants("ran on", "h wanted")
-		if err := r.Heard(t.Context(), true, changed("wanted"))(t.Context()); err != nil {
-			t.Fatal(err)
-		}
-		r.wants("handed on a second time")
 	})
 }
 
@@ -100,7 +96,7 @@ func TestWhatsSaidWhileTheGraphIsBuiltReachesTheHooksThatMakes(t *testing.T) {
 		builds.runs = func(context.Context, Fired) error {
 			time.Sleep(time.Minute)
 			made := r.hook("made", Actuator, 0, "another stream")
-			made.wants = func(Event, bool) bool { return true }
+			made.wants = func(Event) bool { return true }
 			r.did("built")
 			return nil
 		}
@@ -141,7 +137,7 @@ func TestAHookThatWentWhileItWaitedNeverRuns(t *testing.T) {
 		r.Stands = func(h Hook) bool { return h.Name() != "goes" || !gone.Load() }
 		r.hook("settles", Controller, time.Millisecond, stateChanges)
 		r.hook("goes", Actuator, 0, stateChanges)
-		ended := r.Heard(t.Context(), false, changed("a"))
+		ended := r.Heard(t.Context(), changed("a"))
 		gone.Store(true)
 		if err := ended(t.Context()); !errors.Is(err, errGone) {
 			t.Errorf("whoever waited for it got %v", err)
@@ -190,7 +186,7 @@ func TestClosingLosesNothingThatCameBeforeTheLastHookWasDone(t *testing.T) {
 		r.says("while it closes")
 		<-closed
 		r.wants("ran", "acts from the last", "acts while it closes", "last begun")
-		if err := r.Heard(t.Context(), false, changed("after"))(t.Context()); !errors.Is(err, ErrDropped) {
+		if err := r.Heard(t.Context(), changed("after"))(t.Context()); !errors.Is(err, ErrDropped) {
 			t.Errorf("once it had closed: %v", err)
 		}
 		r.wants("once it had closed")

@@ -22,7 +22,7 @@ type hook struct {
 	kind      Kind
 	atMost    time.Duration
 	unawaited bool
-	wants     func(ev Event, again bool) bool
+	wants     func(ev Event) bool
 	runs      func(ctx context.Context, by Fired) error
 }
 
@@ -38,8 +38,8 @@ func (h *hook) Feeds() (pipe string) {
 	}
 	return pipe
 }
-func (h *hook) Wants(ev Event, again bool) (Event, bool) {
-	return ev, ev.Type != JustSubscribed && (h.wants == nil || h.wants(ev, again))
+func (h *hook) Wants(ev Event) (Event, bool) {
+	return ev, ev.Type != JustSubscribed && (h.wants == nil || h.wants(ev))
 }
 func (h *hook) Fire(ctx context.Context, by Fired) error { return h.runs(ctx, by) }
 
@@ -68,7 +68,7 @@ func onAFakeClock(t *testing.T, test func(t *testing.T, r *recorder)) {
 }
 
 func (r *recorder) hook(name string, kind Kind, takes time.Duration, from ...string) *hook {
-	h := &hook{name: name, kind: kind, wants: func(ev Event, _ bool) bool { return ev.Type != "a change is over" }}
+	h := &hook{name: name, kind: kind, wants: func(ev Event) bool { return ev.Type != "a change is over" }}
 	h.runs = func(_ context.Context, by Fired) error {
 		time.Sleep(takes)
 		r.did(name + " " + label(by.Observed))

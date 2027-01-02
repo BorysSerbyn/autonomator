@@ -289,7 +289,7 @@ func TestWhatWaitsOrComesWhileTheAutomationsCantBeReadRunsOnceTheyCan(t *testing
 			}
 			back()
 			must(t, b.graph.settle(t.Context()))
-			b.graph.handsOn(t.Context(), "cal", came, true)
+			b.graph.saysWhoTheyWaitFor(t.Context(), "cal", came)
 			waitUntil(t, "nothing waiting", func() bool {
 				tick(time.Now())
 				return len(stillWaiting(t, b, "cal")) == 0 && !b.graph.runsOrWillRun("open-meet")

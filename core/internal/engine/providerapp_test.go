@@ -113,7 +113,7 @@ func TestAnAppThatDoesntStayOpenIsntLookedAtEachSecondForGood(t *testing.T) {
 	was := starts(looked)
 	for range 5 {
 		piledUp := []occurrence.Observed{event("1", time.Second.String(), time.Now()), event("2", time.Second.String(), time.Now())}
-		must(t, a.graph.sequencer.Heard(t.Context(), false, from(eachSecond, piledUp)...)(t.Context()))
+		must(t, a.graph.sequencer.Heard(t.Context(), from(eachSecond, piledUp)...)(t.Context()))
 	}
 	if time.Sleep(2500 * time.Millisecond); starts(looked) > was+1 {
 		t.Fatalf("looked at %d times in 2.5 s", starts(looked)-was)

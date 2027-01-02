@@ -50,5 +50,5 @@ func whatsAsked(ev occurrence.Observed) (why occurrence.Actual, ask any) {
 }
 
 func (g *graph) says(ctx context.Context, evs []sequencer.Event) error {
-	return errors.Join(g.sequencer.Heard(ctx, false, evs...)(ctx), g.sequencer.OnceBuilt(ctx))
+	return errors.Join(g.sequencer.Heard(ctx, evs...)(ctx), g.sequencer.OnceBuilt(ctx))
 }

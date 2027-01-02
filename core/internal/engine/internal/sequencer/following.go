@@ -26,10 +26,10 @@ func (s *Sequencer) Follows(by context.Context, evs ...Event) (over func(ctx con
 	return over
 }
 
-func (s *Sequencer) Heard(by context.Context, again bool, evs ...Event) (done func(ctx context.Context) error) {
+func (s *Sequencer) Heard(by context.Context, evs ...Event) (done func(ctx context.Context) error) {
 	w := newWaiter(false)
 	asking, allSaid := askedFor(by, w)
-	s.takes(asking, again, evs)
+	s.Takes(asking, evs...)
 	allSaid()
 	return w.wait
 }
