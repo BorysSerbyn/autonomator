@@ -45,7 +45,7 @@ func (w *work) IsFor(why occurrence.Actual) {
 	}
 	w.label = strings.Join(ids, "+")
 }
-func (w *work) IsHeldUp()         {}
+func (w *work) HeldUp() Work      { return w }
 func (w *work) NothingLeft() bool { return w.isTaken != nil && w.isTaken.Load() }
 func (w *work) Queued(time.Time)  { w.r.notes(&w.r.queued, w.of) }
 func (w *work) Dropped(error)     { w.r.notes(&w.r.dropped, w.label) }

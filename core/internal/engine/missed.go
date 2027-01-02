@@ -21,7 +21,7 @@ func (n *automation) runsWhatItMissed(*App) toOutside {
 		return toOutside{}
 	}
 	j := n.jobFor(missed, nil)
-	j.Work.IsHeldUp()
+	j.Work = j.Work.HeldUp()
 	return toOutside{job: j}
 }
 
@@ -42,10 +42,13 @@ func (n *automation) hasMissed() (missed occurrence.Actual) {
 	if def == nil || len(times) == 0 {
 		return missed
 	}
-	at, now := times[len(times)-1], occurrence.ByTheClock(time.Now())
+	at, now, hadItsTurn := times[len(times)-1], occurrence.ByTheClock(time.Now()), n.g.clock().read().hadItsTurn
+	if last := n.heldBack.Load(); last != nil {
+		hadItsTurn = occurrence.Later(hadItsTurn, *last)
+	}
 	what := occurrence.At(n.name, occurrence.OnEvent, at)
 	_, stale := what.Stale(now, def.Config.Staleness)
-	waitsItsTurn := at.After(n.g.clock().read().hadItsTurn) && !at.After(now)
+	waitsItsTurn := at.After(hadItsTurn) && !at.After(now)
 	if stale || waitsItsTurn || n.hasAJobFor(at) {
 		return missed
 	}

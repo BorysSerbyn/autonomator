@@ -36,7 +36,7 @@ type Work interface {
 	MayBegin() bool
 	Does(ctx context.Context) Went
 	IsFor(why occurrence.Actual)
-	IsHeldUp()
+	HeldUp() Work
 	Queued(since time.Time)
 	Dropped(why error)
 }

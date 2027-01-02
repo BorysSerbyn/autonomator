@@ -177,7 +177,7 @@ func (r *automationRun) prepares(ctx context.Context) (release func(), err error
 			return nil, err
 		}
 	}
-	if err := n.canStart(); err != nil {
+	if err := r.canStart(ctx); err != nil {
 		return nil, err
 	}
 	r.entry.Folder, r.entry.Extra, r.needs = r.def.Config.WorkFolder, r.extra, n.actionNeeds(r.def)
@@ -438,7 +438,12 @@ func (r *automationRun) MayBegin() bool {
 }
 
 func (r *automationRun) IsFor(why occurrence.Actual) { r.occ = why }
-func (r *automationRun) IsHeldUp()                   { r.missed = true }
+
+func (r *automationRun) HeldUp() dispatch.Work {
+	again := r.n.runFor(r.occ, nil)
+	again.missed = true
+	return again
+}
 
 func (r *automationRun) stillWaits() bool {
 	return r.isDue() && r.started.IsZero() && !r.occ.IsATime() && !r.n.isGone() && !r.n.stillOwed(r.occ).Empty()

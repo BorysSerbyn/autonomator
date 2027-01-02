@@ -374,7 +374,7 @@ func (m *madeUp) Does(ctx context.Context) dispatch.Went {
 func (m *madeUp) NothingLeft() bool       { return false }
 func (m *madeUp) MayBegin() bool          { return true }
 func (m *madeUp) IsFor(occurrence.Actual) {}
-func (m *madeUp) IsHeldUp()               {}
+func (m *madeUp) HeldUp() dispatch.Work   { return m }
 func (m *madeUp) Queued(time.Time)        {}
 func (m *madeUp) Dropped(error)           {}
 

@@ -479,7 +479,7 @@ func (h holdsItsTurn) Does(context.Context) dispatch.Went { <-h; return dispatch
 func (holdsItsTurn) NothingLeft() bool                    { return false }
 func (holdsItsTurn) MayBegin() bool                       { return true }
 func (holdsItsTurn) IsFor(occurrence.Actual)              {}
-func (holdsItsTurn) IsHeldUp()                            {}
+func (h holdsItsTurn) HeldUp() dispatch.Work              { return h }
 func (holdsItsTurn) Queued(time.Time)                     {}
 func (holdsItsTurn) Dropped(error)                        {}
 

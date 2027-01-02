@@ -8,13 +8,14 @@ import (
 )
 
 func (n *automation) catchesUpOnItsGaps(*App) toOutside {
-	if !n.catchesUp() || !n.mayRunByItself() || n.g.disp.Waits(n.name, isACatchUp) {
+	asks := n.toldOfGaps().CatchUp
+	if asks == nil || !n.mayRunByItself() || n.g.disp.Waits(n.name, isACatchUp) {
 		return toOutside{}
 	}
 	asked := n.g.disp.Whys(n.name)
 	for _, gap := range n.toCatchUpOn() {
 		if !slices.ContainsFunc(asked, func(why occurrence.Actual) bool { return why.CatchesUp() && why.Key() == gap.Key() }) {
-			return toOutside{job: n.jobForGap(gapToRun{gap, n.toldOfGaps().CatchUp.Asked})}
+			return toOutside{job: n.jobForGap(gapToRun{gap, asks.Asked})}
 		}
 	}
 	return toOutside{}

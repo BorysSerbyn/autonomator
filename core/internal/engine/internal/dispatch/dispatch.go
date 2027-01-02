@@ -227,7 +227,7 @@ func (t *target) joins(j *Job) (w *Job, is Change) {
 }
 
 func (t *target) holdsUp(j *Job) (is Change) {
-	j.Work.IsHeldUp()
+	j.Work = j.Work.HeldUp()
 	t.heldUp = append(t.heldUp, j)
 	slices.SortStableFunc(t.heldUp, func(x, y *Job) int { return x.taken.Compare(y.taken) })
 	if tooMany := len(t.heldUp) - MaxHeldUp; tooMany > 0 {
@@ -339,7 +339,7 @@ func (d *Dispatcher) finished(t *target, went Went, byWorker bool) (is Change) {
 	if t.goes = nil; went.StillWaits {
 		over.Work.IsFor(over.Why)
 		if w, joining := t.joins(over); w != nil {
-			w.Work.IsHeldUp()
+			w.Work = w.Work.HeldUp()
 			is = joining
 		} else {
 			is = t.holdsUp(over)

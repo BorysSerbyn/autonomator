@@ -30,6 +30,29 @@ func (n *automation) canStart() error {
 	return nil
 }
 
+func (r *automationRun) canStart(ctx context.Context) (err error) {
+	if r.byHand() {
+		return r.n.canStart()
+	}
+	below := slices.Collect(withAllBelow(r.n))
+	isKnown := func() bool {
+		stillHears, unread := r.g.theApp().stillHears(), slices.ContainsFunc(below, isAnAppToBeRead)
+		err = r.n.canStart()
+		return !stillHears || err == nil && !unread
+	}
+	if isKnown() && err == nil {
+		return nil
+	}
+	r.waits()
+	enough, done := aMinuteAtMost(ctx)
+	defer done()
+	if _ = r.g.state.Until(enough, isKnown); err != nil {
+		r.g.looksAgainWhileItActs(enough, time.Now(), r.n.isReady, below...)
+		err = r.n.canStart()
+	}
+	return err
+}
+
 type notStarted struct {
 	run     *automationRun
 	because []problem.Problem
@@ -37,6 +60,9 @@ type notStarted struct {
 
 func (c *notStarted) apply(g *graph) error {
 	c.run.shownNoMore()
+	if c.run.occ.IsATime() {
+		c.run.n.heldBack.Store(new(c.run.occ.At()))
+	}
 	var errs []error
 	for _, p := range c.because {
 		if p.Quiet || p.Failed != nil {
@@ -44,7 +70,9 @@ func (c *notStarted) apply(g *graph) error {
 		}
 		broken := whatsBroken(p)
 		if key := broken.On.(statustree.Node).Key(); !g.notifyTool().told().Red(key) {
-			errs = append(errs, Notification{reporters.RedNotice(key, broken.Reason(), time.Now())}.apply(g))
+			told := reporters.RedNotice(key, broken.Reason(), time.Now())
+			errs = append(errs, Notification{told}.apply(g))
+			logf("notified: %s", told.Says())
 		}
 	}
 	return errors.Join(errs...)

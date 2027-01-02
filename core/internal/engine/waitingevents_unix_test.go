@@ -612,6 +612,9 @@ func TestAnEventPrintedAgainAfterAWeekDoesntWaitTwice(t *testing.T) {
 	}
 	a.graph.state.Between(func() {
 		for _, j := range a.graph.disp.Jobs() {
+			if r := j.Work.(*automationRun); j.Standing == dispatch.Held && (r.entry.ID != "" || r.queuedAt != nil) {
+				t.Errorf("held up, it still has what it was shown as: %q since %v", r.entry.ID, r.queuedAt)
+			}
 			if is := jobFacts(j); is.Stands == Held && (!strings.Contains(is.WaitsFor, "the stream cal is paused") || is.SetOffBy != SetOffByAnEvent) {
 				t.Errorf("it's said to wait for %q, set off by %q", is.WaitsFor, is.SetOffBy)
 			}

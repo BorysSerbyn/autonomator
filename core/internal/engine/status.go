@@ -83,6 +83,8 @@ func (g *graph) statusNow() (watched, error) {
 	return outputNow(g, g.theApp().watched)
 }
 
+func (n *appNode) stillHears() bool { return n.isShown() && n.heardAll.Load() == nil }
+
 func (g *graph) hasHeardAll() {
 	if g.theApp().heardAll.Load() != nil {
 		return

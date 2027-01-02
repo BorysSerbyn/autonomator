@@ -87,6 +87,25 @@ func TestAnEventThatComesWhileItsHeldBackRunsOnceOnceItCan(t *testing.T) {
 	}
 }
 
+func TestATimeThatComesWhileItsHeldBackRunsBeforeTheClockTicksAgain(t *testing.T) {
+	a := testApp(t)
+	trustedProgram(t, a, "analysis", "", "true\n")
+	setEnabled(t, a, "analysis", true)
+	addOnEvents(t, a, "sheet", "routine.yaml", "executable: ./act\nwrites: false\nschedule: \"* * * * *\"\nstaleness: 24h\nrelies-on: [analysis]\n", "true\n")
+	recordRan(t, a, "analysis", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeFailed})
+	tick, due := ticksOf(t, a), time.Now().Truncate(time.Minute)
+	a.graph.automation("sheet").isAsOf(a, due)
+	tick(due.Add(-15 * time.Second))
+	tick(due.Add(15 * time.Second))
+	if runs := timesOf(t, a, "sheet"); len(runs) != 0 {
+		t.Fatalf("held back, it ran %q", runs)
+	}
+	recordRan(t, a, "analysis", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess})
+	waitUntil(t, "its run", func() bool {
+		return slices.Equal(timesOf(t, a, "sheet"), []string{due.Local().Format("15:04 ") + "success"})
+	})
+}
+
 func TestAfterAFailureWhatReliesOnItWaitsUntilOneOfItsRunsSucceeds(t *testing.T) {
 	a := testApp(t)
 	trustedProgram(t, a, "analysis", "", "true\n")

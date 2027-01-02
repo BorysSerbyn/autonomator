@@ -145,6 +145,7 @@ func TestARunThatOutlastsManyOfItsTimesIsFollowedByTheLatest(t *testing.T) {
 	for ago := 59; ago > 0; ago-- {
 		c.at(hoursAgo(ago).Add(time.Minute))
 	}
+	waitUntil(t, "the latest waiting behind it", func() bool { return c.a.graph.automation("sheet").hasAJobFor(hoursAgo(1)) })
 	c.goes()
 	waitUntil(t, "the latest", func() bool { return len(c.ran()) == 2 && !c.a.graph.runsOrWillRun("sheet") })
 	if got := strings.Join(c.ran(), " "); got != hours(60, 1) || len(c.gaps()) != 58 {
