@@ -85,6 +85,42 @@ func TestADatasetIsTidiedAndConvertedOnceAndUsableAtTheNextLook(t *testing.T) {
 	}
 }
 
+func TestACommandLooksAtNothingThatFailedBeforeIt(t *testing.T) {
+	a, ranIt := testApp(t), filepath.Join(t.TempDir(), "asked")
+	shortAppWait(t)
+	addApp(t, a, "shut", "echo >> '"+ranIt+"'\nexit 1\n", "true\n", true)
+	addOnEvents(t, a, "viewer", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 9 * * *\"\nneeds: [shut]\n", "true\n")
+	const days = "version: 1\nfiles:\n  day: {path: days/*.json, keep: forever, schema: {type: object}}\n"
+	src := filepath.Join(t.TempDir(), datasets.File)
+	writeFile(t, src, days)
+	ok(ownOf(a).Add(t.Context(), Datasets, "days", src, false))(t)
+	worked(t, ownOf(a).trustOne(Datasets, "days"))
+	g := pipelineOf(t, a).a.graph
+	setEnabled(t, a, "viewer", true)
+	shut, files := g.externalApp("shut"), g.at(Datasets, "days").(*Dataset)
+	looks := func() { worked(t, g.follows(t.Context(), aCheck.to[thing](shut, files))) }
+	looks()
+	writeFile(t, filepath.Join(string(a.Layout.DatasetFiles("days")), "v1", "files", "days", "mon.json"), "{}")
+	in := filepath.Join(a.Layout.Datasets(), "days")
+	writeExe(t, in, "migrate", "exit 1\n")
+	writeFile(t, filepath.Join(in, datasets.File), strings.Replace(days, "version: 1", "version: 2\nmigrate: ./migrate", 1))
+	worked(t, g.settle(t.Context()))
+	worked(t, ownOf(a).trustOne(Datasets, "days"))
+	looks()
+	if !shut.tendedBy().anActuatorFailed() || !files.tendedBy().anActuatorFailed() {
+		t.Fatal("the app opened, or the dataset was converted")
+	}
+	addOnEvents(t, a, "other", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 9 * * *\"\n", "true\n")
+	was := starts(ranIt)
+	ok(asked(a).ChangeSetting("automations.other.timeout", "7m", false))(t)
+	if is := starts(ranIt); is != was {
+		t.Errorf("commands that have nothing to do with the app had it asked %d times whether it runs", is-was)
+	}
+	for _, of := range g.whatsOutdated() {
+		t.Errorf("a command has it looked at again: %s", of.Key())
+	}
+}
+
 func TestANewPATHIsUsedOnceAndAProviderThatMissesItsCLIFindsItAtItsNextLook(t *testing.T) {
 	installed := filepath.SplitList(os.Getenv("PATH"))[0]
 	t.Setenv("PATH", t.TempDir())
