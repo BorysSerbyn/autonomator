@@ -210,3 +210,26 @@ func TestWhatWaitsAsTheAppStopsIsOverAndHeardSo(t *testing.T) {
 		}
 	})
 }
+
+func TestWhatWasHeldAndLetGoAsItWasAboutToStartRunsToItsEnd(t *testing.T) {
+	working(t, func(w *works) {
+		held := false
+		w.heard = func(string) error {
+			if !held {
+				held = true
+				_ = w.dispatcher.Write(context.Background(), func(by state.Write) error {
+					w.Holds(by, "it", "something's red")
+					w.Holds(by, "it", "")
+					return nil
+				})
+			}
+			return nil
+		}
+		w.queues("it", Way{}, "")
+		are(t, "once it's let go", w.stand(), []string{"it running"})
+		w.end("it")
+		if why, isOver := w.over["it"]; !isOver || why != nil {
+			t.Errorf("it's over: %t, because %v", isOver, why)
+		}
+	})
+}
