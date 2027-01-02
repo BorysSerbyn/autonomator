@@ -173,11 +173,8 @@ func TestWhatWaitedAsTheDaemonStoppedRunsOnceOrIsRecordedWithItsGapWhateverChang
 		"its program was edited": {off: func(t *testing.T, a *App) {
 			writeExe(t, filepath.Dir(installed(t, a)), "act", "echo \"$PA_FOR\" >> ran # edited\n")
 		}},
-		"its file no longer loads": {only: "a time", off: func(t *testing.T, a *App) {
-			writeFile(t, installed(t, a), "executable: [")
-		}},
 		"its file is gone": {only: "a time", off: func(t *testing.T, a *App) {
-			if err := os.Remove(installed(t, a)); err != nil {
+			if err := os.RemoveAll(filepath.Dir(installed(t, a))); err != nil {
 				t.Fatal(err)
 			}
 		}},

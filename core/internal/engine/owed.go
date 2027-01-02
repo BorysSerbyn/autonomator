@@ -7,6 +7,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
@@ -67,7 +68,8 @@ func (n *appNode) saysWhoStillOwes(looper.Turn) (looper.Change[*appNode], error)
 }
 
 func (n *automation) stillOwesSome() bool {
-	return n.catchesUp() || !n.owes().nothing() || n.onSince.Load() != nil && (n.whileOn() == nil || n.isToStartOver())
+	off, _ := n.whyOff(evaluating.Now(n.set))
+	return n.catchesUp() || !n.owes().nothing() || n.onSince.Load() != nil && (off != "" || n.isToStartOver())
 }
 
 func (n *automation) asksToRun() (whys []occurrence.Actual) {
