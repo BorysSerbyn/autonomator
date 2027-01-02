@@ -253,6 +253,7 @@ type automation struct {
 	waiting    waitingNotices
 	place      value[occurrence.Place]
 	owedLast   owedLast
+	heldBack   value[time.Time]
 	told       value[toldOfGaps]
 	caughtUp   value[caughtUp]
 }

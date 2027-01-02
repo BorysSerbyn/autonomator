@@ -59,7 +59,6 @@ func TestARunOnAProviderThatIsBrokenDoesntStart(t *testing.T) {
 		t.Fatalf("as it was last seen, nothing answers: %d runs started, and it's recorded as %+v", len(m.jobs), run)
 	}
 	read(*is.Load())
-	ticksOn(t, p)(time.Now())
 	p.sequencer.Going.Wait()
 	if len(m.jobs) != 2 || m.jobs[0].Model != "acme-small-3" || !a.graph.automation("triage").waitsForNothing() {
 		t.Fatalf("what came while nothing answered hasn't run: %d runs started", len(m.jobs))
@@ -74,8 +73,9 @@ func TestARunOnAProviderThatIsBrokenDoesntStart(t *testing.T) {
 		t.Fatalf("its automation doesn't say so: %+v", shown.Reaching())
 	}
 	read(llm.Served{Listed: true, Models: []llm.ServedModel{has("acme-small-4", 5)}})
-	if run := comes("pulled"); len(m.jobs) != 3 || run.Outcome != runstatus.OutcomeSuccess || m.jobs[2].Model != "acme-small-4" {
-		t.Fatalf("it has one again: %d runs started, and it's recorded as %+v", len(m.jobs), run)
+	p.sequencer.Going.Wait()
+	if len(m.jobs) != 3 || m.jobs[2].Model != "acme-small-4" || !a.graph.automation("triage").waitsForNothing() {
+		t.Fatalf("it has one again, and what came while it had none hasn't run: %d runs started", len(m.jobs))
 	}
 	read(llm.Served{Listed: true, Models: []llm.ServedModel{has("acme-large-4", 4)}, Named: map[string]llm.AskedByName{"small": {ID: "acme-small-2026"}}})
 	if run := comes("alias"); len(m.jobs) != 4 || run.Outcome != runstatus.OutcomeSuccess || m.jobs[3].Model != "acme-small-2026" {

@@ -101,6 +101,14 @@ func (o facts) Observed() []Observed {
 	return out
 }
 
+func (o facts) Heard() time.Time {
+	at := o.At()
+	for _, ev := range o.Observed() {
+		at = ev.Heard
+	}
+	return at
+}
+
 func (o facts) CatchesUp() bool { return CatchesUp(o.origin) }
 
 func (o facts) Stale(now time.Time, staleness time.Duration) (late time.Duration, stale bool) {
