@@ -317,7 +317,7 @@ func (a *App) installPageHere(ctx context.Context, id, shown string, log io.Writ
 	}
 	taken := &templatesTaken{Approvals: r.approvals, TurnOn: r.turnsOn}
 	if !r.Installed {
-		taken.Page = id
+		taken.Page = &fileWritten{write: a.listsPage(id, true), of: func(g *graph) hasAFile { return g.config() }}
 	}
 	note := r.note()
 	if err = atomicfile.WriteJSON(a.Layout.comingTo(id), note); err == nil {
@@ -325,6 +325,9 @@ func (a *App) installPageHere(ctx context.Context, id, shown string, log io.Writ
 	}
 	if err == nil {
 		err = a.finished(ctx, id, note)
+	} else if !r.Installed {
+		rest := context.WithoutCancel(ctx)
+		err = errors.Join(err, a.graph.settle(rest), a.isntListed(rest, id))
 	}
 	if err != nil {
 		return PageChanged{}, fmt.Errorf("%s isn't installed: %w", r.Title, err)

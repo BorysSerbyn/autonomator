@@ -3,7 +3,6 @@ package engine
 import (
 	"cmp"
 	"context"
-	"errors"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 )
@@ -27,21 +26,11 @@ func (g *graph) asks(ctx context.Context, ask *runAsk) {
 	}
 	g.Going.Go(func() {
 		n.triesFirst(ask.ctx)
-		if err := n.givesUp(ask.job); err != nil {
+		if err := g.givesUp(n, ask.job); err != nil {
 			logf("%s: %v", name, err)
 		}
 		n.saysItBegins(ask)
 	})
-}
-
-func (n *automation) givesUp(job string) error {
-	c := &givesUp{of: n, job: job}
-	_, err := n.g.heeds(context.Background(), c)
-	if len(c.red) > 0 {
-		_, untold := n.g.heeds(context.Background(), stopsARun(c.red))
-		err = errors.Join(err, untold)
-	}
-	return err
 }
 
 func (n *automation) saysItBegins(ask *runAsk) {

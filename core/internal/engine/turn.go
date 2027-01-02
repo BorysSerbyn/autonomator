@@ -75,10 +75,10 @@ func (n *automation) letsGoOf(r *automationRun) error {
 	return nil
 }
 
-func (s *Stream) letsGoOfWhatWaitsOnIt() (each []*askedChange) {
+func (s *Stream) letsGoOfWhatWaitsOnIt() (each askedChanges) {
 	for n := range all[*automation](s.g) {
 		if len(n.jobsFrom(s)) > 0 {
-			each = append(each, askedOf(n, func(w looper.Write, n *automation) error { return n.letsGoOfWhatWaitsFor(w, s) }))
+			each = append(each, askedOf(n, func(w looper.Write, n *automation) error { return n.letsGoOfWhatWaitsFor(w, s) })...)
 		}
 	}
 	return each
@@ -164,34 +164,30 @@ type givenUp struct{ error }
 
 func (is givenUp) Unwrap() error { return is.error }
 
-type givesUp struct {
-	of  *automation
-	job string
-	red []problem.Problem
+func (g *graph) givesUp(n *automation, job string) error {
+	var because []problem.Problem
+	_, err := g.heeds(context.Background(), askedOf(n, func(w looper.Write, n *automation) error { because = n.givesUp(w, job); return nil }))
+	if len(because) > 0 {
+		_, untold := g.heeds(context.Background(), askedOf(g.notifyTool(), func(w looper.Write, n *notifyTool) error { return n.saysWhatStopsARun(w, because) }))
+		err = errors.Join(err, untold)
+	}
+	return err
 }
 
-func (c *givesUp) asks(*graph) ([]*askedChange, error) { return asksOf(c.of, nil, c.unlessItStarts) }
-
-func (c *givesUp) unlessItStarts(w looper.Write, n *automation) error {
-	j, is := n.jobNamed(c.job)
+func (n *automation) givesUp(w looper.Write, job string) (because []problem.Problem) {
+	j, is := n.jobNamed(job)
 	if !is || !j.HasntStarted() || n.settlesAJob(w, j) {
 		return nil
 	}
-	if c.red = n.assess().keepsItFromRunning(); len(c.red) == 0 {
+	if because = n.assess().keepsItFromRunning(); len(because) == 0 {
 		n.g.queue.Removes(w, j.Name, givenUp{errors.New(n.holdsUp(runIn(j)))})
 		return nil
 	}
-	n.g.queue.Removes(w, j.Name, givenUp{wontStart{c.red}})
-	return nil
+	n.g.queue.Removes(w, j.Name, givenUp{wontStart{because}})
+	return because
 }
 
-type stopsARun []problem.Problem
-
-func (because stopsARun) asks(g *graph) ([]*askedChange, error) {
-	return asksOf(g.notifyTool(), nil, because.isTold)
-}
-
-func (because stopsARun) isTold(w looper.Write, n *notifyTool) error {
+func (n *notifyTool) saysWhatStopsARun(w looper.Write, because []problem.Problem) error {
 	var errs []error
 	for _, p := range because {
 		if p.Quiet || p.Failed != nil {
@@ -231,10 +227,10 @@ func (n *automation) triesFirst(ctx context.Context) {
 	defer done()
 	below := slices.Collect(withAllBelow(n))
 	began := n.g.looksAt(enough, below...)
-	var tryAgain isNeededNow
+	var tryAgain askedChanges
 	for _, of := range below {
 		if of.tendedBy().anActuatorFailed() {
-			tryAgain = append(tryAgain, of)
+			tryAgain = append(tryAgain, askedOf(of, isNeededNow)...)
 		}
 	}
 	if len(tryAgain) > 0 {
@@ -266,16 +262,9 @@ func (g *graph) looksAgainWhileItActs(ctx context.Context, began time.Time, isSo
 	}
 }
 
-type isNeededNow []thing
-
-func (all isNeededNow) asks(*graph) (each []*askedChange, err error) {
-	for _, n := range all {
-		each = append(each, askedOf(n, func(w looper.Write, n thing) error {
-			n.tendedBy().IsNeededNow(w)
-			return nil
-		}))
-	}
-	return each, nil
+func isNeededNow(w looper.Write, n thing) error {
+	n.tendedBy().IsNeededNow(w)
+	return nil
 }
 
 func claimFor(ns []need, by statustree.Node, holds bool) *appsClaimed {

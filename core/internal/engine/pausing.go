@@ -26,7 +26,7 @@ type turnedOn struct {
 	Path        string
 }
 
-func (c *turnedOn) asks(g *graph) ([]*askedChange, error) {
+func (c *turnedOn) asks(g *graph) (askedChanges, error) {
 	s := fileStoreNamed(c.Store)
 	o := g.fromFileAt(s, c.Name)
 	if o == nil {
@@ -40,13 +40,13 @@ func (c *turnedOn) asks(g *graph) ([]*askedChange, error) {
 		return nil, said.Errorf("a %s isn't paused or resumed", said.NounOf(c.Store))
 	}
 	c.Path = o.says().Path()
-	return append(g.turnsAll(c.WithIt, c.On), askedOf(n, turns(c.On))), nil
+	return append(g.turnsAll(c.WithIt, c.On), askedOf(n, turns(c.On))...), nil
 }
 
-func (g *graph) turnsAll(keys []string, on bool) (each []*askedChange) {
+func (g *graph) turnsAll(keys []string, on bool) (each askedChanges) {
 	for _, key := range keys {
 		if n, pauses := g.thingAt(key).(pausable); pauses {
-			each = append(each, askedOf(n, turns(on)))
+			each = append(each, askedOf(n, turns(on))...)
 		}
 	}
 	return each

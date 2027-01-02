@@ -60,12 +60,12 @@ type installRecorded struct {
 	Record installs.Record
 }
 
-func (c *installRecorded) asks(g *graph) ([]*askedChange, error) {
+func (c *installRecorded) asks(g *graph) (askedChanges, error) {
 	o, err := g.installedAs(c.ID)
-	return asksOf(o, err, func(w looper.Write, o needsTrust) error {
+	return askedOf(o, func(w looper.Write, o needsTrust) error {
 		o.installed().template.Store(w, &c.Record)
 		return nil
-	})
+	}), err
 }
 
 func (g *graph) installedAs(id string) (needsTrust, error) {
@@ -80,13 +80,13 @@ type updatesSkipped struct {
 	Was    map[string]installs.Record
 }
 
-func (c *updatesSkipped) asks(g *graph) (each []*askedChange, err error) {
+func (c *updatesSkipped) asks(g *graph) (each askedChanges, err error) {
 	for id := range c.Hashes {
 		o, err := g.installedAs(id)
 		if err != nil {
 			return nil, err
 		}
-		each = append(each, askedOf(o, c.skips))
+		each = append(each, askedOf(o, c.skips)...)
 	}
 	return each, nil
 }

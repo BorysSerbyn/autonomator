@@ -127,8 +127,8 @@ type datasetFileMoved struct {
 	move func() error
 }
 
-func (c *datasetFileMoved) asks(*graph) ([]*askedChange, error) {
-	return asksOf(c.in, nil, c.moves)
+func (c *datasetFileMoved) asks(*graph) (askedChanges, error) {
+	return askedOf(c.in, c.moves), nil
 }
 
 func (c *datasetFileMoved) moves(looper.Write, *Dataset) error {

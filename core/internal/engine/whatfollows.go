@@ -17,8 +17,9 @@ func aMinuteAtMost(ctx context.Context) (context.Context, context.CancelFunc) {
 }
 
 func aMinuteOf(over func(context.Context) error) (settled func(context.Context) error) {
+	until := time.Now().Add(followedFor)
 	return func(ctx context.Context) error {
-		enough, done := aMinuteAtMost(ctx)
+		enough, done := context.WithDeadlineCause(ctx, until, errStillFollows)
 		defer done()
 		_ = over(enough)
 		return ctx.Err()

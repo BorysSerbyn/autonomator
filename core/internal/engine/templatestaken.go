@@ -117,16 +117,12 @@ func (a *App) takeIn(ctx context.Context, ready allPrepared, taken *templatesTak
 }
 
 func (a *App) listsAndTakes(ctx context.Context, taken *templatesTaken) (settled func(context.Context) error, err error) {
-	if taken.Page == "" {
-		return a.graph.heeds(ctx, taken)
+	if taken.Page != nil {
+		if _, err := a.graph.heeds(ctx, taken.Page); err != nil {
+			return nil, err
+		}
 	}
-	if err := a.writesTheConfig(ctx, a.listsPage(taken.Page, true)); err != nil && !errors.As(err, new(writtenAnyway)) {
-		return nil, err
-	}
-	if settled, err = a.graph.heeds(ctx, taken); err != nil {
-		err = errors.Join(err, a.isntListed(context.WithoutCancel(ctx), taken.Page))
-	}
-	return settled, err
+	return a.graph.heeds(ctx, taken)
 }
 
 func (a *App) prepare(ctx context.Context, p *prepared, log io.Writer) (err error) {
@@ -275,13 +271,13 @@ func (a *App) putBack(ctx context.Context, p *prepared) error {
 type templatesTaken struct {
 	Approvals map[string]trust.Approval
 	TurnOn    []string
-	Page      string
+	Page      *fileWritten
 	Records   map[string]installs.Record
 	Chosen    map[string]map[string]string
 	At        time.Time
 }
 
-func (c *templatesTaken) asks(g *graph) (each []*askedChange, err error) {
+func (c *templatesTaken) asks(g *graph) (each askedChanges, err error) {
 	for id, rec := range c.Records {
 		recorded, err := (&installRecorded{id, rec}).asks(g)
 		if err != nil {
@@ -301,7 +297,7 @@ func (c *templatesTaken) asks(g *graph) (each []*askedChange, err error) {
 				}
 			})
 			return nil
-		}))
+		})...)
 	}
 	trusts, err := (&trusted{c.Approvals, c.At}).asks(g)
 	return slices.Concat(each, trusts, g.turnsAll(c.TurnOn, true)), err

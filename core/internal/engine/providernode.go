@@ -142,11 +142,11 @@ func (n *providerNode) keysNoLongerUsed() []string {
 
 type formerKeysDeleted struct{ of *providerNode }
 
-func (c *formerKeysDeleted) asks(*graph) ([]*askedChange, error) {
-	return asksOf(c.of, nil, func(w looper.Write, n *providerNode) error {
+func (c *formerKeysDeleted) asks(*graph) (askedChanges, error) {
+	return askedOf(c.of, func(w looper.Write, n *providerNode) error {
 		n.former.Store(w, nil)
 		return nil
-	})
+	}), nil
 }
 
 func (g *graph) provider(name string) *providerNode {

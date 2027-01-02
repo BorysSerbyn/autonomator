@@ -92,19 +92,19 @@ type fileWritten struct {
 	taken  func(g *graph) error
 }
 
-func (c *fileWritten) asks(g *graph) ([]*askedChange, error) {
+func (c *fileWritten) asks(g *graph) (askedChanges, error) {
 	if c.of != nil {
 		if of := c.of(g); of != nil {
-			return asksOf(of, nil, func(w looper.Write, of hasAFile) error {
+			return askedOf(of, func(w looper.Write, of hasAFile) error {
 				err := c.writes(g)
 				if err == nil {
 					of.rewrote(w)
 				}
 				return err
-			})
+			}), nil
 		}
 	}
-	return asksOf(g.dataFolder(), nil, func(looper.Write, *dataFolder) error { return c.writes(g) })
+	return askedOf(g.dataFolder(), func(looper.Write, *dataFolder) error { return c.writes(g) }), nil
 }
 
 func (c *fileWritten) writes(g *graph) error {

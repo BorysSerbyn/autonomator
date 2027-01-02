@@ -42,18 +42,14 @@ func TestACommandSaysWhyItsChangeCouldntBeMade(t *testing.T) {
 	a := testApp(t)
 	trustedProgram(t, a, "backup", "", "true\n")
 	n := a.graph.automation("backup")
-	changesAnother := askedOfIt{n, func(w looper.Write, n *automation) error { n.g.notifyTool().IsNeededNow(w); return nil }}
+	changesAnother := askedOf(n, func(w looper.Write, n *automation) error { n.g.notifyTool().IsNeededNow(w); return nil })
 	if err := a.change(changesAnother); !errors.As(err, new(looper.NotItsOwn)) {
 		t.Fatalf("one that changes another thing: %v", err)
 	}
 	if _, err := asked(a).Delete(Hooks, "backup"); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.change(askedOfIt{n, func(looper.Write, *automation) error { return nil }}); err == nil || !strings.Contains(err.Error(), "automation backup isn't there any more") {
+	if err := a.change(askedOf(n, func(looper.Write, *automation) error { return nil })); err == nil || !strings.Contains(err.Error(), "automation backup isn't there any more") {
 		t.Fatalf("one of what has gone: %v", err)
 	}
 }
-
-type askedOfIt changeOf[*automation]
-
-func (c askedOfIt) asks(*graph) ([]*askedChange, error) { return asksOf(c.of, nil, c.change) }

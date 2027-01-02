@@ -158,9 +158,9 @@ type listOfAnAutomation struct {
 	done settings.State
 }
 
-func (c *listOfAnAutomation) asks(g *graph) ([]*askedChange, error) {
+func (c *listOfAnAutomation) asks(g *graph) (askedChanges, error) {
 	n, err := g.configurable(c.Automation)
-	return asksOf(n, err, c.changes)
+	return askedOf(n, c.changes), err
 }
 
 func (c *listOfAnAutomation) changes(w looper.Write, n configurable) error {
@@ -214,10 +214,10 @@ type settingOfAnAutomation struct {
 	done settings.State
 }
 
-func (c *settingOfAnAutomation) asks(g *graph) ([]*askedChange, error) {
+func (c *settingOfAnAutomation) asks(g *graph) (askedChanges, error) {
 	name, _, _ := automations.KeyOf(c.Key)
 	n, err := g.configurable(name)
-	return asksOf(n, err, c.changes)
+	return askedOf(n, c.changes), err
 }
 
 func (c *settingOfAnAutomation) changes(w looper.Write, n configurable) (err error) {

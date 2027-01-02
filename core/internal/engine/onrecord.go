@@ -133,17 +133,11 @@ func (r *automationRun) howItEnded(j itsJob) (run runstatus.Run, some bool) {
 	}
 }
 
-type isToBeSaved struct{ of *runHistory }
-
-func (c isToBeSaved) asks(*graph) ([]*askedChange, error) {
-	return asksOf(c.of, nil, func(w looper.Write, n *runHistory) error { return n.triesToSave(w) })
-}
-
 func (n *automation) canBeRecorded(ctx context.Context) error {
 	if !n.history().cantBeSaved() {
 		return nil
 	}
-	if _, err := n.g.heeds(ctx, isToBeSaved{n.history()}); err != nil {
+	if _, err := n.g.heeds(ctx, askedOf(n.history(), func(w looper.Write, n *runHistory) error { return n.triesToSave(w) })); err != nil {
 		return errors.New("its run history can't be saved: " + innermost(err))
 	}
 	return nil

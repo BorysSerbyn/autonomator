@@ -190,9 +190,9 @@ type dismissedGaps struct {
 
 func (c *dismissedGaps) savedIn() string { return automationKey + c.Name }
 
-func (c *dismissedGaps) asks(g *graph) ([]*askedChange, error) {
+func (c *dismissedGaps) asks(g *graph) (askedChanges, error) {
 	n, err := g.automationNamed(c.Name)
-	return asksOf(n, err, func(w looper.Write, n *automation) error {
+	return askedOf(n, func(w looper.Write, n *automation) error {
 		return n.told.Holds(w, n.toldOfGaps().dismissing(c.Occurrences))
-	})
+	}), err
 }

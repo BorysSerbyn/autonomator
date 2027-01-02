@@ -13,14 +13,14 @@ import (
 
 type statusLineSaw struct{ usage.Windows }
 
-func (c *statusLineSaw) asks(g *graph) ([]*askedChange, error) {
+func (c *statusLineSaw) asks(g *graph) (askedChanges, error) {
 	n := g.provider(claudecode.Name)
 	if n == nil {
 		return nil, nil
 	}
-	return asksOf(n, nil, func(w looper.Write, n *providerNode) error {
+	return askedOf(n, func(w looper.Write, n *providerNode) error {
 		return n.seen.Holds(w, n.seen.Load().OrNone().OrLater(c.SeenAt(time.Now())))
-	})
+	}), nil
 }
 
 func (o *CommandsOwn) StatusLineSees(in []byte, carried string) (mine string, told func()) {

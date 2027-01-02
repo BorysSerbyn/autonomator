@@ -101,7 +101,7 @@ type trusted struct {
 	At        time.Time
 }
 
-func (c *trusted) asks(g *graph) (each []*askedChange, err error) {
+func (c *trusted) asks(g *graph) (each askedChanges, err error) {
 	for _, key := range slices.Sorted(maps.Keys(c.Approvals)) {
 		o, _ := g.thingAt(key).(needsTrust)
 		if o == nil {
@@ -110,7 +110,7 @@ func (c *trusted) asks(g *graph) (each []*askedChange, err error) {
 		if err := g.mayBeTrusted(o); err != nil {
 			return nil, err
 		}
-		each = append(each, askedOf(o, c.trusts))
+		each = append(each, askedOf(o, c.trusts)...)
 	}
 	return each, nil
 }

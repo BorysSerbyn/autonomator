@@ -213,10 +213,10 @@ type acknowledged struct {
 	done [][]notifications.Notification
 }
 
-func (c *acknowledged) asks(g *graph) (each []*askedChange, err error) {
+func (c *acknowledged) asks(g *graph) (each askedChanges, err error) {
 	for n := range all[keepsWaitingNotices](g) {
 		if len(n.waitingNotices().ids()) > 0 {
-			each = append(each, askedOf(n, c.by(len(each))))
+			each = append(each, askedOf(n, c.by(len(each)))...)
 		}
 	}
 	c.done = make([][]notifications.Notification, len(each))
@@ -244,18 +244,18 @@ type delivered struct {
 	Marked []string
 }
 
-func (c *delivered) asks(g *graph) ([]*askedChange, error) {
+func (c *delivered) asks(g *graph) (askedChanges, error) {
 	if c.Remote == "" {
-		return asksOf(g.notifyTool(), nil, c.byMe)
+		return askedOf(g.notifyTool(), c.byMe), nil
 	}
 	n := g.remoteNode(c.Remote)
 	if n == nil {
 		return nil, nil
 	}
-	return asksOf(n, nil, func(w looper.Write, n *remoteNode) error {
+	return askedOf(n, func(w looper.Write, n *remoteNode) error {
 		n.change(w, func(st *remoteState) { c.Marked = st.notes.MarkDelivered(c.IDs, c.At) })
 		return nil
-	})
+	}), nil
 }
 
 func (c *delivered) byMe(w looper.Write, tool *notifyTool) error {

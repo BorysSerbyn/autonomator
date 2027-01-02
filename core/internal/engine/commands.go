@@ -11,8 +11,12 @@ import (
 )
 
 type command interface {
-	asks(g *graph) ([]*askedChange, error)
+	asks(g *graph) (askedChanges, error)
 }
+
+type askedChanges []*askedChange
+
+func (each askedChanges) asks(*graph) (askedChanges, error) { return each, nil }
 
 type askedChange struct {
 	of      thing
@@ -21,15 +25,8 @@ type askedChange struct {
 	why     error
 }
 
-func askedOf[T thing](of T, change looper.Change[T]) *askedChange {
-	return &askedChange{of: of, makes: func(w looper.Write) error { return change(w, of) }}
-}
-
-func asksOf[T thing](of T, missing error, change looper.Change[T]) ([]*askedChange, error) {
-	if missing != nil {
-		return nil, missing
-	}
-	return []*askedChange{askedOf(of, change)}, nil
+func askedOf[T thing](of T, change looper.Change[T]) askedChanges {
+	return askedChanges{{of: of, makes: func(w looper.Write) error { return change(w, of) }}}
 }
 
 func (c *askedChange) settles(how func() error) error {
@@ -61,6 +58,7 @@ func (g *graph) heeds(ctx context.Context, c command) (settled func(context.Cont
 		evs = append(evs, whatsAskedFor.SayingOf(change.of, ask{what: aChange, change: change}))
 	}
 	following, over := g.Following(ctx)
+	settled = aMinuteOf(over)
 	enough, done := aMinuteAtMost(context.WithoutCancel(ctx))
 	defer done()
 	unheard := g.Heard(following, evs...)(enough)
@@ -70,7 +68,7 @@ func (g *graph) heeds(ctx context.Context, c command) (settled func(context.Cont
 			return cmp.Or(unheard, fmt.Errorf("the %s isn't there any more", change.called()))
 		}))
 	}
-	return aMinuteOf(over), cmp.Or(errors.Join(refused...), unheard)
+	return settled, cmp.Or(errors.Join(refused...), unheard)
 }
 
 func (g *graph) does(ctx context.Context, c command) error {
@@ -80,3 +78,5 @@ func (g *graph) does(ctx context.Context, c command) error {
 	}
 	return settled(ctx)
 }
+
+func (a *App) change(c command) error { return a.graph.does(context.Background(), c) }

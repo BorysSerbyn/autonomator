@@ -166,9 +166,9 @@ type catchUpRequested struct {
 
 func (c *catchUpRequested) savedIn() string { return automationKey + c.Name }
 
-func (c *catchUpRequested) asks(g *graph) ([]*askedChange, error) {
+func (c *catchUpRequested) asks(g *graph) (askedChanges, error) {
 	n, err := g.automationNamed(c.Name)
-	return asksOf(n, err, c.begins)
+	return askedOf(n, c.begins), err
 }
 
 func (c *catchUpRequested) begins(w looper.Write, n *automation) error {
@@ -192,9 +192,9 @@ type catchUpEnded struct {
 
 func (c *catchUpEnded) savedIn() string { return automationKey + c.Name }
 
-func (c *catchUpEnded) asks(g *graph) ([]*askedChange, error) {
+func (c *catchUpEnded) asks(g *graph) (askedChanges, error) {
 	n, err := g.automationNamed(c.Name)
-	return asksOf(n, err, func(w looper.Write, n *automation) error { return n.endsCatchUp(w, c.Stopped) })
+	return askedOf(n, func(w looper.Write, n *automation) error { return n.endsCatchUp(w, c.Stopped) }), err
 }
 
 type gapToRun struct {

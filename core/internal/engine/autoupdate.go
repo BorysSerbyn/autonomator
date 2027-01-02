@@ -30,8 +30,8 @@ const (
 
 type releaseRead struct{ update.Reading }
 
-func (c *releaseRead) asks(g *graph) ([]*askedChange, error) {
-	return asksOf(g.appUpdate(), nil, c.taken)
+func (c *releaseRead) asks(g *graph) (askedChanges, error) {
+	return askedOf(g.appUpdate(), c.taken), nil
 }
 
 func (c *releaseRead) taken(w looper.Write, n *appUpdate) error {
@@ -84,8 +84,8 @@ type updateStarting struct {
 	At  time.Time
 }
 
-func (c *updateStarting) asks(g *graph) ([]*askedChange, error) {
-	return asksOf(g.appUpdate(), nil, c.taken)
+func (c *updateStarting) asks(g *graph) (askedChanges, error) {
+	return askedOf(g.appUpdate(), c.taken), nil
 }
 
 func (c *updateStarting) taken(w looper.Write, n *appUpdate) error {
