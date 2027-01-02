@@ -8,8 +8,15 @@ import (
 )
 
 type Event struct {
-	Stream, About string
-	Says          any
+	Stream, About, ID string
+	Says              any
+}
+
+func (e *Event) isTheSame(as *Event) bool {
+	if e.ID != "" {
+		return e.ID == as.ID && e.Stream == as.Stream && e.About == as.About
+	}
+	return *e == *as
 }
 
 type JustSubscribed struct{}

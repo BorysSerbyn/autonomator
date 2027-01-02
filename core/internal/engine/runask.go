@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
@@ -93,7 +94,8 @@ func (g *graph) asks(ctx context.Context, ask *runAsk) {
 			n.triesFirst(ask.looks)
 		})
 	}
-	heard := g.sequencer.Heard(ctx, eventsOn(whatsAskedFor, asking(aRun, now.Format(time.RFC3339Nano), now, ask.occ, ask))...)
+	asked := asking(aRun, now.Format(time.RFC3339Nano), now, ask.occ, ask)
+	heard := g.sequencer.Heard(ctx, sequencer.Event{Stream: whatsAskedFor, Says: &asked})
 	if err := heard(ctx); ctx.Err() == nil && (err != nil || !ask.taken) {
 		ask.answer(nil, cmp.Or(err, errNotInstalled(name)))
 	}

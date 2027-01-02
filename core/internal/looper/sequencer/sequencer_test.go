@@ -25,6 +25,24 @@ func TestTheSameEventNeverWaitsTwiceAndNoOtherIsLeftOut(t *testing.T) {
 	})
 }
 
+func TestAnEventToldAgainWaitsOnceThoughItCameAsAnother(t *testing.T) {
+	onAFakeClock(t, func(t *testing.T, r *recorder) {
+		h := r.hook("h", Automator, 0, "mail")
+		h.runs = func(_ context.Context, by Fired) error {
+			time.Sleep(time.Second)
+			r.did(*by.Events[0].Says.(*string))
+			return nil
+		}
+		for _, ev := range []Event{{ID: "1", Says: new("first")}, {ID: "2", Says: new("second")}, {ID: "2", Says: new("second again")}, {Says: new("asked")}, {Says: new("asked")}} {
+			ev.Stream = "mail"
+			r.Takes(t.Context(), ev)
+			time.Sleep(time.Millisecond)
+		}
+		r.Going.Wait()
+		r.wants("ran on", "first", "second", "asked", "asked")
+	})
+}
+
 func TestRedGreenRedIsHeardAsThree(t *testing.T) {
 	onAFakeClock(t, func(t *testing.T, r *recorder) {
 		tells := r.hook("tells", Reporter, 0, "health")

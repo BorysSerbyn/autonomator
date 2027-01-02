@@ -10,7 +10,7 @@ type request struct{ what string }
 func eventsOn(stream string, evs ...occurrence.Observed) []sequencer.Event {
 	each := make([]sequencer.Event, len(evs))
 	for i := range evs {
-		each[i] = sequencer.Event{Stream: stream, Says: &evs[i]}
+		each[i] = sequencer.Event{Stream: stream, ID: evs[i].ID, Says: &evs[i]}
 	}
 	return each
 }

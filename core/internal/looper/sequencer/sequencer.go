@@ -59,7 +59,15 @@ type waiting struct {
 }
 
 func (w *waiting) isTheSame(as *waiting) bool {
-	return w.to == as.to && slices.Equal(w.events, as.events)
+	if w.to != as.to || len(w.events) != len(as.events) {
+		return false
+	}
+	for i := range w.events {
+		if !w.events[i].isTheSame(&as.events[i]) {
+			return false
+		}
+	}
+	return true
 }
 
 func (w *waiting) joins(as *waiting) {
