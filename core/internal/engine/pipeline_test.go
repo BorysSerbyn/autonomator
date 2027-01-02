@@ -937,3 +937,26 @@ func TestAPollThatHangsIsToldThoughTheFileOfItsStreamNoLongerLoads(t *testing.T)
 		}
 	}
 }
+
+func TestARunStoppedWhileItsAppIsBeingOpenedEndsForWhoeverAskedForItToo(t *testing.T) {
+	a, started := testApp(t), filepath.Join(t.TempDir(), "started")
+	addApp(t, a, "shut", "exit 1\n", "touch '"+started+"'\n", true)
+	addOnEvents(t, a, "sheet", "program.yaml", "executable: ./act\nwrites: false\nneeds: [shut]\n", "true\n")
+	p := pipelineOf(t, a)
+	asked := make(chan error, 1)
+	go func() {
+		_, err := p.runAsked(t.Context(), RunAsked{Name: "sheet"}, io.Discard)
+		asked <- err
+	}()
+	waitUntil(t, "its app is being opened", func() bool { _, err := os.Stat(started); return err == nil })
+	ok(p.stopAsked(t.Context(), "sheet"))(t)
+	stopped := time.Now()
+	select {
+	case err := <-asked:
+		if !errors.Is(err, ErrStopped) {
+			t.Errorf("whoever asked for it is told %v", err)
+		}
+	case <-time.After(appWait / 2):
+		t.Errorf("it still waits %s after the stop", time.Since(stopped))
+	}
+}
