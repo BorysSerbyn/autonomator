@@ -280,10 +280,10 @@ func TestNothingBeginsOnAThingThatsToGo(t *testing.T) {
 	must(t, g.Write(t.Context(), func(w looper.Write) error { n.queues(w, n.runFor(ask), ask.occ, ""); return nil }))
 	claims := g.apply(&appsClaimed{by: n, hold: []*ExternalApp{e}})
 	letsGo()
+	_, runs := ask.wait(t.Context())
 	if err := g.OnceBuilt(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	_, runs := ask.wait(t.Context())
 	if runs == nil || claims == nil || g.has(n.Key()) || g.has(e.Key()) || n.goesWith() != nil || e.claimed() {
 		t.Fatalf("begun on what was to go: %v, %v, and there's %q", runs, claims, keysOf(g))
 	}

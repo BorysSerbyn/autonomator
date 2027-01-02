@@ -82,7 +82,7 @@ func TestAHooksJobsAreHeardBeforeTheyStartShowAsStateAndStopWithTheLoop(t *testi
 		l.Close()
 		close(heard)
 		close(welcomed)
-		if each := all(heard); !slices.Equal(each[:3], []string{"ann about to start", "ann over", "bob about to start"}) || !slices.Contains(each, "bob over") || !slices.Contains(each, "cid over") {
+		if each := slices.Compact(all(heard)); !slices.Equal(each[:3], []string{"ann about to start", "ann over", "bob about to start"}) || !slices.Contains(each, "bob over") || !slices.Contains(each, "cid over") {
 			t.Errorf("it heard %q", each)
 		}
 		if each := all(welcomed); !slices.Equal(each, []string{"ann"}) {

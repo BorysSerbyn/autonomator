@@ -20,7 +20,7 @@ const (
 	cutByTheStop     = "not run: the app stopped while it waited for its turn"
 )
 
-var stoppedWhileWaiting = said.T("stopped on request (", said.Cmd("stop"), ") while waiting for its turn").String()
+var stoppedWhileWaiting = said.T("stopped on request (", said.Cmd("stop"), ") while waiting for its turn")
 
 func (n *runHistory) putsItsRunsOnRecord(looper.Turn) (looper.Change[*runHistory], error) {
 	of := n.g.automation(n.name)
@@ -122,7 +122,7 @@ func (r *automationRun) howItEnded(j itsJob) (run runstatus.Run, some bool) {
 	case errors.Is(why, looper.ErrStops):
 		return stoppedWaiting(cutByTheStop), !comesAgain
 	case errors.Is(why, ErrStopped):
-		return stoppedWaiting(stoppedWhileWaiting), true
+		return stoppedWaiting(stoppedWhileWaiting.String()), true
 	case errors.As(why, &never):
 		return stoppedWaiting(why.Error()), true
 	case errors.As(why, &forgotten):

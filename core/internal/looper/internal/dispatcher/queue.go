@@ -149,7 +149,7 @@ func (q *Queue[Is]) movesOn(of string) {
 	for _, j := range q.next() {
 		j.hasItsTurn, j.Standing = true, Starting
 		j.under, j.halt = context.WithCancelCause(q.dispatcher.Under())
-		q.dispatcher.Going.Go(func() { q.goes(j) })
+		q.dispatcher.Going.Go(func() { q.goes(j, j.under, j.halt) })
 		q.moved(j.Of)
 	}
 }
@@ -196,8 +196,9 @@ func (q *Queue[Is]) nextOfEach() (each []*job[Is]) {
 	return each
 }
 
-func (q *Queue[Is]) goes(j *job[Is]) {
-	err := j.Work.Does(j.under, func() error { return q.starts(j) })
+func (q *Queue[Is]) goes(j *job[Is], under context.Context, halt context.CancelCauseFunc) {
+	defer halt(nil)
+	err := j.Work.Does(under, func() error { return q.starts(j) })
 	isOver := true
 	_ = q.changes(context.Background(), func() {
 		switch off := q.isOff(j); {
@@ -213,7 +214,6 @@ func (q *Queue[Is]) goes(j *job[Is]) {
 		}
 		j.Standing = Over
 	})
-	j.halt(nil)
 	if isOver {
 		q.ends(j)
 	}

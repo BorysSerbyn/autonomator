@@ -140,7 +140,7 @@ struct RoutineDetailView: View {
         if model.resolvable {
             ResolveButton(resolve: model.resolve)
         }
-        if let detail = model.detail, !(model.can("stop") && model.can("pause")) {
+        if let detail = model.detail, !model.can("stop") || !model.can("pause") {
             StateToggle(
                 row: detail, pending: model.pending, turnOn: model.startTurnOn, setPaused: model.setPaused)
         }
