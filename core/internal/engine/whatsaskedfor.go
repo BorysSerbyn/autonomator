@@ -65,7 +65,8 @@ type runAsk struct {
 	dryRun    bool
 	extra     string
 	log       io.Writer
-	run       *automationRun
+	job       string
+	started   bool
 	begun     chan struct{}
 	done      chan struct{}
 	beginning sync.Once
@@ -85,9 +86,6 @@ func (q *runAsk) asked() ask { return ask{what: aRun, run: q} }
 func (q *runAsk) begins() { q.beginning.Do(func() { close(q.begun) }) }
 
 func (q *runAsk) answer(res *RunResult, err error) {
-	if q == nil {
-		return
-	}
 	q.answering.Do(func() {
 		q.res, q.err = res, err
 		close(q.done)
@@ -108,7 +106,7 @@ func (q *runAsk) wait(ctx context.Context) (*RunResult, error) {
 func (q *runAsk) neverBegan() error {
 	select {
 	case <-q.done:
-		if q.run == nil || q.run.started.IsZero() {
+		if !q.started {
 			return q.err
 		}
 	default:

@@ -39,7 +39,7 @@ func (n *automation) runsWhenAsked(ask *runAsk) looper.Job {
 	return n.g.queue.Job(func(w looper.Write) error {
 		if r := n.runFor(ask); ask.ctx.Err() == nil {
 			n.queues(w, r, ask.occ, n.holdsUp(r))
-			ask.run = r
+			ask.job = r.name
 		}
 		return nil
 	})

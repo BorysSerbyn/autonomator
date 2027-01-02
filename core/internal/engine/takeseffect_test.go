@@ -281,7 +281,9 @@ func TestAFolderThatDoesntAnswerHoldsUpNothingAPersonWaitsFor(t *testing.T) {
 			return <-answers
 		}
 		t.Cleanup(func() { close(answers); isAFolder = look })
-		useModel(t, a, &fakeModel{})
+		gate := make(chan struct{})
+		close(gate)
+		useModel(t, a, &fakeModel{gate: gate})
 		addOnEvents(t, a, "sorter", "sorter.prompt", "---\nautonomator.llmProviders: [claude-code]\nautonomator.folder: "+folder+"\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
 		n := a.graph.automation("sorter")
 		waits := func(long time.Duration) {

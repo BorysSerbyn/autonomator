@@ -59,7 +59,7 @@ func (n *runHistory) putsItsStartOnRecord(w looper.Write, of *automation, j itsJ
 	if r.gap != nil {
 		is.occ = r.recalled
 	}
-	is.started, is.with = time.Now(), r.def
+	is.started = time.Now()
 	err := of.turnsAway(w, r.turnsAwayFirst(is.occ)...)
 	if err == nil && !r.dryRun {
 		var line history.Entry
@@ -98,12 +98,7 @@ func (n *runHistory) putsItsEndOnRecord(w looper.Write, of *automation, j itsJob
 	run, some := r.howItEnded(j)
 	r.ending = run
 	n.g.queue.Says(w, j.Name, itsRun{occ: j.Is.occ, started: j.Is.started, ended: true})
-	switch hit := r.entry.PlanLimit; {
-	case r.dryRun && hit != nil:
-		if on := n.g.provider(r.entry.Backend); on != nil {
-			_ = on.hitUnrecorded.Holds(w, on.hitUnrecorded.Load().OrNone().OrLater(hit.Windows(*run.FinishedAt)))
-		}
-	case some && !r.dryRun:
+	if some && !r.dryRun {
 		run.ID, run.QueuedAt = j.Is.line.ID, j.Is.line.QueuedAt
 		n.filesOnceItCan(w, *r.live(run, j.Is.occ))
 	}
@@ -136,26 +131,6 @@ func (r *automationRun) howItEnded(j itsJob) (run runstatus.Run, some bool) {
 		_ = r.ends(nil, cmp.Or(r.called, j.Came), why)
 		return r.ending, true
 	}
-}
-
-func (n *runHistory) filesOnceItCan(w looper.Write, e history.Entry) {
-	if e, err := n.files(w, e); err != nil {
-		n.toFile.Store(w, new(append(slices.Clone(pointers[*history.Entry](n.toFile.Load().each())), &e)))
-	}
-}
-
-func (n *runHistory) triesToSave(w looper.Write) error {
-	err := n.filed.Change(w, keptRuns.TriesToWrite)
-	if n.unfiled.saved(w, n.name+"'s run history", err); err != nil || n.toFile.Load() == nil {
-		return err
-	}
-	var errs []error
-	n.toFile.Store(w, new(slices.DeleteFunc(slices.Clone(*n.toFile.Load()), func(e *history.Entry) bool {
-		err := n.filesAnEnd(w, *e)
-		errs = append(errs, err)
-		return err == nil
-	})))
-	return errors.Join(errs...)
 }
 
 type isToBeSaved struct{ of *runHistory }

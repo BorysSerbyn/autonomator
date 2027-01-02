@@ -90,6 +90,8 @@ func (a *App) forgets(o definedByFile, unsettled error) error {
 
 type forgotten struct{ of savedFromFile }
 
+type waitedOn interface{ letsGoOfWhatWaitsOnIt() []*askedChange }
+
 func (c *forgotten) asks(g *graph) ([]*askedChange, error) {
 	var each []*askedChange
 	if g.thingAt(c.of.Key()) == thing(c.of) {
@@ -103,6 +105,9 @@ func (c *forgotten) asks(g *graph) ([]*askedChange, error) {
 			}
 			return n.drops(w, waited...)
 		}))
+	}
+	if is, may := c.of.(waitedOn); may {
+		each = append(each, is.letsGoOfWhatWaitsOnIt()...)
 	}
 	return each, nil
 }

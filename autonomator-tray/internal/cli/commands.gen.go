@@ -1386,8 +1386,15 @@ func (c CLI) Status(name string, f StatusFlags) (contract.RunStatus, error) {
 	return out, c.answer(&out, args, trailing)
 }
 
-func (c CLI) Stop(routine string) (contract.StopOutput, error) {
+type StopFlags struct {
+	All bool
+}
+
+func (c CLI) Stop(routine string, f StopFlags) (contract.StopOutput, error) {
 	args := []string{"stop"}
+	if f.All {
+		args = append(args, "--all")
+	}
 	var trailing []string
 	trailing = append(trailing, routine)
 	var out contract.StopOutput

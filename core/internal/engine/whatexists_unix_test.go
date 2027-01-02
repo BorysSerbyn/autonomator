@@ -60,11 +60,8 @@ func TestANeedNotReadYetLetsNothingRunOrBeTrusted(t *testing.T) {
 	readable()
 	_ = g.settle(ctx)
 	looksBack(n.history())
-	must(t, g.inside().Does(n.catchesUpOnItsGaps()))
-	g.Going.Wait()
-	if left := n.openGaps(time.Now()); len(left) > 0 {
-		t.Errorf("its catch-up doesn't have the app it needs read, and go on: %+v", left)
-	}
+	pipelineOf(t, g.app)
+	waitUntil(t, "its catch-up, once the app it needs is read", func() bool { return len(n.openGaps(time.Now())) == 0 })
 	if _, err := g.review(Hooks, "backup"); err != nil || !n.assess().isOn() {
 		t.Fatalf("once it's read, it runs: %v, and its review: %v", n.assess().isOn(), err)
 	}

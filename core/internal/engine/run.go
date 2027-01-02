@@ -67,12 +67,17 @@ func (n *automation) runFor(ask *runAsk) *automationRun {
 	return r
 }
 
+func (r *automationRun) goesWith() *automationDefinition { return r.def }
+
 func (r *automationRun) byHand() bool { return r.ask != nil }
 
 func (r *automationRun) isDue() bool { return r.gap == nil && !r.byHand() }
 
 func (r *automationRun) Does(ctx context.Context, starts func() error) error {
 	ctx, r.called, r.started = r.g.OnItsOwn(ctx), time.Now(), time.Time{}
+	if r.n.isGone() {
+		return errNotInstalled(r.n.name)
+	}
 	if !r.byHand() && !(untilFullyAwake(ctx, r.n.name) && r.g.app.untilSettled(ctx, r.n.name)) {
 		return context.Cause(ctx)
 	}
@@ -100,7 +105,11 @@ func (r *automationRun) Does(ctx context.Context, starts func() error) error {
 	if err != nil && ctx.Err() == nil && errors.Is(runCtx.Err(), context.DeadlineExceeded) {
 		err = fmt.Errorf("timed out after %s (%s): %w", settings.DurationText(r.def.Config.Timeout), r.def.Key("timeout"), err)
 	}
-	return r.ends(context.Cause(ctx), r.started, err)
+	err = r.ends(context.Cause(ctx), r.started, err)
+	if hit := r.entry.PlanLimit; r.dryRun && hit != nil {
+		_ = r.g.apply(&hitInADryRun{hit.Windows(*r.ending.FinishedAt), r.entry.Backend})
+	}
+	return err
 }
 
 func (r *automationRun) prepares(ctx context.Context) (release func(), err error) {
@@ -152,7 +161,10 @@ func (r *automationRun) IsOver(why error) {
 	default:
 		logf("%s: done [%s]", r.n.name, r.res.Line)
 	}
-	r.ask.answer(r.res, err)
+	if r.byHand() {
+		r.ask.started = !r.started.IsZero()
+		r.ask.answer(r.res, err)
+	}
 }
 
 func (n *automation) isGone() bool { return n.g.automation(n.name) != n }
@@ -274,14 +286,6 @@ func (r *runsAs) apply(w looper.Write, g *graph) error {
 	now.line = &line
 	g.queue.Says(w, r.name, now)
 	return err
-}
-
-func forOccurrence(run runstatus.Run, o occurrence.Actual) runstatus.Run {
-	run.Hook, run.Origin, run.OccurrenceID, run.Occurrence = o.Hook(), o.Stored(), o.ID(), o.Key()
-	if at := o.At(); !at.IsZero() {
-		run.For = &at
-	}
-	return run
 }
 
 func runOutcome(started, finished time.Time, runErr error) runstatus.Run {

@@ -3,83 +3,91 @@
 package engine
 
 import (
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 func TestATimeThatComesWhileItsFileIsBrokenIsMissedLikeAnyOther(t *testing.T) {
-	type mends = func(t *testing.T, a *App, file, whole string)
-	becomes := func(edit func(whole string) string, trusted bool) mends {
-		return func(t *testing.T, a *App, file, whole string) {
-			writeFile(t, file, edit(whole))
-			must(t, a.graph.settle(t.Context()))
-			if trusted {
-				must(t, a.TrustNow("sheet"))
-			}
-		}
-	}
-	asItWas := becomes(func(whole string) string { return whole }, false)
-	withANote := func(whole string) string { return whole + "description: mended\n" }
 	for what, c := range map[string]struct {
-		staleness string
-		mends     mends
-		gaps      bool
-		newest    string
+		staleness, edit string
+		restarts        bool
+		newest          string
 	}{
-		"it's as it was":                    {"100h", asItWas, true, "success"},
-		"it's as it was, but it's too late": {"1ms", asItWas, true, "past the staleness window"},
-		"it's mended and trusted anew":      {"100h", becomes(withANote, true), true, "success"},
-		"it's mended and no longer trusted": {"100h", becomes(withANote, false), true, "it lost its trust"},
-		"it has another schedule": {"100h", becomes(func(whole string) string {
-			return strings.Replace(whole, "0 * * * *", "59 23 31 12 *", 1)
-		}, true), true, "its schedule was edited"},
-		"it's taken away": {"100h", func(t *testing.T, a *App, file, _ string) {
-			must(t, os.RemoveAll(filepath.Dir(file)))
-			must(t, a.graph.settle(t.Context()))
-		}, false, "it was deleted"},
+		"it's as it was":                      {staleness: "100h", newest: "success"},
+		"it's as it was, after a restart":     {staleness: "100h", restarts: true, newest: "success"},
+		"it's as it was, but it's too late":   {staleness: "1ms", newest: "past the staleness window"},
+		"it's another than the one I trusted": {staleness: "100h", edit: "description: mended\n", newest: "success"},
 	} {
-		for _, restarts := range []bool{false, true} {
-			t.Run(what+map[bool]string{true: ", with a restart meanwhile"}[restarts], func(t *testing.T) {
-				on := runsHourly(t, strings.Replace(hourly, "100h", c.staleness, 1))
-				on.goes()
-				on.at(hoursAgo(5).Add(-time.Minute))
-				file := Hooks.file(on.a.Layout, "sheet")
-				whole := mustRead(t, file)
-				writeFile(t, file, "executable: [\n")
+		t.Run(what, func(t *testing.T) {
+			on := runsHourly(t, strings.Replace(hourly, "100h", c.staleness, 1))
+			on.goes()
+			on.at(hoursAgo(5).Add(-time.Minute))
+			file := Hooks.file(on.a.Layout, "sheet")
+			becomes := func(source string) {
+				writeFile(t, file, source)
 				must(t, on.a.graph.settle(t.Context()))
-				on.at(hoursAgo(2).Add(time.Minute))
-				if restarts {
-					on.dies()
-				}
+			}
+			whole := mustRead(t, file)
+			becomes("executable: [\n")
+			on.at(hoursAgo(2).Add(time.Minute))
+			if c.restarts {
+				on.dies()
+			}
+			on.at(time.Now())
+			on.at(time.Now())
+			if runs := timesOf(t, on.a, "sheet"); len(runs) != 0 {
+				t.Fatalf("on record while its file is broken: %q", runs)
+			}
+			becomes(whole + c.edit)
+			if c.edit != "" {
 				on.at(time.Now())
 				on.at(time.Now())
 				if runs := timesOf(t, on.a, "sheet"); len(runs) != 0 {
-					t.Fatalf("on record while its file is broken: %q", runs)
+					t.Fatalf("on record before I trust it again: %q", runs)
 				}
-				c.mends(t, on.a, file, whole)
-				for range 2 {
-					on.at(time.Now())
-					on.p.a.graph.Going.Wait()
-				}
-				runs := ok(history.List(on.a.Layout.History(), history.Filter{Hook: "sheet"}))(t)
-				slices.SortFunc(runs, func(x, y history.Summary) int { return y.For.Compare(*x.For) })
-				if len(runs) == 0 || !runs[0].For.Equal(hoursAgo(0)) || !strings.Contains(string(runs[0].Outcome)+": "+runs[0].Reason, c.newest) {
-					t.Fatalf("on record for its newest time: %+v, want %q", runs, c.newest)
-				}
-				var older []string
-				for _, r := range slices.Backward(runs[1:]) {
+				must(t, on.a.TrustNow("sheet"))
+			}
+			for range 2 {
+				on.at(time.Now())
+				on.p.a.graph.Going.Wait()
+			}
+			var newest string
+			var older []string
+			for _, r := range slices.Backward(ok(history.List(on.a.Layout.History(), history.Filter{Hook: "sheet"}))(t)) {
+				if r.For.Equal(hoursAgo(0)) {
+					newest = string(r.Outcome) + ": " + r.Reason
+				} else {
 					older = append(older, r.For.Local().Format("15"))
 				}
-				if want := map[bool]string{true: hours(5, 4, 3, 2, 1)}[c.gaps]; strings.Join(older, " ") != want {
-					t.Fatalf("on record besides: %q, want %q", older, want)
-				}
-			})
-		}
+			}
+			if !strings.Contains(newest, c.newest) || strings.Join(older, " ") != hours(5, 4, 3, 2, 1) {
+				t.Fatalf("on record for its newest time %q, want %q, and for older ones %q", newest, c.newest, older)
+			}
+		})
+	}
+}
+
+func TestAnotherScheduleCountsFromItsEditThoughItWaitsForTrust(t *testing.T) {
+	on := runsHourly(t, hourly)
+	on.goes()
+	on.at(hoursAgo(1).Add(-time.Minute))
+	file := Hooks.file(on.a.Layout, "sheet")
+	writeFile(t, file, strings.Replace(mustRead(t, file), "0 * * * *", "30 * * * *", 1))
+	must(t, on.a.graph.settle(t.Context()))
+	edited := time.Now()
+	on.at(edited)
+	on.at(edited.Add(time.Hour))
+	must(t, on.a.TrustNow("sheet"))
+	on.at(edited.Add(time.Hour + time.Second))
+	on.p.a.graph.Going.Wait()
+	runs := ok(history.List(on.a.Layout.History(), history.Filter{Hook: "sheet"}))(t)
+	worked := slices.DeleteFunc(slices.Clone(runs), func(r history.Summary) bool { return r.Outcome != runstatus.OutcomeSuccess })
+	if len(worked) != 1 || worked[0].For.Minute() != 30 || slices.ContainsFunc(runs, func(r history.Summary) bool { return r.For.Minute() == 0 && r.For.After(edited) }) {
+		t.Fatalf("on record: %+v", runs)
 	}
 }

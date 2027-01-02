@@ -49,6 +49,19 @@ func (n *providerNode) plan() (p usage.Plan) {
 	return p
 }
 
+type hitInADryRun struct {
+	usage.Windows
+	provider string
+}
+
+func (c *hitInADryRun) apply(w looper.Write, g *graph) error {
+	n := g.provider(c.provider)
+	if n == nil {
+		return nil
+	}
+	return n.hitUnrecorded.Holds(w, n.hitUnrecorded.Load().OrNone().OrLater(c.Windows))
+}
+
 func (n *providerNode) limitsHit() usage.Windows {
 	hit := n.hitUnrecorded.Load().OrNone()
 	n.g.eachRun(func(e *history.Entry) {

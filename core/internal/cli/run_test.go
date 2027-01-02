@@ -81,7 +81,7 @@ func TestAnAutomationGoingIsntDeleted(t *testing.T) {
 	enginetest.Daemon(t, cfg)
 	mustCLI(t, cfg, "start", "r")
 	enginetest.WaitOutcome(t, a, "r", runstatus.OutcomeRunning)
-	cliFails(t, cfg, "r has a run going: stop it first (`"+product.Command+" stop r`)", "automations", "delete", "r")
+	cliFails(t, cfg, "r has a run going: stop it first (`"+product.Command+" stop r --all`)", "automations", "delete", "r")
 	if v := cliJSON[views.HookView](t, cfg, "automations", "show", "r"); v.Actions.Has("delete") {
 		t.Fatalf("delete offered while a run is going: %+v", v.Actions)
 	}

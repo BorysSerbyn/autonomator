@@ -72,10 +72,8 @@ func (n *automation) whyOff(is automationSet) (why string, stays bool) {
 		return "it was deleted", settled
 	case !is.enabled:
 		return "it was paused", true
-	case is.wrong != nil && !n.isOnASchedule():
-		return "its file stopped loading", stays
-	case is.untrusted != nil:
-		return "it lost its trust", stays
+	case !is.listens() && n.lastNotedOnASchedule() == nil:
+		return "it stopped listening", stays
 	}
 	return "", false
 }
@@ -108,8 +106,10 @@ type runningVersion struct {
 
 func (n *automation) goesWith() *runningVersion {
 	for _, j := range n.jobs() {
-		if j.Is.line != nil && j.Is.hasStarted() {
-			return &runningVersion{j.Is.line.ID, j.Is.with}
+		if r, is := j.Work.(interface {
+			goesWith() *automationDefinition
+		}); is && j.Is.line != nil && j.Is.hasStarted() {
+			return &runningVersion{j.Is.line.ID, r.goesWith()}
 		}
 	}
 	return nil
@@ -400,4 +400,11 @@ func (n *automation) mayRun(def *automationDefinition, dryRun bool) error {
 		return said.Errorf("%s isn't trusted to run, even as a dry run: %s", n.name, why)
 	}
 	return said.Errorf("%s isn't trusted to run for real: %s (a dry run needs no trust)", n.name, why)
+}
+
+func (n *automation) lastNotedOnASchedule() *occurrence.OnSince {
+	if is := n.onSince.Load(); is != nil && is.Schedule != "" {
+		return is
+	}
+	return nil
 }

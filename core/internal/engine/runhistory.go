@@ -2,6 +2,7 @@ package engine
 
 import (
 	"cmp"
+	"errors"
 	"slices"
 	"time"
 
@@ -216,6 +217,26 @@ func (n *runHistory) files(w looper.Write, e history.Entry) (history.Entry, erro
 func (n *runHistory) filesAnEnd(w looper.Write, e history.Entry) error {
 	_, err := n.files(w, e)
 	return err
+}
+
+func (n *runHistory) filesOnceItCan(w looper.Write, e history.Entry) {
+	if e, err := n.files(w, e); err != nil {
+		n.toFile.Store(w, new(append(slices.Clone(pointers[*history.Entry](n.toFile.Load().each())), &e)))
+	}
+}
+
+func (n *runHistory) triesToSave(w looper.Write) error {
+	err := n.filed.Change(w, keptRuns.TriesToWrite)
+	if n.unfiled.saved(w, n.name+"'s run history", err); err != nil || n.toFile.Load() == nil {
+		return err
+	}
+	var errs []error
+	n.toFile.Store(w, new(slices.DeleteFunc(slices.Clone(*n.toFile.Load()), func(e *history.Entry) bool {
+		err := n.filesAnEnd(w, *e)
+		errs = append(errs, err)
+		return err == nil
+	})))
+	return errors.Join(errs...)
 }
 
 func (n *runHistory) drops(w looper.Write, ids ...string) error {

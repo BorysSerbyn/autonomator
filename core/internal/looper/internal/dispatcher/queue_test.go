@@ -57,7 +57,7 @@ func working(t *testing.T, does func(w *works)) {
 		ctx, stop := context.WithCancel(t.Context())
 		var oneAtATime sync.Mutex
 		w := &works{stop: stop, heard: func(string) error { return nil }, over: map[string]error{}, ends: map[string]chan struct{}{}}
-		of := &Dispatcher{Going: &going.Count{}, Under: func() context.Context { return ctx }, Moved: func(string) {}, Heard: func(of string) error { return w.heard(of) },
+		of := &Dispatcher{Going: &going.Count{}, Under: func() context.Context { return ctx }, Moved: func(string) {}, IsOver: func(string) {}, Heard: func(of string) error { return w.heard(of) },
 			Write: func(_ context.Context, write func(w state.Write) error) error {
 				oneAtATime.Lock()
 				defer oneAtATime.Unlock()

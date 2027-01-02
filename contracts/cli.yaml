@@ -1169,8 +1169,11 @@ commands:
     jsonOutput: cli/status.schema.json
   - command: stop
     usage: autono stop <routine> [flags]
-    summary: Stop an automation's run in progress (or waiting for its turn), or its catch-up; it's recorded as stopped
+    summary: Stop an automation's run in progress, or the next one waiting for its turn, or its catch-up; it's recorded as stopped
     flags:
+      - name: --all
+        type: bool
+        usage: stop the run going and every one that waits for its turn
       - name: --json
         type: bool
         usage: machine-readable output

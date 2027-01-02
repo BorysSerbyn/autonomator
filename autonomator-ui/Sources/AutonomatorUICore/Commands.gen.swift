@@ -771,8 +771,9 @@ extension CLI {
         return call(Components.Schemas.RunStatus.self, arguments, trailing: trailing)
     }
 
-    public func stop(_ routine: String) -> Result<Components.Schemas.StopOutput, Failure> {
+    public func stop(_ routine: String, all: Bool = false) -> Result<Components.Schemas.StopOutput, Failure> {
         var arguments: [String] = ["stop"]
+        if all { arguments.append("--all") }
         var trailing: [String] = []
         trailing.append(routine)
         return call(Components.Schemas.StopOutput.self, arguments, trailing: trailing)

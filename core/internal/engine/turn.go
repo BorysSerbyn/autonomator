@@ -63,7 +63,7 @@ var errNotDue = errors.New("it's no longer to run")
 
 type cantRunAnyMore struct{ error }
 
-func (n *automation) letsGoOf(r *automationRun, of occurrence.Actual) error {
+func (n *automation) letsGoOf(r *automationRun) error {
 	if r.gap != nil {
 		if _, is := n.stillToRun(*r.gap); !is {
 			return errNotDue
@@ -72,18 +72,42 @@ func (n *automation) letsGoOf(r *automationRun, of occurrence.Actual) error {
 	if !evaluating.Now(n.set).installed && !n.isToTakeAgain() || n.isGone() {
 		return cantRunAnyMore{errors.New("not run: it was deleted while it waited for its turn")}
 	}
-	for _, ev := range of.Observed() {
-		if its, _ := n.g.streamCalled(ev.Stream); its == nil && !r.byHand() {
-			return cantRunAnyMore{errors.New("not run: the stream " + ev.Stream + " was deleted while it waited for its turn")}
+	return nil
+}
+
+func (s *Stream) letsGoOfWhatWaitsOnIt() (each []*askedChange) {
+	for n := range all[*automation](s.g) {
+		if len(n.jobsFrom(s)) > 0 {
+			each = append(each, askedOf(n, func(w looper.Write, n *automation) error { return n.letsGoOfWhatWaitsFor(w, s) }))
 		}
 	}
+	return each
+}
+
+func (n *automation) letsGoOfWhatWaitsFor(w looper.Write, s *Stream) error {
+	if hasFile(s) {
+		return nil
+	}
+	for _, j := range n.jobsFrom(s) {
+		n.g.queue.Removes(w, j.Name, cantRunAnyMore{errors.New("not run: the stream " + s.name + " was deleted while it waited for its turn")})
+	}
 	return nil
+}
+
+func (n *automation) jobsFrom(s *Stream) []itsJob {
+	return slices.DeleteFunc(n.jobs(), func(j itsJob) bool {
+		r := runIn(j)
+		return r == nil || !r.isDue() || !j.HasntStarted() || !slices.ContainsFunc(j.Is.occ.Observed(), func(ev occurrence.Observed) bool { return ev.Stream == s.name })
+	})
 }
 
 func (n *automation) holdsItsJobs(looper.Turn) (looper.Change[*automation], error) {
 	isSettled := func(j itsJob) bool {
 		r := runIn(j)
-		return r == nil || !j.HasntStarted() || n.letsGoOf(r, j.Is.occ) == nil && n.holdsUp(r) == j.Held
+		if r == nil || !j.HasntStarted() {
+			return true
+		}
+		return n.letsGoOf(r) == nil && (waitsForAnswer(j) || n.holdsUp(r) == j.Held)
 	}
 	if !slices.ContainsFunc(n.jobs(), func(j itsJob) bool { return !isSettled(j) }) {
 		return nil, nil
@@ -100,7 +124,7 @@ func (n *automation) holdsItsJobs(looper.Turn) (looper.Change[*automation], erro
 
 func (n *automation) settlesAJob(w looper.Write, j itsJob) (goes bool) {
 	r := runIn(j)
-	if why := n.letsGoOf(r, j.Is.occ); why != nil {
+	if why := n.letsGoOf(r); why != nil {
 		n.g.queue.Removes(w, j.Name, why)
 		return false
 	}
@@ -111,8 +135,10 @@ func (n *automation) settlesAJob(w looper.Write, j itsJob) (goes bool) {
 	return held == ""
 }
 
+func waitsForAnswer(j itsJob) bool { return j.Held == "" && runIn(j).byHand() }
+
 func (n *automation) holdsOrGivesUp(w looper.Write, j itsJob, why string) {
-	if wentOn := j.Held == ""; wentOn && why != "" && runIn(j).byHand() {
+	if waitsForAnswer(j) && why != "" {
 		n.g.queue.Removes(w, j.Name, givenUp{errors.New(why)})
 		return
 	}
@@ -139,19 +165,20 @@ type givenUp struct{ error }
 func (is givenUp) Unwrap() error { return is.error }
 
 type givesUp struct {
-	of  *automationRun
+	of  *automation
+	job string
 	red []problem.Problem
 }
 
-func (c *givesUp) asks(*graph) ([]*askedChange, error) { return asksOf(c.of.n, nil, c.unlessItStarts) }
+func (c *givesUp) asks(*graph) ([]*askedChange, error) { return asksOf(c.of, nil, c.unlessItStarts) }
 
 func (c *givesUp) unlessItStarts(w looper.Write, n *automation) error {
-	j, is := n.jobNamed(c.of.name)
+	j, is := n.jobNamed(c.job)
 	if !is || !j.HasntStarted() || n.settlesAJob(w, j) {
 		return nil
 	}
 	if c.red = n.assess().keepsItFromRunning(); len(c.red) == 0 {
-		n.g.queue.Removes(w, j.Name, givenUp{errors.New(n.holdsUp(c.of))})
+		n.g.queue.Removes(w, j.Name, givenUp{errors.New(n.holdsUp(runIn(j)))})
 		return nil
 	}
 	n.g.queue.Removes(w, j.Name, givenUp{wontStart{c.red}})
