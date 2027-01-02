@@ -70,7 +70,7 @@ runs: run.go runask.go admission.go letgo.go turn.go
 an automation's history: runhistory.go
 what an automation owes: onsince.go owed.go
 what an automation hears: hearswhatsinitsfile.go missed.go
-what's asked for: whatsaskedfor.go
+what's asked for: whatsaskedfor.go commands.go
 when a sensor looks: looking.go
 what it was told of its gaps: toldofgaps.go
 gaps: gaps.go findinggaps.go catchup.go

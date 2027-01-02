@@ -207,7 +207,7 @@ func TestWhatComesWhileTheGraphIsBehindWaitsForItAndRuns(t *testing.T) {
 	without := becomesThe{n, *n.runnable(), *n.trusted.Load()}
 	isBehind := func() {
 		t.Helper()
-		if err := errors.Join(a.change(&without), a.graph.apply(&needsIt)); err != nil || a.graph.needsTakenIn(n) == nil {
+		if err := errors.Join(a.graph.appliesAndSettles(t.Context(), &without), a.graph.apply(&needsIt)); err != nil || a.graph.needsTakenIn(n) == nil {
 			t.Fatalf("the graph isn't behind, so this tests nothing: %v", err)
 		}
 	}

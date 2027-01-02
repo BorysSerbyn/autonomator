@@ -16,14 +16,16 @@ import (
 const whatsAskedFor looper.Stream[ask] = "what's asked for"
 
 type ask struct {
-	what request
-	run  *runAsk
+	what   request
+	run    *runAsk
+	change *askedChange
 }
 
 type request string
 
 const (
 	aRun             request = "run"
+	aChange          request = "a change"
 	aCheck           request = "a check"
 	itsFiles         request = "its files"
 	theUsage         request = "its usage"
@@ -39,7 +41,7 @@ func (r request) to[T statustree.Node](things ...T) (evs []looper.Event) {
 	return evs
 }
 
-func (r request) about(n statustree.Node) looper.FromOutside {
+func (r request) about(n looper.Keyed) looper.FromOutside {
 	return whatsAskedFor.Only(string(r), func(_ string, is ask) bool { return is.what == r }).About(n)
 }
 

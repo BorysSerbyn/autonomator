@@ -317,7 +317,7 @@ func (a *App) installPageHere(ctx context.Context, id, shown string, log io.Writ
 	}
 	taken := &templatesTaken{Approvals: r.approvals, TurnOn: r.turnsOn}
 	if !r.Installed {
-		taken.Page = &fileWritten{write: a.listsPage(id, true), of: func(g *graph) hasAFile { return g.config() }}
+		taken.Page = id
 	}
 	note := r.note()
 	if err = atomicfile.WriteJSON(a.Layout.comingTo(id), note); err == nil {

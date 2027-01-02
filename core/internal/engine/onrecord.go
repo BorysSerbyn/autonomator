@@ -2,6 +2,7 @@ package engine
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -157,11 +158,17 @@ func (n *runHistory) triesToSave(w looper.Write) error {
 	return errors.Join(errs...)
 }
 
-func (n *automation) canBeRecorded() error {
+type isToBeSaved struct{ of *runHistory }
+
+func (c isToBeSaved) asks(*graph) ([]*askedChange, error) {
+	return asksOf(c.of, nil, func(w looper.Write, n *runHistory) error { return n.triesToSave(w) })
+}
+
+func (n *automation) canBeRecorded(ctx context.Context) error {
 	if !n.history().cantBeSaved() {
 		return nil
 	}
-	if err := n.g.apply(&changeOf[*runHistory]{n.history(), func(w looper.Write, n *runHistory) error { return n.triesToSave(w) }}); err != nil {
+	if _, err := n.g.heeds(ctx, isToBeSaved{n.history()}); err != nil {
 		return errors.New("its run history can't be saved: " + innermost(err))
 	}
 	return nil

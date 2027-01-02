@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -100,29 +101,32 @@ type trusted struct {
 	At        time.Time
 }
 
-func (c *trusted) owners(g *graph) (map[string]needsTrust, error) {
-	owners := map[string]needsTrust{}
-	for key := range c.Approvals {
+func (c *trusted) asks(g *graph) (each []*askedChange, err error) {
+	for _, key := range slices.Sorted(maps.Keys(c.Approvals)) {
 		o, _ := g.thingAt(key).(needsTrust)
-		if o == nil || !hasFile(o) {
+		if o == nil {
 			return nil, fmt.Errorf("%s isn't installed", calledByKey(key))
 		}
-		if err := g.needsTakenIn(o); err != nil {
+		if err := g.mayBeTrusted(o); err != nil {
 			return nil, err
 		}
-		owners[key] = o
+		each = append(each, askedOf(o, c.trusts))
 	}
-	return owners, nil
+	return each, nil
 }
 
-func (c *trusted) apply(w looper.Write, g *graph) error {
-	owners, err := c.owners(g)
-	if err != nil {
+func (g *graph) mayBeTrusted(o needsTrust) error {
+	if !hasFile(o) {
+		return fmt.Errorf("%s isn't installed", calledByKey(o.Key()))
+	}
+	return g.needsTakenIn(o)
+}
+
+func (c *trusted) trusts(w looper.Write, o needsTrust) error {
+	if err := o.tendedBy().g.mayBeTrusted(o); err != nil {
 		return err
 	}
-	for key, ap := range c.Approvals {
-		owners[key].installed().trusted.Store(w, &trust.Record{Approval: ap.Normalized(), TrustedAt: c.At})
-	}
+	o.installed().trusted.Store(w, &trust.Record{Approval: c.Approvals[o.Key()].Normalized(), TrustedAt: c.At})
 	return nil
 }
 

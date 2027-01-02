@@ -138,33 +138,43 @@ type givenUp struct{ error }
 
 func (is givenUp) Unwrap() error { return is.error }
 
-type givesUp struct{ of *automationRun }
+type givesUp struct {
+	of  *automationRun
+	red []problem.Problem
+}
 
-func (c *givesUp) apply(w looper.Write, g *graph) error {
-	n := c.of.n
+func (c *givesUp) asks(*graph) ([]*askedChange, error) { return asksOf(c.of.n, nil, c.unlessItStarts) }
+
+func (c *givesUp) unlessItStarts(w looper.Write, n *automation) error {
 	j, is := n.jobNamed(c.of.name)
 	if !is || !j.HasntStarted() || n.settlesAJob(w, j) {
 		return nil
 	}
-	red := n.assess().keepsItFromRunning()
-	if len(red) == 0 {
-		g.queue.Removes(w, j.Name, givenUp{errors.New(n.holdsUp(c.of))})
+	if c.red = n.assess().keepsItFromRunning(); len(c.red) == 0 {
+		n.g.queue.Removes(w, j.Name, givenUp{errors.New(n.holdsUp(c.of))})
 		return nil
 	}
-	g.queue.Removes(w, j.Name, givenUp{wontStart{red}})
-	return g.saysWhatStopsARun(w, red)
+	n.g.queue.Removes(w, j.Name, givenUp{wontStart{c.red}})
+	return nil
 }
 
-func (g *graph) saysWhatStopsARun(w looper.Write, because []problem.Problem) error {
+type stopsARun []problem.Problem
+
+func (because stopsARun) asks(g *graph) ([]*askedChange, error) {
+	return asksOf(g.notifyTool(), nil, because.isTold)
+}
+
+func (because stopsARun) isTold(w looper.Write, n *notifyTool) error {
 	var errs []error
 	for _, p := range because {
 		if p.Quiet || p.Failed != nil {
 			continue
 		}
 		broken := whatsBroken(p)
-		if key := broken.On.(statustree.Node).Key(); !g.notifyTool().told().Red(key) {
+		if key := broken.On.(statustree.Node).Key(); !n.told().Red(key) {
 			told := reporters.RedNotice(key, broken.Reason(), time.Now())
-			errs = append(errs, Notification{told}.apply(w, g))
+			_, err := n.file(w, Notification{told}.notified().Notice)
+			errs = append(errs, err)
 			logf("notified: %s", told.Says())
 		}
 	}
@@ -194,14 +204,14 @@ func (n *automation) triesFirst(ctx context.Context) {
 	defer done()
 	below := slices.Collect(withAllBelow(n))
 	began := n.g.looksAt(enough, below...)
-	var tryAgain []Mutation
+	var tryAgain isNeededNow
 	for _, of := range below {
 		if of.tendedBy().anActuatorFailed() {
-			tryAgain = append(tryAgain, &isNeededNow{of})
+			tryAgain = append(tryAgain, of)
 		}
 	}
 	if len(tryAgain) > 0 {
-		_ = n.g.appliesAndSettles(enough, tryAgain...)
+		_ = n.g.does(enough, tryAgain)
 	}
 	n.g.looksAgainWhileItActs(enough, began, n.isReady, below...)
 }
@@ -229,11 +239,16 @@ func (g *graph) looksAgainWhileItActs(ctx context.Context, began time.Time, isSo
 	}
 }
 
-type isNeededNow struct{ of thing }
+type isNeededNow []thing
 
-func (c *isNeededNow) apply(w looper.Write, _ *graph) error {
-	c.of.tendedBy().IsNeededNow(w)
-	return nil
+func (all isNeededNow) asks(*graph) (each []*askedChange, err error) {
+	for _, n := range all {
+		each = append(each, askedOf(n, func(w looper.Write, n thing) error {
+			n.tendedBy().IsNeededNow(w)
+			return nil
+		}))
+	}
+	return each, nil
 }
 
 func claimFor(ns []need, by statustree.Node, holds bool) *appsClaimed {

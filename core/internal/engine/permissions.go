@@ -224,9 +224,10 @@ type permissionRequested struct {
 	At   time.Time
 }
 
-func (c *permissionRequested) apply(w looper.Write, g *graph) error {
-	p := g.permission(c.Name)
-	return p.request.Holds(w, askedFor{at: c.At, was: p.state.Load().is()})
+func (c *permissionRequested) asks(g *graph) ([]*askedChange, error) {
+	return asksOf(g.permission(c.Name), nil, func(w looper.Write, p *Permission) error {
+		return p.request.Holds(w, askedFor{at: c.At, was: p.state.Load().is()})
+	})
 }
 
 func (p *Permission) described(is *statustree.Status, state *permissionState) DependencyFacts {

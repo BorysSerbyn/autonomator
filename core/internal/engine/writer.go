@@ -6,21 +6,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 )
 
-func (g *graph) apply(ms ...Mutation) error { return g.applyFor(context.Background(), ms...) }
+func (g *graph) apply(m Mutation) error { return g.Write(context.Background(), g.changing(m)) }
 
-func (g *graph) applyFor(by context.Context, ms ...Mutation) error {
-	return g.Write(by, g.changing(ms))
-}
-
-func (g *graph) changing(ms []Mutation) func(w looper.Write) error {
-	return func(w looper.Write) error {
-		for _, m := range ms {
-			if err := m.apply(w, g); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
+func (g *graph) changing(m Mutation) func(w looper.Write) error {
+	return func(w looper.Write) error { return m.apply(w, g) }
 }
 
 type Mutation interface {

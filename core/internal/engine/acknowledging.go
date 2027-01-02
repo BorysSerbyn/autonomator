@@ -21,8 +21,8 @@ type acknowledgeAct struct {
 	All bool
 }
 
-func (x *acknowledgeAct) act(_ context.Context, d *daemon, _ io.Writer) (any, error) {
-	return d.live.acknowledge(x.IDs, x.All)
+func (x *acknowledgeAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	return d.live.acknowledge(ctx, x.IDs, x.All)
 }
 
 type ClickOutput struct {

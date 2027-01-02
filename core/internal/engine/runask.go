@@ -3,6 +3,7 @@ package engine
 import (
 	"cmp"
 	"context"
+	"errors"
 )
 
 func (g *graph) asks(ctx context.Context, ask *runAsk) {
@@ -21,9 +22,19 @@ func (g *graph) asks(ctx context.Context, ask *runAsk) {
 	}
 	g.Going.Go(func() {
 		n.triesFirst(ask.ctx)
-		if err := g.apply(&givesUp{ask.run}); err != nil {
+		if err := g.givesUp(ask.run); err != nil {
 			logf("%s: %v", name, err)
 		}
 		ask.begins()
 	})
+}
+
+func (g *graph) givesUp(r *automationRun) error {
+	c := &givesUp{of: r}
+	_, err := g.heeds(context.Background(), c)
+	if len(c.red) > 0 {
+		_, untold := g.heeds(context.Background(), stopsARun(c.red))
+		err = errors.Join(err, untold)
+	}
+	return err
 }

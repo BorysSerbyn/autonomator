@@ -131,6 +131,9 @@ func (l *Loop) adds(w Write, x Thing, how string) {
 		l.app.app().tends()
 	}
 	x.Tend()
+	if l.EachHas != nil {
+		l.EachHas(x)
+	}
 	n.seesWhatsStuck(w)
 	n.asksToExist(x.Key())
 	Covers(x, ChangeToIts(l.app, WhatExists), ChangeToWhatIts(x, &n.lines))

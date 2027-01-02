@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -132,7 +133,7 @@ func TestNothingIsSavedWhileNothingHappens(t *testing.T) {
 	happening := func() {
 		now = now.Add(30 * time.Second)
 		tick(now)
-		must(t, a.graph.apply(&streamReading{Name: cal, Read: streams.Read{At: now, Polled: true}}, toldByTheApp(watchingForWakes.Saying(woke{at: now}))))
+		must(t, errors.Join(a.graph.apply(&streamReading{Name: cal, Read: streams.Read{At: now, Polled: true}}), a.graph.apply(toldByTheApp(watchingForWakes.Saying(woke{at: now})))))
 	}
 	happening()
 	before := saved()

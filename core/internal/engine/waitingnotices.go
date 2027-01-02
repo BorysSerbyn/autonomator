@@ -3,14 +3,13 @@ package engine
 import (
 	"slices"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 )
 
 type waitingNotices struct{ held looper.Value[[]string] }
 
 type keepsWaitingNotices interface {
-	statustree.Node
+	thing
 	waitingNotices() *waitingNotices
 }
 

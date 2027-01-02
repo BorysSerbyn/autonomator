@@ -19,7 +19,7 @@ const givenToARun = "runContext"
 const automationsNode, makesItsHook = "automation", "automates"
 
 var (
-	changeMemory = map[string][]string{"Loop": {"Write", "WriteAndFollow"}, "graph": {"apply", "applyFor", "applies", "appliesAndSettles"}, "App": {"change"}}
+	changeMemory = map[string][]string{"Loop": {"Write", "WriteAndFollow"}, "graph": {"apply", "appliesAndSettles", "heeds", "does"}, "App": {"change"}}
 	askTheDaemon = []string{"requested", "answered"}
 )
 

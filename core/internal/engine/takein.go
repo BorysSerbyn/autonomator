@@ -92,23 +92,32 @@ type fileWritten struct {
 	taken  func(g *graph) error
 }
 
-func (c *fileWritten) apply(w looper.Write, g *graph) error {
+func (c *fileWritten) asks(g *graph) ([]*askedChange, error) {
+	if c.of != nil {
+		if of := c.of(g); of != nil {
+			return asksOf(of, nil, func(w looper.Write, of hasAFile) error {
+				err := c.writes(g)
+				if err == nil {
+					of.rewrote(w)
+				}
+				return err
+			})
+		}
+	}
+	return asksOf(g.dataFolder(), nil, func(looper.Write, *dataFolder) error { return c.writes(g) })
+}
+
+func (c *fileWritten) writes(g *graph) error {
 	if c.unless != nil {
 		if err := c.unless(g); err != nil {
 			return err
 		}
 	}
-	if err := c.write(); err != nil || c.of == nil {
-		return err
-	}
-	if of := c.of(g); of != nil {
-		of.rewrote(w)
-	}
-	return nil
+	return c.write()
 }
 
 func (a *App) writesFile(ctx context.Context, c *fileWritten) error {
-	heeded, err := a.graph.applies(ctx, c)
+	heeded, err := a.graph.heeds(ctx, c)
 	if err != nil {
 		return err
 	}

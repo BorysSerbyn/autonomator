@@ -33,7 +33,7 @@ func (p *pipeline) runAsked(ctx context.Context, q RunAsked, log io.Writer) (*Ru
 	if err := n.mayRun(d, q.DryRun); err != nil {
 		return nil, err
 	}
-	if err := n.canBeRecorded(); err != nil {
+	if err := n.canBeRecorded(ctx); err != nil {
 		return nil, err
 	}
 	if !q.Detach {
@@ -79,7 +79,7 @@ func (p *pipeline) stopAsked(ctx context.Context, x stopAct) (Stopped, error) {
 		return Stopped{}, errors.New(name + " isn't running")
 	}
 	if endsTheCatchUp {
-		if err := g.appliesAndSaves(ctx, &catchUpEnded{Name: name, Stopped: true}); err != nil {
+		if err := g.doesAndSaves(ctx, &catchUpEnded{Name: name, Stopped: true}); err != nil {
 			return Stopped{}, err
 		}
 	}

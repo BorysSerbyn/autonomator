@@ -25,17 +25,12 @@ func aMinuteOf(over func(context.Context) error) (settled func(context.Context) 
 	}
 }
 
-func (g *graph) applies(ctx context.Context, ms ...Mutation) (settled func(context.Context) error, err error) {
-	over, err := g.WriteAndFollow(ctx, g.changing(ms))
-	return aMinuteOf(over), err
-}
-
-func (g *graph) appliesAndSettles(ctx context.Context, ms ...Mutation) error {
-	settled, err := g.applies(ctx, ms...)
+func (g *graph) appliesAndSettles(ctx context.Context, m Mutation) error {
+	over, err := g.WriteAndFollow(ctx, g.changing(m))
 	if err != nil {
 		return err
 	}
-	return settled(ctx)
+	return aMinuteOf(over)(ctx)
 }
 
 func (g *graph) follows(ctx context.Context, evs []looper.Event) error {

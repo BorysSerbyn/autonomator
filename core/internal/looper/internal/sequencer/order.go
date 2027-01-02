@@ -7,6 +7,7 @@ type Kind int
 const (
 	Builder Kind = iota
 	Sensor
+	Asked
 	Automator
 	Unawaited
 	Controller
@@ -18,12 +19,13 @@ const (
 
 var waitsFor = [kinds][]Kind{
 	Sensor:     {Builder},
+	Asked:      {Builder},
 	Automator:  {Builder},
 	Unawaited:  {Builder},
 	Controller: {Builder},
-	Evaluator:  {Builder, Controller},
-	Actuator:   {Builder, Controller, Evaluator},
-	Reporter:   {Builder, Controller, Evaluator},
+	Evaluator:  {Builder, Asked, Controller},
+	Actuator:   {Builder, Asked, Controller, Evaluator},
+	Reporter:   {Builder, Asked, Controller, Evaluator},
 }
 
 func (s *Sequencer) mayGo(kind Kind) bool {
