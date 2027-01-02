@@ -19,15 +19,16 @@ func (n *automation) keepsSinceWhenItsOn() {
 }
 
 func (n *automation) notesSinceWhenItsOn(on looper.Turn) (looper.Change[*automation], error) {
-	def, was := n.whileOn(), n.onSince.Load()
+	def, was := n.runnable(), n.onSince.Load()
+	off, _ := n.whyOff(evaluating.Now(n.set))
 	of, why := n.letsGoOf()
 	hasYetToLetGo := n.lastNotedOnASchedule() != nil && (n.g.clock().read().lastTick().IsZero() || len(of.times) > 0)
-	if why == "" || n.isToTakeAgain() || hasYetToLetGo || def == nil && was == nil {
+	if why == "" || n.isToTakeAgain() || hasYetToLetGo || off != "" && was == nil {
 		return nil, nil
 	}
 	return func(w looper.Write, n *automation) error {
 		var is *occurrence.OnSince
-		if def != nil {
+		if off == "" && def != nil {
 			is = &occurrence.OnSince{ListensTo: def.listensTo(), Since: on.Began()}
 		}
 		n.onSince.Store(w, is)
@@ -57,8 +58,8 @@ func (n *automation) followsTheClockBack(looper.Turn) (looper.Change[*automation
 }
 
 func (n *automation) isToStartOver() bool {
-	is, def := n.onSince.Load(), n.whileOn()
-	return def != nil && (is == nil || is.ListensTo != def.listensTo())
+	is, def := n.onSince.Load(), n.runnable()
+	return n.enabled() && def != nil && (is == nil || is.ListensTo != def.listensTo())
 }
 
 func (x *automationDefinition) listensTo() occurrence.ListensTo {
