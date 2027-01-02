@@ -302,7 +302,7 @@ func TestATimeThatComesAsTheDaemonStopsWaitsOnRecord(t *testing.T) {
 	ctx, stop := context.WithCancel(context.Background())
 	stop()
 	n := a.graph.automation("acts")
-	waitsInLine(a, occurrence.At("acts", occurrence.OnEvent, hoursAgo(0))).Work.Does(ctx)
+	dueJob(a, occurrence.At("acts", occurrence.OnEvent, hoursAgo(0))).Work.Does(ctx)
 	if waits := n.waits(); len(n.itsJobs()) > 0 || len(waits) != 1 || !waits[0].At().Equal(hoursAgo(0)) {
 		t.Fatalf("it ran as %+v, on record: %+v", n.itsJobs(), waits)
 	}

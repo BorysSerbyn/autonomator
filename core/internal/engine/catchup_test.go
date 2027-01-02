@@ -475,10 +475,13 @@ func TestACatchUpIsOverWithItsLastGapWhateverElseRuns(t *testing.T) {
 
 type holdsItsTurn chan struct{}
 
-func (h holdsItsTurn) Does(context.Context) (left func(ctx context.Context)) { <-h; return nil }
-func (holdsItsTurn) NothingLeft() bool                                       { return false }
-func (holdsItsTurn) Queued(time.Time)                                        {}
-func (holdsItsTurn) Dropped(error)                                           {}
+func (h holdsItsTurn) Does(context.Context) dispatch.Went { <-h; return dispatch.Went{} }
+func (holdsItsTurn) NothingLeft() bool                    { return false }
+func (holdsItsTurn) MayBegin() bool                       { return true }
+func (holdsItsTurn) IsFor(occurrence.Actual)              {}
+func (holdsItsTurn) IsHeldUp()                            {}
+func (holdsItsTurn) Queued(time.Time)                     {}
+func (holdsItsTurn) Dropped(error)                        {}
 
 func TestACatchUpDoesntAskTwiceForAGapWhoseRunShowsNoLineYet(t *testing.T) {
 	a := testApp(t)

@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -105,20 +104,17 @@ func (n *runHistory) turnsAwayWhatWontRun(_ context.Context, _ *App, again tryAg
 }
 
 func (n *automation) wontRun(now time.Time) (away []*turnedAway) {
-	owes, is := n.owes(), evaluating.Now(n.set)
-	off, stays := n.whyOff(is)
-	if edited := n.timesToLetGoOf(); off == "" && len(edited) > 0 {
-		owes, off, stays = owed{times: edited}, "its schedule was edited", true
+	if of, why := n.letsGoOf(); why != "" {
+		away = n.awayWith(of, n.wasTurnedOff(why))
 	}
-	if owes.nothing() || off != "" && !stays {
-		return nil
+	def := n.whileOn()
+	if def == nil {
+		return away
 	}
-	away = n.passesOver(owes.times)
-	def := is.runnable()
-	for _, what := range owes.each(n.name, def != nil && def.Config.Batch) {
-		if off != "" {
-			away = append(away, notRun(what, stoppedWaiting(nil, n.wasTurnedOff(off))))
-		} else if late, stale := what.Stale(now, def.Config.Staleness); stale {
+	is := n.owes()
+	away = append(away, n.passesOver(is.times)...)
+	for _, what := range is.each(n.name, def.Config.Batch) {
+		if late, stale := what.Stale(now, def.Config.Staleness); stale {
 			away = append(away, itMissed(what, late, nil))
 		}
 	}
@@ -156,22 +152,6 @@ func wasPassedOver(occ occurrence.Actual) *turnedAway {
 
 func oneTooMany(most int, of string) runstatus.Run {
 	return droppedRun(nil, fmt.Sprintf("not run: %d %s of it were waiting already", most, of))
-}
-
-func (n *automation) turnsAwayWhatWaits(why string) (some bool, err error) {
-	for more := true; more && err == nil; {
-		err = n.g.writer.apply(&changeOf[*runHistory]{n.history(), func(of *runHistory) error {
-			is := n.owes()
-			away := n.passesOver(is.times)
-			for _, what := range is.each(n.name, false) {
-				away = append(away, notRun(what, stoppedWaiting(nil, why)))
-			}
-			some = some || len(away) > 0
-			away, more = aFew(away)
-			return of.turnsAwayEach(away)
-		}})
-	}
-	return some, err
 }
 
 func (n *runHistory) turnsAwayEach(away []*turnedAway) error {
@@ -264,7 +244,7 @@ func (n *automation) way(why occurrence.Actual) dispatch.Way {
 	w := dispatch.Way{OnlyLatest: isDue && why.IsATime()}
 	if def := n.runnable(); def != nil {
 		if w.OneAtATime = def.Config.Queued; isDue {
-			w.OnlyLatest, w.StaleAfter = why.IsATime() || def.Config.Batch, def.Config.Staleness
+			w.InBatches, w.StaleAfter = def.Config.Batch && !why.IsATime(), def.Config.Staleness
 		}
 	}
 	return w

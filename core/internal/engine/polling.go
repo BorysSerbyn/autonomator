@@ -23,7 +23,7 @@ func (g *graph) polls(s *Stream) {
 
 func (s *Stream) poll(ctx context.Context, _ *App, by sequencer.Fired) (ownChange[*Stream], error) {
 	should := s.goal.Load()
-	if !should.isPolled() {
+	if !should.isPolled() || s.g.lacksAutomations() {
 		return nil, nil
 	}
 	is, last := s.opens(should.of), s.state().PolledAt(readsAfresh(by))

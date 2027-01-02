@@ -129,13 +129,12 @@ func TestARunWaitingAsWhatItReliesOnTurnsRedLeavesNothing(t *testing.T) {
 	trustedProgram(t, a, "sheet", "on: {stream: app-events}\nrelies-on: [analysis]\n", "true\n")
 	setEnabled(t, a, "analysis", true)
 	setEnabled(t, a, "sheet", true)
-	j := waitsInLine(a, occurrence.Of("sheet", occurrence.OnEvent, occurrence.Observed{ID: "1", At: time.Now(), Stream: "app-events"}))
 	recordRan(t, a, "analysis", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeFailed})
 	n := a.graph.automation("sheet")
-	if err := j.Work.(*automationRun).run(t.Context()); err == nil {
-		t.Fatal("it ran while what it relies on is red")
+	isHeldUp(t, n, occurrence.Observed{ID: "1", At: time.Now(), Stream: "app-events"})
+	if last := n.lastRun(); last != nil || len(n.waits()) != 1 {
+		t.Fatalf("its last run: %+v, and waiting: %+v", last, n.waits())
 	}
-	waitUntil(t, "nothing recorded, and it waiting for what it relies on", func() bool { return n.lastRun() == nil && len(n.waits()) == 1 })
 }
 
 func TestWhatAnAutomationNeedsIsntNeededByTheOneThatReliesOnIt(t *testing.T) {

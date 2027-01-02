@@ -27,7 +27,11 @@ func newPipeline(ctx context.Context, a *App) *pipeline {
 		}
 	}
 	p.runner = &streams.Runner{Under: ctx, UntilAwake: sysenv.UntilFullyAwake, MinBackoff: time.Second, Log: logf, ReadsFrom: a.graph.readsFrom,
-		Change: func(stream string, r streams.Read) { writes(stream, &streamReading{stream, r}) }, Ended: func(stream string) { writes(stream, &streamEnded{stream}) }}
+		Change: func(stream string, r streams.Read) {
+			if a.graph.onceWhoHearsItIsKnown(ctx, stream) == nil {
+				writes(stream, &streamReading{stream, r})
+			}
+		}, Ended: func(stream string) { writes(stream, &streamEnded{stream}) }}
 	p.sequencer.RunsUnder(ctx)
 	p.disp.RunsUnder(ctx)
 	return p

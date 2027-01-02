@@ -6,9 +6,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -24,7 +27,8 @@ func whatWaitedOnStreamsIsNotRun(a *App, _ secrets.Store) error {
 			At    time.Time `json:"at"`
 			Waits struct {
 				occurrence.Observed
-				For []string `json:"heardBy"`
+				For     []string `json:"heardBy"`
+				MoreMay bool     `json:"moreMayHear"`
 			} `json:"handsOn"`
 		}
 		raw, err := os.ReadFile(path)
@@ -40,6 +44,13 @@ func whatWaitedOnStreamsIsNotRun(a *App, _ secrets.Store) error {
 		for _, name := range was.Waits.For {
 			waits[name] = append(waits[name], ev)
 		}
+		if was.Waits.MoreMay {
+			for _, name := range l.whoListensTo(ev) {
+				if !slices.Contains(was.Waits.For, name) {
+					waits[name] = append(waits[name], ev)
+				}
+			}
+		}
 	}
 	if a.graph != nil && len(waits) > 0 {
 		return leftAsIs(errWaitsForStart)
@@ -51,6 +62,25 @@ func whatWaitedOnStreamsIsNotRun(a *App, _ secrets.Store) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+func (l Layout) whoListensTo(ev occurrence.Observed) (names []string) {
+	for _, key := range l.savedKeys() {
+		name, is := strings.CutPrefix(key, automationKey)
+		if !is || !l.wasOn(name) || !ev.Reaches(name) {
+			continue
+		}
+		if d, err := l.parsed(name); err == nil && d.On != nil && d.On.Stream == ev.Stream && d.On.Matches(ev.Type) {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+func (l Layout) wasOn(name string) bool {
+	is, _ := atomicfile.ReadStates(l.StateOf(automationKey + name))
+	paused, _ := atomicfile.Load[*pause](is, "paused")
+	return paused == nil && l.trustedAs(name) != nil
 }
 
 func (l Layout) arentRun(name string, evs []occurrence.Observed) error {

@@ -27,7 +27,7 @@ func (w listening) due(name string, at time.Time) (goes func() error) {
 	if def := n.runnable(); def.On != nil {
 		why = occurrence.Of(name, occurrence.OnEvent, event(at.Format(time.RFC3339Nano), def.On.Type, at))
 	}
-	j := waitsInLine(w.a, why)
+	j := dueJob(w.a, why)
 	return func() error { return w.goes(n, j.Why) }
 }
 

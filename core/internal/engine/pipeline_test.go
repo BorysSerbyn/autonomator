@@ -215,7 +215,7 @@ func TestPausingAStreamLeavesARoutineQueuedBehindItsWork(t *testing.T) {
 	p := listen(t, a)
 	p.prints("inbox", []occurrence.Observed{{ID: "1", Type: "email.received", At: time.Now(), Stream: "inbox"}})
 	<-m.started
-	must(t, p.disp.Take(t.Context(), waitsInLine(a, occurrence.At("standup", occurrence.OnEvent, time.Now()))))
+	must(t, p.disp.Take(t.Context(), dueJob(a, occurrence.At("standup", occurrence.OnEvent, time.Now()))))
 	if _, err := asked(a).SetEnabled(Streams, "inbox", false); err != nil {
 		t.Fatal(err)
 	}
@@ -450,13 +450,8 @@ func TestWhatABatchTakesAlongHasNoJobOfItsOwn(t *testing.T) {
 	must(t, a.graph.writer.apply(&changeOf[*clockStream]{a.graph.clock(), func(n *clockStream) error { return n.woke.holds(now.Add(2*time.Second - WakeSettle)) }}))
 	p.prints("inbox", []occurrence.Observed{event("1", "email.received", now)})
 	waitUntil(t, "its run waits, as the computer just woke", func() bool { return len(a.graph.disp.Shown("triage")) == 1 })
-	second := event("2", "email.received", now)
-	p.prints("inbox", []occurrence.Observed{second})
+	p.prints("inbox", []occurrence.Observed{event("2", "email.received", now)})
 	<-m.started
-	isFor(2)
-	late := a.graph.automation("triage").jobFor(occurrence.Of("triage", occurrence.OnEvent, from("inbox", []occurrence.Observed{second})...), nil)
-	late.Work.(*automationRun).missed = true
-	must(t, a.graph.disp.Take(t.Context(), *late))
 	isFor(2)
 	close(m.gate)
 	p.sequencer.Going.Wait()
@@ -694,7 +689,7 @@ func TestSayingARunWaitsAfterItRanLeavesItAsItRan(t *testing.T) {
 	addStream(t, a, "inbox", "executable: ./watch\nmode: live\n", "true\n")
 	addOnEvents(t, a, "triage", "triage.prompt", "---\nautonomator.on: {stream: inbox}\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
 	p := listen(t, a)
-	j := waitsInLine(a, occurrence.Of("triage", occurrence.OnEvent, occurrence.Observed{ID: "1", Type: "email.received", At: time.Now(), Stream: "inbox"}))
+	j := dueJob(a, occurrence.Of("triage", occurrence.OnEvent, occurrence.Observed{ID: "1", Type: "email.received", At: time.Now(), Stream: "inbox"}))
 	must(t, p.disp.Take(t.Context(), j))
 	p.sequencer.Going.Wait()
 	p.disp.Applies(t.Context(), func() dispatch.Change { return dispatch.Change{Waits: j.Work, Since: time.Now()} })
@@ -883,7 +878,7 @@ func TestARunWhoseAppIsBeingOpenedShowsAsQueuedAndCanBeStopped(t *testing.T) {
 	for what, comes := range map[string]func(a *App) occurrence.Actual{
 		"by hand": func(*App) occurrence.Actual { return occurrence.At("sheet", occurrence.Manual, time.Now()) },
 		"due": func(a *App) occurrence.Actual {
-			return waitsInLine(a, occurrence.Of("sheet", occurrence.OnEvent, event("1", "meeting.started", time.Now()))).Why
+			return dueJob(a, occurrence.Of("sheet", occurrence.OnEvent, event("1", "meeting.started", time.Now()))).Why
 		},
 	} {
 		t.Run(what, func(t *testing.T) {

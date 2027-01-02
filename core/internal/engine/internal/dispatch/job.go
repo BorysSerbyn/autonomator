@@ -15,6 +15,8 @@ import (
 var (
 	ErrFull    = fmt.Errorf("not run: %d runs of it are waiting already", MaxPending)
 	ErrGaveWay = errors.New("a newer run of it goes in its place")
+
+	ErrTooManyHeldUp = fmt.Errorf("not run: %d events of it were waiting already", MaxHeldUp)
 )
 
 type Job struct {
@@ -25,13 +27,23 @@ type Job struct {
 	atOnce func(ctx context.Context) error
 	at     time.Time
 	taken  time.Time
+
+	cantBegin bool
 }
 
 type Work interface {
 	NothingLeft() bool
-	Does(ctx context.Context) (left func(ctx context.Context))
+	MayBegin() bool
+	Does(ctx context.Context) Went
+	IsFor(why occurrence.Actual)
+	IsHeldUp()
 	Queued(since time.Time)
 	Dropped(why error)
+}
+
+type Went struct {
+	StillWaits bool
+	Left       func(ctx context.Context)
 }
 
 func AtOnce(does func(ctx context.Context) error) *Job { return &Job{atOnce: does} }
@@ -39,6 +51,7 @@ func AtOnce(does func(ctx context.Context) error) *Job { return &Job{atOnce: doe
 type Way struct {
 	OneAtATime bool
 	OnlyLatest bool
+	InBatches  bool
 	StaleAfter time.Duration
 }
 

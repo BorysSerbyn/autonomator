@@ -361,19 +361,22 @@ type madeUp struct {
 	with *automationDefinition
 }
 
-func (m *madeUp) Does(ctx context.Context) (left func(ctx context.Context)) {
+func (m *madeUp) Does(ctx context.Context) dispatch.Went {
 	m.of.g.disp.Going.Ends()
 	defer m.of.g.disp.Going.Begins()
 	select {
 	case <-m.over:
 	case <-ctx.Done():
 	}
-	return nil
+	return dispatch.Went{}
 }
 
-func (m *madeUp) NothingLeft() bool { return false }
-func (m *madeUp) Queued(time.Time)  {}
-func (m *madeUp) Dropped(error)     {}
+func (m *madeUp) NothingLeft() bool       { return false }
+func (m *madeUp) MayBegin() bool          { return true }
+func (m *madeUp) IsFor(occurrence.Actual) {}
+func (m *madeUp) IsHeldUp()               {}
+func (m *madeUp) Queued(time.Time)        {}
+func (m *madeUp) Dropped(error)           {}
 
 func (m *madeUp) goesWith() *automationDefinition { return m.with }
 
@@ -454,9 +457,6 @@ func recordRun(a *App, occ occurrence.Actual, run runstatus.Run) {
 }
 
 func recordMissed(a *App, why occurrence.Actual, run runstatus.Run) {
-	if !why.IsATime() {
-		waitsInLine(a, why)
-	}
 	n := a.graph.automation(why.Hook())
 	if n.stillOwed(why).Empty() {
 		return
@@ -466,6 +466,14 @@ func recordMissed(a *App, why occurrence.Actual, run runstatus.Run) {
 }
 
 func (n *automation) waits() []occurrence.Actual { return n.owes().each(n.name, false) }
+
+func isHeldUp(t *testing.T, n *automation, evs ...occurrence.Observed) {
+	t.Helper()
+	for _, ev := range evs {
+		must(t, n.g.disp.Take(t.Context(), *n.jobFor(occurrence.Of(n.name, occurrence.OnEvent, ev), nil)))
+	}
+	n.g.disp.Going.Wait()
+}
 
 func (n *automation) waitsForNothing() bool { return n.owes().nothing() }
 
@@ -483,19 +491,17 @@ func onALoopOfItsOwn(ctx context.Context) *sequencer.Sequencer {
 	return l
 }
 
-func waitsInLine(a *App, why occurrence.Actual) dispatch.Job {
+func dueJob(a *App, why occurrence.Actual) dispatch.Job {
 	n := a.graph.automation(why.Hook())
 	if why.IsATime() {
 		n.isAsOf(a, why.At())
 	}
-	j := *n.jobFor(why, nil)
-	_ = a.graph.writer.apply(&runPutOff{j.Work.(*automationRun)})
-	return j
+	return *n.jobFor(why, nil)
 }
 
 func (n *automation) isAsOf(a *App, now time.Time) {
 	_ = a.change(&changeOf[*automation]{n, func(n *automation) error {
-		if def, before := n.whileOn(), now.Add(-time.Second); def != nil && (n.onSince.Load() == nil || n.isOnSince().After(before)) {
+		if def, before := n.whileOn(), now.Add(-time.Second); def != nil && (n.onSince.Load() == nil || n.sinceWhenOn().After(before)) {
 			n.onSince.Store(&occurrence.OnSince{ListensTo: def.listensTo(), Since: before})
 		}
 		is := n.g.clock().read()
@@ -591,7 +597,7 @@ func ticksOn(t testing.TB, p *pipeline) func(now time.Time) {
 		if since.IsZero() {
 			g.state.Between(func() { g.clock().ticked.Store(&timeRead{at: now}) })
 			for n := range all[*automation](g) {
-				must(t, decidedNow(p.a, n, n.isOnSinceNoLaterThanNow))
+				must(t, decidedNow(p.a, n, n.followsTheClockBack))
 			}
 			if g.theApp().runner.Load() == nil {
 				looksByTheClock(t, g)

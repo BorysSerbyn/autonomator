@@ -37,8 +37,7 @@ type runHistory struct {
 	costing  value[string]
 	gaps     namedValue[history.Gaps]
 	gapsFrom value[time.Time]
-	lined    value[[]occurrence.Observed]
-	held     value[[]occurrence.Observed]
+	lined    value[map[string]bool]
 	looker   *Controller
 }
 
@@ -69,28 +68,17 @@ func (n *runHistory) isHeld(id string) bool {
 	return slices.ContainsFunc(n.itsRuns(), func(r *history.Entry) bool { return r.ID == id })
 }
 
-func (n *runHistory) heldUp() []occurrence.Observed {
-	if evs := n.held.Load(); evs != nil {
-		return *evs
-	}
-	return nil
-}
-
 func (n *runHistory) hasALineOf(ev occurrence.Observed) bool {
-	evs := n.lined.Load()
-	return evs != nil && slices.ContainsFunc(*evs, ev.Is)
+	lined := n.lined.Load()
+	return lined != nil && (*lined)[ev.Key()]
 }
 
 func (n *runHistory) hasLinesOf(these []occurrence.Observed) {
-	has := func(ev occurrence.Observed) bool { return slices.ContainsFunc(these, ev.Is) }
-	if held := n.heldUp(); slices.ContainsFunc(held, has) {
-		n.held.Store(new(slices.DeleteFunc(slices.Clone(held), has)))
-	}
-	var lined []occurrence.Observed
+	lined := map[string]bool{}
 	if of := n.whose(); of != nil {
 		for _, ev := range of.itsJobsAreFor() {
-			if has(ev) || n.hasALineOf(ev) {
-				lined = append(lined, occurrence.Observed{ID: ev.ID, Stream: ev.Stream})
+			if slices.ContainsFunc(these, ev.Is) || n.hasALineOf(ev) {
+				lined[ev.Key()] = true
 			}
 		}
 	}
