@@ -3,6 +3,7 @@ package engine
 import (
 	"cmp"
 	"context"
+	"errors"
 	"io"
 	"sync"
 	"time"
@@ -68,7 +69,7 @@ func (q *runAsk) answer(res *RunResult, err error) {
 func (q *runAsk) wait(ctx context.Context) (*RunResult, error) {
 	select {
 	case <-q.done:
-		if q.recorded != nil {
+		if q.recorded != nil && !errors.Is(q.err, ErrStopped) {
 			_ = q.recorded(ctx)
 		}
 		return q.res, q.err
@@ -92,7 +93,7 @@ func (g *graph) asks(ctx context.Context, ask *runAsk) {
 			n.triesFirst(ask.looks)
 		})
 	}
-	heard := g.sequencer.Heard(ctx, false, asking(aRun, now.Format(time.RFC3339Nano), now, ask.occ, ask))
+	heard := g.sequencer.Heard(ctx, asking(aRun, now.Format(time.RFC3339Nano), now, ask.occ, ask))
 	if err := heard(ctx); ctx.Err() == nil && (err != nil || !ask.taken) {
 		ask.answer(nil, cmp.Or(err, errNotInstalled(name)))
 	}

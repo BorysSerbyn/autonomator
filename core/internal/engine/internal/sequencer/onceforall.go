@@ -34,7 +34,7 @@ func (s *Sequencer) takesAlongAllThatWaits(h *hookNow, w *waiting) {
 	if !looksOnceForAll[h.kind] {
 		return
 	}
-	looksFirst := s.yetToLook[w.to] && w.events[0].Type == JustSubscribed
+	itsFirstLook := s.yetToLook[w.to] && w.events[0].Type == JustSubscribed
 	delete(s.yetToLook, w.to)
 	w.events = slices.Clip(w.events)
 	left := h.line[:0:0]
@@ -43,7 +43,7 @@ func (s *Sequencer) takesAlongAllThatWaits(h *hookNow, w *waiting) {
 			left = append(left, other)
 			continue
 		}
-		if looksFirst {
+		if itsFirstLook {
 			other.because = nil
 		}
 		w.events = append(w.events, other.events...)

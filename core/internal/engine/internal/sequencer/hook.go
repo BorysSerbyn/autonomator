@@ -16,7 +16,7 @@ type Hook interface {
 	AtMost() time.Duration
 	IsAwaited() bool
 	Feeds() (pipe string)
-	Wants(ev Event, again bool) (as Event, wanted bool)
+	Wants(ev Event) (as Event, wanted bool)
 	Fire(ctx context.Context, by Fired) error
 }
 

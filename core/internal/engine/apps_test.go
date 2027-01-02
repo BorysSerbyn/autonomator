@@ -533,3 +533,19 @@ func TestAnAppIsOpenedThoughItsRunningScriptDoesntAnswerOnce(t *testing.T) {
 		t.Errorf("started %d times: %v", starts(log), err)
 	}
 }
+
+func TestAnAppTheDaemonOpensAsItStartsIsntToldAsClosed(t *testing.T) {
+	a, opened := testApp(t), filepath.Join(t.TempDir(), "opened")
+	addApp(t, a, "shut", "[ -e '"+opened+"' ]\n", "sleep 0.3; touch '"+opened+"'\n", true)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\nneeds: [shut]\n", "exec sleep 100\n")
+	addOnEvents(t, a, "notes", "program.yaml", recordingHook, "true\n")
+	setEnabled(t, a, "notes", true)
+	startDaemon(t, a, "notes")
+	waitUntil(t, "all is heard, and the app is known to be open", func() bool {
+		return a.graph.theApp().heardAll.Load() != nil && a.graph.externalApp("shut").running.Load().says(true)
+	})
+	a.graph.sequencer.Going.Wait()
+	for _, n := range notificationsOf(t, a) {
+		t.Errorf("it told %q", n.Title)
+	}
+}

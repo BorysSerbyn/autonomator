@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
@@ -42,41 +43,27 @@ func (n *stateAndLog) takes(g *graph, of thing, stream string, r streams.Read) e
 	return err
 }
 
-func (g *graph) handsOn(ctx context.Context, stream string, evs []occurrence.Observed, again bool) {
-	if _, read := g.streamCalled(stream); !read.keepsItsLog() {
-		g.sequencer.Takes(ctx, evs...)
-		return
+func (g *graph) handsOn(is state.News) {
+	under := g.sequencer.WaitsUnder()
+	if _, read := g.streamCalled(is.Stream); read.keepsItsLog() {
+		g.saysWhoTheyWaitFor(under, is.Stream, is.Events)
 	}
-	var unnamed error
-	log := g.streamLog(stream)
-	if some := slices.DeleteFunc(slices.Clone(evs), func(ev occurrence.Observed) bool { return !log.MoreMayHear(ev.ID) }); len(some) > 0 {
-		unnamed = g.sayWhoTheyWaitFor(ctx, whoTheyWaitFor{stream, some})
-	}
-	errs := []error{unnamed}
-	heard := make([]func(context.Context) error, len(evs))
-	for i, ev := range evs {
-		heard[i] = g.sequencer.Heard(ctx, again, ev)
-	}
-	g.sequencer.Going.Go(func() {
-		left := map[string]bool{}
-		for i, once := range heard {
-			if err := once(ctx); err != nil {
-				errs, left[evs[i].ID] = append(errs, err), true
-			}
-		}
-		if err := errors.Join(errs...); err != nil {
-			logf("stream %s: its events are handed on again in a minute, or at the next start: %v", stream, err)
-			if unnamed == nil {
-				evs = slices.DeleteFunc(slices.Clone(evs), func(ev occurrence.Observed) bool { return !left[ev.ID] })
-			}
-			go g.handsOnAgain(ctx, stream, evs)
-		}
-	})
+	g.sequencer.Takes(under, is.Events...)
 }
 
-func (g *graph) handsOnAgain(ctx context.Context, stream string, evs []occurrence.Observed) {
-	if sysenv.Wait(ctx, fileAgain) {
-		g.handsOn(ctx, stream, evs, true)
+func (g *graph) saysWhoTheyWaitFor(ctx context.Context, stream string, evs []occurrence.Observed) {
+	log := g.streamLog(stream)
+	unnamed := slices.DeleteFunc(slices.Clone(evs), func(ev occurrence.Observed) bool { return !log.MoreMayHear(ev.ID) })
+	if len(unnamed) == 0 {
+		return
+	}
+	if err := g.namesThem(ctx, whoTheyWaitFor{stream, unnamed}); err != nil {
+		logf("stream %s: who its events wait for is looked at again in a minute, or at the next start: %v", stream, err)
+		go func() {
+			if sysenv.Wait(ctx, fileAgain) {
+				g.saysWhoTheyWaitFor(ctx, stream, unnamed)
+			}
+		}()
 	}
 }
 
@@ -90,7 +77,7 @@ var (
 	errAutomationsUnread = errors.New("the automations can't be read, so who hears its events isn't known")
 )
 
-func (g *graph) sayWhoTheyWaitFor(ctx context.Context, are whoTheyWaitFor) (err error) {
+func (g *graph) namesThem(ctx context.Context, are whoTheyWaitFor) (err error) {
 	for err = errNotKnownYet; errors.Is(err, errNotKnownYet) && ctx.Err() == nil && g.sequencer.OnceBuilt(ctx) == nil; {
 		err = g.writer.apply(&are)
 	}
@@ -207,7 +194,7 @@ func (g *graph) streamsToHandOn() (takeUp func(context.Context)) {
 	})
 	return func(ctx context.Context) {
 		for name, evs := range toHandOn {
-			g.handsOn(ctx, name, evs, true)
+			g.saysWhoTheyWaitFor(ctx, name, evs)
 		}
 	}
 }

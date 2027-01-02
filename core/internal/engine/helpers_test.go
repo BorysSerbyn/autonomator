@@ -17,6 +17,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/going"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
@@ -306,7 +307,7 @@ func hooksThatRan(t testing.TB, g *graph) (sinceLast func() []string) {
 
 func heardBy(g *graph, ev occurrence.Observed) (hooks []Hook) {
 	for h := range g.hooks {
-		_, wanted := h.Wants(ev, false)
+		_, wanted := h.Wants(ev)
 		if hears, _ := h.itsList(); wanted && slices.ContainsFunc(hears, func(t sequencer.Topic) bool { return t.From == ev.Stream && (t.What == "" || t.What == ev.About) }) {
 			hooks = append(hooks, h)
 		}
@@ -369,8 +370,9 @@ func (m *madeUp) Does(ctx context.Context) (left func(ctx context.Context)) {
 	return nil
 }
 
-func (m *madeUp) Queued(time.Time) {}
-func (m *madeUp) Dropped(error)    {}
+func (m *madeUp) NothingLeft() bool { return false }
+func (m *madeUp) Queued(time.Time)  {}
+func (m *madeUp) Dropped(error)     {}
 
 func (m *madeUp) goesWith() *automationDefinition { return m.with }
 
@@ -821,10 +823,15 @@ func addPlugin(t *testing.T, a *App, name, source string) *Plugin {
 }
 func (p *pipeline) prints(stream string, evs []occurrence.Observed) {
 	p.runner.Change(stream, streams.Read{At: time.Now(), Events: from(stream, evs)})
+	var automators []*Automator
+	for n := range all[*automation](p.a.graph) {
+		automators = append(automators, n.automator)
+	}
+	_ = p.sequencer.OnceDone(context.Background(), automators...)
 }
 
 func (p *pipeline) heard(stream string, evs []occurrence.Observed) {
-	p.a.graph.handsOn(p.sequencer.WaitsUnder(), stream, from(stream, evs), false)
+	p.a.graph.handsOn(state.News{Stream: stream, Events: from(stream, evs)})
 }
 
 func from(stream string, evs []occurrence.Observed) []occurrence.Observed {

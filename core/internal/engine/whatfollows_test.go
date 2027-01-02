@@ -13,13 +13,13 @@ import (
 
 type checksFor struct{ time.Duration }
 
-func (checksFor) Name() string                                             { return "check" }
-func (checksFor) Kind() sequencer.Kind                                     { return sequencer.Controller }
-func (checksFor) Feeds() string                                            { return "" }
-func (checksFor) IsAwaited() bool                                          { return true }
-func (checksFor) AtMost() time.Duration                                    { return 3 * time.Minute }
-func (checksFor) Wants(ev sequencer.Event, _ bool) (sequencer.Event, bool) { return ev, true }
-func (checksFor) of() statustree.Node                                      { return nil }
+func (checksFor) Name() string                                     { return "check" }
+func (checksFor) Kind() sequencer.Kind                             { return sequencer.Controller }
+func (checksFor) Feeds() string                                    { return "" }
+func (checksFor) IsAwaited() bool                                  { return true }
+func (checksFor) AtMost() time.Duration                            { return 3 * time.Minute }
+func (checksFor) Wants(ev sequencer.Event) (sequencer.Event, bool) { return ev, true }
+func (checksFor) of() statustree.Node                              { return nil }
 func (c checksFor) Fire(context.Context, sequencer.Fired) error {
 	time.Sleep(c.Duration)
 	return nil
@@ -47,7 +47,7 @@ func TestACommandWaitsAMinuteForWhatItSetsOffAndACheckThatsAskedForUntilItsDone(
 		}
 		g.sequencer.Going.Wait()
 		began = time.Now()
-		if err := g.sequencer.Heard(t.Context(), false, signalOf("a thing"))(t.Context()); err != nil || time.Since(began) != 90*time.Second {
+		if err := g.sequencer.Heard(t.Context(), signalOf("a thing"))(t.Context()); err != nil || time.Since(began) != 90*time.Second {
 			t.Errorf("whoever asked for the check waited %s: %v", time.Since(began), err)
 		}
 	})

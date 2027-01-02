@@ -86,7 +86,7 @@ func TestWhoeverWaitsForThoseThatHeardItIsToldHowTheyWentAndNotWhatFollowed(t *t
 			return failed
 		}
 		began := time.Now()
-		if err := r.Heard(t.Context(), false, changed("a"))(t.Context()); !errors.Is(err, failed) || time.Since(began) != time.Second {
+		if err := r.Heard(t.Context(), changed("a"))(t.Context()); !errors.Is(err, failed) || time.Since(began) != time.Second {
 			t.Errorf("after %s: %v", time.Since(began), err)
 		}
 		r.Going.Wait()
@@ -128,14 +128,14 @@ func TestAHookIsStuckPastItsOwnTimeAndWhoeverWaitsForItIsTold(t *testing.T) {
 			return nil
 		}
 		began := time.Now()
-		runs := r.Heard(t.Context(), false, changed("hangs"))
+		runs := r.Heard(t.Context(), changed("hangs"))
 		time.Sleep(time.Minute)
 		behind := r.Follows(t.Context(), changed("waits behind it"))
 		errRuns, errBehind := runs(t.Context()), behind(t.Context())
 		if !errors.Is(errRuns, ErrStuck) || !errors.Is(errBehind, ErrStuck) || time.Since(began) != 3*time.Minute {
 			t.Errorf("whoever waited was told after %s: %v, and %v", time.Since(began), errRuns, errBehind)
 		}
-		if err := r.Heard(t.Context(), false, changed("comes later"))(t.Context()); !errors.Is(err, ErrStuck) || time.Since(began) != 3*time.Minute {
+		if err := r.Heard(t.Context(), changed("comes later"))(t.Context()); !errors.Is(err, ErrStuck) || time.Since(began) != 3*time.Minute {
 			t.Errorf("whoever comes later waits until %s: %v", time.Since(began), err)
 		}
 		r.Going.Wait()
@@ -176,7 +176,7 @@ func TestAChangeIsOverOnceNoEvaluatorItSetOffIsLeft(t *testing.T) {
 		r.evaluator("first", next, stateChanges)
 		r.hook("settles", Controller, time.Second/2, "first")
 		r.evaluator("last", next, "first", "another stream")
-		r.hook("remembers", Unawaited, 0, stateChanges).wants = func(Event, bool) bool { return r.AnyOver() }
+		r.hook("remembers", Unawaited, 0, stateChanges).wants = func(Event) bool { return r.AnyOver() }
 		r.says("a")
 		time.Sleep(time.Millisecond)
 		r.says("b")

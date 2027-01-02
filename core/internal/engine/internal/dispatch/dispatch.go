@@ -59,14 +59,19 @@ func (d *Dispatcher) Stops() bool {
 
 func (d *Dispatcher) under() context.Context { return cmp.Or(d.ctx, context.Background()) }
 
-func (d *Dispatcher) changes(ctx context.Context, change func() Change) {
+func (d *Dispatcher) changes(ctx context.Context, of string, change func() Change) {
 	d.Applies(ctx, func() Change {
-		d.mu.Lock()
-		defer d.mu.Unlock()
-		is := change()
-		d.moved()
-		return is
+		d.LetsGoOfWhatsOver(of)
+		return d.noted(change)
 	})
+}
+
+func (d *Dispatcher) noted(change func() Change) Change {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	is := change()
+	d.moved()
+	return is
 }
 
 func (d *Dispatcher) moved(shownOf ...string) {
@@ -86,8 +91,32 @@ func (d *Dispatcher) Take(ctx context.Context, j Job) error {
 	}
 	j.at = time.Now()
 	j.taken = j.at
-	d.changes(ctx, func() Change { return d.place(&j) })
+	d.Applies(ctx, func() Change {
+		if j.Work.NothingLeft() {
+			return Change{}
+		}
+		return d.noted(func() Change { return d.place(&j) })
+	})
 	return nil
+}
+
+func (d *Dispatcher) LetsGoOfWhatsOver(of string) {
+	d.mu.Lock()
+	t := d.targets[of]
+	if t == nil {
+		d.mu.Unlock()
+		return
+	}
+	pending := slices.Clone(t.pending)
+	d.mu.Unlock()
+	left := slices.DeleteFunc(slices.Clone(pending), func(j *Job) bool { return j.Work.NothingLeft() })
+	if len(left) == len(pending) {
+		return
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	t.pending = left
+	d.moved(of)
 }
 
 func (t *target) waits() []*Job {
@@ -165,7 +194,7 @@ func (d *Dispatcher) settles(t *target, left func(ctx context.Context)) {
 		d.mu.Unlock()
 		left(ctx)
 	}
-	d.changes(context.Background(), func() Change { return d.finished(t, false) })
+	d.changes(context.Background(), t.of, func() Change { return d.finished(t, false) })
 }
 
 func (d *Dispatcher) work() {
@@ -181,7 +210,11 @@ func (d *Dispatcher) work() {
 }
 
 func (d *Dispatcher) next(after *target) (t *target) {
-	d.changes(context.Background(), func() (is Change) {
+	var of string
+	if after != nil {
+		of = after.of
+	}
+	d.changes(context.Background(), of, func() (is Change) {
 		if after != nil {
 			is = d.finished(after, true)
 		}
@@ -199,6 +232,7 @@ func (d *Dispatcher) next(after *target) (t *target) {
 
 func (d *Dispatcher) finished(t *target, byWorker bool) (is Change) {
 	t.isOver()
+	d.moved(t.of)
 	d.over = lately(append(d.over, t.goes.listed(Over)))
 	t.goes = nil
 	if len(t.pending) == 0 {
@@ -291,7 +325,7 @@ func (d *Dispatcher) Shown(of string) (lines []*history.Entry) {
 }
 
 func (d *Dispatcher) Drop(ctx context.Context, of string, why error) (dropped int) {
-	d.changes(ctx, func() Change {
+	d.changes(ctx, of, func() Change {
 		is := Change{Dropped: d.takeOut(of), Why: why}
 		dropped = len(is.Dropped)
 		return is
@@ -308,6 +342,7 @@ func (d *Dispatcher) takeOut(of string) (dropped []Work) {
 		dropped = append(dropped, j.Work)
 	}
 	t.pending = nil
+	d.moved(of)
 	if t.queued != nil {
 		d.queue = slices.DeleteFunc(d.queue, func(q *Job) bool { return q == t.queued })
 		delete(d.targets, of)

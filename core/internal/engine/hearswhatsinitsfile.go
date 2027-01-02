@@ -98,7 +98,7 @@ func (g *graph) whoTakes(stream string) streams.WhoTakes {
 		}
 		ev.Stream = stream
 		for _, h := range g.sequencer.WhoHears(stream) {
-			_, wanted := h.Wants(ev, false)
+			_, wanted := h.Wants(ev)
 			if n, is := h.(Hook).of().(*automation); is && wanted && n.takes(ev) {
 				names = append(names, n.name)
 			}
