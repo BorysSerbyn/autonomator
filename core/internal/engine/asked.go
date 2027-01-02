@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -46,7 +45,7 @@ func (p *pipeline) runAsked(ctx context.Context, q RunAsked, log io.Writer) (*Ru
 	a.graph.asks(ctx, ask)
 	select {
 	case <-ask.begun:
-		return nil, ask.neverBegan
+		return nil, ask.neverBegan()
 	case <-time.After(StartShows):
 	case <-ctx.Done():
 	}
@@ -55,47 +54,52 @@ func (p *pipeline) runAsked(ctx context.Context, q RunAsked, log io.Writer) (*Ru
 
 const stopWait = time.Minute
 
-func (p *pipeline) stopAsked(ctx context.Context, name string) (Stopped, error) {
-	x := p.a.graph.automation(name)
-	if x == nil || !x.present() {
-		_, err := p.a.graph.automationNamed(name)
+func (p *pipeline) stopAsked(ctx context.Context, x stopAct) (Stopped, error) {
+	g := p.a.graph
+	name, job, oneOfThem := strings.Cut(x.Name, "/")
+	n := g.automation(name)
+	if n == nil || !n.present() {
+		_, err := g.automationNamed(name)
 		return Stopped{}, err
 	}
-	asked := time.Now()
-	catching := x.catchesUp()
-	if catching {
-		if err := p.a.graph.appliesAndSaves(ctx, &catchUpEnded{Name: name, Stopped: true}); err != nil {
+	ctx, cancel := context.WithTimeout(ctx, stopWait+n.stopGrace())
+	defer cancel()
+	jobs := n.jobs()
+	switch {
+	case oneOfThem:
+		j, there := n.jobNamed(name + "/" + job)
+		if jobs = []itsJob{j}; !there {
+			return Stopped{}, errors.New(x.Name + " isn't running")
+		}
+	case !x.All && len(jobs) > 0:
+		jobs = jobs[:1]
+	}
+	endsTheCatchUp := n.catchesUp() && (x.All || len(jobs) == 0 || isACatchUp(jobs[0]))
+	if len(jobs) == 0 && !endsTheCatchUp {
+		return Stopped{}, errors.New(name + " isn't running")
+	}
+	if endsTheCatchUp {
+		if err := g.appliesAndSaves(ctx, &catchUpEnded{Name: name, Stopped: true}); err != nil {
 			return Stopped{}, err
 		}
 	}
-	ctx, cancel := context.WithTimeout(ctx, stopWait+p.stopGrace(name))
-	defer cancel()
-	waiting, err := x.turnsAwayWhatWaits(stoppedWhileWaiting)
-	dropped := 0
-	if err == nil {
-		dropped = p.a.graph.queue.Drop(ctx, x.Key(), errors.New(stoppedWhileWaiting))
+	is := Stopped{Outcome: runstatus.OutcomeStopped}
+	for _, j := range slices.Backward(jobs) {
+		if r := runIn(j); g.queue.Stops(ctx, j.Name, ErrStopped) && ctx.Err() == nil {
+			is.Outcome, is.Reason = r.ending.Outcome, r.ending.Reason
+		}
 	}
-	running := p.a.graph.queue.Stop(ctx, x.Key(), ErrStopped)
-	if err != nil {
-		return Stopped{}, err
-	}
-	if dropped == 0 && !waiting && !running && !catching {
-		return Stopped{}, errors.New(name + " isn't running")
-	}
-	if ctx.Err() != nil {
+	switch {
+	case ctx.Err() != nil:
 		return Stopped{}, errors.New("asked the run to stop, but it hasn't ended")
-	}
-	if catching {
+	case endsTheCatchUp:
 		return Stopped{Outcome: runstatus.OutcomeStopped, Reason: "its catch-up stopped; the gaps it didn't run stay gaps"}, nil
 	}
-	if run := x.lastRun(); run != nil && !cmp.Or(run.QueuedAt, &run.StartedAt).After(asked) {
-		return Stopped{Outcome: run.Outcome, Reason: run.Reason}, nil
-	}
-	return Stopped{Outcome: runstatus.OutcomeStopped}, nil
+	return is, nil
 }
 
-func (p *pipeline) stopGrace(name string) time.Duration {
-	if def := p.a.graph.automation(name).shown(); def != nil {
+func (n *automation) stopGrace() time.Duration {
+	if def := n.shown(); def != nil {
 		return stopGraceOf(def.Definition)
 	}
 	return 0
@@ -166,14 +170,17 @@ func (c *Client) RunByDaemon(ctx context.Context, q RunAsked, log io.Writer) (*R
 	return requested[*RunResult](ctx, c, (*runAct)(&q), log)
 }
 
-type stopAct struct{ Name string }
-
-func (x *stopAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	return d.pl.stopAsked(ctx, x.Name)
+type stopAct struct {
+	Name string
+	All  bool
 }
 
-func (c *Client) Stop(ctx context.Context, name string) (Stopped, error) {
-	return requested[Stopped](ctx, c, &stopAct{name}, io.Discard)
+func (x *stopAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	return d.pl.stopAsked(ctx, *x)
+}
+
+func (c *Client) Stop(ctx context.Context, automationOrRun string, all bool) (Stopped, error) {
+	return requested[Stopped](ctx, c, &stopAct{automationOrRun, all}, io.Discard)
 }
 
 func (x *checkAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {

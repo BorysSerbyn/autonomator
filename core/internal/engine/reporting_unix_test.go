@@ -263,9 +263,7 @@ func (w listening) says(health map[string]runstatus.Health, want ...string) {
 }
 
 func (w listening) runs(name string) error {
-	n := w.a.graph.automation(name)
-	n.triesFirst(w.t.Context())
-	return w.goes(n, occurrence.At(name, occurrence.Manual, time.Now()))
+	return w.a.graph.automation(name).runsByHand(w.t.Context(), false)
 }
 
 func (w listening) checks(things ...statustree.Node) {

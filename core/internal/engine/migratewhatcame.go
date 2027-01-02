@@ -108,7 +108,7 @@ func (l Layout) arentRun(name string, evs []occurrence.Observed) error {
 		if has[ev.Key()] {
 			continue
 		}
-		if err := isNotRun(runs, stands, occurrence.Of(name, occurrence.OnEvent, ev), stoppedWaiting(nil, cutByTheStop)); err != nil {
+		if err := isNotRun(runs, stands, occurrence.Of(name, occurrence.OnEvent, ev), stoppedWaiting(cutByTheStop)); err != nil {
 			return err
 		}
 	}

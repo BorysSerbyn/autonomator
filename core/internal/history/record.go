@@ -54,6 +54,8 @@ func (e *Entry) notBefore() (at time.Time) {
 	return at
 }
 
+func (e *Entry) CameAt() time.Time { return *cmp.Or(e.QueuedAt, &e.StartedAt) }
+
 func (e Entry) FiledAs(id string) Entry {
 	e.ID = e.Hook + "/" + id
 	return e.withinTheCap()

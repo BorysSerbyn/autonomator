@@ -16,7 +16,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/memory"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -109,10 +108,8 @@ type runningVersion struct {
 
 func (n *automation) goesWith() *runningVersion {
 	for _, j := range n.jobs() {
-		if r, is := j.Work.(interface {
-			goesWith() *automationDefinition
-		}); is && j.Goes() && j.Shown != nil && j.Shown.Outcome == runstatus.OutcomeRunning {
-			return &runningVersion{j.Shown.ID, r.goesWith()}
+		if j.Is.line != nil && j.Is.hasStarted() {
+			return &runningVersion{j.Is.line.ID, j.Is.with}
 		}
 	}
 	return nil
@@ -246,7 +243,6 @@ type automation struct {
 	waiting    waitingNotices
 	onSince    looper.Value[occurrence.OnSince]
 	owedLast   owedLast
-	heldBack   looper.Value[time.Time]
 	told       looper.Value[toldOfGaps]
 	caughtUp   looper.Value[caughtUp]
 }

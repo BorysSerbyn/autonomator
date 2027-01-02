@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
@@ -62,8 +64,9 @@ func TestOnlyWhatComesDueOnAProviderPastItsLimitIsHeldBack(t *testing.T) {
 		t.Fatalf("held back by hand: %v", err)
 	}
 	worked(t, a.change(&catchUpRequested{Name: "brief", At: time.Now()}))
-	catchUp := brief.runForGap(gapToRun{brief.toCatchUpOn()[0], brief.toldOfGaps().CatchUp.Asked})
-	if err := catchUp.run(t.Context(), a.graph.startsItself); err != nil {
-		t.Fatalf("held back a catch-up: %v", err)
+	worked(t, a.graph.inside().Does(brief.catchesUpOnItsGaps()))
+	a.graph.Going.Wait()
+	if last := brief.history().newest(func(e history.Entry) bool { return e.Origin == occurrence.CatchUp }); last == nil || last.Outcome != runstatus.OutcomeSuccess {
+		t.Fatalf("held back a catch-up: %+v", last)
 	}
 }

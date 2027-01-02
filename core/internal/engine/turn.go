@@ -9,8 +9,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper"
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 type wontStart struct{ because []problem.Problem }
@@ -23,6 +25,33 @@ func (n *automation) isReady() bool {
 	return len(n.assess().keepsItFromRunning()) == 0 && n.knowsItsModel()
 }
 
+func (n *automation) holdsUp(r *automationRun) (why string) {
+	def := n.runnable()
+	if def == nil {
+		return n.notRunnable().Error()
+	}
+	if err := n.mayRun(def, r.dryRun); err != nil {
+		return err.Error()
+	}
+	if red := n.assess().keepsItFromRunning(); len(red) > 0 {
+		return red[0].What.String()
+	}
+	if def.Prompt != nil {
+		if _, err := n.runsOn(); err != nil {
+			return err.Error()
+		}
+	}
+	switch {
+	case n.history().cantBeSaved():
+		return "its run history can't be saved"
+	case !r.byHand() && !n.knowsItsModel():
+		return "whether its provider has its model isn't known yet"
+	case !r.byHand() && n.g.theApp().stillHears() && anyOf(withAllBelow(n), isAnAppToBeRead):
+		return "whether the apps it needs are running isn't known yet"
+	}
+	return ""
+}
+
 func (n *automation) canStart() error {
 	if why := n.assess().keepsItFromRunning(); len(why) > 0 {
 		return wontStart{why}
@@ -30,41 +59,105 @@ func (n *automation) canStart() error {
 	return nil
 }
 
-func (r *automationRun) canStart(ctx context.Context) (err error) {
-	if r.byHand() {
-		return r.n.canStart()
+var errNotDue = errors.New("it's no longer to run")
+
+type cantRunAnyMore struct{ error }
+
+func (n *automation) letsGoOf(r *automationRun, of occurrence.Actual) error {
+	if r.gap != nil {
+		if _, is := n.stillToRun(*r.gap); !is {
+			return errNotDue
+		}
 	}
-	below := slices.Collect(withAllBelow(r.n))
-	isKnown := func() bool {
-		stillHears, unread := r.g.theApp().stillHears(), slices.ContainsFunc(below, isAnAppToBeRead)
-		err = r.n.canStart()
-		return !stillHears || err == nil && !unread
+	if !evaluating.Now(n.set).installed && !n.isToTakeAgain() || n.isGone() {
+		return cantRunAnyMore{errors.New("not run: it was deleted while it waited for its turn")}
 	}
-	if isKnown() && err == nil {
+	for _, ev := range of.Observed() {
+		if its, _ := n.g.streamCalled(ev.Stream); its == nil && !r.byHand() {
+			return cantRunAnyMore{errors.New("not run: the stream " + ev.Stream + " was deleted while it waited for its turn")}
+		}
+	}
+	return nil
+}
+
+func (n *automation) holdsItsJobs(looper.Turn) (looper.Change[*automation], error) {
+	isSettled := func(j itsJob) bool {
+		r := runIn(j)
+		return r == nil || !j.HasntStarted() || n.letsGoOf(r, j.Is.occ) == nil && n.holdsUp(r) == j.Held
+	}
+	if !slices.ContainsFunc(n.jobs(), func(j itsJob) bool { return !isSettled(j) }) {
+		return nil, nil
+	}
+	return func(w looper.Write, n *automation) error {
+		for _, j := range n.jobs() {
+			if !isSettled(j) {
+				n.settlesAJob(w, j)
+			}
+		}
+		return nil
+	}, nil
+}
+
+func (n *automation) settlesAJob(w looper.Write, j itsJob) (goes bool) {
+	r := runIn(j)
+	if why := n.letsGoOf(r, j.Is.occ); why != nil {
+		n.g.queue.Removes(w, j.Name, why)
+		return false
+	}
+	held := n.holdsUp(r)
+	if held != j.Held {
+		n.holdsOrGivesUp(w, j, held)
+	}
+	return held == ""
+}
+
+func (n *automation) holdsOrGivesUp(w looper.Write, j itsJob, why string) {
+	if wentOn := j.Held == ""; wentOn && why != "" && runIn(j).byHand() {
+		n.g.queue.Removes(w, j.Name, givenUp{errors.New(why)})
+		return
+	}
+	n.holds(w, j, why)
+}
+
+func (n *automation) holds(w looper.Write, j itsJob, why string) {
+	if j.Is.line != nil {
+		j.Is.line = waitingFor(why, *j.Is.line)
+		n.g.queue.Says(w, j.Name, j.Is)
+	}
+	n.g.queue.Holds(w, j.Name, why)
+}
+
+func waitingFor(what string, line history.Entry) *history.Entry {
+	if line.Reason = ""; what != "" {
+		line.Reason = "waiting: " + what
+	}
+	return &line
+}
+
+type givenUp struct{ error }
+
+func (is givenUp) Unwrap() error { return is.error }
+
+type givesUp struct{ of *automationRun }
+
+func (c *givesUp) apply(w looper.Write, g *graph) error {
+	n := c.of.n
+	j, is := n.jobNamed(c.of.name)
+	if !is || !j.HasntStarted() || n.settlesAJob(w, j) {
 		return nil
 	}
-	r.waits()
-	enough, done := aMinuteAtMost(ctx)
-	defer done()
-	if _ = r.g.Until(enough, isKnown); err != nil {
-		r.g.looksAgainWhileItActs(enough, time.Now(), r.n.isReady, below...)
-		err = r.n.canStart()
+	red := n.assess().keepsItFromRunning()
+	if len(red) == 0 {
+		g.queue.Removes(w, j.Name, givenUp{errors.New(n.holdsUp(c.of))})
+		return nil
 	}
-	return err
+	g.queue.Removes(w, j.Name, givenUp{wontStart{red}})
+	return g.saysWhatStopsARun(w, red)
 }
 
-type notStarted struct {
-	run     *automationRun
-	because []problem.Problem
-}
-
-func (c *notStarted) apply(w looper.Write, g *graph) error {
-	c.run.shownNoMore(w)
-	if c.run.occ.IsATime() {
-		c.run.n.heldBack.Store(w, new(c.run.occ.At()))
-	}
+func (g *graph) saysWhatStopsARun(w looper.Write, because []problem.Problem) error {
 	var errs []error
-	for _, p := range c.because {
+	for _, p := range because {
 		if p.Quiet || p.Failed != nil {
 			continue
 		}
@@ -154,5 +247,3 @@ func claimFor(ns []need, by statustree.Node, holds bool) *appsClaimed {
 	}
 	return c
 }
-
-var stoppedWhileWaiting = said.T("stopped on request (", said.Cmd("stop"), ") while waiting for its turn").String()

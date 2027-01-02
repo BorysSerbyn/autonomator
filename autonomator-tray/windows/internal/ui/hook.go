@@ -472,7 +472,7 @@ func (r *Hook) controls() fyne.CanvasObject {
 	if r.resolve.offered() {
 		buttons = append(buttons, r.resolve.button())
 	}
-	if r.detail != nil {
+	if r.detail != nil && !(r.can("stop") && r.can("pause")) {
 		buttons = append(buttons, toggle(r.turnOn, r.can, r.pending, r.setPaused))
 	}
 	if r.can("delete") {

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
@@ -101,18 +100,17 @@ func gapsText(n int, oldest time.Time) string {
 func stoppedFirst(o definedByFile) error {
 	if n, ok := o.(interface{ busyWith() string }); ok {
 		if what := n.busyWith(); what != "" {
-			return said.Errorf("%s: stop it first (`%s`)", what, said.Cmd("stop", o.Name()))
+			return said.Errorf("%s: stop it first (`%s`)", what, said.Cmd("stop", o.Name(), "--all"))
 		}
 	}
 	return nil
 }
 
 func (n *automation) busyWith() string {
-	open := n.hasNow(func(r *history.Entry) bool { return !r.Ended() })
 	switch {
 	case n.catchesUp():
 		return n.name + " is catching up"
-	case open:
+	case n.hasAJob():
 		return n.name + " has a run going"
 	}
 	return ""

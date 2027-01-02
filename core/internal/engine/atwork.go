@@ -3,6 +3,7 @@ package engine
 import (
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper"
@@ -132,29 +133,22 @@ func ranToItsEnd(e history.Entry) bool {
 }
 
 func jobFacts(j itsJob) JobFacts {
-	r := j.Work.(*automationRun)
-	is := JobFacts{Of: r.n.name, Taken: j.Taken, SetOffBy: r.setOffBy(j.Why), Stands: standsAs[j.Standing], Place: j.Place, For: j.Why.At(), Came: j.Came, LateAfter: j.LateAfter, DryRun: r.dryRun, Extra: r.extra != ""}
-	for _, ev := range r.wholeBatch(j.Why).Observed() {
+	r := runIn(j)
+	is := JobFacts{Of: r.n.name, SetOffBy: r.setOffBy(j.Is.occ), Stands: standsAs[j.Standing], Place: j.Place, For: j.Is.occ.At(), Came: j.Came, DryRun: r.dryRun, Extra: r.extra != ""}
+	for _, ev := range j.Is.occ.Observed() {
 		is.Events = append(is.Events, ev.Type)
 	}
 	switch j.Standing {
-	case looper.IsHeldUp:
-		is.WaitsFor = r.n.whatHoldsItUp()
+	case looper.IsHeld:
+		is.WaitsFor = j.Held
 	case looper.IsRunning:
-		is.Runs = r.runsAt()
+		is.Runs = r.runsAt(j.Is.started)
 	case looper.IsStarting:
-		if j.Shown != nil {
-			is.WaitsFor = j.Shown.Reason
+		if j.Is.line != nil {
+			is.WaitsFor = j.Is.line.Reason
 		}
 	}
 	return is
-}
-
-func (n *automation) whatHoldsItUp() string {
-	for _, p := range n.assess().keepsItFromRunning() {
-		return p.What.String()
-	}
-	return "its rate: it ran as often as it may in an hour"
 }
 
 func (r *automationRun) setOffBy(why occurrence.Actual) string {
@@ -173,18 +167,8 @@ func (r *automationRun) setOffBy(why occurrence.Actual) string {
 	return SetOffByAnEvent
 }
 
-func (r *automationRun) wholeBatch(why occurrence.Actual) occurrence.Actual {
-	switch {
-	case !r.started.IsZero():
-		return r.occ
-	case r.isDue():
-		return r.n.withItsBatch(why)
-	}
-	return why
-}
-
-func (r *automationRun) runsAt() *RunsFacts {
-	is := &RunsFacts{Since: r.started, StopsBy: r.started.Add(r.def.Config.Timeout), Folder: r.def.Config.WorkFolder}
+func (r *automationRun) runsAt(since time.Time) *RunsFacts {
+	is := &RunsFacts{Since: since, StopsBy: since.Add(r.def.Config.Timeout), Folder: r.def.Config.WorkFolder}
 	if p := r.def.Program; p != nil {
 		is.Executable = p.Executable
 	}

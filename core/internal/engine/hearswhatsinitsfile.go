@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/looper"
@@ -28,34 +27,48 @@ func (n *automation) hearsWhatsInItsFile(def *automationDefinition) []looper.Fro
 
 func (n *automation) runsForWhatItHears(by looper.Fired) looper.Job {
 	if asked := whatsAskedFor.In(by); len(asked) > 0 {
-		return n.jobFor(asked[0].run.occ, asked[0].run)
+		return n.runsWhenAsked(asked[0].run)
 	}
-	if due := n.isDueFor(by.Events[0]); !due.Empty() && n.listens() {
-		return n.jobFor(due, nil)
+	if due, unread := n.isDueFor(by.Events[0]); !due.Empty() && n.listens() {
+		return n.takesIn(due, false, unread)
 	}
 	return looper.Job{}
 }
 
-func (n *automation) isDueFor(came looper.Event) (due occurrence.Actual) {
+func (n *automation) runsWhenAsked(ask *runAsk) looper.Job {
+	return n.g.queue.Job(func(w looper.Write) error {
+		if r := n.runFor(ask); ask.ctx.Err() == nil {
+			n.queues(w, r, ask.occ, n.holdsUp(r))
+			ask.run = r
+		}
+		return nil
+	})
+}
+
+func (n *automation) isDueFor(came looper.Event) (due occurrence.Actual, unread error) {
 	def := n.runnable()
 	t, ticked := came.Says.(occurrence.Tick)
 	switch {
 	case def == nil:
 	case !ticked:
-		if ev := observed(came); n.takes(ev) {
-			return occurrence.Of(n.name, occurrence.OnEvent, ev)
+		ev := observed(came)
+		if !n.takes(ev) {
+			return due, nil
+		}
+		if ran, unread := n.ranBeforeWhatItsLogRemembers(ev); !ran {
+			return occurrence.Of(n.name, occurrence.OnEvent, ev), unread
 		}
 	case t.ComesBack():
 	case def.Config.Schedule != "":
 		if at, came := def.Config.Schedule.Within(n.name, t); came && at.At().After(n.sinceWhenOn()) {
-			return at.Act(occurrence.OnEvent)
+			return at.Act(occurrence.OnEvent), n.canReadItsRunsSince(at.At())
 		}
 	default:
-		if missed, some := n.nothingCame(t.At); some && !slices.ContainsFunc(n.itsJobsAreFor(), missed.Is) {
-			return occurrence.Of(n.name, occurrence.OnEvent, missed)
+		if missed, some := n.nothingCame(t.At); some {
+			return occurrence.Of(n.name, occurrence.OnEvent, missed), nil
 		}
 	}
-	return due
+	return due, nil
 }
 
 func (n *automation) takes(ev occurrence.Observed) bool {
@@ -76,8 +89,7 @@ func (n *automation) takes(ev occurrence.Observed) bool {
 		logf("%s: %s", n.name, log)
 		return false
 	}
-	ran, _ := n.ranBeforeWhatItsLogRemembers(ev)
-	return !ran
+	return true
 }
 
 func (g *graph) lacksAutomations() bool {

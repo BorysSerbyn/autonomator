@@ -9,12 +9,13 @@ import (
 type Standing string
 
 const (
-	Starting Standing = "starting"
-	Running  Standing = "running"
-	Queued   Standing = "queued"
-	Pending  Standing = "pending"
-	HeldUp   Standing = "held up"
-	Over     Standing = "over"
+	Pending      Standing = "pending"
+	InLine       Standing = "in line"
+	Held         Standing = "held"
+	Starting     Standing = "starting"
+	AboutToStart Standing = "about to start"
+	Running      Standing = "running"
+	Over         Standing = "over"
 )
 
 const (
@@ -22,84 +23,68 @@ const (
 	mostLately = 20
 )
 
-type Listed[Why For[Why], Shown any] struct {
-	Taken     time.Time
-	Standing  Standing
-	Place     int
-	Why       Why
-	Came      time.Time
-	LateAfter time.Time
-	Work      Work[Why]
-	Shown     *Shown
+type Listed[Is any] struct {
+	Queued[Is]
+	Came     time.Time
+	Standing Standing
+	Place    int
+	Why      error
 }
 
-func (is Listed[Why, Shown]) Goes() bool { return is.Standing == Starting || is.Standing == Running }
-
-func (is Listed[Why, Shown]) Waits() bool { return !is.Goes() && is.Standing != Over }
-
-func (j *job[Why, Shown]) listed(as Standing) Listed[Why, Shown] {
-	is := Listed[Why, Shown]{Taken: j.taken, Standing: as, Why: j.why, Came: j.came, Work: j.work, Shown: j.shown}
-	if j.way.StaleAfter != 0 {
-		is.LateAfter = j.goesStaleAt()
-	}
-	return is
+func (is Listed[Is]) HasItsTurn() bool {
+	return is.Standing == Starting || is.Standing == AboutToStart || is.Standing == Running
 }
 
-func lately[Why For[Why], Shown any](over []Listed[Why, Shown]) []Listed[Why, Shown] {
-	return slices.DeleteFunc(slices.Clone(over[max(0, len(over)-mostLately):]), func(was Listed[Why, Shown]) bool { return time.Since(was.Taken) >= Lately })
+func (is Listed[Is]) HasntStarted() bool {
+	return is.Standing != AboutToStart && is.Standing != Running && is.Standing != Over
 }
 
-func (q *Queue[Why, Shown]) Jobs() []Listed[Why, Shown] {
+func lately[Is any](over []Listed[Is]) []Listed[Is] {
+	return slices.DeleteFunc(slices.Clone(over[max(0, len(over)-mostLately):]), func(was Listed[Is]) bool { return time.Since(was.Came) >= Lately })
+}
+
+func (q *Queue[Is]) Jobs() []Listed[Is] {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	var goes, queued, waits []Listed[Why, Shown]
-	for _, t := range q.targets {
-		for _, is := range q.listed(t) {
-			switch {
-			case is.Goes():
-				goes = append(goes, is)
-			case is.Standing == Queued:
-				queued = append(queued, is)
-			default:
-				waits = append(waits, is)
-			}
+	return append(q.listed(func(*job[Is]) bool { return true }), lately(q.over)...)
+}
+
+func (q *Queue[Is]) JobsOf(of string) []Listed[Is] {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.listed(func(j *job[Is]) bool { return j.Of == of })
+}
+
+func (q *Queue[Is]) listed(which func(j *job[Is]) bool) (each []Listed[Is]) {
+	line := q.inLine()
+	for _, j := range q.jobs {
+		if !which(j) {
+			continue
 		}
-	}
-	byTaken := func(a, b Listed[Why, Shown]) int { return a.Taken.Compare(b.Taken) }
-	slices.SortFunc(goes, byTaken)
-	slices.SortFunc(queued, func(a, b Listed[Why, Shown]) int { return cmp.Compare(a.Place, b.Place) })
-	slices.SortFunc(waits, byTaken)
-	return slices.Concat(goes, queued, waits, lately(q.over))
-}
-
-func (q *Queue[Why, Shown]) JobsOf(of string) []Listed[Why, Shown] {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	return q.listed(q.targets[of])
-}
-
-func (q *Queue[Why, Shown]) listed(t *target[Why, Shown]) (each []Listed[Why, Shown]) {
-	if t == nil {
-		return nil
-	}
-	if t.goes != nil {
-		each = append(each, t.goes.listed(t.goes.stands))
-	}
-	if t.queued != nil {
-		is := t.queued.listed(Queued)
-		is.Place = 1
-		for _, other := range q.queued {
-			if order(other, t.queued) < 0 {
-				is.Place++
-			}
+		is := j.Listed
+		if is.Place = slices.Index(line, j) + 1; is.Place > 0 {
+			is.Standing = InLine
+		} else if j.waits() && j.Held != "" {
+			is.Standing = Held
 		}
 		each = append(each, is)
 	}
-	for _, j := range t.pending {
-		each = append(each, j.listed(Pending))
-	}
-	for _, j := range t.heldUp {
-		each = append(each, j.listed(HeldUp))
-	}
+	slices.SortStableFunc(each, func(a, b Listed[Is]) int {
+		return cmp.Or(cmp.Compare(a.rank(), b.rank()), cmp.Compare(a.Place, b.Place))
+	})
 	return each
+}
+
+func (is Listed[Is]) rank() int {
+	switch {
+	case is.HasItsTurn():
+		return 0
+	case is.Place > 0:
+		return 1
+	case is.Standing == Over:
+		return 4
+	case is.Way.AfterOthers:
+		return 3
+	}
+	return 2
 }

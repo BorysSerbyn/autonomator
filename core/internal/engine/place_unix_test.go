@@ -105,15 +105,15 @@ func TestATimeHandedOverBeforeTheDaemonDiesRunsOnceItsBack(t *testing.T) {
 	c.p.stop()
 	c.a.graph.automation("sheet").isAsOf(c.a, hoursAgo(3).Add(time.Minute))
 	waits := c.a.graph.automation("sheet").waits()
-	if len(waits) != 1 {
-		t.Fatalf("it took in %+v", waits)
+	if len(waits) == 0 {
+		t.Fatal("none of its times came")
 	}
 	c.dies()
 	c.goes()
 	c.at(hoursAgo(3).Add(2 * time.Minute))
 	c.p.a.graph.Going.Wait()
 	c.has(hours(3), hours(5, 4))
-	must(t, c.p.a.graph.inside().Does(c.a.graph.automation("sheet").jobFor(waits[0], nil)))
+	must(t, c.p.a.graph.inside().Does(c.a.graph.automation("sheet").takesIn(waits[len(waits)-1], false, nil)))
 	c.p.a.graph.Going.Wait()
 	c.at(hoursAgo(3).Add(3 * time.Minute))
 	c.dies()
@@ -169,13 +169,14 @@ func TestWhatWaitedWhenTheDaemonDiedRunsOnceItsBack(t *testing.T) {
 	}
 }
 
-func TestPausedWhileATimeWaitsItDoesntRunItOnceResumed(t *testing.T) {
+func TestPausedWhileATimeWaitsItRunsItAndNoneThatCameWhilePaused(t *testing.T) {
 	for _, ticksWhilePaused := range []bool{false, true} {
 		c := runsHourly(t, hourly)
 		c.at(hoursAgo(5).Add(-time.Minute))
 		c.at(hoursAgo(5).Add(time.Minute))
 		waitUntil(t, "the first run", func() bool { return len(c.ran()) == 1 })
 		c.at(hoursAgo(3).Add(time.Minute))
+		waitUntil(t, "the next one waiting", func() bool { return c.a.graph.automation("sheet").hasAJobFor(hoursAgo(3)) })
 		setEnabled(t, c.a, "sheet", false)
 		if ticksWhilePaused {
 			c.at(hoursAgo(3).Add(2 * time.Minute))
@@ -189,7 +190,7 @@ func TestPausedWhileATimeWaitsItDoesntRunItOnceResumed(t *testing.T) {
 		c.p.a.graph.Going.Wait()
 		c.at(hoursAgo(2).Add(2 * time.Minute))
 		c.p.a.graph.Going.Wait()
-		if ran := c.ran(); !slices.Equal(ran, strings.Fields(hours(5, 2))) {
+		if ran := c.ran(); !slices.Equal(ran, strings.Fields(hours(5, 3, 2))) {
 			t.Fatalf("ticking while paused %v, it ran for %q", ticksWhilePaused, ran)
 		}
 	}

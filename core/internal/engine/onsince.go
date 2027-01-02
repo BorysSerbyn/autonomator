@@ -20,9 +20,8 @@ func (n *automation) keepsSinceWhenItsOn() {
 
 func (n *automation) notesSinceWhenItsOn(on looper.Turn) (looper.Change[*automation], error) {
 	def, was := n.whileOn(), n.onSince.Load()
-	of, why := n.letsGoOf()
-	hasYetToLetGo := n.isOnASchedule() && (n.g.clock().read().lastTick().IsZero() || len(of.times) > 0)
-	if why == "" || n.isToTakeAgain() || hasYetToLetGo || def == nil && was == nil {
+	hasYetToLetGo := n.isOnASchedule() && (n.g.clock().read().lastTick().IsZero() || len(n.timesMissed()) > 0)
+	if n.letsGoOfItsTimes() == "" || n.isToTakeAgain() || hasYetToLetGo || def == nil && was == nil {
 		return nil, nil
 	}
 	return func(w looper.Write, n *automation) error {
@@ -35,14 +34,14 @@ func (n *automation) notesSinceWhenItsOn(on looper.Turn) (looper.Change[*automat
 	}, nil
 }
 
-func (n *automation) letsGoOf() (of owed, why string) {
+func (n *automation) letsGoOfItsTimes() (why string) {
 	switch off, stays := n.whyOff(evaluating.Now(n.set)); {
 	case off != "" && stays:
-		return n.owes(), off
+		return off
 	case off == "" && n.isToStartOver():
-		return owed{times: n.timesNoJobIsFor()}, "its schedule was edited"
+		return "its schedule was edited"
 	}
-	return of, ""
+	return ""
 }
 
 func (n *automation) followsTheClockBack(looper.Turn) (looper.Change[*automation], error) {
@@ -67,14 +66,6 @@ func (x *automationDefinition) listensTo() occurrence.ListensTo {
 		to.Stream, to.Type = x.On.Stream, x.On.Type
 	}
 	return to
-}
-
-func (n *automation) timesNoJobIsFor() []time.Time {
-	return slices.DeleteFunc(n.timesOwed(n.g.clock().read().lastTick()), n.hasAJobFor)
-}
-
-func (n *automation) hasAJobFor(at time.Time) bool {
-	return slices.ContainsFunc(n.asksToRun(), func(why occurrence.Actual) bool { return why.IsATime() && why.At().Equal(at) })
 }
 
 func (n *automation) isOnASchedule() bool {
@@ -119,7 +110,8 @@ func (n *automation) nothingCame(now time.Time) (missed occurrence.Observed, som
 		return missed, false
 	}
 	missed = e.MissedEvent(def.On.Stream, opened)
-	return missed, !n.isOver(missed)
+	ran, _ := n.ranBeforeWhatItsLogRemembers(missed)
+	return missed, !ran
 }
 
 func (n *automation) heardSince(opened time.Time) (heard bool) {

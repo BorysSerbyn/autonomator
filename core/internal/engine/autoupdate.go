@@ -294,7 +294,7 @@ func (g *graph) whatWaitsToRun() (waits string) {
 		if n.hasNow(func(e *history.Entry) bool { return e.Outcome == runstatus.OutcomeRunning }) {
 			return ""
 		}
-		if g.queue.Busy(n.Key()) {
+		if slices.ContainsFunc(n.jobs(), func(j itsJob) bool { return j.Held == "" }) {
 			waits = n.name + " waits for its turn to run"
 		}
 	}

@@ -175,7 +175,7 @@ func TestRateLimitAndLoopPause(t *testing.T) {
 	}
 }
 
-func TestABurstPausesItOnce(t *testing.T) {
+func TestABurstPausesItOnceAndWhatWasQueuedBeforeStillRuns(t *testing.T) {
 	b := testApp(t)
 	addStream(t, b, "cal", "executable: ./watch\nmode: live\n", "true\n")
 	addOnEvents(t, b, "open-meet", "routine.yaml", recordingHook+"rate: 10\n", "cat >> got.jsonl\n"+untilExists("go"))
@@ -193,11 +193,8 @@ func TestABurstPausesItOnce(t *testing.T) {
 	}
 	q.a.graph.Going.Wait()
 	outcomes, _ := ranFor(t, b, "open-meet")
-	if b.graph.automation("open-meet").pastRate() == nil || outcomes[runstatus.OutcomeSuccess] > 1 || outcomes[runstatus.OutcomeMissed] > 30 || outcomes[runstatus.OutcomeStopped] != MostWait {
+	if b.graph.automation("open-meet").pastRate() == nil || outcomes[runstatus.OutcomeSuccess] != 10 || outcomes[runstatus.OutcomeMissed] != 20 || outcomes[runstatus.OutcomeSkipped] != 1 {
 		t.Fatalf("one burst left %v", outcomes)
-	}
-	if last := b.graph.automation("open-meet").lastRun(); !strings.Contains(last.Reason, "it was paused while it waited for its turn, as it was due to run ") {
-		t.Fatalf("why it didn't run: %s", last.Reason)
 	}
 }
 
@@ -271,7 +268,7 @@ func TestARunWaitingWhoseFileIsDeletedIsRecordedAsNotRun(t *testing.T) {
 	close(m.gate)
 	p.a.graph.Going.Wait()
 	runs, _ := history.List(a.Layout.History(), history.Filter{Hook: "second"})
-	if len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeStopped || !strings.Contains(runs[0].Reason, "no longer installed") {
+	if len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeStopped || !strings.Contains(runs[0].Reason, "it was deleted while it waited for its turn") {
 		t.Fatalf("runs %+v", runs)
 	}
 }
@@ -288,13 +285,13 @@ func TestStoppingARunWaitingForItsTurn(t *testing.T) {
 	<-m.started
 	askedToRun(a, "second")
 	waitOutcome(t, a, "second", runstatus.OutcomeQueued)
-	if out, err := p.stopAsked(context.Background(), "second"); err != nil || out.Outcome != runstatus.OutcomeStopped || !strings.Contains(out.Reason, "while waiting for its turn") {
+	if out, err := p.stopAsked(context.Background(), stopAct{Name: "second"}); err != nil || out.Outcome != runstatus.OutcomeStopped || !strings.Contains(out.Reason, "while waiting for its turn") {
 		t.Fatalf("stopped: %+v %v", out, err)
 	}
-	if p.a.graph.queue.Busy(automationKey + "second") {
+	if a.graph.automation("second").hasAJob() {
 		t.Fatal("still queued after being stopped")
 	}
-	if _, err := p.stopAsked(context.Background(), "second"); err == nil {
+	if _, err := p.stopAsked(context.Background(), stopAct{Name: "second"}); err == nil {
 		t.Fatal("stopped what isn't running")
 	}
 }
@@ -552,8 +549,8 @@ func TestWhatEventRunsRecord(t *testing.T) {
 	}
 }
 
-func TestPausingDropsWaitingEventsAndStoppingOrPausingTheirStreamKeepsThem(t *testing.T) {
-	for _, how := range []string{"hook", "stream", "shutdown"} {
+func TestPausingAnAutomationLeavesItsWaitingEventsToRunAndPausingTheirStreamHoldsThem(t *testing.T) {
+	for _, how := range []string{"hook", "stream"} {
 		t.Run(how, func(t *testing.T) {
 			a := testApp(t)
 			w := addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
@@ -567,8 +564,6 @@ func TestPausingDropsWaitingEventsAndStoppingOrPausingTheirStreamKeepsThem(t *te
 			p.prints("cal", []occurrence.Observed{event("2", "meeting.started", time.Now()), event("3", "meeting.started", time.Now())})
 			x := Installation(&streamDefinition{Definition: w})
 			switch how {
-			case "shutdown":
-				stop()
 			case "hook":
 				x, _ = a.InstalledAutomation("open-meet")
 				fallthrough
@@ -581,12 +576,12 @@ func TestPausingDropsWaitingEventsAndStoppingOrPausingTheirStreamKeepsThem(t *te
 				}
 			}
 			p.a.graph.Going.Wait()
-			if got := gotEvents(a, "open-meet"); !slices.Equal(got, []string{"1"}) || a.graph.runsOrWillRun("open-meet") {
-				t.Fatalf("ran after the %s: %v", how, got)
+			want, waits := []string{"1"}, 2
+			if how == "hook" {
+				want, waits = []string{"1", "2", "3"}, 0
 			}
-			waits := 0
-			if how != "hook" {
-				waits = 2
+			if got := gotEvents(a, "open-meet"); !slices.Equal(got, want) || a.graph.runsOrWillRun("open-meet") {
+				t.Fatalf("ran after the %s: %v", how, got)
 			}
 			if left := a.graph.automation("open-meet").waits(); len(left) != waits {
 				t.Fatalf("after the %s, what still waits: %+v", how, left)
@@ -641,7 +636,6 @@ func TestAnEventItsStreamPrintedIsHeardThoughTheStreamStopsWhileItWaits(t *testi
 			}
 			free()
 			p.stop()
-			a.graph.saysWhatTheStopCut()
 			if run := lastRunOf(a, "open-meet"); run == nil || run.Outcome != runstatus.OutcomeStopped || run.Reason != cutByTheStop {
 				t.Fatalf("recorded as %+v", run)
 			}
@@ -681,24 +675,7 @@ func TestARunThatNeverGetsItsTurnIsntLeftQueued(t *testing.T) {
 	}
 }
 
-func TestSayingARunWaitsAfterItRanLeavesItAsItRan(t *testing.T) {
-	a := testApp(t)
-	answers := make(chan struct{})
-	close(answers)
-	useModel(t, a, &fakeModel{gate: answers})
-	addStream(t, a, "inbox", "executable: ./watch\nmode: live\n", "true\n")
-	addOnEvents(t, a, "triage", "triage.prompt", "---\nautonomator.on: {stream: inbox}\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
-	p := listen(t, a)
-	r := a.graph.automation("triage").runFor(occurrence.Of("triage", occurrence.OnEvent, occurrence.Observed{ID: "1", Type: "email.received", At: time.Now(), Stream: "inbox"}), nil)
-	must(t, a.graph.inside().Does(r.asAJob()))
-	p.a.graph.Going.Wait()
-	must(t, a.graph.Write(t.Context(), func(w looper.Write) error { r.Queued(w, time.Now()); return nil }))
-	if runs := ok(history.List(a.Layout.History(), history.Filter{Hook: "triage"}))(t); len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeSuccess {
-		t.Fatalf("it's left as %+v", runs)
-	}
-}
-
-func TestAnEventOfOneThatLostItsTrustIsDroppedWheneverItLostIt(t *testing.T) {
+func TestAnEventWaitsWhileItsAutomationIsntTrusted(t *testing.T) {
 	a := testApp(t)
 	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
 	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook, "cat >> got.jsonl\n"+untilExists("go"))
@@ -715,11 +692,11 @@ func TestAnEventOfOneThatLostItsTrustIsDroppedWheneverItLostIt(t *testing.T) {
 	came("3")
 	writeFile(t, filepath.Join(a.Layout.ProgramData("open-meet"), "go"), "")
 	p.a.graph.Going.Wait()
-	ticksOn(t, p)(time.Now())
-	must(t, decidedNow(a, n.history(), n.history().turnsAwayWhatWontRun))
-	if runs := ok(history.List(a.Layout.History(), history.Filter{Hook: "open-meet"}))(t); len(runs) != 2 || runs[0].Outcome != runstatus.OutcomeStopped || len(gotEvents(a, "open-meet")) != 1 {
-		t.Fatalf("runs %+v", runs)
+	if got := gotEvents(a, "open-meet"); len(got) != 1 || len(n.waits()) != 1 {
+		t.Fatalf("untrusted, it ran for %q, and %+v waits", got, n.waits())
 	}
+	trusts(t, a, Hooks, "open-meet")
+	waitUntil(t, "the one that waited", func() bool { return slices.Equal(gotEvents(a, "open-meet"), []string{"1", "2"}) })
 }
 
 func TestStaleEventIsAGapOnce(t *testing.T) {
@@ -877,9 +854,7 @@ func TestATimeOwedAsTheClockIsSetBackRunsOnceTheClockGetsThereAgain(t *testing.T
 func TestARunWhoseAppIsBeingOpenedShowsAsQueuedAndCanBeStopped(t *testing.T) {
 	for what, comes := range map[string]func() occurrence.Actual{
 		"by hand": func() occurrence.Actual { return occurrence.At("sheet", occurrence.Manual, time.Now()) },
-		"due": func() occurrence.Actual {
-			return occurrence.Of("sheet", occurrence.OnEvent, event("1", "meeting.started", time.Now()))
-		},
+		"due":     func() occurrence.Actual { return occurrence.At("sheet", occurrence.OnEvent, time.Now()) },
 	} {
 		t.Run(what, func(t *testing.T) {
 			a, in := testApp(t), t.TempDir()
@@ -891,12 +866,16 @@ func TestARunWhoseAppIsBeingOpenedShowsAsQueuedAndCanBeStopped(t *testing.T) {
 			writeFile(t, slowly, "")
 			must(t, os.RemoveAll(open))
 			why := comes()
-			must(t, p.a.graph.inside().Does(n.jobFor(why, newRunAsk(t.Context(), why, false, "", io.Discard))))
+			if what == "by hand" {
+				askedToRun(a, "sheet")
+			} else {
+				runsNow(p, why)
+			}
 			waitUntil(t, "its app is being opened", func() bool { _, err := os.Stat(opening); return err == nil })
 			if last := n.lastRun(); last == nil || last.Outcome != runstatus.OutcomeQueued {
 				t.Fatalf("while its app is being opened: %+v", last)
 			}
-			if out, err := p.stopAsked(t.Context(), "sheet"); err != nil || out.Outcome != runstatus.OutcomeStopped {
+			if out, err := p.stopAsked(t.Context(), stopAct{Name: "sheet"}); err != nil || out.Outcome != runstatus.OutcomeStopped {
 				t.Fatalf("stopped: %+v %v", out, err)
 			}
 			if last := n.lastRun(); last == nil || last.Outcome != runstatus.OutcomeStopped || len(n.itsJobs()) > 0 {
@@ -932,7 +911,7 @@ func TestARunByHandThatHasWhatItNeedsLookedAtFirstShowsAsQueuedAndCanBeStopped(t
 	if last := n.lastRun(); last == nil || last.Outcome != runstatus.OutcomeQueued {
 		t.Fatalf("while its app is being looked at: %+v", last)
 	}
-	if out, err := p.stopAsked(t.Context(), "sheet"); err != nil || out.Outcome != runstatus.OutcomeStopped {
+	if out, err := p.stopAsked(t.Context(), stopAct{Name: "sheet"}); err != nil || out.Outcome != runstatus.OutcomeStopped {
 		t.Fatalf("stopped: %+v %v", out, err)
 	}
 	if err := <-asked; !errors.Is(err, ErrStopped) {
@@ -966,7 +945,7 @@ func TestARunStoppedWhileItsAppIsBeingOpenedEndsForWhoeverAskedForItToo(t *testi
 		asked <- err
 	}()
 	waitUntil(t, "its app is being opened", func() bool { _, err := os.Stat(started); return err == nil })
-	ok(p.stopAsked(t.Context(), "sheet"))(t)
+	ok(p.stopAsked(t.Context(), stopAct{Name: "sheet"}))(t)
 	stopped := time.Now()
 	select {
 	case err := <-asked:

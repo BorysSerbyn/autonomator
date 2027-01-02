@@ -226,7 +226,7 @@ func TestStopEndsEveryRunThatBeganBeforeIt(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if out, err := a.Stop(ctx, "manual"); err != nil || out.Outcome != runstatus.OutcomeStopped {
+	if out, err := a.Stop(ctx, "manual", false); err != nil || out.Outcome != runstatus.OutcomeStopped {
 		t.Fatalf("stop: %+v %v", out, err)
 	}
 	for range 2 {

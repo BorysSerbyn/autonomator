@@ -292,12 +292,7 @@ func TestAFolderThatDoesntAnswerHoldsUpNothingAPersonWaitsFor(t *testing.T) {
 			}
 		}
 		runs := func() error {
-			r := dryRunOf(t.Context(), n)
-			release, err := r.prepares(t.Context())
-			if release != nil {
-				release()
-			}
-			return err
+			return dryRuns(t.Context(), n)
 		}
 		says := func(when string, severity problem.Severity) {
 			t.Helper()

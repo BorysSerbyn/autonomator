@@ -47,7 +47,7 @@ func New(kinds Kinds) *Loop {
 	l.state.HandsOn = func(evs []Event) { l.sequencer.Takes(l.sequencer.WaitsUnder(), evs...) }
 	l.sequencer = &sequencer.Sequencer{Going: l.Going, Stands: func(h sequencer.Hook) bool { return l.stands(hookOf(h)) }, StuckOrNot: l.seesWhatsStuck, Between: l.state.Between,
 		Changes: StateChanges, Time: string(ItsTime), Subscribed: l.hearersMoved}
-	l.dispatcher = &dispatcher.Dispatcher{Going: l.Going, Under: l.sequencer.Under, Write: l.Write, Moved: l.jobsMoved}
+	l.dispatcher = &dispatcher.Dispatcher{Going: l.Going, Under: l.sequencer.Under, Write: l.Write, Moved: l.jobsMoved, Heard: l.turnsAreHeard}
 	return l
 }
 
@@ -129,4 +129,7 @@ func (l *Loop) RunsUnder(ctx context.Context) { l.sequencer.RunsUnder(ctx) }
 
 func (l *Loop) Stops() bool { return l.sequencer.Under().Err() != nil }
 
-func (l *Loop) Close() { l.sequencer.Close() }
+func (l *Loop) Close() {
+	l.dispatcher.Stops()
+	l.sequencer.Close()
+}
