@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/existing"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/internal/existing"
 )
 
 type thing struct{ key string }

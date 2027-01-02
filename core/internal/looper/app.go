@@ -7,10 +7,10 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/existing"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/outside"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/internal/existing"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/internal/outside"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/internal/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/passing"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 )
 
 const (

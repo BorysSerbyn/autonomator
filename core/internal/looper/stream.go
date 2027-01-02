@@ -3,15 +3,16 @@ package looper
 import (
 	"context"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/going"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/outside"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/internal/going"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/internal/outside"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/internal/sequencer"
 )
 
 type (
 	Event  = sequencer.Event
 	Source = outside.Source
 	Runner = outside.Runner
+	Run    = outside.Run
 	Went   = outside.Went
 	Going  = going.Count
 

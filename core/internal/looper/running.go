@@ -6,8 +6,8 @@ import (
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/outside"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/internal/outside"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/internal/state"
 )
 
 type ToRun struct {

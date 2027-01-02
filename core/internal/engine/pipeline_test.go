@@ -25,7 +25,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/outside"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/providers"
@@ -619,7 +618,7 @@ func TestAnEventItsStreamPrintedIsHeardThoughTheStreamStopsWhileItWaits(t *testi
 			hangs.Store(true)
 			p.a.graph.asksFor(t.Context(), keeper)
 			waitUntil(t, "its subscribers being kept", func() bool { return !hangs.Load() })
-			p.runner.Start(outside.Run{Stream: "cal", Open: func() (looper.Source, error) {
+			p.runner.Start(looper.Run{Stream: "cal", Open: func() (looper.Source, error) {
 				return func(ctx context.Context, tell func(looper.Event)) error {
 					tell(looper.Event{Stream: "cal", Says: streams.Read{At: time.Now(), Events: []occurrence.Observed{event("1", "meeting.started", time.Now())}}})
 					<-ctx.Done()

@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/internal/inside"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/internal/sequencer"
 )
 
 type Inside struct{ l *Loop }

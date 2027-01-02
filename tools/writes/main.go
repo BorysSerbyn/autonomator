@@ -37,7 +37,7 @@ func main() {
 	fmt.Println("writes: a thing changes only in its values, an action hands its change over, an evaluator's function reads only its inputs; and nothing is remembered beside the graph")
 }
 
-const advice = `What a thing holds and changes is a value (looper/state), written with the write only the writer hands out: it says
+const advice = `What a thing holds and changes is a value (looper.Value), written with the write only the writer hands out: it says
 itself that it changed, and refuses a hook that isn't its own thing's. Any other field of a thing is set while the thing
 joins the graph, and never after: nobody would hear it change. An action changes nothing itself: an element's returns its
 change, a reporter's what it tells, and an automation's run uses what its run context gives it. When something else
@@ -156,7 +156,7 @@ func namesGone(p *types.Package) (gone []string) {
 	return gone
 }
 
-const looper, looperState = "/internal/looper", looper + "/state"
+const looper, looperState = "/internal/looper", looper + "/internal/state"
 
 func lookedUp(engine *types.Package, name string) types.Object {
 	is := engine.Scope().Lookup(name)

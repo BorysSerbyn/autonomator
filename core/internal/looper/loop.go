@@ -4,10 +4,10 @@ import (
 	"context"
 	"iter"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/existing"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/going"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/internal/existing"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/internal/going"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/internal/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/internal/state"
 )
 
 type Loop struct {

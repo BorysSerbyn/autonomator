@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/passing"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
 )
 
 func Sensor[T Thing](of T, d Deed, read Reading[T], on ...FromOutside) *Hook {

@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/going"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/internal/going"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/passing"
 )
 

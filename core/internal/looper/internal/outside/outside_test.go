@@ -9,8 +9,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/outside"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/internal/outside"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/internal/sequencer"
 )
 
 func runs(t *testing.T, awake func(context.Context) bool, open func(nth int) (outside.Source, error), lasts time.Duration) (went []string) {

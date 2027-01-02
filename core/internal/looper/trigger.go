@@ -4,8 +4,8 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/internal/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/internal/state"
 )
 
 type (

@@ -7,8 +7,8 @@ import (
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/passing"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
 )
 
 type Evaluated struct {

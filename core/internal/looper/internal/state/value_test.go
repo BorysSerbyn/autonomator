@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/internal/sequencer"
 )
 
 type room struct {
