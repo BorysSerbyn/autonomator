@@ -93,7 +93,9 @@ func (n *automation) queues(w looper.Write, r *automationRun, of occurrence.Actu
 	r.name = line.ID
 	is := itsRun{occ: of, line: &line}
 	if r.dryRun {
-		for r.name += "-dry-run"; n.hasAJobNamed(r.name); r.name += "-too" {
+		r.name += "-dry-run"
+		for n.hasAJobNamed(r.name) {
+			r.name += "-too"
 		}
 		is.line = nil
 	}
