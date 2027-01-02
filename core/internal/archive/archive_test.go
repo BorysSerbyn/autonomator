@@ -199,3 +199,20 @@ func TestWhatItLetGoOfIsReadFromTheDiskThoughTheClockIsSetBack(t *testing.T) {
 		t.Fatalf("read %v", ids(read))
 	}
 }
+
+func TestEntriesFiledInTheSameSecondAreNamedInOrderWithoutTryingEachNameTaken(t *testing.T) {
+	a := archive.InMemory(archive.Keep[note]{Newest: 5000})
+	began, at := time.Now(), time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
+	for range 3000 {
+		if _, err := a.Append(note{At: at}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if took := time.Since(began); took > 5*time.Second {
+		t.Errorf("filing 3000 entries took %s", took)
+	}
+	last := a.Kept()[2999]
+	if at, err := archive.Stamped(last.ID); err != nil || at.Nanosecond() != 2999 {
+		t.Errorf("the last is named %s: %v", last.ID, err)
+	}
+}
