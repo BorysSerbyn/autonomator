@@ -99,7 +99,7 @@ func TestTheAutomationsAreDrawnForTheirRoom(t *testing.T) {
 		}
 	}
 	hooked := views.Following(some)(runstatus.FollowedAsked{Graph: "standup", Width: 760, Height: 723}).Graph.Followed
-	if !says(hooked, "A letter arrived", "None by 09:00", "A manual ask", "run it", "run what it missed", "show its 5 triggers") {
+	if !says(hooked, "A letter arrived", "None by 09:00", "A manual ask", "run it", "run what it missed", "show its 6 triggers") {
 		t.Errorf("its hooks are drawn as %q", textsOf(hooked))
 	}
 	for name, facts := range map[string]*engine.StatusFacts{"nothing yet": nothingYet, "some": some, "many": many} {
