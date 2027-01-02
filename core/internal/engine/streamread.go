@@ -50,7 +50,7 @@ func (n *stateAndLog) takes(g *graph, stream string, r streams.Read) error {
 	}
 	fresh, err := r.To(&is, n.log())
 	if n.read.Store(&is); len(fresh) > 0 {
-		g.state.HasNews(stream, fresh)
+		g.state.Then(func() { g.handsOn(stream, fresh) })
 	}
 	return err
 }

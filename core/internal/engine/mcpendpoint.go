@@ -59,11 +59,11 @@ func (t *tending) runsItsStreams(r *streams.Runner) {
 }
 
 func readWhereMCPIsServed(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*mcpEndpoint], error) {
-	evs := by.Observed
+	evs := by.Events
 	if len(evs) == 0 {
 		return nil, nil
 	}
-	at, _ := evs[len(evs)-1].Data["at"].(string)
+	at, _ := observed(evs[len(evs)-1]).Data["at"].(string)
 	return func(n *mcpEndpoint) error { return n.servedAt.holds(at) }, nil
 }
 

@@ -45,8 +45,8 @@ func TestWhatABusyHookSetsOffIsFollowedByWhoeverComesMeanwhile(t *testing.T) {
 		settles := r.hook("settles", Controller, 0, stateChanges)
 		settles.runs = func(ctx context.Context, by Fired) error {
 			time.Sleep(time.Second)
-			if label(by.Observed) == "first" {
-				r.Takes(ctx, Event{Stream: "another stream", Type: "set off"})
+			if label(by.Events) == "first" {
+				r.Takes(ctx, Event{Stream: "another stream", Says: "set off"})
 			}
 			return nil
 		}
@@ -63,7 +63,7 @@ func TestARunThatTellsOfAChangeDoesntWaitForWhoHearsIt(t *testing.T) {
 		r.hook("hears", Sensor, time.Second, "another stream")
 		r.hook("says", Controller, 0, stateChanges).runs = func(ctx context.Context, _ Fired) error {
 			began := time.Now()
-			err := r.Follows(ctx, Event{Stream: "another stream", Type: "its own"})(ctx)
+			err := r.Follows(ctx, Event{Stream: "another stream", Says: "its own"})(ctx)
 			if r.did("went on"); err != nil || time.Since(began) > 0 {
 				t.Errorf("it waited %s: %v", time.Since(began), err)
 			}
@@ -98,8 +98,8 @@ func TestAHookIsDoneOnceItHeardWhatCameBeforeTheQuestion(t *testing.T) {
 		r.hook("settles", Controller, 500*time.Millisecond, stateChanges)
 		acts := r.hook("acts", Actuator, 0, stateChanges)
 		acts.runs = func(_ context.Context, by Fired) error {
-			r.did("acts " + label(by.Observed))
-			if by.Observed[0].Type == "a" {
+			r.did("acts " + label(by.Events))
+			if by.Events[0].Says == "a" {
 				r.says("something newer")
 			}
 			return nil
@@ -121,10 +121,10 @@ func TestAHookIsStuckPastItsOwnTimeAndWhoeverWaitsForItIsTold(t *testing.T) {
 		h := r.hook("h", Sensor, 0, stateChanges)
 		h.atMost = 3 * time.Minute
 		h.runs = func(_ context.Context, by Fired) error {
-			if label(by.Observed) == "hangs" {
+			if label(by.Events) == "hangs" {
 				time.Sleep(4 * time.Minute)
 			}
-			r.did("h " + label(by.Observed))
+			r.did("h " + label(by.Events))
 			return nil
 		}
 		began := time.Now()

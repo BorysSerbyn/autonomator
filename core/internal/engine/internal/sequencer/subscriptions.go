@@ -11,8 +11,6 @@ import (
 
 type Topic struct{ From, What string }
 
-const JustSubscribed = "just subscribed"
-
 type subscriptions struct {
 	hears     map[Hook][]Topic
 	heardBy   map[Topic][]Hook

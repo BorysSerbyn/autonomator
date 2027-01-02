@@ -83,7 +83,7 @@ func TestAHookIsTriggeredByEachOfItsTriggersWhileItsInForce(t *testing.T) {
 	g.sensor(n, does("try"), func(context.Context, *App, sequencer.Fired) (ownChange[*probe], error) { return nil, nil },
 		onStream("mail"), onStream("calls"), onStream("news").onlyWhile(evaluating.Of1(&changing, isKept)))
 	triggers := func(stream, event string) bool {
-		return len(heardBy(g, occurrence.Observed{ID: "1", Type: event, Stream: stream, At: time.Now()})) > 0
+		return len(heardBy(g, eventsOn(stream, occurrence.Observed{ID: "1", Type: event, At: time.Now()})[0])) > 0
 	}
 	if !triggers("mail", "") || !triggers("calls", "") || triggers("elsewhere", "") || triggers("news", "") {
 		t.Fatal("it isn't triggered by just the triggers in force")

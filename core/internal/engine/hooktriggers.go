@@ -15,7 +15,7 @@ import (
 type input interface {
 	fromOutside | fromStateChange | fromInput | fromOutput | fromWithin
 	topic() sequencer.Topic
-	gives(hook string, ev occurrence.Observed) (as occurrence.Observed, lets bool)
+	gives(hook string, ev sequencer.Event) (as sequencer.Event, lets bool)
 	inForce() evaluating.Input[bool]
 	shownAs(by *runstatus.Waker)
 	shows() bool
@@ -60,7 +60,7 @@ func (g gate) inForce() evaluating.Input[bool] {
 
 func (gate) shows() bool { return true }
 
-func (gate) gives(_ string, ev occurrence.Observed) (as occurrence.Observed, lets bool) {
+func (gate) gives(_ string, ev sequencer.Event) (as sequencer.Event, lets bool) {
 	return ev, true
 }
 
@@ -148,17 +148,18 @@ func (t fromOutside) heardOnlyIf(so func() bool) fromOutside {
 	return t
 }
 
-func (t fromOutside) gives(hook string, ev occurrence.Observed) (as occurrence.Observed, lets bool) {
+func (t fromOutside) gives(hook string, ev sequencer.Event) (as sequencer.Event, lets bool) {
 	if t.Stream == itsTime {
-		return occurrence.Observed{Stream: t.Stream}, t.letsIn(hook, ev)
+		return sequencer.Event{Stream: t.Stream}, t.letsIn(hook, ev)
 	}
 	return ev, t.letsIn(hook, ev)
 }
 
-func (t fromOutside) letsIn(hook string, ev occurrence.Observed) bool {
-	if ev.Stream != t.Stream || t.about != "" && ev.About != t.about || t.onlyIf != nil && !t.onlyIf() {
+func (t fromOutside) letsIn(hook string, came sequencer.Event) bool {
+	if came.Stream != t.Stream || t.about != "" && came.About != t.about || t.onlyIf != nil && !t.onlyIf() {
 		return false
 	}
+	ev := observed(came)
 	if tick, ticked := occurrence.TickOf(ev); ticked && t.Stream == theClock && t.Event != "" {
 		_, came := occurrence.Schedule(t.Event).Within(hook, tick)
 		return came

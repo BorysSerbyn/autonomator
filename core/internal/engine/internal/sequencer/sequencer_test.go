@@ -30,13 +30,13 @@ func TestRedGreenRedIsHeardAsThree(t *testing.T) {
 		tells := r.hook("tells", Reporter, 0, "health")
 		tells.runs = func(_ context.Context, by Fired) error {
 			time.Sleep(time.Second)
-			for _, ev := range by.Observed {
-				r.did(ev.Says.(string))
+			for _, ev := range by.Events {
+				r.did(ev.Says.(output).is.(string))
 			}
 			return nil
 		}
 		for _, is := range []string{"green", "red", "green", "red"} {
-			r.Takes(t.Context(), Event{Stream: "health", At: time.Now(), Says: is})
+			r.Takes(t.Context(), Event{Stream: "health", Says: output{is, time.Now()}})
 			time.Sleep(time.Millisecond)
 		}
 		r.Going.Wait()
@@ -54,7 +54,7 @@ func TestAHookRunsOnceAtATimeAndHearsWhatComesMeanwhileAfter(t *testing.T) {
 			}
 			time.Sleep(time.Second)
 			at--
-			r.did(label(by.Observed))
+			r.did(label(by.Events))
 			return nil
 		}
 		r.says("first")
@@ -67,9 +67,9 @@ func TestAHookRunsOnceAtATimeAndHearsWhatComesMeanwhileAfter(t *testing.T) {
 
 func TestAHookGoesOnlyForAnEventItWants(t *testing.T) {
 	onAFakeClock(t, func(t *testing.T, r *recorder) {
-		r.hook("h", Actuator, 0, stateChanges).wants = func(ev Event) bool { return ev.Type == "wanted" }
+		r.hook("h", Actuator, 0, stateChanges).wants = func(ev Event) bool { return ev.Says == "wanted" }
 		r.says("another", "wanted")
-		r.Takes(t.Context(), Event{Stream: "a stream it doesn't hear", Type: "wanted"})
+		r.Takes(t.Context(), Event{Stream: "a stream it doesn't hear", Says: "wanted"})
 		r.Going.Wait()
 		r.wants("ran on", "h wanted")
 	})
@@ -102,7 +102,7 @@ func TestWhatsSaidWhileTheGraphIsBuiltReachesTheHooksThatMakes(t *testing.T) {
 		}
 		r.Takes(t.Context(), Event{Stream: "what exists"})
 		time.Sleep(time.Second)
-		r.Takes(t.Context(), Event{Stream: "another stream", Type: "meanwhile"})
+		r.Takes(t.Context(), Event{Stream: "another stream", Says: "meanwhile"})
 		r.Going.Wait()
 		r.wants("ran", "built", "made meanwhile")
 	})
@@ -112,7 +112,7 @@ func TestAHookFirstHearsWhatItListensToNowOnceEach(t *testing.T) {
 	onAFakeClock(t, func(t *testing.T, r *recorder) {
 		var heard []Topic
 		h := &hook{name: "h", kind: Actuator, runs: func(_ context.Context, by Fired) error {
-			for _, ev := range by.Observed {
+			for _, ev := range by.Events {
 				heard = append(heard, Topic{ev.Stream, ev.About})
 			}
 			return nil
@@ -152,7 +152,7 @@ func TestAHookThatAsksToBeTriedAgainIsUnlessSomethingFiresItFirst(t *testing.T) 
 		r.RunsUnder(ctx)
 		h := r.hook("h", Actuator, 0, stateChanges)
 		h.runs = func(_ context.Context, by Fired) error {
-			r.did(label(by.Observed))
+			r.did(label(by.Events))
 			by.Again(time.Minute)
 			return nil
 		}
@@ -179,7 +179,7 @@ func TestClosingLosesNothingThatCameBeforeTheLastHookWasDone(t *testing.T) {
 			r.Takes(ctx, changed("from the last"))
 			return done(ctx, by)
 		}
-		r.Takes(t.Context(), Event{Stream: "first", Type: "begun"})
+		r.Takes(t.Context(), Event{Stream: "first", Says: "begun"})
 		closed := make(chan struct{})
 		go func() { r.Close(); close(closed) }()
 		time.Sleep(time.Millisecond)

@@ -41,8 +41,8 @@ func TestALaterKindWaitsUntilNothingOfAnEarlierOneIsLeft(t *testing.T) {
 		settles := r.hook("settles", Controller, 0, stateChanges)
 		settles.runs = func(ctx context.Context, by Fired) error {
 			time.Sleep(100 * time.Millisecond)
-			r.did("settles " + label(by.Observed))
-			if by.Observed[0].Type == "first" {
+			r.did("settles " + label(by.Events))
+			if by.Events[0].Says == "first" {
 				r.Takes(ctx, changed("what that changed"))
 			}
 			return nil
@@ -60,7 +60,7 @@ func TestWhatWaitedBehindItsOwnRunWaitsForAnEarlierKindToo(t *testing.T) {
 		r.hook("settles", Controller, 200*time.Millisecond, "another stream")
 		r.hook("acts", Actuator, 100*time.Millisecond, stateChanges)
 		r.says("first", "second")
-		r.Takes(t.Context(), Event{Stream: "another stream", Type: "now"})
+		r.Takes(t.Context(), Event{Stream: "another stream", Says: "now"})
 		r.says("third")
 		r.Going.Wait()
 		r.wants("ran", "acts first", "settles now", "acts second", "acts third")
@@ -78,12 +78,12 @@ func TestOnlyAStuckHookOrTheLimitLetsALaterKindPass(t *testing.T) {
 		time.Sleep(2 * time.Millisecond)
 		r.wants("once it's stuck", "acts a")
 
-		r.Takes(t.Context(), Event{Stream: "long", Type: "b"})
+		r.Takes(t.Context(), Event{Stream: "long", Says: "b"})
 		time.Sleep(WaitsAtMost - time.Millisecond)
 		r.wants("within the limit")
 		time.Sleep(2 * time.Millisecond)
 		r.wants("past it", "acts b")
-		r.Takes(t.Context(), Event{Stream: "long", Type: "c"})
+		r.Takes(t.Context(), Event{Stream: "long", Says: "c"})
 		synctest.Wait()
 		r.wants("the one that takes long is waited for once", "acts c")
 		r.Going.Wait()
@@ -116,14 +116,19 @@ func TestNothingElseGoesWhileTheGraphIsBuiltUnlessWhatBuildsItIsStuck(t *testing
 	})
 }
 
+type output struct {
+	is any
+	at time.Time
+}
+
 func (r *recorder) evaluator(name string, works func() int, from ...string) *hook {
 	was := 0
-	h := &hook{name: name, kind: Evaluator, wants: func(ev Event) bool { return ev.Type != "a change is over" }}
+	h := &hook{name: name, kind: Evaluator, wants: func(ev Event) bool { return ev.Says != "a change is over" }}
 	h.runs = func(ctx context.Context, _ Fired) error {
 		r.did(name)
 		if is := works(); is != was {
 			was = is
-			r.Takes(ctx, Event{Stream: name, At: time.Now(), Says: is})
+			r.Takes(ctx, Event{Stream: name, Says: output{is, time.Now()}})
 		}
 		return nil
 	}
@@ -257,7 +262,7 @@ func TestOnceTheLimitIsPastWhatBuildsTheGraphStillGoesFirst(t *testing.T) {
 		r.evaluator("first", nil, stateChanges).runs = func(ctx context.Context, _ Fired) error {
 			time.Sleep(time.Millisecond / 3)
 			r.did("first")
-			r.Takes(ctx, Event{Stream: "what exists", Type: "now"}, Event{Stream: "first"})
+			r.Takes(ctx, Event{Stream: "what exists", Says: "now"}, Event{Stream: "first"})
 			return nil
 		}
 		r.evaluator("second", func() int { return 1 }, "first")

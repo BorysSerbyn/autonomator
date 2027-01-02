@@ -38,7 +38,7 @@ func (n *remoteNode) follows(set evaluating.Input[settings.Values]) source {
 
 func (n *remoteNode) hear(_ context.Context, a *App, by sequencer.Fired) (ownChange[*remoteNode], error) {
 	var heard []remoteHeard
-	for _, ev := range by.Observed {
+	for _, ev := range eachObserved(by) {
 		var h remote.Heard
 		if raw, err := json.Marshal(ev.Data); err == nil && json.Unmarshal(raw, &h) == nil {
 			heard = append(heard, remoteHeard{Heard: h, At: ev.At, keep: a.notificationRetention()})

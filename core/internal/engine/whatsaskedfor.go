@@ -31,7 +31,7 @@ var (
 
 func (r request) to[T statustree.Node](things ...T) (evs []sequencer.Event) {
 	for _, n := range things {
-		evs = append(evs, sequencer.Event{Stream: whatsAskedFor, Type: r.what, About: n.Key()})
+		evs = append(evs, sequencer.Event{Stream: whatsAskedFor, About: n.Key(), Says: r})
 	}
 	return evs
 }

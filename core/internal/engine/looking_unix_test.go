@@ -23,14 +23,14 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
-var aMinuteWentBy = sequencer.Event{Stream: itsTime, Type: everyMinute.Event}
+var aMinuteWentBy = eventsOn(itsTime, occurrence.Observed{Type: everyMinute.Event})[0]
 
 func TestACheckThatsAskedForReadsAnewThoughATickWaitsBeforeIt(t *testing.T) {
 	var anew []bool
 	runs, goesOn := make(chan struct{}), make(chan struct{})
 	a, n := testApp(t), &slow{hooks: func(g *graph, n *slow) {
 		g.check(n, does("look"), func(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*slow], error) {
-			if by.Observed[0].Type == sequencer.JustSubscribed {
+			if by.Events[0].JustSubscribed() {
 				return nil, nil
 			}
 			if anew = append(anew, readsAfresh(by)); len(anew) == 1 {
@@ -58,10 +58,10 @@ func TestOnlyWhoNeedsTheTimeHearsEachTickThatCameMeanwhile(t *testing.T) {
 	runs, goesOn := make(chan struct{}, 2), make(chan struct{})
 	hears := func(all *[]sequencer.Event) changing[*slow] {
 		return func(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*slow], error) {
-			if by.Observed[0].Type == sequencer.JustSubscribed {
+			if by.Events[0].JustSubscribed() {
 				return nil, nil
 			}
-			if *all = append(*all, by.Observed...); len(*all) == 1 {
+			if *all = append(*all, by.Events...); len(*all) == 1 {
 				runs <- struct{}{}
 				<-goesOn
 			}
@@ -78,7 +78,7 @@ func TestOnlyWhoNeedsTheTimeHearsEachTickThatCameMeanwhile(t *testing.T) {
 	for i := range 4 {
 		tick := occurrence.Tick{Since: at, At: at.Add(2 * time.Minute)}
 		at = tick.At
-		a.graph.sequencer.Takes(t.Context(), sequencer.Event{Stream: theClock, Type: occurrence.Ticked, At: at, Data: tick.Data()}, aMinuteWentBy)
+		a.graph.sequencer.Takes(t.Context(), append(eventsOn(theClock, occurrence.Observed{Type: occurrence.Ticked, At: at, Data: tick.Data()}), aMinuteWentBy)...)
 		if i == 0 {
 			<-runs
 			<-runs
@@ -245,7 +245,7 @@ func TestAnEarlierReadingHidesNoCheckThatFailedSince(t *testing.T) {
 		t.Run(what, func(t *testing.T) {
 			h, asked, breaks := reads(t)
 			fires := func(evs ...sequencer.Event) string {
-				_ = h.Fire(gone, sequencer.Fired{Observed: evs})
+				_ = h.Fire(gone, sequencer.Fired{Events: evs})
 				return h.whyFailed()
 			}
 			breaks()

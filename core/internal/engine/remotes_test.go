@@ -29,7 +29,7 @@ func TestAuthorizedKeys(t *testing.T) {
 }
 
 func hearOn(g *graph, n *remoteNode, evs ...occurrence.Observed) {
-	_ = ranOn(g, n.sensors[0], evs...)
+	_ = ranOn(g, n.sensors[0], eventsOn("", evs...)...)
 }
 
 func TestARemoteThatCantBeReachedSaysWhyAndWhatToDo(t *testing.T) {

@@ -61,7 +61,7 @@ func (g *graph) onceLooked(ctx context.Context, which func(*Sensor) bool) error 
 }
 
 func readsAfresh(by sequencer.Fired) bool {
-	return slices.ContainsFunc(by.Observed, func(ev sequencer.Event) bool { return ev.Stream != itsTime })
+	return slices.ContainsFunc(by.Events, func(ev sequencer.Event) bool { return ev.Stream != itsTime })
 }
 
 func mayKeepItsReading(h Hook, by sequencer.Fired) bool {

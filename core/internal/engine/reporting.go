@@ -22,7 +22,7 @@ type telling[V any] func(is evaluating.Moved[V], soFar []passing.Change) (does f
 func (g *graph) reporter[V any](of thing, d deed, tells telling[V], on fromOutput) *Reporter {
 	return own(g, of, sequencer.Reporter, d, []fromOutput{on}, func(_ context.Context, _ *App, by sequencer.Fired) (toOutside, error) {
 		var each []func()
-		for _, ev := range by.Observed {
+		for _, ev := range by.Events {
 			if is, there := outputIn[V](ev); there {
 				if does := tells(is, changesSoFar(ev)); does != nil {
 					each = append(each, does)

@@ -89,7 +89,7 @@ func (f *flow[In, Out]) itsList() (hears []sequencer.Topic, restsOn []string) {
 }
 
 func (f *flow[In, Out]) Wants(ev sequencer.Event) (as sequencer.Event, wanted bool) {
-	if ev.Type == sequencer.JustSubscribed || f.kind == sequencer.Evaluator {
+	if ev.JustSubscribed() || f.kind == sequencer.Evaluator {
 		return ev, true
 	}
 	for _, t := range evaluating.Now(f.triggers) {

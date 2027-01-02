@@ -5,10 +5,16 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
-type Event = occurrence.Observed
+type Event struct {
+	Stream, About string
+	Says          any
+}
+
+type JustSubscribed struct{}
+
+func (e *Event) JustSubscribed() bool { return e.Says == JustSubscribed{} }
 
 type Hook interface {
 	Name() string
@@ -21,9 +27,9 @@ type Hook interface {
 }
 
 type Fired struct {
-	Observed []Event
-	Because  []*passing.Change
-	again    *time.Duration
+	Events  []Event
+	Because []*passing.Change
+	again   *time.Duration
 }
 
 func (f Fired) Again(after time.Duration) {

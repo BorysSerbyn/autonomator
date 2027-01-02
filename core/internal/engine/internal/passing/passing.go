@@ -4,7 +4,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -20,6 +19,13 @@ type Ran struct {
 	At          time.Time
 	Moved       bool
 	Was, Health runstatus.Health
+}
+
+func Later(than time.Time) time.Time {
+	if now := time.Now().Round(0); now.After(than) {
+		return now
+	}
+	return than.Add(1)
 }
 
 func First(of []*Change) (began time.Time) {
@@ -102,7 +108,7 @@ func (k *Kept) MovedAt() (at time.Time) {
 }
 
 func (k *Kept) Now(each []*Change) Kept {
-	return Kept{each, occurrence.Later(time.Now(), k.MovedAt().Add(1))}
+	return Kept{each, Later(k.MovedAt())}
 }
 
 func (k Kept) Same(as Kept) bool { return k.at.Equal(as.at) }

@@ -18,7 +18,7 @@ func TestRunsWaitForTheNetworkAfterAWake(t *testing.T) {
 	}
 	woke := time.Now().Add(-WakeSettle + 300*time.Millisecond)
 	heard := occurrence.Observed{ID: "1", Type: "woke", At: woke, Data: map[string]any{"asleep": "1h0m0s"}}
-	woken, err := readWakes(context.Background(), a, sequencer.Fired{Observed: []occurrence.Observed{heard}})
+	woken, err := readWakes(context.Background(), a, sequencer.Fired{Events: eventsOn("", heard)})
 	if err != nil || a.graph.writer.apply(&changeOf[*clockStream]{a.graph.clock(), woken}) != nil {
 		t.Fatalf("hearing the wake: %v", err)
 	}

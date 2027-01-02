@@ -9,7 +9,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -18,7 +17,7 @@ type whatMoved struct {
 	soFar []passing.Change
 }
 
-func changesSoFar(ev occurrence.Observed) []passing.Change {
+func changesSoFar(ev sequencer.Event) []passing.Change {
 	if is, has := ev.Says.(*whatMoved); has {
 		return is.soFar
 	}
@@ -48,7 +47,7 @@ func (g *graph) evaluator[V any](of thing, name string, works evaluating.Functio
 		if ran.TurnedRed() {
 			out.Keeps(told.soFar)
 		}
-		return toWhoListens{&sequencer.Event{Stream: out.Name(), At: to.At, Says: told}}, err
+		return toWhoListens{&sequencer.Event{Stream: out.Name(), Says: told}}, err
 	}
 	of.tendedBy().evaluates(evaluates{f, out, func() runstatus.Health {
 		last, _, _ := out.Last()
@@ -111,7 +110,7 @@ func (in inputs) Given(*evaluating.Look) (once []fromInput, known bool) {
 	return once, true
 }
 
-func outputIn[V any](ev occurrence.Observed) (is evaluating.Moved[V], there bool) {
+func outputIn[V any](ev sequencer.Event) (is evaluating.Moved[V], there bool) {
 	if told, has := ev.Says.(*whatMoved); has {
 		is, there = told.moved.(evaluating.Moved[V])
 	}

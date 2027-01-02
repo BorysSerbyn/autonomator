@@ -17,7 +17,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/going"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
@@ -306,7 +305,7 @@ func hooksThatRan(t testing.TB, g *graph) (sinceLast func() []string) {
 	}
 }
 
-func heardBy(g *graph, ev occurrence.Observed) (hooks []Hook) {
+func heardBy(g *graph, ev sequencer.Event) (hooks []Hook) {
 	for h := range g.hooks {
 		_, wanted := h.Wants(ev)
 		if hears, _ := h.itsList(); wanted && slices.ContainsFunc(hears, func(t sequencer.Topic) bool { return t.From == ev.Stream && (t.What == "" || t.What == ev.About) }) {
@@ -316,11 +315,11 @@ func heardBy(g *graph, ev occurrence.Observed) (hooks []Hook) {
 	return hooks
 }
 
-func ranOn(g *graph, h Hook, evs ...occurrence.Observed) error {
+func ranOn(g *graph, h Hook, evs ...sequencer.Event) error {
 	if len(evs) == 0 {
 		return gives(context.Background(), g.sequencer, h)(context.Background())
 	}
-	return h.Fire(context.Background(), sequencer.Fired{Observed: evs})
+	return h.Fire(context.Background(), sequencer.Fired{Events: evs})
 }
 
 func askedToRun(a *App, name string) {
@@ -529,7 +528,7 @@ func takesIn(a *App, name string, evs ...occurrence.Observed) {
 		return
 	}
 	for _, ev := range evs {
-		if does, _ := a.graph.automation(name).runsForWhatItHears(context.Background(), a, sequencer.Fired{Observed: []occurrence.Observed{ev}}); does.job != nil {
+		if does, _ := a.graph.automation(name).runsForWhatItHears(context.Background(), a, sequencer.Fired{Events: eventsOn(ev.Stream, ev)}); does.job != nil {
 			_ = a.graph.disp.Take(context.Background(), *does.job)
 		}
 	}
@@ -852,7 +851,7 @@ func (p *pipeline) prints(stream string, evs []occurrence.Observed) {
 }
 
 func (p *pipeline) heard(stream string, evs []occurrence.Observed) {
-	p.a.graph.handsOn(state.News{Stream: stream, Events: from(stream, evs)})
+	p.a.graph.handsOn(stream, from(stream, evs))
 }
 
 func from(stream string, evs []occurrence.Observed) []occurrence.Observed {

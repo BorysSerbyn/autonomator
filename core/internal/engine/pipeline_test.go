@@ -821,7 +821,7 @@ func TestABusySensorStillHearsOfEachFileThatChanged(t *testing.T) {
 	busy, free := make(chan struct{}), make(chan struct{})
 	var heard []string
 	a.graph.sensor(a.graph.dataFolder(), does("takes files in"), func(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*dataFolder], error) {
-		for _, ev := range by.Observed {
+		for _, ev := range eachObserved(by) {
 			heard = append(heard, ev.ID)
 		}
 		if len(heard) == 1 {

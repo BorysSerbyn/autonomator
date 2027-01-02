@@ -11,7 +11,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/going"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 var (
@@ -60,15 +59,7 @@ type waiting struct {
 }
 
 func (w *waiting) isTheSame(as *waiting) bool {
-	if w.to != as.to || len(w.events) != len(as.events) {
-		return false
-	}
-	for i := range w.events {
-		if !w.events[i].IsTheSame(&as.events[i]) {
-			return false
-		}
-	}
-	return true
+	return w.to == as.to && slices.Equal(w.events, as.events)
 }
 
 func (w *waiting) joins(as *waiting) {
@@ -164,7 +155,7 @@ func (s *Sequencer) because(by context.Context, evs []Event) []*passing.Change {
 			of = append(of, ev.About)
 		}
 	}
-	s.began = occurrence.Later(time.Now(), s.began.Add(1))
+	s.began = passing.Later(s.began)
 	return []*passing.Change{{Began: s.began, Because: s.within(by).because, Of: of}}
 }
 
@@ -279,7 +270,7 @@ func (s *Sequencer) runs(h *hookNow, w *waiting) error {
 		return errGone
 	}
 	s.getsStuckAfter(w.to.AtMost(), h, h.run)
-	return w.to.Fire(s.in(s.runsUnder(), within{h.run, passing.First(w.because)}), Fired{Observed: w.events, Because: w.because, again: &h.run.again})
+	return w.to.Fire(s.in(s.runsUnder(), within{h.run, passing.First(w.because)}), Fired{Events: w.events, Because: w.because, again: &h.run.again})
 }
 
 func (s *Sequencer) finished(h *hookNow, w *waiting, err error) {

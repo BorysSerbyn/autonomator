@@ -91,7 +91,7 @@ func readTime(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*clockSt
 		was := n.read()
 		is := was
 		is.at = time.Now()
-		for _, ev := range by.Observed {
+		for _, ev := range eachObserved(by) {
 			if t, ticked := occurrence.TickOf(ev); ticked {
 				is = is.after(t)
 			}

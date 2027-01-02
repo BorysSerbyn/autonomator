@@ -25,7 +25,7 @@ func wakes(ctx context.Context, _ string, w io.Writer) error {
 
 func readWakes(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*clockStream], error) {
 	var woke *time.Time
-	for _, ev := range by.Observed {
+	for _, ev := range eachObserved(by) {
 		logf("the computer woke up (asleep %v)", ev.Data["asleep"])
 		woke = &ev.At
 	}

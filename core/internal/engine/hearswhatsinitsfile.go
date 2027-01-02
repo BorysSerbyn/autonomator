@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
@@ -27,7 +26,7 @@ func (n *automation) hearsWhatsInItsFile(def *automationDefinition) []fromOutsid
 }
 
 func (n *automation) runsForWhatItHears(_ context.Context, _ *App, by sequencer.Fired) (toOutside, error) {
-	ev := by.Observed[0]
+	ev := observed(by.Events[0])
 	if ev.Stream == whatsAskedFor {
 		return toOutside{job: n.jobFor(whatsAsked(ev))}, nil
 	}
@@ -85,15 +84,15 @@ func (g *graph) lacksAutomations() bool {
 	return !g.dataFolder().looked(Hooks) && anyOf(all[*automation](g), func(n *automation) bool { return !n.TakenIn() })
 }
 
-func (g *graph) handsOn(is state.News) {
+func (g *graph) handsOn(stream string, evs []occurrence.Observed) {
 	under := g.sequencer.WaitsUnder()
-	if _, read := g.streamCalled(is.Stream); read.opened.Load() == nil || !g.lacksAutomations() {
-		g.sequencer.Takes(under, is.Events...)
+	if _, read := g.streamCalled(stream); read.opened.Load() == nil || !g.lacksAutomations() {
+		g.sequencer.Takes(under, eventsOn(stream, evs...)...)
 		return
 	}
 	go func() {
 		if g.state.Until(under, func() bool { return !g.lacksAutomations() }) == nil {
-			g.sequencer.Takes(under, is.Events...)
+			g.sequencer.Takes(under, eventsOn(stream, evs...)...)
 		}
 	}()
 }

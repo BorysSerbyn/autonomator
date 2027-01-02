@@ -39,7 +39,7 @@ func (h *hook) Feeds() (pipe string) {
 	return pipe
 }
 func (h *hook) Wants(ev Event) (Event, bool) {
-	return ev, ev.Type != JustSubscribed && (h.wants == nil || h.wants(ev))
+	return ev, !ev.JustSubscribed() && (h.wants == nil || h.wants(ev))
 }
 func (h *hook) Fire(ctx context.Context, by Fired) error { return h.runs(ctx, by) }
 
@@ -57,7 +57,7 @@ func onAFakeClock(t *testing.T, test func(t *testing.T, r *recorder)) {
 			Going:      &going.Count{},
 			Changes:    stateChanges,
 			Time:       itsTime,
-			WhatsOver:  Event{Stream: stateChanges, Type: "a change is over"},
+			WhatsOver:  Event{Stream: stateChanges, Says: "a change is over"},
 			Stands:     anyHook,
 			StuckOrNot: func(string) {},
 			Between:    func(do func()) { do() },
@@ -68,10 +68,10 @@ func onAFakeClock(t *testing.T, test func(t *testing.T, r *recorder)) {
 }
 
 func (r *recorder) hook(name string, kind Kind, takes time.Duration, from ...string) *hook {
-	h := &hook{name: name, kind: kind, wants: func(ev Event) bool { return ev.Type != "a change is over" }}
+	h := &hook{name: name, kind: kind, wants: func(ev Event) bool { return ev.Says != "a change is over" }}
 	h.runs = func(_ context.Context, by Fired) error {
 		time.Sleep(takes)
-		r.did(name + " " + label(by.Observed))
+		r.did(name + " " + label(by.Events))
 		return nil
 	}
 	r.hears(h, from...)
@@ -121,12 +121,14 @@ func (r *recorder) says(what ...string) {
 	}
 }
 
-func changed(what string) Event { return Event{Stream: stateChanges, Type: what} }
+func changed(what string) Event { return Event{Stream: stateChanges, Says: what} }
 
 func label(evs []Event) string {
 	var types []string
 	for _, ev := range evs {
-		types = append(types, ev.Type)
+		if says, has := ev.Says.(string); has {
+			types = append(types, says)
+		}
 	}
 	return strings.Join(types, "+")
 }

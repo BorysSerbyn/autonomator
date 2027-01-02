@@ -11,7 +11,7 @@ func TestEvaluatorsAndSensorsTakeAlongAllThatWaitsAndNoOtherHookDoes(t *testing.
 		for name, kind := range map[string]Kind{"builder": Builder, "sensor": Sensor, "evaluator": Evaluator, "unawaited": Unawaited, "controller": Controller, "actuator": Actuator, "automator": Automator, "reporter": Reporter} {
 			r.hook(name, kind, time.Second, name+" hears")
 			for _, what := range []string{"a", "b", "c"} {
-				r.Takes(t.Context(), Event{Stream: name + " hears", Type: what})
+				r.Takes(t.Context(), Event{Stream: name + " hears", Says: what})
 				time.Sleep(time.Millisecond)
 			}
 			r.Going.Wait()
@@ -39,7 +39,7 @@ func TestWhoeverWaitsForAnEventThatsTakenAlongIsTold(t *testing.T) {
 func TestWhatANewHookFirstLooksAtIsNoCauseOfWhatItFinds(t *testing.T) {
 	onAFakeClock(t, func(t *testing.T, r *recorder) {
 		r.hook("settles", Controller, time.Millisecond, "first")
-		r.Takes(t.Context(), Event{Stream: "first", Type: "begins"})
+		r.Takes(t.Context(), Event{Stream: "first", Says: "begins"})
 		var causes int
 		looks := &hook{name: "looks", kind: Evaluator, runs: func(_ context.Context, by Fired) error { causes += len(by.Because); return nil }}
 		r.hears(&looksAtFirst{looks}, stateChanges)
