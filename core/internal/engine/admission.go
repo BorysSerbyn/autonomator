@@ -71,6 +71,11 @@ func (r *automationRun) whyNot(def *automationDefinition, due occurrence.Actual,
 	return nil, false
 }
 
+func (n *automation) mayRunByItself() bool {
+	def := n.runnable()
+	return !n.g.disp.Stops() && def != nil && n.mayRun(def, false) == nil && n.isReady() && !n.history().cantBeSaved()
+}
+
 func (n *automation) isWithin(rate int, now time.Time) bool {
 	return rate == 0 || n.history().started(now) < rate
 }

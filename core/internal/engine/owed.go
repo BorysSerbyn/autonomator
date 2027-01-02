@@ -79,6 +79,21 @@ func (n *automation) asksToRun() (whys []occurrence.Actual) {
 	return whys
 }
 
+func (n *automation) itsJobsAreFor() (evs []occurrence.Observed) {
+	for _, why := range n.g.disp.Whys(n.name) {
+		if why.Origin() == occurrence.OnEvent {
+			evs = append(evs, why.Observed()...)
+		}
+	}
+	return evs
+}
+
+func (n *automation) isMadeUpFor(due occurrence.Actual) bool {
+	return due.IsATime() || slices.ContainsFunc(due.Observed(), func(ev occurrence.Observed) bool {
+		return isThatNothingCame(ev) || slices.ContainsFunc(n.history().heldUp(), ev.Is)
+	})
+}
+
 func (n *automation) stillOwed(why occurrence.Actual) occurrence.Actual {
 	if why.IsATime() {
 		if at := why.At(); !n.latestTimeIn(at.Add(-time.Nanosecond), occurrence.Later(at, time.Now())).Before(at) {

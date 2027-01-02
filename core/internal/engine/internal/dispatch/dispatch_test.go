@@ -309,3 +309,18 @@ func TestWhatARunLeavesToDoHoldsUpItsOwnTargetButNotTheOthers(t *testing.T) {
 		t.Fatalf("ran %v", ran)
 	}
 }
+
+func TestAJobThatEndsWithoutALineTellsThatItsOverToo(t *testing.T) {
+	r, toldOnceOver := newRecorder(), 0
+	ran := func(r *recorder) bool { ran, _ := r.got(); return len(ran) == 1 }
+	r.d.Tells = func(of ...string) {
+		if slices.Contains(of, "sheet") && ran(r) {
+			toldOnceOver++
+		}
+	}
+	r.takes(job("sheet", "1", Way{}))
+	r.d.Going.Wait()
+	if toldOnceOver == 0 {
+		t.Error("nobody's told that its job is over")
+	}
+}

@@ -200,6 +200,7 @@ func (d *Dispatcher) next(after *target) (t *target) {
 
 func (d *Dispatcher) finished(t *target, byWorker bool) (is Change) {
 	t.isOver()
+	d.moved(t.of)
 	d.over = lately(append(d.over, t.goes.listed(Over)))
 	t.goes = nil
 	if len(t.pending) == 0 {

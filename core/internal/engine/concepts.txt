@@ -68,9 +68,9 @@ what's in a dataset: datasetfiles.go
 external apps: externalapp.go holds.go claiming.go
 program dependencies: programdependencies.go
 daemon: daemon.go daemonsocket.go pipeline.go asked.go permissionrequests.go daemonstop_*.go
-runs: run.go runask.go admission.go turn.go
+runs: run.go runask.go admission.go heldup.go turn.go
 an automation's history: runhistory.go
-what an automation owes: placeontheclock.go owed.go heldup.go
+what an automation owes: placeontheclock.go owed.go
 what an automation hears: hearswhatsinitsfile.go missed.go
 what's asked for: whatsaskedfor.go
 when a sensor looks: looking.go

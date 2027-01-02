@@ -23,11 +23,6 @@ func wasMissed(w dispatch.Work) bool {
 	return is && r.missed
 }
 
-func (n *automation) mayRunByItself() bool {
-	def := n.runnable()
-	return !n.g.disp.Stops() && def != nil && n.mayRun(def, false) == nil && n.isReady() && !n.history().cantBeSaved()
-}
-
 func (n *automation) hasMissed() (missed occurrence.Actual) {
 	def := n.runnable()
 	if def == nil {
