@@ -43,6 +43,7 @@ func (n *automation) tend(g *graph) {
 	g.actuator(n, does("make the ping address of automation "+n.name).shortly("make its ping address"), said.Text{}, pace{retryAfter: pingIDRetry}, makePing(n), changeTo(n).onlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hearsPings)))
 	g.covers(n, howCatchUpsWent, changeToWhatIts(n, &n.caughtUp))
 	g.judgesAutomation(n)
+	g.controller(n, does("say that automation "+n.name+" still owes something once it may run").shortly("say it still owes something once it may run"), n.saysItStillOwes, outputOf(n.status))
 }
 
 func (n *automation) automates(g *graph) {

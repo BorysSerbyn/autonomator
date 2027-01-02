@@ -175,7 +175,7 @@ func (r *automationRun) prepares(ctx context.Context) (release func(), err error
 			return nil, err
 		}
 	}
-	if err := n.canStart(); err != nil {
+	if err := r.canStart(ctx); err != nil {
 		return nil, err
 	}
 	r.entry.Folder, r.entry.Extra, r.needs = r.def.Config.WorkFolder, r.extra, n.actionNeeds(r.def)

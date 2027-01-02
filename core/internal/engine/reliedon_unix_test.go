@@ -72,11 +72,11 @@ func TestAnEventThatComesWhileItsHeldBackRunsOnceOnceItCan(t *testing.T) {
 			t.Fatalf("held back, %s has the gaps %+v, and ran for %v", name, gaps, gotEvents(a, name))
 		}
 	}
-	recordRan(t, a, "analysis", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess})
 	b := whatACrashLeaves(t, a)
-	startedAgain(t, b, "sheet")
-	waitUntil(t, "report ran too", func() bool { return b.graph.automation("report").waitsForNothing() && !b.graph.runsOrWillRun("report") })
+	startDaemon(t, b, "sheet")
+	recordRan(t, b, "analysis", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess})
 	for _, name := range []string{"sheet", "report"} {
+		waitUntil(t, name+"'s run, before the clock ticks again", func() bool { return b.graph.automation(name).waitsForNothing() && !b.graph.runsOrWillRun(name) })
 		if got := gotEvents(b, name); !slices.Equal(got, []string{"m1"}) {
 			t.Fatalf("%s ran for %v", name, got)
 		}

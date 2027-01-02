@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"slices"
 	"time"
 
@@ -16,6 +17,13 @@ func (n *automation) runsWhatItMissed(*App) toOutside {
 	j := n.jobFor(missed, nil)
 	j.Work.(*automationRun).missed = true
 	return toOutside{job: j}
+}
+
+func (n *automation) saysItStillOwes(context.Context, *App, tryAgain) (ownChange[*automation], error) {
+	if !n.stillOwesSome() || !n.mayRunByItself() {
+		return nil, nil
+	}
+	return func(n *automation) error { n.owedLast.Store(new(time.Now())); return nil }, nil
 }
 
 func wasMissed(w dispatch.Work) bool {
@@ -34,17 +42,16 @@ func (n *automation) hasMissed() (missed occurrence.Actual) {
 		return missed
 	}
 	asks, hadItsTurn := n.asksToRun(), n.g.clock().read().hadItsTurn
+	if last := n.heldBack.Load(); last != nil {
+		hadItsTurn = occurrence.Later(hadItsTurn, *last)
+	}
 	if def.Config.Batch && len(asks) > 0 {
 		return missed
 	}
 	is, now := n.owes(), occurrence.ByTheClock(time.Now())
 	for _, what := range is.each(n.name, false) {
-		heardAt := what.At()
-		for _, ev := range what.Observed() {
-			heardAt = ev.Heard
-		}
 		_, stale := what.Stale(now, def.Config.Staleness)
-		waitsItsTurn := heardAt.After(hadItsTurn) && !heardAt.After(now)
+		waitsItsTurn := what.Heard().After(hadItsTurn) && !what.Heard().After(now)
 		if stale || waitsItsTurn || slices.ContainsFunc(asks, func(why occurrence.Actual) bool { return why.Key() == what.Key() }) {
 			continue
 		}

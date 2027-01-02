@@ -53,7 +53,7 @@ func (n *automation) owes() (is owed) {
 func (n *appNode) saysWhoStillOwes(context.Context, *App, tryAgain) (ownChange[*appNode], error) {
 	var owe []*automation
 	for of := range all[*automation](n.g) {
-		if of.catchesUp() || !of.owes().nothing() {
+		if of.stillOwesSome() {
 			owe = append(owe, of)
 		}
 	}
@@ -67,6 +67,8 @@ func (n *appNode) saysWhoStillOwes(context.Context, *App, tryAgain) (ownChange[*
 		return nil
 	}, nil
 }
+
+func (n *automation) stillOwesSome() bool { return n.catchesUp() || !n.owes().nothing() }
 
 func (n *automation) asksToRun() (whys []occurrence.Actual) {
 	for _, why := range n.g.disp.Whys(n.name) {
