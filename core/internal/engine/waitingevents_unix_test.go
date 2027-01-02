@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"maps"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
@@ -712,4 +714,61 @@ func TestWhatWaitedAsItsStreamWasDeletedIsCaughtUpOnWithWhatItHeldOnceTheStreamI
 	if gaps := ok(asked(a).Gaps("open-meet", time.Now()))(t); len(gaps) != 0 {
 		t.Fatalf("still gaps: %+v", gaps)
 	}
+}
+
+func TestABurstThatWontRunIsTurnedAwayAFewAtATimeAndNoneIsForgotten(t *testing.T) {
+	const burst = 2*turnedAwayAtOnce + 50
+	for what, heard := range map[string]time.Time{"it went stale": time.Now().Add(-3 * time.Hour), "it's stopped": time.Now()} {
+		t.Run(what, func(t *testing.T) {
+			a := testApp(t)
+			addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
+			addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook+"staleness: 1h\n", "true\n")
+			n := a.graph.automation("open-meet")
+			lines := func() int { return len(ok(n.history().runs.Listed())(t)) }
+			for i := range burst {
+				ev := event(fmt.Sprint(i), "meeting.started", heard)
+				ev.Heard = ev.At
+				must(t, a.graph.streamLog("cal").WaitsAlsoFor(ev, n.name))
+			}
+			if what == "it's stopped" {
+				ok(n.turnsAwayWhatWaits(stoppedWhileWaiting))(t)
+			} else {
+				must(t, decidedNow(a, n.history(), n.history().turnsAwayWhatWontRun))
+				if at := lines(); at != turnedAwayAtOnce {
+					t.Errorf("%d lines in one write", at)
+				}
+				listen(t, a)
+				waitUntil(t, "nothing waiting", func() bool { return len(stillWaiting(t, a, "cal")) == 0 })
+			}
+			if got := lines(); got != burst {
+				t.Errorf("%d lines for %d events", got, burst)
+			}
+		})
+	}
+}
+
+func TestAPollIsOverThoughWhatHearsItsEventsIsHeldUp(t *testing.T) {
+	a := testApp(t)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
+	p := listen(t, a)
+	held, heard := make(chan struct{}), make(chan struct{})
+	needed(a, &slow{hooks: func(g *graph, n *slow) {
+		own(g, n, sequencer.Automator, does("be held up"), []fromOutside{onStream("cal")}, func(context.Context, *App, sequencer.Fired) (toOutside, error) {
+			close(heard)
+			<-held
+			return toOutside{}, nil
+		})
+	}})
+	over := make(chan struct{})
+	go func() {
+		p.prints("cal", []occurrence.Observed{event("1", "meeting.started", time.Now())})
+		close(over)
+	}()
+	<-heard
+	select {
+	case <-over:
+	case <-time.After(5 * time.Second):
+		t.Error("it waits for what hears its events")
+	}
+	close(held)
 }

@@ -141,10 +141,21 @@ func (a *Archive[E]) named(e E, elsewhere func(id string) bool) E {
 		return e
 	}
 	at = at.Truncate(time.Second)
+	if newest := a.newestStamp(); newest.Truncate(time.Second).Equal(at) {
+		at = newest.Add(1)
+	}
 	for !free(stamp(at)) {
 		at = at.Add(1)
 	}
 	return e.FiledAs(stamp(at))
+}
+
+func (a *Archive[E]) newestStamp() (at time.Time) {
+	if len(a.kept) > 0 {
+		id, _ := a.kept[len(a.kept)-1].Filed()
+		at, _ = Stamped(id)
+	}
+	return at
 }
 
 func (a *Archive[E]) Refile(e E) error {

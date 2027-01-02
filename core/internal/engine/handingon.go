@@ -57,19 +57,21 @@ func (g *graph) handsOn(ctx context.Context, stream string, evs []occurrence.Obs
 	for i, ev := range evs {
 		heard[i] = g.sequencer.Heard(ctx, again, ev)
 	}
-	left := map[string]bool{}
-	for i, once := range heard {
-		if err := once(ctx); err != nil {
-			errs, left[evs[i].ID] = append(errs, err), true
+	g.sequencer.Going.Go(func() {
+		left := map[string]bool{}
+		for i, once := range heard {
+			if err := once(ctx); err != nil {
+				errs, left[evs[i].ID] = append(errs, err), true
+			}
 		}
-	}
-	if err := errors.Join(errs...); err != nil {
-		logf("stream %s: its events are handed on again in a minute, or at the next start: %v", stream, err)
-		if unnamed == nil {
-			evs = slices.DeleteFunc(slices.Clone(evs), func(ev occurrence.Observed) bool { return !left[ev.ID] })
+		if err := errors.Join(errs...); err != nil {
+			logf("stream %s: its events are handed on again in a minute, or at the next start: %v", stream, err)
+			if unnamed == nil {
+				evs = slices.DeleteFunc(slices.Clone(evs), func(ev occurrence.Observed) bool { return !left[ev.ID] })
+			}
+			go g.handsOnAgain(ctx, stream, evs)
 		}
-		go g.handsOnAgain(ctx, stream, evs)
-	}
+	})
 }
 
 func (g *graph) handsOnAgain(ctx context.Context, stream string, evs []occurrence.Observed) {
