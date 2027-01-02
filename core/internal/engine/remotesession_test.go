@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -150,13 +151,14 @@ func following(t *testing.T, a *App) (pass func()) {
 	g := a.graph
 	ctx, cancel := context.WithCancel(context.Background())
 	var wg sync.WaitGroup
-	running := map[string]context.CancelFunc{}
+	running := map[any]context.CancelFunc{}
 	pass = func() {
 		judgedOn(t, a, g, time.Now())
-		follows := map[string]*remoteNode{}
+		follows := map[any]*remoteNode{}
 		for n := range installed[*remoteNode](g) {
-			_, key, _ := n.follow()
-			follows[key] = n
+			if of := evaluating.Now(n.streams[0].from.of); of != nil {
+				follows[of] = n
+			}
 		}
 		for key, stop := range running {
 			if follows[key] == nil {
@@ -171,7 +173,7 @@ func following(t *testing.T, a *App) (pass func()) {
 			session, stop := context.WithCancel(ctx)
 			running[key] = stop
 			out, in := io.Pipe()
-			lines, _, _ := n.follow()
+			lines := n.streams[0].from.lines(key)
 			wg.Go(func() { _ = in.CloseWithError(lines(session, "", in)) })
 			wg.Go(func() {
 				lines := bufio.NewScanner(out)

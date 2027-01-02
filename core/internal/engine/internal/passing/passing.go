@@ -77,7 +77,7 @@ func (c *Change) Reaches(end string) bool {
 }
 
 func Last(ends []string, changes []*Change) (last []*Change) {
-	changes = slices.SortedStableFunc(slices.Values(changes), func(a, b *Change) int { return a.Began.Compare(b.Began) })
+	changes = slices.SortedStableFunc(slices.Values(changes), began)
 	reached := map[string]bool{}
 	for _, c := range slices.Backward(changes) {
 		quiet, lastThere := true, false
@@ -118,3 +118,30 @@ func (k *Kept) Now(each []*Change) Kept {
 }
 
 func (k Kept) Same(as Kept) bool { return k.at.Equal(as.at) }
+
+func Joined(one, other []*Change) []*Change {
+	switch {
+	case len(one) == 0:
+		return slices.Clip(other)
+	case len(other) == 0 || began(one[len(one)-1], other[0]) < 0:
+		return append(one, other...)
+	}
+	var more []*Change
+	for _, c := range other {
+		if _, has := slices.BinarySearchFunc(one, c, began); !has {
+			more = append(more, c)
+		}
+	}
+	if len(more) == 0 {
+		return one
+	}
+	all := make([]*Change, 0, len(one)+len(more))
+	for _, c := range more {
+		before, _ := slices.BinarySearchFunc(one, c, began)
+		all = append(append(all, one[:before]...), c)
+		one = one[before:]
+	}
+	return append(all, one...)
+}
+
+func began(a, b *Change) int { return a.Began.Compare(b.Began) }

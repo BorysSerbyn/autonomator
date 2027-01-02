@@ -9,9 +9,9 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/stories"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -20,7 +20,7 @@ import (
 type telling[V any] func(is evaluating.Moved[V], soFar []passing.Change) (does func())
 
 func (g *graph) reporter[V any](of thing, d deed, tells telling[V], on fromOutput) *Reporter {
-	return own(g, of, "", d, []fromOutput{on}, func(_ context.Context, _ *App, by mainloop.Fired) (toOutside, error) {
+	return own(g, of, sequencer.Reporter, d, []fromOutput{on}, func(_ context.Context, _ *App, by sequencer.Fired) (toOutside, error) {
 		var each []func()
 		for _, ev := range by.Observed {
 			if is, there := outputIn[V](ev); there {
@@ -55,7 +55,7 @@ func (g *graph) toLog(is evaluating.Moved[*wholeStatus], through []passing.Chang
 	now, statuses := is.Is.all.drawn().Snapshot, sync.OnceValue(g.statuses)
 	red := reporters.WhatTurnedRed(was, now, func(key string) bool { return statuses()[key] != nil })
 	lines := reporters.Logged(was, now, red)
-	lines = append(lines, stories.Of(red, since, through, func(key string) evaluating.Tree { return evaluating.TreeOf(statuses()[key]) })...)
+	lines = append(lines, stories.Of(red, since, through, func(key string) evaluating.Tree { return evaluating.TreeOf(statuses()[key].Name(), g.whatEachHears) })...)
 	if len(lines) == 0 {
 		return nil
 	}

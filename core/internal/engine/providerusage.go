@@ -5,11 +5,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
@@ -73,12 +72,9 @@ func (n *providerNode) limitsHit() usage.Windows {
 	return hit
 }
 
-const (
-	usageEvery = 5 * time.Minute
-	usageTicks = occurrence.TickEvery
-)
+const usageEvery = 5 * time.Minute
 
-func (n *providerNode) readsItsUsage(ctx context.Context, a *App, by mainloop.Fired) (ownChange[*providerNode], error) {
+func (n *providerNode) readsItsUsage(ctx context.Context, a *App, by sequencer.Fired) (ownChange[*providerNode], error) {
 	def := n.definition.Load()
 	if def == nil || !n.enabled() {
 		return nil, nil
@@ -89,7 +85,7 @@ func (n *providerNode) readsItsUsage(ctx context.Context, a *App, by mainloop.Fi
 		spent = ss[len(ss)-1].StartedAt
 	}
 	readFor := fmt.Sprint(asked, n.seen.Load().OrNone().Latest().UnixNano(), spent.UnixNano(), n.limitsHit().Latest().UnixNano())
-	if !by.ByHand && !n.usage.Load().due(now, usageEvery, readFor) {
+	if mayKeepItsReading(n.usageReader, by) && !n.usage.Load().due(now, usageEvery, readFor) {
 		return nil, nil
 	}
 	is, err := measureUsage(ctx, n, asked)

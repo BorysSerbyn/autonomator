@@ -238,9 +238,9 @@ func (a *App) converts() error {
 }
 
 func (a *App) convertsWith(g *graph) error {
-	NewApp(a.Layout, a.Plugins.Secrets).hold(g)
-	defer g.loop.Close()
-	if err := errors.Join(g.settle(context.Background()), g.readSaved()); err != nil {
+	NewApp(a.Layout, a.Plugins.Secrets).hold(g).startsFrom(context.Background(), conversion{})
+	defer g.sequencer.Close()
+	if err := g.readSaved(); err != nil {
 		logf("loading what an earlier version left: %v", err)
 	}
 	failed := a.Layout.migrate(a.Plugins.Secrets, g)
@@ -259,6 +259,11 @@ func (a *App) state() (*graph, error) {
 		return nil, errLeftForDaemon
 	}
 	return a.graph, nil
+}
+
+func (g *graph) hasWrittenFiles() error {
+	is, err := g.app.Layout.look(g.dataFolder().onDisk(), g.untaken.all())
+	return errors.Join(err, g.appliesAndSettles(context.Background(), &changeOf[*dataFolder]{g.dataFolder(), nowThere(is)}))
 }
 
 var errNoneMoved = errors.New("none of them moved")

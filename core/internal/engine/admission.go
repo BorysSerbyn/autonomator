@@ -17,8 +17,6 @@ import (
 
 const LoopFactor = 3
 
-const awakePoll = 15 * time.Second
-
 const theClockIsSetBackBy = 24 * time.Hour
 
 type turnedAway struct {
@@ -84,12 +82,24 @@ func dueTooOften(rate, times int, perhaps string) said.Text {
 	return said.T(said.F("it was due to run %d times in the last hour, more than %d times its rate (%d an hour)", times, LoopFactor, rate), perhaps)
 }
 
-func (n *runHistory) turnsAwayWhatWontRun(context.Context, *App, tryAgain) (ownChange[*runHistory], error) {
+const turnedAwayAtOnce = 100
+
+func aFew(away []*turnedAway) (few []*turnedAway, more bool) {
+	return away[:min(len(away), turnedAwayAtOnce)], len(away) > turnedAwayAtOnce
+}
+
+func (n *runHistory) turnsAwayWhatWontRun(_ context.Context, _ *App, again tryAgain) (ownChange[*runHistory], error) {
 	of := n.g.automation(n.name)
 	if of == nil || n.cantBeSaved() || len(of.wontRun(time.Now())) == 0 {
 		return nil, nil
 	}
-	return func(n *runHistory) error { return n.turnsAwayEach(of.wontRun(time.Now())) }, nil
+	return func(n *runHistory) error {
+		away, more := aFew(of.wontRun(time.Now()))
+		if more {
+			again(time.Millisecond)
+		}
+		return n.turnsAwayEach(away)
+	}, nil
 }
 
 func (n *automation) wontRun(now time.Time) (away []*turnedAway) {
@@ -144,15 +154,18 @@ func oneTooMany(most int, of string) runstatus.Run {
 }
 
 func (n *automation) turnsAwayWhatWaits(why string) (some bool, err error) {
-	err = n.g.writer.apply(&changeOf[*runHistory]{n.history(), func(of *runHistory) error {
-		is := n.owes()
-		away := n.passesOver(is.times)
-		for _, what := range is.each(n.name, false) {
-			away = append(away, notRun(what, stoppedWaiting(nil, why)))
-		}
-		some = len(away) > 0
-		return of.turnsAwayEach(away)
-	}})
+	for more := true; more && err == nil; {
+		err = n.g.writer.apply(&changeOf[*runHistory]{n.history(), func(of *runHistory) error {
+			is := n.owes()
+			away := n.passesOver(is.times)
+			for _, what := range is.each(n.name, false) {
+				away = append(away, notRun(what, stoppedWaiting(nil, why)))
+			}
+			some = some || len(away) > 0
+			away, more = aFew(away)
+			return of.turnsAwayEach(away)
+		}})
+	}
 	return some, err
 }
 
@@ -175,6 +188,7 @@ func (n *runHistory) turnsAwayEach(away []*turnedAway) error {
 			return err
 		}
 	}
+	n.g.disp.LetsGoOfWhatsOver(n.name)
 	return nil
 }
 
@@ -232,12 +246,7 @@ func untilFullyAwake(ctx context.Context, name string, waits func()) bool {
 	}
 	logf("%s: waiting for the computer to wake fully (it's in a maintenance wake)", name)
 	waits()
-	for !sysenv.FullyAwake() {
-		if !sysenv.Wait(ctx, awakePoll) {
-			return false
-		}
-	}
-	return sysenv.Wait(ctx, WakeSettle)
+	return sysenv.UntilFullyAwake(ctx) && sysenv.Wait(ctx, WakeSettle)
 }
 
 func droppedRun(queuedAt *time.Time, reason string) runstatus.Run {

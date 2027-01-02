@@ -26,20 +26,10 @@ func (n *automation) jobsRead() evaluating.Input[pointers[*history.Entry]] {
 	return evaluating.State(partOf(n.Key(), theJobs), n.itsJobs)
 }
 
-func (n *automation) saysItsJobsChanged() {
-	n.g.writer.says(change{partOf(n.Key(), theJobs), whoeverNamesIt})
-	n.g.saysTheJobsChanged()
-	n.saysItMayGo()
-}
-
-func (g *graph) saysTheJobsChanged() {
-	g.jobChanges.Add(1)
-	g.writer.says(change{partOf(theAppsKey, theJobs), whoeverNamesIt})
-}
-
-func (n *automation) saysItMayGo() {
-	if !hasFile(n) {
-		n.g.writer.says(change{n.Key(), anyone})
+func (g *graph) jobsMoved(shownOf ...string) {
+	g.state.Moved(partOf(theAppsKey, theJobs))
+	for _, name := range shownOf {
+		g.state.Moved(partOf(automationKey+name, theJobs))
 	}
 }
 

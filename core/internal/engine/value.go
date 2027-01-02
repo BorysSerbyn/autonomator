@@ -4,27 +4,26 @@ import (
 	"cmp"
 	"reflect"
 	"slices"
-	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
 
 type (
 	value[V any]      struct{ kept[V] }
-	ownValue[V any]   struct{ kept[V] }
 	namedValue[V any] struct{ kept[V] }
 )
 
 type kept[V any] struct {
-	is   atomic.Pointer[V]
-	told change
-	says func(change)
+	is     atomic.Pointer[V]
+	stream string
+	moved  func()
 }
 
-func (k *kept[V]) Triggers() []evaluating.Trigger { return []evaluating.Trigger{{Piece: k.told.piece}} }
+func (k *kept[V]) Triggers() []evaluating.Trigger { return []evaluating.Trigger{{Piece: k.stream}} }
+
+func (*kept[V]) RestsOn() []evaluating.Trigger { return nil }
 
 func (k *kept[V]) Given(*evaluating.Look) (*V, bool) { return k.Load(), true }
 
@@ -38,8 +37,8 @@ func (k *kept[V]) holds(v V) error {
 }
 
 func (k *kept[V]) Swap(v *V) (was *V) {
-	if was = k.is.Swap(v); k.says != nil && !sameValue(was, v) {
-		k.says(k.told)
+	if was = k.is.Swap(v); k.moved != nil && !sameValue(was, v) {
+		k.moved()
 	}
 	return was
 }
@@ -51,41 +50,39 @@ func sameValue[V any](a, b *V) bool {
 	return evaluating.Same(*a, *b)
 }
 
-type tells interface {
-	toldBy(piece string, says func(change))
+type isState interface {
+	isStateOf(thing, called string, moved func(streams ...string))
 }
 
-func (k *kept[V]) tellsAs(is change, says func(change)) { k.told, k.says = is, says }
-
-func (f *value[V]) toldBy(piece string, says func(change)) { f.tellsAs(change{piece, anyone}, says) }
-func (f *ownValue[V]) toldBy(piece string, says func(change)) {
-	f.tellsAs(change{piece, itsOwn}, says)
+func (f *value[V]) isStateOf(thing, called string, moved func(streams ...string)) {
+	f.stream = partOf(thing, called)
+	f.moved = func() { moved(f.stream, thing) }
 }
-func (f *namedValue[V]) toldBy(piece string, says func(change)) {
-	f.tellsAs(change{piece, whoeverNamesIt}, says)
+
+func (f *namedValue[V]) isStateOf(thing, called string, moved func(streams ...string)) {
+	f.stream = partOf(thing, called)
+	f.moved = func() { moved(f.stream) }
 }
 
 type goesBy interface{ name() string }
 
-const ofThing = ": "
+const (
+	ofThing    = ": "
+	theAppsKey = "core"
+)
 
 func partOf(thing, name string) string { return thing + ofThing + name }
 
-func (c change) thing() string {
-	thing, _, _ := strings.Cut(c.piece, ofThing)
-	return thing
-}
-
-func (g *graph) eachValueSays(in reflect.Value, thing, called string) {
+func (g *graph) holdsState(in reflect.Value, thing, called string) {
 	if in.Kind() != reflect.Struct {
 		return
 	}
 	v := reflect.NewAt(in.Type(), in.Addr().UnsafePointer()).Interface()
-	if f, is := v.(tells); is {
+	if f, is := v.(isState); is {
 		if of, is := v.(goesBy); is {
 			called = of.name()
 		}
-		f.toldBy(partOf(thing, called), g.writer.says)
+		f.isStateOf(thing, called, g.state.Moved)
 		return
 	}
 	for i := range in.NumField() {
@@ -93,25 +90,14 @@ func (g *graph) eachValueSays(in reflect.Value, thing, called string) {
 		if of := in.Type().Field(i); !of.Anonymous {
 			name = cmp.Or(called, of.Name)
 		}
-		g.eachValueSays(in.Field(i), thing, name)
+		g.holdsState(in.Field(i), thing, name)
 	}
 }
 
 type archived interface{ Tells(says func()) }
 
-func (g *graph) tells(of statustree.Node, called string, kept archived, to audience) {
-	is := change{partOf(of.Key(), called), to}
-	kept.Tells(func() { g.writer.says(is) })
-}
-
-func (g *graph) tellsWhatMoved[V any](of statustree.Node, called string, kept archived, to audience, reads func() V) {
-	is, was := change{partOf(of.Key(), called), to}, reads()
-	kept.Tells(func() {
-		if now := reads(); !evaluating.Same(was, now) {
-			was = now
-			g.writer.says(is)
-		}
-	})
+func (g *graph) movesWith(kept archived, streams ...string) {
+	kept.Tells(func() { g.state.Moved(streams...) })
 }
 
 func isKept[V any](is *V) bool { return is != nil }

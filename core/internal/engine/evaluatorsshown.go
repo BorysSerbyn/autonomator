@@ -18,19 +18,16 @@ func (g *graph) evaluatorsFacts() *EvaluatorsFacts {
 		facts.Ends = append(facts.Ends, is)
 	}
 	for n, e := range g.evaluated {
-		w := e.puts.Wired()
-		is := EvaluatorFacts{Name: e.puts.Name(), Of: n.Key(), Step: w.Step, Health: e.health()}
-		for _, t := range w.Hears {
-			if t.Output != nil {
-				is.Outputs = append(is.Outputs, t.Name())
-			} else if !slices.Contains(is.State, t.Piece) {
-				is.State = append(is.State, t.Piece)
+		is := EvaluatorFacts{Name: e.puts.Name(), Of: n.Key(), Step: g.sequencer.Step(e.hook), Health: e.health()}
+		for _, t := range g.sequencer.WhatGoesInto(e.puts.Name()) {
+			if t.From == stateChanges {
+				is.State = append(is.State, t.What)
+			} else {
+				is.Outputs = append(is.Outputs, t.From)
 			}
 		}
-		for _, l := range w.HeardBy {
-			if _, evaluates := l.(*Evaluator); !evaluates {
-				is.Tells = append(is.Tells, l.Name())
-			}
+		for _, h := range g.toldOf(e.puts.Name()) {
+			is.Tells = append(is.Tells, h.Name())
 		}
 		facts.Each = append(facts.Each, is)
 	}

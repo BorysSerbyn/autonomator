@@ -1,9 +1,9 @@
 package engine
 
 import (
-	"cmp"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
@@ -16,6 +16,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 )
@@ -59,19 +60,18 @@ func (rd readiness) lacksItself() []problem.Problem {
 }
 
 func (n *automation) whileOn() *automationDefinition {
-	is := evaluating.Now(n.set)
-	if off, _ := n.whyOff(is); off != "" {
-		return nil
+	if is := evaluating.Now(n.set); is.listens() {
+		return is.def
 	}
-	return is.runnable()
+	return nil
 }
 
 func (n *automation) whyOff(is automationSet) (why string, stays bool) {
-	taken := cmp.Or(n.taken.Load(), &fileTaken{again: true})
-	stays = !taken.again && n.g.clock().read().at.After(taken.at)
+	settled := !n.isToTakeAgain()
+	stays = settled && n.g.clock().read().at.After(n.taken.Load().at)
 	switch {
 	case !is.installed:
-		return "it was deleted", !taken.again
+		return "it was deleted", settled
 	case !is.enabled:
 		return "it was paused", true
 	case is.wrong != nil:
@@ -247,12 +247,13 @@ type automation struct {
 	runsGo     *evaluating.Output[runsGo]
 	row        *evaluating.Output[row[HookFacts]]
 	ping       value[pingKept]
-	pinger     *Sensor
 	folderIs   value[folderRead]
 	heardPings value[bool]
 	here       value[bool]
 	waiting    waitingNotices
-	place      ownValue[occurrence.Place]
+	place      value[occurrence.Place]
+	owedLast   owedLast
+	heldBack   value[time.Time]
 	told       value[toldOfGaps]
 	caughtUp   value[caughtUp]
 }
@@ -265,7 +266,7 @@ func newAutomation(name string) *automation {
 
 func (n *automation) joined(g *graph) {
 	n.FromFile.joined(g)
-	n.automator = &Automator{does: deed{name: n.name}}
+	n.automator = &Automator{kind: sequencer.Automator, does: deed{name: n.name}}
 }
 
 func (a *App) runsOf(name string) (*archive.Archive[history.Entry], error) {
@@ -321,6 +322,12 @@ func (n *automation) pastRate() *said.Text {
 	return nil
 }
 
+const stillOwes = "still owes"
+
+type owedLast struct{ namedValue[time.Time] }
+
+func (*owedLast) name() string { return stillOwes }
+
 type savedAutomation struct {
 	savedInstallation
 	Paused     *pause            `json:"paused,omitempty"`
@@ -331,6 +338,10 @@ type savedAutomation struct {
 	Here       *bool             `json:"here,omitempty"`
 	Clock      *occurrence.Place `json:"clock,omitempty"`
 	Gaps       *toldOfGaps       `json:"gaps,omitempty"`
+}
+
+func (n *automation) isNowAt(is *occurrence.Place) {
+	n.place.Store(is)
 }
 
 func (n *automation) saved() any {
@@ -353,7 +364,7 @@ func (n *automation) restore(states atomicfile.States, key string) error {
 	n.waiting.held.Store(&v.Waiting)
 	n.heardPings.Store(v.HeardPings)
 	n.here.Store(v.Here)
-	n.place.Store(v.Clock)
+	n.isNowAt(v.Clock)
 	n.told.Store(v.Gaps)
 	return err
 }

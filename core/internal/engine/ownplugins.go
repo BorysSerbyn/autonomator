@@ -57,13 +57,15 @@ func (o *CommandsOwn) SignIns() (*signin.Set, error) {
 	if err != nil {
 		return nil, err
 	}
-	var readsSecrets []statustree.Node
-	for _, x := range list {
-		readsSecrets = append(readsSecrets, &SignIn{name: x.Name}, Providers.node(x.Name))
-	}
 	set, err := o.plugins()
 	if err != nil {
 		return nil, err
 	}
-	return &signin.Set{List: list, Plugins: set, Changed: func() { o.asksToCheck(readsSecrets...) }}, nil
+	return &signin.Set{List: list, Plugins: set, Changed: func(names []string) {
+		var readIt []statustree.Node
+		for _, name := range names {
+			readIt = append(readIt, &SignIn{name: name}, Providers.node(name))
+		}
+		o.asksToCheck(readIt...)
+	}}, nil
 }

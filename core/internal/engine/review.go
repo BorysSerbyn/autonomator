@@ -101,23 +101,11 @@ func (c *Client) ReviewView(name string, r *TrustReview) (HookFacts, error) {
 	return v, err
 }
 
-func beginsOnceTrusted(approved map[string]trust.Approval) (apps []statustree.Node, begins bool) {
-	for key := range approved {
-		if name, is := strings.CutPrefix(key, appKey); is {
-			apps = append(apps, newExternalApp(name))
-		}
-		begins = begins || strings.HasPrefix(key, datasetKey)
-	}
-	return apps, begins || len(apps) > 0
-}
-
 func (c *Client) ApplyTrust(s Store, name string, r *TrustReview, on TurningOn) (said.Text, error) {
 	if err := c.asks(&trusted{Approvals: r.Approvals, At: time.Now()}); err != nil {
 		return said.Text{}, err
 	}
-	if apps, begins := beginsOnceTrusted(r.Approvals); begins {
-		c.asksToCheck(apps...)
-	}
+	c.asksToCheck()
 	var done []said.Text
 	if _, self := r.Approvals[s.key(name)]; self {
 		done = append(done, said.T("Trusted "+name))

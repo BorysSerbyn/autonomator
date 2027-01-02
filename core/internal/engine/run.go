@@ -17,7 +17,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
@@ -66,6 +66,7 @@ func (n *automation) runFor(why occurrence.Actual, ask *runAsk) *automationRun {
 	r := &automationRun{g: n.g, n: n, ask: ask, occ: why, log: logWriter{n.name}}
 	_, r.entry.StandsAlone = n.standsAlone()
 	if ask != nil {
+		ask.taken = true
 		r.dryRun, r.extra, r.log = ask.dryRun, ask.extra, ask.log
 	}
 	return r
@@ -74,7 +75,7 @@ func (n *automation) runFor(why occurrence.Actual, ask *runAsk) *automationRun {
 func (r *automationRun) byHand() bool { return r.occ.Origin() == occurrence.Manual }
 
 func (r *automationRun) Does(ctx context.Context) (left func(ctx context.Context)) {
-	ctx = mainloop.OnItsOwn(ctx)
+	ctx = sequencer.OnItsOwn(ctx)
 	if ask := r.ask; ask != nil {
 		var cancel context.CancelCauseFunc
 		ctx, cancel = context.WithCancelCause(ctx)
@@ -124,7 +125,7 @@ func (r *automationRun) begins(ctx context.Context) (release func(), err error) 
 	if r.n.isGone() {
 		return nil, cantRunAnyMore{errNotInstalled(r.n.name)}
 	}
-	if settled := r.byHand() || untilFullyAwake(ctx, r.n.name, r.waits) && r.g.app.untilSettled(ctx, r.n.name, r.waits); !settled {
+	if goesOn := r.ask.onceLooked(ctx, r.waits) && (r.byHand() || untilFullyAwake(ctx, r.n.name, r.waits) && r.g.app.untilSettled(ctx, r.n.name, r.waits)); !goesOn {
 		return nil, context.Cause(ctx)
 	}
 	for {
@@ -148,13 +149,10 @@ var errPrepareAnew = errors.New("what it was prepared for changed")
 
 func (r *automationRun) prepares(ctx context.Context) (release func(), err error) {
 	r.prepared = false
-	if err := r.g.loop.OnceBuilt(ctx); err != nil {
+	if err := r.g.sequencer.OnceBuilt(ctx); err != nil {
 		return nil, err
 	}
-	n, acts := r.n, r.g.run
-	if !r.byHand() {
-		acts = r.g.runInTheirPace
-	}
+	n := r.n
 	switch {
 	case r.gap != nil:
 		gap, is := n.stillToRun(*r.gap)
@@ -177,11 +175,8 @@ func (r *automationRun) prepares(ctx context.Context) (release func(), err error
 			return nil, err
 		}
 	}
-	if !n.isReady() {
-		r.waits()
-		if err := n.canStart(ctx, acts); err != nil {
-			return nil, err
-		}
+	if err := r.canStart(ctx); err != nil {
+		return nil, err
 	}
 	r.entry.Folder, r.entry.Extra, r.needs = r.def.Config.WorkFolder, r.extra, n.actionNeeds(r.def)
 	needs := claimFor(needsOf(edgesTo(n, r.needs)), n, !r.dryRun)
@@ -262,7 +257,7 @@ func (r *runStarts) apply(g *graph) error {
 		return err
 	}
 	if r.started = time.Now(); r.dryRun {
-		n.saysItsJobsChanged()
+		r.shownNoMore()
 	} else {
 		line, err := r.files(r.live(r.running()))
 		if err != nil {
@@ -271,6 +266,7 @@ func (r *runStarts) apply(g *graph) error {
 		}
 		r.nowShows(&line)
 	}
+	g.disp.LetsGoOfWhatsOver(n.name)
 	r.ask.begin()
 	return nil
 }
@@ -420,7 +416,7 @@ func (r *automationRun) neverBegan(ctx context.Context, err error) error {
 		now := time.Now()
 		r.finish(runstatus.Run{StartedAt: r.called, FinishedAt: &now, Outcome: runstatus.OutcomeMissed, Reason: notStartedReason})
 		return errors.New("missed: " + notStartedReason)
-	case ctx.Err() != nil && r.wasTurnedAway():
+	case ctx.Err() != nil && r.NothingLeft():
 		r.applies(&runForgotten{r})
 		return ErrStopped
 	case errors.As(err, &apps):
@@ -443,7 +439,11 @@ func (r *automationRun) neverBegan(ctx context.Context, err error) error {
 	return err
 }
 
-func (r *automationRun) wasTurnedAway() bool {
+func (r *automationRun) NothingLeft() bool {
+	if r.gap != nil {
+		_, is := r.n.stillToRun(*r.gap)
+		return !is
+	}
 	return r.isDue() && r.n.stillOwed(r.occ).Empty()
 }
 
@@ -453,7 +453,7 @@ func (r *automationRun) Queued(since time.Time) {
 	logf("%s: queued behind another run %s", r.n.name, r.occ.ForText())
 	r.ask.begin()
 	r.queuedAt = &since
-	if r.gap != nil || r.wasTurnedAway() {
+	if r.gap != nil || r.NothingLeft() {
 		return
 	}
 	r.shows(runstatus.Run{StartedAt: since, Outcome: runstatus.OutcomeQueued})
@@ -515,9 +515,7 @@ func (r *automationRun) shownNoMore() {
 }
 
 func (r *automationRun) nowShows(line *history.Entry) {
-	if r.g.disp.Shows(r.n.name, r, line) {
-		r.n.saysItsJobsChanged()
-	}
+	r.g.disp.Shows(r.n.name, r, line)
 }
 
 func (r *automationRun) applies(m Mutation) {
@@ -574,7 +572,7 @@ func (r *automationRun) finish(run runstatus.Run) {
 		return
 	}
 	as := r.live(run)
-	recorded, err := r.g.writer.applied(context.Background(), &runEnds{r, as})
+	recorded, err := r.g.applies(context.Background(), &runEnds{r, as})
 	if err != nil {
 		if !r.n.isGone() {
 			as.ID = r.entry.ID
@@ -588,17 +586,9 @@ func (r *automationRun) finish(run runstatus.Run) {
 }
 
 func (r *automationRun) filesItsEnd(ctx context.Context) {
-	for !r.n.isGone() {
-		changed := r.g.writer.changes()
-		if !r.n.history().cantBeSaved() && r.g.writer.apply(&runEnds{r, *r.unfiled}) == nil {
-			return
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-changed:
-		}
-	}
+	_ = r.g.state.Until(ctx, func() bool {
+		return r.n.isGone() || !r.n.history().cantBeSaved() && r.g.writer.apply(&runEnds{r, *r.unfiled}) == nil
+	})
 }
 
 func planLimitIn(err error) *usage.LimitHit {
@@ -626,7 +616,7 @@ func (r *automationRun) ended(ctx context.Context, started time.Time, err error)
 	}
 	var reauth *mcp.NeedsReauthError
 	if errors.As(err, &reauth) {
-		run.StoppedBy = r.g.refusedBy(ctx, reauth.Server)
+		run.StoppedBy = r.g.signInOf(reauth.Server)
 	}
 	r.entry.PlanLimit = planLimitIn(err)
 	r.finish(run)

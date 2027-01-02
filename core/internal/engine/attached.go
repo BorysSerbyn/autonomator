@@ -42,13 +42,13 @@ func (n *automation) runsOn() (attachment, error) {
 }
 
 func (g *graph) asksTheirProviders(ctx context.Context, automations []string) {
-	var asks []Hook
+	var theirs []*providerNode
 	for _, name := range automations {
-		if n := g.automation(name); n != nil && n.provider() != nil && !slices.Contains(asks, Hook(n.provider().asker)) {
-			asks = append(asks, n.provider().asker)
+		if n := g.automation(name); n != nil && n.provider() != nil && !slices.Contains(theirs, n.provider()) {
+			theirs = append(theirs, n.provider())
 		}
 	}
-	_ = g.run(ctx, asks...)
+	_ = g.says(ctx, theModels.to(theirs...))
 }
 
 func withoutAProvider(def *automationDefinition) *problem.Problem {

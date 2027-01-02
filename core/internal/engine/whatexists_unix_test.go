@@ -17,7 +17,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -60,7 +59,7 @@ func TestANeedNotReadYetLetsNothingRunOrBeTrusted(t *testing.T) {
 	}
 	readable()
 	_ = g.settle(ctx)
-	n.history().looksForItsGaps(ctx)
+	looksBack(n.history())
 	gap := n.toCatchUpOn()[0]
 	j := n.jobForGap(gapToRun{gap, n.toldOfGaps().CatchUp.Asked})
 	if err := j.Work.(*automationRun).run(ctx); err != nil {
@@ -177,7 +176,7 @@ func TestThingsDroppedTogetherNeverSayTheOthersAreMissing(t *testing.T) {
 	if err := g.settle(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	p.loop.Going.Wait()
+	p.sequencer.Going.Wait()
 	if err := g.needsTakenIn(g.automation("sorter")); err != nil || judged == 0 {
 		t.Fatalf("judged %d times: %v", judged, err)
 	}
@@ -267,9 +266,7 @@ func TestACommandsWriteIsTakenInWhateverTheFilesClockSays(t *testing.T) {
 	}
 	ended, end := context.WithCancel(t.Context())
 	end()
-	a.graph.writer.onceWritten(func(context.Context, []change, bool) func(context.Context) error {
-		return func(ctx context.Context) error { return ctx.Err() }
-	})
+	a.graph.state.Between(func() { a.graph.state.Signals = func(context.Context, []string) {} })
 	if err := a.writesTheConfig(ended, unseen(config, "42", "43")); err == nil {
 		t.Fatal("done, with nothing taken in")
 	}
@@ -296,7 +293,7 @@ func TestWhatChangesTogetherIsShownOnceAllTakenIn(t *testing.T) {
 		}
 	})
 	p := pipelineOf(t, a)
-	p.loop.Going.Wait()
+	p.sequencer.Going.Wait()
 	for what, change := range map[string]func(){
 		"one broken":      func() { writeFile(t, automations.PromptPath(dir, "standup"), "---\ntools: [\n---\nGo.\n") },
 		"several dropped": func() { write("one", "two", "three") },
@@ -312,7 +309,7 @@ func TestWhatChangesTogetherIsShownOnceAllTakenIn(t *testing.T) {
 		if err := g.run(t.Context(), g.dataFolder().looker); err != nil {
 			t.Fatal(err)
 		}
-		if p.loop.Going.Wait(); shown == 0 {
+		if p.sequencer.Going.Wait(); shown == 0 {
 			t.Errorf("%s: never shown", what)
 		}
 	}
@@ -326,25 +323,18 @@ func TestAChangedFileTriggersOnlyItsOwnThing(t *testing.T) {
 		writeFile(t, automations.PromptPath(a.Layout.Automations(), name), standup)
 	}
 	told(t, a)
-	triggered := func() (names []string) {
-		for _, turn := range []mainloop.Turn{mainloop.Anytime, mainloop.Building, mainloop.Settling} {
-			for _, part := range []string{g.dataFolder().Key(), mainloop.AnyPart} {
-				g.hearsAChange(turn, part, func(t mainloop.Trigger) {
-					if t.Hears(g.dataFolder().Key()) {
-						names = append(names, t.Fires().Name())
-					}
-				})
-			}
-		}
-		return names
+	ran := hooksThatRan(t, g)
+	look := func() []string {
+		g.asksFor(t.Context(), g.dataFolder().looker)
+		g.sequencer.Going.Wait()
+		return slices.DeleteFunc(ran(), func(name string) bool { return !strings.HasPrefix(name, "take in the file of") })
 	}
-	if names := triggered(); len(names) != 0 {
-		t.Fatalf("triggered with nothing to take in: %q", names)
+	if names := look(); len(names) != 0 {
+		t.Fatalf("took in with nothing changed: %q", names)
 	}
 	writeFile(t, automations.PromptPath(a.Layout.Automations(), "two"), standup+"More.\n")
-	g.withNothingFollowing(func() { _ = g.run(t.Context(), g.dataFolder().looker) })
-	if names := triggered(); !slices.Equal(names, []string{"take in the file of automation two"}) {
-		t.Fatalf("triggered: %q", names)
+	if names := look(); !slices.Equal(names, []string{"take in the file of automation two"}) {
+		t.Fatalf("took in: %q", names)
 	}
 }
 
@@ -361,12 +351,12 @@ func TestWhatOnlyADeletedAutomationsRunNeededGoesAsTheRunEnds(t *testing.T) {
 		t.Fatal("what the run needs went as it ran")
 	}
 	var heard []string
-	g.afterEachChange(func(changed []string, _ bool) {
+	g.afterEachChange(func(changed []string) {
 		heard = append(heard, changed...)
 	})
 	worked(t, run.ends())
-	g.writer.betweenChanges(func() {
-		if !slices.Contains(heard, n.Key()) {
+	g.state.Between(func() {
+		if !slices.Contains(heard, partOf(theAppsKey, whatsAskedToExist)) {
 			t.Errorf("its end told %q", heard)
 		}
 	})
@@ -388,7 +378,7 @@ func TestConvertingWhatWasLeftLeavesNothingToRunLater(t *testing.T) {
 	if err := a.convertsWith(g); err != nil || exists(a.Layout.MigrationLeft()) || exists(a.Layout.formerTrust()) {
 		t.Fatalf("it wasn't converted, so this tests nothing: %v", err)
 	}
-	if g.loop.Going.Any() {
+	if g.sequencer.Going.Any() {
 		t.Fatal("the graph it was converted with still has something to do later")
 	}
 }

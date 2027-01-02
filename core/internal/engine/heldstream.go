@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -8,11 +9,10 @@ import (
 )
 
 type stateAndLog struct {
-	subscribedTo
 	inMemory bool
-	held     ownValue[streams.StreamState]
-	opened   ownValue[streams.Log]
-	ended    ownValue[bool]
+	held     value[streams.StreamState]
+	opened   value[streams.Log]
+	ended    value[bool]
 }
 
 func (n *stateAndLog) state() streams.StreamState {
@@ -40,8 +40,8 @@ func (n *stateAndLog) openLog(g *graph, of statustree.Node, stream string) {
 			logf("%s: its log can't all be read: %v", stream, err)
 		}
 	}
-	g.tells(of, howFarGoes(stream), opened, itsOwn)
-	g.tellsWhatMoved(of, logOf(stream), opened, anyone, opened.Failing)
+	g.movesWith(opened, partOf(of.Key(), howFarGoes(stream)), of.Key())
+	opened.TellsOfFailing(func() { g.state.Moved(partOf(of.Key(), logOf(stream))) })
 	n.opened.Store(&opened)
 }
 
@@ -56,21 +56,54 @@ func (n *stateAndLog) close() {
 	}
 }
 
-type source func() (lines streams.Lines, key string, needed bool)
+type toRun struct {
+	of, key any
+	polled  bool
+	by      *streams.Runner
+}
+
+func (r toRun) Same(as toRun) bool { return r.key == as.key && r.by == as.by }
+
+func (r *toRun) isPolled() bool { return r != nil && r.by != nil && r.polled }
+
+func (r *toRun) isLive() bool { return r.of != nil && !r.polled }
+
+type streamGoal struct {
+	namedValue[toRun]
+	stream string
+}
+
+func (s *streamGoal) name() string { return "whether " + s.stream + " should run" }
+
+type source struct {
+	of    evaluating.Input[any]
+	lines func(of any) streams.Lines
+}
+
+func reads[Of comparable](of evaluating.Input[Of], lines func(Of) streams.Lines) source {
+	return source{evaluating.Of1(of, unlessNone[Of]), func(of any) streams.Lines { return lines(of.(Of)) }}
+}
+
+func unlessNone[Of comparable](of Of) any {
+	if of == *new(Of) {
+		return nil
+	}
+	return of
+}
 
 type heldStream struct {
 	stateAndLog
 	streams.Stream
 	doing string
 	from  source
+	goal  streamGoal
 	fix   said.Text
 }
 
-func (s *heldStream) needed() (streams.Run, bool) {
-	lines, key, needed := s.from()
-	run := streams.Run{Stream: s.Stream, Key: key}
-	run.Stream.Open = streams.Reading(lines)
-	return run, needed
+func (s *heldStream) opens(of any) streams.Stream {
+	is := s.Stream
+	is.Open = streams.Reading(s.from.lines(of))
+	return is
 }
 
 func howFarGoes(stream string) string { return "how far " + logOf(stream) + " goes" }

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -12,23 +13,18 @@ func (g *graph) takeTurn(ctx context.Context, c *appsClaimed, waiting func(reaso
 		return func() {}, nil
 	}
 	told := ""
-	for {
-		changed := g.writer.changes()
-		release, err := g.claim(ctx, c)
+	gaveUp := g.state.Until(ctx, func() bool {
 		var busy appBusy
-		if !errors.As(err, &busy) {
-			return release, err
+		if release, err = g.claim(ctx, c); !errors.As(err, &busy) {
+			return true
 		}
 		if busy.Error() != told {
 			told = busy.Error()
 			waiting(told)
 		}
-		select {
-		case <-ctx.Done():
-			return nil, context.Cause(ctx)
-		case <-changed:
-		}
-	}
+		return false
+	})
+	return release, cmp.Or(gaveUp, err)
 }
 
 func (g *graph) claim(ctx context.Context, c *appsClaimed) (release func(), err error) {
@@ -40,9 +36,6 @@ func (g *graph) claim(ctx context.Context, c *appsClaimed) (release func(), err 
 	if err := c.refused(g); err != nil {
 		return nil, err
 	}
-	if err := g.readApps(ctx, c.apps()); err != nil {
-		return nil, err
-	}
 	if err := g.keptApps(ctx, c, c.apps()); err != nil {
 		return nil, errors.Join(err, g.writer.apply(appsReleased{c}))
 	}
@@ -50,24 +43,16 @@ func (g *graph) claim(ctx context.Context, c *appsClaimed) (release func(), err 
 }
 
 func (g *graph) keptApps(ctx context.Context, c Mutation, apps []*ExternalApp) error {
-	if err := g.writer.applyAndAwait(ctx, c); err != nil {
+	if err := g.appliesAndSettles(ctx, c); err != nil {
 		return err
 	}
 	var errs []error
 	for _, e := range apps {
-		if why := e.keeper.whyFailed(); why != "" {
+		if why := cmp.Or(e.decider.whyFailed(), e.keeper.whyFailed()); why != "" {
 			errs = append(errs, fmt.Errorf("%s: %s", e.name, why))
 		}
 	}
-	return errors.Join(append(errs, g.readApps(ctx, apps))...)
-}
-
-func (g *graph) readApps(ctx context.Context, apps []*ExternalApp) error {
-	hooks := make([]Hook, len(apps))
-	for i, e := range apps {
-		hooks[i] = e.checker
-	}
-	return g.run(ctx, hooks...)
+	return errors.Join(errs...)
 }
 
 func (g *graph) openApps(ctx context.Context, names ...string) error {
@@ -89,5 +74,5 @@ func (g *graph) openApps(ctx context.Context, names ...string) error {
 		return err
 	}
 	release()
-	return nil
+	return g.says(ctx, aCheck.to(apps...))
 }

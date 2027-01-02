@@ -96,14 +96,7 @@ func TestWhereverTheDaemonDiesATimeRunsOnceAndItsGapStays(t *testing.T) {
 				left = append(left, copyOfTheData(t, a))
 			}
 			n.history().runs.Tells(dies)
-			w := a.graph.writer
-			w.mu.Lock()
-			heard := w.heard
-			w.heard = func(by context.Context, said []change, awaited bool) func(context.Context) error {
-				dies()
-				return heard(by, said, awaited)
-			}
-			w.mu.Unlock()
+			a.graph.afterEachChange(func([]string) { dies() })
 			c.goes(t, a)
 			copying.Lock()
 			dead := slices.Clone(left)
@@ -304,7 +297,7 @@ func TestATimeStopsWaitingOnlyOnceALaterOneReplacesIt(t *testing.T) {
 	c.at(hoursAgo(3).Add(time.Minute))
 	waitUntil(t, "the later one replacing it, which is a gap then", func() bool { return waiting() == hours(3) && slices.Equal(c.gaps(), []string{hours(4)}) })
 	c.goes()
-	c.p.loop.Going.Wait()
+	c.p.sequencer.Going.Wait()
 }
 
 func TestATimeThatComesAsTheDaemonStopsWaitsOnRecord(t *testing.T) {

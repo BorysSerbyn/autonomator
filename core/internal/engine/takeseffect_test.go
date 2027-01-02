@@ -17,9 +17,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
@@ -286,7 +286,7 @@ func TestAFolderThatDoesntAnswerHoldsUpNothingAPersonWaitsFor(t *testing.T) {
 		waits := func(long time.Duration) {
 			t.Helper()
 			began := time.Now()
-			if err := a.graph.run(t.Context(), n.checker); !errors.Is(err, mainloop.ErrStuck) || time.Since(began) != long {
+			if err := a.graph.run(t.Context(), n.checker); !errors.Is(err, sequencer.ErrStuck) || time.Since(began) != long {
 				t.Fatalf("waited %s: %v", time.Since(began), err)
 			}
 		}
@@ -332,7 +332,7 @@ func TestAFolderThatDoesntAnswerHoldsUpNothingAPersonWaitsFor(t *testing.T) {
 		}
 		time.Sleep(2 * time.Second)
 		synctest.Wait()
-		if n.folderUnchecked() || a.graph.loop.IsStuck(n.checker.Name()) {
+		if n.folderUnchecked() || a.graph.sequencer.StuckPast(n.checker.Name()) > 0 {
 			t.Fatalf("set to another folder: unchecked %t", n.folderUnchecked())
 		}
 	})
@@ -412,7 +412,7 @@ func TestWhatComesBeforeAnEditMadeByHandIsCheckedStillRuns(t *testing.T) {
 	p := pipelineOf(t, a)
 	tick, hour := ticksOn(t, p), time.Now().Truncate(time.Hour)
 	tick(hour.Add(-time.Minute))
-	p.loop.Going.Wait()
+	p.sequencer.Going.Wait()
 
 	choosesByHand(t, a, "claude-code")
 	writeFile(t, promptPath(a.Layout, "brief", brief(is)), listingProviders(brief(is)))
@@ -420,19 +420,21 @@ func TestWhatComesBeforeAnEditMadeByHandIsCheckedStillRuns(t *testing.T) {
 	if err := a.TrustNow("brief"); err != nil {
 		t.Fatal(err)
 	}
-	if !verdictNow(usedProvider(a.graph)).DueACheck || saysOf(t, a, "automation:brief") != "Not checked yet" {
-		t.Fatalf("checked before anything checked them: brief says %q", saysOf(t, a, "automation:brief"))
+	if saysOf(t, a, "automation:brief") != "Not checked yet" {
+		t.Fatalf("checked before anything checked it: brief says %q", saysOf(t, a, "automation:brief"))
 	}
 	hear(p, "cal", event("standup", "meeting.started", time.Now()))
-	tick(hour.Add(time.Second))
-	p.loop.Going.Wait()
+	for _, at := range []time.Time{hour.Add(time.Second), time.Now().Add(time.Second)} {
+		tick(at)
+		p.sequencer.Going.Wait()
+	}
 	for _, name := range []string{"brief", "sorter"} {
 		if run := lastRunOf(a, name); run == nil || run.Outcome != runstatus.OutcomeSuccess {
 			t.Errorf("%s: %+v", name, run)
 		}
 	}
 	if says := saysOf(t, a, "automation:brief"); says == "Not checked yet" {
-		t.Error("its folder isn't checked by its run")
+		t.Error("its folder isn't checked")
 	}
 }
 

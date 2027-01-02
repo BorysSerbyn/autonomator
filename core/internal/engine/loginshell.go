@@ -2,13 +2,14 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
@@ -38,7 +39,7 @@ const loginPathAgain = time.Minute
 
 var readLoginShellPath = sysenv.LoginShellPath
 
-func readLoginPath(_ context.Context, _ *App, by mainloop.Fired) (ownChange[*loginShell], error) {
+func readLoginPath(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*loginShell], error) {
 	var read loginPathRead
 	path, err := readLoginShellPath()
 	if err != nil {
@@ -68,8 +69,11 @@ func (n *loginShell) use(a *App) toOutside {
 
 func (n *loginShell) Key() string { return n.Name() }
 
+func (g *graph) readsTheLoginPath(ctx context.Context) {
+	_ = g.says(ctx, aCheck.to(g.loginShell()))
+	g.usesTheLoginPath(ctx)
+}
+
 func (g *graph) usesTheLoginPath(ctx context.Context) {
-	shell := g.loginShell()
-	_ = g.run(ctx, shell.checker)
-	_ = g.run(ctx, shell.keeper)
+	_ = errors.Join(g.sequencer.OnceBuilt(ctx), g.onceDone(ctx, g.loginShell().checker), g.onceDone(ctx, g.loginShell().keeper))
 }

@@ -14,8 +14,12 @@ import (
 )
 
 func (f *FromFile) toTakeIn() (string, bool) {
-	there, looked := f.g.dataFolder().versionOf(f.store, f.name)
+	there, looked := f.isOnDisk()
 	return there, looked && f.differsFrom(there)
+}
+
+func (f *FromFile) isOnDisk() (version string, looked bool) {
+	return f.g.dataFolder().versionOf(f.store, f.name)
 }
 
 var templateOf func(g *graph, o needsTrust, x Installation) (*installs.Record, error)
@@ -23,7 +27,7 @@ var templateOf func(g *graph, o needsTrust, x Installation) (*installs.Record, e
 func takeOwnFile(o definedByFile) deciding[definedByFile] {
 	return func(_ context.Context, a *App, later tryAgain) (ownChange[definedByFile], error) {
 		f := o.fromFile()
-		was := f.taken.Load()
+		writes := f.written()
 		there, _ := f.toTakeIn()
 		x, why, again := a.graph.readOwnFile(f.store, f.name)
 		if again {
@@ -35,7 +39,7 @@ func takeOwnFile(o definedByFile) deciding[definedByFile] {
 			if in, installed := o.(needsTrust); installed && from != nil && in.installed().template.Load() == nil {
 				in.installed().template.Store(from)
 			}
-			o.fromFile().took(was, there, again)
+			o.fromFile().took(there, writes, again)
 			return nil
 		}, err
 	}
@@ -74,11 +78,10 @@ func (g *graph) readOwnFile(s fileStore, name string) (x Definition, why *unload
 }
 
 func (g *graph) settle(ctx context.Context) error {
-	if err := g.loop.OnceBuilt(ctx); err != nil {
+	if err := g.sequencer.OnceBuilt(ctx); err != nil {
 		return err
 	}
-	looked := g.loop.GivesAndFollows(ctx, byHandNow(g.dataFolder().looker)...)(ctx)
-	return errors.Join(looked, g.loop.OnceBuilt(ctx))
+	return errors.Join(g.followsForAMinute(ctx, itsFiles.to(g.dataFolder())), g.sequencer.OnceBuilt(ctx))
 }
 
 type fileWritten struct {
@@ -104,12 +107,12 @@ func (c *fileWritten) apply(g *graph) error {
 }
 
 func (a *App) writesFile(ctx context.Context, c *fileWritten) error {
-	heeded, err := a.graph.writer.applied(ctx, c)
+	heeded, err := a.graph.applies(ctx, c)
 	if err != nil {
 		return err
 	}
 	unsettled := errors.Join(heeded(ctx), a.graph.settle(ctx))
-	_ = a.graph.checkWhatsDue(ctx)
+	_ = a.graph.readsWhatsOutdated(ctx)
 	if err := c.taken(a.graph); err != nil {
 		return writtenAnyway{fmt.Errorf("its file is written, but %w", cmp.Or(unsettled, err))}
 	}
@@ -129,4 +132,8 @@ func (a *App) writesTheConfig(ctx context.Context, w func() error) error {
 		}
 		return nil
 	}})
+}
+
+func (g *graph) fileOf(n hasAFile) fromStateChange {
+	return g.covers(n, changeToIts(n, "its file, or what the app wrote of it").shownAsOf(&dataFolder{}), changeToWhatIts(n, n.itsWrites()), changeToIts(&dataFolder{}, whichAreUnread), changeToIts(&dataFolder{}, theFileOf+n.Name()))
 }

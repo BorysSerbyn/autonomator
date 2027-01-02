@@ -17,8 +17,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -29,17 +29,19 @@ import (
 
 const readAgain = time.Minute
 
+const watchingMyFiles = "watch the installations"
+
 type dataFolder struct {
 	leafOfTheApp
 	tending
-	reading           value[folderReading]
-	files             value[filesOnDisk]
-	untaken           untakenStates
-	partsLeft         value[[]string]
-	newer             value[error]
-	converted         value[conversion]
-	canGoOn           value[bool]
-	looker, versioner *Sensor
+	reading   value[folderReading]
+	files     filesThere
+	untaken   untakenStates
+	partsLeft value[[]string]
+	newer     value[error]
+	converted value[conversion]
+	canGoOn   value[bool]
+	looker    *Sensor
 }
 
 type filesOnDisk struct {
@@ -51,7 +53,7 @@ type filesOnDisk struct {
 func (n *dataFolder) joined(g *graph) {
 	n.tending.joined(g)
 	n.untaken = g.untaken
-	n.untaken.toldBy(partOf(n.Key(), "untaken"), g.writer.says)
+	n.untaken.isStateOf(n.Key(), "untaken", g.state.Moved)
 	var parts []string
 	for _, k := range kindsOfThings {
 		if k.folder == nil {
@@ -71,7 +73,7 @@ func (n *dataFolder) joined(g *graph) {
 
 func (is filesOnDisk) whole() bool { return is.things != nil && len(is.unread) == 0 }
 
-func lookAtFiles(_ context.Context, a *App, by mainloop.Fired) (ownChange[*dataFolder], error) {
+func lookAtFiles(_ context.Context, a *App, by sequencer.Fired) (ownChange[*dataFolder], error) {
 	was := a.graph.dataFolder().onDisk()
 	is, err := a.Layout.look(was, a.graph.untaken.all())
 	if err != nil {
@@ -83,13 +85,58 @@ func lookAtFiles(_ context.Context, a *App, by mainloop.Fired) (ownChange[*dataF
 	if evaluating.Same(was, is) {
 		return nil, err
 	}
+	return nowThere(is), err
+}
+
+func nowThere(is filesOnDisk) ownChange[*dataFolder] {
 	return func(n *dataFolder) error {
 		if is.whole() {
 			_ = n.untaken.holds(n.stillUntaken())
 			n.partsLeft.Store(nil)
 		}
 		return n.files.holds(is)
-	}, err
+	}
+}
+
+const (
+	whatIsThere    = "files"
+	theFileOf      = "the file of "
+	configKey      = "config"
+	whichAreUnread = "which files are unread"
+)
+
+type filesThere struct {
+	value[filesOnDisk]
+	moves func(its string)
+}
+
+func (f *filesThere) isStateOf(thing, called string, moved func(streams ...string)) {
+	f.value.isStateOf(thing, called, moved)
+	f.moves = func(its string) { moved(partOf(thing, its)) }
+}
+
+func (f *filesThere) holds(is filesOnDisk) error {
+	was := f.now()
+	if is.config != was.config {
+		f.moves(theFileOf + configKey)
+	}
+	if was.things == nil || !slices.Equal(is.unread, was.unread) {
+		f.moves(whichAreUnread)
+	}
+	for _, key := range slices.AppendSeq(slices.Collect(maps.Keys(is.things)), maps.Keys(was.things)) {
+		if is.things[key] != was.things[key] {
+			_, name, _ := strings.Cut(key, ":")
+			f.moves(theFileOf + name)
+		}
+	}
+	return f.value.holds(is)
+}
+
+func (f *filesThere) now() filesOnDisk {
+	if is := f.Load(); is != nil {
+		return *is
+	}
+	return filesOnDisk{}
 }
 
 func (n *dataFolder) stillUntaken() atomicfile.States {
@@ -155,12 +202,7 @@ func keyedIn(s fileStore, keys iter.Seq[string]) (names []string) {
 	return names
 }
 
-func (n *dataFolder) onDisk() filesOnDisk {
-	if is := n.files.Load(); is != nil {
-		return *is
-	}
-	return filesOnDisk{}
-}
+func (n *dataFolder) onDisk() filesOnDisk { return n.files.now() }
 
 func (n *dataFolder) versionOf(s fileStore, name string) (version string, looked bool) {
 	is := n.onDisk().things
@@ -223,9 +265,10 @@ type notSeen struct{ error }
 
 func (c *conversion) waitsToSee() bool { return errors.As(c.failed, new(notSeen)) }
 
-func (g *graph) startsFrom(is conversion) {
-	_ = g.loop.OnceBuilt(context.Background())
+func (g *graph) startsFrom(ctx context.Context, is conversion) {
+	_ = g.sequencer.OnceBuilt(context.Background())
 	_ = g.writer.apply(&changeOf[*dataFolder]{g.dataFolder(), func(n *dataFolder) error { return n.converted.holds(is) }})
+	_ = errors.Join(g.sequencer.OnceBuilt(ctx), g.onceDone(ctx, g.dataFolder().looker))
 }
 
 func (c *conversion) problems() (out []problem.Problem) {

@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -47,43 +47,21 @@ func TestWhatTheWriterChangedIsThereOnceItReturns(t *testing.T) {
 	}
 }
 
-func TestAChangeThatWaitsIsAppliedBeforeTheNextPipeIsWorkedOut(t *testing.T) {
-	g := loaded(testApp(t))
-	n := probed(g)
-	for range 100 {
-		if err := g.writer.apply(sees(n, "before")); err != nil {
-			t.Fatal(err)
-		}
-		applied := make(chan error, 1)
-		g.writer.betweenChanges(func() {
-			go func() { applied <- g.writer.apply(sees(n, "meanwhile")) }()
-			for g.writer.waiting.Load() == 0 {
-				time.Sleep(time.Microsecond)
-			}
-		})
-		var seen string
-		g.writer.betweenChanges(func() { seen = *n.seen.Load() })
-		if err := <-applied; err != nil || seen != "meanwhile" {
-			t.Fatalf("the next pipe saw %q: %v", seen, err)
-		}
-	}
-}
-
 func TestAnOwnHooksRunIsRecordedOnlyWhenItChangedSomethingOrFailed(t *testing.T) {
 	g := loaded(testApp(t))
 	n := probed(g)
 	var found ownChange[*probe]
 	var failure error
-	h := g.sensor(n, does("try"), func(context.Context, *App, mainloop.Fired) (ownChange[*probe], error) {
+	h := g.sensor(n, does("try"), func(context.Context, *App, sequencer.Fired) (ownChange[*probe], error) {
 		return found, failure
 	}, onStream("s"))
 	ran := func(want string) {
 		t.Helper()
-		before := h.last
+		before := h.lastRan()
 		_ = ranOn(g, h)
-		switch recorded := h.last != before; {
+		switch recorded := h.lastRan() != before; {
 		case recorded != (want != ""):
-			t.Fatalf("recorded %+v, want %q", h.last, want)
+			t.Fatalf("recorded %+v, want %q", h.lastRan(), want)
 		case recorded && (h.whyFailed() != "") != (want == string(runstatus.OutcomeFailed)):
 			t.Fatalf("it says it failed: %q, want %s", h.whyFailed(), want)
 		}
@@ -102,10 +80,10 @@ func TestAHookIsTriggeredByEachOfItsTriggersWhileItsInForce(t *testing.T) {
 	g := loaded(testApp(t))
 	n := probed(g)
 	var changing value[bool]
-	g.sensor(n, does("try"), func(context.Context, *App, mainloop.Fired) (ownChange[*probe], error) { return nil, nil },
+	g.sensor(n, does("try"), func(context.Context, *App, sequencer.Fired) (ownChange[*probe], error) { return nil, nil },
 		onStream("mail"), onStream("calls"), onStream("news").onlyWhile(evaluating.Of1(&changing, isKept)))
 	triggers := func(stream, event string) bool {
-		return len(given(g.triggersOn(n, stream), occurrence.Observed{ID: "1", Type: event, Stream: stream, At: time.Now()})) > 0
+		return len(heardBy(g, occurrence.Observed{ID: "1", Type: event, Stream: stream, At: time.Now()})) > 0
 	}
 	if !triggers("mail", "") || !triggers("calls", "") || triggers("elsewhere", "") || triggers("news", "") {
 		t.Fatal("it isn't triggered by just the triggers in force")
@@ -138,7 +116,7 @@ func TestAReadingThatChangesNothingTriggersNothing(t *testing.T) {
 	g := loaded(testApp(t))
 	n := probed(g)
 	var named [][]string
-	g.afterEachChange(func(changed []string, _ bool) {
+	g.afterEachChange(func(changed []string) {
 		named = append(named, changed)
 	})
 	for range 2 {
@@ -146,7 +124,7 @@ func TestAReadingThatChangesNothingTriggersNothing(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if !reflect.DeepEqual(named, [][]string{{"probe"}}) {
+	if !reflect.DeepEqual(named, [][]string{{"probe: seen", "probe", "core: what's asked to exist"}}) {
 		t.Fatalf("named: %q", named)
 	}
 }
@@ -155,7 +133,7 @@ func TestTakingFilesInNamesWhatItAddsDropsAndChanges(t *testing.T) {
 	a := testApp(t)
 	g := loaded(a)
 	var named [][]string
-	g.afterEachChange(func(changed []string, _ bool) {
+	g.afterEachChange(func(changed []string) {
 		named = append(named, changed)
 	})
 	held := func() []string {

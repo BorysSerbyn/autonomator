@@ -18,14 +18,17 @@ func (t *thing) Key() string { return t.key }
 func TestWhatExistsSaysWhichThingsCameWentOrWereReplaced(t *testing.T) {
 	app, mail, camera, another := &thing{key: "app"}, &thing{key: "mail"}, &thing{key: "camera"}, &thing{key: "mail"}
 	l := existing.Only(app)
-	becomes := func(moved []string, is ...*thing) {
+	var moved []string
+	l.Tells(func(each []string) { moved = each })
+	becomes := func(want []string, is ...*thing) {
 		t.Helper()
 		byKey := map[string]statustree.Node{}
 		for _, n := range is {
 			byKey[n.key] = n
 		}
-		if got := l.Becomes(byKey); !slices.Equal(got, moved) {
-			t.Fatalf("moved %q, want %q", got, moved)
+		moved = nil
+		if changed := l.Becomes(byKey); !slices.Equal(moved, want) || changed != (len(want) > 0) {
+			t.Fatalf("changed %v, moved %q, want %q", changed, moved, want)
 		}
 		if len(l.All()) != len(is) || slices.ContainsFunc(is, func(n *thing) bool { return l.At(n.key) != statustree.Node(n) }) {
 			t.Fatalf("there are %v", l.All())

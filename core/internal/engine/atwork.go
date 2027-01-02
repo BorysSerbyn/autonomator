@@ -18,11 +18,11 @@ const (
 	SetOffByNone     = "no event came"
 	SetOffByMissing  = "it missed one"
 	SetOffByAGap     = "a gap"
-	StateChanges     = string(stateChanges)
+	StateChanges     = stateChanges
 	WhatsAskedFor    = whatsAskedFor
 	TheClock         = theClock
 	JobsComeInWithin = dispatch.Lately
-	ItTicked         = theTick
+	ItStillOwes      = stillOwes
 	ItsPlace         = itsPlace
 	ItsJobs          = theJobs
 	ItsRuns          = theRuns
@@ -66,11 +66,19 @@ func (g *graph) automationsFacts() *AutomationsFacts {
 }
 
 func (n *automation) atWork(as HookFacts) AutomationAtWork {
-	return AutomationAtWork{HookFacts: as, RunIt: triggersOf(n.automator), RunMissed: atWork(n.runsMissed), RunGaps: atWork(n.runsGaps)}
+	return AutomationAtWork{HookFacts: as, RunIt: whatWakes(n.automator), RunMissed: n.hookAtWork(n.runsMissed), RunGaps: n.hookAtWork(n.runsGaps)}
 }
 
-func atWork[In input, Out output](f *flow[In, Out]) HookAtWork {
-	return HookAtWork{f.does.short, triggersOf(f)}
+func (n *automation) hookAtWork(h *Actuator) HookAtWork {
+	is := HookAtWork{Does: h.does.short}
+	for _, t := range evaluating.Now(h.triggers) {
+		if evaluating.Now(t.inForce()) {
+			for _, narrower := range t.covers {
+				is.Triggers = append(is.Triggers, TriggerFacts{Stream: stateChanges, Part: narrower.part})
+			}
+		}
+	}
+	return is
 }
 
 func isAlwaysThere(stream string) bool { return stream == theClock || stream == whatsAskedFor }
@@ -101,12 +109,9 @@ func (f *HookFacts) asDrawn() HookFacts {
 	return is
 }
 
-func triggersOf[In input, Out output](f *flow[In, Out]) (each []TriggerFacts) {
-	for _, t := range evaluating.Now(f.triggers) {
-		if t.inForce() {
-			w := t.wants()
-			each = append(each, TriggerFacts{w.stream, w.event, w.part})
-		}
+func whatWakes(h *Automator) (each []TriggerFacts) {
+	for _, t := range evaluating.Now(h.triggers) {
+		each = append(each, TriggerFacts{Stream: t.Stream, Event: t.Event})
 	}
 	return each
 }

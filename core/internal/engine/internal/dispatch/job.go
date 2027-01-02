@@ -24,6 +24,7 @@ type Job struct {
 }
 
 type Work interface {
+	NothingLeft() bool
 	Does(ctx context.Context) (left func(ctx context.Context))
 	Queued(since time.Time)
 	Dropped(why error)

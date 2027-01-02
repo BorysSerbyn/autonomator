@@ -2,18 +2,23 @@ package engine
 
 import (
 	"context"
+	"iter"
+	"maps"
 	"slices"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-func (s *subscribedTo) listeners() (out []statustree.Node) {
-	if l := s.list.Load(); l != nil {
-		for n := range l.of {
+const (
+	whoHearsWhat = "who hears what"
+	itsListeners = "who listens to it"
+)
+
+func (g *graph) listenersTo(stream string) (out []statustree.Node) {
+	for _, h := range g.sequencer.WhoHears(stream) {
+		if n := h.(Hook).of(); !slices.Contains(out, n) {
 			out = append(out, n)
 		}
 	}
@@ -21,123 +26,137 @@ func (s *subscribedTo) listeners() (out []statustree.Node) {
 	return out
 }
 
-func (s *subscribedTo) hasLost(g *graph) bool {
-	if l := s.list.Load(); l != nil {
-		for n := range l.of {
-			if g.exists.At(n.Key()) != n {
-				return true
+func (n *appNode) keepsTheSubscriptions(context.Context, *App, tryAgain) (ownChange[*appNode], error) {
+	var hooks []sequencer.Hook
+	var at int
+	n.g.state.Between(func() { hooks, at = slices.Collect(maps.Keys(n.g.listsMoved)), n.g.state.Writes() })
+	each := n.g.listsOf(hooks)
+	return func(n *appNode) error {
+		for h, is := range each {
+			switch {
+			case !n.g.listsMoved[h]:
+				delete(each, h)
+			case n.g.state.MovedSince(at, is.restsOn):
+				each[h] = n.g.listOf(h.(Hook))
 			}
 		}
-	}
-	return false
+		return n.g.listens(each)
+	}, nil
 }
 
-func (g *graph) triggersOn(of thing, stream string) (on []*trigger) {
-	stillBuilding := stream == string(stateChanges) && !g.theApp().begun()
-	for h := range of.itsHooks {
-		if !stillBuilding || h.builds() {
-			on = append(on, h.on(stream)...)
+func (g *graph) listensFromNow(things iter.Seq[thing]) {
+	var hooks []sequencer.Hook
+	for n := range things {
+		for h := range n.itsHooks {
+			hooks = append(hooks, h)
+		}
+		for _, e := range n.tendedBy().each {
+			hooks = append(hooks, e.hook)
 		}
 	}
-	return on
+	if err := g.listens(g.listsOf(hooks)); err != nil {
+		g.movesLists(hooks...)
+	}
 }
 
-func (g *graph) subscribersOf(stream string) *subscribers {
-	l := &subscribers{of: map[statustree.Node][]*trigger{}, to: map[heardIn][]*trigger{}}
+func (g *graph) movesLists(of ...sequencer.Hook) {
+	for _, h := range of {
+		g.listsMoved[h] = true
+	}
+	g.state.Moved(partOf(theAppsKey, whoseListsMoved))
+}
+
+type list struct {
+	hears   []sequencer.Topic
+	restsOn []string
+}
+
+func (g *graph) listsOf(hooks []sequencer.Hook) map[sequencer.Hook]list {
+	each := make(map[sequencer.Hook]list, len(hooks))
+	for _, h := range hooks {
+		each[h] = g.listOf(h.(Hook))
+	}
+	return each
+}
+
+func (g *graph) listens(each map[sequencer.Hook]list) error {
+	hear := subscribing{}
+	for h, is := range each {
+		if !g.sequencer.HearsAlready(h, is.hears) {
+			hear[h] = is.hears
+		}
+	}
+	if err := g.subscribes(hear); err != nil {
+		return err
+	}
+	g.state.ListenNoMore(maps.Keys(each))
+	for h, is := range each {
+		delete(g.listsMoved, h)
+		g.state.Listens(h, func() { g.movesLists(h) }, is.restsOn...)
+	}
+	return nil
+}
+
+func (g *graph) listensToWhatCame(came []thing) error {
+	each := subscribing{}
+	for _, h := range g.sequencer.Subscribers(g.standsNoMore) {
+		each[h] = nil
+	}
+	maps.DeleteFunc(g.listsMoved, func(h sequencer.Hook, _ bool) bool { return g.standsNoMore(h) })
+	g.state.NoMoreOf(func(by any) bool {
+		if h, isList := by.(sequencer.Hook); isList {
+			return g.standsNoMore(h)
+		}
+		n := by.(statustree.Node)
+		return g.exists.At(n.Key()) != n
+	})
+	err := g.subscribes(each)
+	g.listensFromNow(slices.Values(came))
+	return err
+}
+
+type subscribing map[sequencer.Hook][]sequencer.Topic
+
+func (g *graph) listOf(h Hook) list {
+	app := g.theApp()
+	switch h.Kind() {
+	case sequencer.Evaluator:
+		if !app.isShown() {
+			return list{restsOn: []string{partOf(theAppsKey, thatItStarted)}}
+		}
+		hears, restsOn := h.itsList()
+		return list{append([]sequencer.Topic{}, hears...), restsOn}
+	case sequencer.Controller, sequencer.Unawaited, sequencer.Actuator:
+		if !app.begun() {
+			return list{restsOn: []string{partOf(theAppsKey, thatItBegan)}}
+		}
+	}
+	hears, restsOn := h.itsList()
+	return list{hears, restsOn}
+}
+
+func (g *graph) subscribes(each subscribing) error {
+	if len(each) == 0 {
+		return nil
+	}
+	return g.sequencer.Subscribe(each)
+}
+
+func (g *graph) hearersMoved(of []string) {
+	g.state.Moved(partOf(theAppsKey, whoHearsWhat))
+	for _, stream := range of {
+		if n, _ := g.streamCalled(stream); n != nil {
+			g.state.Moved(partOf(n.Key(), itsListeners), n.Key())
+		}
+	}
+}
+
+func (g *graph) evaluated(yield func(thing, evaluates) bool) {
 	for n := range all[thing](g) {
-		if on := g.triggersOn(n, stream); len(on) > 0 {
-			l.of[n] = on
-			for _, t := range on {
-				in := heardIn{t.hook.Way().Turn, t.part}
-				l.to[in] = append(l.to[in], t)
+		for _, e := range n.tendedBy().each {
+			if !yield(n, e) {
+				return
 			}
 		}
-	}
-	return l
-}
-
-func (g *graph) keepsSubscribers[T thing](of T, name string, called deed, to func(T) *subscribedTo, also ...isWithin) {
-	listensAnew := func(n thing) bool { return !sameTriggers(g.triggersOn(n, name), to(of).triggersOf(n)) }
-	to(of).keeper = g.builder(of, called, func(context.Context, *App, tryAgain) (ownChange[T], error) {
-		if to(of).list.Load() != nil && !anyOf(all[thing](g), listensAnew) && !to(of).hasLost(g) {
-			return nil, nil
-		}
-		return func(of T) error {
-			to(of).list.Store(g.subscribersOf(name))
-			return nil
-		}, nil
-	}, anyThing(func(part string) bool {
-		return slices.ContainsFunc(g.withItsParts(part), listensAnew) || part == g.theApp().Key() && to(of).hasLost(g)
-	}), also...)
-}
-
-func (g *graph) withItsParts(key string) (all []thing) {
-	keys := []string{key}
-	if kind, name, named := strings.Cut(key, ":"); named {
-		for _, too := range whatComesTo(kind + ":") {
-			keys = append(keys, too+name)
-		}
-	}
-	for _, key := range keys {
-		if n, is := g.exists.At(key).(thing); is {
-			all = append(all, n)
-		}
-	}
-	return all
-}
-
-func (g *graph) subscribedTo(stream string) *subscribedTo {
-	if stream == string(stateChanges) {
-		return &g.theApp().told
-	}
-	if n := known(g, &appStream{name: stream}); n != nil && n.lines == nil {
-		return &n.told
-	}
-	_, read := g.streamCalled(stream)
-	return &read.subscribedTo
-}
-
-func (g *graph) heard(ctx context.Context, stream string, evs ...occurrence.Observed) (by int) {
-	to := g.listeningOnceBuilt(ctx, stream)
-	var each []mainloop.Given
-	for _, ev := range evs {
-		each = append(each, given(to, ev)...)
-	}
-	g.loop.Gives(ctx, each...)
-	return len(each)
-}
-
-func (g *graph) lacksAutomations() bool {
-	return !g.dataFolder().looked(Hooks) && anyOf(all[*automation](g), func(n *automation) bool { return !n.TakenIn() })
-}
-
-func (g *graph) whoTakes(stream string) streams.WhoTakes {
-	return func(ev occurrence.Observed) (names []string, known bool) {
-		if g.loop.StillBuilds() || g.lacksAutomations() {
-			return nil, false
-		}
-		list := g.subscribedTo(stream).list.Load()
-		if list == nil {
-			list = g.subscribersOf(stream)
-		}
-		for _, t := range list.to[fromTheOutside] {
-			if t.endsInALine() && t.hears(ev) && t.takes(ev) {
-				names = append(names, t.hook.of().Name())
-			}
-		}
-		return names, true
-	}
-}
-
-func (g *graph) listeningOnceBuilt(ctx context.Context, stream string) []*trigger {
-	if g.loop.OnceBuilt(ctx) != nil {
-		return g.subscribersOf(stream).to[fromTheOutside]
-	}
-	return g.subscribedTo(stream).hearing(fromTheOutside)
-}
-
-func (g *graph) hearsAChange(turn mainloop.Turn, part string, each func(t mainloop.Trigger)) {
-	for _, t := range g.subscribedTo(string(stateChanges)).hearing(heardIn{turn, part}) {
-		each(t)
 	}
 }

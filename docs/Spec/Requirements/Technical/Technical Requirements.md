@@ -90,7 +90,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 - **Pings** are taken at `http://127.0.0.1:<port>/ping/<id>`, by `GET`, `POST` or `HEAD`. The ID is kept with the other secrets and never logged. The port is `pings.port`, or one worked out from the config file's path
 
 ## Apps the automations need
-- **`app.yaml`** names three scripts: `running` exits 0 when the app is running and 1 when it isn't, and anything else, or 10 seconds without an answer, is an error. `start` and `stop` open and quit it. An app I trust is asked every 30 seconds whether it runs, used or not
+- **`app.yaml`** names three scripts: `running` exits 0 when the app is running and 1 when it isn't, and anything else, or 10 seconds without an answer, is an error. `start` and `stop` open and quit it. An app I trust is asked every 30 seconds whether it runs, used or not, and every second for up to 20 seconds after the app opened or closed it
 - **Never opened or quit twice at once**, and never quit while something uses it
 
 ## Permissions
@@ -177,7 +177,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 - **Watching is always read-only**; only an action asks for more
 
 ## The relay
-- **A binary of its own**, `autono-relay`, for amd64 and arm64. It works with any core on the same protocol, except that the automations and evaluators views need both on the same version
+- **A binary of its own**, `autono-relay`, for amd64 and arm64. It works with any core on the same protocol, except that the main loop, automations and evaluators views need both on the same version
 - **`relay.yaml`** holds where it listens (`127.0.0.1:8470` unless I change it), the proxies it trusts, whether it pushes and updates itself, the heartbeat address, and its remotes. The folders are given by `--config` and `--state`, and it needs to write only the second
 - **It reaches cores with its own SSH key and known hosts**, never mine, and prints the `authorized_keys` line a core needs
 - **Pages are never cached**

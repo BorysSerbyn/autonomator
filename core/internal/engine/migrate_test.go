@@ -898,7 +898,7 @@ func TestADaemonThatRefusesANewerVersionsDataStartsAgainOnceItCanUseIt(t *testin
 	writeFile(t, a.Layout.Migrated(), "1000")
 	ctx, stop := context.WithCancel(context.Background())
 	d := refusing(ctx, a)
-	t.Cleanup(func() { stop(); d.live.loop.Close() })
+	t.Cleanup(func() { stop(); d.live.sequencer.Close() })
 	if err := d.refuses(); err == nil || !strings.Contains(err.Error(), "converted by a newer version") {
 		t.Fatalf("a newer version's data: %v", err)
 	}

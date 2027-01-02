@@ -8,6 +8,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 const HeartbeatTTL = 2 * occurrence.TickEvery
@@ -65,11 +66,11 @@ func lastingFrom(is *wholeStatus, ticked time.Time, devMode bool, pages []produc
 const devModeSetting = "app.dev-mode"
 
 func (g *graph) devMode() evaluating.Input[bool] {
-	return evaluating.State(partOf((&configFile{}).Key(), "content"), func() bool { return g.app.Settings().Bool(devModeSetting) })
+	return evaluating.Of1(g.settings(), func(set settings.Values) bool { return set.Bool(devModeSetting) })
 }
 
 func (g *graph) pagesShown() evaluating.Input[[]product.Page] {
-	return evaluating.State(partOf((&configFile{}).Key(), "content"), func() []product.Page {
+	return evaluating.State(partOf(configKey, itsContent), func() []product.Page {
 		installed, err := g.config().read().installedPages()
 		if err != nil {
 			return nil
@@ -81,6 +82,8 @@ func (g *graph) pagesShown() evaluating.Input[[]product.Page] {
 func (g *graph) statusNow() (watched, error) {
 	return outputNow(g, g.theApp().watched)
 }
+
+func (n *appNode) stillHears() bool { return n.isShown() && n.heardAll.Load() == nil }
 
 func (g *graph) hasHeardAll() {
 	if g.theApp().heardAll.Load() != nil {

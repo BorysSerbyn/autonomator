@@ -19,9 +19,9 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -145,7 +145,8 @@ func TestAServerThatAsksForASignInIsRedOnceUntilItHasOne(t *testing.T) {
 		t.Fatalf("signed out: %q, want %q", got, want)
 	}
 	agenda := a.graph.automation("agenda")
-	stops := agenda.canStart(t.Context(), agenda.g.run)
+	agenda.triesFirst(t.Context())
+	stops := agenda.canStart()
 	if stops == nil || !strings.Contains(stops.Error(), "cal isn't signed in") {
 		t.Fatalf("a run that needs it: %v", stops)
 	}
@@ -185,7 +186,7 @@ func TestAServerThatRejectedASignInIsAskedAgainOnlyOnceItHasANewOne(t *testing.T
 		t.Helper()
 		before := asked.Load()
 		ownOf(a).asksToCheck(Providers.node(testProvider), &SignIn{name: "cal"})
-		p.loop.Going.Wait()
+		p.sequencer.Going.Wait()
 		return asked.Load() - before
 	}
 	if err := a.graph.run(context.Background(), cal.checker); err != nil || !cal.needsSignIn() {
@@ -196,7 +197,7 @@ func TestAServerThatRejectedASignInIsAskedAgainOnlyOnceItHasANewOne(t *testing.T
 			t.Fatalf("a command that has nothing to do with it asked its server %d times", n)
 		}
 	}
-	if did, err := cal.tryReaching(context.Background(), a, mainloop.Fired{}); err != nil || did != nil {
+	if did, err := cal.tryReaching(context.Background(), a, sequencer.Fired{}); err != nil || did != nil {
 		t.Fatalf("the clock asked again at once: %v %v", did, err)
 	}
 	signIn("new")
@@ -214,8 +215,8 @@ func TestOverTheUsageLimitIsAttentionOnTheApp(t *testing.T) {
 	a := testApp(t)
 	live := newGraph()
 	judgedOn(t, a, live, time.Now())
-	_ = live.run(t.Context(), usedProvider(live).checker)
-	_ = live.run(t.Context(), usedProvider(live).counter)
+	_ = live.says(t.Context(), aCheck.to(usedProvider(live)))
+	_ = live.says(t.Context(), theUsage.to(usedProvider(live)))
 	s := judgedOn(t, a, live, time.Now())
 	if !slices.ContainsFunc(s.Reaching(), func(r runstatus.Reason) bool {
 		return r.Health == runstatus.HealthAttention && r.Text == "scheduled runs don't start: the plan's 5-hour usage is at 95%"
@@ -298,7 +299,8 @@ func TestAPausedStreamIsRedAndSoIsWhatHearsIt(t *testing.T) {
 		t.Fatalf("the app and the hook's row: %s, %+v", s.Head().Status.Health, s.Row("brief"))
 	}
 	brief := a.graph.automation("brief")
-	if err := brief.canStart(t.Context(), brief.g.run); err == nil || !strings.Contains(err.Error(), "the stream cal is paused") {
+	brief.triesFirst(t.Context())
+	if err := brief.canStart(); err == nil || !strings.Contains(err.Error(), "the stream cal is paused") {
 		t.Fatalf("a hook on a paused stream ran: %v", err)
 	}
 	if v := ok(asked(a).StreamView("cal"))(t); v.Node.Status.Health != runstatus.HealthError {
@@ -393,7 +395,7 @@ func watchedAs(t *testing.T, a *App) (shows func(v StatusQuery) *runstatus.Statu
 	}
 	return func(v StatusQuery) *runstatus.Status {
 		t.Helper()
-		a.graph.loop.Going.Wait()
+		a.graph.sequencer.Going.Wait()
 		is, _ := a.graph.watching.last()
 		part := ok(is.partFor(v))(t)
 		return decoded(t, part)

@@ -5,75 +5,65 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
 type streamReading struct {
-	Name  string
-	Read  streams.Read
-	fresh []occurrence.Observed
+	Name string
+	Read streams.Read
 }
 
-func (c *streamReading) apply(g *graph) (err error) {
+func (c *streamReading) apply(g *graph) error {
 	of, read := g.streamCalled(c.Name)
 	if of == nil {
 		return nil
 	}
-	read.openLog(g, of, c.Name)
-	if read.ended.Load() != nil {
-		read.ended.Store(nil)
+	return read.takes(g, of, c.Name, c.Read)
+}
+
+func (n *stateAndLog) takes(g *graph, of thing, stream string, r streams.Read) error {
+	n.openLog(g, of, stream)
+	n.ended.Store(nil)
+	is := n.state()
+	if was := n.log().Failing(); !r.Failed.IsZero() && (was == nil || was.Error != r.Failed.String()) {
+		logf("stream %s: %s", stream, r.Failed)
 	}
-	is := read.state()
-	c.fresh, err = c.Read.To(&is, read.log(), g.whoTakes(c.Name))
-	if read.held.Store(&is); len(c.fresh) > 0 && !g.loop.StillBuilds() {
-		err = errors.Join(err, g.haveTheirLines(c.Name, read.log()))
+	fresh, err := r.To(&is, n.log(), g.whoTakes(stream))
+	if n.held.Store(&is); len(fresh) > 0 {
+		g.state.HasNews(stream, fresh)
+		if !g.sequencer.StillBuilds() {
+			err = errors.Join(err, g.haveTheirLines(stream, n.log()))
+		}
 	}
 	return err
 }
 
-func (g *graph) handsOn(ctx context.Context, stream string, evs []occurrence.Observed, again bool) {
-	if _, read := g.streamCalled(stream); !read.keepsItsLog() {
-		g.heard(ctx, stream, evs...)
-		return
+func (g *graph) handsOn(is state.News) {
+	under := g.sequencer.WaitsUnder()
+	if _, read := g.streamCalled(is.Stream); read.keepsItsLog() {
+		g.saysWhoTheyWaitFor(under, is.Stream, is.Events)
 	}
-	to := g.listeningOnceBuilt(ctx, stream)
-	if again {
-		to = slices.DeleteFunc(slices.Clone(to), (*trigger).endsInALine)
-	}
-	var unnamed error
-	log := g.streamLog(stream)
-	if some := slices.DeleteFunc(slices.Clone(evs), func(ev occurrence.Observed) bool { return !log.MoreMayHear(ev.ID) }); len(some) > 0 {
-		unnamed = g.sayWhoTheyWaitFor(ctx, whoTheyWaitFor{stream, some})
-	}
-	errs := []error{unnamed}
-	var each []mainloop.Given
-	for _, ev := range evs {
-		each = append(each, given(to, ev)...)
-	}
-	left := map[string]bool{}
-	for i, err := range g.loop.GivesEach(ctx, each...)(ctx) {
-		if err != nil {
-			errs, left[each[i].Observed[0].ID] = append(errs, err), true
-		}
-	}
-	if err := errors.Join(errs...); err != nil {
-		logf("stream %s: its events are handed on again in a minute, or at the next start: %v", stream, err)
-		if unnamed == nil {
-			evs = slices.DeleteFunc(slices.Clone(evs), func(ev occurrence.Observed) bool { return !left[ev.ID] })
-		}
-		go g.handsOnAgain(ctx, stream, evs)
-	}
+	g.sequencer.Takes(under, is.Events...)
 }
 
-func (g *graph) handsOnAgain(ctx context.Context, stream string, evs []occurrence.Observed) {
-	if sysenv.Wait(ctx, fileAgain) {
-		g.handsOn(ctx, stream, evs, true)
+func (g *graph) saysWhoTheyWaitFor(ctx context.Context, stream string, evs []occurrence.Observed) {
+	log := g.streamLog(stream)
+	unnamed := slices.DeleteFunc(slices.Clone(evs), func(ev occurrence.Observed) bool { return !log.MoreMayHear(ev.ID) })
+	if len(unnamed) == 0 {
+		return
+	}
+	if err := g.namesThem(ctx, whoTheyWaitFor{stream, unnamed}); err != nil {
+		logf("stream %s: who its events wait for is looked at again in a minute, or at the next start: %v", stream, err)
+		go func() {
+			if sysenv.Wait(ctx, fileAgain) {
+				g.saysWhoTheyWaitFor(ctx, stream, unnamed)
+			}
+		}()
 	}
 }
 
@@ -87,8 +77,8 @@ var (
 	errAutomationsUnread = errors.New("the automations can't be read, so who hears its events isn't known")
 )
 
-func (g *graph) sayWhoTheyWaitFor(ctx context.Context, are whoTheyWaitFor) (err error) {
-	for err = errNotKnownYet; errors.Is(err, errNotKnownYet) && ctx.Err() == nil && g.loop.OnceBuilt(ctx) == nil; {
+func (g *graph) namesThem(ctx context.Context, are whoTheyWaitFor) (err error) {
+	for err = errNotKnownYet; errors.Is(err, errNotKnownYet) && ctx.Err() == nil && g.sequencer.OnceBuilt(ctx) == nil; {
 		err = g.writer.apply(&are)
 	}
 	return err
@@ -155,6 +145,8 @@ func (g *graph) haveTheirLines(stream string, log streams.Log) error {
 	return errors.Join(errs...)
 }
 
+var whatHasALine = changeAcrossThings("what has a line")
+
 func (g *graph) letsGoOfWhatEnded[T thing](of T, stream string, log func(T) *stateAndLog) {
 	g.controller(of, does("let go of the events of "+stream+" that ended in a line").shortly("let go of what ended in a line"), func(_ context.Context, _ *App, again tryAgain) (ownChange[T], error) {
 		if ended, unread := g.whatEndedInALine(log(of).log()); len(ended) == 0 && (unread != nil || !log(of).log().SomeMayBeOver()) {
@@ -167,10 +159,7 @@ func (g *graph) letsGoOfWhatEnded[T thing](of T, stream string, log func(T) *sta
 			}
 			return nil
 		}, nil
-	}, anyThing(func(part string) bool {
-		_, name, _ := strings.Cut(part, ":")
-		return log(of).log().WaitsFor(name) && (isAHistory(part) || strings.HasPrefix(part, automationKey))
-	}))
+	}, whatHasALine)
 }
 
 type asItsLogsSay struct{}
@@ -205,7 +194,7 @@ func (g *graph) streamsToHandOn() (takeUp func(context.Context)) {
 	})
 	return func(ctx context.Context) {
 		for name, evs := range toHandOn {
-			g.handsOn(ctx, name, evs, true)
+			g.saysWhoTheyWaitFor(ctx, name, evs)
 		}
 	}
 }

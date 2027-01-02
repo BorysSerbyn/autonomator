@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -71,11 +72,11 @@ func TestAnEventThatComesWhileItsHeldBackRunsOnceOnceItCan(t *testing.T) {
 			t.Fatalf("held back, %s has the gaps %+v, and ran for %v", name, gaps, gotEvents(a, name))
 		}
 	}
-	recordRan(t, a, "analysis", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess})
 	b := whatACrashLeaves(t, a)
-	startedAgain(t, b, "sheet")
-	waitUntil(t, "report ran too", func() bool { return b.graph.automation("report").waitsForNothing() && !b.graph.runsOrWillRun("report") })
+	startDaemon(t, b, "sheet")
+	recordRan(t, b, "analysis", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess})
 	for _, name := range []string{"sheet", "report"} {
+		waitUntil(t, name+"'s run, before the clock ticks again", func() bool { return b.graph.automation(name).waitsForNothing() && !b.graph.runsOrWillRun(name) })
 		if got := gotEvents(b, name); !slices.Equal(got, []string{"m1"}) {
 			t.Fatalf("%s ran for %v", name, got)
 		}
@@ -149,11 +150,13 @@ func TestWhatAnAutomationNeedsIsntNeededByTheOneThatReliesOnIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	by := a.graph.externalApp("photos").mayBeKeptOpenFor()
-	if names := namesOf(app.Dependents, false); !slices.Equal(names, []string{"analysis"}) || len(by) != 1 || by[0].Name() != "analysis" {
-		t.Fatalf("photos is needed by %q, and may be kept open for %+v", names, by)
+	if names := namesOf(app.Dependents, false); !slices.Equal(names, []string{"analysis"}) {
+		t.Fatalf("photos is needed by %q", names)
 	}
-	if keeps := a.graph.externalApp("photos").keptOpenFor(); len(keeps) != 0 {
-		t.Fatalf("it's kept open for %+v, though only a paused one needs it", keeps)
+	for _, enabled := range []bool{false, true} {
+		setEnabled(t, a, "analysis", enabled)
+		if by := evaluating.Now(a.graph.externalApp("photos").keptOpenByEach()); !slices.Equal(by, []bool{enabled}) {
+			t.Fatalf("with the one that needs it on: %v, it's kept open: %v", enabled, by)
+		}
 	}
 }

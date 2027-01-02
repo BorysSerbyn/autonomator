@@ -3,14 +3,12 @@ package engine
 import (
 	"context"
 	"errors"
-	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
@@ -26,29 +24,27 @@ type (
 )
 
 type Hook interface {
-	mainloop.Hook
-	inForce() bool
-	on(stream string) []*trigger
-	listensTo() []evaluating.Heard
+	sequencer.Hook
+	itsList() (hears []sequencer.Topic, restsOn []string)
+	whyFailed() string
 	of() statustree.Node
-	builds() bool
-	hearsEachTick() bool
 }
 
 type flow[In input, Out output] struct {
-	g         *graph
-	node      statustree.Node
-	failures  *whichFailed
-	kind      runstatus.ElementKind
-	turn      mainloop.Turn
-	eachAlone bool
-	wired     func() evaluating.Wiring
-	does      deed
-	fix       said.Text
-	pace      pace
-	last      lastRun
-	triggers  evaluating.Input[[]In]
-	act       action[Out]
+	g        *graph
+	node     statustree.Node
+	failures *whichFailed
+	needed   *value[time.Time]
+	kind     sequencer.Kind
+	does     deed
+	fix      said.Text
+	pace     pace
+	last     value[lastRun]
+	triggers evaluating.Input[[]In]
+	outdated func() bool
+	act      action[Out]
+	feeds    string
+	lasts    func() time.Duration
 }
 
 type lastRun struct {
@@ -56,50 +52,63 @@ type lastRun struct {
 	asked string
 }
 
-type action[Out output] func(ctx context.Context, a *App, by mainloop.Fired) (Out, error)
+type action[Out output] func(ctx context.Context, a *App, by sequencer.Fired) (Out, error)
 
 func (f *flow[In, Out]) Name() string { return f.does.name }
 
-func (f *flow[In, Out]) inForce() bool {
-	return slices.ContainsFunc(evaluating.Now(f.triggers), func(t In) bool { return t.inForce() })
-}
-
 func (f *flow[In, Out]) of() statustree.Node { return f.node }
 
-func (f *flow[In, Out]) builds() bool { return f.turn == mainloop.Building }
+func (f *flow[In, Out]) Kind() sequencer.Kind { return f.kind }
 
-func (f *flow[In, Out]) Way() mainloop.Way {
-	return mainloop.Way{Turn: f.turn, AtMost: f.does.atMost, EachAlone: f.eachAlone}
+func (f *flow[In, Out]) Feeds() (pipe string) { return f.feeds }
+
+func (f *flow[In, Out]) AtMost() time.Duration {
+	if f.lasts != nil {
+		return f.lasts()
+	}
+	return f.does.atMost
 }
 
-func (f *flow[In, Out]) Step() int { return f.wired().Step }
+func (f *flow[In, Out]) IsAwaited() bool { return !f.does.unwaited }
 
-func (f *flow[In, Out]) on(stream string) (all []*trigger) {
+func (f *flow[In, Out]) isOutdated() bool { return f.outdated != nil && f.outdated() }
+
+func (f *flow[In, Out]) itsList() (hears []sequencer.Topic, restsOn []string) {
+	rests := f.triggers.Triggers()
 	for _, t := range evaluating.Now(f.triggers) {
-		if t.listensTo() == nil && t.wants().stream == stream {
-			all = append(all, &trigger{t.wants(), f, func(ev occurrence.Observed) bool { return t.inForce() && t.hears(f.Name(), ev) }, t.takesOn()})
+		in := t.inForce()
+		if evaluating.Now(in) {
+			hears = append(hears, t.topic())
+		}
+		rests = append(rests, in.Triggers()...)
+	}
+	for _, t := range rests {
+		restsOn = append(restsOn, t.Name())
+	}
+	return hears, restsOn
+}
+
+func (f *flow[In, Out]) Wants(ev sequencer.Event) (as sequencer.Event, wanted bool) {
+	if ev.Type == sequencer.JustSubscribed || f.kind == sequencer.Evaluator {
+		return ev, true
+	}
+	for _, t := range evaluating.Now(f.triggers) {
+		if as, wanted = t.gives(f.Name(), ev); wanted {
+			return as, true
 		}
 	}
-	return all
+	return ev, false
 }
 
-func (f *flow[In, Out]) listensTo() (outputs []evaluating.Heard) {
-	for _, t := range evaluating.Now(f.triggers) {
-		if to := t.listensTo(); to != nil {
-			outputs = append(outputs, to)
-		}
-	}
-	return outputs
-}
-
-func (f *flow[In, Out]) Fire(ctx context.Context, by mainloop.Fired) error {
-	if left := f.pace.left(f.last); left > 0 && !by.ByHand {
+func (f *flow[In, Out]) Fire(ctx context.Context, by sequencer.Fired) error {
+	last := f.lastRan()
+	if left := f.pace.left(last); left > 0 && !f.isNeededSince(last.ended) {
 		by.Again(left)
 		return nil
 	}
 	out, err := f.act(ctx, f.g.app, by)
 	asked := out.asked()
-	if asked != "" && f.last.asked == asked {
+	if asked != "" && last.asked == asked {
 		return nil
 	}
 	did, failed := out.putOut(ctx, f.g)
@@ -128,6 +137,8 @@ type deed struct {
 	name, short string
 	atMost      time.Duration
 	inItsWords  bool
+	unwaited    bool
+	local       bool
 }
 
 func does(what string) deed { return deed{name: what, short: what, atMost: time.Minute} }
@@ -144,6 +155,16 @@ func (d deed) forAtMost(this time.Duration) deed {
 
 func (d deed) stuckInItsThingsWords() deed {
 	d.inItsWords = true
+	return d
+}
+
+func (d deed) unawaited() deed {
+	d.unwaited = true
+	return d
+}
+
+func (d deed) locally() deed {
+	d.local = true
 	return d
 }
 
@@ -165,7 +186,6 @@ func (s toState) putOut(ctx context.Context, g *graph) (did bool, err error) {
 }
 
 type toOutside struct {
-	first   *Actuator
 	request string
 	job     *dispatch.Job
 }
@@ -202,29 +222,14 @@ func reasonOf(err error) (reason string, says said.Text) {
 	return words.Clip(reason, words.LineCap), says
 }
 
-type toWhoListens struct {
-	to []evaluating.Listener
-	is func() occurrence.Observed
-}
+type toWhoListens struct{ put *sequencer.Event }
 
 func (toWhoListens) asked() string { return "" }
 
-func (o toWhoListens) putOut(_ context.Context, g *graph) (did bool, err error) {
-	pipes, others := apart(o.to)
-	g.loop.GoesOnTo(pipes)
-	if others = slices.DeleteFunc(others, func(h mainloop.Hook) bool { return !h.(Hook).inForce() }); len(others) > 0 {
-		g.loop.PutsOut(o.is(), others)
+func (o toWhoListens) putOut(ctx context.Context, g *graph) (did bool, err error) {
+	if o.put == nil {
+		return false, nil
 	}
-	return len(o.to) > 0, nil
-}
-
-func apart(listeners []evaluating.Listener) (pipes, others []mainloop.Hook) {
-	for _, l := range listeners {
-		if h := l.(Hook); h.Way().Turn == mainloop.Showing {
-			pipes = append(pipes, h)
-		} else {
-			others = append(others, h)
-		}
-	}
-	return pipes, others
+	g.sequencer.Takes(ctx, *o.put)
+	return true, nil
 }

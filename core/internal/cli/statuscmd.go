@@ -40,13 +40,13 @@ func newStatusCmd() *cobra.Command {
 			"problems below it that reach it, and in --json without --watch what tends it (each check and fix in force, what it does and what triggers it, whether or not one fails) and whether it judges itself; graph, all's nodes each also drawn (its icon, its place, a label and a summary for pointing at it, " +
 			"the route of each edge down from it), the drawing's size and a legend of the groups in it; loops, all's nodes drawn by how each is checked and kept instead: " +
 			"what tends it, what closes its loop, and the lines between them. evaluators, how each thing that's followed (the status first of all) is " +
-			"worked out: the state, the evaluators that hear it, and what's shown in the end, with the last changes that went through it. automations, how each " + edge.Noun + " comes to run: the streams it hears, the hooks that hand its jobs to the dispatcher, and which jobs run and which wait. Both are drawn for a room of --width by --height: " +
-			"--graph names which one, all of them in one without it, --open what's opened in it, and --change which of the evaluators' changes it shows. --hide and --show " +
+			"worked out: the state, the evaluators that hear it, and what's shown in the end, with the last changes that went through it. automations, how each " + edge.Noun + " comes to run: the streams it hears, the hooks that hand its jobs to the dispatcher, and which jobs run and which wait. main-loop, how the app works, as one loop, in two views and each moment from the one to the other. These three are drawn for a room of --width by --height: " +
+			"--graph names which one of the first two, all of them in one without it, --open what's opened in it, and --change which of the evaluators' changes it shows. --hide and --show " +
 			"pick the groups graph and loops draw. graph hides two at first: the internal ones (what's there without anything I installed) and the shared ones (what so many rely on that their lines swamp the drawing, such as a provider). loops shows only those two: on the graph, what a hidden node leads to hangs from what leads to it (a hidden remote takes its automations with it), and the legend still " +
 			"lists its group, with the word --hide and --show take for it. --local leaves out its " +
 			"remotes, as serve does: only this core's own tree. An " + edge.Noun + "'s history says nothing while all is well: only loops " +
 			"lists it then, or asking for it by its key. Past validUntil the " +
-			"daemon isn't responding; with graph, loops, evaluators or automations there's no validUntil. --watch prints it " +
+			"daemon isn't responding; with graph, main-loop, loops, evaluators or automations there's no validUntil. --watch prints it " +
 			"again, one JSON line each time it changes, until stopped (frontends follow it so). --check has the daemon check " +
 			"everything again first (every sign-in, permission, server, provider, …), shows all unless --detail says otherwise, and fails if " +
 			"what was asked about is error; attention (a notification waiting, gaps to catch up) doesn't make it fail. " + formerCheck + " is status --check.",
@@ -58,7 +58,7 @@ func newStatusCmd() *cobra.Command {
 				v.Detail = runstatus.DetailAll
 			}
 			if !slices.Contains(runstatus.Details, v.Detail) {
-				return fmt.Errorf("--detail %q: one of minimum, tree, all, graph, loops, evaluators, automations", detail)
+				return fmt.Errorf("--detail %q: one of minimum, tree, all, graph, main-loop, loops, evaluators, automations", detail)
 			}
 			if len(args) > 0 {
 				if v.Detail.DrawnForARoom() {
@@ -70,7 +70,7 @@ func newStatusCmd() *cobra.Command {
 				return errors.New("--check and --watch don't go together")
 			}
 			if questions && (!watch || !v.Detail.DrawnForARoom()) {
-				return errors.New("--questions goes with --watch and --detail evaluators or automations")
+				return errors.New("--questions goes with --watch and --detail evaluators, automations or main-loop")
 			}
 			if questions {
 				if !reflect.DeepEqual(how, views.HowDrawn{}) {
@@ -89,9 +89,12 @@ func newStatusCmd() *cobra.Command {
 				return err
 			}
 			s := views.StatusAt(facts, v.Detail, how)
-			if wantsJSON(cmd) {
+			switch {
+			case wantsJSON(cmd):
 				err = writeJSON(cmd.OutOrStdout(), s)
-			} else {
+			case s.Graph != nil && s.Graph.MainLoop != nil:
+				fmt.Fprintln(cmd.OutOrStdout(), s.Graph.MainLoop.Says)
+			default:
 				printTree(cmd.OutOrStdout(), s.Nodes)
 			}
 			if err != nil || !v.Check {
@@ -102,16 +105,16 @@ func newStatusCmd() *cobra.Command {
 	}
 	watchFlag(cmd, &watch)
 	cmd.Flags().BoolVar(&check, "check", false, "check everything again first, and fail if a problem is an error")
-	cmd.Flags().StringVar(&detail, "detail", string(runstatus.DetailTree), "how much to show: minimum, tree, all, graph, loops, evaluators or automations")
+	cmd.Flags().StringVar(&detail, "detail", string(runstatus.DetailTree), "how much to show: minimum, tree, all, graph, main-loop, loops, evaluators or automations")
 	cmd.Flags().StringSliceVar(&how.Hide, "hide", nil, "with --detail graph or loops, a group not to draw, by its word in the legend (repeatable)")
 	cmd.Flags().StringSliceVar(&how.Show, "show", nil, "with --detail graph or loops, a group hidden by default to draw, by its word in the legend (repeatable)")
 	asked := &how.Followed
 	cmd.Flags().StringArrayVar(&asked.Open, "open", nil, "with --detail evaluators or automations, what to draw opened, by the words the drawing gives (repeatable)")
 	cmd.Flags().StringVar(&asked.Graph, "graph", "", "with --detail evaluators, which of the things that are followed to draw the graph of, by its word in the legend, and with automations, the name of one (default: all of them in one)")
 	cmd.Flags().StringVar(&asked.Change, "change", "", "with --detail evaluators, the change to show, by its key (default: the last one that got to what the graph is of)")
-	cmd.Flags().IntVar(&asked.Width, "width", 0, "with --detail evaluators or automations, how wide the room for it is")
-	cmd.Flags().IntVar(&asked.Height, "height", 0, "with --detail evaluators or automations, how high the room for it is")
-	cmd.Flags().BoolVar(&questions, "questions", false, "with --watch and --detail evaluators or automations, read what to draw from stdin, a JSON line each time it's something else")
+	cmd.Flags().IntVar(&asked.Width, "width", 0, "with --detail evaluators, automations or main-loop, how wide the room for it is")
+	cmd.Flags().IntVar(&asked.Height, "height", 0, "with --detail evaluators, automations or main-loop, how high the room for it is")
+	cmd.Flags().BoolVar(&questions, "questions", false, "with --watch and --detail evaluators, automations or main-loop, read what to draw from stdin, a JSON line each time it's something else")
 	cmd.Flags().BoolVar(&local, "local", false, "only this core's own tree, not its remotes'")
 	keepFromMCP(cmd, "hide")
 	keepFromMCP(cmd, "show")
@@ -135,6 +138,7 @@ func answerQuestions(ctx context.Context, client *engine.Client, v engine.Status
 	ctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
 	var mu sync.Mutex
+	drawn := views.DrawnForARoom(v.Detail)
 	var draw func(runstatus.FollowedAsked) *runstatus.Status
 	var asked *runstatus.FollowedAsked
 	answer := func(with func()) {
@@ -163,7 +167,7 @@ func answerQuestions(ctx context.Context, client *engine.Client, v engine.Status
 		}
 	}()
 	return client.WatchStatus(ctx, v, func(s *engine.StatusFacts) {
-		answer(func() { draw = views.Following(s) })
+		answer(func() { draw = drawn(s) })
 	})
 }
 

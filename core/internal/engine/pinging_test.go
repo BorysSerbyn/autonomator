@@ -68,7 +68,7 @@ func TestTheDeadManSwitchExampleRunsOnItsThreeEvents(t *testing.T) {
 		now := time.Now()
 		occ := ok(a.RunNow(x, &occurrence.Observed{ID: fired.typ, Type: fired.typ, At: now}, now))(t)
 		runsNow(p, occ)
-		p.loop.Going.Wait()
+		p.sequencer.Going.Wait()
 		if run := lastRunOf(a, x.Name()); run == nil || run.Outcome != fired.want {
 			t.Fatalf("on %s: %+v", fired.typ, run)
 		}
@@ -185,7 +185,7 @@ func TestAPingRunsOnlyTheAutomationWhoseURLItIs(t *testing.T) {
 
 func TestAWindowWithAnEventHeardIsNotMissed(t *testing.T) {
 	a := testApp(t)
-	addStream(t, a, "cal", "executable: ./watch\nmode: poll\ninterval: 5s\n", "true\n")
+	addStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n")
 	addOnEvents(t, a, "standup-check", "routine.yaml", recordingHook+"staleness: 2000h\nexpect: {schedule: \"0 9 * * *\", grace: 30m}\n", "cat >> got.jsonl\n")
 	p := listen(t, a)
 	at := func(day, hour, minute, second int) time.Time {
@@ -195,7 +195,7 @@ func TestAWindowWithAnEventHeardIsNotMissed(t *testing.T) {
 	tick := func(now time.Time) {
 		t.Helper()
 		ticks(now)
-		p.loop.Going.Wait()
+		p.sequencer.Going.Wait()
 	}
 	tick(at(18, 8, 0, 0))
 	hear(p, "cal", event("started", "meeting.started", at(18, 9, 10, 0)))

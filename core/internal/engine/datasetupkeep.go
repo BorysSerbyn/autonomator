@@ -10,8 +10,8 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/datasets"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -47,7 +47,7 @@ func rulesToLookBy(file fileSays[datasetDefinition], held *datasets.Held) *datas
 	return held.Rules
 }
 
-func (n *Dataset) checkFiles(ctx context.Context, _ *App, _ mainloop.Fired) (ownChange[*Dataset], error) {
+func (n *Dataset) checkFiles(ctx context.Context, _ *App, _ sequencer.Fired) (ownChange[*Dataset], error) {
 	is, file := datasetFiles{in: n.folder()}, evaluating.Now(n.file)
 	writesTo := 1
 	if file.unusable == nil && !file.unread {
@@ -139,10 +139,13 @@ func (n *Dataset) converts(*App) toOutside {
 		return toOutside{}
 	}
 	if is.held.Rules != nil && !is.look.AllFits(*is.held.Rules) {
-		return toOutside{first: n.tidier}
+		return toOutside{}
 	}
 	from, to := is.held.Version, file.def
 	return doing(func(ctx context.Context) error {
+		if held, err := is.in.Held(); err != nil || held == nil || held.Version != from {
+			return err
+		}
 		within, cancel := context.WithTimeoutCause(ctx, ConvertsWithin, fmt.Errorf("it didn't finish within %s", settings.DurationText(ConvertsWithin)))
 		defer cancel()
 		c, err := is.in.Convert(within, from, to.Definition)
@@ -158,9 +161,13 @@ func (n *Dataset) converts(*App) toOutside {
 		if ctx.Err() != nil {
 			return nil
 		}
-		_ = n.g.run(ctx, n.checker)
 		return err
 	}).onceFor(programs.ChecksumText(fmt.Sprint(from, is.held.ConvertedAt.UnixNano(), to.Checksum, to.Source())))
+}
+
+func (n *Dataset) isToBeLookedAt() bool {
+	isWorkedOn := n.converts(nil).job != nil || n.tidies(nil).job != nil
+	return !isChecked(n) || isWorkedOn && !n.tendedBy().anActuatorFailed()
 }
 
 func (is *datasetFiles) readBy(file fileSays[datasetDefinition]) bool {
@@ -207,7 +214,6 @@ func (n *Dataset) tidies(*App) toOutside {
 			}
 			failed = cmp.Or(failed, n.moves(func() error { return is.in.MakeMove(m, is.held.Version) }))
 		}
-		_ = n.g.run(ctx, n.checker)
 		return failed
 	})
 }

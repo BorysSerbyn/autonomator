@@ -8,13 +8,10 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
-
-type runsHooks func(ctx context.Context, hooks ...Hook) error
-
-func onlyLooks(context.Context, ...Hook) error { return nil }
 
 type wontStart struct{ because []problem.Problem }
 
@@ -26,18 +23,34 @@ func (n *automation) isReady() bool {
 	return len(n.assess().keepsItFromRunning()) == 0 && n.knowsItsModel()
 }
 
-func (n *automation) canStart(ctx context.Context, acts runsHooks) error {
-	if !n.isReady() {
-		n.looksAgain(ctx, acts)
-	}
-	why := n.assess().keepsItFromRunning()
-	switch {
-	case ctx.Err() != nil:
-		return ctx.Err()
-	case len(why) > 0:
+func (n *automation) canStart() error {
+	if why := n.assess().keepsItFromRunning(); len(why) > 0 {
 		return wontStart{why}
 	}
 	return nil
+}
+
+func (r *automationRun) canStart(ctx context.Context) (err error) {
+	if r.byHand() {
+		return r.n.canStart()
+	}
+	below := slices.Collect(withAllBelow(r.n))
+	isKnown := func() bool {
+		stillHears, unread := r.g.theApp().stillHears(), slices.ContainsFunc(below, isAnAppToBeRead)
+		err = r.n.canStart()
+		return !stillHears || err == nil && !unread
+	}
+	if isKnown() && err == nil {
+		return nil
+	}
+	r.waits()
+	enough, done := aMinuteAtMost(ctx)
+	defer done()
+	if _ = r.g.state.Until(enough, isKnown); err != nil {
+		r.g.looksAgainWhileItActs(enough, time.Now(), r.n.isReady, below...)
+		err = r.n.canStart()
+	}
+	return err
 }
 
 type notStarted struct {
@@ -47,6 +60,9 @@ type notStarted struct {
 
 func (c *notStarted) apply(g *graph) error {
 	c.run.shownNoMore()
+	if c.run.isDue() {
+		c.run.n.heldBack.Store(new(c.run.occ.Heard()))
+	}
 	var errs []error
 	for _, p := range c.because {
 		if p.Quiet || p.Failed != nil {
@@ -54,7 +70,9 @@ func (c *notStarted) apply(g *graph) error {
 		}
 		broken := whatsBroken(p)
 		if key := broken.On.(statustree.Node).Key(); !g.notifyTool().told().Red(key) {
-			errs = append(errs, Notification{reporters.RedNotice(key, broken.Reason(), time.Now())}.apply(g))
+			told := reporters.RedNotice(key, broken.Reason(), time.Now())
+			errs = append(errs, Notification{told}.apply(g))
+			logf("notified: %s", told.Says())
 		}
 	}
 	return errors.Join(errs...)
@@ -69,26 +87,58 @@ func whatsBroken(p problem.Problem) problem.Problem {
 	return p
 }
 
-func (n *automation) looksAgain(ctx context.Context, acts runsHooks) {
-	var checks, sensors, controllers, actuators []Hook
-	add := func(to *[]Hook, hooks ...Hook) {
-		for _, h := range hooks {
-			if h != nil && h.inForce() && !slices.Contains(checks, h) {
-				*to = append(*to, h)
-			}
+func (n *automation) looksFirst(ctx context.Context) {
+	if !n.isReady() {
+		_ = errors.Join(n.g.followsForAMinute(ctx, lookedAt(slices.Collect(withAllBelow(n)))), n.g.sequencer.OnceBuilt(ctx))
+	}
+}
+
+func (n *automation) triesFirst(ctx context.Context) {
+	if n.isReady() {
+		return
+	}
+	enough, done := aMinuteAtMost(ctx)
+	defer done()
+	below := slices.Collect(withAllBelow(n))
+	began := n.g.looksAt(enough, below...)
+	var tryAgain []Mutation
+	for _, of := range below {
+		if of.tendedBy().anActuatorFailed() {
+			tryAgain = append(tryAgain, &isNeededNow{of})
 		}
 	}
-	for of := range withAllBelow(n) {
-		add(&checks, of.check())
-		add(&sensors, of.tendedBy().sensors...)
-		add(&controllers, of.tendedBy().controllers...)
-		add(&actuators, of.tendedBy().actuators...)
+	if len(tryAgain) > 0 {
+		_ = n.g.appliesAndSettles(enough, tryAgain...)
 	}
-	for _, hooks := range [][]Hook{checks, sensors, controllers} {
-		_ = n.g.run(ctx, hooks...)
-	}
-	_ = acts(ctx, actuators...)
+	n.g.looksAgainWhileItActs(enough, began, n.isReady, below...)
 }
+
+func lookedAt(things []thing) []sequencer.Event {
+	return slices.Concat(aCheck.to(things...), theModels.to(things...), theUsage.to(things...))
+}
+
+func (g *graph) looksAt(ctx context.Context, things ...thing) (began time.Time) {
+	began = time.Now()
+	_ = errors.Join(g.follows(ctx, lookedAt(things)), g.sequencer.OnceBuilt(ctx))
+	return began
+}
+
+func (g *graph) looksAgainWhileItActs(ctx context.Context, began time.Time, isSo func() bool, at ...thing) {
+	var actuators []Hook
+	for _, n := range at {
+		actuators = append(actuators, n.tendedBy().actuators...)
+	}
+	for !isSo() {
+		if _ = g.onceDone(ctx, actuators...); ctx.Err() != nil || !actedSince(began, at) {
+			return
+		}
+		began = g.looksAt(ctx, at...)
+	}
+}
+
+type isNeededNow struct{ of thing }
+
+func (c *isNeededNow) apply(*graph) error { return c.of.tendedBy().neededSince.holds(time.Now()) }
 
 func claimFor(ns []need, by statustree.Node, holds bool) *appsClaimed {
 	c := &appsClaimed{by: by}

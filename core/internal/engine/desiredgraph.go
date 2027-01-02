@@ -32,12 +32,23 @@ func saidBy(n statustree.Node) desired.Says {
 
 type decidesForOthers interface{ decidesWhatOthersSay() }
 
-func (n *appNode) saysAnew(part string) bool {
-	x := n.exists.At(part)
-	if _, decides := x.(decidesForOthers); decides || part == n.Key() {
-		return slices.ContainsFunc(n.exists.All(), n.saysOther)
+const whatsAskedToExist = "what's asked to exist"
+
+func (g *graph) asksToExist(x statustree.Node, by string) {
+	g.state.Listens(x, func() {
+		g.maySayOther[x] = true
+		g.state.Moved(partOf(theAppsKey, whatsAskedToExist))
+	}, by)
+}
+
+func (n *appNode) anySaysOther() bool {
+	defer clear(n.g.maySayOther)
+	for x := range n.g.maySayOther {
+		if _, decides := x.(decidesForOthers); n.saysOther(x) || decides && slices.ContainsFunc(n.exists.All(), n.saysOther) {
+			return true
+		}
 	}
-	return x != nil && n.saysOther(x)
+	return false
 }
 
 func (n *appNode) saysOther(x statustree.Node) bool {
@@ -58,11 +69,11 @@ func (n *appNode) decided() desired.Graph {
 	return n.desired.Load().OnceTheySay(said)
 }
 
-func keepWhatShouldExist(_ context.Context, a *App, _ tryAgain) (ownChange[*appNode], error) {
-	if app := a.graph.theApp(); !slices.ContainsFunc(app.exists.All(), app.saysOther) {
-		return nil, nil
-	}
+func keepWhatShouldExist(context.Context, *App, tryAgain) (ownChange[*appNode], error) {
 	return func(n *appNode) error {
+		if !n.anySaysOther() {
+			return nil
+		}
 		is := n.decided()
 		if changed := is.Since(*n.desired.Load()); changed != "" && n.begun() {
 			logf("what should exist changed: %s", changed)

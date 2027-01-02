@@ -56,6 +56,9 @@ func lastRoom(r *http.Request) room {
 
 func followedArgs(detail string, asked url.Values, is room) map[string]any {
 	args := map[string]any{"detail": detail, "width": is.width, "height": is.height}
+	if detail == mainLoopDetail {
+		return args
+	}
 	if of := asked.Get("of"); of != "" {
 		args["graph"] = of
 	}
@@ -84,13 +87,19 @@ func (s *Server) drawing(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err != nil:
 		http.Error(w, err.Error(), code)
+	case st.Graph != nil && st.Graph.MainLoop != nil:
+		answer(w, st.Graph.MainLoop)
 	case st.Graph == nil || st.Graph.Followed == nil:
 		http.Error(w, "there's nothing to draw", http.StatusBadGateway)
 	default:
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Cache-Control", "no-store")
-		_ = json.NewEncoder(w).Encode(followedIn(r.PathValue("name"), st.Graph.Followed))
+		answer(w, followedIn(r.PathValue("name"), st.Graph.Followed))
 	}
+}
+
+func answer(w http.ResponseWriter, is any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(is)
 }
 
 type zipped struct {

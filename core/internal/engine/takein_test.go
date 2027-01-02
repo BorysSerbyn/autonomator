@@ -5,6 +5,7 @@ package engine
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -16,7 +17,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -271,7 +272,7 @@ func TestEveryFileOfABigDropIsTakenInWhileTheDataFolderIsBusy(t *testing.T) {
 	var blocks atomic.Bool
 	p := newPipeline(t.Context(), a)
 	t.Cleanup(p.stop)
-	p.loop.Stands = func(h mainloop.Hook) bool {
+	p.sequencer.Stands = func(h sequencer.Hook) bool {
 		if h == looker && blocks.CompareAndSwap(true, false) {
 			close(busy)
 			<-free
@@ -279,7 +280,7 @@ func TestEveryFileOfABigDropIsTakenInWhileTheDataFolderIsBusy(t *testing.T) {
 		return a.graph.stands(h)
 	}
 	begun(t, p)
-	p.loop.Going.Wait()
+	p.sequencer.Going.Wait()
 	blocks.Store(true)
 	lines, printed := io.Pipe()
 	ctx, stop := context.WithCancel(context.Background())
@@ -310,4 +311,38 @@ func TestEveryFileOfABigDropIsTakenInWhileTheDataFolderIsBusy(t *testing.T) {
 	<-heardLast
 	close(free)
 	waitUntil(t, "every file to be taken in", func() bool { return len(slices.Collect(installed[*automation](a.graph))) == dropped+1 })
+}
+
+type answersLate struct {
+	fileStore
+	once <-chan struct{}
+}
+
+func (s answersLate) names(l Layout) ([]string, error) {
+	<-s.once
+	return s.fileStore.names(l)
+}
+
+func TestACommandWaitsNoLongerThanItWantsForADataFolderThatDoesntAnswer(t *testing.T) {
+	a := testApp(t)
+	p := pipelineOf(t, a)
+	p.sequencer.Going.Wait()
+	was, answers := fileStores, make(chan struct{})
+	fileStores = append([]fileStore{answersLate{was[0], answers}}, was[1:]...)
+	ctx, enough := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer enough()
+	settled := make(chan error, 1)
+	go func() { settled <- a.graph.settle(ctx) }()
+	select {
+	case err := <-settled:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("it's told %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("it still waits")
+		defer func() { t.Log(<-settled) }()
+	}
+	close(answers)
+	p.sequencer.Going.Wait()
+	fileStores = was
 }

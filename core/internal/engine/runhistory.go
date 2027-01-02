@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
@@ -35,7 +34,7 @@ type runHistory struct {
 	unfiled  unsaved
 	costing  value[string]
 	gaps     namedValue[history.Gaps]
-	gapsFrom ownValue[time.Time]
+	gapsFrom value[time.Time]
 	lined    value[[]occurrence.Observed]
 	looker   *Controller
 }
@@ -85,12 +84,10 @@ func (n *runHistory) joined(g *graph) {
 	if n.runs, err = history.Runs(g.app.Layout.History(), n.name, archive.Keep[history.Entry]{Newest: 3, Within: rateWindow, Until: history.Entry.Ended, BackTo: tookTime, As: inShort, OnDisk: true}); err != nil {
 		logf("%s: its runs can't all be read: %v", n.name, err)
 	}
-	g.tells(n, theRuns, n.runs, whoeverNamesIt)
+	g.movesWith(n.runs, partOf(n.Key(), theRuns))
 }
 
 func costMoney(e *history.Entry) bool { return e.Result != nil && e.Result.CostUSD > 0 }
-
-func isAHistory(key string) bool { return strings.HasPrefix(key, historyKey) }
 
 func tookTime(e history.Entry) bool {
 	return e.Outcome.Started() && (e.FinishedAt == nil || !e.FinishedAt.Equal(e.StartedAt))

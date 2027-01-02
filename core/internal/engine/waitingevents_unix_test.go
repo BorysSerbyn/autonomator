@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"maps"
@@ -17,6 +18,8 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -29,7 +32,7 @@ func whatACrashLeaves(t *testing.T, a *App) *App {
 	var left string
 	waitUntil(t, "a copy of the data folder", func() (copied bool) {
 		left = t.TempDir()
-		a.graph.writer.betweenChanges(func() { copied = os.CopyFS(left, os.DirFS(a.Layout.Data())) == nil })
+		a.graph.state.Between(func() { copied = os.CopyFS(left, os.DirFS(a.Layout.Data())) == nil })
 		return copied
 	})
 	return NewApp(LayoutOf(filepath.Join(left, filepath.Base(a.Layout.Config()))), a.Plugins.Secrets)
@@ -225,8 +228,9 @@ func TestAnEventLoggedBeforeACrashIsHandedOnAfterIt(t *testing.T) {
 			addOnEvents(t, a, "acts", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: "+c.stream+", type: status}\nstaleness: "+c.staleness+"\n", "cat >> got.jsonl\n")
 			p := listen(t, a)
 			evs := []occurrence.Observed{{ID: "1", Type: "status", At: time.Now(), Stream: c.stream}}
+			var b *App
+			a.graph.state.HandsOn = func(state.News) { b = whatACrashLeaves(t, a) }
 			must(t, a.graph.writer.apply(&streamReading{Name: c.stream, Read: streams.Read{At: time.Now(), Events: evs}}))
-			b := whatACrashLeaves(t, a)
 			for _, file := range ok(filepath.Glob(filepath.Join(b.Layout.StreamLog(c.stream), "*.json")))(t) {
 				if logged := mustRead(t, file); c.older {
 					writeFile(t, file, regexp.MustCompile(`,\s*"heardBy":\s*\[[^]]*\]`).ReplaceAllString(logged, ""))
@@ -239,7 +243,7 @@ func TestAnEventLoggedBeforeACrashIsHandedOnAfterIt(t *testing.T) {
 				waitOutcome(t, a, "acts", runstatus.OutcomeSuccess)
 				must(t, os.CopyFS(filepath.Join(b.Layout.History(), "acts"), os.DirFS(filepath.Join(a.Layout.History(), "acts"))))
 			}
-			p.loop.Going.Wait()
+			p.sequencer.Going.Wait()
 			if c.want == runstatus.OutcomeMissed {
 				time.Sleep(time.Second)
 			}
@@ -285,7 +289,7 @@ func TestWhatWaitsOrComesWhileTheAutomationsCantBeReadRunsOnceTheyCan(t *testing
 			}
 			back()
 			must(t, b.graph.settle(t.Context()))
-			b.graph.handsOn(t.Context(), "cal", came, true)
+			b.graph.saysWhoTheyWaitFor(t.Context(), "cal", came)
 			waitUntil(t, "nothing waiting", func() bool {
 				tick(time.Now())
 				return len(stillWaiting(t, b, "cal")) == 0 && !b.graph.runsOrWillRun("open-meet")
@@ -317,7 +321,8 @@ func TestThatNothingCameRunsOnceThoughTheAutomationsWereAwayAtALaterStart(t *tes
 				addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
 				addOnEvents(t, a, "expects", "program.yaml", recordingHook+"expect: {schedule: \""+hourly+"\", grace: 10m}\neach-run: stands-alone\n", "cat >> got.jsonl\n")
 				must(t, a.change(&changeOf[*automation]{a.graph.automation("expects"), func(n *automation) error {
-					return n.place.holds(occurrence.Place{Missed: []time.Time{opened}})
+					n.isNowAt(&occurrence.Place{Missed: []time.Time{opened}})
+					return nil
 				}}))
 				if ranBefore {
 					recordRun(a, occurrence.Of("expects", occurrence.OnEvent, missed), runstatus.Run{StartedAt: time.Now(), FinishedAt: new(time.Now()), Outcome: runstatus.OutcomeSuccess})
@@ -340,7 +345,7 @@ func TestThatNothingCameRunsOnceThoughTheAutomationsWereAwayAtALaterStart(t *tes
 				c := a.reloaded(t)
 				ticks(c)
 				n := c.graph.automation("expects")
-				n.history().looksForItsGaps(t.Context())
+				looksBack(n.history())
 				worked := 0
 				for _, e := range ok(history.List(c.Layout.History(), history.Filter{Hook: "expects"}))(t) {
 					if e.Occurrence != missed.Key() {
@@ -408,7 +413,7 @@ func TestAnEventThatEndedInALineWhileItsStreamWasAwayDoesntRunOnceItsBack(t *tes
 	waitUntil(t, "nothing of it waits", func() bool { return !a.graph.streamLog("cal").WaitsFor("open-meet") })
 	for range 2 {
 		tick(time.Now())
-		p.loop.Going.Wait()
+		p.sequencer.Going.Wait()
 	}
 	b := whatACrashLeaves(t, a)
 	startedAgain(t, b, "open-meet")
@@ -419,22 +424,13 @@ func TestAnEventThatEndedInALineWhileItsStreamWasAwayDoesntRunOnceItsBack(t *tes
 
 func TestABuiltInStreamHandsAnEventOnOnceAcrossARestart(t *testing.T) {
 	a := testApp(t)
-	addOnEvents(t, a, "tells", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: app-events, type: status}\n", "true\n")
-	listen(t, a)
-	read := func() int {
-		t.Helper()
-		r := &streamReading{Name: appevents.Stream.Name, Read: streams.Read{At: time.Now(), Events: []occurrence.Observed{{ID: "n1", Type: "status", At: time.Now()}, {ID: "n2", Type: "notification", At: time.Now()}}}}
-		if err := a.graph.writer.apply(r); err != nil {
-			t.Fatal(err)
+	addOnEvents(t, a, "tells", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: app-events, type: status}\n", "cat >> got.jsonl\n")
+	for range 2 {
+		hear(listen(t, a), appevents.Stream.Name, occurrence.Observed{ID: "n1", Type: "status", At: time.Now()}, occurrence.Observed{ID: "n2", Type: "notification", At: time.Now()})
+		if got := gotEvents(a, "tells"); !slices.Equal(got, []string{"n1"}) {
+			t.Fatalf("it ran for %v", got)
 		}
-		return len(r.fresh)
-	}
-	if read() != 2 || !slices.Equal(stillWaiting(t, a, appevents.Stream.Name), []string{"n1"}) {
-		t.Fatalf("a new event isn't kept, or one nobody asked for is: %v", stillWaiting(t, a, appevents.Stream.Name))
-	}
-	restarted(a)
-	if read() != 0 {
-		t.Fatal("app-events handed on again what it printed before the restart")
+		restarted(a)
 	}
 }
 
@@ -573,7 +569,7 @@ func TestFiftyWaitBehindARunAndMoreAreMissed(t *testing.T) {
 	missed := func() int { outcomes, _ := ranFor(t, a, "open-meet"); return outcomes[runstatus.OutcomeMissed] }
 	waitUntil(t, "those that are too many missed while the first runs", func() bool { return missed() == 9 })
 	writeFile(t, filepath.Join(a.Layout.ProgramData("open-meet"), "go"), "")
-	p.loop.Going.Wait()
+	p.sequencer.Going.Wait()
 	waitUntil(t, "the rest", func() bool { return len(gotEvents(a, "open-meet")) == dispatch.MaxPending+1 })
 	if missed() != 9 {
 		t.Fatalf("%d missed", missed())
@@ -613,7 +609,7 @@ func TestNothingComesByItselfBeforeItsHistoryIsThere(t *testing.T) {
 			but[x.Key()] = x
 		}
 	}
-	a.graph.writer.betweenChanges(func() { exist.Becomes(but) })
+	a.graph.state.Between(func() { exist.Becomes(but) })
 	first.Work.Does(t.Context())
 	if len(n.itsJobs()) > 0 || len(n.waits()) != 1 {
 		t.Fatalf("it ran as %+v, with %d waiting", n.itsJobs(), len(n.waits()))
@@ -639,11 +635,13 @@ func TestAnEventStaysOnItsStreamUntilEachThatTookItHasALine(t *testing.T) {
 		return names
 	}
 	first, second, old := event("1", "meeting.started", time.Now()), event("2", "meeting.started", time.Now()), event("old", "meeting.started", hoursAgo(5))
-	must(t, a.graph.writer.apply(&streamReading{Name: "cal", Read: streams.Read{At: time.Now(), Events: []occurrence.Observed{first, second, old}}}))
-	if got := isFor(a, "1"); !slices.Equal(got, []string{"at-once", "slow", "deleted"}) || len(isFor(a, "old")) != 0 {
-		t.Fatalf("taken by %v, and one too old by %v", got, isFor(a, "old"))
-	}
-	p.heard("cal", []occurrence.Observed{first, second, old})
+	look := &changeOf[*appNode]{a.graph.theApp(), func(*appNode) error {
+		if got := isFor(a, "1"); !slices.Equal(got, []string{"at-once", "slow", "deleted"}) || len(isFor(a, "old")) != 0 {
+			t.Errorf("taken by %v, and one too old by %v", got, isFor(a, "old"))
+		}
+		return nil
+	}}
+	must(t, a.graph.writer.apply(&streamReading{Name: "cal", Read: streams.Read{At: time.Now(), Events: []occurrence.Observed{first, second, old}}}, look))
 	waitUntil(t, "only what still waits is left", func() bool {
 		return slices.Equal(isFor(a, "1"), []string(nil)) && slices.Equal(isFor(a, "2"), []string{"slow", "deleted"})
 	})
@@ -651,7 +649,7 @@ func TestAnEventStaysOnItsStreamUntilEachThatTookItHasALine(t *testing.T) {
 		t.Fatalf("the content it still needs: %+v", left)
 	}
 	must(t, os.RemoveAll(filepath.Dir(Hooks.file(a.Layout, "deleted"))))
-	p.loop.Gives(t.Context(), byHandNow(a.graph.dataFolder().looker)...)
+	p.a.graph.asksFor(t.Context(), a.graph.dataFolder().looker)
 	writeFile(t, filepath.Join(a.Layout.ProgramData("slow"), "go"), "")
 	writeFile(t, filepath.Join(a.Layout.ProgramData("deleted"), "go"), "")
 	waitUntil(t, "nothing waiting", func() bool { return len(stillWaiting(t, a, "cal")) == 0 })
@@ -716,4 +714,61 @@ func TestWhatWaitedAsItsStreamWasDeletedIsCaughtUpOnWithWhatItHeldOnceTheStreamI
 	if gaps := ok(asked(a).Gaps("open-meet", time.Now()))(t); len(gaps) != 0 {
 		t.Fatalf("still gaps: %+v", gaps)
 	}
+}
+
+func TestABurstThatWontRunIsTurnedAwayAFewAtATimeAndNoneIsForgotten(t *testing.T) {
+	const burst = 2*turnedAwayAtOnce + 50
+	for what, heard := range map[string]time.Time{"it went stale": time.Now().Add(-3 * time.Hour), "it's stopped": time.Now()} {
+		t.Run(what, func(t *testing.T) {
+			a := testApp(t)
+			addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
+			addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook+"staleness: 1h\n", "true\n")
+			n := a.graph.automation("open-meet")
+			lines := func() int { return len(ok(n.history().runs.Listed())(t)) }
+			for i := range burst {
+				ev := event(fmt.Sprint(i), "meeting.started", heard)
+				ev.Heard = ev.At
+				must(t, a.graph.streamLog("cal").WaitsAlsoFor(ev, n.name))
+			}
+			if what == "it's stopped" {
+				ok(n.turnsAwayWhatWaits(stoppedWhileWaiting))(t)
+			} else {
+				must(t, decidedNow(a, n.history(), n.history().turnsAwayWhatWontRun))
+				if at := lines(); at != turnedAwayAtOnce {
+					t.Errorf("%d lines in one write", at)
+				}
+				listen(t, a)
+				waitUntil(t, "nothing waiting", func() bool { return len(stillWaiting(t, a, "cal")) == 0 })
+			}
+			if got := lines(); got != burst {
+				t.Errorf("%d lines for %d events", got, burst)
+			}
+		})
+	}
+}
+
+func TestAPollIsOverThoughWhatHearsItsEventsIsHeldUp(t *testing.T) {
+	a := testApp(t)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
+	p := listen(t, a)
+	held, heard := make(chan struct{}), make(chan struct{})
+	needed(a, &slow{hooks: func(g *graph, n *slow) {
+		own(g, n, sequencer.Automator, does("be held up"), []fromOutside{onStream("cal")}, func(context.Context, *App, sequencer.Fired) (toOutside, error) {
+			close(heard)
+			<-held
+			return toOutside{}, nil
+		})
+	}})
+	over := make(chan struct{})
+	go func() {
+		p.runner.Change("cal", streams.Read{At: time.Now(), Events: []occurrence.Observed{event("1", "meeting.started", time.Now())}})
+		close(over)
+	}()
+	<-heard
+	select {
+	case <-over:
+	case <-time.After(5 * time.Second):
+		t.Error("it waits for what hears its events")
+	}
+	close(held)
 }

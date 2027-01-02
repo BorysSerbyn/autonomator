@@ -4,7 +4,6 @@ import (
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -102,13 +101,6 @@ func itsOwnNeeds(n statustree.Node) []need {
 func standsOnItsOwn(n statustree.Node) bool {
 	of, tended := n.(thing)
 	return tended && of.seesToItsNeeds()
-}
-
-func hasBelow(n statustree.Node, needed line) bool {
-	of, tended := n.(thing)
-	return tended && slices.ContainsFunc(of.tendedBy().goesTo(), func(l line) bool {
-		return l == needed || !standsOnItsOwn(l.to) && hasBelow(l.to, needed)
-	})
 }
 
 func unusable(d Dependency, p problem.Problem) problem.Problem {

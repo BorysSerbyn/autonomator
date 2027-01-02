@@ -200,7 +200,7 @@ func TestAProgramsRun(t *testing.T) {
 	if _, err := run(t, a, engine.RunAsked{Name: "slow"}); err == nil || !strings.Contains(err.Error(), "timed out after 100ms (automations.slow.timeout)") {
 		t.Fatalf("%v", err)
 	}
-	enginetest.AddProgram(t, a, "unsigned", "executable: ./prog\nwrites: false\nsecrets:\n  - name: api-token\n", succeeds, true)
+	addSignedOutMeanwhile(t, a, "unsigned")
 	if _, err := run(t, a, engine.RunAsked{Name: "unsigned"}); err == nil || !strings.Contains(err.Error(), "auth login unsigned") {
 		t.Fatalf("%v", err)
 	}
@@ -209,10 +209,22 @@ func TestAProgramsRun(t *testing.T) {
 	}
 }
 
+func addSignedOutMeanwhile(t *testing.T, a *engine.CommandsOwn, name string) {
+	t.Helper()
+	key := engine.SecretKey("program", name, "api-token")
+	if err := enginetest.Secrets.Set(key, "k"); err != nil {
+		t.Fatal(err)
+	}
+	enginetest.AddProgram(t, a, name, "executable: ./prog\nwrites: false\nsecrets:\n  - name: api-token\n", succeeds, true)
+	if err := enginetest.Secrets.Delete(key); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestAFailedRunRecordsItsReasonInWords(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	enginetest.Daemon(t, a.Layout.Config())
-	enginetest.AddProgram(t, a, "sync", "executable: ./prog\nwrites: false\nsecrets:\n  - name: api-token\n", "true\n", true)
+	addSignedOutMeanwhile(t, a, "sync")
 	if _, err := run(t, a, engine.RunAsked{Name: "sync"}); err == nil {
 		t.Fatal("ran without the secret it needs")
 	}

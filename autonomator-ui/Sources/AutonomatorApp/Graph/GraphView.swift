@@ -17,6 +17,7 @@ final class GraphModel: ObservableObject, Stepped {
         uniqueKeysWithValues: GraphSide.allCases.map { ($0, Shown(groups: GraphGroups(of: $0))) })
     private let cli: CLI
     private let forARoom = Dictionary(uniqueKeysWithValues: GraphSide.allCases.map { ($0, FollowedModel()) })
+    let mainLoop = MainLoopModel()
     let reveal = Reveal()
     private let turning = Reveal()
     private var following: Following?
@@ -42,12 +43,19 @@ final class GraphModel: ObservableObject, Stepped {
     var followed: FollowedModel? { side.flatMap(drawnForARoom) }
 
     private func drawnForARoom(_ side: GraphSide) -> FollowedModel? {
-        views.contains { $0.detail.rawValue == side.rawValue && $0.drawnForARoom == true } ? forARoom[side] : nil
+        let isOne = views.contains { $0.detail.rawValue == side.rawValue && $0.drawnForARoom == true }
+        return side != .mainLoop && isOne ? forARoom[side] : nil
     }
 
-    func resized(to size: CGSize) { for each in forARoom.values { each.resized(to: size) } }
+    func resized(to size: CGSize) {
+        for each in forARoom.values { each.resized(to: size) }
+        mainLoop.resized(to: size)
+    }
 
-    func keepStill(_ still: Bool) { for each in forARoom.values { each.keepStill(still) } }
+    func keepStill(_ still: Bool) {
+        for each in forARoom.values { each.keepStill(still) }
+        mainLoop.still = still
+    }
 
     func title(back: Bool) -> String? { followed?.title(back: back) }
 
@@ -88,8 +96,8 @@ final class GraphModel: ObservableObject, Stepped {
 
     private func follow(answered: @escaping @MainActor () -> Void) {
         guard let asked = sides[wanted]?.groups else { return }
-        let model = drawnForARoom(wanted)
-        let arguments = asked.arguments + (model == nil ? [] : ["--questions"])
+        let watched = wanted == .mainLoop ? mainLoop.watched : drawnForARoom(wanted)?.watched
+        let arguments = asked.arguments + (watched == nil ? [] : ["--questions"])
         let following = Following.status(cli: cli, arguments: arguments) { [weak self] status in
             let drawing = status.flatMap(FollowedDrawing.init)
             DispatchQueue.main.async {
@@ -100,14 +108,18 @@ final class GraphModel: ObservableObject, Stepped {
             }
         }
         self.following = following
-        model?.watched { following.ask($0) }
+        watched? { following.ask($0) }
         following.start()
     }
 
     private func heard(_ status: RunStatus?, _ drawing: FollowedDrawing?, asked: GraphGroups) {
         guard sides[asked.side]?.groups == asked else { return }
         sides[asked.side]?.status = status
-        drawnForARoom(asked.side)?.hears(drawing)
+        if asked.side == .mainLoop {
+            mainLoop.hears(status?.graph?.mainLoop)
+        } else {
+            drawnForARoom(asked.side)?.hears(drawing)
+        }
         guard let offered = status?.graph?.views, !offered.isEmpty else { return }
         views = offered
         let sides = offered.compactMap { GraphSide(rawValue: $0.detail.rawValue) }
@@ -166,7 +178,9 @@ struct GraphView: View {
     var body: some View {
         GeometryReader { geometry in
             Group {
-                if let followed = model.followed, model.drawing != nil {
+                if model.side == .mainLoop, model.drawing != nil {
+                    MainLoopView(model: model.mainLoop) { model.turn(to: .graph) }
+                } else if let followed = model.followed, model.drawing != nil {
                     FollowedView(
                         model: followed,
                         zooming: GraphZooming(by: { followed.zoom(by: $0) }, fit: followed.showWhole), open: open

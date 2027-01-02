@@ -4,6 +4,7 @@ import (
 	"iter"
 	"reflect"
 	"slices"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -19,7 +20,6 @@ type thing interface {
 	tendedBy() *tending
 	seesToItsNeeds() bool
 	check() Hook
-	along() any
 	itsHooks(yield func(Hook) bool)
 }
 
@@ -41,10 +41,9 @@ type tending struct {
 	controllers []Hook
 	actuators   []Hook
 	streams     []*heldStream
-	starters    []Hook
-	hearPipes   []Hook
-	stuck       namedValue[[]string]
+	stuck       namedValue[stuckHooks]
 	failed      whichFailed
+	neededSince value[time.Time]
 	lines       value[pointers[line]]
 	circles     value[[][]string]
 	evaluators
@@ -62,12 +61,13 @@ func (t *tending) tendedBy() *tending { return t }
 
 func (*tending) seesToItsNeeds() bool { return false }
 
-func (t *tending) goTo(is []line) (moved bool) {
-	if moved = !slices.Equal(t.goesTo(), is); moved {
+func (t *tending) goTo(is []line) {
+	if !slices.Equal(t.goesTo(), is) {
 		t.lines.Store(new(pointers[line](is)))
 	}
-	return moved
 }
+
+func (t *tending) itsLines() *value[pointers[line]] { return &t.lines }
 
 func (t *tending) goesTo() []line { return t.lines.Load().each() }
 
@@ -83,8 +83,6 @@ func (t *tending) itsCircles() [][]string {
 	}
 	return nil
 }
-
-func (t *tending) hasLine(l line) bool { return slices.Contains(t.goesTo(), l) }
 
 func lineTo[T statustree.Node](from thing) (to T) {
 	for _, l := range from.tendedBy().goesTo() {
@@ -122,23 +120,28 @@ func withAllBelow(n thing) iter.Seq[thing] {
 	return func(yield func(thing) bool) { visit(n, yield) }
 }
 
-func isAmong(hook string, these *[]string) bool { return these != nil && slices.Contains(*these, hook) }
+type stuckHooks map[string]time.Duration
+
+func (s *stuckHooks) past(hook string) (atMost time.Duration) {
+	if s == nil {
+		return 0
+	}
+	return (*s)[hook]
+}
 
 func (t *tending) seesWhatsStuck() {
-	var stuck []string
+	stuck := stuckHooks{}
 	for _, h := range t.hooks {
-		if t.g.loop.IsStuck(h.Name()) {
-			stuck = append(stuck, h.Name())
+		if atMost := t.g.sequencer.StuckPast(h.Name()); atMost > 0 {
+			stuck[h.Name()] = atMost
 		}
 	}
-	if stuck == nil {
+	if len(stuck) == 0 {
 		t.stuck.Store(nil)
 		return
 	}
 	t.stuck.Store(&stuck)
 }
-
-func (t *tending) along() any { return t.lines.Load() }
 
 func (t *tending) check() Hook { return t.checker }
 
@@ -187,14 +190,12 @@ type judged struct {
 	status      *evaluating.Output[*statustree.Status]
 }
 
-func changeBelow(of thing, tops func() []statustree.Node) fromStateChange {
-	t := anyThing(func(part string) bool {
-		return slices.ContainsFunc(tops(), func(n statustree.Node) bool { return reliesOn(n, part) })
+func actedSince(at time.Time, of []thing) bool {
+	return slices.ContainsFunc(of, func(n thing) bool {
+		return slices.ContainsFunc(n.tendedBy().actuators, func(h Hook) bool { return h.(*Actuator).lastRan().ended.After(at) })
 	})
-	t.of = of.Key()
-	return t
 }
 
-func reliesOn(n statustree.Node, part string) bool {
-	return n.Key() == part || slices.ContainsFunc(nodesBelow(n), func(b statustree.Node) bool { return reliesOn(b, part) })
+func (t *tending) anActuatorFailed() bool {
+	return slices.ContainsFunc(t.actuators, func(h Hook) bool { return h.(*Actuator).whyFailed() != "" })
 }

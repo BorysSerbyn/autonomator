@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 func TestAProvidersClosedAppIsItsProblemWhileItsEnabled(t *testing.T) {
@@ -77,7 +78,7 @@ func TestAProvidersClosedAppIsItsProblemWhileItsEnabled(t *testing.T) {
 	}
 }
 
-func TestAnAppThatClosesAgainAtOnceIsReopened(t *testing.T) {
+func TestAnAppThatsSeenToHaveClosedIsReopened(t *testing.T) {
 	a := testApp(t)
 	open, log := filepath.Join(t.TempDir(), "open"), filepath.Join(t.TempDir(), "started")
 	addApp(t, a, "server", "[ -e '"+open+"' ]\n", "touch '"+open+"'\necho >> '"+log+"'\n", true)
@@ -86,16 +87,36 @@ func TestAnAppThatClosesAgainAtOnceIsReopened(t *testing.T) {
 	startDaemon(t, a, "brief")
 	openAfter := func(opened int) {
 		t.Helper()
-		eventually(t, "closed, it wasn't reopened and seen to be", func() bool {
-			r := a.graph.externalApp("server").running.Load()
-			return starts(log) == opened && r.says(true)
-		})
+		eventually(t, "closed, it wasn't reopened", func() bool { return starts(log) == opened && exists(open) })
+		_ = a.graph.onceDone(context.Background(), a.graph.externalApp("server").keeper)
+		eventually(t, "opened, it's still seen as closed", func() bool { return a.graph.externalApp("server").running.Load().says(true) })
 	}
 	openAfter(1)
 	for closed := range 3 {
 		_ = os.Remove(open)
 		_ = a.graph.run(context.Background(), a.graph.externalApp("server").checker)
 		openAfter(closed + 2)
+	}
+}
+
+func TestAnAppThatDoesntStayOpenIsntLookedAtEachSecondForGood(t *testing.T) {
+	shortAppWait(t)
+	a := testApp(t)
+	dir := t.TempDir()
+	open, looked := filepath.Join(dir, "open"), filepath.Join(dir, "looked")
+	addApp(t, a, "server", "echo >> '"+looked+"'\nrm '"+open+"'\n", "touch '"+open+"'\n", true)
+	writePrompt(t, a, "brief", "autonomator.outcome: {done: Done, nothingToDo: []}\n")
+	addProvider(t, a, "mine", map[string]string{"url": "http://localhost:1/v1", "app": "server"})
+	startDaemon(t, a, "brief")
+	eventually(t, "it was never opened", func() bool { return a.graph.externalApp("server").goal.Load().isUnmet() && starts(looked) > 1 })
+	time.Sleep(200 * time.Millisecond)
+	was := starts(looked)
+	for range 5 {
+		piledUp := []occurrence.Observed{event("1", time.Second.String(), time.Now()), event("2", time.Second.String(), time.Now())}
+		must(t, a.graph.sequencer.Heard(t.Context(), from(eachSecond, piledUp)...)(t.Context()))
+	}
+	if time.Sleep(2500 * time.Millisecond); starts(looked) > was+1 {
+		t.Fatalf("looked at %d times in 2.5 s", starts(looked)-was)
 	}
 }
 
@@ -108,7 +129,7 @@ func TestTheAppOfAProviderIsOpenedByTheTimeItsSet(t *testing.T) {
 	if _, err := asked(a).SetSetting("providers.mine.app", "server"); err != nil {
 		t.Fatal(err)
 	}
-	if r := a.graph.externalApp("server").running.Load(); !exists(open) || !r.says(true) {
+	if !exists(open) {
 		t.Fatal("set as the provider's app, and not open by then")
 	}
 }

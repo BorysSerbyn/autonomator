@@ -155,13 +155,13 @@ func TestStatusDrawsTheAppsOwnControlLoops(t *testing.T) {
 			t.Errorf("%s has no loop of its own: %+v", key, loops[key])
 		}
 	}
-	if group := loops["stream:what's asked for"].Group; group != "shared" {
-		t.Errorf("what's asked for, which every automation hears, is drawn among %q", group)
+	if group := loops["provider:claude-code"].Group; group != "shared" {
+		t.Errorf("a provider, which every prompt runs on, is drawn among %q", group)
 	}
 	if _, drawn := loops["stream:cal"]; drawn {
 		t.Error("what I installed is drawn before it's asked for")
 	}
-	for from, want := range map[string][]string{"permissions": {"core", "permission:notifications"}, "stream:the clock": {"history:meet", "history:meet", "ping addresses", "spending", "tool:notify_me"}, "core": {"data folder", "tool:notify_me"}, "data folder": {"config", "core", "provider:claude-code"}} {
+	for from, want := range map[string][]string{"permissions": {"core", "permission:notifications"}, "stream:the clock": {"core", "history:meet", "ping addresses", "spending", "tool:notify_me"}, "core": {"data folder", "tool:notify_me"}, "data folder": {"config", "core", "provider:claude-code"}} {
 		var to []string
 		for _, line := range loops[from].Lines {
 			if line.To != "" {

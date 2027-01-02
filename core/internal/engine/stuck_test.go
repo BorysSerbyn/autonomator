@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
@@ -30,7 +30,7 @@ func (n *slow) tend(g *graph) {
 }
 
 func reading(does func() error) changing[*slow] {
-	return func(context.Context, *App, mainloop.Fired) (ownChange[*slow], error) { return nil, does() }
+	return func(context.Context, *App, sequencer.Fired) (ownChange[*slow], error) { return nil, does() }
 }
 
 func whatsWrong(t *testing.T, n thing, when string, says ...string) []problem.Problem {
@@ -91,11 +91,11 @@ func TestAHookPastItsMaximumTimeIsShownAsStuckUntilItFinishes(t *testing.T) {
 				if p.Severity != problem.Error || p.Quiet || !strings.Contains(p.Fix.String(), "restart the daemon") {
 					t.Fatalf("shown as %+v", p)
 				}
-				if err := <-waited; !errors.Is(err, mainloop.ErrStuck) {
+				if err := <-waited; !errors.Is(err, sequencer.ErrStuck) {
 					t.Fatalf("whoever asked for it was told %v", err)
 				}
 				close(finishes)
-				a.graph.loop.Going.Wait()
+				a.graph.sequencer.Going.Wait()
 				whatsWrong(t, n, "once it finished")
 			})
 		})
@@ -111,7 +111,7 @@ func TestAThingThatsThereAgainIsStuckWhileItsHookStillHangs(t *testing.T) {
 			}})
 		}
 		was := again()
-		if err := ranNamed(a, "hang"); !errors.Is(err, mainloop.ErrStuck) {
+		if err := ranNamed(a, "hang"); !errors.Is(err, sequencer.ErrStuck) {
 			t.Fatalf("it ended with %v", err)
 		}
 		hasParts(a.graph, bootGraph)
@@ -121,7 +121,7 @@ func TestAThingThatsThereAgainIsStuckWhileItsHookStillHangs(t *testing.T) {
 		}
 		whatsWrong(t, n, "there again", "began to hang")
 		close(finishes)
-		a.graph.loop.Going.Wait()
+		a.graph.sequencer.Going.Wait()
 		whatsWrong(t, n, "once it finished")
 	})
 }
@@ -130,15 +130,15 @@ func TestTheStatusSaysWhatsStuckThoughItNeverFinishedSinceTheStart(t *testing.T)
 	synctest.Test(t, func(t *testing.T) {
 		a, finishes := testApp(t), make(chan struct{})
 		g, n := a.graph, &slow{hooks: func(g *graph, n *slow) {
-			g.sensor(n, does("hang"), reading(func() error { <-finishes; return nil }), onStream("nothing"))
+			g.looksEvery(n, does("hang"), reading(func() error { <-finishes; return nil }), everyHour)
 		}}
 		needed(a, n)
-		(&daemon{live: g}).hearsAll(t.Context(), g.asksFor(t.Context(), g.readingHooks()...), g.begins(t.Context()))
+		(&daemon{live: g, pl: newPipeline(t.Context(), a)}).hearsAll(t.Context(), g.begins(t.Context()))
 		is := ok(g.statusNow())(t).whole
 		if app := is.all.drawn().Nodes[0]; is.grey || app.Status.Health != runstatus.HealthError {
 			t.Fatalf("grey: %v, shown as %+v", is.grey, app)
 		}
 		close(finishes)
-		g.loop.Going.Wait()
+		g.sequencer.Going.Wait()
 	})
 }

@@ -3,36 +3,19 @@ package evaluating
 import (
 	"fmt"
 	"reflect"
-	"slices"
 	"sync/atomic"
 	"time"
 )
 
-type Listener interface{ Name() string }
-
 type Heard interface {
 	Name() string
-	Wired() Wiring
 	With() any
-	Wires(as Wiring) (newcomers []Listener)
-}
-
-type Wiring struct {
-	Hears   []Trigger
-	HeardBy []Listener
-	Step    int
-	Along   any
-}
-
-func (w Wiring) Same(as Wiring) bool {
-	return w.Along == as.Along && w.Step == as.Step && slices.Equal(w.HeardBy, as.HeardBy) && slices.Equal(w.Hears, as.Hears)
 }
 
 type Output[V any] struct {
 	name  string
 	works Function[V]
 	last  atomic.Pointer[putOut[V]]
-	wired atomic.Pointer[Wiring]
 }
 
 type putOut[V any] struct {
@@ -49,6 +32,8 @@ func NewOutput[V any](name string, works Function[V]) *Output[V] {
 func (o *Output[V]) Name() string { return o.name }
 
 func (o *Output[V]) Triggers() []Trigger { return []Trigger{{Output: o}} }
+
+func (*Output[V]) RestsOn() []Trigger { return nil }
 
 func (o *Output[V]) Given(look *Look) (is V, known bool) {
 	if look == nil {
@@ -85,19 +70,6 @@ func (o *Output[V]) Keeps(with any) {
 	now := *o.last.Load()
 	now.with = with
 	o.last.Store(&now)
-}
-
-func (o *Output[V]) Wired() Wiring {
-	if w := o.wired.Load(); w != nil {
-		return *w
-	}
-	return Wiring{}
-}
-
-func (o *Output[V]) Wires(as Wiring) (newcomers []Listener) {
-	was := o.Wired().HeardBy
-	o.wired.Store(&as)
-	return slices.DeleteFunc(slices.Clone(as.HeardBy), func(l Listener) bool { return slices.Contains(was, l) })
 }
 
 type Moved[V any] struct {

@@ -48,6 +48,15 @@ var (
 	getIcon            = svgIcon("get", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 1.800a7.200 7.200 0 1 1 0 14.400 7.200 7.200 0 0 1 0-14.400zM11.100 7.500v5.800L8.700 11l-1.200 1.300L12 16.700l4.500-4.400-1.200-1.300-2.400 2.300V7.500z")
 	gaugeIcon          = svgIcon("gauge", "M12 4a9 9 0 0 0-6.500 15.200l1.400-1.400a7 7 0 1 1 10.200 0l1.400 1.400A9 9 0 0 0 12 4zm4.500 4.800L11.200 12a1.600 1.600 0 1 0 2 2z")
 	doneIcon           = svgIcon("done", "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1.2 14.6-4.4-4.4 1.5-1.5 2.9 2.9 5.9-5.9 1.5 1.5z")
+	penIcon            = svgIcon("pen", "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75z")
+	stepsIcon          = svgIcon("steps", "M4 4.5h8a1 1 0 0 1 1 1V7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5.5a1 1 0 0 1 1-1zm4 6h8a1 1 0 0 1 1 1V13a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1v-1.5a1 1 0 0 1 1-1zm4 6h8a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-1.5a1 1 0 0 1 1-1z")
+	layersIcon         = svgIcon("layers", "M12 18.54l-7.38-5.73L3 14.07l9 7 9-7-1.63-1.27zM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27z")
+	worldIcon          = svgIcon("world", "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1 17.93A8 8 0 0 1 4.21 10.2L9 15v1c0 1.1.9 2 2 2zm6.9-2.54A2 2 0 0 0 16 16h-1v-3a1 1 0 0 0-1-1H8v-2h2a1 1 0 0 0 1-1V7h2a2 2 0 0 0 2-2v-.41a8 8 0 0 1 2.9 12.8z")
+	turnsIcon          = svgIcon("turns", "M3 5h16v2.2H3zm0 5h16v2.2H3zm0 5h9v2.2H3zm12-1v7l6-3.5z")
+	fishhookIcon       = svgIcon("fishhook", "M16.15 6.5L16.15 15A1.15 1.15 0 0 1 13.85 15L13.85 6.5A1.15 1.15 0 0 1 16.15 6.5zM16.15 15a6.15 6.15 0 0 1-12.3 0h2.3a3.85 3.85 0 0 0 7.7 0zM3.85 15L3.85 11.5A1.15 1.15 0 0 1 6.15 11.5L6.15 15A1.15 1.15 0 0 1 3.85 15zM5.67 10.56L9.17 13.06A1.15 1.15 0 0 1 7.83 14.94L4.33 12.44A1.15 1.15 0 0 1 5.67 10.56zM15 0.85a3.15 3.15 0 1 1 0 6.3a3.15 3.15 0 1 1 0 -6.3zM15 2.75a1.25 1.25 0 1 0 0 2.5a1.25 1.25 0 1 0 0 -2.5z")
+	outlinedBellIcon   = svgIcon("outlined-bell", "M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4a1.5 1.5 0 0 0-3 0v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1zm-2 1H8v-6c0-2.48 1.51-4.5 4-4.5s4 2.02 4 4.5z")
+	hourglassIcon      = svgIcon("hourglass", "M5 2.8L19 2.8A1.2 1.2 0 0 1 19 5.2L5 5.2A1.2 1.2 0 0 1 5 2.8zM19.9 4.79L5.9 20.79A1.2 1.2 0 0 1 4.1 19.21L18.1 3.21A1.2 1.2 0 0 1 19.9 4.79zM5 18.8L19 18.8A1.2 1.2 0 0 1 19 21.2L5 21.2A1.2 1.2 0 0 1 5 18.8zM18.1 20.79L4.1 4.79A1.2 1.2 0 0 1 5.9 3.21L19.9 19.21A1.2 1.2 0 0 1 18.1 20.79z")
+	ringsIcon          = svgIcon("rings", "M8.5 4.4a7.6 7.6 0 1 1 0 15.2a7.6 7.6 0 1 1 0 -15.2zM8.5 6.6a5.4 5.4 0 1 0 0 10.8a5.4 5.4 0 1 0 0 -10.8zM15.5 4.4a7.6 7.6 0 1 1 0 15.2a7.6 7.6 0 1 1 0 -15.2zM15.5 6.6a5.4 5.4 0 1 0 0 10.8a5.4 5.4 0 1 0 0 -10.8z")
 	chevronDown        = svg("chevron-down", "M6.71 9.29a1 1 0 0 1 1.41 0L12 13.17l3.88-3.88a1 1 0 1 1 1.41 1.41l-4.59 4.59a1 1 0 0 1-1.41 0L6.7 10.7a1 1 0 0 1 .01-1.41z")
 )
 
@@ -117,6 +126,22 @@ func NamedIcon(name string) fyne.Resource {
 		return gaugeIcon
 	case "done":
 		return doneIcon
+	case "pen":
+		return penIcon
+	case "steps":
+		return stepsIcon
+	case "layers":
+		return layersIcon
+	case "globe":
+		return worldIcon
+	case "turns":
+		return turnsIcon
+	case "hook":
+		return fishhookIcon
+	case "hourglass":
+		return hourglassIcon
+	case "rings":
+		return ringsIcon
 	}
 	return circleIcon
 }

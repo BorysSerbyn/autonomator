@@ -16,8 +16,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
@@ -111,9 +111,9 @@ func reachKept(o *Plugin) bool {
 	return r != nil && r.unreachable == "" && (!r.signIn || !o.signedIn()) && time.Since(r.at) < reachedKept && r.builtAt == builtAt(r.ran) && evaluating.Same(r.ran, o.runs())
 }
 
-func (p *Plugin) tryReaching(ctx context.Context, a *App, by mainloop.Fired) (ownChange[*Plugin], error) {
+func (p *Plugin) tryReaching(ctx context.Context, a *App, by sequencer.Fired) (ownChange[*Plugin], error) {
 	def := p.definition.Load()
-	if def == nil || p.unusable() != nil || !by.ByHand && reachKept(p) {
+	if def == nil || p.unusable() != nil || mayKeepItsReading(p.checker, by) && reachKept(p) {
 		return nil, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, plugins.TrialTimeout)
@@ -146,13 +146,6 @@ func (p *Plugin) tryReaching(ctx context.Context, a *App, by mainloop.Fired) (ow
 	return read, nil
 }
 
-func (p *Plugin) dueChecks() []Hook {
-	if p.needsSignIn() && p.signedIn() {
-		return []Hook{p.checker}
-	}
-	return nil
-}
-
 func (p *Plugin) heedsSignIn(context.Context, *App, tryAgain) (ownChange[*Plugin], error) {
 	signedIn, r := p.signedIn(), p.reading()
 	if r == nil || !r.signIn || r.outdated == signedIn {
@@ -174,18 +167,11 @@ func (p *Plugin) signedIn() bool {
 	return r != nil && r.found && r.state.SignedIn
 }
 
-func (g *graph) refusedBy(ctx context.Context, plugin string) (stoppedBy string) {
-	p := g.pluginNamed(plugin)
-	if p == nil || !p.present() {
-		return ""
-	}
-	s := lineTo[*SignIn](p)
-	if s == nil {
-		return ""
-	}
-	_ = g.run(ctx, s.checker)
-	if stops := statustree.DeepestRed(statusNow(p)); stops != nil {
-		return stops.Of.Key()
+func (g *graph) signInOf(plugin string) (key string) {
+	if p := g.pluginNamed(plugin); p != nil && p.present() {
+		if s := lineTo[*SignIn](p); s != nil {
+			return s.Key()
+		}
 	}
 	return ""
 }
@@ -338,13 +324,13 @@ type pluginsAsked struct{ Names []string }
 
 func (g *graph) readPlugins(ctx context.Context, names []string) (since time.Time) {
 	since = time.Now()
-	var checks []Hook
+	var these []*Plugin
 	for _, name := range names {
 		if p := g.pluginNamed(name); p != nil {
-			checks = append(checks, p.checker)
+			these = append(these, p)
 		}
 	}
-	_ = g.run(ctx, checks...)
+	_ = g.follows(ctx, aCheck.to(these...))
 	return since
 }
 

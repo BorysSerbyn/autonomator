@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 
@@ -294,7 +294,7 @@ func triedByTheDispatcher(t *testing.T, h Hook, until func() bool) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	l := onALoopOfItsOwn(ctx)
-	l.Gives(ctx, mainloop.Given{To: h})
+	gives(ctx, l, h)
 	eventually(t, h.Name()+" wasn't tried again", until)
 	cancel()
 	l.Going.Wait()
@@ -314,7 +314,7 @@ func TestARunningScriptThatAnswersNeitherYesNorNoIsAnError(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := a.graph.externalApp("cal-app")
-	if err := ranOn(a.graph, e.keeper); err == nil || !strings.Contains(err.Error(), "neither 0 (running) nor 1") || starts(log) != 0 {
+	if err := actsOnItsGoal(a.graph, e); err == nil || !strings.Contains(err.Error(), "neither 0 (running) nor 1") || starts(log) != 0 {
 		t.Fatalf("opened on a broken answer: %v, %d starts", err, starts(log))
 	}
 	if v := ok(asked(a).AppView("cal-app"))(t); v.Running || v.RunningError == "" {
@@ -423,7 +423,7 @@ func TestTheRunningDaemonOpensTheAppsItKeepsOpenAndLeavesTheRest(t *testing.T) {
 	if n := starts(log); n != 1 {
 		t.Fatalf("opened %d times", n)
 	}
-	if r := a.graph.externalApp("other-app").keeper.last; r != (lastRun{}) {
+	if r := a.graph.externalApp("other-app").keeper.lastRan(); r != (lastRun{}) {
 		t.Fatalf("an app nothing keeps open had a run: %+v", r)
 	}
 }
@@ -450,7 +450,7 @@ func TestARunNeedingAnAppKnownToBeDownStartsItOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	startDaemon(t, a, "backup")
-	if err := a.graph.writer.applyAndAwait(context.Background(), &changeOf[*ExternalApp]{a.graph.externalApp("bridge-app"), found(&runningRead{})}); err != nil {
+	if err := a.graph.appliesAndSettles(context.Background(), &changeOf[*ExternalApp]{a.graph.externalApp("bridge-app"), found(&runningRead{})}); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-byDaemon(a, "backup", true); err == nil || !strings.Contains(err.Error(), "bridge-app") {
@@ -518,5 +518,36 @@ func TestAnAppIsCheckedAsItsTrusted(t *testing.T) {
 	}
 	if v := ok(c.AppView("cal-app"))(t); !v.Running {
 		t.Fatalf("just trusted, it shows as not running: %q", v.RunningError)
+	}
+}
+
+func TestAnAppIsOpenedThoughItsRunningScriptDoesntAnswerOnce(t *testing.T) {
+	a := testApp(t)
+	d := t.TempDir()
+	silent, up, log := filepath.Join(d, "silent"), filepath.Join(d, "up"), filepath.Join(d, "log")
+	addApp(t, a, "cal-app", "if [ -f '"+silent+"' ]; then rm '"+silent+"'; exit 3; fi\n[ -f '"+up+"' ] || exit 1\n", "echo >> '"+log+"'\ntouch '"+up+"'\n", true)
+	e := a.graph.externalApp("cal-app")
+	e.running.Store(&runningRead{running: false, at: time.Now()})
+	must(t, a.graph.writer.apply(&appsClaimed{use: []*ExternalApp{e}}))
+	writeFile(t, silent, "")
+	if err := actsOnItsGoal(a.graph, e); err != nil || starts(log) != 1 {
+		t.Errorf("started %d times: %v", starts(log), err)
+	}
+}
+
+func TestAnEventRunsAsSoonAsTheAppThatsOpenedForItsStreamIsOpen(t *testing.T) {
+	a, opened := testApp(t), filepath.Join(t.TempDir(), "opened")
+	addApp(t, a, "shut", "sleep 0.2; [ -e '"+opened+"' ]\n", "sleep 0.3; touch '"+opened+"'\n", true)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\nneeds: [shut]\n", `echo '{"id":"1","type":"meeting.started","data":{}}'; exec sleep 100`+"\n")
+	addOnEvents(t, a, "notes", "program.yaml", recordingHook, "cat >> got.jsonl; [ -e '"+opened+"' ]\n")
+	setEnabled(t, a, "notes", true)
+	startDaemon(t, a, "notes")
+	waitUntil(t, "its run, before the clock ticks, and all is heard", func() bool {
+		last := a.graph.automation("notes").lastRun()
+		return a.graph.theApp().heardAll.Load() != nil && last != nil && last.Outcome == runstatus.OutcomeSuccess
+	})
+	a.graph.sequencer.Going.Wait()
+	for _, n := range notificationsOf(t, a) {
+		t.Errorf("it told %q", n.Title)
 	}
 }

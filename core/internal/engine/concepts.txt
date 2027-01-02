@@ -23,13 +23,14 @@ the app's own hooks: ownhooks.go
 the app's own streams: ownstreams.go pinging.go
 the app's announcements: announcements.go
 control loop elements: elements.go
+goals: goals.go
 control loops: controlloops.go
 pruning: pruning.go
 what's long gone: longgone.go
 a notification: notification.go
 reporters: reporting.go
 the MCP endpoint: mcpendpoint.go
-the writer: writer.go statechanges.go
+the writer: writer.go
 values: value.go
 a new graph: newgraph.go
 the saved state: savedstate.go
@@ -37,7 +38,7 @@ the state files: statefile.go
 what can't be saved: unsaved.go
 dependents: dependents.go
 hooks: hook.go hooktriggers.go ownhookruns.go
-subscribing: subscribing.go whohears.go hooksnamed.go
+subscribing: subscribing.go hooksnamed.go
 evaluators: evaluator.go
 what a thing judges: judged.go
 what a file says: filesays.go
@@ -53,12 +54,12 @@ rows: rows.go
 the lists: lists.go
 automations: automation.go runsofone.go pingid.go hookstore.go runconfig.go trigger.go attached.go llm.go cantdo.go providersofaprompt.go program.go readiness.go lastrun.go automationjudged.go reliedon.go opengaps.go
 the app's node: appnode.go desiredgraph.go realgraph.go
-the main loop: mainloop.go
+what follows a change: whatfollows.go statechanges.go
 the status: status.go
 streams: stream.go
 streams' readings: streamread.go
 handing events on: handingon.go
-running streams: runningstreams.go
+running streams: runningstreams.go polling.go
 a stream's state and log: heldstream.go
 plugins: plugin.go pluginstore.go
 a remote: remotenode.go remotetree.go
@@ -73,6 +74,7 @@ an automation's history: runhistory.go
 what an automation owes: placeontheclock.go owed.go
 what an automation hears: hearswhatsinitsfile.go missed.go
 what's asked for: whatsaskedfor.go
+when a sensor looks: looking.go
 what it was told of its gaps: toldofgaps.go
 gaps: gaps.go findinggaps.go catchup.go
 catching up: catchingup.go

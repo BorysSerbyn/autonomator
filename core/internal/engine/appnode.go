@@ -9,8 +9,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 type appNode struct {
@@ -20,12 +22,14 @@ type appNode struct {
 	exists      *existing.List
 	comesWith   namedValue[comesWithTheApp]
 	decider     *Controller
-	told        subscribedTo
+	maker       *Controller
+	keeper      *Controller
+	looks       namedValue[bool]
 	running     hasBegun
 	started     hasStarted
+	runner      runsTheStreams
 	heardAll    namedValue[bool]
 	today       *evaluating.Output[time.Time]
-	tells       whoTellsWhom
 	lastChanges lastChanges
 	rememberer  *Controller
 	followers   namedValue[pointers[*follower]]
@@ -33,6 +37,7 @@ type appNode struct {
 	listsOfTheApp
 	notifications *evaluating.Output[*gathered]
 	toSetUp       *evaluating.Output[*ToSetUp]
+	appKeepers    *evaluating.Output[appKeepers]
 	remotes       *evaluating.Output[*AsOf[[]runstatus.Remote]]
 	providers     *evaluating.Output[*AsOf[[]Provider]]
 	listable      *evaluating.Output[[]listable]
@@ -44,13 +49,6 @@ type hasBegun struct{ namedValue[bool] }
 
 func (*hasBegun) name() string { return thatItBegan }
 
-type linesAndWhatExists struct {
-	lines  *pointers[line]
-	exists existing.Now
-}
-
-func (n *appNode) along() any { return linesAndWhatExists{n.lines.Load(), n.exists.Now()} }
-
 func (n *appNode) begun() bool { return n.running.Load() != nil }
 
 const thatItStarted = "that it started"
@@ -60,6 +58,32 @@ type hasStarted struct{ namedValue[bool] }
 func (*hasStarted) name() string { return thatItStarted }
 
 func (n *appNode) isShown() bool { return n.started.Load() != nil }
+
+type keepsOpen interface {
+	statustree.Node
+	keepsOpen() evaluating.Input[bool]
+}
+
+type appKeeper struct {
+	is   keepsOpen
+	apps []string
+}
+
+type appKeepers []appKeeper
+
+func (ks appKeepers) Same(as appKeepers) bool {
+	return slices.EqualFunc(ks, as, func(a, b appKeeper) bool { return a.is == b.is && slices.Equal(a.apps, b.apps) })
+}
+
+type streamsRunner struct{ *streams.Runner }
+
+func (r streamsRunner) Same(as streamsRunner) bool { return r.Runner == as.Runner }
+
+const whatRunsTheStreams = "what runs the streams"
+
+type runsTheStreams struct{ namedValue[streamsRunner] }
+
+func (*runsTheStreams) name() string { return whatRunsTheStreams }
 
 const theLastChanges = "the last changes"
 
@@ -86,15 +110,15 @@ var (
 	whatRefuses []part
 )
 
-const theAppsKey = "core"
-
 func (g *graph) theApp() *appNode {
 	n, _ := g.exists.At(theAppsKey).(*appNode)
 	return n
 }
 
-func (*appNode) Name() string { return "" }
-func (*appNode) Key() string  { return theAppsKey }
+func (*appNode) Name() string          { return "" }
+func (*appNode) Key() string           { return theAppsKey }
+func (*appNode) decidesWhatOthersSay() {}
+
 func (n *appNode) Implies() (says desired.Says) {
 	for _, p := range n.boot {
 		says.Implies = append(says.Implies, p.name)

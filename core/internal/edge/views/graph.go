@@ -27,6 +27,7 @@ var (
 
 	graphViews = []runstatus.GraphView{
 		graphView("Relies on", edge.IconGraph, runstatus.DetailGraph),
+		graphView("Main loop", edge.IconCircle, runstatus.DetailMainLoop),
 		graphView(edge.Titles, edge.IconBolt, runstatus.DetailAutomations),
 		graphView("Evaluators", edge.IconSliders, runstatus.DetailEvaluators),
 		graphView("Control loops", edge.IconLoop, runstatus.DetailLoops),
@@ -47,10 +48,6 @@ var nodeKinds = map[string]runstatus.GraphKind{
 	historyPrefix:    {Title: "History", Icon: edge.IconClock},
 }
 
-var manyRelyOn = map[string]runstatus.GraphKind{
-	"stream:what's asked for": nodeKinds["stream"],
-}
-
 const (
 	headKey          = "core"
 	automationPrefix = "automation"
@@ -60,9 +57,6 @@ const (
 )
 
 func kindOf(key string) runstatus.GraphKind {
-	if k, many := manyRelyOn[key]; many {
-		return k
-	}
 	prefix, _, ok := strings.Cut(key, ":")
 	if k, known := nodeKinds[prefix]; ok && known {
 		return k
@@ -85,13 +79,11 @@ func drawnKind(n runstatus.Node) runstatus.GraphKind {
 func groupsBelowHead(nodes []runstatus.Node) map[string]legendGroup {
 	groups, internal := map[string]legendGroup{}, leftWithoutWhatsInstalled(nodes)
 	for _, n := range nodes[1:] {
-		_, many := manyRelyOn[n.Key]
-		many = many || isOfKind(n.Key, providerPrefix)
 		switch {
 		case insideRemote(n):
 		case isOfKind(n.Key, automationPrefix):
 			groups[n.Key] = automationGroup
-		case many:
+		case isOfKind(n.Key, providerPrefix):
 			groups[n.Key] = sharedGroup
 		case isOfKind(n.Key, remotePrefix):
 			groups[n.Key] = remoteGroup

@@ -5,30 +5,49 @@ import (
 	"encoding/json"
 	"slices"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-func (g *graph) startsAndStops(of thing, name string, wanted func() (streams.Run, bool)) acting {
+func byItself(of any) toRun { return toRun{of: of, key: of} }
+
+func (g *graph) runs[N thing](of N, called string, d deed, goal func(N) *streamGoal, should evaluating.Input[toRun], opens func(of any) streams.Stream) {
+	once := evaluating.Of2(should, &g.theApp().runner, func(is toRun, by *streamsRunner) toRun {
+		if by != nil {
+			is.by = by.Runner
+		}
+		return is
+	})
+	g.goalOf(of, "whether "+called+" should run", once, func(n N) *namedValue[toRun] { return &goal(n).namedValue })
+	g.actuator(of, d, said.Text{}, pace{}, g.startsAndStops(of, goal(of), opens), changeToWhatIts(of, goal(of)))
+}
+
+func (g *graph) startsAndStops(of thing, goal *streamGoal, opens func(of any) streams.Stream) acting {
 	return func(*App) toOutside {
-		r := g.runner.Load()
-		if is, _ := g.streamCalled(name); r == nil || is != of {
+		should := goal.Load()
+		if is, _ := g.streamCalled(goal.stream); should == nil || should.by == nil || is != of {
 			return toOutside{}
 		}
-		run, wants := wanted()
-		key, runs := r.Running(name)
+		r := should.by
+		key, runs := r.Running(goal.stream)
 		switch {
-		case wants && (!runs || key != run.Key):
-			return doing(func(context.Context) error { r.Start(run); return nil })
-		case !wants && runs:
-			return doing(func(context.Context) error { r.End(name); return nil })
+		case should.isLive() && (!runs || key != should.key):
+			return doing(func(context.Context) error {
+				r.Start(streams.Run{Stream: opens(should.of), Key: should.key})
+				return nil
+			})
+		case !should.isLive() && runs:
+			return doing(func(context.Context) error { r.End(goal.stream); return nil })
 		}
 		return toOutside{}
 	}
 }
 
 func (g *graph) stopStreamsOfWhatsGone(*App) toOutside {
-	r := g.runner.Load()
+	r := g.theApp().runner.Load()
 	if r == nil {
 		return toOutside{}
 	}
@@ -45,26 +64,44 @@ func (g *graph) stopStreamsOfWhatsGone(*App) toOutside {
 }
 
 func (g *graph) runStreams(ctx context.Context, r *streams.Runner) error {
-	g.runner.Store(r)
-	var starters []Hook
-	for n := range all[thing](g) {
-		starters = append(starters, n.tendedBy().starters...)
-	}
-	return g.run(ctx, starters...)
+	return g.appliesAndSettles(ctx, &changeOf[*appNode]{g.theApp(), func(n *appNode) error { return n.runner.holds(streamsRunner{r}) }})
 }
 
-func (s *Stream) toRun() (streams.Run, bool) {
-	def := s.definition.Load()
-	if def == nil || !s.reviewOf(def).Trusted || !slices.ContainsFunc(s.listeners(), listens) || s.appHeldClosed() != "" || s.g.needsTakenIn(s) != nil || s.unusable() != nil || statustree.DeepestRed(statusesBelow(s)...) != nil {
-		return streams.Run{}, false
-	}
-	b, _ := json.Marshal(def.Approval)
-	return streams.Run{Stream: def.Stream(s.g.app.openProgram(def)), Key: string(b) + def.Mode}, true
+func (s *Stream) shouldRun() evaluating.Input[toRun] {
+	usable := evaluating.Of3(s.file, &s.unmoved, &s.paused, func(file fileSays[streamDefinition], unmoved *json.RawMessage, paused *pause) *streamDefinition {
+		if s.unusableWith(file, unmoved, paused) != nil {
+			return nil
+		}
+		return file.def
+	})
+	return evaluating.Of4(usable, s.status, needsOfIts(s), s.g.whoListens(s, s.name, func(n *automation) evaluating.Input[bool] { return evaluating.Of1(n.set, automationSet.listens) }),
+		func(def *streamDefinition, is *statustree.Status, needs []dependsOn, listens []bool) toRun {
+			if def == nil || !slices.Contains(listens, true) || heldClosed(needs) != "" || !allTakenIn(s.needsOf(def), is.Below) || statustree.DeepestRed(is.Below...) != nil {
+				return toRun{}
+			}
+			b, _ := json.Marshal(def.Approval)
+			return toRun{of: def, key: string(b) + def.Mode, polled: def.Mode == streams.ModePoll}
+		})
 }
 
-func listens(n statustree.Node) bool {
-	x, is := n.(*automation)
-	return is && x.listens()
+func (s *Stream) opens(of any) streams.Stream {
+	def := of.(*streamDefinition)
+	return def.Stream(s.g.app.openProgram(def))
 }
 
-func (s *Stream) whatItRunsOn() []statustree.Node { return append(s.listeners(), s) }
+func allTakenIn(needed Dependencies, below []*statustree.Status) bool {
+	return statustree.TakenIn(below...) && !slices.ContainsFunc(needed, func(d desired.Line) bool {
+		return !slices.ContainsFunc(below, func(is *statustree.Status) bool { return is.Of.Key() == d.To })
+	})
+}
+
+func (g *graph) whoListens[V any](to thing, stream string, each func(n *automation) evaluating.Input[V]) evaluating.Input[[]V] {
+	return evaluating.Each(evaluating.State(partOf(to.Key(), itsListeners), func() []statustree.Node { return g.listenersTo(stream) }), func(listen []statustree.Node) (all []evaluating.Input[V]) {
+		for _, n := range listen {
+			if x, is := n.(*automation); is {
+				all = append(all, each(x))
+			}
+		}
+		return all
+	})
+}

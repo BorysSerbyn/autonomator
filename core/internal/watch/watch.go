@@ -12,6 +12,8 @@ import (
 
 var Every = 2 * time.Second
 
+const FilesChanged = "files.changed"
+
 type file struct {
 	size int64
 	mod  time.Time
@@ -43,7 +45,7 @@ func Print(ctx context.Context, w io.Writer, paths func() []string, every time.D
 			}
 		}
 		if len(differ) > 0 {
-			if err := events.Emit("files.changed", map[string][]string{"paths": differ}); err != nil {
+			if err := events.Emit(FilesChanged, map[string][]string{"paths": differ}); err != nil {
 				return err
 			}
 		}

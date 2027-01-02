@@ -34,7 +34,7 @@ func main() {
 		fmt.Println("\n" + advice)
 		os.Exit(1)
 	}
-	fmt.Println("writes: nothing but the writer writes a node, an action hands its change over, an element's is only of its own thing, and only the app makes what exists and subscribes the evaluators; and an evaluator's function reads only its inputs; and nothing is remembered beside the graph")
+	fmt.Println("writes: nothing but the writer writes a node, an action hands its change over, an element's is only of its own thing, but the app's, and only the app makes what exists and subscribes the evaluators; and an evaluator's function reads only its inputs; and nothing is remembered beside the graph")
 }
 
 const advice = `Only the writer writes (coding-standards): write a change as a Mutation's apply, or as a changing
@@ -42,12 +42,13 @@ func, and hand it over. A writer that can't move yet is named in the interim wri
 that moves it; take its line out when it does. An action changes nothing itself: an element's returns its
 change, a reporter's what it tells, and an automation's run uses what its run context gives it. An element's
 change writes only the thing it's handed: when something else should change too, that thing is triggered by
-this one and changes itself. What a thing holds is a value (value.go), which says itself that it changed: a
+this one and changes itself. Only the app's may change any thing. What a thing holds is a value (value.go), which says itself that it changed: a
 bare atomic changes and nobody hears it. What exists follows from what each thing holds (Implies), and the
 app's element makes it: change what the thing holds.
 
 Every hook is a flow, and one of those in the table that heads hook.go: a new type is one more line there, never
-a type with an Act, nor a flow the table doesn't have.
+a type with a Fire, nor a flow the table doesn't have.
+Only the sequencer fires a hook: what should run it is an event it hears (whatsaskedfor.go has those a command asks for).
 
 An evaluator's function uses nothing but its inputs (coding-standards), so what sets it off is one list: make what it
 reads an input, a piece of its own node's state, where a sensor or a controller put it, or an evaluator's output. What
@@ -64,7 +65,7 @@ type loaded struct {
 
 var machinery = []string{"graph", "App", "writer"}
 
-var values = []string{"value", "ownValue", "namedValue", heldInAValue}
+var values = []string{"value", "namedValue", heldInAValue}
 
 const heldInAValue = "kept"
 
@@ -139,7 +140,7 @@ func check(dir, pattern, writersPath, judgementsPath, besidePath string) ([]stri
 	return found, nil
 }
 
-var namesRead = slices.Concat(handedOver, machinery, values, askTheDaemon, []string{givenToARun, "Mutation", "thing", "question", appsElement, "Hook", "flow"})
+var namesRead = slices.Concat(handedOver, machinery, values, askTheDaemon, []string{givenToARun, "Mutation", "thing", "question", appsNode, appsElement, "flow"})
 
 func namesGone(p *types.Package) (gone []string) {
 	for _, name := range namesRead {
@@ -184,11 +185,11 @@ func readExceptions(path string) ([]string, error) {
 	return names, nil
 }
 
-const appsElement, appsSubscriber = "makeWhatShouldExist", "subscribesEvaluators"
+const appsNode, appsElement, appsSubscriber = "appNode", "makeWhatShouldExist", "subscribes"
 
 var onlyTheAppCalls = []struct{ pkg, method, in, what string }{
 	{"/existing", "Becomes", appsElement, "makes what exists"},
-	{evaluating, "Wires", appsSubscriber, "says who hears an evaluator"},
+	{"/sequencer", "Subscribe", appsSubscriber, "says who hears what"},
 }
 
 func doesWhatOnlyTheAppDoes(p *packages.Package) (found []string) {
@@ -217,20 +218,37 @@ func doesWhatOnlyTheAppDoes(p *packages.Package) (found []string) {
 }
 
 func runsBesideTheFlow(p *packages.Package) (found []string) {
-	hook := p.Types.Scope().Lookup("Hook")
+	hook := lookedUpIn(p, "/sequencer", "Hook")
 	if hook == nil {
-		return nil
+		return []string{"sequencer.Hook: nothing is called that any more: say in tools/writes what took its place, or it checks nothing"}
+	}
+	for id, is := range p.TypesInfo.Uses {
+		if m, ok := is.(*types.Func); ok && m.Name() == "Fire" && m.Signature().Recv() != nil && types.Implements(m.Signature().Recv().Type(), hook) {
+			found = append(found, fmt.Sprintf("%s: this runs a hook by itself: only the sequencer does that, so say what happened, as an event the hook hears", p.Fset.Position(id.Pos())))
+		}
 	}
 	for _, is := range p.TypesInfo.Defs {
 		t, ok := is.(*types.TypeName)
 		if !ok || t.IsAlias() || t.Name() == "flow" || types.IsInterface(t.Type()) {
 			continue
 		}
-		if types.Implements(types.NewPointer(t.Type()), hook.Type().Underlying().(*types.Interface)) {
-			found = append(found, fmt.Sprintf("%s: %s is a Hook of its own: every hook is a flow, which says what triggers it and what it puts out", p.Fset.Position(t.Pos()), t.Name()))
+		if types.Implements(types.NewPointer(t.Type()), hook) {
+			found = append(found, fmt.Sprintf("%s: %s is a hook of its own: every hook is a flow, which says what triggers it and what it puts out", p.Fset.Position(t.Pos()), t.Name()))
 		}
 	}
 	return found
+}
+
+func lookedUpIn(p *packages.Package, pkg, name string) *types.Interface {
+	for path, in := range p.Imports {
+		if strings.HasSuffix(path, pkg) {
+			if t := in.Types.Scope().Lookup(name); t != nil {
+				is, _ := t.Type().Underlying().(*types.Interface)
+				return is
+			}
+		}
+	}
+	return nil
 }
 
 func flowOf(t types.Type) *types.Named {

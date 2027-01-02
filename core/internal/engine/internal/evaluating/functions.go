@@ -1,23 +1,29 @@
 package evaluating
 
 type Function[Out any] struct {
-	triggers func() []Trigger
-	given    func(look *Look) (Out, bool)
+	ins   []triggered
+	given func(look *Look) (Out, bool)
 }
 
-func (f Function[Out]) Triggers() []Trigger { return f.triggers() }
+func (f Function[Out]) Triggers() (all []Trigger) {
+	for _, in := range f.ins {
+		all = append(all, in.Triggers()...)
+	}
+	return all
+}
+
+func (f Function[Out]) RestsOn() (all []Trigger) {
+	for _, in := range f.ins {
+		all = append(all, in.RestsOn()...)
+	}
+	return all
+}
 
 func (f Function[Out]) Given(look *Look) (Out, bool) { return f.given(look) }
 
-type triggered interface{ Triggers() []Trigger }
-
-func triggersOf(ins ...triggered) func() []Trigger {
-	return func() (all []Trigger) {
-		for _, in := range ins {
-			all = append(all, in.Triggers()...)
-		}
-		return all
-	}
+type triggered interface {
+	Triggers() []Trigger
+	RestsOn() []Trigger
 }
 
 type taking struct {
@@ -33,7 +39,7 @@ func take[V any](t *taking, in Input[V]) (is V) {
 }
 
 func function[Out any](works func(t *taking) func() Out, ins ...triggered) Function[Out] {
-	return Function[Out]{triggersOf(ins...), func(look *Look) (out Out, known bool) {
+	return Function[Out]{ins, func(look *Look) (out Out, known bool) {
 		t := &taking{look, true}
 		if work := works(t); t.known {
 			return work(), true

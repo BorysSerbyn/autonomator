@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
@@ -48,15 +47,12 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		}
 	}
 	live.mcp = serve
-	a.hold(live).startsFrom(converted)
-	if err := live.settle(ctx); err != nil {
-		logf("loading what's installed: %v", err)
-	}
+	a.hold(live).startsFrom(ctx, converted)
 	if err := a.undoesHalfInstalledPages(ctx); err != nil {
 		logf("undoing a page that was being installed as the daemon stopped: %v", err)
 	}
 	d.pl = newPipeline(ctx, a)
-	live.mcpEndpoint().servesEarly(d.pl.runner)
+	live.mcpEndpoint().runsItsStreams(d.pl.runner)
 	asked.daemon = d
 	toRead, stopReading := context.WithCancel(ctx)
 	var reading sync.WaitGroup
@@ -65,12 +61,12 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		reading.Wait()
 	}()
 
-	readLocally := live.asksFor(ctx, d.whatsLocal()...)
+	live.looksAround(ctx)
 	takeUp := live.streamsToHandOn()
 	settled := live.begins(ctx)
-	reading.Go(func() { takeUp(d.pl.waits) })
-	reading.Go(func() { d.hearsAll(toRead, d.readsAndStreamsWithTheLoginPath(toRead), settled) })
-	_ = readLocally(ctx)
+	reading.Go(func() { takeUp(live.sequencer.WaitsUnder()) })
+	reading.Go(func() { d.hearsAll(toRead, settled) })
+	_ = live.onceLooked(ctx, func(s *Sensor) bool { return s.does.local })
 	asked.started()
 	select {
 	case <-ctx.Done():
@@ -107,66 +103,34 @@ func refusing(ctx context.Context, a *App) *daemon {
 	g := newGraph()
 	d := &daemon{live: g, runsNothing: true}
 	a.holding(g, whatRefuses)
-	if err := g.loop.OnceBuilt(ctx); err == nil {
-		_ = d.readsWhichVersion(ctx)
-	}
+	d.pl = newPipeline(ctx, a)
+	_ = g.sequencer.OnceBuilt(ctx)
+	_ = g.runStreams(ctx, d.pl.runner)
+	g.clock().runsItsStreams(d.pl.runner)
 	_ = g.writer.apply(&changeOf[*appNode]{g.theApp(), func(n *appNode) error { return errors.Join(n.started.holds(true), n.heardAll.holds(true)) }})
 	return d
 }
 
-func (d *daemon) readsWhichVersion(ctx context.Context) error {
-	return d.live.run(ctx, d.live.dataFolder().versioner)
-}
-
 func (d *daemon) keepRefusing(ctx context.Context) error {
-	return sysenv.Every(ctx, occurrence.TickEvery, func(at time.Time) error {
-		if err := d.readsWhichVersion(ctx); err != nil {
-			logf("reading which version converted the data folder: %v", err)
-		}
-		if why := d.refuses(); errors.Is(why, errNoLongerRefuses) {
-			return why
-		}
-		return d.live.writer.apply(&changeOf[*clockStream]{d.live.clock(), func(n *clockStream) error { return n.ticked.holds(timeRead{at: at}) }})
-	})
+	if d.live.state.Until(ctx, func() bool { return errors.Is(d.refuses(), errNoLongerRefuses) }) != nil {
+		return nil
+	}
+	return errNoLongerRefuses
 }
 
 func (d *daemon) readNow(ctx context.Context) error {
-	return errors.Join(d.live.run(ctx, d.live.readingHooks()...), d.live.looksAgainForCLIs(ctx))
+	return errors.Join(d.live.follows(ctx, aCheck.to(d.live.theApp())), d.live.looksAgainForCLIs(ctx))
 }
 
-func (d *daemon) readsAndStreamsWithTheLoginPath(ctx context.Context) (read func(context.Context) error) {
+func (d *daemon) hearsAll(ctx context.Context, settled func(context.Context) error) {
 	d.live.usesTheLoginPath(ctx)
-	read = d.live.asksFor(ctx, d.live.readingHooks()...)
 	if err := d.live.runStreams(ctx, d.pl.runner); err != nil {
 		logf("starting the streams: %v", err)
 	}
-	return read
-}
-
-func (d *daemon) hearsAll(ctx context.Context, read, settled func(context.Context) error) {
-	if err := errors.Join(read(ctx), settled(ctx)); ctx.Err() != nil {
-		return
-	} else if err != nil {
-		logf("reading everything as the daemon started: %v", err)
+	_ = errors.Join(d.live.onceLooked(ctx, func(*Sensor) bool { return true }), settled(ctx), d.live.readsOpenedApps(ctx))
+	if ctx.Err() == nil {
+		d.live.hasHeardAll()
 	}
-	d.live.hasHeardAll()
-}
-
-func (d *daemon) whatsLocal() (checks []Hook) {
-	for n := range all[*automation](d.live) {
-		if n.folder() != "" {
-			checks = append(checks, n.checker)
-		}
-	}
-	for s := range all[*SignIn](d.live) {
-		checks = append(checks, s.checker)
-	}
-	for n := range d.live.providersSetUp() {
-		if n.enabled() {
-			checks = append(checks, n.checker)
-		}
-	}
-	return append(checks, d.live.permissionSystem().checker, d.live.dataFolder().checker, d.live.appUpdate().checker)
 }
 
 func lockAlone(ctx context.Context, path string) (func(), error) {

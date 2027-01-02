@@ -11,8 +11,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
@@ -55,7 +55,7 @@ type signInReading struct {
 	state  signin.State
 }
 
-func (s *SignIn) read(_ context.Context, a *App, _ mainloop.Fired) (ownChange[*SignIn], error) {
+func (s *SignIn) read(_ context.Context, a *App, _ sequencer.Fired) (ownChange[*SignIn], error) {
 	set := a.signIns()
 	x, found := set.Find(s.name)
 	st := signin.State{SignedIn: true}
@@ -116,22 +116,9 @@ func (*signInsToStore) answer(_ context.Context, g *graph) (any, error) {
 	return g.app.signIns().List, nil
 }
 
-func (g *graph) checkWhatsDue(ctx context.Context) error {
-	var checks []Hook
-	for n := range all[thing](g) {
-		if of, says := n.(interface{ dueChecks() []Hook }); says {
-			checks = append(checks, of.dueChecks()...)
-		} else if !isChecked(n) && n.check() != nil {
-			checks = append(checks, n.check())
-		}
-	}
-	for _, x := range g.app.signIns().List {
-		if s := g.signIn(x.Name); s != nil && !s.isRead(x) {
-			checks = append(checks, s.checker)
-		}
-	}
-	followed := g.loop.GivesAndFollows(ctx, byHandNow(checks...)...)(ctx)
-	return errors.Join(followed, g.loop.OnceBuilt(ctx))
+func (s *SignIn) isToBeRead() bool {
+	x, known := s.g.app.signIns().Find(s.name)
+	return !isChecked(s) || known && !s.isRead(x)
 }
 
 func (s *SignIn) isRead(x signin.SignIn) bool {

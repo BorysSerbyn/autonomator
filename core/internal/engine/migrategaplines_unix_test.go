@@ -335,7 +335,7 @@ func TestWhatADeletedAutomationStillHadToRunIsAGap(t *testing.T) {
 			must(t, os.MkdirAll(a.Layout.Automations(), 0o700))
 			must(t, theToDoListIsGone(&App{Layout: a.Layout}, nil))
 			b := a.reloaded(t)
-			tick := ticksOn(t, pipelineOf(t, b))
+			tick := ticksOf(t, b)
 			still := map[string]string{"expects": missed.Key(), "hourly": occurrence.Key(ago(2))}
 			for name := range still {
 				waitUntil(t, "a line of "+name, func() bool {
@@ -347,7 +347,7 @@ func TestWhatADeletedAutomationStillHadToRunIsAGap(t *testing.T) {
 			must(t, os.Rename(deleted, a.Layout.Automations()))
 			must(t, b.graph.settle(t.Context()))
 			for name, want := range still {
-				b.graph.automation(name).history().looksForItsGaps(t.Context())
+				looksBack(b.graph.automation(name).history())
 				gaps := ok(asked(b).Gaps(name, time.Now()))(t)
 				if len(gaps) != 1 || gaps[0].Occurrence != want || !strings.Contains(gaps[0].Reason, "it was deleted") {
 					t.Errorf("once %s is back, its gaps are %+v, want one of %s", name, gaps, want)

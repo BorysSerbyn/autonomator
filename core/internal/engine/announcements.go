@@ -4,7 +4,6 @@ type appStream struct {
 	leafOfTheApp
 	tending
 	name  string
-	told  subscribedTo
 	lines func(*graph) source
 }
 

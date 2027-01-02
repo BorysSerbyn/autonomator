@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -15,40 +15,47 @@ import (
 const itsPlace = "place"
 
 func (n *automation) keepsItsPlace(g *graph) {
-	onTheClock := evaluating.Of2(&n.definition, &n.place, hasAPlace)
+	onTheClock := g.evaluator(n, "whether it's on the clock", evaluating.Of2(&n.definition, &n.place, isOnTheClock))
 	g.sensor(n, does("keep the place of automation "+n.name+" on the clock").shortly("keep its place on the clock"), n.hearsTheClock, onStream(theClock).onlyWhile(onTheClock))
 	g.controller(n, does("keep the place of automation "+n.name+" as it's turned off or edited").shortly("keep its place as it's turned off or edited"), n.placeAsItChanges, changeTo(n).onlyWhile(onTheClock))
 }
 
-func hasAPlace(def *automationDefinition, place *occurrence.Place) bool {
+func isOnTheClock(def *automationDefinition, place *occurrence.Place) bool {
 	return def.runs() && (def.Config.Schedule != "" || def.Config.Expect.Set()) || place != nil && place.Kept() != nil
 }
 
-func (n *automation) hearsTheClock(_ context.Context, _ *App, by mainloop.Fired) (ownChange[*automation], error) {
+func (n *automation) hearsTheClock(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*automation], error) {
+	var ticks []occurrence.Tick
 	for _, ev := range by.Observed {
 		if t, ticked := occurrence.TickOf(ev); ticked {
-			return n.movesOn(func(occurrence.Place) occurrence.Tick { return t }), nil
+			ticks = append(ticks, t)
 		}
 	}
-	return nil, nil
+	return n.movesOn(func(occurrence.Place) []occurrence.Tick { return ticks }), nil
 }
 
 func (n *automation) placeAsItChanges(context.Context, *App, tryAgain) (ownChange[*automation], error) {
 	if !n.isAt().Hears {
 		return nil, nil
 	}
-	return n.movesOn(func(is occurrence.Place) occurrence.Tick {
+	return n.movesOn(func(is occurrence.Place) []occurrence.Tick {
 		heardUpTo := occurrence.Later(n.g.clock().read().at, is.UpTo)
-		return occurrence.Tick{Since: heardUpTo, At: heardUpTo}
+		return []occurrence.Tick{{Since: heardUpTo, At: heardUpTo}}
 	}), nil
 }
 
-func (n *automation) movesOn(by func(is occurrence.Place) occurrence.Tick) ownChange[*automation] {
-	next := func() occurrence.Place { return n.listener().MovesOn(by(n.isAt()), n.isAt()) }
+func (n *automation) movesOn(by func(is occurrence.Place) []occurrence.Tick) ownChange[*automation] {
+	next := func() occurrence.Place {
+		is := n.isAt()
+		for _, t := range by(is) {
+			is = n.listener().MovesOn(t, is)
+		}
+		return is
+	}
 	if evaluating.Same(next(), n.isAt()) {
 		return nil
 	}
-	return func(n *automation) error { return n.place.holds(next()) }
+	return func(n *automation) error { n.isNowAt(new(next())); return nil }
 }
 
 func (n *automation) listener() occurrence.Listener {

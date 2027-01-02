@@ -9,11 +9,9 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
@@ -34,14 +32,21 @@ func (h *heard) state(name string) streams.StreamState {
 	return h.states[name]
 }
 
-func (h *heard) change(name string, r streams.Read) []occurrence.Observed {
+func (h *heard) change(name string, r streams.Read) {
 	h.held.Lock()
 	defer h.held.Unlock()
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	h.reads = append(h.reads, r)
 	st := h.states[name]
 	fresh, _ := r.To(&st, h.log(name), streams.NoOne)
 	h.states[name] = st
-	return fresh
+	for _, ev := range fresh {
+		h.events = append(h.events, name+"/"+ev.ID)
+	}
+	if !r.Failed.IsZero() {
+		h.logged = append(h.logged, r.Failed.String())
+	}
 }
 
 func (h *heard) streamLog(name string) streams.Log {
@@ -67,19 +72,11 @@ func (h *heard) Logged() string {
 func testRunner(t *testing.T) (*streams.Runner, *heard) {
 	t.Helper()
 	h := &heard{states: map[string]streams.StreamState{}, logs: map[string]streams.Log{}, dir: t.TempDir()}
-	r := &streams.Runner{Under: t.Context(), Ended: func(string) {}, State: h.state, StreamLog: h.streamLog, Change: h.change, Awake: func() bool { return true },
-		Slept: func(time.Time) bool { return false }, AwakePoll: time.Millisecond, MinBackoff: time.Millisecond,
+	r := &streams.Runner{Under: t.Context(), Ended: func(string) {}, StreamLog: h.streamLog, Change: h.change, UntilAwake: func(context.Context) bool { return true }, MinBackoff: time.Millisecond,
 		Log: func(format string, args ...any) {
 			h.mu.Lock()
 			defer h.mu.Unlock()
 			h.logged = append(h.logged, fmt.Sprintf(format, args...))
-		},
-		Heard: func(w string, evs []occurrence.Observed) {
-			h.mu.Lock()
-			defer h.mu.Unlock()
-			for _, ev := range evs {
-				h.events = append(h.events, w+"/"+ev.ID)
-			}
 		}}
 	t.Cleanup(r.Stop)
 	return r, h
@@ -120,17 +117,14 @@ func waitUntil(t *testing.T, what string, cond func() bool) {
 
 func TestRunnerWaitsUntilFullyAwake(t *testing.T) {
 	r, _ := testRunner(t)
-	var awake atomic.Bool
-	checked := make(chan struct{}, 1)
-	r.Awake = func() bool {
-		select {
-		case checked <- struct{}{}:
-		default:
-		}
-		return awake.Load()
+	checked, awake := make(chan struct{}), make(chan struct{})
+	r.UntilAwake = func(context.Context) bool {
+		close(checked)
+		<-awake
+		return true
 	}
 	read := make(chan struct{}, 1)
-	startAll(r, []streams.Run{{Stream: streams.Stream{Name: "cal", Mode: streams.ModePoll, Interval: time.Hour, Timeout: time.Second,
+	startAll(r, []streams.Run{{Stream: streams.Stream{Name: "cal", Mode: streams.ModeLive,
 		Open: func() (streams.Lines, error) {
 			select {
 			case read <- struct{}{}:
@@ -139,51 +133,39 @@ func TestRunnerWaitsUntilFullyAwake(t *testing.T) {
 			return nil, errors.New("not opened")
 		}}}})
 	<-checked
-	<-checked
 	select {
 	case <-read:
-		t.Fatal("polled in a maintenance wake")
+		t.Fatal("started in a maintenance wake")
 	default:
 	}
-	awake.Store(true)
+	r.UntilAwake = func(context.Context) bool { return true }
+	close(awake)
 	<-read
 }
 
-func TestAPollIsReadWithItsCursor(t *testing.T) {
-	r, h := testRunner(t)
-	var mu sync.Mutex
-	var given []string
-	startAll(r, []streams.Run{{Stream: streams.Stream{Name: "cal", Mode: streams.ModePoll, Interval: 10 * time.Millisecond, Timeout: time.Second,
-		Open: streams.Reading(func(_ context.Context, cursor string, w io.Writer) error {
-			mu.Lock()
-			given = append(given, cursor)
-			mu.Unlock()
-			_, err := io.WriteString(w, `{"id":"e1","type":"meeting.started","data":{"title":"Standup"}}`+"\n\n"+`{"id":"e2","type":"meeting.started"}`+"\n"+`{"cursor":"after-e2"}`+"\n")
-			return err
-		})}}})
-	waitUntil(t, "a second poll", func() bool { mu.Lock(); defer mu.Unlock(); return len(given) >= 2 })
-	mu.Lock()
-	defer mu.Unlock()
-	if !slices.Equal(given[:2], []string{"", "after-e2"}) || !slices.Equal(h.Events(), []string{"cal/e1", "cal/e2"}) {
-		t.Fatalf("given %q, heard %v", given, h.Events())
+func TestAPollReadsWhatsNewSinceItsCursorOrSaysWhatFailed(t *testing.T) {
+	poll := func(lines streams.Lines) streams.Read {
+		cal := streams.Stream{Name: "cal", Mode: streams.ModePoll, Timeout: 20 * time.Millisecond, Open: streams.Reading(lines)}
+		return cal.Poll(t.Context(), "after-e0", func(string, ...any) {})
 	}
-}
-
-func TestAPollThatFailsIsTheStreamsError(t *testing.T) {
-	r, h := testRunner(t)
-	poll := func(name string, timeout time.Duration, lines streams.Lines) streams.Run {
-		return streams.Run{Stream: streams.Stream{Name: name, Mode: streams.ModePoll, Interval: time.Hour, Timeout: timeout, Open: streams.Reading(lines)}}
+	is := poll(func(_ context.Context, cursor string, w io.Writer) error {
+		_, err := fmt.Fprintf(w, `{"id":"since %s","type":"meeting.started","data":{"title":"Standup"}}`+"\n\n"+`{"id":"e2","type":"meeting.started"}`+"\n"+`{"cursor":"after-e2"}`+"\n", cursor)
+		return err
+	})
+	if len(is.Events) != 2 || is.Events[0].ID != "since after-e0" || is.Events[1].Stream != "cal" || *is.Cursor != "after-e2" || !is.Worked {
+		t.Fatalf("read %+v", is)
 	}
-	startAll(r, []streams.Run{
-		poll("failed", time.Second, func(context.Context, string, io.Writer) error { return errors.New("exit status 3") }),
-		poll("slow", 20*time.Millisecond, func(ctx context.Context, _ string, _ io.Writer) error { <-ctx.Done(); return ctx.Err() }),
-		poll("junk", time.Second, func(_ context.Context, _ string, w io.Writer) error {
+	for want, lines := range map[string]streams.Lines{
+		"exit status 3": func(context.Context, string, io.Writer) error { return errors.New("exit status 3") },
+		"took longer":   func(ctx context.Context, _ string, _ io.Writer) error { <-ctx.Done(); return ctx.Err() },
+		"line 1": func(_ context.Context, _ string, w io.Writer) error {
 			_, err := io.WriteString(w, "hello\n")
 			return err
-		}),
-	})
-	for name, want := range map[string]string{"failed": "exit status 3", "slow": "took longer", "junk": "line 1"} {
-		waitUntil(t, name+"'s error", func() bool { return strings.Contains(failing(h, name), want) })
+		},
+	} {
+		if is := poll(lines); !strings.Contains(is.Failed.String(), want) || is.Cursor != nil || is.Worked {
+			t.Errorf("%s: read %+v", want, is)
+		}
 	}
 }
 

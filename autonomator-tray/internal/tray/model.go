@@ -154,16 +154,25 @@ func Menu(name, version string, s *contract.RunStatus, rows []contract.HookView,
 	)
 }
 
-func statusItems(s *contract.RunStatus, now time.Time) []MenuItem {
+func Says(s *contract.RunStatus, now time.Time) (says []string) {
 	if !Responding(s, now) {
-		return []MenuItem{{Text: "Not responding"}}
+		return []string{"Not responding"}
 	}
-	reaching := cli.Reaching(s)
-	if len(reaching) == 0 {
-		return []MenuItem{{Text: shorten(cli.Head(s).Summary)}}
+	for _, r := range cli.Reaching(s) {
+		says = append(says, r.Text)
+	}
+	if len(says) == 0 {
+		return []string{cli.Head(s).Summary}
+	}
+	return says
+}
+
+func statusItems(s *contract.RunStatus, now time.Time) []MenuItem {
+	if !Responding(s, now) || len(cli.Reaching(s)) == 0 {
+		return []MenuItem{{Text: shorten(Says(s, now)[0])}}
 	}
 	var items []MenuItem
-	for _, r := range reaching {
+	for _, r := range cli.Reaching(s) {
 		items = append(items, MenuItem{Text: shorten(r.Text), Health: r.Health, Action: Target(r.RunStatusTarget)})
 	}
 	return items

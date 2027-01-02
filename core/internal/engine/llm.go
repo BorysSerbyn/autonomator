@@ -17,8 +17,8 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
@@ -208,7 +208,7 @@ const folderAnswersWithin = 5 * time.Second
 
 var isAFolder = sysenv.IsAFolder
 
-func (n *automation) checkFolder(ctx context.Context, _ *App, _ mainloop.Fired) (ownChange[*automation], error) {
+func (n *automation) checkFolder(ctx context.Context, _ *App, _ sequencer.Fired) (ownChange[*automation], error) {
 	read := folderRead{path: n.folder()}
 	if read.path == "" {
 		return nil, nil
@@ -246,16 +246,6 @@ func (n *automation) folderHangs(def *automationDefinition, read *folderRead) *p
 		p.Severity, p.Quiet, p.PassesPause = problem.Error, false, false
 	}
 	return p
-}
-
-func (n *automation) dueChecks() (checks []Hook) {
-	if n.folderUnchecked() {
-		checks = append(checks, n.checker)
-	}
-	if n.awaitsPing() {
-		checks = append(checks, n.pinger)
-	}
-	return checks
 }
 
 func checkPrompt(rd *readiness) {

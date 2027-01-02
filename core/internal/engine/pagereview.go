@@ -335,7 +335,7 @@ func (a *App) installPageHere(ctx context.Context, id, shown string, log io.Writ
 	for _, key := range slices.Sorted(maps.Keys(r.approvals)) {
 		if n, is := a.graph.exists.At(key).(*automation); is {
 			var not wontStart
-			if errors.As(n.canStart(ctx, onlyLooks), &not) {
+			if n.looksFirst(ctx); errors.As(n.canStart(), &not) {
 				unmet = append(unmet, not.because...)
 			}
 		}

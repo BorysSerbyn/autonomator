@@ -1,10 +1,19 @@
 package engine
 
-import "github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
+import (
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+)
 
-func (g *graph) stands(h mainloop.Hook) bool {
-	of := h.(Hook).of()
+func (g *graph) stands(h sequencer.Hook) bool {
+	of := whatHas(h)
 	return of == nil || g.exists.At(of.Key()) == of
+}
+
+func (g *graph) standsNoMore(h sequencer.Hook) bool { return !g.stands(h) }
+
+func whatHas(h sequencer.Hook) statustree.Node {
+	return h.(interface{ of() statustree.Node }).of()
 }
 
 func (g *graph) hooks(yield func(Hook) bool) {

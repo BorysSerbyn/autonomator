@@ -146,6 +146,16 @@ func (l Log) changes(e logEntry) error {
 
 func (l Log) Tells(says func()) { l.a.Tells(says) }
 
+func (l Log) TellsOfFailing(says func()) {
+	was := l.Failing()
+	l.Tells(func() {
+		if is := l.Failing(); is != was {
+			was = is
+			says()
+		}
+	})
+}
+
 func (l Log) has(id string, now time.Time) bool {
 	_, ok := l.a.Newest(func(e logEntry) bool { return e.Event == id && now.Sub(e.At) <= SeenFor })
 	return ok

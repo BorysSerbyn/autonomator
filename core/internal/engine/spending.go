@@ -54,7 +54,7 @@ func (n *spending) joined(g *graph) {
 		logf("the week's spend can't all be read: %v", err)
 	}
 	n.spent.Store(spent)
-	g.tells(n, "what runs cost", spent, whoeverNamesIt)
+	g.movesWith(spent, partOf(n.Key(), "what runs cost"))
 }
 
 func (n *spending) spends() *archive.Archive[spend] { return n.spent.Load() }
@@ -85,6 +85,8 @@ func (n *spending) uncounted() (more []spend) {
 func (s spend) isFor(as spend) bool {
 	return s.StartedAt.Equal(as.StartedAt) && s.CostUSD == as.CostUSD
 }
+
+var whatRunsCost = changeAcrossThings("what runs cost")
 
 func (n *spending) countsWhatRunsCost(context.Context, *App, tryAgain) (ownChange[*spending], error) {
 	if len(n.uncounted()) == 0 {

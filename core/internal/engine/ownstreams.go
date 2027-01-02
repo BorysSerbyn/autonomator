@@ -3,58 +3,54 @@ package engine
 import (
 	"context"
 	"io"
+	"reflect"
+	"slices"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/watch"
 	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
-func (g *graph) stream(of thing, name string, from source, on ...fromStateChange) *heldStream {
+func (g *graph) stream(of thing, name string, from source) *heldStream {
 	b, logs := builtIn(name)
 	if !logs {
 		b = builtInStream{streams.Stream{Name: name, Mode: streams.ModeLive, LineCap: serve.MaxMessage}, name}
-		if name == theClock {
+		if slices.Contains([]string{theClock, itsTime, eachSecond}, name) {
 			b.doing = "tell the time"
 		}
 	}
-	s := &heldStream{stateAndLog: stateAndLog{inMemory: !logs}, Stream: b.Stream, doing: b.doing, from: from}
-	its, called := "its subscribers", "it"
+	s := &heldStream{stateAndLog: stateAndLog{inMemory: !logs}, Stream: b.Stream, doing: b.doing, from: from, goal: streamGoal{stream: name}}
+	called := "it"
 	if len(of.tendedBy().streams) > 0 {
-		its, called = "the subscribers of "+name, name
+		called = name
 	}
 	of.tendedBy().streams = append(of.tendedBy().streams, s)
-	g.keepsSubscribers(of, name, does("keep the subscribers of "+name+" of "+calledByKey(of.Key())).shortly("keep "+its), func(of thing) *subscribedTo { return &heldBy(of, name).subscribedTo })
-	g.starts(of, g.actuator(of, does("start and stop "+name+" of "+calledByKey(of.Key())).shortly("start and stop "+called), said.Text{}, pace{}, g.startsAndStops(of, name, s.needed), changeTo(of), append(on, changeTo(&configFile{}))...))
+	g.holdsState(reflect.ValueOf(s).Elem(), of.Key(), name)
+	g.runs(of, called, does("start and stop "+name+" of "+calledByKey(of.Key())).shortly("start and stop "+called), func(of thing) *streamGoal { return &heldBy(of, name).goal }, evaluating.Of1(from.of, byItself), s.opens)
 	if logs {
-		g.prunes(of, does("prune the log of "+name).shortly("prune its log"), pruneLog(of, func(of thing) *stateAndLog { return heldBy(of, name) }))
-		g.letsGoOfWhatEnded(of, name, func(of thing) *stateAndLog { return heldBy(of, name) })
+		g.prunes(of, does("prune the log of "+name).shortly("prune its log"), pruneLog(of, func(of thing) *stateAndLog { return &heldBy(of, name).stateAndLog }))
+		g.letsGoOfWhatEnded(of, name, func(of thing) *stateAndLog { return &heldBy(of, name).stateAndLog })
 	}
 	return s
 }
 
-func (g *graph) starts(of thing, starter *Actuator) {
-	of.tendedBy().starters = append(of.tendedBy().starters, starter)
-}
-
-func heldBy(of thing, stream string) *stateAndLog {
+func heldBy(of thing, stream string) *heldStream {
 	for _, s := range of.tendedBy().streams {
 		if s.Name == stream {
-			return &s.stateAndLog
+			return s
 		}
 	}
-	return &stateAndLog{}
+	return &heldStream{}
 }
 
 func always(lines streams.Lines) source {
-	return func() (streams.Lines, string, bool) { return lines, "", true }
+	return reads(evaluating.Fixed(true), func(bool) streams.Lines { return lines })
 }
 
 func watching(paths func() []string) streams.Lines {
 	return func(ctx context.Context, _ string, w io.Writer) error { return watch.Print(ctx, w, paths, watch.Every) }
 }
-
-const watchingMyFiles = "watch the installations"
 
 func watchMyFiles(l Layout) streams.Lines {
 	return watching(func() []string {
@@ -64,16 +60,4 @@ func watchMyFiles(l Layout) streams.Lines {
 		}
 		return paths
 	})
-}
-
-func (g *graph) readingHooks() []Hook {
-	var out []Hook
-	for n := range all[thing](g) {
-		for _, s := range n.tendedBy().sensors {
-			if s.inForce() {
-				out = append(out, s)
-			}
-		}
-	}
-	return out
 }

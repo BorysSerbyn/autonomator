@@ -38,13 +38,13 @@ func TestWhatTurnsRedAndRecoversAtOnceIsToldBoth(t *testing.T) {
 	ended := func(name string, outcome runstatus.Outcome) {
 		now := time.Now()
 		recordRun(a, occurrence.At(name, occurrence.Manual, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: outcome})
-		p.loop.Going.Wait()
+		p.sequencer.Going.Wait()
 	}
 	ended("one", runstatus.OutcomeSuccess)
 	ended("one", runstatus.OutcomeFailed)
 	ended("two", runstatus.OutcomeFailed)
 	ended("one", runstatus.OutcomeSuccess)
-	p.loop.Going.Wait()
+	p.sequencer.Going.Wait()
 	var told []string
 	for _, n := range notificationsOf(t, a) {
 		told = append(told, n.Title)
@@ -62,7 +62,7 @@ func TestARunChangesTheVerdictOnlyOnceItEnds(t *testing.T) {
 		addOnEvents(t, a, "notes", "program.yaml", recordingHook+"each-run: "+eachRun+"\n",
 			"read ev; id=${ev#*'\"id\":\"'}; id=${id%%'\"'*}\nwhile [ ! -e '"+gate+"'$id ]; do sleep 0.01; done\nexit $(cat '"+gate+"'$id)\n")
 		p := listen(t, a)
-		p.loop.Going.Wait()
+		p.sequencer.Going.Wait()
 		verdict, told, runs := runstatus.HealthOK, []string(nil), 0
 		shows := func(when string, running bool) {
 			t.Helper()
@@ -80,7 +80,7 @@ func TestARunChangesTheVerdictOnlyOnceItEnds(t *testing.T) {
 			now, id := time.Now(), fmt.Sprint("m", runs)
 			runs++
 			waits := nowGoes(t, a, "notes", runstatus.Run{ID: "notes/waits", StartedAt: now, QueuedAt: &now, Outcome: runstatus.OutcomeQueued})
-			p.loop.Going.Wait()
+			p.sequencer.Going.Wait()
 			shows("while a run waits", false)
 			x := a.graph.automation("notes")
 			worked(t, waits.ends())
@@ -93,7 +93,7 @@ func TestARunChangesTheVerdictOnlyOnceItEnds(t *testing.T) {
 			if err := os.WriteFile(gate+id, []byte(exits), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			p.loop.Going.Wait()
+			p.sequencer.Going.Wait()
 			verdict, told = becomes, append(told, tells...)
 			shows("once a run exited with "+exits, false)
 		}
@@ -110,10 +110,10 @@ func TestANotificationKnowsWhichChangeItTellsOf(t *testing.T) {
 	a := testApp(t)
 	trustedProgram(t, a, "one", "", "true\n")
 	p := pipelineOf(t, a)
-	p.loop.Going.Wait()
+	p.sequencer.Going.Wait()
 	now := time.Now()
 	recordRun(a, occurrence.At("one", occurrence.Manual, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeFailed})
-	p.loop.Going.Wait()
+	p.sequencer.Going.Wait()
 	changes := a.graph.evaluatorsFacts().Changes
 	notified := slices.IndexFunc(changes, func(c ChangeFacts) bool { return slices.Contains(c.State, partOf(notifyToolKey, theNotices)) })
 	if notified < 0 || changes[notified].Because == nil {
@@ -136,10 +136,10 @@ func TestTheLogSaysWhatTurnedEachOneRed(t *testing.T) {
 	}
 	p := pipelineOf(t, a)
 	ended := func(name string, outcome runstatus.Outcome) string {
-		p.loop.Going.Wait()
+		p.sequencer.Going.Wait()
 		before, now := len(logged()), time.Now()
 		recordRun(a, occurrence.At(name, occurrence.Manual, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: outcome})
-		p.loop.Going.Wait()
+		p.sequencer.Going.Wait()
 		return logged()[before:]
 	}
 	whatsAbove := map[string][]string{"one": {", core: status → red\n", "core: status with the remotes → red\n"}, "two": {": status → red\n", " more ran\n"}}
@@ -172,11 +172,11 @@ func TestNothingIsLoggedRedBeforeTheAppShowsIt(t *testing.T) {
 	ended := func(name string, outcome runstatus.Outcome) {
 		now := time.Now()
 		recordRun(a, occurrence.At(name, occurrence.Manual, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: outcome})
-		g.loop.Going.Wait()
+		g.sequencer.Going.Wait()
 	}
 	p := newPipeline(t.Context(), a)
 	t.Cleanup(p.stop)
-	_ = g.writer.applyAndAwait(t.Context(), &everythingChanged{})
+	_ = g.appliesAndSettles(t.Context(), &everythingChanged{})
 	worked(t, g.begins(t.Context())(t.Context()))
 	ended("one", runstatus.OutcomeFailed)
 	ended("two", runstatus.OutcomeFailed)
@@ -185,7 +185,7 @@ func TestNothingIsLoggedRedBeforeTheAppShowsIt(t *testing.T) {
 		t.Errorf("while the app is grey, it's logged that something is red:\n%s", said)
 	}
 	g.hasHeardAll()
-	g.loop.Going.Wait()
+	g.sequencer.Going.Wait()
 	if said := logged(); !strings.Contains(said, "turned red: automation:one, once history:one: runs") || strings.Contains(said, "automation:two") {
 		t.Errorf("once it isn't grey, one is red and two isn't:\n%s", said)
 	}
@@ -208,14 +208,14 @@ func TestARemotesRedIsPutDownToWhatTheRemoteSaid(t *testing.T) {
 	}
 	broke := runstatus.Reason{Text: "gmail can't be reached", Health: runstatus.HealthError, Node: "plugin:gmail"}
 	hears(remote.Heard{Message: remote.Message{Type: "connected"}})
-	g.loop.Going.Wait()
+	g.sequencer.Going.Wait()
 	now := time.Now()
 	recordRun(a, occurrence.At("one", occurrence.OnEvent, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeSuccess})
 	hears(remote.Heard{Message: remote.Message{Type: "status", Status: &runstatus.Status{Nodes: []runstatus.Node{
 		{Key: "core", Status: runstatus.NodeStatus{Health: runstatus.HealthError}, ProblemsBelow: []runstatus.Reason{broke}, Below: []string{"plugin:gmail"}},
 		{Key: "plugin:gmail", Name: "gmail", Status: runstatus.NodeStatus{Health: runstatus.HealthError}, Problems: []runstatus.Reason{broke}},
 	}}}})
-	g.loop.Going.Wait()
+	g.sequencer.Going.Wait()
 	_, said, _ := strings.Cut(logged(), "turned red: ")
 	if !strings.HasPrefix(said, "plugin:homelab:gmail, once remote:homelab: ") || strings.Contains(said, "automation:one") {
 		t.Errorf("what turned a remote's plugin red:\n%s", said)
@@ -226,7 +226,7 @@ func TestAHookThatTellsOfTheStatusAndFailsShowsWhereItBelongs(t *testing.T) {
 	a := testApp(t)
 	a.LoadInstallations()
 	worked(t, a.graph.begins(t.Context())(t.Context()))
-	a.graph.loop.Close()
+	a.graph.sequencer.Close()
 	logs, _ := hookNamed(a.graph, LogsTheStatus).(*Reporter)
 	logs.record("", errors.New("no"))
 	notifies, _ := hookNamed(a.graph, NotifiesOfTheStatus).(*Controller)
@@ -267,6 +267,7 @@ func (w listening) says(health map[string]runstatus.Health, want ...string) {
 
 func (w listening) runs(name string) error {
 	n := w.a.graph.automation(name)
+	n.triesFirst(w.t.Context())
 	return w.goes(n, occurrence.At(name, occurrence.Manual, time.Now()))
 }
 
@@ -369,8 +370,8 @@ func TestABrokenProviderIsRedAndToldOnceWhateverUsesItUntilItsDisabled(t *testin
 	providers := func(names ...string) {
 		t.Helper()
 		for _, name := range names {
-			worked(t, a.graph.run(t.Context(), a.graph.provider(name).checker))
-			worked(t, a.graph.run(t.Context(), a.graph.provider(name).asker))
+			worked(t, a.graph.says(t.Context(), aCheck.to(a.graph.provider(name))))
+			worked(t, a.graph.says(t.Context(), theModels.to(a.graph.provider(name))))
 		}
 	}
 	providers("mine", testProvider)
@@ -501,6 +502,8 @@ func TestASignInRefusedInTheMiddleOfARunIsToldAsItsOwn(t *testing.T) {
 			if err := w.runs("agenda"); err == nil || w.a.graph.automation("agenda").lastRun().StoppedBy != "sign-in:cal" {
 				t.Fatalf("%v, recorded as %+v", err, w.a.graph.automation("agenda").lastRun())
 			}
+			w.says(nil, "agenda needs a sign-in")
+			w.checks(w.a.graph.signIn("cal"))
 			w.says(map[string]runstatus.Health{"digest": red}, "cal isn't signed in")
 			w.stopped("digest")
 			w.says(nil)

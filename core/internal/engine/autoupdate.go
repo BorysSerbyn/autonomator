@@ -8,15 +8,16 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/mainloop"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
@@ -43,7 +44,7 @@ var readLatestRelease = func(ctx context.Context, a *App) (*releaseRead, error) 
 	return read, err
 }
 
-func readRelease(ctx context.Context, a *App, _ mainloop.Fired) (ownChange[*appUpdate], error) {
+func readRelease(ctx context.Context, a *App, _ sequencer.Fired) (ownChange[*appUpdate], error) {
 	if product.ReleaseRepo == "" {
 		return nil, nil
 	}
@@ -167,7 +168,6 @@ func (c *Client) WatchUpdateStatus(ctx context.Context, each func(UpdateFacts, e
 }
 
 const (
-	updateReadEvery  = 30 * time.Second
 	updateWaitsEvery = time.Minute
 )
 
@@ -187,8 +187,6 @@ func (*appUpdate) Name() string             { return "installed app" }
 func (n *appUpdate) Key() string            { return n.Name() }
 func (*appUpdate) Target() runstatus.Target { return runstatus.Target{Action: "show-updates"} }
 
-func (n *appUpdate) along() any { return linesAndWhatExists{n.lines.Load(), n.g.theApp().exists.Now()} }
-
 func appUpdateJudged(a *update.Attempt, now time.Time, hooks hooksGo) (v statustree.Verdict) {
 	if a != nil {
 		if tag, why, _ := a.Failed(now); tag != "" && update.Newer(product.Version, tag) {
@@ -199,7 +197,7 @@ func appUpdateJudged(a *update.Attempt, now time.Time, hooks hooksGo) (v statust
 	return hooks.shownIn(v)
 }
 
-func readUpdate(_ context.Context, a *App, _ mainloop.Fired) (ownChange[*appUpdate], error) {
+func readUpdate(_ context.Context, a *App, _ sequencer.Fired) (ownChange[*appUpdate], error) {
 	blocked := autoBlocked()
 	attempt, err := a.Layout.updateAttempt()
 	return func(n *appUpdate) error {
@@ -249,7 +247,7 @@ type updatesStand struct {
 }
 
 func (n *appUpdate) saysWhereItStands(g *graph) {
-	automatic := evaluating.State(partOf((&configFile{}).Key(), "content"), func() bool { return g.app.Settings().Bool(AutoUpdateSetting) })
+	automatic := evaluating.Of1(g.settings(), func(set settings.Values) bool { return set.Bool(AutoUpdateSetting) })
 	tried := evaluating.Of2(&n.attempt, evaluating.Fixed(&update.Attempt{Log: g.app.Layout.UpdateLog()}), func(read, none *update.Attempt) *update.Attempt { return cmp.Or(read, none) })
 	n.stands = g.evaluator(n, "where updates stand", evaluating.Of6(automatic, &n.blocked, &n.release, tried, g.whatRuns(), g.theTime(), whereUpdatesStand))
 	g.letsFollow(askUpdates, n, n.stands, func(is *updatesStand, _ struct{}) (*UpdateFacts, error) { return &is.UpdateFacts, nil })

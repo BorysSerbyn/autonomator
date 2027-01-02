@@ -65,7 +65,7 @@ func TestTheAppsOwnWriteOfAProgramsFolderIsntNoticedAsAChange(t *testing.T) {
 	}
 	dir := filepath.Dir(Streams.file(a.Layout, "keys"))
 	var changed []string
-	a.graph.afterEachChange(func(keys []string, _ bool) {
+	a.graph.afterEachChange(func(keys []string) {
 		changed = append(changed, keys...)
 	})
 	if err := a.graph.settle(t.Context()); err != nil || len(changed) != 0 {

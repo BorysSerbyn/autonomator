@@ -22,11 +22,6 @@ func (g *graph) streamCalled(name string) (of thing, read *stateAndLog) {
 	return nil, &stateAndLog{}
 }
 
-func (g *graph) streamRead(name string) streams.StreamState {
-	_, read := g.streamCalled(name)
-	return read.state()
-}
-
 func (g *graph) streamLog(name string) streams.Log {
 	_, read := g.streamCalled(name)
 	return read.log()
@@ -61,13 +56,12 @@ func (g *graph) eachLog(do func(stream string, log streams.Log)) {
 type streamEnded struct{ name string }
 
 func (c *streamEnded) apply(g *graph) error {
-	if of, read := g.streamCalled(c.name); of != nil && !isInstalledStream(of) {
+	of, read := g.streamCalled(c.name)
+	if _, installed := of.(*Stream); of != nil && !installed {
 		read.close()
 	}
 	return nil
 }
-
-func isInstalledStream(of thing) bool { _, is := of.(*Stream); return is }
 
 type dismissedStreamError struct{ Name string }
 
