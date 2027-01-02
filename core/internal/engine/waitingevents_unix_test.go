@@ -22,6 +22,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -665,7 +666,9 @@ func TestABurstThatWontRunIsTurnedAwayAFewAtATimeAndNoneIsForgotten(t *testing.T
 				waits[i] = event(fmt.Sprint(i), "meeting.started", heard)
 				waits[i].Heard = heard
 			}
-			must(t, a.graph.writer.apply(&changeOf[*runHistory]{n.history(), func(*runHistory) error { return n.holdsUp(occurrence.Of(n.name, occurrence.OnEvent, waits...)) }}))
+			must(t, a.graph.writer.apply(&changeOf[*runHistory]{n.history(), func(w state.Write, _ *runHistory) error {
+				return n.holdsUp(w, occurrence.Of(n.name, occurrence.OnEvent, waits...))
+			}}))
 			if what == "it's stopped" {
 				ok(n.turnsAwayWhatWaits(stoppedWhileWaiting))(t)
 			} else {

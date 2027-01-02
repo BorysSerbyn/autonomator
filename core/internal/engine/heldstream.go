@@ -2,15 +2,15 @@ package engine
 
 import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 type stateAndLog struct {
-	read   value[streams.StreamState]
-	opened value[streams.Log]
+	read   state.Value[streams.StreamState]
+	opened state.Value[streams.Log]
 }
 
 func (n *stateAndLog) state() streams.StreamState {
@@ -27,13 +27,13 @@ func (n *stateAndLog) log() streams.Log {
 	return streams.Log{}
 }
 
-func (n *stateAndLog) openLog(g *graph, of statustree.Node, stream string) {
+func (n *stateAndLog) opensLog(g *graph, of thing, stream string) {
 	opened, err := streams.OpenLog(g.app.Layout.StreamLog(stream))
 	if err != nil {
 		logf("%s: its log can't all be read: %v", stream, err)
 	}
-	g.movesWith(opened, of.Key())
-	n.opened.Store(&opened)
+	g.movesWith(opened, of, of.Key())
+	n.opened.Starts(&opened)
 }
 
 func (n *stateAndLog) readsFrom() string { return n.state().ReadsFrom(n.log()) }
@@ -47,9 +47,9 @@ func (n *stateAndLog) failing() evaluating.Input[*streams.Failure] {
 	})
 }
 
-func (n *stateAndLog) ended() {
+func (n *stateAndLog) ended(w state.Write) {
 	is := n.state()
-	n.read.Store(&streams.StreamState{Cursor: is.Cursor, IsRead: is.IsRead})
+	n.read.Store(w, &streams.StreamState{Cursor: is.Cursor, IsRead: is.IsRead})
 }
 
 type toRun struct {
@@ -65,11 +65,11 @@ func (r *toRun) isPolled() bool { return r != nil && r.by != nil && r.polled }
 func (r *toRun) isLive() bool { return r.of != nil && !r.polled }
 
 type streamGoal struct {
-	namedValue[toRun]
+	state.NamedValue[toRun]
 	stream string
 }
 
-func (s *streamGoal) name() string { return "whether " + s.stream + " should run" }
+func (s *streamGoal) Called() string { return "whether " + s.stream + " should run" }
 
 type source struct {
 	of    evaluating.Input[any]

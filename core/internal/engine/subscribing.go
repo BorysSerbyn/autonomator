@@ -9,6 +9,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 )
 
 const (
@@ -31,7 +32,7 @@ func (n *appNode) keepsTheSubscriptions(context.Context, *App, tryAgain) (ownCha
 	var at int
 	n.g.state.Between(func() { hooks, at = slices.Collect(maps.Keys(n.g.listsMoved)), n.g.state.Writes() })
 	each := n.g.listsOf(hooks)
-	return func(n *appNode) error {
+	return func(w state.Write, n *appNode) error {
 		for h, is := range each {
 			switch {
 			case !n.g.listsMoved[h]:
@@ -63,7 +64,7 @@ func (g *graph) movesLists(of ...sequencer.Hook) {
 	for _, h := range of {
 		g.listsMoved[h] = true
 	}
-	g.state.Moved(partOf(theAppsKey, whoseListsMoved))
+	g.state.Moved(state.PartOf(theAppsKey, whoseListsMoved))
 }
 
 type list struct {
@@ -122,13 +123,13 @@ func (g *graph) listOf(h Hook) list {
 	switch h.Kind() {
 	case sequencer.Evaluator:
 		if !app.isShown() {
-			return list{restsOn: []string{partOf(theAppsKey, thatItStarted)}}
+			return list{restsOn: []string{state.PartOf(theAppsKey, thatItStarted)}}
 		}
 		hears, restsOn := h.itsList()
 		return list{append([]sequencer.Topic{}, hears...), restsOn}
 	case sequencer.Controller, sequencer.Unawaited, sequencer.Actuator:
 		if !app.begun() {
-			return list{restsOn: []string{partOf(theAppsKey, thatItBegan)}}
+			return list{restsOn: []string{state.PartOf(theAppsKey, thatItBegan)}}
 		}
 	}
 	hears, restsOn := h.itsList()
@@ -143,10 +144,10 @@ func (g *graph) subscribes(each subscribing) error {
 }
 
 func (g *graph) hearersMoved(of []string) {
-	g.state.Moved(partOf(theAppsKey, whoHearsWhat))
+	g.state.Moved(state.PartOf(theAppsKey, whoHearsWhat))
 	for _, stream := range of {
 		if n, _ := g.streamCalled(stream); n != nil {
-			g.state.Moved(partOf(n.Key(), itsListeners), n.Key())
+			g.state.Moved(state.PartOf(n.Key(), itsListeners), n.Key())
 		}
 	}
 }

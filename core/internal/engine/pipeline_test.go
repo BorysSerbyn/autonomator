@@ -21,6 +21,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/datasets"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
@@ -447,7 +448,7 @@ func TestWhatABatchTakesAlongHasNoJobOfItsOwn(t *testing.T) {
 	setEnabled(t, a, "triage", true)
 	p, now := listen(t, a), time.Now()
 	isFor := jobsSayWhatFor(t, a)
-	must(t, a.graph.writer.apply(&changeOf[*clockStream]{a.graph.clock(), func(n *clockStream) error { return n.woke.holds(now.Add(2*time.Second - WakeSettle)) }}))
+	must(t, a.graph.writer.apply(&changeOf[*clockStream]{a.graph.clock(), func(w state.Write, n *clockStream) error { return n.woke.Holds(w, now.Add(2*time.Second-WakeSettle)) }}))
 	p.prints("inbox", []occurrence.Observed{event("1", "email.received", now)})
 	waitUntil(t, "its run waits, as the computer just woke", func() bool { return len(a.graph.disp.Shown("triage")) == 1 })
 	second := event("2", "email.received", now)
@@ -714,7 +715,7 @@ func TestAnEventOfOneThatLostItsTrustIsDroppedWheneverItLostIt(t *testing.T) {
 	came("1")
 	waitUntil(t, "the first run", func() bool { return len(gotEvents(a, "open-meet")) == 1 })
 	came("2")
-	if err := a.graph.writer.apply(&changeOf[*automation]{n, func(n *automation) error { n.trusted.Store(nil); return nil }}); err != nil {
+	if err := a.graph.writer.apply(&changeOf[*automation]{n, func(w state.Write, n *automation) error { n.trusted.Store(w, nil); return nil }}); err != nil {
 		t.Fatal(err)
 	}
 	came("3")
@@ -950,7 +951,7 @@ func TestAPollThatHangsIsToldThoughTheFileOfItsStreamNoLongerLoads(t *testing.T)
 	addStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n")
 	n, _ := a.graph.at(Streams, "cal").(*Stream)
 	hangs := "poll stream cal"
-	must(t, a.graph.writer.apply(&changeOf[*Stream]{n, func(n *Stream) error { return n.stuck.holds(stuckHooks{hangs: 2 * time.Minute}) }}))
+	must(t, a.graph.writer.apply(&changeOf[*Stream]{n, func(w state.Write, n *Stream) error { return n.stuck.Holds(w, stuckHooks{hangs: 2 * time.Minute}) }}))
 	writeFile(t, Streams.file(a.Layout, "cal"), "mode: [")
 	told(t, a)
 	if said := fmt.Sprint(verdictNow(n).Problems); !strings.Contains(said, "began to "+hangs+" more than 2m ago") {

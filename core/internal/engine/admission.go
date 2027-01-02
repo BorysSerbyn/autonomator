@@ -8,6 +8,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -95,12 +96,12 @@ func (n *runHistory) turnsAwayWhatWontRun(_ context.Context, _ *App, again tryAg
 	if of == nil || n.cantBeSaved() || len(of.wontRun(time.Now())) == 0 {
 		return nil, nil
 	}
-	return func(n *runHistory) error {
+	return func(w state.Write, n *runHistory) error {
 		away, more := aFew(of.wontRun(time.Now()))
 		if more {
 			again(time.Millisecond)
 		}
-		return n.turnsAwayEach(away)
+		return n.turnsAwayEach(w, away)
 	}, nil
 }
 
@@ -160,7 +161,7 @@ func oneTooMany(most int, of string) runstatus.Run {
 
 func (n *automation) turnsAwayWhatWaits(why string) (some bool, err error) {
 	for more := true; more && err == nil; {
-		err = n.g.writer.apply(&changeOf[*runHistory]{n.history(), func(of *runHistory) error {
+		err = n.g.writer.apply(&changeOf[*runHistory]{n.history(), func(w state.Write, of *runHistory) error {
 			is := n.owes()
 			away := n.passesOver(is.times)
 			for _, what := range is.each(n.name, false) {
@@ -168,15 +169,15 @@ func (n *automation) turnsAwayWhatWaits(why string) (some bool, err error) {
 			}
 			some = some || len(away) > 0
 			away, more = aFew(away)
-			return of.turnsAwayEach(away)
+			return of.turnsAwayEach(w, away)
 		}})
 	}
 	return some, err
 }
 
-func (n *runHistory) turnsAwayEach(away []*turnedAway) error {
+func (n *runHistory) turnsAwayEach(w state.Write, away []*turnedAway) error {
 	for _, is := range away {
-		if err := n.turnsAway(is); err != nil {
+		if err := n.turnsAway(w, is); err != nil {
 			return err
 		}
 	}
@@ -184,23 +185,23 @@ func (n *runHistory) turnsAwayEach(away []*turnedAway) error {
 	return nil
 }
 
-func (n *runHistory) turnsAway(is *turnedAway) error {
+func (n *runHistory) turnsAway(w state.Write, is *turnedAway) error {
 	logf("%s: %s: %s", n.name, is.occ.ID(), is.log)
 	e := is.asALine()
 	if of := n.g.automation(n.name); of != nil && !e.StandsAlone {
 		_, alone := of.standsAlone()
 		e.StandsAlone = alone || of.runnable() == nil
 	}
-	return n.filesAnEnd(e)
+	return n.filesAnEnd(w, e)
 }
 
-func (n *automation) turnsAwayAndPauses(away ...*turnedAway) error {
+func (n *automation) turnsAwayAndPauses(w state.Write, away ...*turnedAway) error {
 	for _, is := range away {
-		if err := n.history().turnsAway(is); err != nil {
+		if err := n.history().turnsAway(w, is); err != nil {
 			return err
 		}
 		if is.paused != nil {
-			n.paused.Store(is.paused)
+			n.paused.Store(w, is.paused)
 		}
 	}
 	return nil

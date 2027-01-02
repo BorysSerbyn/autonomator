@@ -11,6 +11,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -21,7 +22,7 @@ const theNotices = "the notices"
 type notifyTool struct {
 	tending
 	unsaved
-	sent value[archive.Archive[reporters.Notice]]
+	sent state.Value[archive.Archive[reporters.Notice]]
 }
 
 func announced(notices []reporters.Notice) []notifications.Notification {
@@ -42,8 +43,8 @@ func (n *notifyTool) joined(g *graph) {
 	if err != nil {
 		logf("the notifications can't all be read: %v", err)
 	}
-	n.sent.Store(sent)
-	g.movesWith(sent, partOf(n.Key(), theNotices), n.Key())
+	n.sent.Starts(sent)
+	g.movesWith(sent, n, state.PartOf(n.Key(), theNotices), n.Key())
 }
 
 func (n *notifyTool) Implies() desired.Says { return desired.Says{}.Needing(n.needs()...) }
@@ -109,7 +110,7 @@ func (q *notificationAsked) answer(_ context.Context, g *graph) (any, error) {
 	return n.Notification, err
 }
 
-func (n Notification) apply(g *graph) error { return n.notified().apply(g) }
+func (n Notification) apply(w state.Write, g *graph) error { return n.notified().apply(w, g) }
 
 func (n Notification) notified() *notified {
 	n.Notification = notifications.New(n.Notification, time.Now())
@@ -130,16 +131,16 @@ func (c *notified) asker(g *graph) (keepsWaitingNotices, error) {
 	return nil, fmt.Errorf("%s can't ask for a notification to wait for me", c.Hook)
 }
 
-func (n *notifyTool) files(notices []reporters.Notice) error {
+func (n *notifyTool) files(w state.Write, notices []reporters.Notice) error {
 	var errs []error
 	for _, notice := range notices {
-		_, err := n.file(notice)
+		_, err := n.file(w, notice)
 		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
 }
 
-func (n *notifyTool) file(notice reporters.Notice) (reporters.Notice, error) {
+func (n *notifyTool) file(w state.Write, notice reporters.Notice) (reporters.Notice, error) {
 	if err := notifications.Admits(announced(n.notices().Kept()), notice.Notification); err != nil {
 		return notice, err
 	}
@@ -147,11 +148,11 @@ func (n *notifyTool) file(notice reporters.Notice) (reporters.Notice, error) {
 	if notice.About != "" && !notice.Red {
 		err = errors.Join(err, n.notRedAnymore(notice.About))
 	}
-	n.saved("a notification", err)
+	n.saved(w, "a notification", err)
 	return filed, nil
 }
 
-func (c *notified) apply(g *graph) error {
+func (c *notified) apply(w state.Write, g *graph) error {
 	tool := g.notifyTool()
 	asker, err := c.asker(g)
 	if err != nil {
@@ -162,13 +163,13 @@ func (c *notified) apply(g *graph) error {
 			return err
 		}
 	}
-	filed, err := tool.file(c.Notice)
+	filed, err := tool.file(w, c.Notice)
 	if err != nil {
 		return err
 	}
 	c.Notification = filed.Notification
 	if asker != nil {
-		asker.waitingNotices().add(filed.ID)
+		asker.waitingNotices().add(w, filed.ID)
 	}
 	return nil
 }
@@ -195,12 +196,12 @@ type acknowledged struct {
 	done []notifications.Notification
 }
 
-func (c *acknowledged) apply(g *graph) error {
+func (c *acknowledged) apply(w state.Write, g *graph) error {
 	sent := g.notifyTool().notices()
 	c.done = []notifications.Notification{}
 	var errs []error
 	for n := range all[keepsWaitingNotices](g) {
-		done := n.waitingNotices().acknowledge(c.IDs, c.All)
+		done := n.waitingNotices().acknowledge(w, c.IDs, c.All)
 		if len(done) == 0 {
 			continue
 		}
@@ -222,13 +223,13 @@ type delivered struct {
 	Marked []string
 }
 
-func (c *delivered) apply(g *graph) error {
+func (c *delivered) apply(w state.Write, g *graph) error {
 	if c.Remote != "" {
 		n := g.remoteNode(c.Remote)
 		if n == nil {
 			return nil
 		}
-		n.change(func(st *remoteState) { c.Marked = st.notes.MarkDelivered(c.IDs, c.At) })
+		n.change(w, func(st *remoteState) { c.Marked = st.notes.MarkDelivered(c.IDs, c.At) })
 		return nil
 	}
 	sent := g.notifyTool().notices()

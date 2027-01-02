@@ -9,6 +9,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
@@ -34,12 +35,12 @@ type flow[In input, Out output] struct {
 	g        *graph
 	node     statustree.Node
 	failures *whichFailed
-	needed   *value[time.Time]
+	needed   *state.Value[time.Time]
 	kind     sequencer.Kind
 	does     deed
 	fix      said.Text
 	pace     pace
-	last     value[lastRun]
+	last     state.Value[lastRun]
 	triggers evaluating.Input[[]In]
 	outdated func() bool
 	act      action[Out]

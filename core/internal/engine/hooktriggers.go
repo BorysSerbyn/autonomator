@@ -8,6 +8,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -117,7 +118,7 @@ func changeTo(n statustree.Node) fromStateChange {
 }
 
 func changeToIts(n statustree.Node, value string) fromStateChange {
-	return fromStateChange{part: partOf(n.Key(), value), of: n.Key()}
+	return fromStateChange{part: state.PartOf(n.Key(), value), of: n.Key()}
 }
 
 func changeToWhatIts(n statustree.Node, holds interface{ Triggers() []evaluating.Trigger }) fromStateChange {
@@ -125,7 +126,7 @@ func changeToWhatIts(n statustree.Node, holds interface{ Triggers() []evaluating
 }
 
 func changeAcrossThings(what string) fromStateChange {
-	return fromStateChange{part: partOf(theAppsKey, what)}
+	return fromStateChange{part: state.PartOf(theAppsKey, what)}
 }
 
 func (t fromOutside) onlyWhile(on evaluating.Input[bool]) fromOutside {

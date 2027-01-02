@@ -17,6 +17,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -90,7 +91,7 @@ func TestAPingAddressMadeButNotReadYetIsKept(t *testing.T) {
 	a := testApp(t)
 	x := addPinged(t, a, "backup-check", filepath.Join("..", "..", "..", "examples", "dead-man-switch", automations.ProgramFile), true)
 	n, was := a.graph.automation(x.Name()), pingURLOf(t, a, x)
-	n.ping.Store(&pingKept{})
+	sets(a.graph, func(w state.Write) { n.ping.Store(w, &pingKept{}) })
 	if err := a.graph.run(t.Context(), hookNamed(a.graph, "make the ping address of automation "+n.name)); err != nil {
 		t.Fatal(err)
 	}

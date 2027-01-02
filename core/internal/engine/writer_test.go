@@ -12,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -20,7 +21,7 @@ import (
 type probe struct {
 	leafOfTheApp
 	tending
-	seen value[string]
+	seen state.Value[string]
 }
 
 func (*probe) Key() string  { return "probe" }
@@ -29,7 +30,7 @@ func (*probe) Name() string { return "probe" }
 func (*probe) tend(*graph) {}
 
 func sees(n *probe, what string) *changeOf[*probe] {
-	return &changeOf[*probe]{n, func(n *probe) error { return n.seen.holds(what) }}
+	return &changeOf[*probe]{n, func(w state.Write, n *probe) error { return n.seen.Holds(w, what) }}
 }
 
 func probed(g *graph) *probe { return needed(g.app, &probe{}) }
@@ -79,7 +80,7 @@ func TestAnOwnHooksRunIsRecordedOnlyWhenItChangedSomethingOrFailed(t *testing.T)
 func TestAHookIsTriggeredByEachOfItsTriggersWhileItsInForce(t *testing.T) {
 	g := loaded(testApp(t))
 	n := probed(g)
-	var changing value[bool]
+	var changing state.Value[bool]
 	g.sensor(n, does("try"), func(context.Context, *App, sequencer.Fired) (ownChange[*probe], error) { return nil, nil },
 		onStream("mail"), onStream("calls"), onStream("news").onlyWhile(evaluating.Of1(&changing, isKept)))
 	triggers := func(stream, event string) bool {
@@ -88,7 +89,7 @@ func TestAHookIsTriggeredByEachOfItsTriggersWhileItsInForce(t *testing.T) {
 	if !triggers("mail", "") || !triggers("calls", "") || triggers("elsewhere", "") || triggers("news", "") {
 		t.Fatal("it isn't triggered by just the triggers in force")
 	}
-	if changing.Store(new(true)); !triggers("news", "") || !triggers("mail", "") {
+	if changing.Starts(new(true)); !triggers("news", "") || !triggers("mail", "") {
 		t.Fatal("it isn't triggered by one that came into force, beside the others")
 	}
 }

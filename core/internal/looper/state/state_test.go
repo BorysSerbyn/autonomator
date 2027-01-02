@@ -7,14 +7,14 @@ import (
 	"time"
 )
 
-func kept(t *testing.T) (s *State, writes func(moved ...string) (signals []string)) {
+func fresh(t *testing.T) (s *State, writes func(moved ...string) (signals []string)) {
 	s = New()
 	var signals []string
 	s.Signals = func(_ context.Context, streams []string) { signals = append(signals, streams...) }
 	return s, func(moved ...string) []string {
 		t.Helper()
 		signals = nil
-		if err := s.Write(t.Context(), func() error { s.Moved(moved...); return nil }); err != nil {
+		if err := s.Write(t.Context(), func(Write) error { s.Moved(moved...); return nil }); err != nil {
 			t.Fatal(err)
 		}
 		return signals
@@ -22,7 +22,7 @@ func kept(t *testing.T) (s *State, writes func(moved ...string) (signals []strin
 }
 
 func TestAStreamPassesOnWhatItListensToOnceAWriteAndNeverInACircle(t *testing.T) {
-	s, writes := kept(t)
+	s, writes := fresh(t)
 	passes := func(by, to string, from ...string) { s.Listens(by, func() { s.Moved(to) }, from...) }
 	passes("mail", "what mail may have missed", "mail: place", "mail: jobs")
 	passes("the app", "what any may have missed", "what mail may have missed")
@@ -41,7 +41,7 @@ func TestAStreamPassesOnWhatItListensToOnceAWriteAndNeverInACircle(t *testing.T)
 }
 
 func TestOnlyWhoRestsOnAPipeHearsWhatItPutsOut(t *testing.T) {
-	s, writes := kept(t)
+	s, writes := fresh(t)
 	heard := 0
 	s.Listens("a list", func() { heard++; s.Moved("whose lists moved") }, "core: status")
 	writes()
@@ -54,13 +54,13 @@ func TestOnlyWhoRestsOnAPipeHearsWhatItPutsOut(t *testing.T) {
 }
 
 func TestAWriteThatWaitsGoesBeforeTheNextLookBetweenWrites(t *testing.T) {
-	s, _ := kept(t)
+	s, _ := fresh(t)
 	is := ""
 	for range 100 {
 		is = "before"
 		written := make(chan error, 1)
 		s.Between(func() {
-			go func() { written <- s.Write(context.Background(), func() error { is = "meanwhile"; return nil }) }()
+			go func() { written <- s.Write(context.Background(), func(Write) error { is = "meanwhile"; return nil }) }()
 			for s.waiting.Load() == 0 {
 				time.Sleep(time.Microsecond)
 			}

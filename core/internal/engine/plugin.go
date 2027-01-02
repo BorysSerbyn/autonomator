@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -28,7 +29,7 @@ import (
 
 type Plugin struct {
 	installedWith[pluginDefinition, *pluginDefinition]
-	reach value[pluginReach]
+	reach state.Value[pluginReach]
 }
 
 func newPlugin(name string) *Plugin {
@@ -126,7 +127,7 @@ func (p *Plugin) tryReaching(ctx context.Context, a *App, by sequencer.Fired) (o
 		_ = session.Close()
 	}
 	r := pluginReach{of: def, ran: ran, builtAt: builtAt(ran), at: time.Now()}
-	read := func(p *Plugin) error { return p.reach.holds(r) }
+	read := func(w state.Write, p *Plugin) error { return p.reach.Holds(w, r) }
 	var reauth *mcp.NeedsReauthError
 	switch {
 	case ctx.Err() != nil:
@@ -151,10 +152,10 @@ func (p *Plugin) heedsSignIn(context.Context, *App, tryAgain) (ownChange[*Plugin
 	if r == nil || !r.signIn || r.outdated == signedIn {
 		return nil, nil
 	}
-	return func(p *Plugin) error {
+	return func(w state.Write, p *Plugin) error {
 		is := *p.reach.Load()
 		is.outdated = signedIn
-		return p.reach.holds(is)
+		return p.reach.Holds(w, is)
 	}, nil
 }
 
@@ -280,9 +281,9 @@ func (p *Plugin) saved() any {
 	return nil
 }
 
-func (p *Plugin) restore(states atomicfile.States, key string) error {
+func (p *Plugin) restore(w state.Write, states atomicfile.States, key string) error {
 	v, err := atomicfile.Load[savedPlugin](states, key)
-	p.keep(v.savedInstallation)
+	p.keep(w, v.savedInstallation)
 	return err
 }
 

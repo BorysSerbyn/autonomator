@@ -21,6 +21,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -34,13 +35,13 @@ const watchingMyFiles = "watch the installations"
 type dataFolder struct {
 	leafOfTheApp
 	tending
-	reading   value[folderReading]
+	reading   state.Value[folderReading]
 	files     filesThere
 	untaken   untakenStates
-	partsLeft value[[]string]
-	newer     value[error]
-	converted value[conversion]
-	canGoOn   value[bool]
+	partsLeft state.Value[[]string]
+	newer     state.Value[error]
+	converted state.Value[conversion]
+	canGoOn   state.Value[bool]
 	looker    *Sensor
 }
 
@@ -53,7 +54,7 @@ type filesOnDisk struct {
 func (n *dataFolder) joined(g *graph) {
 	n.tending.joined(g)
 	n.untaken = g.untaken
-	n.untaken.isStateOf(n.Key(), "untaken", g.state.Moved)
+	g.state.Keeps(n.untaken, n.Key(), "untaken")
 	var parts []string
 	for _, k := range kindsOfThings {
 		if k.folder == nil {
@@ -68,7 +69,7 @@ func (n *dataFolder) joined(g *graph) {
 			parts = append(parts, k.prefix+name)
 		}
 	}
-	n.partsLeft.Store(&parts)
+	n.partsLeft.Starts(&parts)
 }
 
 func (is filesOnDisk) whole() bool { return is.things != nil && len(is.unread) == 0 }
@@ -80,7 +81,7 @@ func lookAtFiles(_ context.Context, a *App, by sequencer.Fired) (ownChange[*data
 		by.Again(readAgain)
 	}
 	if held := a.graph.dataFolder().converted.Load(); held != nil && held.waitsToSee() && len(is.unread) == 0 {
-		return func(n *dataFolder) error { return n.canGoOn.holds(true) }, nil
+		return func(w state.Write, n *dataFolder) error { return n.canGoOn.Holds(w, true) }, nil
 	}
 	if evaluating.Same(was, is) {
 		return nil, err
@@ -89,12 +90,12 @@ func lookAtFiles(_ context.Context, a *App, by sequencer.Fired) (ownChange[*data
 }
 
 func nowThere(is filesOnDisk) ownChange[*dataFolder] {
-	return func(n *dataFolder) error {
+	return func(w state.Write, n *dataFolder) error {
 		if is.whole() {
-			_ = n.untaken.holds(n.stillUntaken())
-			n.partsLeft.Store(nil)
+			_ = n.untaken.Holds(w, n.stillUntaken())
+			n.partsLeft.Store(w, nil)
 		}
-		return n.files.holds(is)
+		return n.files.Holds(w, is)
 	}
 }
 
@@ -105,31 +106,22 @@ const (
 	whichAreUnread = "which files are unread"
 )
 
-type filesThere struct {
-	value[filesOnDisk]
-	moves func(its string)
-}
+type filesThere struct{ state.Value[filesOnDisk] }
 
-func (f *filesThere) isStateOf(thing, called string, moved func(streams ...string)) {
-	f.value.isStateOf(thing, called, moved)
-	f.moves = func(its string) { moved(partOf(thing, its)) }
-}
-
-func (f *filesThere) holds(is filesOnDisk) error {
-	was := f.now()
+func (is filesOnDisk) PartsSince(was filesOnDisk) (parts []string) {
 	if is.config != was.config {
-		f.moves(theFileOf + configKey)
+		parts = append(parts, theFileOf+configKey)
 	}
 	if was.things == nil || !slices.Equal(is.unread, was.unread) {
-		f.moves(whichAreUnread)
+		parts = append(parts, whichAreUnread)
 	}
 	for _, key := range slices.AppendSeq(slices.Collect(maps.Keys(is.things)), maps.Keys(was.things)) {
 		if is.things[key] != was.things[key] {
 			_, name, _ := strings.Cut(key, ":")
-			f.moves(theFileOf + name)
+			parts = append(parts, theFileOf+name)
 		}
 	}
-	return f.value.holds(is)
+	return parts
 }
 
 func (f *filesThere) now() filesOnDisk {
@@ -267,7 +259,7 @@ func (c *conversion) waitsToSee() bool { return errors.As(c.failed, new(notSeen)
 
 func (g *graph) startsFrom(ctx context.Context, is conversion) {
 	_ = g.sequencer.OnceBuilt(context.Background())
-	_ = g.writer.apply(&changeOf[*dataFolder]{g.dataFolder(), func(n *dataFolder) error { return n.converted.holds(is) }})
+	_ = g.writer.apply(&changeOf[*dataFolder]{g.dataFolder(), func(w state.Write, n *dataFolder) error { return n.converted.Holds(w, is) }})
 	_ = errors.Join(g.sequencer.OnceBuilt(ctx), g.onceDone(ctx, g.dataFolder().looker))
 }
 

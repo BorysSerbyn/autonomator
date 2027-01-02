@@ -8,6 +8,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 )
 
 type kindOfThing struct {
@@ -36,14 +37,14 @@ func makeWhatShouldExist(onceMade func(came []thing) error) deciding[*appNode] {
 		if a.graph.theApp().isAsDesired() {
 			return nil, nil
 		}
-		return func(n *appNode) error {
+		return func(w state.Write, n *appNode) error {
 			should, is := n.desired.Load(), map[string]statustree.Node{}
 			var came []thing
 			for name := range should.All() {
 				there, made := n.standing(name)
 				if made != nil {
 					x := made()
-					a.graph.adds(x)
+					a.graph.adds(w, x)
 					came = append(came, x)
 					there = x
 				}
@@ -55,8 +56,8 @@ func makeWhatShouldExist(onceMade func(came []thing) error) deciding[*appNode] {
 			for _, lines := range []func(statustree.Node) []line{n.linesThatStay, n.linesOf} {
 				for _, x := range n.exists.All() {
 					if of, tended := x.(thing); tended {
-						of.tendedBy().goTo(lines(x))
-						of.tendedBy().goesInCircles(n.circlesOf(x))
+						of.tendedBy().goTo(w, lines(x))
+						of.tendedBy().goesInCircles(w, n.circlesOf(x))
 					}
 				}
 			}
@@ -68,8 +69,8 @@ func makeWhatShouldExist(onceMade func(came []thing) error) deciding[*appNode] {
 	}
 }
 
-func (g *graph) adds(n thing) {
-	g.join(n)
+func (g *graph) adds(w state.Write, n thing) {
+	g.join(w, n)
 	g.asksToExist(n, n.Key())
 	g.covers(n, changeToIts(&appNode{}, whatExists), changeToWhatIts(n, n.tendedBy().itsLines()))
 }
@@ -157,7 +158,7 @@ func kindNamed(key string) func() thing {
 }
 
 func (g *graph) whatExists() evaluating.Input[[]statustree.Node] {
-	return evaluating.State(partOf((&appNode{}).Key(), whatExists), func() []statustree.Node { return g.exists.All() })
+	return evaluating.State(state.PartOf((&appNode{}).Key(), whatExists), func() []statustree.Node { return g.exists.All() })
 }
 
 func alongWhatExists[N statustree.Node, V any](g *graph, of func(N) evaluating.Input[V]) evaluating.Input[[]V] {

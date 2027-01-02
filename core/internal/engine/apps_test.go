@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 
@@ -481,7 +482,7 @@ func TestAnAppIsAskedOnlyByItsCheckWhetherItRuns(t *testing.T) {
 			t.Fatal("showing it ran its script")
 		}
 	}
-	e.running.Store(nil)
+	sets(a.graph, func(w state.Write) { e.running.Store(w, nil) })
 	says(false, "hasn't been checked yet")
 	if err := checked("0"); err != nil {
 		t.Fatal(err)
@@ -493,7 +494,7 @@ func TestAnAppIsAskedOnlyByItsCheckWhetherItRuns(t *testing.T) {
 	says(true, "")
 	last := *e.running.Load()
 	last.at = last.at.Add(-answerStands)
-	e.running.Store(&last)
+	sets(a.graph, func(w state.Write) { e.running.Store(w, &last) })
 	if err := checked("3"); err == nil {
 		t.Fatal("it still hasn't answered, and nothing says so")
 	}
@@ -526,7 +527,7 @@ func TestAnAppIsOpenedThoughItsRunningScriptDoesntAnswerOnce(t *testing.T) {
 	silent, up, log := filepath.Join(d, "silent"), filepath.Join(d, "up"), filepath.Join(d, "log")
 	addApp(t, a, "cal-app", "if [ -f '"+silent+"' ]; then rm '"+silent+"'; exit 3; fi\n[ -f '"+up+"' ] || exit 1\n", "echo >> '"+log+"'\ntouch '"+up+"'\n", true)
 	e := a.graph.externalApp("cal-app")
-	e.running.Store(&runningRead{running: false, at: time.Now()})
+	sets(a.graph, func(w state.Write) { e.running.Store(w, &runningRead{running: false, at: time.Now()}) })
 	must(t, a.graph.writer.apply(&appsClaimed{use: []*ExternalApp{e}}))
 	writeFile(t, silent, "")
 	if err := actsOnItsGoal(a.graph, e); err != nil || starts(log) != 1 {

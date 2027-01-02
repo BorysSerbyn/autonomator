@@ -12,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -70,7 +71,7 @@ func (n *Dataset) checkFiles(ctx context.Context, _ *App, _ sequencer.Fired) (ow
 	if by != nil && is.look.IsDue(*by, looksEvery) {
 		is.look, unread = is.in.LookThrough(ctx, *held, *by, is.look)
 	}
-	return func(n *Dataset) error { return n.files.holds(is) }, errors.Join(unlisted, unread)
+	return func(w state.Write, n *Dataset) error { return n.files.Holds(w, is) }, errors.Join(unlisted, unread)
 }
 
 func (is *datasetFiles) keepsItFromUse(def datasets.Definition) (why *problem.Problem, unlooked bool) {

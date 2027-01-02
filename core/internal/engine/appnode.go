@@ -10,6 +10,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/existing"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/passing"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -20,19 +21,19 @@ type appNode struct {
 	boot        []part
 	desired     desiredGraph
 	exists      *existing.List[statustree.Node]
-	comesWith   namedValue[comesWithTheApp]
+	comesWith   state.NamedValue[comesWithTheApp]
 	decider     *Controller
 	maker       *Controller
 	keeper      *Controller
-	looks       namedValue[bool]
+	looks       state.NamedValue[bool]
 	running     hasBegun
 	started     hasStarted
 	runner      runsTheStreams
-	heardAll    namedValue[bool]
+	heardAll    state.NamedValue[bool]
 	today       *evaluating.Output[time.Time]
 	lastChanges lastChanges
 	rememberer  *Controller
-	followers   namedValue[pointers[*follower]]
+	followers   state.NamedValue[pointers[*follower]]
 	topOfTheStatus
 	listsOfTheApp
 	notifications *evaluating.Output[*gathered]
@@ -45,17 +46,17 @@ type appNode struct {
 
 const thatItBegan = "that it began"
 
-type hasBegun struct{ namedValue[bool] }
+type hasBegun struct{ state.NamedValue[bool] }
 
-func (*hasBegun) name() string { return thatItBegan }
+func (*hasBegun) Called() string { return thatItBegan }
 
 func (n *appNode) begun() bool { return n.running.Load() != nil }
 
 const thatItStarted = "that it started"
 
-type hasStarted struct{ namedValue[bool] }
+type hasStarted struct{ state.NamedValue[bool] }
 
-func (*hasStarted) name() string { return thatItStarted }
+func (*hasStarted) Called() string { return thatItStarted }
 
 func (n *appNode) isShown() bool { return n.started.Load() != nil }
 
@@ -81,17 +82,19 @@ func (r streamsRunner) Same(as streamsRunner) bool { return r.Runner == as.Runne
 
 const whatRunsTheStreams = "what runs the streams"
 
-type runsTheStreams struct{ namedValue[streamsRunner] }
+type runsTheStreams struct {
+	state.NamedValue[streamsRunner]
+}
 
-func (*runsTheStreams) name() string { return whatRunsTheStreams }
+func (*runsTheStreams) Called() string { return whatRunsTheStreams }
 
 const theLastChanges = "the last changes"
 
 type lastChanges struct {
-	namedValue[passing.Kept]
+	state.NamedValue[passing.Kept]
 }
 
-func (*lastChanges) name() string { return theLastChanges }
+func (*lastChanges) Called() string { return theLastChanges }
 
 type part struct {
 	name string
@@ -144,8 +147,8 @@ type follower struct {
 func (g *graph) followedBy(of ...string) (next <-chan struct{}, noMore func()) {
 	f := &follower{of, make(chan struct{}, 1)}
 	is := func(now func(each []*follower) []*follower) {
-		_ = g.writer.apply(&changeOf[*appNode]{g.theApp(), func(n *appNode) error {
-			return n.followers.holds(now(slices.Clone(n.followers.Load().each())))
+		_ = g.writer.apply(&changeOf[*appNode]{g.theApp(), func(w state.Write, n *appNode) error {
+			return n.followers.Holds(w, now(slices.Clone(n.followers.Load().each())))
 		}})
 	}
 	is(func(each []*follower) []*follower { return append(each, f) })

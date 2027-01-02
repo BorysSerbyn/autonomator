@@ -9,6 +9,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
@@ -41,11 +42,11 @@ type tending struct {
 	controllers []Hook
 	actuators   []Hook
 	streams     []*heldStream
-	stuck       namedValue[stuckHooks]
+	stuck       state.NamedValue[stuckHooks]
 	failed      whichFailed
-	neededSince value[time.Time]
-	lines       value[pointers[line]]
-	circles     value[[][]string]
+	neededSince state.Value[time.Time]
+	lines       state.Value[pointers[line]]
+	circles     state.Value[[][]string]
 	evaluators
 	judged
 }
@@ -61,19 +62,19 @@ func (t *tending) tendedBy() *tending { return t }
 
 func (*tending) seesToItsNeeds() bool { return false }
 
-func (t *tending) goTo(is []line) {
+func (t *tending) goTo(w state.Write, is []line) {
 	if !slices.Equal(t.goesTo(), is) {
-		t.lines.Store(new(pointers[line](is)))
+		t.lines.Store(w, new(pointers[line](is)))
 	}
 }
 
-func (t *tending) itsLines() *value[pointers[line]] { return &t.lines }
+func (t *tending) itsLines() *state.Value[pointers[line]] { return &t.lines }
 
 func (t *tending) goesTo() []line { return t.lines.Load().each() }
 
-func (t *tending) goesInCircles(is [][]string) {
+func (t *tending) goesInCircles(w state.Write, is [][]string) {
 	if !evaluating.Same(t.itsCircles(), is) {
-		t.circles.Store(&is)
+		t.circles.Store(w, &is)
 	}
 }
 
@@ -129,7 +130,7 @@ func (s *stuckHooks) past(hook string) (atMost time.Duration) {
 	return (*s)[hook]
 }
 
-func (t *tending) seesWhatsStuck() {
+func (t *tending) seesWhatsStuck(w state.Write) {
 	stuck := stuckHooks{}
 	for _, h := range t.hooks {
 		if atMost := t.g.sequencer.StuckPast(h.Name()); atMost > 0 {
@@ -137,10 +138,10 @@ func (t *tending) seesWhatsStuck() {
 		}
 	}
 	if len(stuck) == 0 {
-		t.stuck.Store(nil)
+		t.stuck.Store(w, nil)
 		return
 	}
-	t.stuck.Store(&stuck)
+	t.stuck.Store(w, &stuck)
 }
 
 func (t *tending) check() Hook { return t.checker }

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
@@ -115,13 +116,13 @@ func (c *trusted) owners(g *graph) (map[string]needsTrust, error) {
 	return owners, nil
 }
 
-func (c *trusted) apply(g *graph) error {
+func (c *trusted) apply(w state.Write, g *graph) error {
 	owners, err := c.owners(g)
 	if err != nil {
 		return err
 	}
 	for key, ap := range c.Approvals {
-		owners[key].installed().trusted.Store(&trust.Record{Approval: ap.Normalized(), TrustedAt: c.At})
+		owners[key].installed().trusted.Store(w, &trust.Record{Approval: ap.Normalized(), TrustedAt: c.At})
 	}
 	return nil
 }

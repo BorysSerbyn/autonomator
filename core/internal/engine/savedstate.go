@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 )
 
 func (l Layout) savedOfThings() map[string][]byte {
@@ -49,7 +50,7 @@ func (g *graph) readSaved() error {
 			logf("%v", err)
 		}
 	}
-	return g.changesSaved(func(is atomicfile.States) error { maps.Copy(is, read); return nil })
+	return g.changesSaved(func(_ state.Write, is atomicfile.States) error { maps.Copy(is, read); return nil })
 }
 
 func (g *graph) keepsWhatCantBeRead(key, path string, stays bool) error {
@@ -79,14 +80,14 @@ func (g *graph) readsAs(key string, raw []byte) error {
 		return nil
 	}
 	another := newLike(o)
-	return another.restore(atomicfile.States{key: raw}, key)
+	return another.restore(state.Write{}, atomicfile.States{key: raw}, key)
 }
 
 func newLike(o savedThing) savedThing {
 	return reflect.New(reflect.TypeOf(o).Elem()).Interface().(savedThing)
 }
 
-type savedUntaken struct{ value[atomicfile.States] }
+type savedUntaken struct{ state.Value[atomicfile.States] }
 
 func (u *savedUntaken) all() atomicfile.States {
 	if is := u.Load(); is != nil {
@@ -95,15 +96,15 @@ func (u *savedUntaken) all() atomicfile.States {
 	return nil
 }
 
-type untakenChange func(is atomicfile.States) error
+type untakenChange func(w state.Write, is atomicfile.States) error
 
-func (change untakenChange) apply(g *graph) error {
+func (change untakenChange) apply(w state.Write, g *graph) error {
 	is := atomicfile.States{}
 	maps.Copy(is, g.untaken.all())
-	if err := change(is); err != nil {
+	if err := change(w, is); err != nil {
 		return err
 	}
-	return g.untaken.holds(is)
+	return g.untaken.Holds(w, is)
 }
 
 func (g *graph) changesSaved(change untakenChange) error { return g.writer.apply(change) }

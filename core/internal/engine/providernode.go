@@ -10,6 +10,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
@@ -49,16 +50,16 @@ func (s *providerStore) installFix(name string) said.Text { return said.T(addsPr
 
 type providerNode struct {
 	fromFileWith[providerDefinition, *providerDefinition]
-	paused value[pause]
-	former value[[]string]
+	paused state.Value[pause]
+	former state.Value[[]string]
 
-	reading       value[providerReading]
-	cli           value[llm.InstalledCLI]
-	signedOut     value[stamped[said.Text]]
-	served        value[servedRead]
-	usage         value[stamped[measured]]
-	seen          namedValue[usage.Windows]
-	hitUnrecorded namedValue[usage.Windows]
+	reading       state.Value[providerReading]
+	cli           state.Value[llm.InstalledCLI]
+	signedOut     state.Value[stamped[said.Text]]
+	served        state.Value[servedRead]
+	usage         state.Value[stamped[measured]]
+	seen          state.NamedValue[usage.Windows]
+	hitUnrecorded state.NamedValue[usage.Windows]
 	set           *evaluating.Output[setProvider]
 	row           *evaluating.Output[*Provider]
 	usageReader   *Sensor
@@ -91,7 +92,7 @@ func (n *providerNode) belowTheApp() placeBelowTheApp { return amongItsParts.onl
 
 func (n *providerNode) decidesWhatOthersSay() {}
 
-func (n *providerNode) pausing() *value[pause] { return &n.paused }
+func (n *providerNode) pausing() *state.Value[pause] { return &n.paused }
 
 type savedProvider struct {
 	Paused *pause   `json:"paused,omitempty"`
@@ -106,25 +107,25 @@ func (n *providerNode) saved() any {
 	return v
 }
 
-func (n *providerNode) restore(states atomicfile.States, key string) error {
+func (n *providerNode) restore(w state.Write, states atomicfile.States, key string) error {
 	v, err := atomicfile.Load[savedProvider](states, key)
-	n.paused.Store(v.Paused)
-	n.hadKeys(v.Keys)
+	n.paused.Store(w, v.Paused)
+	n.hadKeys(w, v.Keys)
 	return err
 }
 
-func (n *providerNode) take(x Definition, why *unloaded) {
+func (n *providerNode) take(w state.Write, x Definition, why *unloaded) {
 	had := n.ownSecrets()
-	n.fromFileWith.take(x, why)
-	n.hadKeys(had)
+	n.fromFileWith.take(w, x, why)
+	n.hadKeys(w, had)
 }
 
-func (n *providerNode) hadKeys(keys []string) {
+func (n *providerNode) hadKeys(w state.Write, keys []string) {
 	if len(keys) == 0 {
-		n.former.Store(nil)
+		n.former.Store(w, nil)
 		return
 	}
-	n.former.Store(&keys)
+	n.former.Store(w, &keys)
 }
 
 func (n *providerNode) formerKeys() []string {
@@ -141,8 +142,8 @@ func (n *providerNode) keysNoLongerUsed() []string {
 
 type formerKeysDeleted struct{ of *providerNode }
 
-func (c *formerKeysDeleted) apply(*graph) error {
-	c.of.former.Store(nil)
+func (c *formerKeysDeleted) apply(w state.Write, _ *graph) error {
+	c.of.former.Store(w, nil)
 	return nil
 }
 

@@ -8,6 +8,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
@@ -15,7 +16,7 @@ import (
 type configurable interface {
 	needsTrust
 	chosen() map[string]string
-	choose(change func(chosen map[string]string))
+	choose(w state.Write, change func(chosen map[string]string))
 	values() (settings.Values, error)
 	valuesOf(x Installation) (settings.Values, error)
 }
@@ -157,7 +158,7 @@ type listOfAnAutomation struct {
 	done settings.State
 }
 
-func (c *listOfAnAutomation) apply(g *graph) error {
+func (c *listOfAnAutomation) apply(w state.Write, g *graph) error {
 	n, err := g.configurable(c.Automation)
 	if err != nil {
 		return err
@@ -176,7 +177,7 @@ func (c *listOfAnAutomation) apply(g *graph) error {
 		return err
 	}
 	set := &settingOfAnAutomation{settingChanged: &settingChanged{Key: key, Value: list.String()}}
-	err = set.apply(g)
+	err = set.apply(w, g)
 	c.done = set.done
 	return err
 }
@@ -212,7 +213,7 @@ type settingOfAnAutomation struct {
 	done settings.State
 }
 
-func (c *settingOfAnAutomation) apply(g *graph) error {
+func (c *settingOfAnAutomation) apply(w state.Write, g *graph) error {
 	name, field, _ := automations.KeyOf(c.Key)
 	n, err := g.configurable(name)
 	if err != nil {
@@ -232,7 +233,7 @@ func (c *settingOfAnAutomation) apply(g *graph) error {
 		}
 		change = func(chosen map[string]string) { chosen[field] = setting.Text(v) }
 	}
-	n.choose(change)
+	n.choose(w, change)
 	if undeclared != nil {
 		c.done = settings.State{Setting: settings.Setting{Key: key}, IsDefault: true}
 		return nil

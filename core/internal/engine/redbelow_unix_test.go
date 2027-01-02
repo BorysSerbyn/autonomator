@@ -15,6 +15,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/datasets"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -310,7 +311,7 @@ func TestARunAsksAgainWhatIsRedBelowItBeforeItGivesUp(t *testing.T) {
 	w.checks(cal)
 	is := *cal.reach.Load()
 	is.unreachable = "it was down"
-	worked(t, w.a.change(&changeOf[*Plugin]{cal, func(p *Plugin) error { return p.reach.holds(is) }}))
+	worked(t, w.a.change(&changeOf[*Plugin]{cal, func(w state.Write, p *Plugin) error { return p.reach.Holds(w, is) }}))
 	if p := statusNow(cal).Red(); p == nil || !strings.Contains(p.What.String(), "can't be reached") {
 		t.Fatalf("down: %+v", p)
 	}

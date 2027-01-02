@@ -6,12 +6,13 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 )
 
 func (n *appNode) gathersNotifications(g *graph) {
-	sent := evaluating.State(partOf((&notifyTool{}).Key(), theNotices), func() []reporters.Notice { return g.notifyTool().notices().Kept() })
+	sent := evaluating.State(state.PartOf((&notifyTool{}).Key(), theNotices), func() []reporters.Notice { return g.notifyTool().notices().Kept() })
 	n.notifications = g.evaluator(n, "notifications with the remotes'", evaluating.Of3(sent,
 		alongLines(&n.lines, func(x keepsWaitingNotices) evaluating.Input[*[]string] { return &x.waitingNotices().held }),
 		alongLines(&n.lines, func(x *remoteNode) evaluating.Input[*remoteState] { return &x.state }), notificationsWithRemotes))

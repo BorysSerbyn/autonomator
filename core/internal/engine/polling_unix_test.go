@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
@@ -43,7 +44,7 @@ func TestAStreamIsPolledOnceItsIntervalIsOver(t *testing.T) {
 	at := time.Now()
 	after := func(since time.Duration, want int) {
 		t.Helper()
-		a.graph.state.Between(func() { s.read.Store(&streams.StreamState{TriedAt: time.Now().Add(-since)}) })
+		sets(a.graph, func(w state.Write) { s.read.Store(w, &streams.StreamState{TriedAt: time.Now().Add(-since)}) })
 		tick(at)
 		at = at.Add(occurrence.TickEvery)
 		p.sequencer.Going.Wait()

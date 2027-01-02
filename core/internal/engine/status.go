@@ -6,6 +6,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -70,7 +71,7 @@ func (g *graph) devMode() evaluating.Input[bool] {
 }
 
 func (g *graph) pagesShown() evaluating.Input[[]product.Page] {
-	return evaluating.State(partOf(configKey, itsContent), func() []product.Page {
+	return evaluating.State(state.PartOf(configKey, itsContent), func() []product.Page {
 		installed, err := g.config().read().installedPages()
 		if err != nil {
 			return nil
@@ -87,7 +88,7 @@ func (g *graph) hasHeardAll() {
 	if g.theApp().heardAll.Load() != nil {
 		return
 	}
-	_ = g.writer.apply(&changeOf[*appNode]{g.theApp(), func(n *appNode) error { return n.heardAll.holds(true) }})
+	_ = g.writer.apply(&changeOf[*appNode]{g.theApp(), func(w state.Write, n *appNode) error { return n.heardAll.Holds(w, true) }})
 }
 
 func (g *graph) lastWatched() (*pushedStatus, bool) {

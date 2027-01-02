@@ -9,6 +9,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
@@ -20,13 +21,13 @@ type definedByFile interface {
 	present() bool
 	fromFile() *FromFile
 	says() Definition
-	take(x Definition, why *unloaded)
+	take(w state.Write, x Definition, why *unloaded)
 }
 
 type savedFromFile interface {
 	definedByFile
 	savedThing
-	dropLogs() error
+	dropLogs(state.Write) error
 }
 
 type needsTrust interface {
@@ -41,7 +42,7 @@ type FromFile struct {
 	ownFile
 	store    fileStore
 	name     string
-	unloaded value[unloaded]
+	unloaded state.Value[unloaded]
 }
 
 type fromFileWith[D any, P interface {
@@ -49,7 +50,7 @@ type fromFileWith[D any, P interface {
 	Definition
 }] struct {
 	FromFile
-	definition value[D]
+	definition state.Value[D]
 }
 
 type unloaded struct {
@@ -59,10 +60,10 @@ type unloaded struct {
 	contents string
 }
 
-func (f *FromFile) Name() string        { return f.name }
-func (f *FromFile) fromFile() *FromFile { return f }
-func (*FromFile) DefinedByAFile()       {}
-func (*FromFile) dropLogs() error       { return nil }
+func (f *FromFile) Name() string             { return f.name }
+func (f *FromFile) fromFile() *FromFile      { return f }
+func (*FromFile) DefinedByAFile()            {}
+func (*FromFile) dropLogs(state.Write) error { return nil }
 
 func (f *FromFile) notLoading(defined bool) *problem.Problem {
 	return f.notLoadingAs(f.unloaded.Load(), defined)
@@ -87,26 +88,26 @@ func (f *fromFileWith[D, P]) says() Definition {
 
 func (f *fromFileWith[D, P]) present() bool { return f.says() != nil || f.unloaded.Load() != nil }
 
-func (f *fromFileWith[D, P]) take(x Definition, why *unloaded) {
+func (f *fromFileWith[D, P]) take(w state.Write, x Definition, why *unloaded) {
 	d, _ := x.(P)
 	if evaluating.Same(f.definition.Load(), (*D)(d)) && evaluating.Same(f.unloaded.Load(), why) {
 		return
 	}
 	if d == nil {
-		f.unloaded.Store(why)
-		f.definition.Store(nil)
+		f.unloaded.Store(w, why)
+		f.definition.Store(w, nil)
 	} else {
-		f.definition.Store(d)
-		f.unloaded.Store(nil)
+		f.definition.Store(w, d)
+		f.unloaded.Store(w, nil)
 	}
 }
 
 func hasFile(o definedByFile) bool { return o.says() != nil || o.fromFile().unloaded.Load() != nil }
 
 type Installed struct {
-	trusted  value[trust.Record]
-	template value[installs.Record]
-	fileGone value[time.Time]
+	trusted  state.Value[trust.Record]
+	template state.Value[installs.Record]
+	fileGone state.Value[time.Time]
 }
 
 type installedWith[D any, P interface {
@@ -138,13 +139,13 @@ func (in *installedWith[D, P]) defined() Installation {
 	return nil
 }
 
-func (in *installedWith[D, P]) take(x Definition, why *unloaded) {
+func (in *installedWith[D, P]) take(w state.Write, x Definition, why *unloaded) {
 	d, _ := x.(P)
 	if in.fileGone.Load() != nil && (d != nil || why != nil) {
-		in.cameBackAs(d)
+		in.cameBackAs(w, d)
 	}
-	in.fileThere(d != nil || why != nil)
-	in.fromFileWith.take(x, why)
+	in.fileThere(w, d != nil || why != nil)
+	in.fromFileWith.take(w, x, why)
 }
 
 type savedInstallation struct {
@@ -159,10 +160,10 @@ func (in *Installed) kept() savedInstallation {
 	return savedInstallation{Trust: in.trusted.Load(), Template: in.template.Load(), FileGone: in.fileGone.Load()}
 }
 
-func (in *Installed) keep(v savedInstallation) {
-	in.trusted.Store(v.Trust)
-	in.template.Store(v.Template)
-	in.fileGone.Store(v.FileGone)
+func (in *Installed) keep(w state.Write, v savedInstallation) {
+	in.trusted.Store(w, v.Trust)
+	in.template.Store(w, v.Template)
+	in.fileGone.Store(w, v.FileGone)
 }
 
 func (in *Installed) goneBefore(t time.Time) bool {
@@ -170,12 +171,12 @@ func (in *Installed) goneBefore(t time.Time) bool {
 	return at != nil && at.Before(t)
 }
 
-func (in *Installed) fileThere(there bool) {
+func (in *Installed) fileThere(w state.Write, there bool) {
 	switch {
 	case there:
-		in.fileGone.Store(nil)
+		in.fileGone.Store(w, nil)
 	case in.fileGone.Load() == nil:
-		in.fileGone.Store(new(time.Now()))
+		in.fileGone.Store(w, new(time.Now()))
 	}
 }
 
@@ -186,13 +187,13 @@ func (in *Installed) addedByPage() string {
 	return ""
 }
 
-func (in *installedWith[D, P]) cameBackAs(d P) {
+func (in *installedWith[D, P]) cameBackAs(w state.Write, d P) {
 	if in.addedByPage() == "" || d != nil && in.template.Load().Installed == contentsOf(d) {
 		return
 	}
 	mine := *in.template.Load()
 	mine.Page = ""
-	in.template.Store(&mine)
+	in.template.Store(w, &mine)
 }
 
 func itself(o savedThing, going bool) desired.Says {

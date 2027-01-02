@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -124,7 +125,9 @@ func (a *App) gapsFromHistory(g *graph, n *automation, on formerListening, ticke
 		}
 	}
 	told := n.toldOfGaps().backfilling(slices.DeleteFunc(marks.Backfilled, func(at time.Time) bool { return !marks.Dismissed[occurrence.Key(at)].IsZero() }), now)
-	n.told.Store(new(told.with(toldOfGaps{Dismissed: slices.Collect(maps.Keys(marks.Dismissed))})))
+	errs = append(errs, g.writer.apply(migrated(func(w state.Write) error {
+		return n.told.Holds(w, told.with(toldOfGaps{Dismissed: slices.Collect(maps.Keys(marks.Dismissed))}))
+	})))
 	return errors.Join(errs...)
 }
 

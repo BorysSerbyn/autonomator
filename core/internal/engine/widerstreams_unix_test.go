@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 )
 
 func TestOneWriteOfFourThingsAHookHearsRunsItOnce(t *testing.T) {
@@ -15,8 +17,8 @@ func TestOneWriteOfFourThingsAHookHearsRunsItOnce(t *testing.T) {
 	trustedProgram(t, a, "sheet", "schedule: \"0 9 * * *\"\n", "true\n")
 	g := begun(t, newPipeline(t.Context(), a)).a.graph
 	n, ran := g.automation("sheet"), hooksThatRan(t, g)
-	must(t, g.writer.apply(&changeOf[*automation]{n, func(n *automation) error {
-		for _, piece := range []string{partOf(n.Key(), stillOwes), partOf(n.Key(), theJobs), partOf(n.history().Key(), theRuns), partOf(n.history().Key(), theUnfiled)} {
+	must(t, g.writer.apply(&changeOf[*automation]{n, func(_ state.Write, n *automation) error {
+		for _, piece := range []string{state.PartOf(n.Key(), stillOwes), state.PartOf(n.Key(), theJobs), state.PartOf(n.history().Key(), theRuns), state.PartOf(n.history().Key(), theUnfiled)} {
 			g.state.Moved(piece)
 		}
 		return nil

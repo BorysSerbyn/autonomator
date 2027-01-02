@@ -18,6 +18,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -391,7 +392,7 @@ func TestAStreamIsJudgedWithTheAppsItNeedsByTheWalk(t *testing.T) {
 	if err := fails(a, "cal", "the calendar went away"); err != nil {
 		t.Fatal(err)
 	}
-	app.running.Store(&runningRead{})
+	sets(a.graph, func(is state.Write) { app.running.Store(is, &runningRead{}) })
 	judged := func() []string {
 		var out []string
 		for _, p := range statusNow(s).Combined {
@@ -411,7 +412,9 @@ func TestAStreamIsJudgedWithTheAppsItNeedsByTheWalk(t *testing.T) {
 	if _, err := asked(a).SetEnabled(Streams, w.Name(), true); err != nil {
 		t.Fatal(err)
 	}
-	app.claims.Store(&pointers[appClaim]{{&appsClaimed{by: newAutomation("backup")}, true}})
+	sets(a.graph, func(is state.Write) {
+		app.claims.Store(is, &pointers[appClaim]{{&appsClaimed{by: newAutomation("backup")}, true}})
+	})
 	if got := judged(); got != nil {
 		t.Fatalf("held closed, the stream's failure is the hold's: %q", got)
 	}
@@ -443,7 +446,7 @@ func TestAnAppIsOpenedThoughWhatKeepsAnotherOpenIsUnknown(t *testing.T) {
 		t.Errorf("lists that don't match the triggers: %q", differ)
 	}
 	must(t, errors.Join(os.Remove(p.marker), os.Remove(another)))
-	worked(t, g.appliesAndSettles(t.Context(), &changeOf[*automation]{g.automation("uses"), func(n *automation) error {
+	worked(t, g.appliesAndSettles(t.Context(), &changeOf[*automation]{g.automation("uses"), func(w state.Write, n *automation) error {
 		n.status = evaluating.NewOutput("broken", evaluating.Of1(evaluating.Fixed(0), func(int) *statustree.Status { panic("broken") }))
 		return nil
 	}}))

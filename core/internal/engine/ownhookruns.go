@@ -6,10 +6,11 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
-type whichFailed struct{ namedValue[failedHooks] }
+type whichFailed struct{ state.NamedValue[failedHooks] }
 
 type failedHooks map[string]string
 
@@ -20,8 +21,8 @@ func (f *failedHooks) why(hook string) string {
 	return (*f)[hook]
 }
 
-func (w *whichFailed) ran(hook, failed string) {
-	was := w.Load()
+func (f *whichFailed) ran(w state.Write, hook, failed string) {
+	was := f.Load()
 	if was.why(hook) == failed {
 		return
 	}
@@ -32,7 +33,7 @@ func (w *whichFailed) ran(hook, failed string) {
 	if is[hook] = failed; failed == "" {
 		delete(is, hook)
 	}
-	w.Store(&is)
+	f.Store(w, &is)
 }
 
 func (f *flow[In, Out]) whyFailed() string { return f.failures.Load().why(f.Name()) }
@@ -61,9 +62,9 @@ type ranOwn[In input, Out output] struct {
 	failed string
 }
 
-func (c *ranOwn[In, Out]) apply(*graph) error {
-	c.hook.last.Store(&c.run)
-	c.hook.failures.ran(c.hook.Name(), c.failed)
+func (c *ranOwn[In, Out]) apply(w state.Write, _ *graph) error {
+	c.hook.last.Store(w, &c.run)
+	c.hook.failures.ran(w, c.hook.Name(), c.failed)
 	return nil
 }
 

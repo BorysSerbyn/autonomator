@@ -11,6 +11,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -34,11 +35,11 @@ type runHistory struct {
 	of       string
 	runs     *archive.Archive[history.Entry]
 	unfiled  unsaved
-	costing  value[string]
-	gaps     namedValue[history.Gaps]
-	gapsFrom value[time.Time]
-	lined    value[[]occurrence.Observed]
-	held     value[[]occurrence.Observed]
+	costing  state.Value[string]
+	gaps     state.NamedValue[history.Gaps]
+	gapsFrom state.Value[time.Time]
+	lined    state.Value[[]occurrence.Observed]
+	held     state.Value[[]occurrence.Observed]
 	looker   *Controller
 }
 
@@ -81,10 +82,10 @@ func (n *runHistory) hasALineOf(ev occurrence.Observed) bool {
 	return evs != nil && slices.ContainsFunc(*evs, ev.Is)
 }
 
-func (n *runHistory) hasLinesOf(these []occurrence.Observed) {
+func (n *runHistory) hasLinesOf(w state.Write, these []occurrence.Observed) {
 	has := func(ev occurrence.Observed) bool { return slices.ContainsFunc(these, ev.Is) }
 	if held := n.heldUp(); slices.ContainsFunc(held, has) {
-		n.held.Store(new(slices.DeleteFunc(slices.Clone(held), has)))
+		n.held.Store(w, new(slices.DeleteFunc(slices.Clone(held), has)))
 	}
 	var lined []occurrence.Observed
 	if of := n.whose(); of != nil {
@@ -94,7 +95,7 @@ func (n *runHistory) hasLinesOf(these []occurrence.Observed) {
 			}
 		}
 	}
-	n.lined.Store(&lined)
+	n.lined.Store(w, &lined)
 }
 
 func (n *runHistory) Implies() desired.Says {
@@ -115,7 +116,7 @@ func (n *runHistory) joined(g *graph) {
 	if n.runs, err = history.Runs(g.app.Layout.History(), n.name, archive.Keep[history.Entry]{Newest: 3, Within: rateWindow, Until: history.Entry.Ended, BackTo: tookTime, As: inShort, OnDisk: true}); err != nil {
 		logf("%s: its runs can't all be read: %v", n.name, err)
 	}
-	g.movesWith(n.runs, partOf(n.Key(), theRuns))
+	g.movesWith(n.runs, n, state.PartOf(n.Key(), theRuns))
 }
 
 func isATimesRun(e history.Entry) bool { return e.Origin == occurrence.StoredClock && e.For != nil }
@@ -166,9 +167,9 @@ func (n *runHistory) has(id string) (history.Entry, bool) {
 
 func (n *runHistory) cantBeSaved() bool { return !n.g.has(n.Key()) || n.unfiled.why.Load() != nil }
 
-func (n *runHistory) triesToSave() error {
+func (n *runHistory) triesToSave(w state.Write) error {
 	err := n.runs.TriesToWrite()
-	n.unfiled.saved(n.name+"'s run history", err)
+	n.unfiled.saved(w, n.name+"'s run history", err)
 	return err
 }
 
@@ -176,8 +177,8 @@ func (n *runHistory) looksWhetherItCanBeSaved(_ context.Context, _ *App, again t
 	if n.unfiled.why.Load() == nil {
 		return nil, nil
 	}
-	return func(n *runHistory) error {
-		if n.triesToSave() != nil {
+	return func(w state.Write, n *runHistory) error {
+		if n.triesToSave(w) != nil {
 			again(fileAgain)
 		}
 		return nil
@@ -188,9 +189,9 @@ func (n *runHistory) endsWhatACrashCutOff(_ context.Context, _ *App, again tryAg
 	if len(n.cutOff()) == 0 {
 		return nil, nil
 	}
-	return func(n *runHistory) error {
+	return func(w state.Write, n *runHistory) error {
 		for _, e := range n.cutOff() {
-			if err := n.filesAnEnd(n.endedByTheCrash(e)); err != nil {
+			if err := n.filesAnEnd(w, n.endedByTheCrash(e)); err != nil {
 				again(fileAgain)
 				return nil
 			}
@@ -207,13 +208,13 @@ func (n *runHistory) named(e history.Entry) history.Entry {
 	return n.runs.Named(e, func(id string) bool { return n.isHeld(n.name + "/" + id) })
 }
 
-func (n *runHistory) files(e history.Entry) (history.Entry, error) {
+func (n *runHistory) files(w state.Write, e history.Entry) (history.Entry, error) {
 	if r := e.Result; r != nil {
 		e.Unpriced = r.Unpriced()
 	}
 	e = n.named(e)
 	if costMoney(&e) {
-		n.costing.Store(&e.ID)
+		n.costing.Store(w, &e.ID)
 	}
 	var err error
 	if _, there := n.has(e.ID); there {
@@ -221,17 +222,17 @@ func (n *runHistory) files(e history.Entry) (history.Entry, error) {
 	} else {
 		_, err = n.runs.Append(e)
 	}
-	if n.unfiled.saved(n.name+"'s run history", err); err == nil && n.knowsItsGaps() {
-		n.gaps.Store(new(n.itsGaps().After(&e)))
+	if n.unfiled.saved(w, n.name+"'s run history", err); err == nil && n.knowsItsGaps() {
+		n.gaps.Store(w, new(n.itsGaps().After(&e)))
 	}
 	if err == nil && e.Origin == occurrence.OnEvent {
-		n.hasLinesOf(e.Covers().Events)
+		n.hasLinesOf(w, e.Covers().Events)
 	}
 	return e, err
 }
 
-func (n *runHistory) filesAnEnd(e history.Entry) error {
-	_, err := n.files(e)
+func (n *runHistory) filesAnEnd(w state.Write, e history.Entry) error {
+	_, err := n.files(w, e)
 	return err
 }
 

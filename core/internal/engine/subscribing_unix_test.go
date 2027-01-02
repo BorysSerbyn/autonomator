@@ -15,6 +15,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
@@ -77,7 +78,7 @@ func TestWhatIsTurnedOffHearsNothingUntilItsOnAgain(t *testing.T) {
 	g := pipelineOf(t, a).a.graph
 	n, ran := g.provider("test"), hooksThatRan(t, g)
 	for _, off := range []*pause{{}, nil} {
-		worked(t, g.appliesAndSettles(t.Context(), &changeOf[*providerNode]{n, func(n *providerNode) error { n.paused.Store(off); return nil }}))
+		worked(t, g.appliesAndSettles(t.Context(), &changeOf[*providerNode]{n, func(w state.Write, n *providerNode) error { n.paused.Store(w, off); return nil }}))
 		g.sequencer.Going.Wait()
 		ran()
 		worked(t, g.says(t.Context(), aCheck.to(g.theApp())))
@@ -122,7 +123,7 @@ func TestAThingIsListenedForInTheWriteThatMakesItAndNoMoreInTheOneThatTakesItAwa
 		t.Fatalf("its file is taken in as gone: %t, and it stands: %t, so this tests nothing", !hasFile(of), g.automation("standup") == of)
 	}
 	g.withNothingFollowing(func() {
-		worked(t, g.writer.apply(&changeOf[*automation]{of, func(n *automation) error { return n.restore(atomicfile.States{}, n.Key()) }}))
+		worked(t, g.writer.apply(&changeOf[*automation]{of, func(w state.Write, n *automation) error { return n.restore(w, atomicfile.States{}, n.Key()) }}))
 	})
 	runs(g.theApp().decider, g.theApp().maker)
 	if left := g.sequencer.Subscribers(g.standsNoMore); g.automation("standup") != nil || len(left) > 0 {
@@ -141,7 +142,7 @@ func TestWhatCameAndWentBeforeTheAppBeganIsNeverListenedFor(t *testing.T) {
 	}
 	must(t, os.Remove(path))
 	worked(t, g.settle(t.Context()))
-	worked(t, g.appliesAndSettles(t.Context(), &changeOf[*automation]{of, func(n *automation) error { return n.restore(atomicfile.States{}, n.Key()) }}))
+	worked(t, g.appliesAndSettles(t.Context(), &changeOf[*automation]{of, func(w state.Write, n *automation) error { return n.restore(w, atomicfile.States{}, n.Key()) }}))
 	if g.automation("standup") != nil {
 		t.Fatal("it's still there, so this tests nothing")
 	}
@@ -155,7 +156,7 @@ func TestWhatCameAndWentBeforeTheAppBeganIsNeverListenedFor(t *testing.T) {
 func TestListsThatCouldntBeRenewedAreOnceTheyCan(t *testing.T) {
 	a := testApp(t)
 	g := pipelineOf(t, a).a.graph
-	n, piece, circles := g.theApp(), partOf(theAppsKey, "whether it goes in a circle"), false
+	n, piece, circles := g.theApp(), state.PartOf(theAppsKey, "whether it goes in a circle"), false
 	var other *evaluating.Output[int]
 	one := g.evaluator(n, "one", evaluating.Of1(evaluating.Each(evaluating.State(piece, func() bool { return circles }), func(so bool) (each []evaluating.Input[int]) {
 		if so {
@@ -165,7 +166,7 @@ func TestListsThatCouldntBeRenewedAreOnceTheyCan(t *testing.T) {
 	}), func(all []int) int { return len(all) }))
 	other = g.evaluator(n, "other", evaluating.Of1(one, func(is int) int { return is }))
 	for i, so := range []bool{false, true, false} {
-		worked(t, g.appliesAndSettles(t.Context(), &changeOf[*appNode]{n, func(*appNode) error {
+		worked(t, g.appliesAndSettles(t.Context(), &changeOf[*appNode]{n, func(state.Write, *appNode) error {
 			circles = so
 			if i == 0 {
 				g.listensFromNow(slices.Values([]thing{n}))
@@ -214,7 +215,7 @@ func TestEveryStreamAHookListensToIsTold(t *testing.T) {
 	for n := range all[thing](g) {
 		told[n.Key()] = true
 		for _, name := range []string{theRuns, theUnfiled, theGaps, theJobs, stillOwes, theTick, itWentBack, theLastChanges, theNotices, whatExists, whatShouldExist, whatsAskedToExist, whoseListsMoved, aChangeIsOver, itsListeners, whoHearsWhat, whatIsThere, "what runs cost"} {
-			told[partOf(n.Key(), name)] = true
+			told[state.PartOf(n.Key(), name)] = true
 		}
 		holds := []reflect.Value{reflect.ValueOf(n).Elem()}
 		for _, s := range n.tendedBy().streams {
@@ -228,7 +229,7 @@ func TestEveryStreamAHookListensToIsTold(t *testing.T) {
 		told[e.puts.Name()] = true
 	}
 	for _, wider := range g.withNothingFollowing(func() {
-		worked(t, g.writer.apply(&changeOf[*appNode]{g.theApp(), func(*appNode) error { g.state.Moved(slices.Collect(maps.Keys(told))...); return nil }}))
+		worked(t, g.writer.apply(&changeOf[*appNode]{g.theApp(), func(state.Write, *appNode) error { g.state.Moved(slices.Collect(maps.Keys(told))...); return nil }}))
 	}) {
 		told[wider] = true
 	}

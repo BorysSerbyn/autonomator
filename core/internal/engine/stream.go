@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
@@ -145,20 +146,20 @@ func (s *streamStore) Read(t *templates.Template, path, text string) error {
 
 type Stream struct {
 	installedWith[streamDefinition, *streamDefinition]
-	paused value[pause]
+	paused state.Value[pause]
 	row    *evaluating.Output[row[StreamFacts]]
 	stateAndLog
-	unmoved value[json.RawMessage]
+	unmoved state.Value[json.RawMessage]
 	goal    streamGoal
 }
 
 func (s *Stream) joined(g *graph) {
 	s.FromFile.joined(g)
-	s.openLog(g, s, s.name)
+	s.opensLog(g, s, s.name)
 }
 
-func (s *Stream) dropLogs() error {
-	s.read.Store(nil)
+func (s *Stream) dropLogs(w state.Write) error {
+	s.read.Store(w, nil)
 	return s.log().DropAll()
 }
 
@@ -274,7 +275,7 @@ func (g *graph) streamAsOfNow(is *StreamFacts) {
 	}
 }
 
-func (s *Stream) pausing() *value[pause] { return &s.paused }
+func (s *Stream) pausing() *state.Value[pause] { return &s.paused }
 
 func (s *Stream) unusable() *problem.Problem {
 	return s.unusableWith(evaluating.Now(s.file), s.unmoved.Load(), s.paused.Load())
@@ -351,12 +352,12 @@ func (s *Stream) saved() any {
 	return v
 }
 
-func (s *Stream) restore(states atomicfile.States, key string) error {
+func (s *Stream) restore(w state.Write, states atomicfile.States, key string) error {
 	v, err := atomicfile.Load[savedStream](states, key)
-	s.keep(v.savedInstallation)
-	s.paused.Store(v.Paused)
+	s.keep(w, v.savedInstallation)
+	s.paused.Store(w, v.Paused)
 	if v.Unmoved != nil {
-		s.unmoved.Store(&v.Unmoved)
+		s.unmoved.Store(w, &v.Unmoved)
 	}
 	return err
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/memory"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -137,36 +138,36 @@ func shownOf(def *automationDefinition, gone bool, going *runningVersion) *autom
 	return def
 }
 
-func (n *automation) take(x Definition, why *unloaded) {
+func (n *automation) take(w state.Write, x Definition, why *unloaded) {
 	def, _ := x.(*automationDefinition)
 	if x != nil || why != nil {
-		n.startsPaused()
+		n.startsPaused(w)
 	}
 	if def != nil {
 		def = n.settled(n.g.app, def)
 		if onPings(def.On) {
-			n.heardPings.Store(new(true))
+			n.heardPings.Store(w, new(true))
 		}
 	}
-	n.installedWith.take(def, why)
+	n.installedWith.take(w, def, why)
 }
 
-func (n *automation) rewrote() {
-	if n.FromFile.rewrote(); !hasFile(n) {
-		n.paused.Store(&pause{})
+func (n *automation) rewrote(w state.Write) {
+	if n.FromFile.rewrote(w); !hasFile(n) {
+		n.paused.Store(w, &pause{})
 	}
 }
 
-func (n *automation) startsPaused() {
+func (n *automation) startsPaused(w state.Write) {
 	if n.saved() == nil {
-		n.paused.Store(&pause{})
+		n.paused.Store(w, &pause{})
 	}
-	n.here.Store(new(true))
+	n.here.Store(w, new(true))
 }
 
-func (n *automation) settle() {
+func (n *automation) settle(w state.Write) {
 	if def := n.definition.Load(); def != nil {
-		n.take(def, nil)
+		n.take(w, def, nil)
 	}
 }
 
@@ -237,24 +238,24 @@ func actionNeeds(def *automationDefinition, provider string) (needs Dependencies
 
 type automation struct {
 	installedWith[automationDefinition, *automationDefinition]
-	settings   value[map[string]string]
-	memories   value[memory.List]
-	paused     value[pause]
+	settings   state.Value[map[string]string]
+	memories   state.Value[memory.List]
+	paused     state.Value[pause]
 	automator  *Automator
 	runsMissed *Actuator
 	runsGaps   *Actuator
 	set        *evaluating.Output[automationSet]
 	runsGo     *evaluating.Output[runsGo]
 	row        *evaluating.Output[row[HookFacts]]
-	ping       value[pingKept]
-	folderIs   value[folderRead]
-	heardPings value[bool]
-	here       value[bool]
+	ping       state.Value[pingKept]
+	folderIs   state.Value[folderRead]
+	heardPings state.Value[bool]
+	here       state.Value[bool]
 	waiting    waitingNotices
-	onSince    value[occurrence.OnSince]
+	onSince    state.Value[occurrence.OnSince]
 	owedLast   owedLast
-	told       value[toldOfGaps]
-	caughtUp   value[caughtUp]
+	told       state.Value[toldOfGaps]
+	caughtUp   state.Value[caughtUp]
 }
 
 func newAutomation(name string) *automation {
@@ -303,7 +304,7 @@ func (n *automation) runnable() *automationDefinition {
 
 func (x *automationDefinition) runs() bool { return x != nil && x.BadSetting == nil }
 
-func (n *automation) pausing() *value[pause] { return &n.paused }
+func (n *automation) pausing() *state.Value[pause] { return &n.paused }
 
 func (n *automation) enabled() bool { return hasFile(n) && n.paused.Load() == nil }
 
@@ -316,9 +317,9 @@ func (n *automation) pastRate() *said.Text {
 
 const stillOwes = "still owes"
 
-type owedLast struct{ namedValue[time.Time] }
+type owedLast struct{ state.NamedValue[time.Time] }
 
-func (*owedLast) name() string { return stillOwes }
+func (*owedLast) Called() string { return stillOwes }
 
 type savedAutomation struct {
 	savedInstallation
@@ -343,17 +344,17 @@ func (n *automation) saved() any {
 	return v
 }
 
-func (n *automation) restore(states atomicfile.States, key string) error {
+func (n *automation) restore(w state.Write, states atomicfile.States, key string) error {
 	v, err := atomicfile.Load[savedAutomation](states, key)
-	n.keep(v.savedInstallation)
-	n.paused.Store(v.Paused)
-	n.settings.Store(&v.Settings)
-	n.memories.Store(&v.Memories)
-	n.waiting.held.Store(&v.Waiting)
-	n.heardPings.Store(v.HeardPings)
-	n.here.Store(v.Here)
-	n.onSince.Store(v.OnSince)
-	n.told.Store(v.Gaps)
+	n.keep(w, v.savedInstallation)
+	n.paused.Store(w, v.Paused)
+	n.settings.Store(w, &v.Settings)
+	n.memories.Store(w, &v.Memories)
+	n.waiting.held.Store(w, &v.Waiting)
+	n.heardPings.Store(w, v.HeardPings)
+	n.here.Store(w, v.Here)
+	n.onSince.Store(w, v.OnSince)
+	n.told.Store(w, v.Gaps)
 	return err
 }
 

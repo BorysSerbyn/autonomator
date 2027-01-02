@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
@@ -32,8 +33,8 @@ func readWakes(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*clockS
 	if woke == nil {
 		return nil, nil
 	}
-	return func(n *clockStream) error {
-		return n.woke.holds(*woke)
+	return func(w state.Write, n *clockStream) error {
+		return n.woke.Holds(w, *woke)
 	}, nil
 }
 

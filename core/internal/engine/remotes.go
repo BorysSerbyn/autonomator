@@ -12,6 +12,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
@@ -291,12 +292,12 @@ type followedRead struct {
 	Notes    []notifications.Standing
 }
 
-func (c *followedRead) apply(g *graph) error {
+func (c *followedRead) apply(w state.Write, g *graph) error {
 	n := g.remoteNode(c.Followed.Name)
 	if n == nil {
 		return Remotes.missing(g.app, c.Followed.Name, nil)
 	}
-	n.change(func(st *remoteState) {
+	n.change(w, func(st *remoteState) {
 		st.followed, st.notes = c.Followed, notifications.File{Notifications: c.Notes}
 	})
 	return nil

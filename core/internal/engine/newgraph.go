@@ -28,7 +28,7 @@ func newGraph() *graph {
 	g.disp = &dispatch.Dispatcher{Going: under, Tells: g.jobsMoved, Applies: func(by context.Context, change func() dispatch.Change) {
 		_ = g.writer.applyFor(by, jobsChanged(change))
 	}}
-	g.sequencer = &sequencer.Sequencer{Going: under, Stands: g.stands, StuckOrNot: g.saysStuckOrNot, Between: g.state.Between, Changes: stateChanges, Time: itsTime, Subscribed: g.hearersMoved, WhatsOver: signalOf(partOf(theAppsKey, aChangeIsOver))}
+	g.sequencer = &sequencer.Sequencer{Going: under, Stands: g.stands, StuckOrNot: g.saysStuckOrNot, Between: g.state.Between, Changes: stateChanges, Time: itsTime, Subscribed: g.hearersMoved, WhatsOver: signalOf(state.PartOf(theAppsKey, aChangeIsOver))}
 	return g
 }
 
@@ -48,24 +48,24 @@ func (g *graph) buildsItself(boot []part) *graph {
 	n := &appNode{boot: boot}
 	n.exists = existing.Only[statustree.Node](n)
 	g.exists = n.exists
-	n.exists.Tells(func(moved []string) { g.state.Moved(append(moved, n.Key(), partOf(n.Key(), whatExists))...) })
-	g.adds(n)
+	n.exists.Tells(func(moved []string) { g.state.Moved(append(moved, n.Key(), state.PartOf(n.Key(), whatExists))...) })
 	comes := readWhatComesWithTheApp()
-	_ = g.writer.apply(&changeOf[*appNode]{n, func(n *appNode) error {
+	_ = g.writer.apply(&changeOf[*appNode]{n, func(w state.Write, n *appNode) error {
+		g.adds(w, n)
 		g.listensFromNow(all[thing](g))
-		return errors.Join(n.comesWith.holds(comes), n.desired.holds(desired.Only(n.Key()).OnceTheySay(map[string]desired.Says{n.Key(): saidBy(n)})))
+		return errors.Join(n.comesWith.Holds(w, comes), n.desired.Holds(w, desired.Only(n.Key()).OnceTheySay(map[string]desired.Says{n.Key(): saidBy(n)})))
 	}})
 	return g
 }
 
 func (g *graph) looksAround(ctx context.Context) {
-	_ = g.writer.apply(&changeOf[*appNode]{g.theApp(), func(n *appNode) error { return n.looks.holds(true) }})
+	_ = g.writer.apply(&changeOf[*appNode]{g.theApp(), func(w state.Write, n *appNode) error { return n.looks.Holds(w, true) }})
 	_ = g.sequencer.OnceBuilt(ctx)
 }
 
 func (g *graph) begins(ctx context.Context) (settled func(ctx context.Context) error) {
-	settled, err := g.applies(ctx, &changeOf[*appNode]{g.theApp(), func(n *appNode) error {
-		return errors.Join(n.looks.holds(true), n.running.holds(true), n.started.holds(true))
+	settled, err := g.applies(ctx, &changeOf[*appNode]{g.theApp(), func(w state.Write, n *appNode) error {
+		return errors.Join(n.looks.Holds(w, true), n.running.Holds(w, true), n.started.Holds(w, true))
 	}})
 	if err != nil {
 		logf("the app couldn't begin: %v", err)
@@ -75,13 +75,13 @@ func (g *graph) begins(ctx context.Context) (settled func(ctx context.Context) e
 
 type jobsChanged func() dispatch.Change
 
-func (c jobsChanged) apply(*graph) error {
+func (c jobsChanged) apply(w state.Write, _ *graph) error {
 	is := c()
 	if is.Waits != nil {
 		is.Waits.Queued(is.Since)
 	}
-	for _, w := range is.Dropped {
-		w.Dropped(is.Why)
+	for _, lost := range is.Dropped {
+		lost.Dropped(w, is.Why)
 	}
 	return nil
 }

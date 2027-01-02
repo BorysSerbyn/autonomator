@@ -45,8 +45,7 @@ type end struct {
 
 type untakenStates interface {
 	all() atomicfile.States
-	holds(is atomicfile.States) error
-	isStateOf(thing, called string, moved func(streams ...string))
+	Holds(w state.Write, is atomicfile.States) error
 }
 
 type writer struct{ g *graph }

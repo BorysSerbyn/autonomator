@@ -16,6 +16,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
@@ -24,7 +25,7 @@ type configFile struct {
 	leafOfTheApp
 	tending
 	ownFile
-	content value[configRead]
+	content state.Value[configRead]
 }
 
 func (n *configFile) Implies() (says desired.Says) {
@@ -51,9 +52,9 @@ func takeConfig(_ context.Context, a *App, later tryAgain) (ownChange[*configFil
 	if again {
 		later(readAgain)
 	}
-	return func(n *configFile) error {
-		n.took(there, writes, again)
-		return n.content.holds(*read)
+	return func(w state.Write, n *configFile) error {
+		n.took(w, there, writes, again)
+		return n.content.Holds(w, *read)
 	}, nil
 }
 
@@ -145,7 +146,7 @@ func (is *configRead) installedPages() ([]string, error) {
 const itsContent = "content"
 
 func (g *graph) settings() evaluating.Input[settings.Values] {
-	return evaluating.State(partOf(configKey, itsContent), func() settings.Values { return g.config().read().values })
+	return evaluating.State(state.PartOf(configKey, itsContent), func() settings.Values { return g.config().read().values })
 }
 
 func (a *App) Settings() settings.Values { return a.graph.config().read().values }

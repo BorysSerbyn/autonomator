@@ -9,6 +9,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/pings"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -44,7 +45,7 @@ func (n *automation) readPing(_ context.Context, a *App, by sequencer.Fired) (ow
 	default:
 		read.id = id
 	}
-	return func(n *automation) error { return n.ping.holds(read) }, nil
+	return func(w state.Write, n *automation) error { return n.ping.Holds(w, read) }, nil
 }
 
 func (n *automation) awaitsPing() bool {

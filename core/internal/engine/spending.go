@@ -10,13 +10,14 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 type spending struct {
 	leafOfTheApp
 	tending
-	spent   value[archive.Archive[spend]]
+	spent   state.Value[archive.Archive[spend]]
 	unspent unsaved
 }
 
@@ -53,8 +54,8 @@ func (n *spending) joined(g *graph) {
 	if err != nil {
 		logf("the week's spend can't all be read: %v", err)
 	}
-	n.spent.Store(spent)
-	g.movesWith(spent, partOf(n.Key(), "what runs cost"))
+	n.spent.Starts(spent)
+	g.movesWith(spent, n, state.PartOf(n.Key(), "what runs cost"))
 }
 
 func (n *spending) spends() *archive.Archive[spend] { return n.spent.Load() }
@@ -92,10 +93,10 @@ func (n *spending) countsWhatRunsCost(context.Context, *App, tryAgain) (ownChang
 	if len(n.uncounted()) == 0 {
 		return nil, nil
 	}
-	return func(n *spending) error {
+	return func(w state.Write, n *spending) error {
 		for _, s := range n.uncounted() {
 			_, err := n.spends().Append(s)
-			n.unspent.saved("what a run cost", err)
+			n.unspent.saved(w, "what a run cost", err)
 		}
 		return nil
 	}, nil

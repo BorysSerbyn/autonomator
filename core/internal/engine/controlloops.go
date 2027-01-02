@@ -7,6 +7,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/pings"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -31,7 +32,7 @@ func (n *appStream) tend(g *graph) {
 }
 
 func (n *automation) tend(g *graph) {
-	g.asksToExist(n, partOf(n.Key(), theJobs))
+	g.asksToExist(n, state.PartOf(n.Key(), theJobs))
 	n.automates(g)
 	g.tendInstalled(n)
 	n.keepsSinceWhenItsOn(g)
@@ -155,7 +156,7 @@ func (n *pingAddresses) tend(g *graph) {
 func (n *clockStream) tend(g *graph) {
 	g.stream(n, theClock, always(ticks))
 	g.stream(n, itsTime, always(timesUp(occurrence.TickEvery, time.Minute, 5*time.Minute, time.Hour)))
-	g.stream(n, eachSecond, reads(evaluating.State(partOf(n.Key(), itsListeners), func() bool { return len(g.sequencer.WhoHears(eachSecond)) > 0 }), func(bool) streams.Lines { return timesUp(time.Second) }))
+	g.stream(n, eachSecond, reads(evaluating.State(state.PartOf(n.Key(), itsListeners), func() bool { return len(g.sequencer.WhoHears(eachSecond)) > 0 }), func(bool) streams.Lines { return timesUp(time.Second) }))
 	g.stream(n, watchingForWakes, always(wakes))
 	g.sensor(n, does("read the wakes"), readWakes, onStream(watchingForWakes))
 	g.sensor(n, does("read the time"), readTime, onStream(theClock))
@@ -196,7 +197,7 @@ func (n *ExternalApp) tend(g *graph) {
 	g.check(n, does("check the app "+n.name).shortly("check it"), n.read, everyTick, everySecond.onlyWhile(evaluating.Of1(&n.goal, (*appGoal).isUnmet)).heardOnlyIf(n.mayHaveJustMoved)).outdatedWhile(n.isToBeRead)
 	g.judges(n, evaluating.Of5(n.readsItsFile(g, n), &n.running, &n.claims, &g.theApp().comesWith, g.hooksGoing(n), n.judged))
 	g.describes(n, evaluating.Of4(n.status, n.file, &n.running, &n.claims, n.described))
-	n.decider = g.goalOf(n, "whether it should be open", n.shouldBe(n.keptOpenByEach()), func(n *ExternalApp) *namedValue[appGoal] { return &n.goal })
+	n.decider = g.goalOf(n, "whether it should be open", n.shouldBe(n.keptOpenByEach()), func(n *ExternalApp) *state.NamedValue[appGoal] { return &n.goal })
 	n.keeper = g.actuator(n, does("keep "+n.name+" open").shortly("keep it open").forAtMost(broughtWithin), said.T(said.Cmd("apps", "open", n.name)), pace{retryAfter: appRetry}, n.comesInLine, changeToWhatIts(n, &n.goal))
 }
 
@@ -254,5 +255,5 @@ func (g *graph) tendInstalled(o needsTrust) {
 
 func readDataFolder(_ context.Context, a *App, _ sequencer.Fired) (ownChange[*dataFolder], error) {
 	read := folderReading{setAside: a.Layout.setAsideKept(), secrets: a.SecretsProblems()}
-	return func(n *dataFolder) error { return n.reading.holds(read) }, nil
+	return func(w state.Write, n *dataFolder) error { return n.reading.Holds(w, read) }, nil
 }

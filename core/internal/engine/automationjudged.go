@@ -11,6 +11,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -20,7 +21,7 @@ import (
 )
 
 func (g *graph) judgesAutomation(n *automation) {
-	n.set = g.evaluator(n, HowItsSet, evaluating.Of5(&n.definition, &n.unloaded, evaluating.State(partOf(n.Key(), theJobs), n.goesWith), &n.trusted, &n.paused, n.howItsSet))
+	n.set = g.evaluator(n, HowItsSet, evaluating.Of5(&n.definition, &n.unloaded, evaluating.State(state.PartOf(n.Key(), theJobs), n.goesWith), &n.trusted, &n.paused, n.howItsSet))
 	n.runsGo = g.evaluator(n, HowItsRunsGo, evaluating.Of4(n.set, n.runsRead(), &n.told, g.theTime(), n.howItsRunsGo))
 	facts := g.evaluator(n, WhatElseItKnows, evaluating.Of6(n.set, &n.folderIs, &n.ping, &n.waiting.held, &n.stuck, &n.lines, n.whatElseItKnows))
 	g.judges(n, evaluating.Of6(n.set, n.runsGo, facts, &n.circles, &n.taken, g.hooksGoing(n), n.judged))

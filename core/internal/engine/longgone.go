@@ -8,6 +8,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
@@ -32,15 +33,15 @@ func forgetOnceGone(o needsTrust) changing[needsTrust] {
 		}) {
 			return nil, nil
 		}
-		return func(o needsTrust) error { return holdNothing(o) }, nil
+		return func(w state.Write, o needsTrust) error { return holdNothing(w, o) }, nil
 	}
 }
 
-func holdNothing(o savedFromFile) error {
+func holdNothing(w state.Write, o savedFromFile) error {
 	if hasFile(o) {
 		return nil
 	}
-	return errors.Join(o.restore(atomicfile.States{}, o.Key()), o.dropLogs())
+	return errors.Join(o.restore(w, atomicfile.States{}, o.Key()), o.dropLogs(w))
 }
 
 func (g *graph) isGone(key string) bool {
@@ -56,5 +57,5 @@ func forgetToldOfGone(_ context.Context, a *App, _ tryAgain) (ownChange[*notifyT
 	if len(gone) == 0 {
 		return nil, nil
 	}
-	return func(n *notifyTool) error { return n.notRedAnymore(gone...) }, nil
+	return func(w state.Write, n *notifyTool) error { return n.notRedAnymore(gone...) }, nil
 }

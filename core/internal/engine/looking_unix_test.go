@@ -18,6 +18,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
@@ -162,7 +163,7 @@ func TestReadingADatasetGoesByItsLastCheck(t *testing.T) {
 	}
 	worked(t, asked(a).WriteDatasetFile(t.Context(), "days", "mon.json", []byte(`{}`)))
 	worked(t, list())
-	must(t, a.graph.writer.apply(&changeOf[*Dataset]{n, func(n *Dataset) error { n.files.Store(nil); return nil }}))
+	must(t, a.graph.writer.apply(&changeOf[*Dataset]{n, func(w state.Write, n *Dataset) error { n.files.Store(w, nil); return nil }}))
 	if err := list(); err == nil || n.files.Load() != nil {
 		t.Errorf("not checked yet, and reading it says %v, its files read as %+v", err, n.files.Load())
 	}
@@ -213,7 +214,9 @@ func TestAnEarlierReadingHidesNoCheckThatFailedSince(t *testing.T) {
 	for what, reads := range map[string]func(t *testing.T) (h Hook, asked []sequencer.Event, breaks func()){
 		"a plugin": func(t *testing.T) (Hook, []sequencer.Event, func()) {
 			mail := addPlugin(t, testApp(t), "mail", "command: \"false\"\n")
-			mail.reach.Store(&pluginReach{of: mail.definition.Load(), ran: mail.runs(), builtAt: builtAt(mail.runs()), listed: true, at: now})
+			sets(mail.g, func(w state.Write) {
+				mail.reach.Store(w, &pluginReach{of: mail.definition.Load(), ran: mail.runs(), builtAt: builtAt(mail.runs()), listed: true, at: now})
+			})
 			return mail.checker, aCheck.to(mail), func() {}
 		},
 		"a provider's usage": func(t *testing.T) (Hook, []sequencer.Event, func()) {
@@ -237,7 +240,7 @@ func TestAnEarlierReadingHidesNoCheckThatFailedSince(t *testing.T) {
 			endsBeforeItsFolder(t, a.graph)
 			addProvider(t, a, "claude-code", nil)
 			n := a.graph.mcpEndpoint()
-			must(t, a.graph.writer.apply(&changeOf[*mcpEndpoint]{n, func(n *mcpEndpoint) error { return n.servedAt.holds("http://127.0.0.1:1/mcp") }}))
+			must(t, a.graph.writer.apply(&changeOf[*mcpEndpoint]{n, func(w state.Write, n *mcpEndpoint) error { return n.servedAt.Holds(w, "http://127.0.0.1:1/mcp") }}))
 			must(t, sensedNow(a, n, readMCPEndpoint))
 			return n.checker, aCheck.to(n), func() { writeFile(t, filepath.Join(home, ".claude.json"), "{") }
 		},

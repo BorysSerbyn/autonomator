@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -34,8 +35,8 @@ var (
 type Permission struct {
 	tending
 	id      string
-	state   value[permissionState]
-	request value[askedFor]
+	state   state.Value[permissionState]
+	request state.Value[askedFor]
 }
 
 type askedFor struct {
@@ -116,7 +117,7 @@ func (*permissionSystem) Implies() (says desired.Says) {
 type permissionSystem struct {
 	leafOfTheApp
 	tending
-	found value[permissionsFound]
+	found state.Value[permissionsFound]
 }
 
 type permissionsFound struct {
@@ -133,7 +134,9 @@ func (*permissionSystem) Target() runstatus.Target { return runstatus.Target{Act
 func checkPermissions(_ context.Context, _ *App, _ sequencer.Fired) (ownChange[*permissionSystem], error) {
 	started := time.Now()
 	statuses, err := checkAll()
-	return func(n *permissionSystem) error { return n.found.holds(permissionsFound{statuses, started}) }, err
+	return func(w state.Write, n *permissionSystem) error {
+		return n.found.Holds(w, permissionsFound{statuses, started})
+	}, err
 }
 
 func (p *Permission) learns(is *permissionsFound) bool {
@@ -151,9 +154,9 @@ func (p *Permission) toTakeIn() (string, bool) {
 }
 
 func takeAnswer(context.Context, *App, tryAgain) (ownChange[*Permission], error) {
-	return func(p *Permission) error {
+	return func(w state.Write, p *Permission) error {
 		is := p.found()
-		return p.state.holds(permissionState{is.statuses[p.id], is.at})
+		return p.state.Holds(w, permissionState{is.statuses[p.id], is.at})
 	}, nil
 }
 
@@ -225,9 +228,9 @@ type permissionRequested struct {
 	At   time.Time
 }
 
-func (c *permissionRequested) apply(g *graph) error {
+func (c *permissionRequested) apply(w state.Write, g *graph) error {
 	p := g.permission(c.Name)
-	return p.request.holds(askedFor{at: c.At, was: p.state.Load().is()})
+	return p.request.Holds(w, askedFor{at: c.At, was: p.state.Load().is()})
 }
 
 func (p *Permission) described(is *statustree.Status, state *permissionState) DependencyFacts {

@@ -9,6 +9,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/existing"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 )
 
 type checksFor struct{ time.Duration }
@@ -27,7 +28,7 @@ func (c checksFor) Fire(context.Context, sequencer.Fired) error {
 
 type aThingChanges struct{}
 
-func (aThingChanges) apply(g *graph) error {
+func (aThingChanges) apply(w state.Write, g *graph) error {
 	g.state.Moved("a thing")
 	return nil
 }

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -37,7 +38,7 @@ func (a *App) secretEnv(s Store, name string, secrets []programs.Secret, vars ma
 type SignIn struct {
 	tending
 	name  string
-	state value[signInReading]
+	state state.Value[signInReading]
 }
 
 func (s *SignIn) Name() string           { return s.name }
@@ -70,8 +71,8 @@ func (s *SignIn) read(_ context.Context, a *App, _ sequencer.Fired) (ownChange[*
 			st.SignedIn = true
 		}
 	}
-	read := func(s *SignIn) error {
-		return s.state.holds(signInReading{signIn: x, found: found, state: st})
+	read := func(w state.Write, s *SignIn) error {
+		return s.state.Holds(w, signInReading{signIn: x, found: found, state: st})
 	}
 	if st.Problem != "" {
 		return read, errors.New(st.Problem)

@@ -26,6 +26,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -304,7 +305,7 @@ func TestNothingIsTrustedWithoutATrustRecord(t *testing.T) {
 	a := testApp(t)
 	x := writePrompt(t, a, "standup", "autonomator.schedule: \"0 9 * * *\"\n")
 	n := a.graph.automation("standup")
-	n.trusted.Store(nil)
+	sets(a.graph, func(w state.Write) { n.trusted.Store(w, nil) })
 	told(t, a)
 	if why, err := asked(a).Untrusted(x.Store(), x.Name()); why.IsZero() || err != nil {
 		t.Fatalf("trusted without a record: %v", err)

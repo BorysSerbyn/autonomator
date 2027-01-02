@@ -8,12 +8,13 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 )
 
 type savedThing interface {
 	thing
 	saved() any
-	restore(states atomicfile.States, key string) error
+	restore(w state.Write, states atomicfile.States, key string) error
 }
 
 type edge struct {
@@ -21,15 +22,15 @@ type edge struct {
 	off bool
 }
 
-func (g *graph) join(n statustree.Node) {
+func (g *graph) join(w state.Write, n statustree.Node) {
 	if o, mine := n.(savedThing); mine {
-		_ = o.restore(g.untaken.all(), o.Key())
+		_ = o.restore(w, g.untaken.all(), o.Key())
 	}
 	if t, tended := n.(thing); tended {
 		t.joined(g)
-		g.holdsState(reflect.ValueOf(t).Elem(), t.Key(), "")
+		g.state.Keeps(t, t.Key(), "")
 		t.tend(g)
-		t.tendedBy().seesWhatsStuck()
+		t.tendedBy().seesWhatsStuck(w)
 	}
 }
 

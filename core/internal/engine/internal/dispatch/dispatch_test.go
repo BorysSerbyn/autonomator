@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/going"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
@@ -36,9 +37,9 @@ func (w *work) Does(ctx context.Context) (left func(ctx context.Context)) {
 	w.r.does(ctx, w)
 	return w.left
 }
-func (w *work) NothingLeft() bool { return w.isTaken != nil && w.isTaken.Load() }
-func (w *work) Queued(time.Time)  { w.r.notes(&w.r.queued, w.of) }
-func (w *work) Dropped(error)     { w.r.notes(&w.r.dropped, w.label) }
+func (w *work) NothingLeft() bool          { return w.isTaken != nil && w.isTaken.Load() }
+func (w *work) Queued(time.Time)           { w.r.notes(&w.r.queued, w.of) }
+func (w *work) Dropped(state.Write, error) { w.r.notes(&w.r.dropped, w.label) }
 
 func newRecorder() *recorder {
 	r := &recorder{gates: map[string]chan struct{}{}}
@@ -51,7 +52,7 @@ func newRecorder() *recorder {
 			is.Waits.Queued(is.Since)
 		}
 		for _, w := range is.Dropped {
-			w.Dropped(is.Why)
+			w.Dropped(state.Write{}, is.Why)
 		}
 	}}
 	r.does = r.run

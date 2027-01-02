@@ -25,6 +25,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/passing"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
@@ -173,13 +174,15 @@ func TestWhatsPushedIsWhatsWorkedOutFromTheState(t *testing.T) {
 		}},
 		{"only time passes", func() { tick(now.Add(30 * time.Second)) }},
 		{"a time passes that nothing ran at", func() {
-			apply(&changeOf[*automation]{g.automation("standup"), func(n *automation) error { n.trusted.Store(nil); return nil }})
+			apply(&changeOf[*automation]{g.automation("standup"), func(w state.Write, n *automation) error { n.trusted.Store(w, nil); return nil }})
 			tick(now.Add(61 * time.Minute))
 			tick(now.Add(2 * time.Hour))
 		}},
-		{"a gap is noted without the writer", func() {
-			_, err := g.automation("standup").history().files(wasPassedOver(occurrence.At("standup", occurrence.OnEvent, now.Add(-24*time.Hour))).asALine())
-			worked(t, err)
+		{"a gap is noted", func() {
+			sets(g, func(w state.Write) {
+				_, err := g.automation("standup").history().files(w, wasPassedOver(occurrence.At("standup", occurrence.OnEvent, now.Add(-24*time.Hour))).asALine())
+				worked(t, err)
+			})
 		}},
 		{"it catches up", func() {
 			apply(&catchUpRequested{Name: "standup", At: now})
@@ -190,11 +193,15 @@ func TestWhatsPushedIsWhatsWorkedOutFromTheState(t *testing.T) {
 			told(t, a)
 		}},
 		{"a hook comes into force", func() {
-			apply(&changeOf[*dataFolder]{g.dataFolder(), func(n *dataFolder) error { return n.newer.holds(errors.New("a newer version converted it")) }})
+			apply(&changeOf[*dataFolder]{g.dataFolder(), func(w state.Write, n *dataFolder) error {
+				return n.newer.Holds(w, errors.New("a newer version converted it"))
+			}})
 		}},
 		{"a setting is changed", func() { _, err := asked(a).SetSetting("automations.standup.timeout", "7m"); worked(t, err) }},
 		{"a sensor hangs", func() {
-			apply(&changeOf[*dataFolder]{g.dataFolder(), func(n *dataFolder) error { return n.stuck.holds(stuckHooks{n.looker.Name(): time.Minute}) }})
+			apply(&changeOf[*dataFolder]{g.dataFolder(), func(w state.Write, n *dataFolder) error {
+				return n.stuck.Holds(w, stuckHooks{n.looker.Name(): time.Minute})
+			}})
 		}},
 		{"a hook fails", func() {
 			tries.fails = errors.New("it broke")
@@ -352,7 +359,7 @@ func TestTheStatusAndTheListAreGreyUntilEverythingIsHeard(t *testing.T) {
 type followsItself struct {
 	leafOfTheApp
 	tending
-	leads, follows value[int]
+	leads, follows state.Value[int]
 	mu             sync.Mutex
 	apart          []string
 	last           int
@@ -368,7 +375,7 @@ func (n *followsItself) tend(g *graph) {
 		if to == asIs(n.follows.Load()) {
 			return nil, nil
 		}
-		return func(n *followsItself) error { return n.follows.holds(to) }, nil
+		return func(w state.Write, n *followsItself) error { return n.follows.Holds(w, to) }, nil
 	}, changeTo(n))
 	leads := g.evaluator(n, "what leads", evaluating.Of1(&n.leads, asIs))
 	follows := g.evaluator(n, "what follows", evaluating.Of1(&n.follows, asIs))
@@ -392,7 +399,7 @@ func TestNothingIsWorkedOutFromAHalfFinishedChange(t *testing.T) {
 	pipelineOf(t, a)
 	const changes = 500
 	for i := range changes {
-		worked(t, a.graph.writer.apply(&changeOf[*followsItself]{n, func(n *followsItself) error { return n.leads.holds(i + 1) }}))
+		worked(t, a.graph.writer.apply(&changeOf[*followsItself]{n, func(w state.Write, n *followsItself) error { return n.leads.Holds(w, i+1) }}))
 	}
 	a.graph.sequencer.Going.Wait()
 	n.mu.Lock()
@@ -636,8 +643,8 @@ func TestOnlyWhatChangesSomethingShownTakesAPlaceAmongTheLastChanges(t *testing.
 		"a tick": ticks,
 		"an unused permission": func() {
 			now = now.Add(time.Second)
-			worked(t, a.graph.writer.apply(&changeOf[*Permission]{unused, func(p *Permission) error {
-				return p.state.holds(permissionState{permissions.Status(now.String()), now})
+			worked(t, a.graph.writer.apply(&changeOf[*Permission]{unused, func(w state.Write, p *Permission) error {
+				return p.state.Holds(w, permissionState{permissions.Status(now.String()), now})
 			}}))
 		},
 	} {
@@ -670,17 +677,17 @@ func TestTheLastChangeOfEachThingThatsFollowedIsRemembered(t *testing.T) {
 		t.Fatalf("it remembers nothing of the last change to the %s", word)
 		return is
 	}
-	worked(t, g.writer.apply(&changeOf[*appUpdate]{g.appUpdate(), func(n *appUpdate) error {
-		return n.release.holds(update.Reading{At: time.Now(), Latest: "v99.0.0"})
+	worked(t, g.writer.apply(&changeOf[*appUpdate]{g.appUpdate(), func(w state.Write, n *appUpdate) error {
+		return n.release.Holds(w, update.Reading{At: time.Now(), Latest: "v99.0.0"})
 	}}))
 	g.sequencer.Going.Wait()
 	released := lastTo(EndUpdates)
 	for i := range passing.Remembered + 1 {
-		worked(t, g.writer.apply(&changeOf[*automation]{g.automation("standup"), func(n *automation) error {
+		worked(t, g.writer.apply(&changeOf[*automation]{g.automation("standup"), func(w state.Write, n *automation) error {
 			if i%2 == 0 {
-				return n.paused.holds(pause{})
+				return n.paused.Holds(w, pause{})
 			}
-			n.paused.Store(nil)
+			n.paused.Store(w, nil)
 			return nil
 		}}))
 		g.sequencer.Going.Wait()
@@ -696,7 +703,7 @@ func TestTheLastChangeOfEachThingThatsFollowedIsRemembered(t *testing.T) {
 type hangs struct {
 	leafOfTheApp
 	tending
-	begins value[bool]
+	begins state.Value[bool]
 	until  chan struct{}
 }
 
@@ -728,9 +735,9 @@ func TestChangesAtTheSameTimeAreRememberedApartAndNoneWaitsForWhatHangs(t *testi
 	g := a.graph
 	pipelineOf(t, a)
 	g.sequencer.Going.Wait()
-	worked(t, g.writer.apply(&changeOf[*hangs]{n, func(n *hangs) error { return n.begins.holds(true) }}))
+	worked(t, g.writer.apply(&changeOf[*hangs]{n, func(w state.Write, n *hangs) error { return n.begins.Holds(w, true) }}))
 	pauses := func(name string) {
-		worked(t, g.writer.apply(&changeOf[*automation]{g.automation(name), func(n *automation) error { return n.paused.holds(pause{}) }}))
+		worked(t, g.writer.apply(&changeOf[*automation]{g.automation(name), func(w state.Write, n *automation) error { return n.paused.Holds(w, pause{}) }}))
 	}
 	changesNow := func() []ChangeFacts { return ok(g.evaluating.now())(t).Evaluators.Changes }
 	ranFor := func(name string) (ran []string) {
@@ -797,7 +804,7 @@ func TestRememberingAChangeBeginsNoOther(t *testing.T) {
 	a := testApp(t)
 	pipelineOf(t, a)
 	app := a.graph.theApp()
-	remembered := partOf(app.Key(), theLastChanges)
+	remembered := state.PartOf(app.Key(), theLastChanges)
 	for _, e := range a.graph.evaluated {
 		if hears, _ := e.hook.itsList(); slices.Contains(hears, sequencer.Topic{From: stateChanges, What: remembered}) {
 			t.Fatalf("%s hears of the last changes, and each time it runs is one more of them, without end", e.puts.Name())
@@ -805,7 +812,7 @@ func TestRememberingAChangeBeginsNoOther(t *testing.T) {
 	}
 	a.graph.sequencer.Going.Wait()
 	is := []*passing.Change{{Began: time.Now()}}
-	worked(t, a.graph.writer.apply(&changeOf[*appNode]{app, func(n *appNode) error { return n.lastChanges.holds(n.lastChanges.Load().Now(is)) }}))
+	worked(t, a.graph.writer.apply(&changeOf[*appNode]{app, func(w state.Write, n *appNode) error { return n.lastChanges.Holds(w, n.lastChanges.Load().Now(is)) }}))
 	a.graph.sequencer.Going.Wait()
 	if now := app.lastChanges.Load().All(); !slices.Equal(is, now) {
 		t.Errorf("remembering one change made it %d", len(now))

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -27,7 +28,7 @@ func TestWhatIsPastItsKeepingGoesWhenTheHourChanges(t *testing.T) {
 	if _, err := n.history().runs.Append(history.Entry{Run: runstatus.Run{StartedAt: long, FinishedAt: &long, Outcome: runstatus.OutcomeSuccess}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.graph.writer.apply(&changeOf[*clockStream]{clock, func(n *clockStream) error { return n.woke.holds(time.Now()) }}); err != nil {
+	if err := a.graph.writer.apply(&changeOf[*clockStream]{clock, func(w state.Write, n *clockStream) error { return n.woke.Holds(w, time.Now()) }}); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {
@@ -35,7 +36,7 @@ func TestWhatIsPastItsKeepingGoesWhenTheHourChanges(t *testing.T) {
 			t.Fatal("dropped, and the hour hadn't changed")
 		}
 	}
-	clock.hour.Store(new("2020-01-01T09"))
+	sets(a.graph, func(w state.Write) { clock.hour.Store(w, new("2020-01-01T09")) })
 	if left() != 0 {
 		t.Fatal("still kept once the hour changed")
 	}

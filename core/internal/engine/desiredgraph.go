@@ -6,13 +6,16 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 )
 
 const whatShouldExist = "what should exist"
 
-type desiredGraph struct{ namedValue[desired.Graph] }
+type desiredGraph struct {
+	state.NamedValue[desired.Graph]
+}
 
-func (*desiredGraph) name() string { return whatShouldExist }
+func (*desiredGraph) Called() string { return whatShouldExist }
 
 type implying interface {
 	statustree.Node
@@ -37,7 +40,7 @@ const whatsAskedToExist = "what's asked to exist"
 func (g *graph) asksToExist(x statustree.Node, by string) {
 	g.state.Listens(x, func() {
 		g.maySayOther[x] = true
-		g.state.Moved(partOf(theAppsKey, whatsAskedToExist))
+		g.state.Moved(state.PartOf(theAppsKey, whatsAskedToExist))
 	}, by)
 }
 
@@ -70,7 +73,7 @@ func (n *appNode) decided() desired.Graph {
 }
 
 func keepWhatShouldExist(context.Context, *App, tryAgain) (ownChange[*appNode], error) {
-	return func(n *appNode) error {
+	return func(w state.Write, n *appNode) error {
 		if !n.anySaysOther() {
 			return nil
 		}
@@ -78,6 +81,6 @@ func keepWhatShouldExist(context.Context, *App, tryAgain) (ownChange[*appNode], 
 		if changed := is.Since(*n.desired.Load()); changed != "" && n.begun() {
 			logf("what should exist changed: %s", changed)
 		}
-		return n.desired.holds(is)
+		return n.desired.Holds(w, is)
 	}, nil
 }

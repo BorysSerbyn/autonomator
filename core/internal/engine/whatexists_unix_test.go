@@ -17,6 +17,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -282,7 +283,7 @@ func TestWhatChangesTogetherIsShownOnceAllTakenIn(t *testing.T) {
 	}
 	write("standup", "torn")
 	told(t, a)
-	g.automation("torn").taken.Store(&fileTaken{again: true})
+	sets(g, func(w state.Write) { g.automation("torn").taken.Store(w, &fileTaken{again: true}) })
 	shown := 0
 	g.eachStatus(func(*wholeStatus) {
 		shown++
@@ -356,7 +357,7 @@ func TestWhatOnlyADeletedAutomationsRunNeededGoesAsTheRunEnds(t *testing.T) {
 	})
 	worked(t, run.ends())
 	g.state.Between(func() {
-		if !slices.Contains(heard, partOf(theAppsKey, whatsAskedToExist)) {
+		if !slices.Contains(heard, state.PartOf(theAppsKey, whatsAskedToExist)) {
 			t.Errorf("its end told %q", heard)
 		}
 	})

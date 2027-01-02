@@ -7,12 +7,13 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
 func (g *graph) polls(s *Stream) {
-	while := evaluating.Of1(&s.goal.namedValue, (*toRun).isPolled)
+	while := evaluating.Of1(&s.goal.NamedValue, (*toRun).isPolled)
 	own(g, s, sequencer.Sensor, does("poll stream "+s.name).shortly("poll it").unawaited(), []fromOutside{everyTick.onlyWhile(while), aCheck.about(s.Key()).onlyWhile(while)}, changing[*Stream](s.poll).of(s)).lasts = func() time.Duration {
 		if should := s.goal.Load(); should.isPolled() {
 			return WakeSettle + should.of.(*streamDefinition).Timeout + time.Minute
@@ -41,7 +42,7 @@ func (s *Stream) poll(ctx context.Context, _ *App, by sequencer.Fired) (ownChang
 		return nil, nil
 	}
 	beforeTheNextTick(by, is.Interval)
-	return func(s *Stream) error { return s.takes(s.g, s.name, came) }, nil
+	return func(w state.Write, s *Stream) error { return s.takes(w, s.g, s.name, came) }, nil
 }
 
 func beforeTheNextTick(by sequencer.Fired, after time.Duration) {

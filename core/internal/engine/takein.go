@@ -10,6 +10,7 @@ import (
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -34,12 +35,12 @@ func takeOwnFile(o definedByFile) deciding[definedByFile] {
 			later(readAgain)
 		}
 		from, err := installedFrom(o, x, why)
-		return func(o definedByFile) error {
-			o.take(x, why)
+		return func(w state.Write, o definedByFile) error {
+			o.take(w, x, why)
 			if in, installed := o.(needsTrust); installed && from != nil && in.installed().template.Load() == nil {
-				in.installed().template.Store(from)
+				in.installed().template.Store(w, from)
 			}
-			o.fromFile().took(there, writes, again)
+			o.fromFile().took(w, there, writes, again)
 			return nil
 		}, err
 	}
@@ -91,7 +92,7 @@ type fileWritten struct {
 	taken  func(g *graph) error
 }
 
-func (c *fileWritten) apply(g *graph) error {
+func (c *fileWritten) apply(w state.Write, g *graph) error {
 	if c.unless != nil {
 		if err := c.unless(g); err != nil {
 			return err
@@ -101,7 +102,7 @@ func (c *fileWritten) apply(g *graph) error {
 		return err
 	}
 	if of := c.of(g); of != nil {
-		of.rewrote()
+		of.rewrote(w)
 	}
 	return nil
 }

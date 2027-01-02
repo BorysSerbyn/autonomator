@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -199,7 +200,7 @@ func (r *automationRun) prepares(ctx context.Context) (release func(), err error
 }
 
 func (n *automation) canBeRecorded() error {
-	if err := n.g.writer.apply(&changeOf[*runHistory]{n.history(), func(n *runHistory) error { return n.triesToSave() }}); err != nil {
+	if err := n.g.writer.apply(&changeOf[*runHistory]{n.history(), func(w state.Write, n *runHistory) error { return n.triesToSave(w) }}); err != nil {
 		return notRecorded{err}
 	}
 	return nil
@@ -236,7 +237,7 @@ type runStarts struct {
 	*automationRun
 }
 
-func (r *runStarts) apply(g *graph) error {
+func (r *runStarts) apply(w state.Write, g *graph) error {
 	n := r.n
 	if r.ctx.Err() != nil {
 		return context.Cause(r.ctx)
@@ -248,7 +249,7 @@ func (r *runStarts) apply(g *graph) error {
 			return errNotDue
 		}
 	case r.isDue():
-		if err := r.takesWhatsDue(time.Now()); err != nil {
+		if err := r.takesWhatsDue(w, time.Now()); err != nil {
 			return err
 		}
 	}
@@ -258,13 +259,13 @@ func (r *runStarts) apply(g *graph) error {
 	case !g.theApp().shouldExist(n):
 		return cantRunAnyMore{errNotInstalled(n.name)}
 	}
-	if err := r.saysWhatWasLost(); err != nil {
+	if err := r.saysWhatWasLost(w); err != nil {
 		return err
 	}
 	if r.started = time.Now(); r.dryRun {
 		r.shownNoMore()
 	} else {
-		line, err := r.files(r.live(r.running()))
+		line, err := r.files(w, r.live(r.running()))
 		if err != nil {
 			r.started = time.Time{}
 			return notRecorded{err}
@@ -276,21 +277,21 @@ func (r *runStarts) apply(g *graph) error {
 	return nil
 }
 
-func (r *automationRun) saysWhatWasLost() error {
+func (r *automationRun) saysWhatWasLost(w state.Write) error {
 	if r.lost.Empty() {
 		return nil
 	}
 	is := notRun(r.lost, droppedRun(nil, fmt.Sprintf("not run: %d events of its batch weren't kept", r.lost.Len())))
 	is.line.AskedAt = &r.gap.asked
-	if err := r.n.history().turnsAway(is); err != nil {
+	if err := r.n.history().turnsAway(w, is); err != nil {
 		return notRecorded{err}
 	}
 	r.lost = occurrence.Actual{}
 	return nil
 }
 
-func (r *automationRun) files(e history.Entry) (line history.Entry, err error) {
-	line, err = r.n.history().files(e)
+func (r *automationRun) files(w state.Write, e history.Entry) (line history.Entry, err error) {
+	line, err = r.n.history().files(w, e)
 	r.entry.ID = line.ID
 	return line, err
 }
@@ -327,9 +328,9 @@ func (r *automationRun) whatGoes(now time.Time) (goes occurrence.Actual, lines [
 	return takes, lines
 }
 
-func (r *automationRun) takesWhatsDue(now time.Time) error {
+func (r *automationRun) takesWhatsDue(w state.Write, now time.Time) error {
 	goes, lines := r.whatGoes(now)
-	if err := r.n.turnsAwayAndPauses(lines...); err != nil {
+	if err := r.n.turnsAwayAndPauses(w, lines...); err != nil {
 		return notRecorded{err}
 	}
 	if goes.Empty() {
@@ -340,7 +341,7 @@ func (r *automationRun) takesWhatsDue(now time.Time) error {
 	return nil
 }
 
-func (n *automation) isOneTooMany(what occurrence.Actual) error {
+func (n *automation) isOneTooMany(w state.Write, what occurrence.Actual) error {
 	def := n.runnable()
 	if def == nil || n.stillOwed(what).Empty() {
 		return nil
@@ -349,7 +350,7 @@ func (n *automation) isOneTooMany(what occurrence.Actual) error {
 	if attempts := n.history().attempts(time.Now()) + 1; isFarPast(def.Config.Rate, attempts) && n.enabled() {
 		is.paused = &pause{PastRate: new(dueTooOften(def.Config.Rate, attempts, ""))}
 	}
-	return n.turnsAwayAndPauses(is)
+	return n.turnsAwayAndPauses(w, is)
 }
 
 func daemonStops(ctx context.Context) bool {
@@ -457,20 +458,20 @@ func (r *automationRun) showsItWaits(why string) {
 	r.applies(&runShown{r, runstatus.Run{StartedAt: *r.queuedAt, Outcome: runstatus.OutcomeQueued, Reason: why}})
 }
 
-func (r *automationRun) Dropped(why error) {
+func (r *automationRun) Dropped(w state.Write, why error) {
 	var err error
 	switch {
 	case !r.isDue():
 	case errors.Is(why, dispatch.ErrFull) && !r.missed && r.n.mayRunByItself():
-		err = r.n.isOneTooMany(r.why)
+		err = r.n.isOneTooMany(w, r.why)
 	default:
-		err = r.n.holdsUp(r.why)
+		err = r.n.holdsUp(w, r.why)
 	}
 	if err != nil {
 		logf("%s: %v", r.n.name, err)
 	}
 	if r.byHand() && r.queuedAt != nil && !r.dryRun {
-		if _, err := r.n.history().files(r.live(stoppedWaiting(r.queuedAt, why.Error()))); err != nil {
+		if _, err := r.n.history().files(w, r.live(stoppedWaiting(r.queuedAt, why.Error()))); err != nil {
 			logf("%s: %v", r.n.name, err)
 		}
 	}
@@ -522,36 +523,36 @@ type runShown struct {
 	run runstatus.Run
 }
 
-func (r *runShown) apply(*graph) error {
+func (r *runShown) apply(w state.Write, _ *graph) error {
 	r.shows(r.run)
 	if r.run.Outcome != runstatus.OutcomeRunning {
 		return nil
 	}
-	_, err := r.files(r.live(r.run))
+	_, err := r.files(w, r.live(r.run))
 	return err
 }
 
 type runForgotten struct{ *automationRun }
 
-func (r *runForgotten) apply(*graph) error {
+func (r *runForgotten) apply(state.Write, *graph) error {
 	r.shownNoMore()
 	return nil
 }
 
 type runPutOff struct{ *automationRun }
 
-func (r *runPutOff) apply(*graph) error { return r.n.holdsUp(r.why) }
+func (r *runPutOff) apply(w state.Write, _ *graph) error { return r.n.holdsUp(w, r.why) }
 
 type runEnds struct {
 	*automationRun
 	as history.Entry
 }
 
-func (r *runEnds) apply(*graph) error {
+func (r *runEnds) apply(w state.Write, _ *graph) error {
 	if r.n.isGone() {
 		return errNotInstalled(r.n.name)
 	}
-	line, err := r.files(r.as)
+	line, err := r.files(w, r.as)
 	if r.shownNoMore(); err != nil {
 		r.nowShows(&line)
 	}

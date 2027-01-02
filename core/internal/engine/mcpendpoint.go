@@ -13,6 +13,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -24,8 +25,8 @@ const ConnectMCPSetting = "mcp.connect"
 type mcpEndpoint struct {
 	leafOfTheApp
 	tending
-	servedAt value[string]
-	missing  value[stamped[string]]
+	servedAt state.Value[string]
+	missing  state.Value[stamped[string]]
 }
 
 func (g *graph) mcpEndpoint() *mcpEndpoint { return known(g, &mcpEndpoint{}) }
@@ -40,7 +41,7 @@ const (
 )
 
 func (g *graph) servesMCP() source {
-	served := evaluating.State(partOf(theAppsKey, whatRunsTheStreams), func() bool { return g.mcp != nil })
+	served := evaluating.State(state.PartOf(theAppsKey, whatRunsTheStreams), func() bool { return g.mcp != nil })
 	return reads(served, func(bool) streams.Lines { return g.printMCP })
 }
 
@@ -64,7 +65,7 @@ func readWhereMCPIsServed(_ context.Context, _ *App, by sequencer.Fired) (ownCha
 		return nil, nil
 	}
 	at, _ := observed(evs[len(evs)-1]).Data["at"].(string)
-	return func(n *mcpEndpoint) error { return n.servedAt.holds(at) }, nil
+	return func(w state.Write, n *mcpEndpoint) error { return n.servedAt.Holds(w, at) }, nil
 }
 
 const mcpEndpointEvery = 5 * time.Minute
@@ -79,7 +80,9 @@ func readMCPEndpoint(ctx context.Context, a *App, by sequencer.Fired) (ownChange
 	if err != nil && why == "" {
 		return nil, err
 	}
-	return func(n *mcpEndpoint) error { return n.missing.holds(stamped[string]{why, readFor, now}) }, err
+	return func(w state.Write, n *mcpEndpoint) error {
+		return n.missing.Holds(w, stamped[string]{why, readFor, now})
+	}, err
 }
 
 func (n *mcpEndpoint) connect(a *App) toOutside {

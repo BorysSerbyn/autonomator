@@ -24,6 +24,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -115,13 +116,13 @@ func TestANotificationKnowsWhichChangeItTellsOf(t *testing.T) {
 	recordRun(a, occurrence.At("one", occurrence.Manual, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeFailed})
 	p.sequencer.Going.Wait()
 	changes := a.graph.evaluatorsFacts().Changes
-	notified := slices.IndexFunc(changes, func(c ChangeFacts) bool { return slices.Contains(c.State, partOf(notifyToolKey, theNotices)) })
+	notified := slices.IndexFunc(changes, func(c ChangeFacts) bool { return slices.Contains(c.State, state.PartOf(notifyToolKey, theNotices)) })
 	if notified < 0 || changes[notified].Because == nil {
 		t.Fatalf("one failed, and the changes are %+v", changes)
 	}
 	red := slices.IndexFunc(changes, func(c ChangeFacts) bool { return c.Began.Equal(*changes[notified].Because) })
 	turnedRed := func(r RanFacts) bool {
-		return r.Evaluator == partOf(automationKey+"one", TheStatus) && r.New && r.Health == runstatus.HealthError
+		return r.Evaluator == state.PartOf(automationKey+"one", TheStatus) && r.New && r.Health == runstatus.HealthError
 	}
 	if red < 0 || !slices.ContainsFunc(changes[red].Ran, turnedRed) {
 		t.Errorf("the notification is put down to %s, and the changes are %+v", changes[notified].Because, changes)

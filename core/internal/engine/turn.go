@@ -10,6 +10,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -35,7 +36,7 @@ type notStarted struct {
 	because []problem.Problem
 }
 
-func (c *notStarted) apply(g *graph) error {
+func (c *notStarted) apply(w state.Write, g *graph) error {
 	c.run.shownNoMore()
 	var errs []error
 	for _, p := range c.because {
@@ -44,7 +45,7 @@ func (c *notStarted) apply(g *graph) error {
 		}
 		broken := whatsBroken(p)
 		if key := broken.On.(statustree.Node).Key(); !g.notifyTool().told().Red(key) {
-			errs = append(errs, Notification{reporters.RedNotice(key, broken.Reason(), time.Now())}.apply(g))
+			errs = append(errs, Notification{reporters.RedNotice(key, broken.Reason(), time.Now())}.apply(w, g))
 		}
 	}
 	return errors.Join(errs...)
@@ -110,7 +111,9 @@ func (g *graph) looksAgainWhileItActs(ctx context.Context, began time.Time, isSo
 
 type isNeededNow struct{ of thing }
 
-func (c *isNeededNow) apply(*graph) error { return c.of.tendedBy().neededSince.holds(time.Now()) }
+func (c *isNeededNow) apply(w state.Write, _ *graph) error {
+	return c.of.tendedBy().neededSince.Holds(w, time.Now())
+}
 
 func claimFor(ns []need, by statustree.Node, holds bool) *appsClaimed {
 	c := &appsClaimed{by: by}

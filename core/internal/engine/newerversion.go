@@ -5,16 +5,17 @@ import (
 	"errors"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 )
 
 func readConvertedBy(_ context.Context, a *App, _ sequencer.Fired) (ownChange[*dataFolder], error) {
 	newer := a.Layout.migratedByNewer()
-	return func(n *dataFolder) error {
+	return func(w state.Write, n *dataFolder) error {
 		if newer == nil {
-			n.newer.Store(nil)
+			n.newer.Store(w, nil)
 			return nil
 		}
-		return n.newer.holds(newer)
+		return n.newer.Holds(w, newer)
 	}, nil
 }
 

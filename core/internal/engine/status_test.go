@@ -23,6 +23,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -233,7 +234,7 @@ func TestWhatOnlyAPausedAutomationNeedsIsntToldAsRed(t *testing.T) {
 	b := a.reloaded(t)
 	now := time.Now()
 	judgedOn(t, b, live, now)
-	live.automation("agenda").paused.Store(&pause{})
+	sets(live, func(w state.Write) { live.automation("agenda").paused.Store(w, &pause{}) })
 	gather[*Plugin](live)
 	judgedOn(t, b, live, now)
 	s := live.shownAt(t, now)
@@ -417,7 +418,7 @@ func TestOnlyATickMovesValidUntil(t *testing.T) {
 	shows := watchedAs(t, a)
 	first := shows(StatusQuery{Detail: runstatus.DetailAll})
 	tick := first.ValidUntil.Add(occurrence.TickEvery)
-	if err := a.graph.writer.apply(&changeOf[*clockStream]{a.graph.clock(), func(n *clockStream) error { return n.ticked.holds(timeRead{at: tick}) }}); err != nil {
+	if err := a.graph.writer.apply(&changeOf[*clockStream]{a.graph.clock(), func(w state.Write, n *clockStream) error { return n.ticked.Holds(w, timeRead{at: tick}) }}); err != nil {
 		t.Fatal(err)
 	}
 	if s := shows(StatusQuery{Detail: runstatus.DetailAll}); !s.ValidUntil.Equal(tick.Add(HeartbeatTTL)) || !reflect.DeepEqual(s.Nodes, first.Nodes) {

@@ -14,6 +14,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -29,14 +30,14 @@ const (
 
 type releaseRead struct{ update.Reading }
 
-func (c *releaseRead) apply(g *graph) error { return c.taken(g.appUpdate()) }
+func (c *releaseRead) apply(w state.Write, g *graph) error { return c.taken(w, g.appUpdate()) }
 
-func (c *releaseRead) taken(n *appUpdate) error {
+func (c *releaseRead) taken(w state.Write, n *appUpdate) error {
 	is := c.Reading
 	if was := n.release.Load(); is.Error != "" && was != nil {
 		is.Latest, is.Downloadable = was.Latest, was.Downloadable
 	}
-	n.release.Store(&is)
+	n.release.Store(w, &is)
 	return nil
 }
 
@@ -82,10 +83,10 @@ type updateStarting struct {
 	At  time.Time
 }
 
-func (c *updateStarting) apply(g *graph) error { return c.taken(g.appUpdate()) }
+func (c *updateStarting) apply(w state.Write, g *graph) error { return c.taken(w, g.appUpdate()) }
 
-func (c *updateStarting) taken(n *appUpdate) error {
-	n.start.Store(c)
+func (c *updateStarting) taken(w state.Write, n *appUpdate) error {
+	n.start.Store(w, c)
 	return nil
 }
 
@@ -175,10 +176,10 @@ const (
 type appUpdate struct {
 	leafOfTheApp
 	tending
-	start   value[updateStarting]
-	release value[update.Reading]
-	attempt value[update.Attempt]
-	blocked value[string]
+	start   state.Value[updateStarting]
+	release state.Value[update.Reading]
+	attempt state.Value[update.Attempt]
+	blocked state.Value[string]
 	stands  *evaluating.Output[*updatesStand]
 }
 
@@ -201,11 +202,11 @@ func appUpdateJudged(a *update.Attempt, now time.Time, hooks hooksGo) (v statust
 func readUpdate(_ context.Context, a *App, _ sequencer.Fired) (ownChange[*appUpdate], error) {
 	blocked := autoBlocked()
 	attempt, err := a.Layout.updateAttempt()
-	return func(n *appUpdate) error {
+	return func(w state.Write, n *appUpdate) error {
 		if err == nil {
-			_ = n.attempt.holds(attempt)
+			_ = n.attempt.Holds(w, attempt)
 		}
-		return n.blocked.holds(blocked)
+		return n.blocked.Holds(w, blocked)
 	}, err
 }
 
@@ -215,8 +216,8 @@ func fileUpdateNotice(_ context.Context, a *App, _ tryAgain) (ownChange[*notifyT
 		return nil, nil
 	}
 	now := time.Now()
-	state, p := attempt.At(now)
-	if state != update.StateDone || !p.Detached || p.Tag != "v"+product.Version || now.Sub(*p.FinishedAt) > a.notificationRetention() {
+	is, p := attempt.At(now)
+	if is != update.StateDone || !p.Detached || p.Tag != "v"+product.Version || now.Sub(*p.FinishedAt) > a.notificationRetention() {
 		return nil, nil
 	}
 	news := updateNotice(p)
@@ -224,8 +225,8 @@ func fileUpdateNotice(_ context.Context, a *App, _ tryAgain) (ownChange[*notifyT
 	if err != nil || slices.ContainsFunc(since, func(n reporters.Notice) bool { return n.Source == news.Source && n.Title == news.Title }) {
 		return nil, err
 	}
-	return func(n *notifyTool) error {
-		_, err := n.file(news.notified().Notice)
+	return func(w state.Write, n *notifyTool) error {
+		_, err := n.file(w, news.notified().Notice)
 		return err
 	}, nil
 }
@@ -283,7 +284,7 @@ func (g *graph) whatRuns() evaluating.Input[string] {
 			return ""
 		})
 	})
-	return evaluating.Of2(running, evaluating.State(partOf(theAppsKey, theJobs), g.whatWaitsToRun), func(running []string, waits string) string {
+	return evaluating.Of2(running, evaluating.State(state.PartOf(theAppsKey, theJobs), g.whatWaitsToRun), func(running []string, waits string) string {
 		return cmp.Or(cmp.Or(running...), waits)
 	})
 }

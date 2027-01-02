@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
@@ -31,7 +32,7 @@ type Work interface {
 	NothingLeft() bool
 	Does(ctx context.Context) (left func(ctx context.Context))
 	Queued(since time.Time)
-	Dropped(why error)
+	Dropped(w state.Write, why error)
 }
 
 func AtOnce(does func(ctx context.Context) error) *Job { return &Job{atOnce: does} }

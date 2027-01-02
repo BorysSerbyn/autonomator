@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -89,9 +90,11 @@ func (a *App) forgets(o definedByFile, unsettled error) error {
 
 type forgotten struct{ of savedFromFile }
 
-type waitedOn interface{ turnsAwayEachWaitingOnIt(g *graph) error }
+type waitedOn interface {
+	turnsAwayEachWaitingOnIt(w state.Write, g *graph) error
+}
 
-func (c *forgotten) apply(g *graph) error {
+func (c *forgotten) apply(w state.Write, g *graph) error {
 	var waited []string
 	if asker, asks := c.of.(keepsWaitingNotices); asks {
 		waited = asker.waitingNotices().ids()
@@ -100,11 +103,11 @@ func (c *forgotten) apply(g *graph) error {
 		return nil
 	}
 	if is, may := c.of.(waitedOn); may {
-		if err := is.turnsAwayEachWaitingOnIt(g); err != nil {
+		if err := is.turnsAwayEachWaitingOnIt(w, g); err != nil {
 			return err
 		}
 	}
-	return errors.Join(holdNothing(c.of), g.notifyTool().notices().Drop(waited...))
+	return errors.Join(holdNothing(w, c.of), g.notifyTool().notices().Drop(waited...))
 }
 
 func (g *graph) deletable(s fileStore, name string) (definedByFile, error) {

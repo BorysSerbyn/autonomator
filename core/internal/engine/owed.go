@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
@@ -65,9 +66,9 @@ func (n *appNode) saysWhoStillOwes(context.Context, *App, tryAgain) (ownChange[*
 	if len(owe) == 0 {
 		return nil, nil
 	}
-	return func(n *appNode) error {
+	return func(w state.Write, n *appNode) error {
 		for _, of := range owe {
-			of.owedLast.Store(new(n.g.clock().read().at))
+			of.owedLast.Store(w, new(n.g.clock().read().at))
 		}
 		return nil
 	}, nil

@@ -8,6 +8,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -27,12 +28,12 @@ func (n *automation) notesSinceWhenItsOn(_ context.Context, _ *App, by sequencer
 	if n.isToTakeAgain() || n.mayHaveTimesToLetGoOf() || !n.isToStartOver() && !off {
 		return nil, nil
 	}
-	return func(n *automation) error {
+	return func(w state.Write, n *automation) error {
 		var is *occurrence.OnSince
 		if def != nil {
 			is = &occurrence.OnSince{ListensTo: def.listensTo(), Since: changedAt(by)}
 		}
-		n.onSince.Store(is)
+		n.onSince.Store(w, is)
 		return nil
 	}, nil
 }
@@ -52,8 +53,8 @@ func (n *automation) isOnSinceNoLaterThanNow(context.Context, *App, tryAgain) (o
 	if is == nil || !is.Since.After(now) {
 		return nil, nil
 	}
-	return func(n *automation) error {
-		n.onSince.Store(&occurrence.OnSince{ListensTo: is.ListensTo, Since: now})
+	return func(w state.Write, n *automation) error {
+		n.onSince.Store(w, &occurrence.OnSince{ListensTo: is.ListensTo, Since: now})
 		return nil
 	}, nil
 }

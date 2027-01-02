@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
@@ -23,7 +24,7 @@ func (n *automation) saysItStillOwes(context.Context, *App, tryAgain) (ownChange
 	if !n.stillOwesSome() || !n.mayRunByItself() {
 		return nil, nil
 	}
-	return func(n *automation) error { n.owedLast.Store(new(time.Now())); return nil }, nil
+	return func(w state.Write, n *automation) error { n.owedLast.Store(w, new(time.Now())); return nil }, nil
 }
 
 func wasMissed(w dispatch.Work) bool {

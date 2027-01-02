@@ -14,6 +14,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
@@ -60,12 +61,12 @@ type installRecorded struct {
 	Record installs.Record
 }
 
-func (c *installRecorded) apply(g *graph) error {
+func (c *installRecorded) apply(w state.Write, g *graph) error {
 	o, err := g.installedAs(c.ID)
 	if err != nil {
 		return err
 	}
-	o.installed().template.Store(&c.Record)
+	o.installed().template.Store(w, &c.Record)
 	return nil
 }
 
@@ -81,7 +82,7 @@ type updatesSkipped struct {
 	Was    map[string]installs.Record
 }
 
-func (c *updatesSkipped) apply(g *graph) error {
+func (c *updatesSkipped) apply(w state.Write, g *graph) error {
 	var errs []error
 	for id, hash := range c.Hashes {
 		o, err := g.installedAs(id)
@@ -94,7 +95,7 @@ func (c *updatesSkipped) apply(g *graph) error {
 			rec = *now
 		}
 		rec.Skipped = hash
-		o.installed().template.Store(&rec)
+		o.installed().template.Store(w, &rec)
 	}
 	return errors.Join(errs...)
 }

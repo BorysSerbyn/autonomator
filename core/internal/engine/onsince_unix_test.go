@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -16,7 +17,9 @@ import (
 
 func clockReads(t *testing.T, a *App, at, back time.Time) {
 	t.Helper()
-	must(t, a.change(&changeOf[*clockStream]{a.graph.clock(), func(n *clockStream) error { return n.ticked.holds(timeRead{at: at, hadItsTurn: at, back: back}) }}))
+	must(t, a.change(&changeOf[*clockStream]{a.graph.clock(), func(w state.Write, n *clockStream) error {
+		return n.ticked.Holds(w, timeRead{at: at, hadItsTurn: at, back: back})
+	}}))
 }
 
 func TestAnEventFromBeforeItWasResumedIsntActedOn(t *testing.T) {

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -218,10 +219,10 @@ func (e *ExternalApp) view(users dependents) AppFacts {
 
 type ExternalApp struct {
 	installedWith[appDefinition, *appDefinition]
-	closed  value[closedApp]
-	running value[runningRead]
-	claims  value[pointers[appClaim]]
-	goal    namedValue[appGoal]
+	closed  state.Value[closedApp]
+	running state.Value[runningRead]
+	claims  state.Value[pointers[appClaim]]
+	goal    state.NamedValue[appGoal]
 	decider *Controller
 	keeper  *Actuator
 }
@@ -250,11 +251,11 @@ func (r *runningRead) unknown() string {
 }
 
 func found(is *runningRead) ownChange[*ExternalApp] {
-	return func(e *ExternalApp) error {
+	return func(w state.Write, e *ExternalApp) error {
 		if is.says(true) && len(e.holders()) == 0 {
-			e.closed.Store(nil)
+			e.closed.Store(w, nil)
 		}
-		e.running.Store(is)
+		e.running.Store(w, is)
 		return nil
 	}
 }
@@ -329,10 +330,10 @@ func (e *ExternalApp) saved() any {
 	return v
 }
 
-func (e *ExternalApp) restore(states atomicfile.States, key string) error {
+func (e *ExternalApp) restore(w state.Write, states atomicfile.States, key string) error {
 	v, err := atomicfile.Load[savedExternalApp](states, key)
-	e.keep(v.savedInstallation)
-	e.closed.Store(v.Closed)
+	e.keep(w, v.savedInstallation)
+	e.closed.Store(w, v.Closed)
 	return err
 }
 

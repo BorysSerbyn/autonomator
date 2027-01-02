@@ -10,6 +10,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
@@ -27,7 +28,7 @@ func pruneNotices(_ context.Context, a *App, _ tryAgain) (ownChange[*notifyTool]
 	if len(aged) == 0 {
 		return nil, err
 	}
-	return func(n *notifyTool) error { return n.notices().Drop(aged...) }, err
+	return func(_ state.Write, n *notifyTool) error { return n.notices().Drop(aged...) }, err
 }
 
 func (n *runHistory) prune(_ context.Context, a *App, _ tryAgain) (ownChange[*runHistory], error) {
@@ -47,7 +48,9 @@ func (n *runHistory) prune(_ context.Context, a *App, _ tryAgain) (ownChange[*ru
 		stays[latest] = true
 	}
 	aged = slices.DeleteFunc(aged, func(id string) bool { return stays[n.name+"/"+id] })
-	return func(n *runHistory) error { return errors.Join(n.runs.Drop(aged...), n.letsGoOfGaps(from)) }, err
+	return func(w state.Write, n *runHistory) error {
+		return errors.Join(n.runs.Drop(aged...), n.letsGoOfGaps(w, from))
+	}, err
 }
 
 func (n *runHistory) neededFrom(now time.Time) time.Time {
@@ -63,7 +66,7 @@ func pruneLog[T thing](of T, log func(T) *stateAndLog) deciding[T] {
 		if len(stale) == 0 {
 			return nil, err
 		}
-		return func(of T) error { return log(of).log().Drop(stale...) }, err
+		return func(w state.Write, of T) error { return log(of).log().Drop(stale...) }, err
 	}
 }
 
@@ -78,5 +81,5 @@ func pruneSpend(_ context.Context, a *App, _ tryAgain) (ownChange[*spending], er
 	if len(old) == 0 {
 		return nil, err
 	}
-	return func(n *spending) error { return n.spends().Drop(old...) }, err
+	return func(w state.Write, n *spending) error { return n.spends().Drop(old...) }, err
 }

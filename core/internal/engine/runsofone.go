@@ -7,6 +7,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -22,13 +23,13 @@ const theJobs = "jobs"
 func (n *automation) itsJobs() pointers[*history.Entry] { return n.g.disp.Shown(n.name) }
 
 func (n *automation) jobsRead() evaluating.Input[pointers[*history.Entry]] {
-	return evaluating.State(partOf(n.Key(), theJobs), n.itsJobs)
+	return evaluating.State(state.PartOf(n.Key(), theJobs), n.itsJobs)
 }
 
 func (g *graph) jobsMoved(shownOf ...string) {
-	g.state.Moved(partOf(theAppsKey, theJobs))
+	g.state.Moved(state.PartOf(theAppsKey, theJobs))
 	for _, name := range shownOf {
-		g.state.Moved(partOf(automationKey+name, theJobs))
+		g.state.Moved(state.PartOf(automationKey+name, theJobs))
 	}
 }
 
@@ -57,7 +58,7 @@ func (n *runHistory) read() runsRead {
 }
 
 func (n *runHistory) runsRead() evaluating.Input[runsRead] {
-	return evaluating.Of2(evaluating.State(partOf(n.Key(), theRuns), n.read), &n.gaps, func(is runsRead, gaps *history.Gaps) runsRead {
+	return evaluating.Of2(evaluating.State(state.PartOf(n.Key(), theRuns), n.read), &n.gaps, func(is runsRead, gaps *history.Gaps) runsRead {
 		if gaps != nil {
 			is.gaps = *gaps
 		}

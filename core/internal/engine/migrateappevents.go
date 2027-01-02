@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
@@ -29,7 +30,7 @@ func appEventsBuiltIn(a *App, _ secrets.Store) error {
 		return leftAsIs(err)
 	}
 	return errors.Join(g.hasWrittenFiles(),
-		g.changesSaved(func(is atomicfile.States) error { delete(is, streamKey+formerAppEvents); return nil }),
+		g.changesSaved(func(_ state.Write, is atomicfile.States) error { delete(is, streamKey+formerAppEvents); return nil }),
 		dropSettings(a.Layout.Config(), func(key string) bool { return strings.HasPrefix(key, "streams."+formerAppEvents+".") }),
 		g.save())
 }

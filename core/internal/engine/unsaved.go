@@ -5,18 +5,19 @@ import (
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
-type unsaved struct{ why value[string] }
+type unsaved struct{ why state.Value[string] }
 
-func (u *unsaved) saved(what string, err error) {
+func (u *unsaved) saved(w state.Write, what string, err error) {
 	if err == nil {
-		u.why.Store(nil)
+		u.why.Store(w, nil)
 		return
 	}
 	logf("%s can't be saved: %v", what, err)
-	u.why.Store(new(innermost(err)))
+	u.why.Store(w, new(innermost(err)))
 }
 
 func notSaved(why *string, says string) []problem.Problem {

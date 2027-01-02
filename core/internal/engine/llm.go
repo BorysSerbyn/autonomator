@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -223,7 +224,7 @@ func (n *automation) checkFolder(ctx context.Context, _ *App, _ sequencer.Fired)
 	if !there {
 		read.wrong = noFolder
 	}
-	return func(n *automation) error { return n.folderIs.holds(read) }, nil
+	return func(w state.Write, n *automation) error { return n.folderIs.Holds(w, read) }, nil
 }
 
 func (n *automation) folderProblemIn(def *automationDefinition, read *folderRead) *problem.Problem {

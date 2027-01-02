@@ -13,6 +13,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/passing"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -69,7 +70,7 @@ func (g *graph) toLog(is evaluating.Moved[*wholeStatus], through []passing.Chang
 func (g *graph) statuses() map[string]evaluating.Heard {
 	of := map[string]evaluating.Heard{}
 	for n, e := range g.evaluated {
-		if e.puts.Name() == partOf(n.Key(), TheStatus) {
+		if e.puts.Name() == state.PartOf(n.Key(), TheStatus) {
 			of[n.Key()] = e.puts
 		}
 	}
@@ -94,11 +95,11 @@ func notifiesOfTheStatus(_ context.Context, a *App, _ tryAgain) (ownChange[*noti
 	if len(told) == 0 {
 		return nil, nil
 	}
-	return func(n *notifyTool) error {
+	return func(w state.Write, n *notifyTool) error {
 		for i := range told {
 			told[i] = Notification{told[i]}.notified().Notice
 		}
-		err := n.files(told)
+		err := n.files(w, told)
 		for _, notice := range told {
 			logf("notified: %s", notice.Says())
 		}

@@ -19,6 +19,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
@@ -184,8 +185,8 @@ type becomesThe struct {
 	with trust.Record
 }
 
-func (c *becomesThe) apply(*graph) error {
-	return errors.Join(c.of.definition.holds(c.def), c.of.trusted.holds(c.with))
+func (c *becomesThe) apply(w state.Write, _ *graph) error {
+	return errors.Join(c.of.definition.Holds(w, c.def), c.of.trusted.Holds(w, c.with))
 }
 
 func TestWhatComesWhileTheGraphIsBehindWaitsForItAndRuns(t *testing.T) {
@@ -249,8 +250,8 @@ func TestNothingBeginsOnAThingThatsToGo(t *testing.T) {
 	p, g := pipelineOf(t, a), a.graph
 	p.sequencer.Going.Wait()
 	n, e := g.automation("backup"), g.externalApp("photos")
-	forgotten := func(o needsTrust) error {
-		return errors.Join(o.restore(nil, o.Key()), o.installed().fileGone.holds(time.Now()))
+	forgotten := func(w state.Write, o needsTrust) error {
+		return errors.Join(o.restore(w, nil, o.Key()), o.installed().fileGone.Holds(w, time.Now()))
 	}
 	held := make(chan struct{})
 	letsGo := sync.OnceFunc(func() { close(held) })

@@ -2,6 +2,7 @@ package state
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -18,6 +19,7 @@ type State struct {
 	noneWaits sync.Cond
 	changed   chan struct{}
 	news      [][]sequencer.Event
+	goes      atomic.Pointer[writing]
 	streams
 }
 
@@ -27,7 +29,7 @@ func New() *State {
 	return s
 }
 
-func (s *State) Write(by context.Context, write func() error) error {
+func (s *State) Write(by context.Context, write func(w Write) error) error {
 	news, err := s.writes(by, write)
 	for _, each := range news {
 		s.HandsOn(each)
@@ -37,14 +39,21 @@ func (s *State) Write(by context.Context, write func() error) error {
 
 func (s *State) HasNews(evs []sequencer.Event) { s.news = append(s.news, evs) }
 
-func (s *State) writes(by context.Context, write func() error) (news [][]sequencer.Event, err error) {
+func (s *State) writes(by context.Context, write func(w Write) error) (news [][]sequencer.Event, err error) {
 	s.waiting.Add(1)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.waiting.Add(-1) == 0 {
 		s.noneWaits.Broadcast()
 	}
-	err = write()
+	w := &writing{to: s}
+	s.goes.Store(w)
+	err = write(Write{w})
+	s.goes.Store(nil)
+	w.over.Store(true)
+	if len(w.refused) > 0 {
+		err = errors.Join(append(w.refused, err)...)
+	}
 	s.signals(by, s.passedOn())
 	news, s.news = s.news, nil
 	return news, err

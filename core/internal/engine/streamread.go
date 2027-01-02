@@ -3,6 +3,7 @@ package engine
 import (
 	"errors"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
@@ -35,21 +36,21 @@ type streamReading struct {
 	Read streams.Read
 }
 
-func (c *streamReading) apply(g *graph) error {
+func (c *streamReading) apply(w state.Write, g *graph) error {
 	of, read := g.streamCalled(c.Name)
 	if of == nil {
 		return nil
 	}
-	return read.takes(g, c.Name, c.Read)
+	return read.takes(w, g, c.Name, c.Read)
 }
 
-func (n *stateAndLog) takes(g *graph, stream string, r streams.Read) error {
+func (n *stateAndLog) takes(w state.Write, g *graph, stream string, r streams.Read) error {
 	is := n.state()
 	if was := is.Failing; !r.Failed.IsZero() && (was == nil || was.Error != r.Failed.String()) {
 		logf("stream %s: %s", stream, r.Failed)
 	}
 	fresh, err := r.To(&is, n.log())
-	if n.read.Store(&is); len(fresh) > 0 {
+	if n.read.Store(w, &is); len(fresh) > 0 {
 		g.state.HasNews(eventsOn(stream, fresh...))
 	}
 	return err
@@ -57,24 +58,24 @@ func (n *stateAndLog) takes(g *graph, stream string, r streams.Read) error {
 
 type streamEnded struct{ name string }
 
-func (c *streamEnded) apply(g *graph) error {
+func (c *streamEnded) apply(w state.Write, g *graph) error {
 	of, read := g.streamCalled(c.name)
 	if _, installed := of.(*Stream); of != nil && !installed {
-		read.ended()
+		read.ended(w)
 	}
 	return nil
 }
 
 type dismissedStreamError struct{ Name string }
 
-func (c *dismissedStreamError) apply(g *graph) error {
+func (c *dismissedStreamError) apply(w state.Write, g *graph) error {
 	_, read := g.streamCalled(c.Name)
 	is := read.state()
 	if is.Failing == nil {
 		return errors.New("the stream " + c.Name + " has no error to dismiss")
 	}
 	is.Failing = nil
-	read.read.Store(&is)
+	read.read.Store(w, &is)
 	return nil
 }
 

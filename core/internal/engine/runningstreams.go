@@ -8,6 +8,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
@@ -21,7 +22,7 @@ func (g *graph) runs[N thing](of N, called string, d deed, goal func(N) *streamG
 		}
 		return is
 	})
-	g.goalOf(of, "whether "+called+" should run", once, func(n N) *namedValue[toRun] { return &goal(n).namedValue })
+	g.goalOf(of, "whether "+called+" should run", once, func(n N) *state.NamedValue[toRun] { return &goal(n).NamedValue })
 	g.actuator(of, d, said.Text{}, pace{}, g.startsAndStops(of, goal(of), opens), changeToWhatIts(of, goal(of)))
 }
 
@@ -64,7 +65,7 @@ func (g *graph) stopStreamsOfWhatsGone(*App) toOutside {
 }
 
 func (g *graph) runStreams(ctx context.Context, r *streams.Runner) error {
-	return g.appliesAndSettles(ctx, &changeOf[*appNode]{g.theApp(), func(n *appNode) error { return n.runner.holds(streamsRunner{r}) }})
+	return g.appliesAndSettles(ctx, &changeOf[*appNode]{g.theApp(), func(w state.Write, n *appNode) error { return n.runner.Holds(w, streamsRunner{r}) }})
 }
 
 func (s *Stream) shouldRun() evaluating.Input[toRun] {
@@ -100,7 +101,7 @@ func allTakenIn(needed Dependencies, below []*statustree.Status) bool {
 }
 
 func (g *graph) whoListens[V any](to thing, stream string, each func(n *automation) evaluating.Input[V]) evaluating.Input[[]V] {
-	return evaluating.Each(evaluating.State(partOf(to.Key(), itsListeners), func() []statustree.Node { return g.listenersTo(stream) }), func(listen []statustree.Node) (all []evaluating.Input[V]) {
+	return evaluating.Each(evaluating.State(state.PartOf(to.Key(), itsListeners), func() []statustree.Node { return g.listenersTo(stream) }), func(listen []statustree.Node) (all []evaluating.Input[V]) {
 		for _, n := range listen {
 			if x, is := n.(*automation); is {
 				all = append(all, each(x))

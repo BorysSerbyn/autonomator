@@ -9,6 +9,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
@@ -54,12 +55,12 @@ type hitInADryRun struct {
 	provider string
 }
 
-func (c *hitInADryRun) apply(g *graph) error {
+func (c *hitInADryRun) apply(w state.Write, g *graph) error {
 	n := g.provider(c.provider)
 	if n == nil {
 		return nil
 	}
-	return n.hitUnrecorded.holds(n.hitUnrecorded.Load().OrNone().OrLater(c.Windows))
+	return n.hitUnrecorded.Holds(w, n.hitUnrecorded.Load().OrNone().OrLater(c.Windows))
 }
 
 func (n *providerNode) limitsHit() usage.Windows {
@@ -92,7 +93,7 @@ func (n *providerNode) readsItsUsage(ctx context.Context, a *App, by sequencer.F
 	if err != nil {
 		return nil, err
 	}
-	return func(n *providerNode) error {
-		return n.usage.holds(stamped[measured]{measured{is, asked}, readFor, now})
+	return func(w state.Write, n *providerNode) error {
+		return n.usage.Holds(w, stamped[measured]{measured{is, asked}, readFor, now})
 	}, nil
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/datasets"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 )
 
 func (g *graph) datasetNamed(name string) (*Dataset, error) {
@@ -124,7 +125,7 @@ type datasetFileMoved struct {
 	move func() error
 }
 
-func (c *datasetFileMoved) apply(*graph) error {
+func (c *datasetFileMoved) apply(state.Write, *graph) error {
 	if def, err := c.in.usable(); err != nil {
 		return err
 	} else if !evaluating.Same(def, c.by) {

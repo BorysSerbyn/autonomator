@@ -14,6 +14,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -63,10 +64,10 @@ func (n *providerNode) read(ctx context.Context, _ *App, by sequencer.Fired) (ow
 	if b.Usage().Kind() == usage.KindPlan {
 		r.statusLineMissing, err = statusLineMissing(env)
 	}
-	return func(n *providerNode) error {
-		n.cli.Store(env.KnownCLI)
-		n.signedOut.Store(signedOut)
-		return n.reading.holds(r)
+	return func(w state.Write, n *providerNode) error {
+		n.cli.Store(w, env.KnownCLI)
+		n.signedOut.Store(w, signedOut)
+		return n.reading.Holds(w, r)
 	}, err
 }
 
@@ -100,7 +101,7 @@ func (n *providerNode) asksWhatItServes(ctx context.Context, _ *App, by sequence
 		says = last
 	}
 	is := servedRead{says, readFor, time.Now()}
-	return func(n *providerNode) error { return n.served.holds(is) }, nil
+	return func(w state.Write, n *providerNode) error { return n.served.Holds(w, is) }, nil
 }
 
 type namesModels interface {

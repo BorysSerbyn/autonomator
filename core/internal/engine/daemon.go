@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
@@ -107,7 +108,9 @@ func refusing(ctx context.Context, a *App) *daemon {
 	_ = g.sequencer.OnceBuilt(ctx)
 	_ = g.runStreams(ctx, d.pl.runner)
 	g.clock().runsItsStreams(d.pl.runner)
-	_ = g.writer.apply(&changeOf[*appNode]{g.theApp(), func(n *appNode) error { return errors.Join(n.started.holds(true), n.heardAll.holds(true)) }})
+	_ = g.writer.apply(&changeOf[*appNode]{g.theApp(), func(w state.Write, n *appNode) error {
+		return errors.Join(n.started.Holds(w, true), n.heardAll.Holds(w, true))
+	}})
 	return d
 }
 

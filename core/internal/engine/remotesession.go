@@ -6,6 +6,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
@@ -47,9 +48,9 @@ func (n *remoteNode) hear(_ context.Context, a *App, by sequencer.Fired) (ownCha
 	if len(heard) == 0 {
 		return nil, nil
 	}
-	return func(n *remoteNode) error {
+	return func(w state.Write, n *remoteNode) error {
 		for _, h := range heard {
-			h.on(n)
+			h.on(w, n)
 		}
 		return nil
 	}, nil
@@ -61,9 +62,9 @@ type remoteHeard struct {
 	keep  time.Duration
 }
 
-func (c remoteHeard) on(n *remoteNode) {
+func (c remoteHeard) on(w state.Write, n *remoteNode) {
 	heard, keep, at := c.Heard, c.keep, c.At
-	n.change(func(st *remoteState) {
+	n.change(w, func(st *remoteState) {
 		f := &st.followed
 		switch heard.Type {
 		case "replay":

@@ -9,6 +9,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
@@ -17,9 +18,9 @@ import (
 type clockStream struct {
 	leafOfTheApp
 	tending
-	woke   value[time.Time]
+	woke   state.Value[time.Time]
 	hour   theHour
-	ticked namedValue[timeRead]
+	ticked state.NamedValue[timeRead]
 }
 
 type timeRead struct{ at, hadItsTurn, back time.Time }
@@ -45,7 +46,7 @@ func (g *graph) clock() *clockStream { return known(g, &clockStream{}) }
 
 func (n *clockStream) joined(g *graph) {
 	n.tending.joined(g)
-	n.ticked.Store(&timeRead{at: time.Now()})
+	n.ticked.Starts(&timeRead{at: time.Now()})
 }
 
 func (n *clockStream) read() timeRead {
@@ -87,7 +88,7 @@ func timesUp(beats ...time.Duration) streams.Lines {
 }
 
 func readTime(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*clockStream], error) {
-	return func(n *clockStream) error {
+	return func(w state.Write, n *clockStream) error {
 		was := n.read()
 		is := was
 		is.at = time.Now()
@@ -97,21 +98,21 @@ func readTime(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*clockSt
 			}
 		}
 		if was.back.IsZero() || is.at.Before(was.at) {
-			n.g.state.Moved(partOf(n.Key(), itWentBack))
+			n.g.state.Moved(state.PartOf(n.Key(), itWentBack))
 		}
-		return errors.Join(n.ticked.holds(is), n.hour.holds(is.at.UTC().Format("2006-01-02T15")))
+		return errors.Join(n.ticked.Holds(w, is), n.hour.Holds(w, is.at.UTC().Format("2006-01-02T15")))
 	}, nil
 }
 
-type theHour struct{ namedValue[string] }
+type theHour struct{ state.NamedValue[string] }
 
-func (*theHour) name() string { return "the hour" }
+func (*theHour) Called() string { return "the hour" }
 
-var aNewHour = changeToIts(&clockStream{}, (&theHour{}).name())
+var aNewHour = changeToIts(&clockStream{}, (&theHour{}).Called())
 
 const theTick = "ticked"
 
-var theLastTick = partOf((&clockStream{}).Key(), theTick)
+var theLastTick = state.PartOf((&clockStream{}).Key(), theTick)
 
 func (g *graph) theTime() evaluating.Input[time.Time] {
 	return evaluating.State(theLastTick, func() time.Time { return g.clock().read().at })

@@ -14,6 +14,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -418,7 +419,7 @@ func TestACatchUpWhoseEndWasToldBeforeTheDaemonDiedIsToldOnce(t *testing.T) {
 	addOnEvents(t, a, "sheet", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\neach-run: stands-alone\n", "exit 0\n")
 	occ := hourlyGaps(t, a, "sheet", 3)
 	for round := range 2 {
-		must(t, a.change(&changeOf[*automation]{a.graph.automation("sheet"), func(n *automation) error { return n.told.holds(toldOfGaps{}) }}))
+		must(t, a.change(&changeOf[*automation]{a.graph.automation("sheet"), func(w state.Write, n *automation) error { return n.told.Holds(w, toldOfGaps{}) }}))
 		must(t, a.change(&catchUpRequested{Name: "sheet", At: time.Now()}))
 		a.graph.savedAtStop()
 		for died := range 2 {
@@ -478,7 +479,7 @@ type holdsItsTurn chan struct{}
 func (h holdsItsTurn) Does(context.Context) (left func(ctx context.Context)) { <-h; return nil }
 func (holdsItsTurn) NothingLeft() bool                                       { return false }
 func (holdsItsTurn) Queued(time.Time)                                        {}
-func (holdsItsTurn) Dropped(error)                                           {}
+func (holdsItsTurn) Dropped(state.Write, error)                              {}
 
 func TestACatchUpDoesntAskTwiceForAGapWhoseRunShowsNoLineYet(t *testing.T) {
 	a := testApp(t)

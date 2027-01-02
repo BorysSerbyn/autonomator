@@ -17,6 +17,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/going"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
@@ -156,7 +157,7 @@ func needed[T thing](a *App, n T) T {
 }
 
 func hasParts(g *graph, parts []part) {
-	_ = g.appliesAndSettles(context.Background(), &changeOf[*appNode]{g.theApp(), func(n *appNode) error {
+	_ = g.appliesAndSettles(context.Background(), &changeOf[*appNode]{g.theApp(), func(w state.Write, n *appNode) error {
 		n.boot = parts
 		g.state.Moved(n.Key())
 		return nil
@@ -190,20 +191,22 @@ func (g *graph) afterEachChange(f func(moved []string)) {
 }
 
 func (g *graph) listensToItsNewHooks(n thing) {
-	_ = g.writer.apply(&changeOf[thing]{n, func(n thing) error {
+	_ = g.writer.apply(&changeOf[thing]{n, func(w state.Write, n thing) error {
 		g.listensFromNow(slices.Values([]thing{n}))
 		return nil
 	}})
 }
 
 func actsOnItsGoal(g *graph, e *ExternalApp) error {
-	_ = g.writer.apply(&changeOf[*ExternalApp]{e, func(e *ExternalApp) error { return e.goal.holds(evaluating.Now(e.shouldBe(e.keptOpenByEach()))) }})
+	_ = g.writer.apply(&changeOf[*ExternalApp]{e, func(w state.Write, e *ExternalApp) error {
+		return e.goal.Holds(w, evaluating.Now(e.shouldBe(e.keptOpenByEach())))
+	}})
 	return ranOn(g, e.keeper)
 }
 
 type everythingChanged struct{}
 
-func (*everythingChanged) apply(g *graph) error {
+func (*everythingChanged) apply(w state.Write, g *graph) error {
 	for _, n := range g.exists.All() {
 		g.state.Moved(n.Key())
 	}
@@ -370,19 +373,19 @@ func (m *madeUp) Does(ctx context.Context) (left func(ctx context.Context)) {
 	return nil
 }
 
-func (m *madeUp) NothingLeft() bool { return false }
-func (m *madeUp) Queued(time.Time)  {}
-func (m *madeUp) Dropped(error)     {}
+func (m *madeUp) NothingLeft() bool          { return false }
+func (m *madeUp) Queued(time.Time)           {}
+func (m *madeUp) Dropped(state.Write, error) {}
 
 func (m *madeUp) goesWith() *automationDefinition { return m.with }
 
 func (m *madeUp) shows(run *runstatus.Run, with *automationDefinition) error {
-	return m.of.g.writer.apply(&changeOf[*automation]{m.of, func(n *automation) error {
+	return m.of.g.writer.apply(&changeOf[*automation]{m.of, func(w state.Write, n *automation) error {
 		var line *history.Entry
 		if run != nil {
 			line = new(n.history().named(history.Entry{Run: *run}))
 			if run.Outcome == runstatus.OutcomeRunning {
-				if _, err := n.history().files(*line); err != nil {
+				if _, err := n.history().files(w, *line); err != nil {
 					return err
 				}
 				_, m.line, _ = history.Split(line.ID)
@@ -437,8 +440,8 @@ func itEnds(a *App, e history.Entry, name string) Mutation {
 	if _, alone := of.standsAlone(); e.IsDue() {
 		e.StandsAlone = alone
 	}
-	return &changeOf[*runHistory]{of.history(), func(n *runHistory) error {
-		_, err := n.files(e)
+	return &changeOf[*runHistory]{of.history(), func(w state.Write, n *runHistory) error {
+		_, err := n.files(w, e)
 		return err
 	}}
 }
@@ -460,7 +463,7 @@ func recordMissed(a *App, why occurrence.Actual, run runstatus.Run) {
 	if n.stillOwed(why).Empty() {
 		return
 	}
-	_ = a.graph.writer.apply(&changeOf[*runHistory]{n.history(), func(its *runHistory) error { return its.turnsAway(notRun(why, run)) }})
+	_ = a.graph.writer.apply(&changeOf[*runHistory]{n.history(), func(w state.Write, its *runHistory) error { return its.turnsAway(w, notRun(why, run)) }})
 	hearsWhatRan(a, why.Hook())
 }
 
@@ -493,23 +496,23 @@ func waitsInLine(a *App, why occurrence.Actual) dispatch.Job {
 }
 
 func (n *automation) isAsOf(a *App, now time.Time) {
-	_ = a.change(&changeOf[*automation]{n, func(n *automation) error {
+	_ = a.change(&changeOf[*automation]{n, func(w state.Write, n *automation) error {
 		if def, before := n.whileOn(), now.Add(-time.Second); def != nil && (n.onSince.Load() == nil || n.isOnSince().After(before)) {
-			n.onSince.Store(&occurrence.OnSince{ListensTo: def.listensTo(), Since: before})
+			n.onSince.Store(w, &occurrence.OnSince{ListensTo: def.listensTo(), Since: before})
 		}
 		is := n.g.clock().read()
 		is.at = now
 		if is.back.IsZero() {
 			is.back = now.AddDate(0, 0, -1)
 		}
-		return n.g.clock().ticked.holds(is)
+		return n.g.clock().ticked.Holds(w, is)
 	}})
 }
 
 func wasOnSince(t testing.TB, a *App, name string, at time.Time) {
 	t.Helper()
-	must(t, a.change(&changeOf[*automation]{a.graph.automation(name), func(n *automation) error {
-		n.onSince.Store(&occurrence.OnSince{ListensTo: n.whileOn().listensTo(), Since: at})
+	must(t, a.change(&changeOf[*automation]{a.graph.automation(name), func(w state.Write, n *automation) error {
+		n.onSince.Store(w, &occurrence.OnSince{ListensTo: n.whileOn().listensTo(), Since: at})
 		return nil
 	}}))
 }
@@ -582,13 +585,17 @@ func looksByTheClock(t testing.TB, g *graph) {
 	}
 }
 
+func sets(g *graph, its func(w state.Write)) {
+	_ = g.state.Write(context.Background(), func(w state.Write) error { its(w); return nil })
+}
+
 func ticksOn(t testing.TB, p *pipeline) func(now time.Time) {
 	var since time.Time
 	return func(now time.Time) {
 		t.Helper()
 		g := loaded(p.a)
 		if since.IsZero() {
-			g.state.Between(func() { g.clock().ticked.Store(&timeRead{at: now}) })
+			sets(g, func(w state.Write) { g.clock().ticked.Store(w, &timeRead{at: now}) })
 			for n := range all[*automation](g) {
 				must(t, decidedNow(p.a, n, n.isOnSinceNoLaterThanNow))
 			}
@@ -640,7 +647,9 @@ func judgedOn(t testing.TB, a *App, g *graph, now time.Time) *runstatus.Snapshot
 func (g *graph) shownAt(t testing.TB, now time.Time) *runstatus.Snapshot {
 	t.Helper()
 	if clock := g.clock(); clock != nil {
-		if err := g.writer.apply(&changeOf[*clockStream]{clock, func(n *clockStream) error { return n.ticked.holds(timeRead{at: now, back: n.read().back}) }}); err != nil {
+		if err := g.writer.apply(&changeOf[*clockStream]{clock, func(w state.Write, n *clockStream) error {
+			return n.ticked.Holds(w, timeRead{at: now, back: n.read().back})
+		}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -652,7 +661,7 @@ func (g *graph) shownAt(t testing.TB, now time.Time) *runstatus.Snapshot {
 func (g *graph) eachStatus(saw func(*wholeStatus)) {
 	n := g.theApp()
 	g.evaluator(n, "what the test sees", evaluating.Of1(n.whole, func(is *wholeStatus) bool { saw(is); return true }))
-	_ = g.appliesAndSettles(context.Background(), &changeOf[*appNode]{n, func(n *appNode) error {
+	_ = g.appliesAndSettles(context.Background(), &changeOf[*appNode]{n, func(w state.Write, n *appNode) error {
 		g.listensFromNow(slices.Values([]thing{n}))
 		return nil
 	}})

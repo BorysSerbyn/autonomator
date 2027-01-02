@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
@@ -48,7 +49,7 @@ func moveToTheTool(g *graph, ns []formerNotification) error {
 			continue
 		}
 		if asker, ok := g.installedOwner(n.Hook).(keepsWaitingNotices); ok && n.Acknowledge && n.AcknowledgedAt == nil {
-			asker.waitingNotices().add(n.ID)
+			errs = append(errs, g.writer.apply(migrated(func(w state.Write) error { asker.waitingNotices().add(w, n.ID); return nil })))
 		}
 	}
 	return errors.Join(errs...)

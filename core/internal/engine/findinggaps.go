@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
@@ -39,7 +40,7 @@ func (n *runHistory) looksBackForGaps(context.Context, *App, tryAgain) (ownChang
 		}
 	}
 	err := n.runs.Since(from, reads)
-	return func(n *runHistory) error {
+	return func(w state.Write, n *runHistory) error {
 		filed, _ := n.runs.Listed()
 		for _, f := range filed {
 			if !f.At.Before(from) && !read[n.name+"/"+f.ID] {
@@ -48,8 +49,8 @@ func (n *runHistory) looksBackForGaps(context.Context, *App, tryAgain) (ownChang
 				}
 			}
 		}
-		n.gaps.Store(&is)
-		return n.gapsFrom.holds(from)
+		n.gaps.Store(w, &is)
+		return n.gapsFrom.Holds(w, from)
 	}, err
 }
 
@@ -58,7 +59,7 @@ func (n *runHistory) staysOpen(gap history.Gap) bool {
 	return of != nil && of.toldOfGaps().keepsOpen(gap)
 }
 
-func (n *runHistory) letsGoOfGaps(from time.Time) error {
+func (n *runHistory) letsGoOfGaps(w state.Write, from time.Time) error {
 	if !n.knowsItsGaps() {
 		return nil
 	}
@@ -72,6 +73,6 @@ func (n *runHistory) letsGoOfGaps(from time.Time) error {
 		}
 		errs = append(errs, err)
 	}
-	n.gaps.Store(new(is.Cut()))
-	return errors.Join(append(errs, n.gapsFrom.holds(occurrence.Later(from, *n.gapsFrom.Load())))...)
+	n.gaps.Store(w, new(is.Cut()))
+	return errors.Join(append(errs, n.gapsFrom.Holds(w, occurrence.Later(from, *n.gapsFrom.Load())))...)
 }

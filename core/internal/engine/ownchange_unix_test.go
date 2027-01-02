@@ -4,27 +4,21 @@ package engine
 
 import (
 	"errors"
-	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
-	"reflect"
-	"slices"
-	"strings"
 	"testing"
 	"time"
-	"unsafe"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
+func TestEveryHookChangesOnlyItsOwnThing(t *testing.T) {
 	fakePermissions(t, map[string]permissions.Status{"camera": permissions.Missing})
 	was := product.Version
 	t.Cleanup(func() { product.Version = was })
@@ -56,123 +50,22 @@ func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 				if e == nil || e.Kind == runstatus.Actuator {
 					continue
 				}
-				before := heldByEach(g)
-				changed := g.withNothingFollowing(func() { _ = ranByHand(a, h) })
-				if n == thing(g.theApp()) {
-					continue
+				var err error
+				if streams := g.withNothingFollowing(func() { err = ranByHand(a, h) }); len(streams) > 0 {
+					moved++
 				}
-				after := heldByEach(g)
-				for key, is := range after {
-					if key != n.Key() && is != before[key] {
-						t.Errorf("%s of %s changed %s:\n%s\nis now\n%s", h.Name(), n.Key(), key, before[key], is)
-					}
-				}
-				for _, key := range changed {
-					if !g.has(key) {
-						continue
-					}
-					_, was := before[key]
-					_, is := after[key]
-					if moved++; key != n.Key() && was == is {
-						t.Errorf("%s of %s said that %s changed", h.Name(), n.Key(), key)
-					}
+				if errors.As(err, new(state.NotItsOwn)) {
+					t.Errorf("%s of %s: %v", h.Name(), n.Key(), err)
 				}
 			}
 		}
 		_ = errors.Join(g.appliesAndSettles(t.Context(), &everythingChanged{}), g.settle(t.Context()))
 		long := time.Now().AddDate(-1, 0, 0)
 		if left := g.automation("leaves"); left != nil {
-			_ = g.writer.apply(&changeOf[*automation]{left, func(n *automation) error { return n.fileGone.holds(long) }})
+			_ = g.writer.apply(&changeOf[*automation]{left, func(w state.Write, n *automation) error { return n.fileGone.Holds(w, long) }})
 		}
 	}
 	if moved < 12 {
 		t.Fatalf("the elements changed their things only %d times", moved)
-	}
-}
-
-func heldByEach(g *graph) map[string]string {
-	out := map[string]string{}
-	for n := range all[statustree.Node](g) {
-		var b strings.Builder
-		holding{of: n, into: &b, seen: map[unsafe.Pointer]bool{}}.write(reflect.ValueOf(n))
-		out[n.Key()] = b.String()
-	}
-	return out
-}
-
-type holding struct {
-	of   statustree.Node
-	into *strings.Builder
-	seen map[unsafe.Pointer]bool
-}
-
-func (h holding) write(v reflect.Value) {
-	if !v.IsValid() {
-		return
-	}
-	switch v.Interface().(type) {
-	case *Automator:
-	case *graph, *App, tending, Hook, reflect.Type:
-		return
-	case time.Time:
-		fmt.Fprint(h.into, v.Interface())
-		return
-	}
-	if n, ok := v.Interface().(statustree.Node); ok && v.Kind() == reflect.Pointer && !v.IsNil() && n != h.of {
-		fmt.Fprint(h.into, n.Key())
-		return
-	}
-	switch v.Kind() {
-	case reflect.Pointer:
-		if v.IsNil() || h.seen[v.UnsafePointer()] {
-			return
-		}
-		h.seen[v.UnsafePointer()] = true
-		if listed := v.MethodByName("Listed"); listed.IsValid() {
-			h.write(listed.Call(nil)[0])
-		}
-		if loaded := v.MethodByName("Load"); loaded.IsValid() {
-			h.write(loaded.Call(nil)[0])
-			return
-		}
-		h.write(v.Elem())
-	case reflect.Interface:
-		h.write(v.Elem())
-	case reflect.Struct:
-		here := reflect.New(v.Type()).Elem()
-		if v.CanAddr() {
-			here = v
-		} else {
-			here.Set(v)
-		}
-		for i := range here.NumField() {
-			f := here.Type().Field(i)
-			if f.Type.PkgPath() == "sync" {
-				continue
-			}
-			field := reflect.NewAt(f.Type, here.Field(i).Addr().UnsafePointer())
-			fmt.Fprintf(h.into, " %s:", f.Name)
-			if f.Type.PkgPath() == "sync/atomic" {
-				h.write(field)
-			} else {
-				h.write(field.Elem())
-			}
-		}
-	case reflect.Slice, reflect.Array:
-		for i := range v.Len() {
-			h.write(v.Index(i))
-		}
-	case reflect.Map:
-		keys := map[string]reflect.Value{}
-		for _, k := range v.MapKeys() {
-			keys[fmt.Sprint(k)] = v.MapIndex(k)
-		}
-		for _, k := range slices.Sorted(maps.Keys(keys)) {
-			fmt.Fprintf(h.into, " %s:", k)
-			h.write(keys[k])
-		}
-	case reflect.Func, reflect.Chan, reflect.UnsafePointer:
-	default:
-		fmt.Fprint(h.into, v.Interface())
 	}
 }

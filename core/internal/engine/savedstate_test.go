@@ -1,13 +1,13 @@
 package engine
 
 import (
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 func TestAnAutomationMissingFromOneLoadKeepsItsTrustAndRuns(t *testing.T) {
@@ -55,7 +55,7 @@ func TestWhatsKeptOfAThingGoesOnceItsFileIsLongGone(t *testing.T) {
 		told(t, a)
 		restarted(a)
 		at := time.Now().AddDate(0, 0, -days)
-		a.graph.automation("standup").fileGone.Store(&at)
+		sets(a.graph, func(w state.Write) { a.graph.automation("standup").fileGone.Store(w, &at) })
 		if err := ranNamed(a, "forget automation standup once it's long gone"); err != nil {
 			t.Fatal(err)
 		}

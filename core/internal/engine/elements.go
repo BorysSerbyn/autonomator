@@ -10,6 +10,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -126,18 +127,28 @@ func (decide changing[T]) of(of T) func(ctx context.Context, a *App, by sequence
 		if change == nil {
 			return toState{}, err
 		}
-		return toState{&changeOf[T]{of, change}}, err
+		return toState{&hooksOwn[T]{of, change}}, err
 	}
 }
 
-type ownChange[T thing] func(of T) error
+type ownChange[T thing] func(w state.Write, of T) error
 
 type changeOf[T thing] struct {
 	of     T
 	change ownChange[T]
 }
 
-func (c *changeOf[T]) apply(*graph) error { return c.change(c.of) }
+func (c *changeOf[T]) apply(w state.Write, _ *graph) error { return c.change(w, c.of) }
+
+type hooksOwn[T thing] changeOf[T]
+
+func (c *hooksOwn[T]) apply(w state.Write, _ *graph) error {
+	change := func() error { return c.change(w, c.of) }
+	if c.of.Key() == theAppsKey {
+		return change()
+	}
+	return w.By(c.of.Key(), change)
+}
 
 type takesWhatsItsOwn interface {
 	thing
@@ -146,13 +157,13 @@ type takesWhatsItsOwn interface {
 
 type hasAFile interface {
 	statustree.Node
-	rewrote()
-	itsWrites() *namedValue[int]
+	rewrote(state.Write)
+	itsWrites() *state.NamedValue[int]
 }
 
 type ownFile struct {
-	taken  value[fileTaken]
-	writes namedValue[int]
+	taken  state.Value[fileTaken]
+	writes state.NamedValue[int]
 }
 
 type fileTaken struct {
@@ -180,12 +191,12 @@ func (f *ownFile) written() int {
 	return 0
 }
 
-func (f *ownFile) itsWrites() *namedValue[int] { return &f.writes }
+func (f *ownFile) itsWrites() *state.NamedValue[int] { return &f.writes }
 
-func (f *ownFile) rewrote() { _ = f.writes.holds(f.written() + 1) }
+func (f *ownFile) rewrote(w state.Write) { _ = f.writes.Holds(w, f.written()+1) }
 
-func (f *ownFile) took(version string, writes int, again bool) {
-	f.taken.Store(&fileTaken{version, writes, again, time.Now()})
+func (f *ownFile) took(w state.Write, version string, writes int, again bool) {
+	f.taken.Store(w, &fileTaken{version, writes, again, time.Now()})
 }
 
 func (g *graph) taker[T takesWhatsItsOwn](of T, d deed, take deciding[T], hears fromStateChange) {

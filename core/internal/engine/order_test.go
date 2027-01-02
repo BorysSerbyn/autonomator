@@ -12,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -32,7 +33,7 @@ func (n *tidied) tend(g *graph) {
 			return nil, nil
 		}
 		n.tidies()
-		return func(n *tidied) error { return n.seen.holds("tidy") }, nil
+		return func(w state.Write, n *tidied) error { return n.seen.Holds(w, "tidy") }, nil
 	}, changeTo(n))
 }
 
@@ -53,7 +54,7 @@ func untidied(t *testing.T, tidies func(), atMost time.Duration) (*tidied, *show
 	pipelineOf(t, a)
 	g.sequencer.Going.Wait()
 	shown.is = nil
-	if err := g.writer.apply(&changeOf[*tidied]{n, func(n *tidied) error { return n.seen.holds("untidy") }}); err != nil {
+	if err := g.writer.apply(&changeOf[*tidied]{n, func(w state.Write, n *tidied) error { return n.seen.Holds(w, "untidy") }}); err != nil {
 		t.Fatal(err)
 	}
 	return n, shown
@@ -76,7 +77,7 @@ func TestAControllerThatHangsHoldsNothingBackForLongAndShowsOnItsThing(t *testin
 		})
 	}
 	until(t, "shown as it is, and that it hangs", func() bool { return slices.Contains(shown.all(), "untidy") && hangs() })
-	if err := n.g.app.change(&changeOf[*tidied]{n, func(n *tidied) error { return n.seen.holds("untidy again") }}); err != nil || !hangs() {
+	if err := n.g.app.change(&changeOf[*tidied]{n, func(w state.Write, n *tidied) error { return n.seen.Holds(w, "untidy again") }}); err != nil || !hangs() {
 		t.Fatalf("a command made while it hangs: %v", err)
 	}
 	close(ends)
