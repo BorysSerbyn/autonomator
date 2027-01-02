@@ -18,6 +18,7 @@ func ticked(t testing.TB, a *App, name string, at time.Time) {
 	n.isAsOf(a, at)
 	hearsWhatRan(a, name)
 	must(t, decidedNow(a, n.history(), n.history().turnsAwayWhatWontRun))
+	must(t, sensedNow(a, n, n.notesSinceWhenItsOn))
 }
 
 func missedAt(t testing.TB, a *App, name string, at ...time.Time) {

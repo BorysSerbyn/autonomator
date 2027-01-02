@@ -160,7 +160,6 @@ func manualAsk(a engine.AutomationAtWork) *automationslayout.Trigger {
 var whatChanged = map[string][]string{
 	"":                 {"what you asked of it", "Event: any change to the " + edge.Noun + " itself"},
 	engine.ItStillOwes: {"its turn came", "Event: a tick came after its turn, and it still owes a run"},
-	engine.ItsPlace:    {"its place on the clock", "Event: how far it got on its schedule"},
 	engine.ItsJobs:     {"its jobs", "Event: one began to wait, began to run, or ended"},
 	engine.ItsRuns:     {"its runs", "Event: its history has a new line, or one changed"},
 	engine.ItsGaps:     {"its gaps", "Event: a run it should have had is found missing, or made up for"},

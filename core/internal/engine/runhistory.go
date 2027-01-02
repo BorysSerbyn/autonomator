@@ -24,6 +24,8 @@ const (
 
 	fileAgain  = time.Minute
 	rateWindow = time.Hour
+
+	theClockIsSetBackBy = 24 * time.Hour
 )
 
 type runHistory struct {
@@ -114,6 +116,23 @@ func (n *runHistory) joined(g *graph) {
 		logf("%s: its runs can't all be read: %v", n.name, err)
 	}
 	g.movesWith(n.runs, partOf(n.Key(), theRuns))
+}
+
+func isATimesRun(e history.Entry) bool { return e.Origin == occurrence.StoredClock && e.For != nil }
+
+func (n *runHistory) latestTime(since, upTo time.Time) (at time.Time, id string) {
+	looks := func(e *history.Entry) {
+		if isATimesRun(*e) && e.For.After(occurrence.Later(since, at)) && e.For.Sub(upTo) < theClockIsSetBackBy {
+			at, id = *e.For, e.ID
+		}
+	}
+	if n.runs.EachKept(looks); id != "" {
+		return at, id
+	}
+	if err := n.runs.Back(func() time.Time { return occurrence.Later(since, at) }, looks); err != nil {
+		logf("%s: its runs since %s can't all be read, for the times it missed: %v", n.name, since.Format(time.RFC3339), err)
+	}
+	return at, id
 }
 
 func costMoney(e *history.Entry) bool { return e.Result != nil && e.Result.CostUSD > 0 }

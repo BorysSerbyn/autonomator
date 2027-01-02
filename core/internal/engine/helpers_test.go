@@ -494,15 +494,30 @@ func waitsInLine(a *App, why occurrence.Actual) dispatch.Job {
 }
 
 func (n *automation) isAsOf(a *App, now time.Time) {
-	moves := func(since time.Time) {
-		_ = sensedNow(a, n, func(context.Context, *App, sequencer.Fired) (ownChange[*automation], error) {
-			return n.movesOn(func(occurrence.Place) []occurrence.Tick { return []occurrence.Tick{{Since: since, At: now}} }), nil
-		})
-	}
-	if n.isAt().Listening == nil {
-		moves(now.Add(-time.Second))
-	}
-	moves(now)
+	_ = a.change(&changeOf[*automation]{n, func(n *automation) error {
+		if def, before := n.whileOn(), now.Add(-time.Second); def != nil && (n.onSince.Load() == nil || n.isOnSince().After(before)) {
+			n.onSince.Store(&occurrence.OnSince{ListensTo: def.listensTo(), Since: before})
+		}
+		is := n.g.clock().read()
+		is.at = now
+		if is.back.IsZero() {
+			is.back = now.AddDate(0, 0, -1)
+		}
+		return n.g.clock().ticked.holds(is)
+	}})
+}
+
+func wasOnSince(t testing.TB, a *App, name string, at time.Time) {
+	t.Helper()
+	must(t, a.change(&changeOf[*automation]{a.graph.automation(name), func(n *automation) error {
+		n.onSince.Store(&occurrence.OnSince{ListensTo: n.whileOn().listensTo(), Since: at})
+		return nil
+	}}))
+}
+
+func (n *automation) isOnSinceTheLastTick(t testing.TB, a *App) {
+	t.Helper()
+	wasOnSince(t, a, n.name, a.graph.clock().read().at)
 }
 
 func has(n *automation, outcome runstatus.Outcome) bool {
@@ -575,6 +590,9 @@ func ticksOn(t testing.TB, p *pipeline) func(now time.Time) {
 		g := loaded(p.a)
 		if since.IsZero() {
 			g.state.Between(func() { g.clock().ticked.Store(&timeRead{at: now}) })
+			for n := range all[*automation](g) {
+				must(t, decidedNow(p.a, n, n.isOnSinceNoLaterThanNow))
+			}
 			if g.theApp().runner.Load() == nil {
 				looksByTheClock(t, g)
 			}
@@ -623,7 +641,7 @@ func judgedOn(t testing.TB, a *App, g *graph, now time.Time) *runstatus.Snapshot
 func (g *graph) shownAt(t testing.TB, now time.Time) *runstatus.Snapshot {
 	t.Helper()
 	if clock := g.clock(); clock != nil {
-		if err := g.writer.apply(&changeOf[*clockStream]{clock, func(n *clockStream) error { n.ticked.Store(&timeRead{at: now}); return nil }}); err != nil {
+		if err := g.writer.apply(&changeOf[*clockStream]{clock, func(n *clockStream) error { return n.ticked.holds(timeRead{at: now, back: n.read().back}) }}); err != nil {
 			t.Fatal(err)
 		}
 	}

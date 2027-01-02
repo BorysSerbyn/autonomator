@@ -52,11 +52,11 @@ func TestARestartMissesWhatCameDueWhileItWasDownAndNothingTwice(t *testing.T) {
 		ids = append(ids, f.ID)
 	}
 	n := a.graph.automation("sheet")
-	must(t, n.history().runs.Drop(ids...))
+	must(t, n.history().runs.Drop(ids[:len(ids)-1]...))
 	a.graph.savedAtStop()
 	a = a.reloaded(t)
 	ticksOf(t, a)(aDayLater.Add(2 * time.Minute))
-	if got := timesOf(t, a, "sheet"); len(got) != 0 {
+	if got := timesOf(t, a, "sheet"); len(got) != 1 {
 		t.Fatalf("a time whose run is no longer kept came due again: %q", got)
 	}
 }
@@ -72,6 +72,7 @@ func TestWhatITurnedOnAgainDoesntMissWhatCameWhileItWasPaused(t *testing.T) {
 	tick := ticksOf(t, a)
 	tick(at.Add(3 * time.Hour))
 	setEnabled(t, a, "sheet", true)
+	a.graph.automation("sheet").isOnSinceTheLastTick(t, a)
 	tick(at.Add(3*time.Hour + time.Minute))
 	a = a.reloaded(t)
 	ticksOf(t, a)(at.Add(3*time.Hour + 40*time.Minute))
@@ -168,7 +169,7 @@ func TestWhatStateHeldThatIsRecordedElsewhereMovesThere(t *testing.T) {
 	a = beforeStateFiles(t, a)
 	for range 2 {
 		for name, since := range map[string]time.Time{"backup": ticked, "sheet": due} {
-			if l := a.graph.automation(name).isAt().Listening; l == nil || !l.Since.Equal(since) {
+			if l := a.graph.automation(name).onSince.Load(); l == nil || !l.Since.Equal(since) {
 				t.Fatalf("%s listens from %+v, want %s", name, l, since)
 			}
 		}

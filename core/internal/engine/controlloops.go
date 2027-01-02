@@ -34,7 +34,7 @@ func (n *automation) tend(g *graph) {
 	g.asksToExist(n, partOf(n.Key(), theJobs))
 	n.automates(g)
 	g.tendInstalled(n)
-	n.keepsItsPlace(g)
+	n.keepsSinceWhenItsOn(g)
 	n.makesUpForWhatItMissed(g)
 	n.catchesUpWhenAsked(g)
 	g.looksEvery(n, does("read the ping address of automation "+n.name).shortly("read its ping address"), n.readPing, everyMinute.onlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hearsPings))).outdatedWhile(n.awaitsPing)
@@ -53,7 +53,7 @@ func (n *automation) automates(g *graph) {
 func (n *automation) makesUpForWhatItMissed(g *graph) {
 	its := &runHistory{name: n.name}
 	n.runsMissed = g.actuator(n, does("run what automation "+n.name+" missed").shortly("run what it missed"), said.Text{}, pace{}, n.runsWhatItMissed,
-		g.covers(n, changeToIts(n, "what it may have missed").shownAsOf(its), changeToIts(n, stillOwes), changeToIts(n, itsPlace), changeToIts(n, theJobs), changeToIts(its, whatItHoldsUp), changeToIts(its, theRuns), changeToIts(its, theUnfiled)))
+		g.covers(n, changeToIts(n, "what it may have missed").shownAsOf(its), changeToIts(n, stillOwes), changeToIts(n, theJobs), changeToIts(its, whatItHoldsUp), changeToIts(its, theRuns), changeToIts(its, theUnfiled)))
 }
 
 func (n *automation) catchesUpWhenAsked(g *graph) {
@@ -68,7 +68,7 @@ func (n *runHistory) tend(g *graph) {
 	n.looker = g.controller(n, does("look back for the gaps of automation "+n.name).shortly("look back for its gaps"), n.looksBackForGaps, fromStateChange{part: automationKey + n.name, of: automationKey + n.name})
 	of := &automation{}
 	of.name = n.name
-	g.controller(n, does("turn away what automation "+n.name+" won't run").shortly("turn away what it won't run"), n.turnsAwayWhatWontRun, g.covers(n, changeToIts(n, "what it may not run any more").shownAsOf(of), changeToIts(n, whatItHoldsUp), changeToIts(of, stillOwes), changeToIts(of, itsPlace), changeTo(of)))
+	g.controller(n, does("turn away what automation "+n.name+" won't run").shortly("turn away what it won't run"), n.turnsAwayWhatWontRun, g.covers(n, changeToIts(n, "what it may not run any more").shownAsOf(of), changeToIts(n, whatItHoldsUp), changeToIts(of, stillOwes), changeTo(of)))
 	g.controller(n, does("end the runs of automation "+n.name+" that a crash cut off").shortly("end what a crash cut off"), n.endsWhatACrashCutOff, changeToIts(n, theRuns))
 	g.controller(n, does("look whether the history of automation "+n.name+" can be saved again").shortly("look whether it can be saved"), n.looksWhetherItCanBeSaved, changeToIts(n, theUnfiled)).pace = pace{atMostEvery: fileAgain}
 	g.prunes(n, does("prune the history of automation "+n.name).shortly("prune it"), n.prune)

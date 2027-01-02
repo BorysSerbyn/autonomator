@@ -28,10 +28,6 @@ func runningNow(run *runstatus.Run, now time.Time) bool {
 	return run != nil && run.Outcome == runstatus.OutcomeRunning && !stuck(*run, now)
 }
 
-func busy(r runstatus.Ran) bool {
-	return r.LastRun != nil && !r.LastRun.Ended()
-}
-
 func runTrouble(name string, runs runsRead, now time.Time) (what said.Text, failed *runstatus.Run) {
 	switch {
 	case runs.last != nil && stuck(*runs.last, now):

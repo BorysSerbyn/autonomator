@@ -602,12 +602,12 @@ func TestTheClocksFileMovesIntoState(t *testing.T) {
 	if exists(file) {
 		t.Fatal("the file is left")
 	}
-	if l := a.graph.automation("sheet").isAt().Listening; l == nil || !l.Since.Equal(ticked) {
-		t.Fatalf("it listens from %+v, want the last tick", l)
+	if on := a.graph.automation("sheet").onSince.Load(); on == nil || !on.Since.Equal(ticked) {
+		t.Fatalf("it's on since %+v, want the last tick", on)
 	}
 	var missed []string
-	for e := range (occurrence.Listening{Schedule: "0 9 * * *", Since: since}).Replay("sheet", ticked) {
-		missed = append([]string{e.Key()}, missed...)
+	for at := range occurrence.Schedule("0 9 * * *").Back(since, ticked) {
+		missed = append([]string{occurrence.Key(at)}, missed...)
 	}
 	var gaps []string
 	for _, g := range ok(asked(a).Gaps("sheet", time.Now()))(t) {

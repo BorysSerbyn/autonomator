@@ -101,7 +101,7 @@ var awayFor = map[string]func(t *testing.T, a *App) (back func()){
 }
 
 func TestThatNothingCameRunsOnceThoughTheAutomationsWereAwayAtALaterStart(t *testing.T) {
-	opened := time.Now().Truncate(time.Minute).Add(-13 * time.Minute)
+	opened := time.Now().Truncate(time.Minute).Add(-40 * time.Minute)
 	hourly := fmt.Sprintf("%d * * * *", opened.Minute())
 	missed := occurrence.Expectation{Schedule: occurrence.Schedule(hourly), Grace: 10 * time.Minute}.MissedEvent("cal", opened)
 	ways := maps.Clone(awayFor)
@@ -118,11 +118,8 @@ func TestThatNothingCameRunsOnceThoughTheAutomationsWereAwayAtALaterStart(t *tes
 			t.Run(fmt.Sprintf("%s, it ran before: %t", how, ranBefore), func(t *testing.T) {
 				a := testApp(t)
 				addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
-				addOnEvents(t, a, "expects", "program.yaml", recordingHook+"expect: {schedule: \""+hourly+"\", grace: 10m}\neach-run: stands-alone\n", "cat >> got.jsonl\n")
-				must(t, a.change(&changeOf[*automation]{a.graph.automation("expects"), func(n *automation) error {
-					n.isNowAt(&occurrence.Place{Missed: []time.Time{opened}})
-					return nil
-				}}))
+				addOnEvents(t, a, "expects", "program.yaml", recordingHook+"expect: {schedule: \""+hourly+"\", grace: 10m}\nstaleness: 2h\neach-run: stands-alone\n", "cat >> got.jsonl\n")
+				wasOnSince(t, a, "expects", opened.Add(-time.Minute))
 				if ranBefore {
 					recordRun(a, occurrence.Of("expects", occurrence.OnEvent, missed), runstatus.Run{StartedAt: time.Now(), FinishedAt: new(time.Now()), Outcome: runstatus.OutcomeSuccess})
 				}
@@ -130,9 +127,9 @@ func TestThatNothingCameRunsOnceThoughTheAutomationsWereAwayAtALaterStart(t *tes
 				writeFile(t, a.Layout.Migrated(), strconv.Itoa(len(migrations)))
 				ticks := func(b *App) {
 					tick := ticksOn(t, pipelineOf(t, b))
-					for i := range 4 {
-						tick(time.Now().Add(time.Duration(i-4) * time.Second))
-						time.Sleep(100 * time.Millisecond)
+					for i := range 24 {
+						tick(time.Now().Add(time.Duration(i-24) * occurrence.TickEvery))
+						time.Sleep(10 * time.Millisecond)
 					}
 					waitUntil(t, "nothing running", func() bool { return !b.graph.runsOrWillRun("expects") })
 				}
@@ -153,7 +150,11 @@ func TestThatNothingCameRunsOnceThoughTheAutomationsWereAwayAtALaterStart(t *tes
 						worked++
 					}
 				}
-				if gaps, turnedAway := len(n.openGaps(time.Now())), how == "empty" && !ranBefore; turnedAway && (gaps != 1 || worked != 0) || !turnedAway && (gaps != 0 || worked != 1) {
+				want := 1
+				if how == "empty" && !ranBefore {
+					want = 0
+				}
+				if gaps := len(n.openGaps(time.Now())); gaps != 0 || worked != want {
 					t.Errorf("%d gaps, worked %d times", gaps, worked)
 				}
 			})
@@ -576,6 +577,7 @@ func TestAnEventThatMayHaveRunAlreadyIsAGapWhileItsRunsCantBeRead(t *testing.T) 
 	p := listen(t, a)
 	hear(p, "cal", event("first", "meeting.started", time.Now()))
 	writeFile(t, filepath.Join(a.Layout.History(), "open-meet", archive.Stamp(time.Now().Add(-30*time.Minute))+".json"), "{")
+	wasOnSince(t, a, "open-meet", time.Now().Add(-2*time.Hour))
 	a.graph.savedAtStop()
 	b := a.reloaded(t)
 	hear(listen(t, b), "cal", event("of an hour ago", "meeting.started", time.Now().Add(-time.Hour)), event("now", "meeting.started", time.Now()))

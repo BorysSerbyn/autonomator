@@ -26,18 +26,6 @@ func (n *automation) hearsWhatsInItsFile(def *automationDefinition) []fromOutsid
 	return on
 }
 
-func (n *automation) nothingCame(ev occurrence.Observed) (missed occurrence.Observed, came bool) {
-	t, ticked := occurrence.TickOf(ev)
-	if !ticked || t.ComesBack() {
-		return missed, false
-	}
-	l := n.listener()
-	for _, missed = range l.NothingCame(l.MovesOn(t, n.isAt())) {
-		came = missed.Heard.After(t.Since)
-	}
-	return missed, came
-}
-
 func (n *automation) runsForWhatItHears(_ context.Context, _ *App, by sequencer.Fired) (toOutside, error) {
 	ev := by.Observed[0]
 	if ev.Stream == whatsAskedFor {
@@ -60,11 +48,11 @@ func (n *automation) isDueFor(ev occurrence.Observed) (due occurrence.Actual) {
 		}
 	case t.ComesBack():
 	case def.Config.Schedule != "":
-		if at, came := def.Config.Schedule.Within(n.name, t); came {
+		if at, came := def.Config.Schedule.Within(n.name, t); came && at.At().After(n.isOnSince()) {
 			return at.Act(occurrence.OnEvent)
 		}
 	default:
-		if missed, came := n.nothingCame(ev); came {
+		if missed, some := n.nothingCame(t.At); some && missed.Heard.After(t.Since) {
 			return occurrence.Of(n.name, occurrence.OnEvent, missed)
 		}
 	}
@@ -74,6 +62,9 @@ func (n *automation) isDueFor(ev occurrence.Observed) (due occurrence.Actual) {
 func (n *automation) takes(ev occurrence.Observed) bool {
 	def := n.whileOn()
 	if def == nil {
+		return false
+	}
+	if !n.wasOnAt(ev.At) {
 		return false
 	}
 	heardAt := ev.Heard

@@ -11,7 +11,10 @@ type Expectation struct {
 
 func (e Expectation) Set() bool { return e.Schedule != "" }
 
+func (e Expectation) LooksBack() time.Duration { return e.Grace + 24*time.Hour }
+
 func (e Expectation) Closed(hook string, since, back, now time.Time) (opened time.Time, ok bool) {
+	now = now.Add(-inFlight)
 	if now.Before(back.Add(e.Grace)) && since.Before(back.Add(-e.Grace)) {
 		since = back.Add(-e.Grace)
 	}

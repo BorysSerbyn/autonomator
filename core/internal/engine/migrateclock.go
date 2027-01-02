@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
@@ -47,7 +46,7 @@ func clockInState(a *App, _ secrets.Store) error {
 		}
 		return &t
 	}
-	marks := map[string]occurrence.Place{}
+	marks := map[string]formerPlace{}
 	for hook := range old.Routines {
 		m := marks[hook]
 		m.Expected = at(hook, "expected")

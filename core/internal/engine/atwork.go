@@ -23,7 +23,6 @@ const (
 	TheClock         = theClock
 	JobsComeInWithin = dispatch.Lately
 	ItStillOwes      = stillOwes
-	ItsPlace         = itsPlace
 	ItsJobs          = theJobs
 	ItsRuns          = theRuns
 	ItsGaps          = theGaps

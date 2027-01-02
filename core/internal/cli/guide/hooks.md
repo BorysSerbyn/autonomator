@@ -50,7 +50,7 @@ A stream prints JSON lines on stdout. An event:
 `{"id": "evt-42", "type": "meeting.started", "at": "2026-11-20T09:30:00+01:00", "data": {"title": "Standup", "link": "https://meet.google.com/abc"}}`
 - `id` (required): identifies it among its stream's events: one printed again is ignored, across restarts
 - `type` (required): what happened, in letters, digits and `.` `_` `:` `/` `-`: one of the types its `events` declares (an event of another type is dropped and logged). A hook listens for one of them, and the app shows its label ("When A meeting starts (from calendar)")
-- `at`: when it happened (RFC 3339; left out, when it was printed). A hook drops an event older than its staleness, e.g. one that happened while the computer slept
+- `at`: when it happened (RFC 3339; left out, when it was printed). A hook drops an event older than its staleness, e.g. one that happened while the computer slept. It also ignores one that happened before the hook was turned on (added, resumed, or its trigger changed), so what happened during a pause never runs. Left out, an event that happened during a pause and is read after it does run
 - `data`: an object, anything the action needs
 - `to`: the name of the one hook it's for, when it's for one (left out, every hook listening hears it)
 - `{"cursor": "..."}`, a line of its own: where to carry on from. The last one printed is given back in `$%{cursorEnv}` the next time it starts. While nothing comes, one is saved only once a day: after a restart a stream may be given one up to a day old, and what it prints again is ignored

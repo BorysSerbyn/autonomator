@@ -62,7 +62,7 @@ func TestAHookOnTheAppEventsTemplateHearsTheBuiltInStreamAfterAnUpgrade(t *testi
 	mustCLI(t, cfg, "streams", "add", "app-events", "--from", shipped)
 	mustCLI(t, cfg, "hooks", "add", "on-app", "--from", hook)
 	mustCLI(t, cfg, "hooks", "trust", "on-app", "--yes", "--resume")
-	cursor := time.Now().Add(-time.Minute)
+	cursor := time.Now().Add(11 * time.Minute)
 	stop()
 	seen := addNotification(t, a, notifications.Notification{Source: notifications.SourceSystem, Title: "seen"}, cursor.Add(-10*time.Minute))
 	unseen := addNotification(t, a, notifications.Notification{Source: notifications.SourceSystem, Title: "unseen"}, cursor.Add(-5*time.Minute))

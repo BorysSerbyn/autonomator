@@ -38,7 +38,7 @@ type whatWaited struct {
 	Layout
 	name       string
 	runs       *archive.Archive[history.Entry]
-	place      occurrence.Place
+	place      formerPlace
 	eachCounts bool
 }
 
@@ -106,7 +106,7 @@ func (l Layout) eachOfItsRunsCounts(name string) bool {
 	return err != nil || vals.String(d.Key("each-run")) == settings.EachRunStandsAlone
 }
 
-func (l Layout) whereItWas(name string) (place occurrence.Place, err error) {
+func (l Layout) whereItWas(name string) (place formerPlace, err error) {
 	raw, err := os.ReadFile(l.formerPlace(name))
 	if errors.Is(err, fs.ErrNotExist) {
 		raw, err = os.ReadFile(l.StateOf(automationKey + name))
@@ -115,19 +115,21 @@ func (l Layout) whereItWas(name string) (place occurrence.Place, err error) {
 		return place, nil
 	}
 	var was struct {
-		Clock occurrence.Place `json:"clock"`
+		Clock   formerPlace         `json:"clock"`
+		OnSince *occurrence.OnSince `json:"onSince"`
 	}
 	if err == nil {
 		err = json.Unmarshal(raw, &was)
+	}
+	if is := was.OnSince; is != nil && is.Schedule != "" {
+		was.Clock.Listening = &formerListens{Schedule: is.Schedule, Since: is.Since}
 	}
 	return was.Clock, err
 }
 
 func (w *whatWaited) keepsItsPlace() error {
-	if is := w.place.Kept(); is != nil {
-		if err := editsState(w.Layout, w.name, "clock", func(occurrence.Place) occurrence.Place { return *is }); err != nil {
-			return err
-		}
+	if err := w.isOnSince(w.name, w.place); err != nil {
+		return err
 	}
 	if !exists(w.formerPlace(w.name)) {
 		return nil
@@ -141,13 +143,13 @@ func (w *whatWaited) stillWaits(i formerItem) error {
 		return err
 	}
 	if left.Time != nil {
-		if !ranLater && w.place.StillOwes(w.name, *left.Time) {
+		if !ranLater && w.place.stillOwes(w.name, *left.Time) {
 			return nil
 		}
 		return w.isNotRun(occurrence.At(w.name, occurrence.OnEvent, left.Time.Local()), droppedRun(nil, "not run"))
 	}
 	for _, ev := range left.Events {
-		if w.place.StillOwesThatNothingCame(ev) {
+		if w.place.stillOwesThatNothingCame(ev) {
 			continue
 		}
 		why, run := occurrence.Of(w.name, occurrence.OnEvent, ev), stoppedWaiting(nil, cutByTheStop)

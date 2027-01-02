@@ -736,6 +736,7 @@ func TestStaleEventIsAGapOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	wasOnSince(t, a, "notes", now.AddDate(0, 0, -2))
 	old := occurrence.Observed{ID: "m0", Type: "meeting.started", Stream: "cal", At: now.Add(-30 * time.Hour)}
 	recordRun(a, occurrence.Of("notes", occurrence.OnEvent, old), runstatus.Run{StartedAt: old.At, Outcome: runstatus.OutcomeSuccess})
 	hear(listen(t, a), "cal", event("m1", "meeting.started", now.Add(-time.Hour)), old)
@@ -866,11 +867,7 @@ func TestATimeOwedAsTheClockIsSetBackRunsOnceTheClockGetsThereAgain(t *testing.T
 	addOnEvents(t, a, "hourly", "routine.yaml", "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\nstaleness: 200h\n", "true\n")
 	setEnabled(t, a, "hourly", true)
 	tick, due := ticksOf(t, a), time.Now().Truncate(time.Hour).Add(-time.Hour)
-	is := occurrence.Place{Listening: &occurrence.Listening{Schedule: "0 * * * *", Since: due.Add(-time.Minute)}}
-	if !is.StillOwes("hourly", due) {
-		t.Fatal("it isn't a time of its schedule")
-	}
-	must(t, a.change(&changeOf[*automation]{a.graph.automation("hourly"), func(n *automation) error { n.isNowAt(&is); return nil }}))
+	a.graph.automation("hourly").isAsOf(a, due)
 	for _, c := range []struct {
 		at  time.Duration
 		ran int

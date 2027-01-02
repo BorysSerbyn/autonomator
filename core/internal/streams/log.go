@@ -141,7 +141,7 @@ func (l Log) without(events []occurrence.Observed, now time.Time) []occurrence.O
 	})
 }
 
-func (l Log) Stale(now time.Time) (ids []string, err error) {
+func (l Log) Stale(now time.Time, keeps time.Duration) (ids []string, err error) {
 	if l.a == nil {
 		return nil, nil
 	}
@@ -150,7 +150,7 @@ func (l Log) Stale(now time.Time) (ids []string, err error) {
 	listed, err := l.a.Listed()
 	newer := 0
 	for _, f := range slices.Backward(listed) {
-		if f.ID != last && (newer >= MaxSeen || now.Sub(f.At) > SeenFor) {
+		if f.ID != last && (newer >= MaxSeen || now.Sub(f.At) > max(SeenFor, keeps)) {
 			ids = append(ids, f.ID)
 		}
 		newer += max(1, gives[f.ID])

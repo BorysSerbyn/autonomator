@@ -425,24 +425,6 @@ func TestOnlyATickMovesValidUntil(t *testing.T) {
 	}
 }
 
-func TestARoutineWhoseTimePassedWithoutTheClockIsRed(t *testing.T) {
-	a := testApp(t)
-	addOnEvents(t, a, "backup", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\n", "true\n")
-	setEnabled(t, a, "backup", true)
-	now := time.Now()
-	didnt := func() bool {
-		return slices.ContainsFunc(judgedStatus(t, a, now).Reaching(), func(r runstatus.Reason) bool { return strings.Contains(r.Text, "backup didn't start at") })
-	}
-	ticked(t, a, "backup", now.Add(-3*time.Hour))
-	if !didnt() {
-		t.Fatal("not red though the clock stopped past its time")
-	}
-	ticked(t, a, "backup", now.Add(-time.Minute))
-	if didnt() {
-		t.Fatal("red while the clock keeps ticking")
-	}
-}
-
 func TestWhatsShownAndWhatsAskedForAreTheSameInEveryDetail(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "brief", "schedule: \"0 9 * * *\"\n")

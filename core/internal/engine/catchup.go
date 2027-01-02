@@ -109,10 +109,7 @@ func backfillOccurrences(name string, b Backfill, c RunConfig, configErr error, 
 		if c.Schedule == "" || c.Schedule.Check() != nil {
 			return nil, fmt.Errorf("%s has no schedule to take days of: give times with --at", name)
 		}
-		days := occurrence.Listening{Schedule: c.Schedule, Since: b.From.Add(-time.Nanosecond)}
-		for o := range days.Replay(name, occurrence.Earlier(b.To.AddDate(0, 0, 1).Add(-time.Nanosecond), now)) {
-			at = append(at, o.At())
-		}
+		at = append(at, c.Schedule.Newest(runstatus.MaxGaps+1, b.From.Add(-time.Nanosecond), occurrence.Earlier(b.To.AddDate(0, 0, 1).Add(-time.Nanosecond), now))...)
 	}
 	if len(at) > runstatus.MaxGaps {
 		return nil, fmt.Errorf("more than %d occurrences of %s: backfill fewer", runstatus.MaxGaps, name)

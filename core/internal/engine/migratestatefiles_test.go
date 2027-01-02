@@ -96,9 +96,6 @@ func TestWhatWasKeptOfEachThingMovesToAFileOfItsOwn(t *testing.T) {
 	if s := ok(asked(a).StreamView("cal"))(t); s.Enabled || !s.Trusted {
 		t.Errorf("the stream: enabled %v, trusted %v", s.Enabled, s.Trusted)
 	}
-	if at := a.graph.automation("backup").isAt().Expected; at == nil || at.Year() != 2026 {
-		t.Errorf("what the clock knew of it: %v", at)
-	}
 	if exists(a.Layout.StateOf("automation:gone")) {
 		t.Error("an entry that says nothing got a file")
 	}

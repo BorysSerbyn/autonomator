@@ -7,10 +7,9 @@ import (
 )
 
 const (
-	theTickSaid  = "the clock's last tick"
-	whatAStream  = "what the stream "
-	streamFails  = "whether its stream fails"
-	placeOnClock = "place"
+	theTickSaid = "the clock's last tick"
+	whatAStream = "what the stream "
+	streamFails = "whether its stream fails"
 )
 
 var stateWords = map[string]string{
@@ -25,7 +24,7 @@ var stateWords = map[string]string{
 	"trusted":         "what I trusted",
 	"items":           "what it still has to run",
 	"what's due":      "what's due of it",
-	placeOnClock:      "how far it got on its schedule",
+	"onSince":         "since when it's on",
 	"folderIs":        "whether its folder is there",
 	"circles":         "whether it relies on itself",
 	"ping":            "its ping address",

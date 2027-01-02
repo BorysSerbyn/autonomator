@@ -136,7 +136,6 @@ func TestWhatWaitedAsTheDaemonStoppedRunsOnceOrIsRecordedWithItsGapWhateverChang
 	ticks := func(t *testing.T, p *pipeline) {
 		tick := ticksOn(t, p)
 		tick(due.Add(-time.Minute))
-		waitUntil(t, "its place on the clock", func() bool { return p.a.graph.automation("acts").isAt().Listening != nil })
 		tick(due)
 	}
 	kinds := map[string]struct {
@@ -184,7 +183,7 @@ func TestWhatWaitedAsTheDaemonStoppedRunsOnceOrIsRecordedWithItsGapWhateverChang
 		}},
 		"it has another schedule": {only: "a time", off: func(t *testing.T, a *App) {
 			changeSetting(t, a, "automations.acts.schedule", "59 23 31 12 *")
-		}, runs: true},
+		}},
 		"its old runs were pruned": {only: "a time", waiting: func(t *testing.T, a *App) {
 			old := time.Now().AddDate(-1, 0, 0)
 			recordRun(a, occurrence.At("acts", occurrence.Manual, old), runstatus.Run{StartedAt: old, FinishedAt: &old, Outcome: runstatus.OutcomeSuccess})

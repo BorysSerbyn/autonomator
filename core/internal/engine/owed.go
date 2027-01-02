@@ -32,9 +32,14 @@ func (is owed) each(hook string, inBatches bool) (each []occurrence.Actual) {
 }
 
 func (n *automation) owes() (is owed) {
-	l := n.listener()
-	is.times = l.Owes(n.isAt())
-	is.events, _ = n.withoutALine(append(n.history().heldUp(), l.NothingCame(n.isAt())...))
+	now := n.g.clock().read().lastTick()
+	if !n.isToStartOver() {
+		is.times = n.timesOwed(now)
+	}
+	is.events, _ = n.withoutALine(n.history().heldUp())
+	if missed, some := n.nothingCame(now); some {
+		is.events = append(is.events, missed)
+	}
 	for _, why := range n.asksToRun() {
 		if why.IsATime() && !slices.ContainsFunc(is.times, why.At().Equal) {
 			is.times = append(is.times, why.At())
@@ -68,7 +73,9 @@ func (n *appNode) saysWhoStillOwes(context.Context, *App, tryAgain) (ownChange[*
 	}, nil
 }
 
-func (n *automation) stillOwesSome() bool { return n.catchesUp() || !n.owes().nothing() }
+func (n *automation) stillOwesSome() bool {
+	return n.catchesUp() || !n.owes().nothing() || n.isYetToNoteItsOff() || len(n.timesToLetGoOf()) > 0
+}
 
 func (n *automation) asksToRun() (whys []occurrence.Actual) {
 	for _, why := range n.g.disp.Whys(n.name) {
@@ -99,7 +106,7 @@ func (n *automation) isMadeUpFor(due occurrence.Actual) bool {
 
 func (n *automation) stillOwed(why occurrence.Actual) occurrence.Actual {
 	if why.IsATime() {
-		if at := why.At(); !n.latestTimeIn(at.Add(-time.Nanosecond), occurrence.Later(at, time.Now())).Before(at) {
+		if _, ran := n.history().latestTime(why.At().Add(-time.Nanosecond), why.At()); ran != "" {
 			return occurrence.Actual{}
 		}
 		return why
@@ -116,16 +123,10 @@ func (n *automation) withItsBatch(due occurrence.Actual) occurrence.Actual {
 }
 
 func (n *automation) timesUpTo(due occurrence.Actual) []time.Time {
-	at := n.isAt()
-	if !due.IsATime() || at.Listening == nil {
+	if !due.IsATime() {
 		return nil
 	}
-	before := due.At().Add(-time.Nanosecond)
-	if at.Listening.Until != nil {
-		before = occurrence.Earlier(before, at.UpTo)
-	}
-	at.UpTo = before
-	return append(n.listener().Owes(at), due.At())
+	return append(n.timesOwed(due.At().Add(-time.Nanosecond)), due.At())
 }
 
 func (n *automation) isOver(ev occurrence.Observed) bool {

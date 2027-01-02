@@ -95,7 +95,7 @@ func TestEachEventIsNewOnceForAWeekAcrossARestart(t *testing.T) {
 		t.Fatalf("after a restart: %+v", fresh)
 	}
 	later := now.Add(streams.SeenFor + time.Hour)
-	stale, err := log.Stale(later)
+	stale, err := log.Stale(later, 0)
 	if err != nil || len(stale) != 1 {
 		t.Fatalf("a week on, all but the newest are stale: %v %v", stale, err)
 	}
@@ -151,7 +151,7 @@ func TestTheNewestEventsAreKeptUpToAsManyAsItRemembers(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if stale, err := log.Stale(now.Add(time.Minute)); err != nil || len(stale) != 1 || stale[0] != archive.Stamp(now.Truncate(time.Second)) {
+	if stale, err := log.Stale(now.Add(time.Minute), 0); err != nil || len(stale) != 1 || stale[0] != archive.Stamp(now.Truncate(time.Second)) {
 		t.Fatalf("stale: %v %v", stale, err)
 	}
 }

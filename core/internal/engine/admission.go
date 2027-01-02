@@ -16,8 +16,6 @@ import (
 
 const LoopFactor = 3
 
-const theClockIsSetBackBy = 24 * time.Hour
-
 type turnedAway struct {
 	occ    occurrence.Actual
 	line   history.Entry
@@ -109,6 +107,9 @@ func (n *runHistory) turnsAwayWhatWontRun(_ context.Context, _ *App, again tryAg
 func (n *automation) wontRun(now time.Time) (away []*turnedAway) {
 	owes, is := n.owes(), evaluating.Now(n.set)
 	off, stays := n.whyOff(is)
+	if edited := n.timesToLetGoOf(); off == "" && len(edited) > 0 {
+		owes, off, stays = owed{times: edited}, "its schedule was edited", true
+	}
 	if owes.nothing() || off != "" && !stays {
 		return nil
 	}

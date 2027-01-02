@@ -116,9 +116,9 @@ func (a *App) gapsFromHistory(g *graph, n *automation, on formerListening, ticke
 	if c := def.Config; def.On == nil && on.Schedule == c.Schedule {
 		var ran []history.Entry
 		errs = append(errs, n.ranSince(from, func(e *history.Entry) { ran = append(ran, *e) }))
-		for e := range (occurrence.Listening{Schedule: c.Schedule, Since: occurrence.Later(on.Since, from)}).Replay(n.name, ticked) {
-			if !on.off(e.At()) && !slices.ContainsFunc(ran, func(r history.Entry) bool { return r.Occurrence == e.Key() }) {
-				_, err := n.history().runs.Append(wasPassedOver(e.Act(occurrence.OnEvent)).asALine())
+		for at := range c.Schedule.Back(occurrence.Later(on.Since, from), ticked) {
+			if !on.off(at) && !slices.ContainsFunc(ran, func(r history.Entry) bool { return r.Occurrence == occurrence.Key(at) }) {
+				_, err := n.history().runs.Append(wasPassedOver(occurrence.At(n.name, occurrence.OnEvent, at)).asALine())
 				errs = append(errs, err)
 			}
 		}

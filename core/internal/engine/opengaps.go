@@ -8,6 +8,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 func (n *automation) openGaps(now time.Time) []openGap { return n.openGapsAs(n.toldOfGaps(), now) }
@@ -92,13 +93,8 @@ func (n *automation) needsItsHistoryFrom(now time.Time) (since time.Time) {
 			}
 		}
 	}
-	if on := n.isAt().Listening; on != nil {
-		if last, began, _ := n.history().newestTime(on.Since, now); last.After(on.Since) {
-			earliest(began.Truncate(time.Second))
-		}
-	}
-	if missed := n.isAt().Expected; missed != nil {
-		earliest(*missed)
+	if def := n.runnable(); def != nil && def.Config.Expect.Set() {
+		earliest(now.Add(-max(streams.SeenFor, def.Config.Expect.LooksBack())))
 	}
 	return since
 }

@@ -65,44 +65,38 @@ func (s Schedule) Next(hook string, after time.Time) (Expected, error) {
 }
 
 func (s Schedule) Latest(hook string, since, to time.Time) (Expected, bool) {
-	for e := range (Listening{Schedule: s, Since: since}).Replay(hook, to) {
-		return e, true
+	for t := range s.Back(since, to) {
+		return expected(hook, OnEvent, t), true
 	}
 	return Expected{}, false
+}
+
+func (s Schedule) Newest(most int, since, to time.Time) (times []time.Time) {
+	for t := range s.Back(since, to) {
+		if times = append(times, t); len(times) >= most {
+			break
+		}
+	}
+	slices.Reverse(times)
+	return times
 }
 
 func expected(hook, origin string, t time.Time) Expected {
 	return Expected{At(hook, origin, t).facts}
 }
 
-type Listening struct {
-	Schedule Schedule   `json:"schedule"`
-	Since    time.Time  `json:"since"`
-	Until    *time.Time `json:"until,omitempty"`
-}
-
-func (l Listening) Replay(hook string, to time.Time) iter.Seq[Expected] {
-	return func(yield func(Expected) bool) {
-		for t := range l.due(to) {
-			if !yield(expected(hook, OnEvent, t)) {
-				return
-			}
-		}
-	}
-}
-
-func (l Listening) due(to time.Time) iter.Seq[time.Time] {
+func (s Schedule) Back(since, to time.Time) iter.Seq[time.Time] {
 	const most = 256
 	return func(yield func(time.Time) bool) {
-		sched, err := l.Schedule.parsed()
-		if l.Schedule == "" || err != nil {
+		sched, err := s.parsed()
+		if s == "" || err != nil {
 			return
 		}
 		span := time.Hour
-		for end := to; end.After(l.Since); {
+		for end := to; end.After(since); {
 			start := end.Add(-span)
-			if start.Before(l.Since) {
-				start = l.Since
+			if start.Before(since) {
+				start = since
 			}
 			var times []time.Time
 			for t := sched.Next(start); !t.IsZero() && !t.After(end) && len(times) <= most; t = sched.Next(t) {

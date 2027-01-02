@@ -42,6 +42,10 @@ func (n *runHistory) prune(_ context.Context, a *App, _ tryAgain) (ownChange[*ru
 	for _, e := range n.runs.Kept() {
 		stays[e.ID] = !e.Ended()
 	}
+	if of := n.g.automation(n.name); of != nil && !of.isOnSince().IsZero() {
+		_, latest := n.latestTime(of.isOnSince(), now)
+		stays[latest] = true
+	}
 	aged = slices.DeleteFunc(aged, func(id string) bool { return stays[n.name+"/"+id] })
 	return func(n *runHistory) error { return errors.Join(n.runs.Drop(aged...), n.letsGoOfGaps(from)) }, err
 }
@@ -54,8 +58,8 @@ func (n *runHistory) neededFrom(now time.Time) time.Time {
 }
 
 func pruneLog[T thing](of T, log func(T) *stateAndLog) deciding[T] {
-	return func(context.Context, *App, tryAgain) (ownChange[T], error) {
-		stale, err := log(of).log().Stale(time.Now())
+	return func(_ context.Context, a *App, _ tryAgain) (ownChange[T], error) {
+		stale, err := log(of).log().Stale(time.Now(), a.graph.looksBackAtItsEventsFor())
 		if len(stale) == 0 {
 			return nil, err
 		}
