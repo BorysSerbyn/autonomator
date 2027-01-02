@@ -387,15 +387,16 @@ func (s *mainLoopStage) onLight(p fyne.Position) bool {
 }
 
 func (s *mainLoopStage) points() {
-	if s.pointer == nil || !s.onLight(*s.pointer) {
-		if !s.card.back.Hidden {
-			s.card.hide()
-			canvas.Refresh(s.all)
-		}
+	switch {
+	case s.pointer != nil && s.onLight(*s.pointer):
+		says := tray.Says(s.v.status, s.v.clock())
+		s.card.show(says[0], says[1:], s.v.is.Light.Does, *s.pointer, s.Size())
+	case s.card.back.Hidden:
 		return
+	default:
+		s.card.hide()
 	}
-	says := tray.Says(s.v.status, s.v.clock())
-	s.card.show(says[0], says[1:], s.v.is.Light.Does, *s.pointer, s.Size())
+	canvas.Refresh(s.all)
 }
 
 func (s *mainLoopStage) MouseIn(ev *desktop.MouseEvent) { s.MouseMoved(ev) }

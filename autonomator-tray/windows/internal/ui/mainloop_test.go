@@ -89,3 +89,53 @@ func TestTheLightPulsesOnlyWhileItsPageIsShown(t *testing.T) {
 		t.Fatal("the light pulses on a page that isn't shown")
 	}
 }
+
+func TestWhatTheLightSaysIsDrawnAsSoonAsItsPointedAt(t *testing.T) {
+	s, turn := showMainLoop(t)
+	turn("Hourglass", 3*time.Second)
+	at := fyne.CurrentApp().Driver().AbsolutePositionForObject(s.mainLoop.stage).AddXY(200, 200)
+	drawn := drawnSoFar(s.w)
+	test.MoveMouse(s.w.Canvas(), at)
+	if s.mainLoop.stage.card.back.Hidden || !drawn.again {
+		t.Fatalf("pointed at, its card is hidden: %v, and the page is drawn again: %v", s.mainLoop.stage.card.back.Hidden, drawn.again)
+	}
+}
+
+type drawnApp struct {
+	fyne.App
+	driver *drawnDriver
+}
+
+func (a drawnApp) Driver() fyne.Driver { return a.driver }
+
+type drawnDriver struct {
+	fyne.Driver
+	canvas *drawnCanvas
+	knows  map[fyne.CanvasObject]bool
+}
+
+func (d *drawnDriver) CanvasForObject(o fyne.CanvasObject) fyne.Canvas {
+	if !d.knows[o] {
+		return nil
+	}
+	return d.canvas
+}
+
+type drawnCanvas struct {
+	fyne.Canvas
+	again bool
+}
+
+func (c *drawnCanvas) Refresh(fyne.CanvasObject) { c.again = true }
+
+func (c *drawnCanvas) SetDirty() { c.again = true }
+
+func drawnSoFar(w fyne.Window) *drawnCanvas {
+	app, c := fyne.CurrentApp(), &drawnCanvas{Canvas: w.Canvas()}
+	d := &drawnDriver{app.Driver(), c, map[fyne.CanvasObject]bool{}}
+	for _, o := range test.LaidOutObjects(w.Content()) {
+		d.knows[o] = o.Visible()
+	}
+	fyne.SetCurrentApp(drawnApp{app, d})
+	return c
+}
