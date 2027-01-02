@@ -603,7 +603,6 @@ func TestAStreamThatWasRedIsNotCheckedYetUntilItsReadAfterARestart(t *testing.T)
 			a := testApp(t)
 			addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
 			addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook, "true\n")
-			listen(t, a)
 			tells := func(a *App) (titles []string) {
 				for _, notice := range reporters.Told(judgedStatus(t, a, time.Now()), a.graph.notifyTool().told()) {
 					titles = append(titles, notice.Title)
@@ -617,7 +616,6 @@ func TestAStreamThatWasRedIsNotCheckedYetUntilItsReadAfterARestart(t *testing.T)
 			}
 			a.graph.savedAtStop()
 			a = a.reloaded(t)
-			listen(t, a)
 			cal := func() runstatus.Node { return published(&judgedStatus(t, a, time.Now()).Status, "stream:cal") }
 			if is := cal(); is.Status.Health != runstatus.HealthNone || is.Says.String() != "Not checked yet" || len(tells(a)) != 0 {
 				t.Fatalf("not read yet, it's %+v", is)
