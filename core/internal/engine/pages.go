@@ -292,7 +292,7 @@ func allNamed(copies []KeptInstalled, named []string) error {
 	if len(unnamed) == 0 {
 		return nil
 	}
-	return fmt.Errorf("that also removes the %s, made from its templates: to go ahead, add --copies %s", strings.Join(unnamed, ", the "), strings.Join(names, ","))
+	return fmt.Errorf("that also removes the %s, made from its templates. Uninstall it again to go ahead (in a terminal, with --copies %s)", strings.Join(unnamed, ", the "), strings.Join(names, ","))
 }
 
 func (a *App) whatGoesWith(p product.Page) (going []definedByFile, kept []KeptInstalled, err error) {
