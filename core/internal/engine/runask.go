@@ -20,21 +20,21 @@ func (g *graph) asks(ctx context.Context, ask *runAsk) {
 		return
 	}
 	context.AfterFunc(ask.ctx, func() { g.queue.Stops(context.Background(), ask.job, context.Cause(ask.ctx)) })
-	if j, _ := n.jobNamed(ask.job); j.Held == "" {
-		n.saysItBegins(ask)
-		return
-	}
 	g.Going.Go(func() {
-		n.triesFirst(ask.ctx)
-		if err := g.apply(&givesUp{name, ask.job}); err != nil {
-			logf("%s: %v", name, err)
+		if j, _ := n.jobNamed(ask.job); j.Held != "" {
+			n.triesFirst(ask.ctx)
+			if err := g.apply(&givesUp{name, ask.job}); err != nil {
+				logf("%s: %v", name, err)
+			}
 		}
-		n.saysItBegins(ask)
+		if g.Until(ask.ctx, func() bool { return n.showsItsRun(ask.job) }) == nil {
+			ask.begins()
+		}
 	})
 }
 
-func (n *automation) saysItBegins(ask *runAsk) {
-	if j, is := n.jobNamed(ask.job); is && j.Standing != looper.IsOver {
-		ask.begins()
-	}
+func (n *automation) showsItsRun(job string) bool {
+	j, is := n.jobNamed(job)
+	waitsForAnApp := j.Is.line != nil && j.Is.line.Reason != ""
+	return is && (j.Standing == looper.IsRunning || j.HasntStarted() && j.Held == "" && (!j.HasItsTurn() || waitsForAnApp))
 }
