@@ -278,7 +278,7 @@ func (s *Sequencer) runs(h *hookNow, w *waiting) error {
 		return errGone
 	}
 	s.getsStuckAfter(w.to.AtMost(), h, h.run)
-	return w.to.Fire(s.in(s.runsUnder(), within{h.run, passing.First(w.because)}), Fired{Events: w.events, Because: w.because, again: &h.run.again})
+	return w.to.Fire(s.in(s.runsUnder(), within{h.run, passing.First(w.because)}), Fired{w.events, Turn{w.because, &h.run.again}})
 }
 
 func (s *Sequencer) finished(h *hookNow, w *waiting, err error) {

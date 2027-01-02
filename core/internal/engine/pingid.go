@@ -8,8 +8,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/pings"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -31,7 +30,7 @@ type pingKept struct {
 	unkept *problem.Problem
 }
 
-func (n *automation) readPing(_ context.Context, by sequencer.Fired) (ownChange[*automation], error) {
+func (n *automation) readPing(_ context.Context, by looper.Fired) (looper.Change[*automation], error) {
 	if !n.onPings() || n.pingID() != "" {
 		return nil, nil
 	}
@@ -45,7 +44,7 @@ func (n *automation) readPing(_ context.Context, by sequencer.Fired) (ownChange[
 	default:
 		read.id = id
 	}
-	return func(w state.Write, n *automation) error { return n.ping.Holds(w, read) }, nil
+	return func(w looper.Write, n *automation) error { return n.ping.Holds(w, read) }, nil
 }
 
 func (n *automation) awaitsPing() bool {
@@ -82,11 +81,11 @@ const (
 	pingIDRetry   = 5 * time.Minute
 )
 
-func (n *automation) makesItsPing() toOutside {
+func (n *automation) makesItsPing() looper.Job {
 	if n.ping.Load() == nil || !n.awaitsPing() {
-		return toOutside{}
+		return looper.Job{}
 	}
-	return doing(func(context.Context) error {
+	return looper.Do(func(context.Context) error {
 		kept := n.g.app.Plugins.Secrets
 		if _, stored, err := secrets.Lookup(kept, pingKey(n.name)); stored || err != nil {
 			return err

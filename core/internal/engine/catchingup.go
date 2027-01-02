@@ -4,21 +4,24 @@ import (
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
-func (n *automation) catchesUpOnItsGaps() toOutside {
+func (n *automation) catchesUpOnItsGaps() looper.Job { return n.g.handsOver(n.nextCatchUp()) }
+
+func (n *automation) nextCatchUp() *dispatch.Job {
 	asks := n.toldOfGaps().CatchUp
 	if asks == nil || !n.mayRunByItself() || n.g.disp.Waits(n.name, isACatchUp) {
-		return toOutside{}
+		return nil
 	}
 	asked := n.g.disp.Whys(n.name)
 	for _, gap := range n.toCatchUpOn() {
 		if !slices.ContainsFunc(asked, func(why occurrence.Actual) bool { return why.CatchesUp() && why.Key() == gap.Key() }) {
-			return toOutside{job: n.jobForGap(gapToRun{gap, asks.Asked})}
+			return n.jobForGap(gapToRun{gap, asks.Asked})
 		}
 	}
-	return toOutside{}
+	return nil
 }
 
 func isACatchUp(w dispatch.Work) bool {

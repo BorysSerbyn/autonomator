@@ -6,14 +6,15 @@ import (
 	"slices"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 func (n *appNode) lists(g *graph) {
 	hooks := rowsOfAutomations(g)
-	n.hookRows = g.evaluator(n, "the automations", evaluating.Of3(hooks, n.remotesRows(Hooks), n.today, listing[HookFacts]))
-	n.streamRows = g.evaluator(n, "the streams", evaluating.Of4(alongWhatExists(g, func(x *Stream) evaluating.Input[row[StreamFacts]] { return x.row }),
+	n.hookRows = looper.Evaluator(n, "the automations", evaluating.Of3(hooks, n.remotesRows(Hooks), n.today, listing[HookFacts]))
+	n.streamRows = looper.Evaluator(n, "the streams", evaluating.Of4(alongWhatExists(g, func(x *Stream) evaluating.Input[row[StreamFacts]] { return x.row }),
 		hooks, n.remotesRows(Streams), n.today, streamListing))
 }
 
@@ -22,7 +23,7 @@ func rowsOfAutomations(g *graph) evaluating.Input[[]row[HookFacts]] {
 }
 
 func (n *appNode) remotesRows(s Store) evaluating.Input[[]Followed] {
-	return alongLines(&n.lines, func(x *remoteNode) evaluating.Input[Followed] {
+	return alongLines(n.ItsLines(), func(x *remoteNode) evaluating.Input[Followed] {
 		return evaluating.Of2(&x.definition, &x.state, func(def *remoteDefinition, st *remoteState) Followed {
 			f := Followed{Remote: st.remoteAt(def), Hello: st.followed.Hello}
 			if theirs := st.followed.Rows[s.Name()]; theirs != nil {
@@ -60,7 +61,7 @@ func streamListing(rows []row[StreamFacts], hooks []row[HookFacts], remotes []Fo
 }
 
 func listNow[T any](g *graph, list *evaluating.Output[*RowsWithRemotes[T]], of runstatus.Whose) (*RowsWithRemotes[T], error) {
-	all, err := outputNow(g, list)
+	all, err := g.Now(list)
 	if err != nil {
 		return nil, err
 	}

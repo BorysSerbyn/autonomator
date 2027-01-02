@@ -16,8 +16,7 @@ type Ran struct {
 	Evaluator string
 	At        time.Time
 	Moved     bool
-	TurnedRed bool
-	Health    string
+	Was, Is   string
 }
 
 func Later(than time.Time) time.Time {

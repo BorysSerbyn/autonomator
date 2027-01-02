@@ -77,19 +77,3 @@ func TestAStreamWaitsUntilTheComputerIsAwake(t *testing.T) {
 		t.Errorf("opened %d times while asleep", opened)
 	}
 }
-
-func TestAStreamIsReadAsWhatItTells(t *testing.T) {
-	const (
-		warmth outside.Stream[int]    = "warmth"
-		doors  outside.Stream[string] = "doors"
-	)
-	var by sequencer.Fired
-	tell := func(ev sequencer.Event) { by.Events = append(by.Events, ev) }
-	each := errors.Join(
-		warmth.From(func(_ context.Context, tell func(int)) error { tell(19); tell(20); return nil })(t.Context(), tell),
-		doors.From(func(_ context.Context, tell func(string)) error { tell("open"); return nil })(t.Context(), tell),
-		outside.Stream[int]("another").From(func(_ context.Context, tell func(int)) error { tell(3); return nil })(t.Context(), tell))
-	if got := warmth.In(by); each != nil || !slices.Equal(got, []int{19, 20}) {
-		t.Errorf("it told %v, %v", got, each)
-	}
-}

@@ -143,7 +143,7 @@ func (j *judged) called(f, to *ssa.Function, at token.Pos, by []string) {
 }
 
 func (j *judged) machine(t types.Type) string {
-	if n, ok := pointee(t).(*types.Named); ok && n.Obj().Pkg() == j.c.p.Pkg && slices.Contains(machinery, n.Obj().Name()) {
+	if n, ok := pointee(t).(*types.Named); ok && (n.Obj().Pkg() == j.c.p.Pkg || n.Obj().Pkg() != nil && strings.HasSuffix(n.Obj().Pkg().Path(), looper)) && slices.Contains(machinery, n.Obj().Name()) {
 		return n.Obj().Name()
 	}
 	return ""

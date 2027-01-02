@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 )
 
 func TestAProvidersClosedAppIsItsProblemWhileItsEnabled(t *testing.T) {
@@ -112,8 +112,8 @@ func TestAnAppThatDoesntStayOpenIsntLookedAtEachSecondForGood(t *testing.T) {
 	time.Sleep(200 * time.Millisecond)
 	was := starts(looked)
 	for range 5 {
-		piledUp := []sequencer.Event{{Stream: eachSecond, ID: "1", Says: time.Second}, {Stream: eachSecond, ID: "2", Says: time.Second}}
-		must(t, a.graph.sequencer.Heard(t.Context(), piledUp...)(t.Context()))
+		piledUp := []looper.Event{{Stream: string(eachSecond), ID: "1", Says: time.Second}, {Stream: string(eachSecond), ID: "2", Says: time.Second}}
+		must(t, a.graph.Heard(t.Context(), piledUp...)(t.Context()))
 	}
 	if time.Sleep(2500 * time.Millisecond); starts(looked) > was+1 {
 		t.Fatalf("looked at %d times in 2.5 s", starts(looked)-was)

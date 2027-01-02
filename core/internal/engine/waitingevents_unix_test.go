@@ -19,9 +19,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -33,7 +33,7 @@ func whatACrashLeaves(t *testing.T, a *App) *App {
 	var left string
 	waitUntil(t, "a copy of the data folder", func() (copied bool) {
 		left = t.TempDir()
-		a.graph.state.Between(func() { copied = os.CopyFS(left, os.DirFS(a.Layout.Data())) == nil })
+		a.graph.Between(func() { copied = os.CopyFS(left, os.DirFS(a.Layout.Data())) == nil })
 		return copied
 	})
 	return NewApp(LayoutOf(filepath.Join(left, filepath.Base(a.Layout.Config()))), a.Plugins.Secrets)
@@ -311,7 +311,7 @@ func TestFiftyWaitBehindARunAndMoreAreMissed(t *testing.T) {
 	missed := func() int { outcomes, _ := ranFor(t, a, "open-meet"); return outcomes[runstatus.OutcomeMissed] }
 	waitUntil(t, "those that are too many missed while the first runs", func() bool { return missed() == 9 })
 	writeFile(t, filepath.Join(a.Layout.ProgramData("open-meet"), "go"), "")
-	p.sequencer.Going.Wait()
+	p.a.graph.Going.Wait()
 	waitUntil(t, "the rest", func() bool { return len(gotEvents(a, "open-meet")) == dispatch.MaxPending+1 })
 	if missed() != 9 {
 		t.Fatalf("%d missed", missed())
@@ -343,18 +343,11 @@ func TestNothingComesByItselfBeforeItsHistoryIsThere(t *testing.T) {
 	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
 	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook, "true\n")
 	listen(t, a)
-	n, exist := a.graph.automation("open-meet"), a.graph.theApp().exists
-	all, but := map[string]statustree.Node{}, map[string]statustree.Node{}
-	for _, x := range exist.All() {
-		all[x.Key()] = x
-		if x != statustree.Node(n.history()) {
-			but[x.Key()] = x
-		}
-	}
-	a.graph.state.Between(func() { exist.Becomes(but) })
+	n := a.graph.automation("open-meet")
+	asBefore := a.graph.inside().Only(func(x looper.Thing) bool { return x != looper.Thing(n.history()) })
 	isHeldUp(t, n, event("1", "meeting.started", time.Now()))
 	jobs := n.itsJobs()
-	a.graph.state.Between(func() { exist.Becomes(all) })
+	asBefore()
 	if len(jobs) > 0 || len(n.waits()) != 1 {
 		t.Fatalf("it ran as %+v, with %d waiting", jobs, len(n.waits()))
 	}
@@ -610,7 +603,7 @@ func TestAnEventPrintedAgainAfterAWeekDoesntWaitTwice(t *testing.T) {
 	if waits := n.waits(); len(waits) != 1 {
 		t.Fatalf("waiting: %+v", waits)
 	}
-	a.graph.state.Between(func() {
+	a.graph.Between(func() {
 		for _, j := range a.graph.disp.Jobs() {
 			if r := j.Work.(*automationRun); j.Standing == dispatch.Held && (r.entry.ID != "" || r.queuedAt != nil) {
 				t.Errorf("held up, it still has what it was shown as: %q since %v", r.entry.ID, r.queuedAt)
@@ -721,7 +714,7 @@ func TestAStreamThatWasRedIsNotCheckedYetUntilItsReadAfterARestart(t *testing.T)
 			tells := func(a *App) (titles []string) {
 				for _, notice := range reporters.Told(judgedStatus(t, a, time.Now()), a.graph.notifyTool().told()) {
 					titles = append(titles, notice.Title)
-					must(t, a.graph.writer.apply(Notification{Notice: notice}))
+					must(t, a.graph.apply(Notification{Notice: notice}))
 				}
 				return titles
 			}
@@ -736,7 +729,7 @@ func TestAStreamThatWasRedIsNotCheckedYetUntilItsReadAfterARestart(t *testing.T)
 				t.Fatalf("not read yet, it's %+v", is)
 			}
 			c.read.At = time.Now()
-			must(t, a.graph.writer.apply(&streamReading{"cal", c.read}))
+			must(t, a.graph.apply(&streamReading{"cal", c.read}))
 			if told := tells(a); !slices.Equal(told, c.told) {
 				t.Fatalf("told %q, want %q", told, c.told)
 			}
@@ -786,12 +779,12 @@ func TestAPollIsOverThoughWhatHearsItsEventsIsHeldUp(t *testing.T) {
 	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
 	p := listen(t, a)
 	held, heard := make(chan struct{}), make(chan struct{})
-	needed(a, &slow{hooks: func(g *graph, n *slow) {
-		own(g, n, sequencer.Automator, does("be held up"), []fromOutside{onStream("cal")}, func(context.Context, sequencer.Fired) (toOutside, error) {
+	needed(a, &slow{hooks: func(_ *graph, n *slow) {
+		looper.Automator(n, looper.Does("be held up"), func(looper.Fired) looper.Job {
 			close(heard)
 			<-held
-			return toOutside{}, nil
-		})
+			return looper.Job{}
+		}, evaluating.Fixed([]looper.FromOutside{onEventOf("cal", "")}))
 	}})
 	over := make(chan struct{})
 	go func() {

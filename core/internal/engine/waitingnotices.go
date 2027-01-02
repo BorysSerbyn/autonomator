@@ -4,10 +4,10 @@ import (
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 )
 
-type waitingNotices struct{ held state.Value[[]string] }
+type waitingNotices struct{ held looper.Value[[]string] }
 
 type keepsWaitingNotices interface {
 	statustree.Node
@@ -21,11 +21,11 @@ func (n *waitingNotices) ids() []string {
 	return nil
 }
 
-func (n *waitingNotices) add(w state.Write, id string) {
+func (n *waitingNotices) add(w looper.Write, id string) {
 	n.held.Store(w, new(append(slices.Clone(n.ids()), id)))
 }
 
-func (n *waitingNotices) acknowledge(w state.Write, ids []string, all bool) (done []string) {
+func (n *waitingNotices) acknowledge(w looper.Write, ids []string, all bool) (done []string) {
 	waiting := n.ids()
 	left := slices.DeleteFunc(slices.Clone(waiting), func(id string) bool { return all || slices.Contains(ids, id) })
 	if len(left) == len(waiting) {

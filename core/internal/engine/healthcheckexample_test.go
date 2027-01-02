@@ -66,7 +66,7 @@ func TestTheHealthCheckExampleFailsWhileAnEndpointIsDown(t *testing.T) {
 		failures.Store(asked.failures)
 		occ := ok(a.RunNow(x, nil, time.Now()))(t)
 		runsNow(p, occ)
-		p.sequencer.Going.Wait()
+		p.a.graph.Going.Wait()
 		if run := lastRunOf(a, x.Name()); run == nil || run.Outcome != asked.want || !strings.HasSuffix(run.Reason, asked.reason) {
 			t.Fatalf("after %d of %d: %+v", asked.failures, asked.status, run)
 		}

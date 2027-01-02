@@ -154,7 +154,7 @@ func following(t *testing.T, a *App) (pass func()) {
 		judgedOn(t, a, g, time.Now())
 		follows := map[any]*remoteNode{}
 		for n := range installed[*remoteNode](g) {
-			if of := evaluating.Now(n.streams[0].from); of != nil {
+			if of := evaluating.Now(n.follows(g.settings()).of); of != nil {
 				follows[of] = n
 			}
 		}

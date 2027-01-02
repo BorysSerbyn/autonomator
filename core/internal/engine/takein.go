@@ -10,7 +10,7 @@ import (
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -25,17 +25,17 @@ func (f *FromFile) isOnDisk() (version string, looked bool) {
 
 var templateOf func(g *graph, o needsTrust, x Installation) (*installs.Record, error)
 
-func takeOwnFile(o definedByFile) deciding[definedByFile] {
-	return func(later tryAgain) (ownChange[definedByFile], error) {
+func takeOwnFile(o definedByFile) looper.Deciding[definedByFile] {
+	return func(on looper.Turn) (looper.Change[definedByFile], error) {
 		f := o.fromFile()
 		writes := f.written()
 		there, _ := f.toTakeIn()
 		x, why, again := f.g.readOwnFile(f.store, f.name)
 		if again {
-			later(readAgain)
+			on.Again(readAgain)
 		}
 		from, err := installedFrom(o, x, why)
-		return func(w state.Write, o definedByFile) error {
+		return func(w looper.Write, o definedByFile) error {
 			o.take(w, x, why)
 			if in, installed := o.(needsTrust); installed && from != nil && in.installed().template.Load() == nil {
 				in.installed().template.Store(w, from)
@@ -79,10 +79,10 @@ func (g *graph) readOwnFile(s fileStore, name string) (x Definition, why *unload
 }
 
 func (g *graph) settle(ctx context.Context) error {
-	if err := g.sequencer.OnceBuilt(ctx); err != nil {
+	if err := g.OnceBuilt(ctx); err != nil {
 		return err
 	}
-	return errors.Join(g.followsForAMinute(ctx, itsFiles.to(g.dataFolder())), g.sequencer.OnceBuilt(ctx))
+	return errors.Join(g.followsForAMinute(ctx, itsFiles.to(g.dataFolder())), g.OnceBuilt(ctx))
 }
 
 type fileWritten struct {
@@ -92,7 +92,7 @@ type fileWritten struct {
 	taken  func(g *graph) error
 }
 
-func (c *fileWritten) apply(w state.Write, g *graph) error {
+func (c *fileWritten) apply(w looper.Write, g *graph) error {
 	if c.unless != nil {
 		if err := c.unless(g); err != nil {
 			return err
@@ -135,6 +135,6 @@ func (a *App) writesTheConfig(ctx context.Context, w func() error) error {
 	}})
 }
 
-func (g *graph) fileOf(n hasAFile) fromStateChange {
-	return g.covers(n, changeToIts(n, "its file, or what the app wrote of it").shownAsOf(&dataFolder{}), changeToWhatIts(n, n.itsWrites()), changeToIts(&dataFolder{}, whichAreUnread), changeToIts(&dataFolder{}, theFileOf+n.Name()))
+func (g *graph) fileOf(n hasAFile) looper.FromState {
+	return looper.Covers(n, looper.ChangeToIts(n, "its file, or what the app wrote of it").ShownAsOf(&dataFolder{}), looper.ChangeToWhatIts(n, n.itsWrites()), looper.ChangeToIts(&dataFolder{}, whichAreUnread), looper.ChangeToIts(&dataFolder{}, theFileOf+n.Name()))
 }

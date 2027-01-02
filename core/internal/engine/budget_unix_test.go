@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
@@ -24,7 +24,7 @@ func TestOnlyWhatComesDueOnAProviderPastItsLimitIsHeldBack(t *testing.T) {
 	past := func(provider string) string {
 		t.Helper()
 		over := usage.Report{Over: true, Reason: provider + " is past its limit"}
-		if err := g.writer.apply(&changeOf[*providerNode]{g.provider(provider), func(w state.Write, n *providerNode) error {
+		if err := g.apply(&changeOf[*providerNode]{g.provider(provider), func(w looper.Write, n *providerNode) error {
 			return n.usage.Holds(w, stamped[measured]{measured{Report: over}, "", now})
 		}}); err != nil {
 			t.Fatal(err)

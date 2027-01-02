@@ -10,9 +10,8 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/datasets"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -48,7 +47,7 @@ func rulesToLookBy(file fileSays[datasetDefinition], held *datasets.Held) *datas
 	return held.Rules
 }
 
-func (n *Dataset) checkFiles(ctx context.Context, _ sequencer.Fired) (ownChange[*Dataset], error) {
+func (n *Dataset) checkFiles(ctx context.Context, _ looper.Fired) (looper.Change[*Dataset], error) {
 	is, file := datasetFiles{in: n.folder()}, evaluating.Now(n.file)
 	writesTo := 1
 	if file.unusable == nil && !file.unread {
@@ -71,7 +70,7 @@ func (n *Dataset) checkFiles(ctx context.Context, _ sequencer.Fired) (ownChange[
 	if by != nil && is.look.IsDue(*by, looksEvery) {
 		is.look, unread = is.in.LookThrough(ctx, *held, *by, is.look)
 	}
-	return func(w state.Write, n *Dataset) error { return n.files.Holds(w, is) }, errors.Join(unlisted, unread)
+	return func(w looper.Write, n *Dataset) error { return n.files.Holds(w, is) }, errors.Join(unlisted, unread)
 }
 
 func (is *datasetFiles) keepsItFromUse(def datasets.Definition) (why *problem.Problem, unlooked bool) {
@@ -134,16 +133,16 @@ func (n *Dataset) convertFix() said.Text {
 	return said.T("correct its `migrate` script, or put the earlier version back: `", said.Cmd("datasets", "update", n.name, "--from", "<folder>/"+datasets.File), "`")
 }
 
-func (n *Dataset) converts() toOutside {
+func (n *Dataset) converts() looper.Job {
 	is, file := n.files.Load(), evaluating.Now(n.file)
 	if !is.readBy(file) || is.held == nil || is.held.Empty || is.held.Version >= file.def.Version || file.def.Migrate == "" {
-		return toOutside{}
+		return looper.Job{}
 	}
 	if is.held.Rules != nil && !is.look.AllFits(*is.held.Rules) {
-		return toOutside{}
+		return looper.Job{}
 	}
 	from, to := is.held.Version, file.def
-	return doing(func(ctx context.Context) error {
+	return looper.Do(func(ctx context.Context) error {
 		if held, err := is.in.Held(); err != nil || held == nil || held.Version != from {
 			return err
 		}
@@ -163,11 +162,11 @@ func (n *Dataset) converts() toOutside {
 			return nil
 		}
 		return err
-	}).onceFor(programs.ChecksumText(fmt.Sprint(from, is.held.ConvertedAt.UnixNano(), to.Checksum, to.Source())))
+	}).OnceFor(programs.ChecksumText(fmt.Sprint(from, is.held.ConvertedAt.UnixNano(), to.Checksum, to.Source())))
 }
 
 func (n *Dataset) isToBeLookedAt() bool {
-	isWorkedOn := n.converts().job != nil || n.tidies().job != nil
+	isWorkedOn := !n.converts().IsNone() || !n.tidies().IsNone()
 	return !isChecked(n) || isWorkedOn && !n.tendedBy().anActuatorFailed()
 }
 
@@ -186,10 +185,10 @@ func (n *Dataset) moves(files func() error) error {
 	return files()
 }
 
-func (n *Dataset) tidies() toOutside {
+func (n *Dataset) tidies() looper.Job {
 	is, file := n.files.Load(), evaluating.Now(n.file)
 	if !is.readBy(file) || is.unwritable != "" {
-		return toOutside{}
+		return looper.Job{}
 	}
 	def, needsRules := file.def, is.held.NeedsRules(file.def.Definition, is.look)
 	var moves []datasets.Move
@@ -197,9 +196,9 @@ func (n *Dataset) tidies() toOutside {
 		moves = is.look.Moves
 	}
 	if !needsRules && len(moves) == 0 {
-		return toOutside{}
+		return looper.Job{}
 	}
-	return doing(func(ctx context.Context) error {
+	return looper.Do(func(ctx context.Context) error {
 		var failed error
 		if needsRules {
 			failed = n.moves(func() error {

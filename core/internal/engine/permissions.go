@@ -12,10 +12,8 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/outside"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -34,8 +32,8 @@ var (
 type Permission struct {
 	tending
 	id      string
-	state   state.Value[permissionState]
-	request state.Value[askedFor]
+	state   looper.Value[permissionState]
+	request looper.Value[askedFor]
 }
 
 type askedFor struct {
@@ -84,7 +82,7 @@ func (p *Permission) fix() said.Text {
 	return said.T(said.Cmd("permissions", "request", p.id))
 }
 
-func (p *Permission) check() Hook {
+func (p *Permission) check() *looper.Hook {
 	if s := lineTo[*permissionSystem](p); s != nil {
 		return s.check()
 	}
@@ -116,7 +114,7 @@ func (*permissionSystem) Implies() (says desired.Says) {
 type permissionSystem struct {
 	leafOfTheApp
 	tending
-	found state.Value[permissionsFound]
+	found looper.Value[permissionsFound]
 }
 
 type permissionsFound struct {
@@ -130,10 +128,10 @@ func (*permissionSystem) Name() string             { return "permissions" }
 func (n *permissionSystem) Key() string            { return n.Name() }
 func (*permissionSystem) Target() runstatus.Target { return runstatus.Target{Action: "show-setup"} }
 
-func checkPermissions(_ context.Context, _ sequencer.Fired) (ownChange[*permissionSystem], error) {
+func checkPermissions(_ context.Context, _ looper.Fired) (looper.Change[*permissionSystem], error) {
 	started := time.Now()
 	statuses, err := checkAll()
-	return func(w state.Write, n *permissionSystem) error {
+	return func(w looper.Write, n *permissionSystem) error {
 		return n.found.Holds(w, permissionsFound{statuses, started})
 	}, err
 }
@@ -152,21 +150,21 @@ func (p *Permission) toTakeIn() (string, bool) {
 	return is.at.String(), true
 }
 
-func takeAnswer(tryAgain) (ownChange[*Permission], error) {
-	return func(w state.Write, p *Permission) error {
+func takeAnswer(looper.Turn) (looper.Change[*Permission], error) {
+	return func(w looper.Write, p *Permission) error {
 		is := p.found()
 		return p.state.Holds(w, permissionState{is.statuses[p.id], is.at})
 	}, nil
 }
 
-const followingRequests outside.Stream[mayBeAnswered] = "follow permission requests"
+const followingRequests looper.Stream[mayBeAnswered] = "follow permission requests"
 
 type mayBeAnswered struct{}
 
 func (g *graph) followRequests(ctx context.Context, tell func(mayBeAnswered)) error {
 	var emitted time.Time
 	for {
-		changed := g.state.Changes()
+		changed := g.Changes()
 		now := time.Now()
 		asked, following := g.followed(now)
 		if following && (asked.After(emitted) || now.Sub(emitted) >= followPoll) {
@@ -205,12 +203,12 @@ var (
 	followFor  = 3 * time.Minute
 )
 
-func (p *Permission) ask() toOutside {
+func (p *Permission) ask() looper.Job {
 	r := p.request.Load()
 	if r == nil {
-		return toOutside{}
+		return looper.Job{}
 	}
-	return doing(func(context.Context) error {
+	return looper.Do(func(context.Context) error {
 		if ok, _ := canRequestPermission(p.id); ok {
 			logf("permissions: asking the OS for %s", p.id)
 			askTheOSFor(p.id)
@@ -218,7 +216,7 @@ func (p *Permission) ask() toOutside {
 			logf("permissions: can't ask the OS for %s", p.id)
 		}
 		return nil
-	}).onceFor(r.at.Format(time.RFC3339Nano))
+	}).OnceFor(r.at.Format(time.RFC3339Nano))
 }
 
 type permissionRequested struct {
@@ -226,7 +224,7 @@ type permissionRequested struct {
 	At   time.Time
 }
 
-func (c *permissionRequested) apply(w state.Write, g *graph) error {
+func (c *permissionRequested) apply(w looper.Write, g *graph) error {
 	p := g.permission(c.Name)
 	return p.request.Holds(w, askedFor{at: c.At, was: p.state.Load().is()})
 }

@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
@@ -27,15 +27,11 @@ var (
 	whatsLeftToSetUp = request{"what's left to set up"}
 )
 
-func (r request) to[T statustree.Node](things ...T) (evs []sequencer.Event) {
+func (r request) to[T statustree.Node](things ...T) (evs []looper.Event) {
 	for _, n := range things {
-		evs = append(evs, sequencer.Event{Stream: whatsAskedFor, About: n.Key(), Says: r})
+		evs = append(evs, looper.Event{Stream: whatsAskedFor, About: n.Key(), Says: r})
 	}
 	return evs
-}
-
-func (r request) about(key string) fromOutside {
-	return fromOutside{Stream: whatsAskedFor, Event: r.what, about: key}
 }
 
 func asking(kind, id string, at time.Time, why occurrence.Actual, ask any) occurrence.Observed {
@@ -47,6 +43,6 @@ func whatsAsked(ev occurrence.Observed) (why occurrence.Actual, ask any) {
 	return why, ev.Data[theAsk]
 }
 
-func (g *graph) says(ctx context.Context, evs []sequencer.Event) error {
-	return errors.Join(g.sequencer.Heard(ctx, evs...)(ctx), g.sequencer.OnceBuilt(ctx))
+func (g *graph) says(ctx context.Context, evs []looper.Event) error {
+	return errors.Join(g.Heard(ctx, evs...)(ctx), g.OnceBuilt(ctx))
 }

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 )
 
 const (
@@ -19,13 +20,13 @@ const (
 	savingRetry = time.Minute
 )
 
-func keepStateFile(o savedThing) acting {
+func keepStateFile(o savedThing) func() looper.Job {
 	g := o.tendedBy().g
-	return func() toOutside {
+	return func() looper.Job {
 		if _, differs, err := g.unsaved(o.Key()); err == nil && !differs {
-			return toOutside{}
+			return looper.Job{}
 		}
-		return doing(func(context.Context) error {
+		return looper.Do(func(context.Context) error {
 			if err := g.saveState(o.Key()); err != nil {
 				return fmt.Errorf("what the daemon keeps of it is lost if it stops: %w", err)
 			}
@@ -34,13 +35,13 @@ func keepStateFile(o savedThing) acting {
 	}
 }
 
-func (n *dataFolder) deleteGoneStateFiles() toOutside {
+func (n *dataFolder) deleteGoneStateFiles() looper.Job {
 	kept := n.g.savedKeys()
 	gone := slices.DeleteFunc(n.g.app.Layout.savedKeys(), func(key string) bool { return kept[key] })
 	if len(gone) == 0 {
-		return toOutside{}
+		return looper.Job{}
 	}
-	return doing(func(context.Context) error {
+	return looper.Do(func(context.Context) error {
 		var errs []error
 		for _, key := range gone {
 			errs = append(errs, n.g.saveState(key))

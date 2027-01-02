@@ -5,13 +5,13 @@ import (
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
-type unsaved struct{ why state.Value[string] }
+type unsaved struct{ why looper.Value[string] }
 
-func (u *unsaved) saved(w state.Write, what string, err error) {
+func (u *unsaved) saved(w looper.Write, what string, err error) {
 	if err == nil {
 		u.why.Store(w, nil)
 		return

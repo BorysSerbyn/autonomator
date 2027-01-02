@@ -8,7 +8,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
@@ -90,7 +90,7 @@ func (a *App) sentNotices() (sent archive.ReadOnly[reporters.Notice], change fun
 	if a.graph != nil {
 		tool := a.graph.notifyTool()
 		return tool.notices(), func(n reporters.Notice) error {
-			return a.graph.writer.apply(migrated(func(w state.Write) error { return tool.changes(w, n) }))
+			return a.graph.apply(migrated(func(w looper.Write) error { return tool.changes(w, n) }))
 		}, nil
 	}
 	kept, err := archive.Open(a.Layout.Notices(), sentKept)

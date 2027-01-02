@@ -9,38 +9,13 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/stories"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/passing"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
-
-type telling[V any] func(is evaluating.Moved[V], soFar []passing.Change) (does func())
-
-func (g *graph) reporter[V any](of thing, d deed, tells telling[V], on fromOutput) *Reporter {
-	return own(g, of, sequencer.Reporter, d, []fromOutput{on}, func(_ context.Context, by sequencer.Fired) (toOutside, error) {
-		var each []func()
-		for _, ev := range by.Events {
-			if is, there := outputIn[V](ev); there {
-				if does := tells(is, changesSoFar(ev)); does != nil {
-					each = append(each, does)
-				}
-			}
-		}
-		if each == nil {
-			return toOutside{}, nil
-		}
-		return doing(func(context.Context) error {
-			for _, does := range each {
-				does()
-			}
-			return nil
-		}), nil
-	})
-}
 
 func (g *graph) toLog(is evaluating.Moved[*wholeStatus], through []passing.Change) (does func()) {
 	if is.Is.grey {
@@ -56,7 +31,7 @@ func (g *graph) toLog(is evaluating.Moved[*wholeStatus], through []passing.Chang
 	now, statuses := is.Is.all.drawn().Snapshot, sync.OnceValue(g.statuses)
 	red := reporters.WhatTurnedRed(was, now, func(key string) bool { return statuses()[key] != nil })
 	lines := reporters.Logged(was, now, red)
-	lines = append(lines, stories.Of(red, since, through, func(key string) evaluating.Tree { return evaluating.TreeOf(statuses()[key].Name(), g.whatEachHears) })...)
+	lines = append(lines, stories.Of(red, since, through, func(key string) evaluating.Tree { return evaluating.TreeOf(statuses()[key].Name(), g.WhatGoesInto) })...)
 	if len(lines) == 0 {
 		return nil
 	}
@@ -69,24 +44,24 @@ func (g *graph) toLog(is evaluating.Moved[*wholeStatus], through []passing.Chang
 
 func (g *graph) statuses() map[string]evaluating.Heard {
 	of := map[string]evaluating.Heard{}
-	for n, e := range g.evaluated {
-		if e.puts.Name() == state.PartOf(n.Key(), TheStatus) {
-			of[n.Key()] = e.puts
+	for e := range g.Evaluated {
+		if e.Puts.Name() == looper.PartOf(e.Of.Key(), TheStatus) {
+			of[e.Of.Key()] = e.Puts
 		}
 	}
 	return of
 }
 
 func (g *graph) whatTurnedThemRed() (changes []passing.Change) {
-	for _, e := range g.evaluated {
-		if by, _ := e.puts.With().([]passing.Change); e.health() == runstatus.HealthError {
+	for e := range g.Evaluated {
+		if by, _ := e.Puts.With().([]passing.Change); healthOf(e.Last()) == runstatus.HealthError {
 			changes = passing.Longest(changes, by)
 		}
 	}
 	return changes
 }
 
-func (n *notifyTool) notifiesOfTheStatus(tryAgain) (ownChange[*notifyTool], error) {
+func (n *notifyTool) notifiesOfTheStatus(looper.Turn) (looper.Change[*notifyTool], error) {
 	is, at, known := n.g.theApp().whole.Last()
 	if !known {
 		return nil, nil
@@ -95,7 +70,7 @@ func (n *notifyTool) notifiesOfTheStatus(tryAgain) (ownChange[*notifyTool], erro
 	if len(told) == 0 {
 		return nil, nil
 	}
-	return func(w state.Write, n *notifyTool) error {
+	return func(w looper.Write, n *notifyTool) error {
 		for i := range told {
 			told[i] = Notification{told[i]}.notified().Notice
 		}
@@ -108,8 +83,8 @@ func (n *notifyTool) notifiesOfTheStatus(tryAgain) (ownChange[*notifyTool], erro
 }
 
 func (g *graph) letsFollow[V, Q, Part any](what string, of thing, is *evaluating.Output[V], part func(V, Q) (Part, error)) *followed[V, Q, Part] {
-	who := &followed[V, Q, Part]{by: g, what: []string{what}, last: func() (V, bool) { return is.Given(nil) }, now: func() (V, error) { return outputNow(g, is) }, part: part}
-	g.reporter(of, does("show the "+what), toWhoFollows[V](g, what), outputOf(is))
+	who := &followed[V, Q, Part]{by: g, what: []string{what}, last: func() (V, bool) { return is.Given(nil) }, now: func() (V, error) { return g.Now(is) }, part: part}
+	looper.Reporter(of, looper.Does("show the "+what), toWhoFollows[V](g, what), looper.OutputOf(is))
 	g.followables[what] = who
 	g.ends = append(g.ends, end{what, is, is, func() (shown any) {
 		if last, _, known := is.Last(); known {
@@ -121,7 +96,7 @@ func (g *graph) letsFollow[V, Q, Part any](what string, of thing, is *evaluating
 	return who
 }
 
-func toWhoFollows[V any](g *graph, what string) telling[V] {
+func toWhoFollows[V any](g *graph, what string) looper.Telling[V] {
 	return func(evaluating.Moved[V], []passing.Change) (does func()) { return func() { g.showsNext(what) } }
 }
 
@@ -146,4 +121,11 @@ func (g *graph) tellsTheAppsEvents(ctx context.Context, tell func(streams.Read))
 			}
 		}
 	}, tell)
+}
+
+func healthOf(is any) runstatus.Health {
+	if of, has := is.(interface{ Health() runstatus.Health }); has {
+		return of.Health()
+	}
+	return ""
 }

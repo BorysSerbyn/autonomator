@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -171,7 +171,7 @@ func TestAPromptOnAnthropicsAPIByDefaultKeepsAllItHadWhileTheKeyringIsLocked(t *
 	a.Plugins.Secrets = keyring
 	const src = "---\nmodel: claude-opus-5-5\n---\nGo."
 	writeFile(t, promptPath(a.Layout, "brief", src), src)
-	sets(a.graph, func(w state.Write) {
+	sets(a.graph, func(w looper.Write) {
 		must(t, a.graph.spending().adds(w, spend{Run: usage.Run{StartedAt: time.Now(), CostUSD: 1}, Backend: "api"}))
 	})
 	keeps := func(when string, a *App) {

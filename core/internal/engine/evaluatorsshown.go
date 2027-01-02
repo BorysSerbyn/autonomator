@@ -18,16 +18,10 @@ func (g *graph) evaluatorsFacts() *EvaluatorsFacts {
 		}
 		facts.Ends = append(facts.Ends, is)
 	}
-	for n, e := range g.evaluated {
-		is := EvaluatorFacts{Name: e.puts.Name(), Of: n.Key(), Step: g.sequencer.Step(e.hook), Health: e.health()}
-		for _, t := range g.sequencer.WhatGoesInto(e.puts.Name()) {
-			if t.From == stateChanges {
-				is.State = append(is.State, t.What)
-			} else {
-				is.Outputs = append(is.Outputs, t.From)
-			}
-		}
-		for _, h := range g.toldOf(e.puts.Name()) {
+	for e := range g.Evaluated {
+		is := EvaluatorFacts{Name: e.Puts.Name(), Of: e.Of.Key(), Step: e.Step(), Health: healthOf(e.Last())}
+		is.State, is.Outputs = e.Hears()
+		for _, h := range e.Tells() {
 			is.Tells = append(is.Tells, h.Name())
 		}
 		facts.Each = append(facts.Each, is)
@@ -35,7 +29,7 @@ func (g *graph) evaluatorsFacts() *EvaluatorsFacts {
 	slices.SortFunc(facts.Each, func(a, b EvaluatorFacts) int {
 		return cmp.Or(cmp.Compare(a.Step, b.Step), cmp.Compare(a.Name, b.Name))
 	})
-	for _, c := range slices.Backward(g.theApp().lastChanges.Load().All()) {
+	for _, c := range slices.Backward(g.theApp().LastChanges().All()) {
 		facts.Changes = append(facts.Changes, changeFacts(c, g.ends))
 	}
 	return facts
@@ -55,7 +49,7 @@ func changeFacts(c *passing.Change, ends []end) ChangeFacts {
 	for _, r := range slices.Backward(c.Ran) {
 		if !ranLater[r.Evaluator] {
 			ranLater[r.Evaluator] = true
-			is.Ran = append(is.Ran, RanFacts{Evaluator: r.Evaluator, After: r.At.Sub(c.Began), New: r.Moved, Health: runstatus.Health(r.Health)})
+			is.Ran = append(is.Ran, RanFacts{Evaluator: r.Evaluator, After: r.At.Sub(c.Began), New: r.Moved, Health: runstatus.Health(r.Is)})
 		}
 	}
 	slices.Reverse(is.Ran)

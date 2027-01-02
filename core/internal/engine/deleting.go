@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -54,7 +54,7 @@ func (a *App) deletes(ctx context.Context, all []definedByFile, unless func(g *g
 		}
 		putBack = append(putBack, one)
 	}
-	err = a.graph.writer.apply(&fileWritten{unless: unless, write: func() error {
+	err = a.graph.apply(&fileWritten{unless: unless, write: func() error {
 		for _, o := range all {
 			if err := o.fromFile().store.remove(a.Layout, o.Name()); err != nil {
 				return err
@@ -91,10 +91,10 @@ func (a *App) forgets(o definedByFile, unsettled error) error {
 type forgotten struct{ of savedFromFile }
 
 type waitedOn interface {
-	turnsAwayEachWaitingOnIt(w state.Write, g *graph) error
+	turnsAwayEachWaitingOnIt(w looper.Write, g *graph) error
 }
 
-func (c *forgotten) apply(w state.Write, g *graph) error {
+func (c *forgotten) apply(w looper.Write, g *graph) error {
 	var waited []string
 	if asker, asks := c.of.(keepsWaitingNotices); asks {
 		waited = asker.waitingNotices().ids()

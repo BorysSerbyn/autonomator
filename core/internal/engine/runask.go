@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
@@ -81,7 +81,7 @@ func (q *runAsk) wait(ctx context.Context) (*RunResult, error) {
 
 func (g *graph) asks(ctx context.Context, ask *runAsk) {
 	now, name := time.Now(), ask.occ.Hook()
-	_ = g.sequencer.OnceBuilt(ctx)
+	_ = g.OnceBuilt(ctx)
 	n := g.automation(name)
 	if n == nil {
 		ask.answer(nil, errNotInstalled(name))
@@ -89,13 +89,13 @@ func (g *graph) asks(ctx context.Context, ask *runAsk) {
 	}
 	if !n.isReady() {
 		ask.looks, ask.looked = context.WithCancel(ask.ctx)
-		g.sequencer.Going.Go(func() {
+		g.Going.Go(func() {
 			defer ask.looked()
 			n.triesFirst(ask.looks)
 		})
 	}
 	asked := asking(aRun, now.Format(time.RFC3339Nano), now, ask.occ, ask)
-	heard := g.sequencer.Heard(ctx, sequencer.Event{Stream: whatsAskedFor, Says: &asked})
+	heard := g.Heard(ctx, looper.Event{Stream: whatsAskedFor, Says: &asked})
 	if err := heard(ctx); ctx.Err() == nil && (err != nil || !ask.taken) {
 		ask.answer(nil, cmp.Or(err, errNotInstalled(name)))
 	}

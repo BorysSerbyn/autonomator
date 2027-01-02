@@ -13,21 +13,19 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
-
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
+
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type ToolsChecked struct {
@@ -209,7 +207,7 @@ const folderAnswersWithin = 5 * time.Second
 
 var isAFolder = sysenv.IsAFolder
 
-func (n *automation) checkFolder(ctx context.Context, _ sequencer.Fired) (ownChange[*automation], error) {
+func (n *automation) checkFolder(ctx context.Context, _ looper.Fired) (looper.Change[*automation], error) {
 	read := folderRead{path: n.folder()}
 	if read.path == "" {
 		return nil, nil
@@ -224,7 +222,7 @@ func (n *automation) checkFolder(ctx context.Context, _ sequencer.Fired) (ownCha
 	if !there {
 		read.wrong = noFolder
 	}
-	return func(w state.Write, n *automation) error { return n.folderIs.Holds(w, read) }, nil
+	return func(w looper.Write, n *automation) error { return n.folderIs.Holds(w, read) }, nil
 }
 
 func (n *automation) folderProblemIn(def *automationDefinition, read *folderRead) *problem.Problem {

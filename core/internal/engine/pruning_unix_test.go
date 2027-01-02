@@ -22,7 +22,7 @@ func TestATimeWhoseRunGoesBeforeTheFirstTickDoesntComeDueAgain(t *testing.T) {
 	}
 	before := pipelineOf(t, a)
 	ticksOn(t, before)(at.Add(-time.Hour))
-	before.sequencer.Going.Wait()
+	before.a.graph.Going.Wait()
 	before.stop()
 	finished := at.Add(time.Second)
 	recordRun(a, occurrence.At("monthly", occurrence.OnEvent, at), runstatus.Run{StartedAt: at, FinishedAt: &finished, Outcome: runstatus.OutcomeSuccess})
@@ -36,7 +36,7 @@ func TestATimeWhoseRunGoesBeforeTheFirstTickDoesntComeDueAgain(t *testing.T) {
 	p := pipelineOf(t, a)
 	ticks := func() {
 		ticksOn(t, p)(time.Now())
-		p.sequencer.Going.Wait()
+		p.a.graph.Going.Wait()
 	}
 	ticks()
 	prunes()

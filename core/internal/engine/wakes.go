@@ -4,9 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/outside"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
@@ -14,7 +12,7 @@ const (
 	WakeSettle = 15 * time.Second
 	wakesEvery = time.Second
 
-	watchingForWakes outside.Stream[woke] = "watch for wakes"
+	watchingForWakes looper.Stream[woke] = "watch for wakes"
 )
 
 type woke struct {
@@ -29,7 +27,7 @@ func wakes(ctx context.Context, tell func(woke)) error {
 	})
 }
 
-func readWakes(_ context.Context, by sequencer.Fired) (ownChange[*clockStream], error) {
+func readWakes(_ context.Context, by looper.Fired) (looper.Change[*clockStream], error) {
 	each := watchingForWakes.In(by)
 	if len(each) == 0 {
 		return nil, nil
@@ -37,7 +35,7 @@ func readWakes(_ context.Context, by sequencer.Fired) (ownChange[*clockStream], 
 	for _, is := range each {
 		logf("the computer woke up (asleep %v)", is.asleep.Round(time.Second))
 	}
-	return func(w state.Write, n *clockStream) error {
+	return func(w looper.Write, n *clockStream) error {
 		return n.woke.Holds(w, each[len(each)-1].at)
 	}, nil
 }

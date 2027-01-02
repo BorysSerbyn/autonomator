@@ -6,7 +6,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -18,7 +18,7 @@ const (
 	SetOffByNone     = "no event came"
 	SetOffByMissing  = "it missed one"
 	SetOffByAGap     = "a gap"
-	StateChanges     = stateChanges
+	StateChanges     = looper.StateChanges
 	WhatsAskedFor    = whatsAskedFor
 	TheClock         = theClock
 	JobsComeInWithin = dispatch.Lately
@@ -68,13 +68,11 @@ func (n *automation) atWork(as HookFacts) AutomationAtWork {
 	return AutomationAtWork{HookFacts: as, RunIt: whatWakes(n.automator), RunMissed: n.hookAtWork(n.runsMissed), RunGaps: n.hookAtWork(n.runsGaps)}
 }
 
-func (n *automation) hookAtWork(h *Actuator) HookAtWork {
-	is := HookAtWork{Does: h.does.short}
-	for _, t := range evaluating.Now(h.triggers) {
-		if evaluating.Now(t.inForce()) {
-			for _, narrower := range t.covers {
-				is.Triggers = append(is.Triggers, TriggerFacts{Stream: stateChanges, Part: narrower.part})
-			}
+func (n *automation) hookAtWork(h *looper.Hook) HookAtWork {
+	is := HookAtWork{Does: h.Short()}
+	for _, by := range h.WokenBy() {
+		for _, piece := range by.Covers {
+			is.Triggers = append(is.Triggers, TriggerFacts{Stream: looper.StateChanges, Part: piece})
 		}
 	}
 	return is
@@ -108,9 +106,9 @@ func (f *HookFacts) asDrawn() HookFacts {
 	return is
 }
 
-func whatWakes(h *Automator) (each []TriggerFacts) {
-	for _, t := range evaluating.Now(h.triggers) {
-		each = append(each, TriggerFacts{Stream: t.Stream, Event: t.Event})
+func whatWakes(h *looper.Hook) (each []TriggerFacts) {
+	for _, by := range h.WokenBy() {
+		each = append(each, TriggerFacts{Stream: by.Stream, Event: by.Which})
 	}
 	return each
 }

@@ -1,0 +1,91 @@
+package looper
+
+import (
+	"context"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/passing"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+)
+
+func Sensor[T Thing](of T, d Deed, read Reading[T], on ...FromOutside) *Hook {
+	return of.node().hook(sequencer.Sensor, d, evaluating.Fixed(heardOutside(on)), func(ctx context.Context, by Fired) (puts, error) {
+		change, err := read(ctx, by)
+		return writes(of, change), err
+	})
+}
+
+func Controller[T Thing](of T, d Deed, decide Deciding[T], on FromInside) *Hook {
+	return decide.as(sequencer.Controller, of, d, on)
+}
+
+func Builder[T Thing](of T, d Deed, decide Deciding[T], on FromInside) *Hook {
+	return decide.as(sequencer.Builder, of, d, on)
+}
+
+func Unawaited[T Thing](of T, d Deed, decide Deciding[T], on FromInside) *Hook {
+	return decide.as(sequencer.Unawaited, of, d, on)
+}
+
+func Actuator(of Thing, d Deed, p Pace, act func() Job, on FromState) *Hook {
+	return of.node().hook(sequencer.Actuator, d.Paced(p), evaluating.Fixed([]trigger{on.trigger}), func(context.Context, Fired) (puts, error) {
+		return act().putOut(), nil
+	})
+}
+
+func Automator(of Thing, d Deed, start func(by Fired) Job, on evaluating.Input[[]FromOutside]) *Hook {
+	return of.node().hook(sequencer.Automator, d, evaluating.Of1(on, heardOutside), func(_ context.Context, by Fired) (puts, error) {
+		return start(by).putOut(), nil
+	})
+}
+
+func Evaluator[V any](of Thing, called string, works evaluating.Function[V]) *evaluating.Output[V] {
+	n := of.node()
+	output := evaluating.NewOutput(PartOf(of.Key(), called), works)
+	n.evaluators = append(n.evaluators, evaluator(n, output, works))
+	return output
+}
+
+func Reporter[V any](of Thing, d Deed, tell Telling[V], on FromEvaluator[V]) *Hook {
+	return of.node().hook(sequencer.Reporter, d, evaluating.Fixed([]trigger{on.trigger}), func(_ context.Context, by Fired) (puts, error) {
+		var each []func()
+		for _, ev := range by.Events {
+			if is, there := outputIn[V](ev); there {
+				if does := tell(is, ev.Says.(*news).soFar); does != nil {
+					each = append(each, does)
+				}
+			}
+		}
+		if each == nil {
+			return puts{}, nil
+		}
+		return Do(func(context.Context) error {
+			for _, does := range each {
+				does()
+			}
+			return nil
+		}).putOut(), nil
+	})
+}
+
+type (
+	Change[T Thing]   func(w Write, of T) error
+	Reading[T Thing]  func(ctx context.Context, by Fired) (Change[T], error)
+	Deciding[T Thing] func(on Turn) (Change[T], error)
+	Telling[V any]    func(is evaluating.Moved[V], soFar []passing.Change) (does func())
+)
+
+func (decide Deciding[T]) as(kind sequencer.Kind, of T, d Deed, on FromInside) *Hook {
+	return of.node().hook(kind, d, evaluating.Fixed([]trigger{on.inside()}), func(_ context.Context, by Fired) (puts, error) {
+		change, err := decide(by.Turn)
+		return writes(of, change), err
+	})
+}
+
+func heardOutside(each []FromOutside) []trigger {
+	to := make([]trigger, len(each))
+	for i, t := range each {
+		to[i] = t.trigger
+	}
+	return to
+}

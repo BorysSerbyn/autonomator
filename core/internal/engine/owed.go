@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
@@ -48,7 +48,7 @@ func (n *automation) owes() (is owed) {
 	return is
 }
 
-func (n *appNode) saysWhoStillOwes(tryAgain) (ownChange[*appNode], error) {
+func (n *appNode) saysWhoStillOwes(looper.Turn) (looper.Change[*appNode], error) {
 	var owe []*automation
 	for of := range all[*automation](n.g) {
 		if of.stillOwesSome() {
@@ -58,7 +58,7 @@ func (n *appNode) saysWhoStillOwes(tryAgain) (ownChange[*appNode], error) {
 	if len(owe) == 0 {
 		return nil, nil
 	}
-	return func(w state.Write, n *appNode) error {
+	return func(w looper.Write, n *appNode) error {
 		for _, of := range owe {
 			of.owedLast.Store(w, new(n.g.clock().read().at))
 		}

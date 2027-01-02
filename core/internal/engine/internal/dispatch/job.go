@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
@@ -21,13 +21,12 @@ var (
 )
 
 type Job struct {
-	Why    occurrence.Actual
-	Way    Way
-	Work   Work
-	line   *history.Entry
-	atOnce func(ctx context.Context) error
-	at     time.Time
-	taken  time.Time
+	Why   occurrence.Actual
+	Way   Way
+	Work  Work
+	line  *history.Entry
+	at    time.Time
+	taken time.Time
 
 	cantBegin bool
 }
@@ -39,15 +38,13 @@ type Work interface {
 	IsFor(why occurrence.Actual)
 	HeldUp() Work
 	Queued(since time.Time)
-	Dropped(w state.Write, why error)
+	Dropped(w looper.Write, why error)
 }
 
 type Went struct {
 	StillWaits bool
 	Left       func(ctx context.Context)
 }
-
-func AtOnce(does func(ctx context.Context) error) *Job { return &Job{atOnce: does} }
 
 type Way struct {
 	OneAtATime bool

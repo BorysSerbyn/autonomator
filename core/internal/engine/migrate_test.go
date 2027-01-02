@@ -26,7 +26,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -305,7 +305,7 @@ func TestNothingIsTrustedWithoutATrustRecord(t *testing.T) {
 	a := testApp(t)
 	x := writePrompt(t, a, "standup", "autonomator.schedule: \"0 9 * * *\"\n")
 	n := a.graph.automation("standup")
-	sets(a.graph, func(w state.Write) { n.trusted.Store(w, nil) })
+	sets(a.graph, func(w looper.Write) { n.trusted.Store(w, nil) })
 	told(t, a)
 	if why, err := asked(a).Untrusted(x.Store(), x.Name()); why.IsZero() || err != nil {
 		t.Fatalf("trusted without a record: %v", err)
@@ -896,7 +896,7 @@ func TestADaemonThatRefusesANewerVersionsDataStartsAgainOnceItCanUseIt(t *testin
 	writeFile(t, a.Layout.Migrated(), "1000")
 	ctx, stop := context.WithCancel(context.Background())
 	d := refusing(ctx, a)
-	t.Cleanup(func() { stop(); d.live.sequencer.Close() })
+	t.Cleanup(func() { stop(); d.live.Close() })
 	if err := d.refuses(); err == nil || !strings.Contains(err.Error(), "converted by a newer version") {
 		t.Fatalf("a newer version's data: %v", err)
 	}

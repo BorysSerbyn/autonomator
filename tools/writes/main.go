@@ -34,19 +34,15 @@ func main() {
 		fmt.Println("\n" + advice)
 		os.Exit(1)
 	}
-	fmt.Println("writes: a thing changes only in its values, an action hands its change over, and only the app makes what exists and subscribes the evaluators; and an evaluator's function reads only its inputs; and nothing is remembered beside the graph")
+	fmt.Println("writes: a thing changes only in its values, an action hands its change over, an evaluator's function reads only its inputs; and nothing is remembered beside the graph")
 }
 
 const advice = `What a thing holds and changes is a value (looper/state), written with the write only the writer hands out: it says
 itself that it changed, and refuses a hook that isn't its own thing's. Any other field of a thing is set while the thing
 joins the graph, and never after: nobody would hear it change. An action changes nothing itself: an element's returns its
 change, a reporter's what it tells, and an automation's run uses what its run context gives it. When something else
-should change too, that thing is triggered by this one and changes itself. Only the app's may change any thing. What
-exists follows from what each thing holds (Implies), and the app's element makes it: change what the thing holds.
-
-Every hook is a flow, and one of those in the table that heads hook.go: a new type is one more line there, never
-a type with a Fire, nor a flow the table doesn't have.
-Only the sequencer fires a hook: what should run it is an event it hears (whatsaskedfor.go has those a command asks for).
+should change too, that thing is triggered by this one and changes itself. What exists follows from what each thing holds
+(Implies): change what the thing holds.
 
 An evaluator's function uses nothing but its inputs (coding-standards), so what sets it off is one list: make what it
 reads an input, a piece of its own node's state, where a sensor or a controller put it, or an evaluator's output. What
@@ -61,7 +57,7 @@ type loaded struct {
 	engine *packages.Package
 }
 
-var machinery = []string{"graph", "App", "writer"}
+var machinery = []string{"graph", "App", "Loop"}
 
 var values = []string{"Value", "NamedValue", "kept"}
 
@@ -94,7 +90,7 @@ func check(dir, pattern, judgementsPath, besidePath string) ([]string, error) {
 			add(fmt.Sprintf("%s: nothing is called that any more: say in tools/writes what took its place, or it checks nothing", name))
 		}
 		graph := programOf(l.all, p)
-		for _, w := range slices.Concat(graph.evaluatesBeyondItsInputs(excused, excuses), doesWhatOnlyTheAppDoes(p), runsBesideTheFlow(p), flowsNotInTheTable(p), bareAtomics(p)) {
+		for _, w := range slices.Concat(graph.evaluatesBeyondItsInputs(excused, excuses), bareAtomics(p)) {
 			add(w)
 		}
 		for _, r := range besideTheGraph(l.all, p) {
@@ -126,23 +122,24 @@ func check(dir, pattern, judgementsPath, besidePath string) ([]string, error) {
 	return found, nil
 }
 
-var namesRead = slices.Concat(handedOver, machinery, askTheDaemon, []string{givenToARun, "Mutation", "thing", "question", appsNode, appsElement, "flow"})
+var namesRead = slices.Concat(handedOver, machinery, askTheDaemon, []string{givenToARun, "Mutation", "thing", "question"})
 
 func namesGone(p *types.Package) (gone []string) {
 	for _, name := range namesRead {
-		if p.Scope().Lookup(name) == nil {
+		if lookedUp(p, name) == nil {
 			gone = append(gone, name)
 		}
 	}
+	state := importedBy(importedBy(p, looper), looperState)
 	for _, name := range append(values, "Write") {
-		if !hasInLooper(p, name) {
+		if state == nil || state.Scope().Lookup(name) == nil {
 			gone = append(gone, "state."+name)
 		}
 	}
 	methodsRead := maps.Clone(changeMemory)
 	methodsRead["graph"] = append(slices.Clone(methodsRead["graph"]), "join")
 	for on, methods := range methodsRead {
-		t := p.Scope().Lookup(on)
+		t := lookedUp(p, on)
 		for _, name := range methods {
 			if t != nil {
 				if m, _, _ := types.LookupFieldOrMethod(types.NewPointer(t.Type()), true, p, name); m == nil {
@@ -159,13 +156,27 @@ func namesGone(p *types.Package) (gone []string) {
 	return gone
 }
 
-func hasInLooper(p *types.Package, name string) bool {
-	return slices.ContainsFunc(p.Imports(), func(in *types.Package) bool {
-		return strings.HasSuffix(in.Path(), looperState) && in.Scope().Lookup(name) != nil
-	})
+const looper, looperState = "/internal/looper", looper + "/state"
+
+func lookedUp(engine *types.Package, name string) types.Object {
+	is := engine.Scope().Lookup(name)
+	if in := importedBy(engine, looper); is == nil && in != nil {
+		return in.Scope().Lookup(name)
+	}
+	return is
 }
 
-const looperState = "/looper/state"
+func importedBy(p *types.Package, path string) *types.Package {
+	if p == nil {
+		return nil
+	}
+	for _, in := range p.Imports() {
+		if strings.HasSuffix(in.Path(), path) {
+			return in
+		}
+	}
+	return nil
+}
 
 func readExceptions(path string) ([]string, error) {
 	raw, err := os.ReadFile(path)
@@ -184,108 +195,6 @@ func readExceptions(path string) ([]string, error) {
 		names = append(names, strings.TrimSpace(name))
 	}
 	return names, nil
-}
-
-const appsNode, appsElement, appsSubscriber = "appNode", "makeWhatShouldExist", "subscribes"
-
-var onlyTheAppCalls = []struct{ pkg, method, in, what string }{
-	{"/existing", "Becomes", appsElement, "makes what exists"},
-	{"/sequencer", "Subscribe", appsSubscriber, "says who hears what"},
-}
-
-func doesWhatOnlyTheAppDoes(p *packages.Package) (found []string) {
-	for _, f := range p.Syntax {
-		for _, d := range f.Decls {
-			fn, ok := d.(*ast.FuncDecl)
-			if !ok {
-				continue
-			}
-			ast.Inspect(fn, func(n ast.Node) bool {
-				id, ok := n.(*ast.Ident)
-				if !ok {
-					return true
-				}
-				m, _ := p.TypesInfo.Uses[id].(*types.Func)
-				for _, only := range onlyTheAppCalls {
-					if id.Name == only.method && fn.Name.Name != only.in && isIn(m, only.pkg) {
-						found = append(found, fmt.Sprintf("%s: %s %s: only the app does that, in %s", p.Fset.Position(id.Pos()), funcName(fn), only.what, only.in))
-					}
-				}
-				return true
-			})
-		}
-	}
-	return found
-}
-
-func runsBesideTheFlow(p *packages.Package) (found []string) {
-	hook := lookedUpIn(p, "/sequencer", "Hook")
-	if hook == nil {
-		return []string{"sequencer.Hook: nothing is called that any more: say in tools/writes what took its place, or it checks nothing"}
-	}
-	for id, is := range p.TypesInfo.Uses {
-		if m, ok := is.(*types.Func); ok && m.Name() == "Fire" && m.Signature().Recv() != nil && types.Implements(m.Signature().Recv().Type(), hook) {
-			found = append(found, fmt.Sprintf("%s: this runs a hook by itself: only the sequencer does that, so say what happened, as an event the hook hears", p.Fset.Position(id.Pos())))
-		}
-	}
-	for _, is := range p.TypesInfo.Defs {
-		t, ok := is.(*types.TypeName)
-		if !ok || t.IsAlias() || t.Name() == "flow" || types.IsInterface(t.Type()) {
-			continue
-		}
-		if types.Implements(types.NewPointer(t.Type()), hook) {
-			found = append(found, fmt.Sprintf("%s: %s is a hook of its own: every hook is a flow, which says what triggers it and what it puts out", p.Fset.Position(t.Pos()), t.Name()))
-		}
-	}
-	return found
-}
-
-func lookedUpIn(p *packages.Package, pkg, name string) *types.Interface {
-	for path, in := range p.Imports {
-		if strings.HasSuffix(path, pkg) {
-			if t := in.Types.Scope().Lookup(name); t != nil {
-				is, _ := t.Type().Underlying().(*types.Interface)
-				return is
-			}
-		}
-	}
-	return nil
-}
-
-func flowOf(t types.Type) *types.Named {
-	if at, ok := types.Unalias(t).(*types.Pointer); ok {
-		t = at.Elem()
-	}
-	f, ok := types.Unalias(t).(*types.Named)
-	if !ok || f.Obj().Name() != "flow" || f.TypeArgs().Len() == 0 {
-		return nil
-	}
-	for arg := range f.TypeArgs().Types() {
-		if _, open := arg.(*types.TypeParam); open {
-			return nil
-		}
-	}
-	return f
-}
-
-func flowsNotInTheTable(p *packages.Package) (found []string) {
-	flow := p.Types.Scope().Lookup("flow")
-	if flow == nil {
-		return nil
-	}
-	table := p.Fset.File(flow.Pos())
-	var lines []types.Type
-	for _, name := range p.Types.Scope().Names() {
-		if t, ok := p.Types.Scope().Lookup(name).(*types.TypeName); ok && t.IsAlias() && p.Fset.File(t.Pos()) == table && flowOf(t.Type()) != nil {
-			lines = append(lines, flowOf(t.Type()))
-		}
-	}
-	for at, is := range p.TypesInfo.Types {
-		if f := flowOf(is.Type); f != nil && !slices.ContainsFunc(lines, func(line types.Type) bool { return types.Identical(line, f) }) {
-			found = append(found, fmt.Sprintf("%s: %s isn't in the table of flows, in %s", p.Fset.Position(at.Pos()), types.TypeString(f, types.RelativeTo(p.Types)), filepath.Base(table.Name())))
-		}
-	}
-	return found
 }
 
 type write struct {
@@ -338,15 +247,19 @@ func callsAndWrites(p *packages.Package) *calls {
 
 const joins = "graph.join"
 
+func asItJoins(f *function) bool {
+	return f.name == joins || f.recv != nil && strings.HasSuffix(f.name, ".Tend")
+}
+
 func (c *calls) afterItJoined() []write {
 	joining := map[*function]bool{}
 	for _, f := range c.funcs {
-		joining[f] = f.name == joins || len(f.callers) > 0 && !f.escapes
+		joining[f] = asItJoins(f) || len(f.callers) > 0 && !f.escapes
 	}
 	for changed := true; changed; {
 		changed = false
 		for _, f := range c.funcs {
-			if joining[f] && f.name != joins && slices.ContainsFunc(f.callers, func(by *function) bool { return !joining[by] }) {
+			if joining[f] && !asItJoins(f) && slices.ContainsFunc(f.callers, func(by *function) bool { return !joining[by] }) {
 				joining[f], changed = false, true
 			}
 		}
@@ -558,7 +471,7 @@ func nodeFields(pkg *types.Package) map[*types.Var]string {
 	var hold func(t types.Type)
 	hold = func(t types.Type) {
 		for {
-			switch x := t.(type) {
+			switch x := types.Unalias(t).(type) {
 			case *types.Pointer:
 				if holdsNodes(x.Elem(), node) {
 					return
@@ -574,7 +487,7 @@ func nodeFields(pkg *types.Package) map[*types.Var]string {
 			}
 			break
 		}
-		named, ok := t.(*types.Named)
+		named, ok := types.Unalias(t).(*types.Named)
 		if !ok || named.Obj().Pkg() != pkg || held[named.Obj()] || slices.Contains(machinery, named.Obj().Name()) || isValue(named) {
 			return
 		}

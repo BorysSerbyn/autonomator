@@ -4,6 +4,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
@@ -27,9 +28,9 @@ type itsProvider struct {
 	none     *problem.Problem
 }
 
-func itsProviderAmong(lines *pointers[line]) (is itsProvider) {
-	for _, l := range lines.each() {
-		if to, there := l.to.(*providerNode); there {
+func itsProviderAmong(lines looper.Lines) (is itsProvider) {
+	for _, l := range lines {
+		if to, there := l.To.(*providerNode); there {
 			is.provider = to.name
 		}
 	}

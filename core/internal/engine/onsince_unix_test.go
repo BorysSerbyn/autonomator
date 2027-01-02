@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -18,7 +18,7 @@ import (
 
 func clockReads(t *testing.T, a *App, at, back time.Time) {
 	t.Helper()
-	must(t, a.change(&changeOf[*clockStream]{a.graph.clock(), func(w state.Write, n *clockStream) error {
+	must(t, a.change(&changeOf[*clockStream]{a.graph.clock(), func(w looper.Write, n *clockStream) error {
 		return n.ticked.Holds(w, timeRead{at: at, hadItsTurn: at, back: back})
 	}}))
 }
@@ -78,7 +78,7 @@ func TestWhatCameDueWhileTheAppWasOffIsOwedThoughItsFileIsReadLate(t *testing.T)
 	}
 	c.goes()
 	c.at(hoursAgo(3).Add(time.Minute))
-	c.p.sequencer.Going.Wait()
+	c.p.a.graph.Going.Wait()
 	c.has(hours(3), hours(5, 4))
 }
 
@@ -223,7 +223,7 @@ func TestEachWindowNothingCameInRunsOnceWhatHeldItUpIsWellOrGetsItsLineAtAStop(t
 				for after := time.Duration(0); after <= 11*time.Minute; after += time.Minute {
 					tick(hoursAgo(at).Add(after))
 				}
-				p.sequencer.Going.Wait()
+				p.a.graph.Going.Wait()
 				p.disp.Going.Wait()
 				want = append(want, "missed:"+occurrence.Key(hoursAgo(at)))
 			}

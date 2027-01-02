@@ -34,13 +34,27 @@ type Hook interface {
 }
 
 type Fired struct {
-	Events  []Event
+	Events []Event
+	Turn
+}
+
+type Turn struct {
 	Because []*passing.Change
 	again   *time.Duration
 }
 
-func (f Fired) Again(after time.Duration) {
-	if f.again != nil {
-		*f.again = after
+func (t Turn) Again(after time.Duration) {
+	if t.again != nil {
+		*t.again = after
 	}
+}
+
+func (t Turn) Began() time.Time {
+	at := time.Now()
+	for _, c := range t.Because {
+		if !c.Began.IsZero() && c.Began.Before(at) {
+			at = c.Began
+		}
+	}
+	return at
 }

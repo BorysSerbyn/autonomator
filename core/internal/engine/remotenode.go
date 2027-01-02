@@ -9,8 +9,8 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
@@ -58,7 +58,7 @@ func (s *remoteStore) node(name string) definedByFile { return newRemoteNode(nam
 
 type remoteNode struct {
 	fromFileWith[remoteDefinition, *remoteDefinition]
-	state state.Value[remoteState]
+	state looper.Value[remoteState]
 }
 
 type remoteState struct {
@@ -86,7 +86,7 @@ func (n *remoteNode) at() (at remote.Address, loads bool) {
 	return at, false
 }
 
-func (n *remoteNode) take(w state.Write, x Definition, why *unloaded) {
+func (n *remoteNode) take(w looper.Write, x Definition, why *unloaded) {
 	was, _ := n.at()
 	n.fromFileWith.take(w, x, why)
 	if at, _ := n.at(); at != was {
@@ -103,7 +103,7 @@ func (g *graph) remoteNode(name string) *remoteNode {
 	return nil
 }
 
-func (n *remoteNode) change(w state.Write, write func(*remoteState)) {
+func (n *remoteNode) change(w looper.Write, write func(*remoteState)) {
 	st := *n.state.Load()
 	st.notes.Notifications = slices.Clone(st.notes.Notifications)
 	write(&st)
@@ -130,7 +130,7 @@ func (st *remoteState) theirs() *runstatus.Status {
 	return f.Status
 }
 
-func (n *remoteNode) belowTheApp() placeBelowTheApp { return amongTheRemotes.onlyIf(n.present()) }
+func (n *remoteNode) BelowTheApp() looper.Place { return amongTheRemotes.OnlyIf(n.present()) }
 
 const remoteKey = "remote:"
 

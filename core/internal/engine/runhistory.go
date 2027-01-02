@@ -9,8 +9,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -34,17 +34,17 @@ type runHistory struct {
 	of       string
 	filed    runsFiled
 	unfiled  unsaved
-	costing  state.Value[string]
-	gaps     state.NamedValue[history.Gaps]
-	gapsFrom state.Value[time.Time]
-	lined    state.Value[map[string]bool]
-	looker   *Controller
+	costing  looper.Value[string]
+	gaps     looper.NamedValue[history.Gaps]
+	gapsFrom looper.Value[time.Time]
+	lined    looper.Value[map[string]bool]
+	looker   *looper.Hook
 }
 
 type keptRuns = *archive.Archive[history.Entry]
 
 type runsFiled struct {
-	state.NamedStored[archive.ReadOnly[history.Entry], keptRuns]
+	looper.NamedStored[archive.ReadOnly[history.Entry], keptRuns]
 }
 
 func (*runsFiled) Called() string { return theRuns }
@@ -63,7 +63,7 @@ func (n *runHistory) Key() string  { return historyKey + n.name }
 func (*runHistory) SaysNothingWhileWell() {}
 
 func (n *runHistory) whose() whatRuns {
-	of, _ := n.g.exists.At(n.of).(whatRuns)
+	of, _ := n.g.thingAt(n.of).(whatRuns)
 	return of
 }
 
@@ -83,7 +83,7 @@ func (n *runHistory) hasALineOf(ev occurrence.Observed) bool {
 	return lined != nil && (*lined)[ev.Key()]
 }
 
-func (n *runHistory) hasLinesOf(w state.Write, these []occurrence.Observed) {
+func (n *runHistory) hasLinesOf(w looper.Write, these []occurrence.Observed) {
 	lined := map[string]bool{}
 	if of := n.whose(); of != nil {
 		for _, ev := range of.itsJobsAreFor() {
@@ -102,9 +102,9 @@ func (n *runHistory) Implies() desired.Says {
 	return desired.Says{Implies: []string{n.Key()}}
 }
 
-func (n *runHistory) belowTheApp() placeBelowTheApp {
+func (n *runHistory) BelowTheApp() looper.Place {
 	of := n.whose()
-	return amongItsParts.onlyIf(of == nil || !of.present())
+	return amongItsParts.OnlyIf(of == nil || !of.present())
 }
 
 func (n *runHistory) joined(g *graph) {
@@ -165,32 +165,32 @@ func (n *runHistory) has(id string) (history.Entry, bool) {
 
 func (n *runHistory) cantBeSaved() bool { return !n.g.has(n.Key()) || n.unfiled.why.Load() != nil }
 
-func (n *runHistory) triesToSave(w state.Write) error {
+func (n *runHistory) triesToSave(w looper.Write) error {
 	err := n.filed.Change(w, keptRuns.TriesToWrite)
 	n.unfiled.saved(w, n.name+"'s run history", err)
 	return err
 }
 
-func (n *runHistory) looksWhetherItCanBeSaved(again tryAgain) (ownChange[*runHistory], error) {
+func (n *runHistory) looksWhetherItCanBeSaved(on looper.Turn) (looper.Change[*runHistory], error) {
 	if n.unfiled.why.Load() == nil {
 		return nil, nil
 	}
-	return func(w state.Write, n *runHistory) error {
+	return func(w looper.Write, n *runHistory) error {
 		if n.triesToSave(w) != nil {
-			again(fileAgain)
+			on.Again(fileAgain)
 		}
 		return nil
 	}, nil
 }
 
-func (n *runHistory) endsWhatACrashCutOff(again tryAgain) (ownChange[*runHistory], error) {
+func (n *runHistory) endsWhatACrashCutOff(on looper.Turn) (looper.Change[*runHistory], error) {
 	if len(n.cutOff()) == 0 {
 		return nil, nil
 	}
-	return func(w state.Write, n *runHistory) error {
+	return func(w looper.Write, n *runHistory) error {
 		for _, e := range n.cutOff() {
 			if err := n.filesAnEnd(w, n.endedByTheCrash(e)); err != nil {
-				again(fileAgain)
+				on.Again(fileAgain)
 				return nil
 			}
 		}
@@ -206,7 +206,7 @@ func (n *runHistory) named(e history.Entry) history.Entry {
 	return n.runs().Named(e, func(id string) bool { return n.isHeld(n.name + "/" + id) })
 }
 
-func (n *runHistory) files(w state.Write, e history.Entry) (history.Entry, error) {
+func (n *runHistory) files(w looper.Write, e history.Entry) (history.Entry, error) {
 	if r := e.Result; r != nil {
 		e.Unpriced = r.Unpriced()
 	}
@@ -231,12 +231,12 @@ func (n *runHistory) files(w state.Write, e history.Entry) (history.Entry, error
 	return e, err
 }
 
-func (n *runHistory) filesAnEnd(w state.Write, e history.Entry) error {
+func (n *runHistory) filesAnEnd(w looper.Write, e history.Entry) error {
 	_, err := n.files(w, e)
 	return err
 }
 
-func (n *runHistory) drops(w state.Write, ids ...string) error {
+func (n *runHistory) drops(w looper.Write, ids ...string) error {
 	return n.filed.Change(w, func(runs keptRuns) error { return runs.Drop(ids...) })
 }
 

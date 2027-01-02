@@ -34,7 +34,7 @@ func TestAnAppJustClosedOrOpenedIsAsTheNextRunNeedsItAndNoOldReadingActsAgain(t 
 		t.Fatalf("closed %d times, and opened again %d times", starts(p.stops), starts(p.starts))
 	}
 	claims(holds)
-	worked(t, g.writer.apply(appsReleased{holds}))
+	worked(t, g.apply(appsReleased{holds}))
 	leaves := claims(&appsClaimed{by: newAutomation("import"), use: []*ExternalApp{e}})
 	if !appRunning(a, "photos") || starts(p.stops) != 2 || starts(p.starts) != 2 {
 		t.Fatalf("a run needs it just after it was closed: running %t, closed %d times, opened %d times", appRunning(a, "photos"), starts(p.stops), starts(p.starts))
@@ -133,7 +133,7 @@ func TestANewPATHIsUsedOnceAndAProviderThatMissesItsCLIFindsItAtItsNextLook(t *t
 	next := func() {
 		minute = minute.Add(time.Minute)
 		tick(minute)
-		g.sequencer.Going.Wait()
+		g.Going.Wait()
 	}
 	if next(); !missing() {
 		t.Fatal("its CLI is found before it's there")
@@ -144,7 +144,7 @@ func TestANewPATHIsUsedOnceAndAProviderThatMissesItsCLIFindsItAtItsNextLook(t *t
 	ran := hooksThatRan(t, g)
 	next()
 	worked(t, g.appliesAndSettles(t.Context(), &everythingChanged{}))
-	g.sequencer.Going.Wait()
+	g.Going.Wait()
 	if ran := ran(); missing() || slices.Contains(ran, g.loginShell().keeper.Name()) {
 		t.Errorf("its CLI is missing: %t; the PATH was used again: %t", missing(), slices.Contains(ran, g.loginShell().keeper.Name()))
 	}

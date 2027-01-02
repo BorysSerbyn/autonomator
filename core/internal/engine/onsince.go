@@ -1,36 +1,34 @@
 package engine
 
 import (
-	"context"
 	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-func (n *automation) keepsSinceWhenItsOn(g *graph) {
-	g.controls(n, sequencer.Controller, does("note since when automation "+n.name+" is on").shortly("note since when it's on"), n.notesSinceWhenItsOn,
-		g.covers(n, changeToIts(n, "since when it may be on").shownAsOf(n), changeTo(n), changeToIts(n, stillOwes), changeToIts(&runHistory{name: n.name}, theRuns), changeToIts(&clockStream{}, itWentBack)))
-	g.controller(n, does("note that automation "+n.name+" is on since now at the latest").shortly("note it's on since now at the latest"), n.followsTheClockBack, changeToIts(&clockStream{}, itWentBack))
+func (n *automation) keepsSinceWhenItsOn() {
+	looper.Controller(n, looper.Does("note since when automation "+n.name+" is on").Shortly("note since when it's on"), n.notesSinceWhenItsOn,
+		looper.Covers(n, looper.ChangeToIts(n, "since when it may be on").ShownAsOf(n), looper.ChangeTo(n), looper.ChangeToIts(n, stillOwes), looper.ChangeToIts(&runHistory{name: n.name}, theRuns), looper.ChangeToIts(&clockStream{}, itWentBack)))
+	looper.Controller(n, looper.Does("note that automation "+n.name+" is on since now at the latest").Shortly("note it's on since now at the latest"), n.followsTheClockBack, looper.ChangeToIts(&clockStream{}, itWentBack))
 }
 
-func (n *automation) notesSinceWhenItsOn(_ context.Context, by sequencer.Fired) (ownChange[*automation], error) {
+func (n *automation) notesSinceWhenItsOn(on looper.Turn) (looper.Change[*automation], error) {
 	def, was := n.whileOn(), n.onSince.Load()
 	of, why := n.letsGoOf()
 	hasYetToLetGo := was != nil && was.Schedule != "" && (n.g.clock().read().lastTick().IsZero() || len(of.times) > 0)
 	if why == "" || n.isToTakeAgain() || hasYetToLetGo || def == nil && was == nil {
 		return nil, nil
 	}
-	return func(w state.Write, n *automation) error {
+	return func(w looper.Write, n *automation) error {
 		var is *occurrence.OnSince
 		if def != nil {
-			is = &occurrence.OnSince{ListensTo: def.listensTo(), Since: changedAt(by)}
+			is = &occurrence.OnSince{ListensTo: def.listensTo(), Since: on.Began()}
 		}
 		n.onSince.Store(w, is)
 		return nil
@@ -47,22 +45,12 @@ func (n *automation) letsGoOf() (of owed, why string) {
 	return of, ""
 }
 
-func changedAt(by sequencer.Fired) time.Time {
-	at := time.Now()
-	for _, c := range by.Because {
-		if !c.Began.IsZero() {
-			at = occurrence.Earlier(at, c.Began)
-		}
-	}
-	return at
-}
-
-func (n *automation) followsTheClockBack(tryAgain) (ownChange[*automation], error) {
+func (n *automation) followsTheClockBack(looper.Turn) (looper.Change[*automation], error) {
 	is, now := n.onSince.Load(), n.g.clock().read().at
 	if is == nil || !is.Since.After(now) {
 		return nil, nil
 	}
-	return func(w state.Write, n *automation) error {
+	return func(w looper.Write, n *automation) error {
 		n.onSince.Store(w, &occurrence.OnSince{ListensTo: is.ListensTo, Since: now})
 		return nil
 	}, nil

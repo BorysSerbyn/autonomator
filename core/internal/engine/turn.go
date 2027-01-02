@@ -9,8 +9,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -47,7 +46,7 @@ func (r *automationRun) canStart(ctx context.Context) (err error) {
 	r.waits()
 	enough, done := aMinuteAtMost(ctx)
 	defer done()
-	if _ = r.g.state.Until(enough, isKnown); err != nil {
+	if _ = r.g.Until(enough, isKnown); err != nil {
 		r.g.looksAgainWhileItActs(enough, time.Now(), r.n.isReady, below...)
 		err = r.n.canStart()
 	}
@@ -59,7 +58,7 @@ type notStarted struct {
 	because []problem.Problem
 }
 
-func (c *notStarted) apply(w state.Write, g *graph) error {
+func (c *notStarted) apply(w looper.Write, g *graph) error {
 	c.run.shownNoMore()
 	if c.run.occ.IsATime() {
 		c.run.n.heldBack.Store(w, new(c.run.occ.At()))
@@ -90,7 +89,7 @@ func whatsBroken(p problem.Problem) problem.Problem {
 
 func (n *automation) looksFirst(ctx context.Context) {
 	if !n.isReady() {
-		_ = errors.Join(n.g.followsForAMinute(ctx, lookedAt(slices.Collect(withAllBelow(n)))), n.g.sequencer.OnceBuilt(ctx))
+		_ = errors.Join(n.g.followsForAMinute(ctx, lookedAt(slices.Collect(withAllBelow(n)))), n.g.OnceBuilt(ctx))
 	}
 }
 
@@ -114,20 +113,20 @@ func (n *automation) triesFirst(ctx context.Context) {
 	n.g.looksAgainWhileItActs(enough, began, n.isReady, below...)
 }
 
-func lookedAt(things []thing) []sequencer.Event {
+func lookedAt(things []thing) []looper.Event {
 	return slices.Concat(aCheck.to(things...), theModels.to(things...), theUsage.to(things...))
 }
 
 func (g *graph) looksAt(ctx context.Context, things ...thing) (began time.Time) {
 	began = time.Now()
-	_ = errors.Join(g.follows(ctx, lookedAt(things)), g.sequencer.OnceBuilt(ctx))
+	_ = errors.Join(g.follows(ctx, lookedAt(things)), g.OnceBuilt(ctx))
 	return began
 }
 
 func (g *graph) looksAgainWhileItActs(ctx context.Context, began time.Time, isSo func() bool, at ...thing) {
-	var actuators []Hook
+	var actuators []*looper.Hook
 	for _, n := range at {
-		actuators = append(actuators, n.tendedBy().actuators...)
+		actuators = append(actuators, n.tendedBy().actuators()...)
 	}
 	for !isSo() {
 		if _ = g.onceDone(ctx, actuators...); ctx.Err() != nil || !actedSince(began, at) {
@@ -139,8 +138,9 @@ func (g *graph) looksAgainWhileItActs(ctx context.Context, began time.Time, isSo
 
 type isNeededNow struct{ of thing }
 
-func (c *isNeededNow) apply(w state.Write, _ *graph) error {
-	return c.of.tendedBy().neededSince.Holds(w, time.Now())
+func (c *isNeededNow) apply(w looper.Write, _ *graph) error {
+	c.of.tendedBy().IsNeededNow(w)
+	return nil
 }
 
 func claimFor(ns []need, by statustree.Node, holds bool) *appsClaimed {

@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
@@ -44,7 +44,7 @@ func moveToTheTool(g *graph, ns []formerNotification) error {
 		}) {
 			continue
 		}
-		errs = append(errs, g.writer.apply(migrated(func(w state.Write) error {
+		errs = append(errs, g.apply(migrated(func(w looper.Write) error {
 			if err := tool.sent.Change(w, func(sent sentNotices) error { return sent.Refile(reporters.Notice{Notification: n.Notification}) }); err != nil {
 				return err
 			}

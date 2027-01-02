@@ -7,7 +7,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -90,15 +90,15 @@ func aFew(away []*turnedAway) (few []*turnedAway, more bool) {
 	return away[:min(len(away), turnedAwayAtOnce)], len(away) > turnedAwayAtOnce
 }
 
-func (n *runHistory) turnsAwayWhatWontRun(again tryAgain) (ownChange[*runHistory], error) {
+func (n *runHistory) turnsAwayWhatWontRun(on looper.Turn) (looper.Change[*runHistory], error) {
 	of := n.g.automation(n.name)
 	if of == nil || n.cantBeSaved() || len(of.wontRun(time.Now())) == 0 {
 		return nil, nil
 	}
-	return func(w state.Write, n *runHistory) error {
+	return func(w looper.Write, n *runHistory) error {
 		away, more := aFew(of.wontRun(time.Now()))
 		if more {
-			again(time.Millisecond)
+			on.Again(time.Millisecond)
 		}
 		return n.turnsAwayEach(w, away)
 	}, nil
@@ -155,7 +155,7 @@ func oneTooMany(most int, of string) runstatus.Run {
 	return droppedRun(nil, fmt.Sprintf("not run: %d %s of it were waiting already", most, of))
 }
 
-func (n *runHistory) turnsAwayEach(w state.Write, away []*turnedAway) error {
+func (n *runHistory) turnsAwayEach(w looper.Write, away []*turnedAway) error {
 	for _, is := range away {
 		if err := n.turnsAway(w, is); err != nil {
 			return err
@@ -165,7 +165,7 @@ func (n *runHistory) turnsAwayEach(w state.Write, away []*turnedAway) error {
 	return nil
 }
 
-func (n *runHistory) turnsAway(w state.Write, is *turnedAway) error {
+func (n *runHistory) turnsAway(w looper.Write, is *turnedAway) error {
 	logf("%s: %s: %s", n.name, is.occ.ID(), is.log)
 	e := is.asALine()
 	if of := n.g.automation(n.name); of != nil && !e.StandsAlone {
@@ -175,7 +175,7 @@ func (n *runHistory) turnsAway(w state.Write, is *turnedAway) error {
 	return n.filesAnEnd(w, e)
 }
 
-func (n *automation) turnsAwayAndPauses(w state.Write, away ...*turnedAway) error {
+func (n *automation) turnsAwayAndPauses(w looper.Write, away ...*turnedAway) error {
 	for _, is := range away {
 		if err := n.history().turnsAway(w, is); err != nil {
 			return err

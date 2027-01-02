@@ -5,9 +5,8 @@ import (
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 )
 
 type kindOfThing struct {
@@ -27,117 +26,25 @@ func whatComesTo(kind string) (prefixes []string) {
 	return prefixes
 }
 
-const whatExists = "what exists"
-
 var kindsOfThings []kindOfThing
 
-func makeWhatShouldExist(n *appNode, onceMade func(came []thing) error) deciding[*appNode] {
-	return func(tryAgain) (ownChange[*appNode], error) {
-		if n.isAsDesired() {
-			return nil, nil
-		}
-		return func(w state.Write, n *appNode) error {
-			should, is := n.desired.Load(), map[string]statustree.Node{}
-			var came []thing
-			for name := range should.All() {
-				there, made := n.standing(name)
-				if made != nil {
-					x := made()
-					n.g.adds(w, x)
-					came = append(came, x)
-					there = x
-				}
-				if there != nil {
-					is[name] = there
-				}
-			}
-			moved := n.exists.Becomes(is)
-			for _, lines := range []func(statustree.Node) []line{n.linesThatStay, n.linesOf} {
-				for _, x := range n.exists.All() {
-					if of, tended := x.(thing); tended {
-						of.tendedBy().goTo(w, lines(x))
-						of.tendedBy().goesInCircles(w, n.circlesOf(x))
-					}
-				}
-			}
-			if !moved {
-				return nil
-			}
-			return onceMade(came)
-		}, nil
+func (g *graph) made(name string, saidByTheAppAlone bool) (how string, makes func(looper.Write) looper.Thing) {
+	is, of := g.theApp().partNamed(name), kindNamed(name)
+	if is != nil && (of == nil || saidByTheAppAlone) {
+		return "with the app", g.making(is.made)
 	}
+	return "from a file", g.making(of)
 }
 
-func (g *graph) adds(w state.Write, n thing) {
-	g.join(w, n)
-	g.asksToExist(n, n.Key())
-	g.covers(n, changeToIts(&appNode{}, whatExists), changeToWhatIts(n, n.tendedBy().itsLines()))
-}
-
-func (n *appNode) isAsDesired() bool {
-	stand := 0
-	for name := range n.desired.Load().All() {
-		there, made := n.standing(name)
-		if made != nil {
-			return false
-		}
-		if of, tended := there.(thing); tended && (!slices.Equal(of.tendedBy().goesTo(), n.linesOf(there)) || !evaluating.Same(of.tendedBy().itsCircles(), n.circlesOf(there))) {
-			return false
-		}
-		if there != nil {
-			stand++
-		}
+func (g *graph) making(of func() thing) func(looper.Write) looper.Thing {
+	if of == nil {
+		return nil
 	}
-	return stand == len(n.exists.All())
-}
-
-func (n *appNode) linesOf(x statustree.Node) []line {
-	if x == statustree.Node(n) {
-		return n.linesRightBelow()
+	return func(w looper.Write) looper.Thing {
+		x := of()
+		g.join(w, x)
+		return x
 	}
-	says, _ := n.desired.Load().Of(x.Key())
-	return linesFor(says.LinesInNoCircle(), n.exists.At)
-}
-
-func (n *appNode) linesThatStay(x statustree.Node) []line {
-	should := n.linesOf(x)
-	return slices.DeleteFunc(slices.Clone(x.(thing).tendedBy().goesTo()), func(l line) bool { return !slices.Contains(should, l) })
-}
-
-func (n *appNode) circlesOf(x statustree.Node) [][]string {
-	says, _ := n.desired.Load().Of(x.Key())
-	return says.Circles
-}
-
-func (n *appNode) linesRightBelow() (is []line) {
-	for _, name := range n.desired.Load().BelowTheApp() {
-		if to := n.exists.At(name); to != nil {
-			is = append(is, line{to: to})
-		}
-	}
-	return is
-}
-
-func (n *appNode) standing(name string) (there statustree.Node, made func() thing) {
-	there = n.exists.At(name)
-	is, of := n.partNamed(name), kindNamed(name)
-	fromAFile := is == nil || of != nil && !n.desired.Load().SaidByTheAppAlone(name)
-	if _, isAFiles := there.(definedByFile); there != nil && (is == nil || isAFiles == fromAFile) {
-		return there, nil
-	}
-	if fromAFile {
-		return nil, of
-	}
-	return nil, is.made
-}
-
-func linesFor(names []desired.Line, at func(name string) statustree.Node) (is []line) {
-	for _, l := range names {
-		if to := at(l.To); to != nil {
-			is = append(is, line{to, l.Off})
-		}
-	}
-	return is
 }
 
 func (n *appNode) partNamed(name string) *part {
@@ -156,12 +63,8 @@ func kindNamed(key string) func() thing {
 	return nil
 }
 
-func (g *graph) whatExists() evaluating.Input[[]statustree.Node] {
-	return evaluating.State(state.PartOf((&appNode{}).Key(), whatExists), func() []statustree.Node { return g.exists.All() })
-}
-
 func alongWhatExists[N statustree.Node, V any](g *graph, of func(N) evaluating.Input[V]) evaluating.Input[[]V] {
-	return evaluating.Each(g.whatExists(), func(all []statustree.Node) (each []evaluating.Input[V]) {
+	return evaluating.Each(g.WhatExists(), func(all []looper.Thing) (each []evaluating.Input[V]) {
 		for _, n := range all {
 			if x, is := n.(N); is {
 				each = append(each, of(x))

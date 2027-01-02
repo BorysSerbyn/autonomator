@@ -9,7 +9,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -166,7 +166,7 @@ type catchUpRequested struct {
 
 func (c *catchUpRequested) savedIn() string { return automationKey + c.Name }
 
-func (c *catchUpRequested) apply(w state.Write, g *graph) error {
+func (c *catchUpRequested) apply(w looper.Write, g *graph) error {
 	n, err := g.automationNamed(c.Name)
 	if err != nil {
 		return err
@@ -191,7 +191,7 @@ type catchUpEnded struct {
 
 func (c *catchUpEnded) savedIn() string { return automationKey + c.Name }
 
-func (c *catchUpEnded) apply(w state.Write, g *graph) error {
+func (c *catchUpEnded) apply(w looper.Write, g *graph) error {
 	if n := g.automation(c.Name); n != nil {
 		return n.endsCatchUp(w, c.Stopped)
 	}
@@ -246,11 +246,11 @@ func (n *automation) recall(gap openGap) (whole, lost occurrence.Actual, err err
 	return occurrence.Of(n.name, why.Origin(), kept...), occurrence.Of(n.name, why.Origin(), gone...), nil
 }
 
-var howCatchUpsWent = changeAcrossThings("how catch-ups went")
+var howCatchUpsWent = looper.ChangeOf(looper.PartOf(theAppsKey, "how catch-ups went"))
 
 const isNewsFor = 24 * time.Hour
 
-func (n *notifyTool) saysHowCatchUpsWent(tryAgain) (ownChange[*notifyTool], error) {
+func (n *notifyTool) saysHowCatchUpsWent(looper.Turn) (looper.Change[*notifyTool], error) {
 	var news []reporters.Notice
 	for of := range all[*automation](n.g) {
 		is := of.caughtUp.Load()
@@ -267,7 +267,7 @@ func (n *notifyTool) saysHowCatchUpsWent(tryAgain) (ownChange[*notifyTool], erro
 	if len(news) == 0 {
 		return nil, nil
 	}
-	return func(w state.Write, n *notifyTool) error { return n.files(w, news) }, nil
+	return func(w looper.Write, n *notifyTool) error { return n.files(w, news) }, nil
 }
 
 func (n *automation) catchUpNotice(c caughtUp) Notification {

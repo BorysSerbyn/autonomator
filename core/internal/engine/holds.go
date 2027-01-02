@@ -5,10 +5,9 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 )
 
 type appsClaimed struct {
@@ -41,7 +40,7 @@ func (e appBusy) Error() string {
 
 func (c *appsClaimed) refused(g *graph) error {
 	for _, e := range c.apps() {
-		if !g.theApp().shouldExist(e) {
+		if !g.ShouldExist(e) {
 			return errAppNotInstalled(e.name)
 		}
 	}
@@ -58,13 +57,12 @@ func (c *appsClaimed) refused(g *graph) error {
 	return nil
 }
 
-func (c *appsClaimed) apply(w state.Write, g *graph) error {
+func (c *appsClaimed) apply(w looper.Write, g *graph) error {
 	if err := c.refused(g); err != nil {
 		return err
 	}
-	now := time.Now()
 	for _, e := range c.apps() {
-		e.neededSince.Store(w, &now)
+		e.IsNeededNow(w)
 		holds := slices.Contains(c.hold, e)
 		e.claims.Store(w, new(pointers[appClaim](append(e.claimsNow(), appClaim{c, holds}))))
 		if holds && e.closed.Load() == nil {
@@ -76,7 +74,7 @@ func (c *appsClaimed) apply(w state.Write, g *graph) error {
 
 type appsReleased struct{ *appsClaimed }
 
-func (c appsReleased) apply(w state.Write, _ *graph) error {
+func (c appsReleased) apply(w looper.Write, _ *graph) error {
 	for _, e := range c.apps() {
 		left := slices.DeleteFunc(e.claimsNow(), func(cl appClaim) bool { return cl.appsClaimed == c.appsClaimed })
 		e.claims.Store(w, new(pointers[appClaim](left)))
@@ -131,6 +129,6 @@ func (g *graph) externalApps(names []string) (kept []*ExternalApp, err error) {
 	return kept, err
 }
 
-func (e *ExternalApp) belowTheApp() placeBelowTheApp {
-	return amongTheAppsHeldClosed.onlyIf(e.closed.Load() != nil)
+func (e *ExternalApp) BelowTheApp() looper.Place {
+	return amongTheAppsHeldClosed.OnlyIf(e.closed.Load() != nil)
 }

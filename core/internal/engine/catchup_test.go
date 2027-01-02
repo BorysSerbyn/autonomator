@@ -14,7 +14,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -419,7 +419,7 @@ func TestACatchUpWhoseEndWasToldBeforeTheDaemonDiedIsToldOnce(t *testing.T) {
 	addOnEvents(t, a, "sheet", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\neach-run: stands-alone\n", "exit 0\n")
 	occ := hourlyGaps(t, a, "sheet", 3)
 	for round := range 2 {
-		must(t, a.change(&changeOf[*automation]{a.graph.automation("sheet"), func(w state.Write, n *automation) error { return n.told.Holds(w, toldOfGaps{}) }}))
+		must(t, a.change(&changeOf[*automation]{a.graph.automation("sheet"), func(w looper.Write, n *automation) error { return n.told.Holds(w, toldOfGaps{}) }}))
 		must(t, a.change(&catchUpRequested{Name: "sheet", At: time.Now()}))
 		a.graph.savedAtStop()
 		for died := range 2 {
@@ -482,7 +482,7 @@ func (holdsItsTurn) MayBegin() bool                       { return true }
 func (holdsItsTurn) IsFor(occurrence.Actual)              {}
 func (h holdsItsTurn) HeldUp() dispatch.Work              { return h }
 func (holdsItsTurn) Queued(time.Time)                     {}
-func (holdsItsTurn) Dropped(state.Write, error)           {}
+func (holdsItsTurn) Dropped(looper.Write, error)          {}
 
 func TestACatchUpDoesntAskTwiceForAGapWhoseRunShowsNoLineYet(t *testing.T) {
 	a := testApp(t)
@@ -493,7 +493,7 @@ func TestACatchUpDoesntAskTwiceForAGapWhoseRunShowsNoLineYet(t *testing.T) {
 	n := a.graph.automation("sheet")
 	asksFor := func() *dispatch.Job {
 		t.Helper()
-		job := n.catchesUpOnItsGaps().job
+		job := n.nextCatchUp()
 		if job == nil {
 			t.Fatal("it asks for nothing")
 		}
@@ -501,7 +501,7 @@ func TestACatchUpDoesntAskTwiceForAGapWhoseRunShowsNoLineYet(t *testing.T) {
 	}
 	first, held := *asksFor(), make(holdsItsTurn)
 	first.Work = held
-	must(t, a.graph.disp.Take(t.Context(), first))
+	a.graph.disp.Take(t.Context(), first)
 	if next := asksFor().Why.Key(); first.Why.Key() != occ[0] || next != occ[1] {
 		t.Errorf("it asks for %s, then %s, of %v", first.Why.Key(), next, occ)
 	}

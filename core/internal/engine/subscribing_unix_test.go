@@ -14,29 +14,11 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
-
-func listsDiffer(g *graph) (differ []string) {
-	for n := range all[thing](g) {
-		hooks := slices.Collect(n.itsHooks)
-		for _, e := range n.tendedBy().each {
-			hooks = append(hooks, e.hook)
-		}
-		for _, h := range hooks {
-			if is := g.listOf(h); !g.sequencer.HearsAlready(h, is.hears) {
-				differ = append(differ, h.Name()+" has other subscriptions than its triggers ask for")
-			}
-		}
-	}
-	for _, h := range g.sequencer.Subscribers(g.standsNoMore) {
-		differ = append(differ, h.Name()+" is gone and still subscribed")
-	}
-	return differ
-}
 
 func TestAnEventThatComesAsATriggerChangesIsHeardAndEveryListFollows(t *testing.T) {
 	a := testApp(t)
@@ -59,7 +41,7 @@ func TestAnEventThatComesAsATriggerChangesIsHeardAndEveryListFollows(t *testing.
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := a.graph.writer.apply(&trusted{Approvals: map[string]trust.Approval{n.Key(): x.Approval}, At: time.Now()}); err != nil {
+		if err := a.graph.apply(&trusted{Approvals: map[string]trust.Approval{n.Key(): x.Approval}, At: time.Now()}); err != nil {
 			t.Fatal(err)
 		}
 		id := fmt.Sprint(i)
@@ -67,8 +49,8 @@ func TestAnEventThatComesAsATriggerChangesIsHeardAndEveryListFollows(t *testing.
 		p.prints(stream, []occurrence.Observed{{ID: id, Type: "came", At: time.Now(), Stream: stream}})
 		waitUntil(t, "the event as it changed to "+stream, func() bool { return len(gotEvents(a, "hears")) == len(sent) })
 	}
-	p.sequencer.Going.Wait()
-	if differ := listsDiffer(a.graph); len(differ) > 0 {
+	p.a.graph.Going.Wait()
+	if differ := a.graph.inside().Differ(); len(differ) > 0 {
 		t.Fatalf("lists that don't match the triggers:\n%s", strings.Join(differ, "\n"))
 	}
 }
@@ -78,15 +60,15 @@ func TestWhatIsTurnedOffHearsNothingUntilItsOnAgain(t *testing.T) {
 	g := pipelineOf(t, a).a.graph
 	n, ran := g.provider("test"), hooksThatRan(t, g)
 	for _, off := range []*pause{{}, nil} {
-		worked(t, g.appliesAndSettles(t.Context(), &changeOf[*providerNode]{n, func(w state.Write, n *providerNode) error { n.paused.Store(w, off); return nil }}))
-		g.sequencer.Going.Wait()
+		worked(t, g.appliesAndSettles(t.Context(), &changeOf[*providerNode]{n, func(w looper.Write, n *providerNode) error { n.paused.Store(w, off); return nil }}))
+		g.Going.Wait()
 		ran()
 		worked(t, g.says(t.Context(), aCheck.to(g.theApp())))
-		g.sequencer.Going.Wait()
+		g.Going.Wait()
 		if read := slices.Contains(ran(), n.check().Name()); read != (off == nil) {
 			t.Errorf("as all was checked it was read %v, while turned off %v", read, off != nil)
 		}
-		if differ := listsDiffer(g); len(differ) > 0 {
+		if differ := g.inside().Differ(); len(differ) > 0 {
 			t.Errorf("turned off %v, lists that don't match the triggers: %q", off != nil, differ)
 		}
 	}
@@ -95,7 +77,7 @@ func TestWhatIsTurnedOffHearsNothingUntilItsOnAgain(t *testing.T) {
 func TestAThingIsListenedForInTheWriteThatMakesItAndNoMoreInTheOneThatTakesItAway(t *testing.T) {
 	a := testApp(t)
 	g := pipelineOf(t, a).a.graph
-	runs := func(hooks ...Hook) {
+	runs := func(hooks ...*looper.Hook) {
 		t.Helper()
 		g.withNothingFollowing(func() {
 			for _, h := range hooks {
@@ -103,30 +85,33 @@ func TestAThingIsListenedForInTheWriteThatMakesItAndNoMoreInTheOneThatTakesItAwa
 			}
 		})
 	}
+	keeps, makes := hookNamed(g, looper.KeepsWhatShouldExist), hookNamed(g, "make "+looper.WhatShouldExist)
 	path := automations.PromptPath(a.Layout.Automations(), "standup")
 	writeFile(t, path, standup)
-	runs(g.dataFolder().looker, g.theApp().decider, g.theApp().maker)
+	runs(g.dataFolder().looker, keeps, makes)
 	of := g.automation("standup")
 	if of == nil {
 		t.Fatal("it isn't made")
 	}
-	for h := range of.itsHooks {
-		if is := g.listOf(h); !g.sequencer.HearsAlready(h, is.hears) {
+	for h := range of.Hooks() {
+		if !g.inside().Subscribed(h) {
 			t.Errorf("%s doesn't listen yet", h.Name())
 		}
 	}
-	g.sequencer.Going.Wait()
+	g.Going.Wait()
+	worked(t, g.Heard(t.Context())(t.Context()))
+	g.Going.Wait()
 	must(t, os.Remove(path))
 	worked(t, g.run(t.Context(), g.dataFolder().looker))
-	g.sequencer.Going.Wait()
+	g.Going.Wait()
 	if hasFile(of) || g.automation("standup") != of {
 		t.Fatalf("its file is taken in as gone: %t, and it stands: %t, so this tests nothing", !hasFile(of), g.automation("standup") == of)
 	}
 	g.withNothingFollowing(func() {
-		worked(t, g.writer.apply(&changeOf[*automation]{of, func(w state.Write, n *automation) error { return n.restore(w, atomicfile.States{}, n.Key()) }}))
+		worked(t, g.apply(&changeOf[*automation]{of, func(w looper.Write, n *automation) error { return n.restore(w, atomicfile.States{}, n.Key()) }}))
 	})
-	runs(g.theApp().decider, g.theApp().maker)
-	if left := g.sequencer.Subscribers(g.standsNoMore); g.automation("standup") != nil || len(left) > 0 {
+	runs(keeps, makes)
+	if left := g.inside().LeftBehind(); g.automation("standup") != nil || len(left) > 0 {
 		t.Errorf("it's still there: %t, and %d of its hooks still listen", g.automation("standup") != nil, len(left))
 	}
 }
@@ -142,42 +127,14 @@ func TestWhatCameAndWentBeforeTheAppBeganIsNeverListenedFor(t *testing.T) {
 	}
 	must(t, os.Remove(path))
 	worked(t, g.settle(t.Context()))
-	worked(t, g.appliesAndSettles(t.Context(), &changeOf[*automation]{of, func(w state.Write, n *automation) error { return n.restore(w, atomicfile.States{}, n.Key()) }}))
+	worked(t, g.appliesAndSettles(t.Context(), &changeOf[*automation]{of, func(w looper.Write, n *automation) error { return n.restore(w, atomicfile.States{}, n.Key()) }}))
 	if g.automation("standup") != nil {
 		t.Fatal("it's still there, so this tests nothing")
 	}
 	pipelineOf(t, a)
-	g.sequencer.Going.Wait()
-	if differ := listsDiffer(g); len(differ) > 0 {
+	g.Going.Wait()
+	if differ := g.inside().Differ(); len(differ) > 0 {
 		t.Errorf("once the app began: %q", differ)
-	}
-}
-
-func TestListsThatCouldntBeRenewedAreOnceTheyCan(t *testing.T) {
-	a := testApp(t)
-	g := pipelineOf(t, a).a.graph
-	n, piece, circles := g.theApp(), state.PartOf(theAppsKey, "whether it goes in a circle"), false
-	var other *evaluating.Output[int]
-	one := g.evaluator(n, "one", evaluating.Of1(evaluating.Each(evaluating.State(piece, func() bool { return circles }), func(so bool) (each []evaluating.Input[int]) {
-		if so {
-			each = append(each, other)
-		}
-		return each
-	}), func(all []int) int { return len(all) }))
-	other = g.evaluator(n, "other", evaluating.Of1(one, func(is int) int { return is }))
-	for i, so := range []bool{false, true, false} {
-		worked(t, g.appliesAndSettles(t.Context(), &changeOf[*appNode]{n, func(state.Write, *appNode) error {
-			circles = so
-			if i == 0 {
-				g.listensFromNow(slices.Values([]thing{n}))
-			}
-			g.state.Moved(piece)
-			return nil
-		}}))
-		g.sequencer.Going.Wait()
-		if failed, differ := n.keeper.whyFailed(), listsDiffer(g); (failed != "") != so || (len(differ) > 0) != so {
-			t.Fatalf("in a circle %v: %q, lists that don't match: %q", so, failed, differ)
-		}
 	}
 }
 
@@ -191,7 +148,7 @@ func TestAHookLooksOnceAsTheAppBegins(t *testing.T) {
 	b.hold(g)
 	told(t, b)
 	worked(t, g.begins(t.Context())(t.Context()))
-	g.sequencer.Going.Wait()
+	g.Going.Wait()
 	times := map[string]int{}
 	for _, h := range ran() {
 		times[h]++
@@ -214,45 +171,34 @@ func TestEveryStreamAHookListensToIsTold(t *testing.T) {
 	g, told := a.graph, map[string]bool{}
 	for n := range all[thing](g) {
 		told[n.Key()] = true
-		for _, name := range []string{theRuns, theUnfiled, theGaps, theJobs, stillOwes, theTick, itWentBack, theLastChanges, theNotices, whatExists, whatShouldExist, whatsAskedToExist, whoseListsMoved, aChangeIsOver, itsListeners, whoHearsWhat, whatIsThere, "what runs cost"} {
-			told[state.PartOf(n.Key(), name)] = true
+		for _, name := range []string{theRuns, theUnfiled, theGaps, theJobs, stillOwes, theTick, itWentBack, looper.TheLastChanges, theNotices, looper.WhatExists, looper.WhatShouldExist, looper.WhatsAskedToExist, looper.WhoseListsMoved, looper.AChangeIsOver, looper.WhoListensToIt, looper.WhoHearsWhat, whatIsThere, "what runs cost"} {
+			told[looper.PartOf(n.Key(), name)] = true
 		}
-		holds := []reflect.Value{reflect.ValueOf(n).Elem()}
-		for _, s := range n.tendedBy().streams {
-			holds = append(holds, reflect.ValueOf(s).Elem())
-		}
-		for _, in := range holds {
-			eachStreamIn(in, told)
-		}
+		eachStreamIn(reflect.ValueOf(n).Elem(), told)
 	}
-	for _, e := range g.evaluated {
-		told[e.puts.Name()] = true
+	for e := range g.Evaluated {
+		told[e.Puts.Name()] = true
 	}
 	for _, wider := range g.withNothingFollowing(func() {
-		worked(t, g.writer.apply(&changeOf[*appNode]{g.theApp(), func(state.Write, *appNode) error { g.state.Moved(slices.Collect(maps.Keys(told))...); return nil }}))
+		worked(t, g.apply(&changeOf[*appNode]{g.theApp(), func(looper.Write, *appNode) error { g.Moved(slices.Collect(maps.Keys(told))...); return nil }}))
 	}) {
 		told[wider] = true
 	}
-	hooks := slices.Collect(g.hooks)
-	for _, e := range g.evaluated {
-		hooks = append(hooks, e.hook)
-	}
-	for _, h := range hooks {
-		is := g.listOf(h)
-		for _, topic := range is.hears {
-			if topic.From == stateChanges {
-				is.restsOn = append(is.restsOn, topic.What)
-			}
-		}
-		for _, stream := range is.restsOn {
-			if !told[stream] {
-				t.Errorf("%s listens to %q, which nothing tells", h.Name(), stream)
+	for hook, pieces := range g.inside().PiecesEachRestsOn() {
+		for _, piece := range pieces {
+			if !told[piece] {
+				t.Errorf("%s listens to %q, which nothing tells", hook, piece)
 			}
 		}
 	}
 }
 
 func eachStreamIn(in reflect.Value, told map[string]bool) {
+	if in.Kind() == reflect.Slice && in.Type().Elem().Kind() == reflect.Pointer {
+		for i := range in.Len() {
+			eachStreamIn(in.Index(i).Elem(), told)
+		}
+	}
 	if in.Kind() != reflect.Struct {
 		return
 	}

@@ -16,12 +16,10 @@ import (
 	"strings"
 	"time"
 
-	"go.yaml.in/yaml/v3"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -29,6 +27,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
+
+	"go.yaml.in/yaml/v3"
 )
 
 type migration func(a *App, s secrets.Store) error
@@ -242,7 +242,7 @@ func (a *App) converts() error {
 
 func (a *App) convertsWith(g *graph) error {
 	NewApp(a.Layout, a.Plugins.Secrets).hold(g).startsFrom(context.Background(), conversion{})
-	defer g.sequencer.Close()
+	defer g.Close()
 	if err := g.readSaved(); err != nil {
 		logf("loading what an earlier version left: %v", err)
 	}
@@ -399,7 +399,7 @@ func (a *App) formerRecords() (map[string]installs.Record, error) {
 
 func (a *App) keepFormerRecords(recs map[string]installs.Record) error {
 	if a.graph != nil {
-		return a.graph.writer.apply(migrated(func(w state.Write) error {
+		return a.graph.apply(migrated(func(w looper.Write) error {
 			for name, rec := range recs {
 				if o := a.graph.installedOwner(name); o != nil {
 					o.installed().template.Store(w, &rec)
@@ -650,14 +650,14 @@ func editKey(text, key string, edit func(value string) string) string {
 	return text
 }
 
-type migrated func(w state.Write) error
+type migrated func(w looper.Write) error
 
-func (change migrated) apply(w state.Write, _ *graph) error { return change(w) }
+func (change migrated) apply(w looper.Write, _ *graph) error { return change(w) }
 
 func (g *graph) edit(key string, change func(saved json.RawMessage) (json.RawMessage, error)) error {
-	return g.changesSaved(func(w state.Write, is atomicfile.States) (err error) {
+	return g.changesSaved(func(w looper.Write, is atomicfile.States) (err error) {
 		raw := is[key]
-		o, kept := g.exists.At(key).(savedThing)
+		o, kept := g.thingAt(key).(savedThing)
 		if kept {
 			if raw, err = json.Marshal(o.saved()); err != nil {
 				return err

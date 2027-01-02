@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/going"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
@@ -18,7 +18,7 @@ const (
 )
 
 type Dispatcher struct {
-	Going   *going.Count
+	Going   *looper.Going
 	Applies func(ctx context.Context, change func() Change)
 	Tells   func(shownOf ...string)
 
@@ -89,10 +89,7 @@ func (d *Dispatcher) Changed() int64 {
 	return d.changed
 }
 
-func (d *Dispatcher) Take(ctx context.Context, j Job) error {
-	if j.atOnce != nil {
-		return j.atOnce(ctx)
-	}
+func (d *Dispatcher) Take(ctx context.Context, j Job) {
 	j.at = time.Now()
 	j.taken = j.at
 	d.Applies(ctx, func() Change {
@@ -102,7 +99,6 @@ func (d *Dispatcher) Take(ctx context.Context, j Job) error {
 		j.cantBegin = !j.Work.MayBegin()
 		return d.noted(func() Change { return d.place(&j) })
 	})
-	return nil
 }
 
 func (d *Dispatcher) LetsGoOfWhatsOver(of string) {

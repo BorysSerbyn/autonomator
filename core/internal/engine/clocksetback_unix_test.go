@@ -29,7 +29,7 @@ func TestWithTheClockSetBackWhatWaitsAndWhatsCaughtUpOnRunsOnce(t *testing.T) {
 		"an event": {"on: {stream: cal, type: meeting.started}\nrate: 100\n", func(t *testing.T, c *onTheClock) []string {
 			ev := event("1", "meeting.started", ahead)
 			ev.Heard = ahead
-			must(t, c.p.disp.Take(t.Context(), dueJob(c.a, occurrence.Of("sheet", occurrence.OnEvent, ev))))
+			c.p.disp.Take(t.Context(), dueJob(c.a, occurrence.Of("sheet", occurrence.OnEvent, ev)))
 			return []string{"cal:1"}
 		}},
 		"a catch-up": {"schedule: \"0 * * * *\"\n", func(t *testing.T, c *onTheClock) []string {
@@ -71,7 +71,7 @@ func TestWithTheClockSetBackWhatWaitsAndWhatsCaughtUpOnRunsOnce(t *testing.T) {
 				waitUntil(t, "it ran", func() bool { return maps.Equal(ran(a), want) })
 				for i := range 4 {
 					clock.at(now.Add(time.Duration(i+1) * occurrence.TickEvery))
-					p.sequencer.Going.Wait()
+					p.a.graph.Going.Wait()
 				}
 				if got := ran(a); !maps.Equal(got, want) {
 					t.Fatalf("ran %v, want %v", got, want)
@@ -101,7 +101,7 @@ func TestRunsFromTheFutureCountTowardsTheRate(t *testing.T) {
 		must(t, ends(a, e, "sheet"))
 	}
 	p.prints("cal", []occurrence.Observed{event("1", "meeting.started", time.Now())})
-	p.sequencer.Going.Wait()
+	p.a.graph.Going.Wait()
 	if got := gotEvents(a, "sheet"); len(got) != 0 {
 		t.Fatalf("over its rate, it ran for %v", got)
 	}

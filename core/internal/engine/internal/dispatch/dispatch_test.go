@@ -10,8 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/going"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
@@ -46,15 +45,15 @@ func (w *work) IsFor(why occurrence.Actual) {
 	}
 	w.label = strings.Join(ids, "+")
 }
-func (w *work) HeldUp() Work               { return w }
-func (w *work) NothingLeft() bool          { return w.isTaken != nil && w.isTaken.Load() }
-func (w *work) Queued(time.Time)           { w.r.notes(&w.r.queued, w.of) }
-func (w *work) Dropped(state.Write, error) { w.r.notes(&w.r.dropped, w.label) }
+func (w *work) HeldUp() Work                { return w }
+func (w *work) NothingLeft() bool           { return w.isTaken != nil && w.isTaken.Load() }
+func (w *work) Queued(time.Time)            { w.r.notes(&w.r.queued, w.of) }
+func (w *work) Dropped(looper.Write, error) { w.r.notes(&w.r.dropped, w.label) }
 
 func newRecorder() *recorder {
 	r := &recorder{gates: map[string]chan struct{}{}}
 	var oneAtATime sync.Mutex
-	r.d = &Dispatcher{Going: &going.Count{}, Tells: func(...string) {}, Applies: func(_ context.Context, change func() Change) {
+	r.d = &Dispatcher{Going: &looper.Going{}, Tells: func(...string) {}, Applies: func(_ context.Context, change func() Change) {
 		oneAtATime.Lock()
 		defer oneAtATime.Unlock()
 		is := change()
@@ -62,7 +61,7 @@ func newRecorder() *recorder {
 			is.Waits.Queued(is.Since)
 		}
 		for _, w := range is.Dropped {
-			w.Dropped(state.Write{}, is.Why)
+			w.Dropped(looper.Write{}, is.Why)
 		}
 	}}
 	r.does = r.run
@@ -78,7 +77,7 @@ func (r *recorder) notes(in *[]string, what string) {
 func (r *recorder) takes(jobs ...Job) {
 	for _, j := range jobs {
 		j.Work.(*work).r = r
-		_ = r.d.Take(context.Background(), j)
+		r.d.Take(context.Background(), j)
 	}
 }
 

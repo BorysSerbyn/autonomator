@@ -179,7 +179,7 @@ func (c *Client) Stop(ctx context.Context, name string) (Stopped, error) {
 func (x *checkAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 	var things []thing
 	for _, key := range x.Things {
-		if n, made := d.live.exists.At(key).(thing); made {
+		if n := d.live.thingAt(key); n != nil {
 			things = append(things, n)
 		}
 	}

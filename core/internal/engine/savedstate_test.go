@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -56,7 +56,7 @@ func TestWhatsKeptOfAThingGoesOnceItsFileIsLongGone(t *testing.T) {
 		told(t, a)
 		restarted(a)
 		at := time.Now().AddDate(0, 0, -days)
-		sets(a.graph, func(w state.Write) { a.graph.automation("standup").fileGone.Store(w, &at) })
+		sets(a.graph, func(w looper.Write) { a.graph.automation("standup").fileGone.Store(w, &at) })
 		if err := ranNamed(a, "forget automation standup once it's long gone"); err != nil {
 			t.Fatal(err)
 		}
@@ -134,7 +134,7 @@ func TestStateThatCantBeSavedIsAProblemOfItsThing(t *testing.T) {
 	if err := os.Remove(a.Layout.State()); err != nil {
 		t.Fatal(err)
 	}
-	must(t, a.graph.writer.apply(&isNeededNow{a.graph.automation("standup")}))
+	must(t, a.graph.apply(&isNeededNow{a.graph.automation("standup")}))
 	if saying() != nil || !exists(a.Layout.StateOf("automation:standup")) {
 		t.Fatal("still a problem once saved")
 	}

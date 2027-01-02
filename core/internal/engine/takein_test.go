@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -270,15 +270,14 @@ func TestEveryFileOfABigDropIsTakenInWhileTheDataFolderIsBusy(t *testing.T) {
 	var blocks atomic.Bool
 	p := newPipeline(t.Context(), a)
 	t.Cleanup(p.stop)
-	p.sequencer.Stands = func(h sequencer.Hook) bool {
+	p.a.graph.inside().BeforeEach(func(h *looper.Hook) {
 		if h == looker && blocks.CompareAndSwap(true, false) {
 			close(busy)
 			<-free
 		}
-		return a.graph.stands(h)
-	}
+	})
 	begun(t, p)
-	p.sequencer.Going.Wait()
+	p.a.graph.Going.Wait()
 	blocks.Store(true)
 	heardLast := make(chan struct{})
 	ctx, stop := context.WithCancel(context.Background())
@@ -315,7 +314,7 @@ func (s answersLate) names(l Layout) ([]string, error) {
 func TestACommandWaitsNoLongerThanItWantsForADataFolderThatDoesntAnswer(t *testing.T) {
 	a := testApp(t)
 	p := pipelineOf(t, a)
-	p.sequencer.Going.Wait()
+	p.a.graph.Going.Wait()
 	was, answers := fileStores, make(chan struct{})
 	fileStores = append([]fileStore{answersLate{was[0], answers}}, was[1:]...)
 	ctx, enough := context.WithTimeout(t.Context(), 50*time.Millisecond)
@@ -332,6 +331,6 @@ func TestACommandWaitsNoLongerThanItWantsForADataFolderThatDoesntAnswer(t *testi
 		defer func() { t.Log(<-settled) }()
 	}
 	close(answers)
-	p.sequencer.Going.Wait()
+	p.a.graph.Going.Wait()
 	fileStores = was
 }

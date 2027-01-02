@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -15,34 +15,34 @@ import (
 const HeartbeatTTL = 2 * occurrence.TickEvery
 
 func (n *appNode) judgesTheWhole(g *graph) {
-	g.judges(n, evaluating.Of3(g.hooksGoing(n), g.whatExists(), &n.lines, n.judged), butRemotes)
-	n.whole = g.evaluator(n, WithTheRemotes, evaluating.Of3(n.status, statusesAlong(&n.lines, onlyRemotes), n.grey(), n.withRemotes))
-	n.watched = g.evaluator(n, ShowsTheWatch, evaluating.Of4(n.whole, g.theTime(), g.devMode(), g.pagesShown(), lastingFrom))
+	g.judges(n, evaluating.Of3(g.hooksGoing(n), g.WhatExists(), n.ItsLines(), n.judged), butRemotes)
+	n.whole = looper.Evaluator(n, WithTheRemotes, evaluating.Of3(n.status, statusesAlong(n.ItsLines(), onlyRemotes), n.grey(), n.withRemotes))
+	n.watched = looper.Evaluator(n, ShowsTheWatch, evaluating.Of4(n.whole, g.theTime(), g.devMode(), g.pagesShown(), lastingFrom))
 	g.ends = append(g.ends, end{word: EndStatus, shows: n.watched, reached: n.whole})
 }
 
 func (n *appNode) grey() evaluating.Input[bool] {
-	return evaluating.Of2(&n.started, &n.heardAll, func(started, heardAll *bool) bool { return started == nil || heardAll == nil })
+	return evaluating.Of2(n.HasStarted(), &n.heardAll, func(started bool, heardAll *bool) bool { return !started || heardAll == nil })
 }
 
-func onlyRemotes(l line) bool {
-	_, is := l.to.(*remoteNode)
+func onlyRemotes(l looper.Line) bool {
+	_, is := l.To.(*remoteNode)
 	return is
 }
 
-func butRemotes(l line) bool { return !onlyRemotes(l) }
+func butRemotes(l looper.Line) bool { return !onlyRemotes(l) }
 
-func (n *appNode) judged(hooks hooksGo, exists []statustree.Node, lines *pointers[line]) statustree.Verdict {
+func (n *appNode) judged(hooks hooksGo, exists []looper.Thing, lines looper.Lines) statustree.Verdict {
 	v := judgesNothing(hooks)
 	v.Combines = appAndItsProviders{howMany[*providerNode](lines)}
 	v.Elements = slices.Clone(v.Elements)
 	for i := range v.Elements {
-		if v.Elements[i].Name != n.decider.Name() {
+		if v.Elements[i].Name != looper.KeepsWhatShouldExist {
 			continue
 		}
 		var heard []string
 		for _, x := range exists {
-			if _, implies := x.(implying); implies && x != statustree.Node(n) {
+			if _, implies := x.(looper.Implying); implies && x != looper.Thing(n) {
 				heard = append(heard, x.Key())
 			}
 		}
@@ -71,7 +71,7 @@ func (g *graph) devMode() evaluating.Input[bool] {
 }
 
 func (g *graph) pagesShown() evaluating.Input[[]product.Page] {
-	return evaluating.State(state.PartOf(configKey, itsContent), func() []product.Page {
+	return evaluating.State(looper.PartOf(configKey, itsContent), func() []product.Page {
 		installed, err := g.config().read().installedPages()
 		if err != nil {
 			return nil
@@ -81,16 +81,18 @@ func (g *graph) pagesShown() evaluating.Input[[]product.Page] {
 }
 
 func (g *graph) statusNow() (watched, error) {
-	return outputNow(g, g.theApp().watched)
+	return g.Now(g.theApp().watched)
 }
 
-func (n *appNode) stillHears() bool { return n.isShown() && n.heardAll.Load() == nil }
+func (n *appNode) stillHears() bool {
+	return evaluating.Now(n.HasStarted()) && n.heardAll.Load() == nil
+}
 
 func (g *graph) hasHeardAll() {
 	if g.theApp().heardAll.Load() != nil {
 		return
 	}
-	_ = g.writer.apply(&changeOf[*appNode]{g.theApp(), func(w state.Write, n *appNode) error { return n.heardAll.Holds(w, true) }})
+	_ = g.apply(&changeOf[*appNode]{g.theApp(), func(w looper.Write, n *appNode) error { return n.heardAll.Holds(w, true) }})
 }
 
 func (g *graph) lastWatched() (*pushedStatus, bool) {

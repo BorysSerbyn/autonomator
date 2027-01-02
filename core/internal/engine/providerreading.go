@@ -12,9 +12,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -33,7 +32,7 @@ type providerReading struct {
 	unreadSignIn      bool
 }
 
-func (n *providerNode) read(ctx context.Context, by sequencer.Fired) (ownChange[*providerNode], error) {
+func (n *providerNode) read(ctx context.Context, by looper.Fired) (looper.Change[*providerNode], error) {
 	def := n.definition.Load()
 	if def == nil || !n.enabled() && !readsAfresh(by) {
 		return nil, nil
@@ -64,7 +63,7 @@ func (n *providerNode) read(ctx context.Context, by sequencer.Fired) (ownChange[
 	if b.Usage().Kind() == usage.KindPlan {
 		r.statusLineMissing, err = statusLineMissing(env)
 	}
-	return func(w state.Write, n *providerNode) error {
+	return func(w looper.Write, n *providerNode) error {
 		n.cli.Store(w, env.KnownCLI)
 		n.signedOut.Store(w, signedOut)
 		return n.reading.Holds(w, r)
@@ -82,7 +81,7 @@ var whatItServes = func(ctx context.Context, on llm.ServesModels, named ...strin
 	return on.Served(ctx, named...)
 }
 
-func (n *providerNode) asksWhatItServes(ctx context.Context, by sequencer.Fired) (ownChange[*providerNode], error) {
+func (n *providerNode) asksWhatItServes(ctx context.Context, by looper.Fired) (looper.Change[*providerNode], error) {
 	def, r := n.definition.Load(), n.reading.Load()
 	if def == nil || r == nil || r.state.SignIn != "" || !n.enabled() && !readsAfresh(by) {
 		return nil, nil
@@ -101,7 +100,7 @@ func (n *providerNode) asksWhatItServes(ctx context.Context, by sequencer.Fired)
 		says = last
 	}
 	is := servedRead{says, readFor, time.Now()}
-	return func(w state.Write, n *providerNode) error { return n.served.Holds(w, is) }, nil
+	return func(w looper.Write, n *providerNode) error { return n.served.Holds(w, is) }, nil
 }
 
 type namesModels interface {
@@ -273,9 +272,10 @@ func (n *providerNode) enabled() bool { return n.paused.Load() == nil }
 
 func (n *providerNode) tendsItself(g *graph) {
 	on := evaluating.Of1(&n.paused, func(p *pause) bool { return p == nil })
-	g.check(n, does("check the provider "+n.name).shortly("check it").locally(), n.read, everyMinute.onlyWhile(on))
-	g.looksEvery(n, does("ask what the provider "+n.name+" serves").shortly("ask what it serves"), n.asksWhatItServes, everyMinute.onlyWhile(on), theModels.about(n.Key())).outdatedWhile(n.needsAsking)
-	n.usageReader = g.looksEvery(n, does("read how much of the provider "+n.name+" is used").shortly("read how much of it is used"), n.readsItsUsage, everyTick.onlyWhile(on), theUsage.about(n.Key())).outdatedWhile(n.needsCounting)
+	g.checks(n, here, looper.Does("check the provider "+n.name).Shortly("check it"), n.read, everyMinute.OnlyWhile(on))
+	g.looksEvery(n, wherever, looper.Does("ask what the provider "+n.name+" serves").Shortly("ask what it serves"), n.asksWhatItServes, everyMinute.OnlyWhile(on), theModels.about(n)).outdatedWhile(n.needsAsking)
+	n.usageReader = g.looksEvery(n, wherever, looper.Does("read how much of the provider "+n.name+" is used").Shortly("read how much of it is used"), n.readsItsUsage, everyTick.OnlyWhile(on), theUsage.about(n))
+	n.usageReader.outdatedWhile(n.needsCounting)
 }
 
 func statusLineMissing(e llm.Env) (bool, error) {

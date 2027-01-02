@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -53,7 +53,7 @@ func TestARestartMissesWhatCameDueWhileItWasDownAndNothingTwice(t *testing.T) {
 		ids = append(ids, f.ID)
 	}
 	n := a.graph.automation("sheet")
-	sets(a.graph, func(w state.Write) { must(t, n.history().drops(w, ids[:len(ids)-1]...)) })
+	sets(a.graph, func(w looper.Write) { must(t, n.history().drops(w, ids[:len(ids)-1]...)) })
 	a.graph.savedAtStop()
 	a = a.reloaded(t)
 	ticksOf(t, a)(aDayLater.Add(2 * time.Minute))
@@ -88,7 +88,7 @@ func TestWhatIWasToldIsRedIsKeptByItsNotification(t *testing.T) {
 	tell := func(red bool) {
 		t.Helper()
 		n := reporters.Notice{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: "sheet"}, About: "automation:sheet", Red: red}
-		if err := a.graph.writer.apply(Notification{Notice: n}); err != nil {
+		if err := a.graph.apply(Notification{Notice: n}); err != nil {
 			t.Fatal(err)
 		}
 		for _, n := range a.graph.notifyTool().notices().Kept() {
@@ -132,7 +132,7 @@ func TestNothingIsSavedWhileNothingHappens(t *testing.T) {
 	happening := func() {
 		now = now.Add(30 * time.Second)
 		tick(now)
-		must(t, a.graph.writer.apply(&streamReading{Name: cal, Read: streams.Read{At: now, Polled: true}}, toldByTheApp(watchingForWakes.Saying(woke{at: now}))))
+		must(t, a.graph.apply(&streamReading{Name: cal, Read: streams.Read{At: now, Polled: true}}, toldByTheApp(watchingForWakes.Saying(woke{at: now}))))
 	}
 	happening()
 	before := saved()

@@ -16,7 +16,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
@@ -268,7 +268,7 @@ type templatesTaken struct {
 	At        time.Time
 }
 
-func (c *templatesTaken) apply(w state.Write, g *graph) error {
+func (c *templatesTaken) apply(w looper.Write, g *graph) error {
 	of := map[string]needsTrust{}
 	for id := range c.Records {
 		o, err := g.installedAs(id)
@@ -295,7 +295,7 @@ func (c *templatesTaken) apply(w state.Write, g *graph) error {
 		return err
 	}
 	for _, id := range c.TurnOn {
-		if n, pauses := g.exists.At(id).(pausable); pauses {
+		if n, pauses := g.thingAt(id).(pausable); pauses {
 			n.pausing().Store(w, nil)
 		}
 	}

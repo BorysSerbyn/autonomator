@@ -5,39 +5,39 @@ import (
 	"slices"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
-func (n *automation) hearsWhatsInItsFile(def *automationDefinition) []fromOutside {
-	on := []fromOutside{{Stream: whatsAskedFor, Event: aRun}}
+func (n *automation) hearsWhatsInItsFile(def *automationDefinition) []looper.FromOutside {
+	on := []looper.FromOutside{onEventOf(whatsAskedFor, aRun)}
 	if !def.runs() {
 		return on
 	}
 	if c := def.Config; c.Schedule != "" {
-		on = append(on, fromOutside{Stream: theClock, Event: string(c.Schedule)})
+		on = append(on, onSchedule(c.Schedule))
 	}
 	if def.On != nil {
-		on = append(on, fromOutside{Stream: def.On.Stream, Event: def.On.Type})
+		on = append(on, onEventOf(def.On.Stream, def.On.Type))
 	}
 	if def.Config.Expect.Set() {
-		on = append(on, onStream(theClock))
+		on = append(on, clockTicks.Any())
 	}
 	return on
 }
 
-func (n *automation) runsForWhatItHears(_ context.Context, by sequencer.Fired) (toOutside, error) {
+func (n *automation) runsForWhatItHears(by looper.Fired) looper.Job {
 	ev := by.Events[0]
 	if ev.Stream == whatsAskedFor {
-		return toOutside{job: n.jobFor(whatsAsked(observed(ev)))}, nil
+		return n.g.handsOver(n.jobFor(whatsAsked(observed(ev))))
 	}
 	if due := n.isDueFor(ev); !due.Empty() && n.listens() {
-		return toOutside{job: n.jobFor(due, nil)}, nil
+		return n.g.handsOver(n.jobFor(due, nil))
 	}
-	return toOutside{}, nil
+	return looper.Job{}
 }
 
-func (n *automation) isDueFor(came sequencer.Event) (due occurrence.Actual) {
+func (n *automation) isDueFor(came looper.Event) (due occurrence.Actual) {
 	def := n.runnable()
 	t, ticked := came.Says.(occurrence.Tick)
 	switch {
@@ -85,11 +85,9 @@ func (g *graph) lacksAutomations() bool {
 	return !g.dataFolder().looked(Hooks) && anyOf(all[*automation](g), func(n *automation) bool { return !n.TakenIn() })
 }
 
-func (g *graph) handsOn(evs []sequencer.Event) { g.sequencer.Takes(g.sequencer.WaitsUnder(), evs...) }
-
 func (g *graph) onceWhoHearsItIsKnown(ctx context.Context, stream string) error {
 	if _, read := g.streamCalled(stream); !read.hasLog() {
 		return nil
 	}
-	return g.state.Until(ctx, func() bool { return !g.lacksAutomations() })
+	return g.Until(ctx, func() bool { return !g.lacksAutomations() })
 }

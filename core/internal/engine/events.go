@@ -1,21 +1,21 @@
 package engine
 
 import (
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 type request struct{ what string }
 
-func eventsOn(stream string, evs ...occurrence.Observed) []sequencer.Event {
-	each := make([]sequencer.Event, len(evs))
+func eventsOn(stream string, evs ...occurrence.Observed) []looper.Event {
+	each := make([]looper.Event, len(evs))
 	for i := range evs {
-		each[i] = sequencer.Event{Stream: stream, ID: evs[i].ID, Says: &evs[i]}
+		each[i] = looper.Event{Stream: stream, ID: evs[i].ID, Says: &evs[i]}
 	}
 	return each
 }
 
-func observed(ev sequencer.Event) (is occurrence.Observed) {
+func observed(ev looper.Event) (is occurrence.Observed) {
 	switch says := ev.Says.(type) {
 	case *occurrence.Observed:
 		is = *says

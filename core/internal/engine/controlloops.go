@@ -5,89 +5,89 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/pings"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/outside"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
-func (n *Stream) tend(g *graph) {
+func (n *Stream) Tend() {
+	g := n.g
 	g.tendInstalled(n)
-	g.prunes(n, does("prune the log of stream "+n.name).shortly("prune its log"), pruneLog(n, func(n *Stream) *stateAndLog { return &n.stateAndLog }))
-	g.judges(n, evaluating.Of6(n.readsItsFile(g, n), &n.unmoved, &n.paused, &n.read, n.whoListensNow(), g.hooksGoing(n), n.judged))
+	g.prunes(n, looper.Does("prune the log of stream "+n.name).Shortly("prune its log"), pruneLog(n, func(n *Stream) *stateAndLog { return &n.stateAndLog }))
+	g.judges(n, evaluating.Of6(n.readsItsFile(n), &n.unmoved, &n.paused, &n.read, n.whoListensNow(), g.hooksGoing(n), n.judged))
 	g.describes(n, evaluating.Of5(n.status, n.file, &n.paused, &n.read, needsOfIts(n), n.described))
-	n.row = g.evaluator(n, ItsRow, evaluating.Of5(n.status, n.file, &n.unloaded, n.description, g.theApp().grey(), n.asRow))
-	g.runs(n, "it", does("start and stop stream "+n.name).shortly("start and stop it"), func(n *Stream) *streamGoal { return &n.goal }, n.shouldRun(), n.opens)
-	g.polls(n)
+	n.row = looper.Evaluator(n, ItsRow, evaluating.Of5(n.status, n.file, &n.unloaded, n.description, g.theApp().grey(), n.asRow))
+	n.runs = runs(n, n.name, "it", looper.Does("start and stop stream "+n.name).Shortly("start and stop it"), n.shouldRun(), n.opens)
+	n.isPolled()
 }
 
-func (n *appStream) tend(g *graph) {
+func (n *appStream) Tend() {
+	g := n.g
 	if n.from != nil {
 		g.loggedStream(n, n.name, n.from(g))
 	}
 	g.judges(n, evaluating.Of1(g.hooksGoing(n), judgesNothing))
 }
 
-func (n *automation) tend(g *graph) {
-	g.asksToExist(n, state.PartOf(n.Key(), theJobs))
-	n.automates(g)
+func (n *automation) Tend() {
+	g := n.g
+	n.ImpliesByIts(theJobs)
+	n.automates()
 	g.tendInstalled(n)
-	n.keepsSinceWhenItsOn(g)
-	n.makesUpForWhatItMissed(g)
-	n.catchesUpWhenAsked(g)
-	g.looksEvery(n, does("read the ping address of automation "+n.name).shortly("read its ping address"), n.readPing, everyMinute.onlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hearsPings))).outdatedWhile(n.awaitsPing)
-	g.check(n, does("check the folder automation "+n.name+" runs in").shortly("check its folder").forAtMost(folderAnswersWithin).stuckInItsThingsWords().locally(), n.checkFolder, everyMinute.onlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hasAFolder))).outdatedWhile(n.folderUnchecked)
-	g.actuator(n, does("make the ping address of automation "+n.name).shortly("make its ping address"), said.Text{}, pace{retryAfter: pingIDRetry}, n.makesItsPing, changeTo(n).onlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hearsPings)))
-	g.covers(n, howCatchUpsWent, changeToWhatIts(n, &n.caughtUp))
+	n.keepsSinceWhenItsOn()
+	n.makesUpForWhatItMissed()
+	n.catchesUpWhenAsked()
+	g.looksEvery(n, wherever, looper.Does("read the ping address of automation "+n.name).Shortly("read its ping address"), n.readPing, everyMinute.OnlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hearsPings))).outdatedWhile(n.awaitsPing)
+	checksFolder := g.checks(n, here, looper.Does("check the folder automation "+n.name+" runs in").Shortly("check its folder").Within(folderAnswersWithin), n.checkFolder, everyMinute.OnlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hasAFolder)))
+	checksFolder.outdatedWhile(n.folderUnchecked)
+	n.stuckInItsWords = checksFolder.Hook
+	looper.Actuator(n, looper.Does("make the ping address of automation "+n.name).Shortly("make its ping address"), looper.Pace{RetryAfter: pingIDRetry}, n.makesItsPing, looper.ChangeTo(n).OnlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hearsPings)))
+	looper.Covers(n, howCatchUpsWent, looper.ChangeToWhatIts(n, &n.caughtUp))
 	g.judgesAutomation(n)
-	g.controller(n, does("say that automation "+n.name+" still owes something once it may run").shortly("say it still owes something once it may run"), n.saysItStillOwes, outputOf(n.status))
+	looper.Controller(n, looper.Does("say that automation "+n.name+" still owes something once it may run").Shortly("say it still owes something once it may run"), n.saysItStillOwes, looper.OutputOf(n.status))
 }
 
-func (n *automation) automates(g *graph) {
-	h := n.automator
-	h.g, h.node, h.triggers, h.act = g, n, evaluating.Of1(&n.definition, n.hearsWhatsInItsFile), n.runsForWhatItHears
+func (n *automation) automates() {
+	n.automator = looper.Automator(n, looper.Does(n.name), n.runsForWhatItHears, evaluating.Of1(&n.definition, n.hearsWhatsInItsFile))
 }
 
-func (n *automation) makesUpForWhatItMissed(g *graph) {
+func (n *automation) makesUpForWhatItMissed() {
 	its := &runHistory{name: n.name}
-	n.runsMissed = g.actuator(n, does("run what automation "+n.name+" missed").shortly("run what it missed"), said.Text{}, pace{}, n.runsWhatItMissed,
-		g.covers(n, changeToIts(n, "what it may have missed").shownAsOf(its), changeToIts(n, stillOwes), changeToIts(n, theJobs), changeToIts(its, theRuns), changeToIts(its, theUnfiled)))
+	n.runsMissed = looper.Actuator(n, looper.Does("run what automation "+n.name+" missed").Shortly("run what it missed"), looper.Pace{}, n.runsWhatItMissed,
+		looper.Covers(n, looper.ChangeToIts(n, "what it may have missed").ShownAsOf(its), looper.ChangeToIts(n, stillOwes), looper.ChangeToIts(n, theJobs), looper.ChangeToIts(its, theRuns), looper.ChangeToIts(its, theUnfiled)))
 }
 
-func (n *automation) catchesUpWhenAsked(g *graph) {
+func (n *automation) catchesUpWhenAsked() {
 	its := &runHistory{name: n.name}
 	told, asked := evaluating.Of1(&n.told, (*toldOfGaps).anything), evaluating.Of1(&n.told, (*toldOfGaps).toCatchUp)
-	g.controller(n, does("settle the gaps of automation "+n.name).shortly("settle its gaps"), n.settlesItsGaps, g.covers(n, changeToIts(n, "what settles its gaps").shownAsOf(its), changeTo(n), changeToIts(its, theGaps)).onlyWhile(told))
-	n.runsGaps = g.actuator(n, does("catch up on the gaps of automation "+n.name).shortly("catch up on its gaps"), said.Text{}, pace{}, n.catchesUpOnItsGaps,
-		g.covers(n, changeToIts(n, "what it may catch up on").shownAsOf(its), changeTo(n), changeToIts(n, stillOwes), changeToIts(n, theJobs), changeToIts(its, theGaps), changeToIts(its, theUnfiled)).onlyWhile(asked))
+	looper.Controller(n, looper.Does("settle the gaps of automation "+n.name).Shortly("settle its gaps"), n.settlesItsGaps, looper.Covers(n, looper.ChangeToIts(n, "what settles its gaps").ShownAsOf(its), looper.ChangeTo(n), looper.ChangeToIts(its, theGaps)).OnlyWhile(told))
+	n.runsGaps = looper.Actuator(n, looper.Does("catch up on the gaps of automation "+n.name).Shortly("catch up on its gaps"), looper.Pace{}, n.catchesUpOnItsGaps,
+		looper.Covers(n, looper.ChangeToIts(n, "what it may catch up on").ShownAsOf(its), looper.ChangeTo(n), looper.ChangeToIts(n, stillOwes), looper.ChangeToIts(n, theJobs), looper.ChangeToIts(its, theGaps), looper.ChangeToIts(its, theUnfiled)).OnlyWhile(asked))
 }
 
-func (n *runHistory) tend(g *graph) {
-	n.looker = g.controller(n, does("look back for the gaps of automation "+n.name).shortly("look back for its gaps"), n.looksBackForGaps, fromStateChange{part: automationKey + n.name, of: automationKey + n.name})
+func (n *runHistory) Tend() {
+	g := n.g
 	of := &automation{}
 	of.name = n.name
-	g.controller(n, does("turn away what automation "+n.name+" won't run").shortly("turn away what it won't run"), n.turnsAwayWhatWontRun, g.covers(n, changeToIts(n, "what it may not run any more").shownAsOf(of), changeToIts(of, theJobs), changeToIts(of, stillOwes), changeTo(of)))
-	g.controller(n, does("end the runs of automation "+n.name+" that a crash cut off").shortly("end what a crash cut off"), n.endsWhatACrashCutOff, changeToIts(n, theRuns))
-	g.controller(n, does("look whether the history of automation "+n.name+" can be saved again").shortly("look whether it can be saved"), n.looksWhetherItCanBeSaved, changeToIts(n, theUnfiled)).pace = pace{atMostEvery: fileAgain}
-	g.prunes(n, does("prune the history of automation "+n.name).shortly("prune it"), n.prune)
-	g.covers(n, whatRunsCost, changeToWhatIts(n, &n.costing))
+	n.looker = looper.Controller(n, looper.Does("look back for the gaps of automation "+n.name).Shortly("look back for its gaps"), n.looksBackForGaps, looper.ChangeTo(of))
+	looper.Controller(n, looper.Does("turn away what automation "+n.name+" won't run").Shortly("turn away what it won't run"), n.turnsAwayWhatWontRun, looper.Covers(n, looper.ChangeToIts(n, "what it may not run any more").ShownAsOf(of), looper.ChangeToIts(of, theJobs), looper.ChangeToIts(of, stillOwes), looper.ChangeTo(of)))
+	looper.Controller(n, looper.Does("end the runs of automation "+n.name+" that a crash cut off").Shortly("end what a crash cut off"), n.endsWhatACrashCutOff, looper.ChangeToIts(n, theRuns))
+	looper.Controller(n, looper.Does("look whether the history of automation "+n.name+" can be saved again").Shortly("look whether it can be saved").Paced(looper.Pace{AtMostEvery: fileAgain}), n.looksWhetherItCanBeSaved, looper.ChangeToIts(n, theUnfiled))
+	g.prunes(n, looper.Does("prune the history of automation "+n.name).Shortly("prune it"), n.prune)
+	looper.Covers(n, whatRunsCost, looper.ChangeToWhatIts(n, &n.costing))
 	g.judges(n, evaluating.Of2(&n.unfiled.why, g.hooksGoing(n), n.judged))
 }
 
-func (n *appNode) tend(g *graph) {
-	n.keeper = g.controls(n, sequencer.Builder, does("keep the subscriptions"), deciding[*appNode](n.keepsTheSubscriptions).once(), changeToIts(n, whoseListsMoved))
-	g.actuator(n, does("stop the streams of what's gone"), said.Text{}, pace{}, g.stopStreamsOfWhatsGone, changeTo(n))
-	n.decider = g.builder(n, does("keep "+whatShouldExist), keepWhatShouldExist, changeToIts(n, whatsAskedToExist))
-	n.maker = g.builder(n, does("make "+whatShouldExist), makeWhatShouldExist(n, g.listensToWhatCame), changeToIts(n, whatShouldExist))
-	g.controller(n, does("say who still owes something after its turn"), n.saysWhoStillOwes, changeToIts(&clockStream{}, theTick))
-	n.rememberer = g.controls(n, sequencer.Unawaited, does("remember the last changes"), deciding[*appNode](n.remembersWhatsOver).once(), changeToIts(n, aChangeIsOver))
-	g.actuator(n, does("show the last changes"), said.Text{}, pace{}, g.showsWhoFollows(askEvaluators, askLastChange), changeToIts(n, theLastChanges))
-	g.actuator(n, does("show the jobs"), said.Text{}, pace{}, g.showsWhoFollows(askAtWork, askLastChange), changeToIts(n, theJobs))
-	n.keepsItsLogShort(g)
-	n.appKeepers = g.evaluator(n, "what may keep an app open", g.whatMayKeepApps())
+func (n *appNode) Tend() {
+	g := n.g
+	looper.Controller(n, looper.Does("say who still owes something after its turn"), n.saysWhoStillOwes, looper.ChangeToIts(&clockStream{}, theTick))
+	n.KeepsTheLastChanges(g.whatReachesThem)
+	looper.Actuator(n, looper.Does("show the last changes"), looper.Pace{}, g.showsWhoFollows(askEvaluators, askLastChange), looper.ChangeToIts(n, looper.TheLastChanges))
+	looper.Actuator(n, looper.Does("show the jobs"), looper.Pace{}, g.showsWhoFollows(askAtWork, askLastChange), looper.ChangeToIts(n, theJobs))
+	n.keepsItsLogShort()
+	n.appKeepers = looper.Evaluator(n, "what may keep an app open", g.whatMayKeepApps())
 	n.judgesTheWhole(g)
 	n.saysWhatDayItIs(g)
 	n.gathersNotifications(g)
@@ -95,166 +95,184 @@ func (n *appNode) tend(g *graph) {
 	n.listsRemotes(g)
 	n.listsProviders(g)
 	n.saysWhatsLeftToSetUp(g)
-	g.reporter(n, does(LogsTheStatus), g.toLog, outputOf(n.whole).onlyWhile(evaluating.Of1(&n.running, isKept)))
-	g.reporter(n, does("show the watch"), toWhoFollows[watched](g, askWatch), outputOf(n.watched))
+	looper.Reporter(n, looper.Does(LogsTheStatus), g.toLog, looper.OutputOf(n.whole).OnlyWhile(n.HasBegun()))
+	looper.Reporter(n, looper.Does("show the watch"), toWhoFollows[watched](g, askWatch), looper.OutputOf(n.watched))
 	g.notifications = g.letsFollow(askNotifications, n, n.notifications, g.among)
 	g.letsFollow(askAutomations, n, n.hookRows, (*RowsWithRemotes[HookFacts]).part).pace = betweenLists
 	g.letsFollow(askStreams, n, n.streamRows, (*RowsWithRemotes[StreamFacts]).part).pace = betweenLists
 }
 
-func (n *configFile) tend(g *graph) {
-	g.taker(n, does("take in the config file").shortly(takeInIts), n.takeConfig, g.fileOf(n))
+func (n *configFile) Tend() {
+	g := n.g
+	takesItIn(n, looper.Does("take in the config file").Shortly(takeInIts), n.takeConfig, g.fileOf(n))
 	g.judges(n, evaluating.Of3(&n.content, &n.taken, g.hooksGoing(n), configJudged))
 }
 
-func (n *notifyTool) tend(g *graph) {
-	g.prunes(n, does("prune the notifications"), n.pruneNotices)
+func (n *notifyTool) Tend() {
+	g := n.g
+	g.prunes(n, looper.Does("prune the notifications"), n.pruneNotices)
 	app := g.theApp()
-	g.controller(n, does(NotifiesOfTheStatus), n.notifiesOfTheStatus, outputOf(app.whole).onlyWhile(evaluating.Of1(&app.running, isKept)))
-	g.controller(n, does("say how a catch-up went"), n.saysHowCatchUpsWent, howCatchUpsWent)
-	g.controller(n, does("say the app was updated"), n.fileUpdateNotice, changeTo(&appUpdate{}))
-	g.controller(n, does("forget what was last told of what's gone"), n.forgetToldOfGone, g.covers(n, changeToIts(n, "what may be gone").shownAsOf(&appNode{}), changeToIts(&dataFolder{}, whichAreUnread), changeToIts(&appNode{}, whatExists)))
+	looper.Controller(n, looper.Does(NotifiesOfTheStatus), n.notifiesOfTheStatus, looper.OutputOf(app.whole).OnlyWhile(app.HasBegun()))
+	looper.Controller(n, looper.Does("say how a catch-up went"), n.saysHowCatchUpsWent, howCatchUpsWent)
+	looper.Controller(n, looper.Does("say the app was updated"), n.fileUpdateNotice, looper.ChangeTo(&appUpdate{}))
+	looper.Controller(n, looper.Does("forget what was last told of what's gone"), n.forgetToldOfGone, looper.Covers(n, looper.ChangeToIts(n, "what may be gone").ShownAsOf(&appNode{}), looper.ChangeToIts(&dataFolder{}, whichAreUnread), looper.ChangeToIts(&appNode{}, looper.WhatExists)))
 	g.judges(n, evaluating.Of2(&n.why, g.hooksGoing(n), notifyToolJudged))
 	g.describes(n, evaluating.Fixed(DependencyFacts{}))
 }
 
-func (n *appUpdate) tend(g *graph) {
+func (n *appUpdate) Tend() {
+	g := n.g
 	g.stream(n, watchingTheUpdate, always(watching(func() []string { return []string{g.app.Layout.UpdateProgress()} })))
-	g.looksEvery(n, does("read the latest release").forAtMost(releaseReadTimeout+time.Minute), n.readRelease, everyHour)
-	g.check(n, does("read the update").locally(), n.readUpdate, everyTick, onStream(watchingTheUpdate))
-	g.controller(n, does("decide when to update"), n.decideUpdate, changeTo(n))
-	g.actuator(n, does("install updates"), said.Text{}, pace{}, n.install, changeTo(n))
+	g.looksEvery(n, wherever, looper.Does("read the latest release").Within(releaseReadTimeout+time.Minute), n.readRelease, everyHour)
+	g.checks(n, here, looper.Does("read the update"), n.readUpdate, everyTick, watchingTheUpdate.Any())
+	looper.Controller(n, looper.Does("decide when to update"), n.decideUpdate, looper.ChangeTo(n))
+	looper.Actuator(n, looper.Does("install updates"), looper.Pace{}, n.install, looper.ChangeTo(n))
 	g.judges(n, evaluating.Of3(&n.attempt, g.theTime(), g.hooksGoing(n), appUpdateJudged))
 	n.saysWhereItStands(g)
 }
 
-func (n *spending) tend(g *graph) {
-	g.prunes(n, does("prune the week's spend"), n.pruneSpend)
-	g.controller(n, does("count what runs cost"), n.countsWhatRunsCost, whatRunsCost)
+func (n *spending) Tend() {
+	g := n.g
+	g.prunes(n, looper.Does("prune the week's spend"), n.pruneSpend)
+	looper.Controller(n, looper.Does("count what runs cost"), n.countsWhatRunsCost, whatRunsCost)
 	g.judges(n, evaluating.Of2(&n.unspent.why, g.hooksGoing(n), spendingJudged))
 }
 
-func (n *loginShell) tend(g *graph) {
-	g.check(n, does("read the login shell's PATH"), readLoginPath, everyHour.notBefore(g.looks()), everyMinute.onlyWhile(g.aProvidersCLIIsMissing()).notBefore(g.looks()))
-	n.keeper = g.actuator(n, does("use the login shell's PATH"), said.Text{}, pace{retryAfter: loginPathAgain}, n.use, changeToWhatIts(n, &n.read))
+func (n *loginShell) Tend() {
+	g := n.g
+	g.checks(n, wherever, looper.Does("read the login shell's PATH"), readLoginPath, everyHour.NotBefore(g.theApp().MayLook()), everyMinute.OnlyWhile(g.aProvidersCLIIsMissing()).NotBefore(g.theApp().MayLook()))
+	n.keeper = looper.Actuator(n, looper.Does("use the login shell's PATH"), looper.Pace{RetryAfter: loginPathAgain}, n.use, looper.ChangeToWhatIts(n, &n.read))
 	g.judges(n, evaluating.Of2(&n.read, g.hooksGoing(n), loginShellJudged))
 }
 
-func (n *mcpEndpoint) tend(g *graph) {
+func (n *mcpEndpoint) Tend() {
+	g := n.g
 	g.stream(n, servingMCP, g.servesMCP()).fix = said.T("fix what it says: it's tried again every few minutes")
-	g.sensor(n, does("read where MCP is served"), readWhereMCPIsServed, onStream(servingMCP))
-	g.check(n, does("check the MCP connection"), n.readMCPEndpoint, everyTick)
-	g.actuator(n, does("connect the MCP server"), said.T(said.Cmd("mcp", "connect")), pace{retryAfter: mcpEndpointEvery}, n.connect, changeTo(n))
+	looper.Sensor(n, looper.Does("read where MCP is served"), readWhereMCPIsServed, servingMCP.Any())
+	g.checks(n, wherever, looper.Does("check the MCP connection"), n.readMCPEndpoint, everyTick)
+	n.fixedBy(said.T(said.Cmd("mcp", "connect")), looper.Actuator(n, looper.Does("connect the MCP server"), looper.Pace{RetryAfter: mcpEndpointEvery}, n.connect, looper.ChangeTo(n)))
 	g.judges(n, evaluating.Of1(g.hooksGoing(n), judgesNothing))
 }
 
-func (n *pingAddresses) tend(g *graph) {
+func (n *pingAddresses) Tend() {
+	g := n.g
 	g.loggedStream(n, pings.Stream.Name, g.pinging(n))
 	g.judges(n, evaluating.Of1(g.hooksGoing(n), judgesNothing))
 }
 
-func (n *clockStream) tend(g *graph) {
+func (n *clockStream) Tend() {
+	g := n.g
 	g.stream(n, clockTicks, always(ticks)).doing = tellingTheTime
-	g.stream(n, itsTime, always(timesUp(occurrence.TickEvery, time.Minute, 5*time.Minute, time.Hour))).doing = tellingTheTime
-	g.stream(n, eachSecond, reads(evaluating.State(state.PartOf(n.Key(), itsListeners), func() bool { return len(g.sequencer.WhoHears(eachSecond)) > 0 }), func(bool) outside.Bringing[time.Duration] { return timesUp(time.Second) })).doing = tellingTheTime
+	g.stream(n, looper.ItsTime, always(timesUp(occurrence.TickEvery, time.Minute, 5*time.Minute, time.Hour))).doing = tellingTheTime
+	g.stream(n, eachSecond, reads(evaluating.State(looper.PartOf(n.Key(), looper.WhoListensToIt), func() bool { return len(g.WhoListensTo(string(eachSecond))) > 0 }), func(bool) looper.Bringing[time.Duration] { return timesUp(time.Second) })).doing = tellingTheTime
 	g.stream(n, watchingForWakes, always(wakes))
-	g.sensor(n, does("read the wakes"), readWakes, onStream(watchingForWakes))
-	g.sensor(n, does("read the time"), readTime, onStream(theClock))
+	looper.Sensor(n, looper.Does("read the wakes"), readWakes, watchingForWakes.Any())
+	looper.Sensor(n, looper.Does("read the time"), readTime, clockTicks.Any())
 	g.judges(n, evaluating.Of1(g.hooksGoing(n), judgesNothing))
 }
 
-func (n *permissionSystem) tend(g *graph) {
+func (n *permissionSystem) Tend() {
+	g := n.g
 	g.stream(n, followingRequests, always(g.followRequests))
-	g.check(n, does("check permissions").locally(), checkPermissions, everyMinute, onStream(followingRequests))
+	g.checks(n, here, looper.Does("check permissions"), checkPermissions, everyMinute, followingRequests.Any())
 	g.judges(n, evaluating.Of1(g.hooksGoing(n), judgesNothing))
 }
 
-func (n *Permission) tend(g *graph) {
-	g.taker(n, does("take the answer about the "+n.id+" permission").shortly("take its answer"), takeAnswer, changeTo(&permissionSystem{}))
-	g.actuator(n, does("ask for the "+n.id+" permission").shortly("ask for it").forAtMost(followFor), said.Text{}, pace{}, n.ask, changeTo(n))
+func (n *Permission) Tend() {
+	g := n.g
+	takesItIn(n, looper.Does("take the answer about the "+n.id+" permission").Shortly("take its answer"), takeAnswer, looper.ChangeTo(&permissionSystem{}))
+	looper.Actuator(n, looper.Does("ask for the "+n.id+" permission").Shortly("ask for it").Within(followFor), looper.Pace{}, n.ask, looper.ChangeTo(n))
 	g.judges(n, evaluating.Of2(&n.state, g.hooksGoing(n), n.judged))
 	g.describes(n, evaluating.Of2(n.status, &n.state, n.described))
 }
 
-func (n *SignIn) tend(g *graph) {
-	g.check(n, does("check the sign-in "+n.name).shortly("check it").locally(), n.read, everyMinute).outdatedWhile(n.isToBeRead)
+func (n *SignIn) Tend() {
+	g := n.g
+	g.checks(n, here, looper.Does("check the sign-in "+n.name).Shortly("check it"), n.read, everyMinute).outdatedWhile(n.isToBeRead)
 	g.judges(n, evaluating.Of2(&n.state, g.hooksGoing(n), n.judged))
 	g.describes(n, evaluating.Of2(n.status, &n.state, n.described))
 }
 
 const takeInIts = "take in what's mine"
 
-func (n *Plugin) tend(g *graph) {
+func (n *Plugin) Tend() {
+	g := n.g
 	g.tendInstalled(n)
-	g.check(n, does("check the plugin "+n.name).shortly("check it").forAtMost(2*plugins.TrialTimeout), n.tryReaching, everyMinute)
-	g.controller(n, does("heed a new sign-in to the plugin "+n.name).shortly("heed a new sign-in"), n.heedsSignIn, changeTo(&SignIn{name: n.name}))
-	g.judges(n, evaluating.Of3(n.readsItsFile(g, n), &n.reach, g.hooksGoing(n), n.judged))
+	g.checks(n, wherever, looper.Does("check the plugin "+n.name).Shortly("check it").Within(2*plugins.TrialTimeout), n.tryReaching, everyMinute)
+	looper.Controller(n, looper.Does("heed a new sign-in to the plugin "+n.name).Shortly("heed a new sign-in"), n.heedsSignIn, looper.ChangeTo(&SignIn{name: n.name}))
+	g.judges(n, evaluating.Of3(n.readsItsFile(n), &n.reach, g.hooksGoing(n), n.judged))
 	g.describes(n, evaluating.Of3(n.status, n.file, &n.reach, n.described))
 }
 
-func (n *ExternalApp) tend(g *graph) {
+func (n *ExternalApp) Tend() {
+	g := n.g
 	g.tendInstalled(n)
-	g.check(n, does("check the app "+n.name).shortly("check it"), n.read, everyTick, everySecond.onlyWhile(evaluating.Of1(&n.goal, (*appGoal).isUnmet)).heardOnlyIf(n.mayHaveJustMoved)).outdatedWhile(n.isToBeRead)
-	g.judges(n, evaluating.Of5(n.readsItsFile(g, n), &n.running, &n.claims, &g.theApp().comesWith, g.hooksGoing(n), n.judged))
+	g.checks(n, wherever, looper.Does("check the app "+n.name).Shortly("check it"), n.read, everyTick, everySecond.OnlyWhile(evaluating.Of1(&n.goal, (*appGoal).isUnmet)).OnlyIf(n.mayHaveJustMoved)).outdatedWhile(n.isToBeRead)
+	g.judges(n, evaluating.Of5(n.readsItsFile(n), &n.running, &n.claims, &g.theApp().comesWith, g.hooksGoing(n), n.judged))
 	g.describes(n, evaluating.Of4(n.status, n.file, &n.running, &n.claims, n.described))
-	n.decider = g.goalOf(n, "whether it should be open", n.shouldBe(n.keptOpenByEach()), func(n *ExternalApp) *state.NamedValue[appGoal] { return &n.goal })
-	n.keeper = g.actuator(n, does("keep "+n.name+" open").shortly("keep it open").forAtMost(broughtWithin), said.T(said.Cmd("apps", "open", n.name)), pace{retryAfter: appRetry}, n.comesInLine, changeToWhatIts(n, &n.goal))
+	n.decider = looper.Decides(n, goal(n, "whether it should be open"), n.shouldBe(n.keptOpenByEach()), &n.goal)
+	n.keeper = n.fixedBy(said.T(said.Cmd("apps", "open", n.name)), looper.Actuator(n, looper.Does("keep "+n.name+" open").Shortly("keep it open").Within(broughtWithin), looper.Pace{RetryAfter: appRetry}, n.comesInLine, looper.ChangeToWhatIts(n, &n.goal)))
 }
 
-func (n *Dataset) tend(g *graph) {
+func (n *Dataset) Tend() {
+	g := n.g
 	g.tendInstalled(n)
-	g.check(n, does("check the dataset "+n.name).shortly("check it").forAtMost(looksWithin), n.checkFiles, everyMinute).outdatedWhile(n.isToBeLookedAt)
-	g.actuator(n, does("tidy the dataset "+n.name).shortly("tidy it").forAtMost(looksWithin), said.T("let the app write there, and it's tried again by itself"), pace{retryAfter: tidiesAgain}, n.tidies, changeTo(n))
-	g.actuator(n, does("convert what's in the dataset "+n.name).shortly("convert what's in it").forAtMost(looksWithin+ConvertsWithin+time.Minute), n.convertFix(), pace{}, n.converts, changeTo(n))
-	g.judges(n, evaluating.Of3(n.readsItsFile(g, n), &n.files, g.hooksGoing(n), n.judged))
+	g.checks(n, wherever, looper.Does("check the dataset "+n.name).Shortly("check it").Within(looksWithin), n.checkFiles, everyMinute).outdatedWhile(n.isToBeLookedAt)
+	n.fixedBy(said.T("let the app write there, and it's tried again by itself"), looper.Actuator(n, looper.Does("tidy the dataset "+n.name).Shortly("tidy it").Within(looksWithin), looper.Pace{RetryAfter: tidiesAgain}, n.tidies, looper.ChangeTo(n)))
+	n.fixedBy(n.convertFix(), looper.Actuator(n, looper.Does("convert what's in the dataset "+n.name).Shortly("convert what's in it").Within(looksWithin+ConvertsWithin+time.Minute), looper.Pace{}, n.converts, looper.ChangeTo(n)))
+	g.judges(n, evaluating.Of3(n.readsItsFile(n), &n.files, g.hooksGoing(n), n.judged))
 	g.describes(n, evaluating.Of3(n.status, n.file, &n.files, n.described))
 }
 
-func (n *remoteNode) tend(g *graph) {
+func (n *remoteNode) Tend() {
+	g := n.g
 	g.stream(n, n.following(), n.follows(g.settings()))
-	g.sensor(n, does("reach "+n.name).shortly("reach it"), n.hear, onStream(n.following()))
+	looper.Sensor(n, looper.Does("reach "+n.name).Shortly("reach it"), n.hear, n.following().Any())
 	g.takesInItsFile(n)
 	g.judges(n, evaluating.Of6(&n.definition, &n.unloaded, &n.taken, &n.state, g.theTime(), g.hooksGoing(n), n.judged))
 }
 
-func (n *providerNode) tend(g *graph) {
+func (n *providerNode) Tend() {
+	g := n.g
 	g.takesInItsFile(n)
 	g.keepsStateFile(n, "provider "+n.name)
 	n.tendsItself(g)
-	n.set = g.evaluator(n, HowItsSet, evaluating.Of4(&n.definition, &n.unloaded, &n.taken, &n.paused, howAProviderIsSet))
+	n.set = looper.Evaluator(n, HowItsSet, evaluating.Of4(&n.definition, &n.unloaded, &n.taken, &n.paused, howAProviderIsSet))
 	g.judges(n, evaluating.Of5(n.set, &n.reading, &n.served, &n.usage, g.hooksGoing(n), n.judged))
-	n.row = g.evaluator(n, ItsRow, n.asRow())
+	n.row = looper.Evaluator(n, ItsRow, n.asRow())
 	g.describes(n, evaluating.Fixed(DependencyFacts{}))
 }
 
-func (n *dataFolder) tend(g *graph) {
+func (n *dataFolder) Tend() {
+	g := n.g
+	n.Keeps(n.untaken, "untaken")
 	g.stream(n, watchingMyFiles, always(watchMyFiles(g.app.Layout)))
-	g.looksEvery(n, does("read which version converted the data folder").shortly("read which version converted it"), n.readConvertedBy, everyTick)
-	g.actuator(n, does("stop, to start again once the data folder can be converted, or as the version that did").shortly("stop, to start again converted"), said.Text{}, pace{}, n.stopToStartAgain, changeTo(n).onlyWhile(evaluating.Of2(&n.newer, &n.canGoOn, func(newer *error, goes *bool) bool { return newer != nil || goes != nil })))
-	g.check(n, does("check the data folder").locally(), n.readDataFolder, everyFiveMinutes)
-	n.looker = g.sensor(n, does("look at which files are there"), n.lookAtFiles, everyFiveMinutes.onlyWhile(evaluating.Of1(&n.converted, isKept)), onStream(watchingMyFiles), itsFiles.about(n.Key()), aCheck.about(theAppsKey))
-	g.actuator(n, does("delete the state files of what's gone"), said.Text{}, pace{retryAfter: savingRetry}, n.deleteGoneStateFiles, changeTo(&appNode{}))
+	g.looksEvery(n, wherever, looper.Does("read which version converted the data folder").Shortly("read which version converted it"), n.readConvertedBy, everyTick)
+	looper.Actuator(n, looper.Does("stop, to start again once the data folder can be converted, or as the version that did").Shortly("stop, to start again converted"), looper.Pace{}, n.stopToStartAgain, looper.ChangeTo(n).OnlyWhile(evaluating.Of2(&n.newer, &n.canGoOn, func(newer *error, goes *bool) bool { return newer != nil || goes != nil })))
+	g.checks(n, here, looper.Does("check the data folder"), n.readDataFolder, everyFiveMinutes)
+	n.looker = looper.Sensor(n, looper.Does("look at which files are there"), n.lookAtFiles, everyFiveMinutes.OnlyWhile(evaluating.Of1(&n.converted, isKept)), watchingMyFiles.Any(), itsFiles.about(n), aCheck.about(g.theApp()))
+	looper.Actuator(n, looper.Does("delete the state files of what's gone"), looper.Pace{RetryAfter: savingRetry}, n.deleteGoneStateFiles, looper.ChangeTo(&appNode{}))
 	g.judges(n, evaluating.Of4(&n.newer, &n.converted, &n.reading, g.hooksGoing(n), dataFolderJudged))
 }
 
 func (g *graph) takesInItsFile(o definedByFile) {
-	g.taker(o, does("take in the file of "+calledByKey(o.Key())).shortly(takeInIts), takeOwnFile(o), g.fileOf(o))
+	takesItIn(o, looper.Does("take in the file of "+calledByKey(o.Key())).Shortly(takeInIts), takeOwnFile(o), g.fileOf(o))
 }
 
 func (g *graph) keepsStateFile(o savedThing, called string) {
-	g.actuator(o, does("keep the state file of "+called).shortly("keep its state file"), said.Text{}, pace{atMostEvery: savingEvery, retryAfter: savingRetry}, keepStateFile(o), changeTo(o))
+	looper.Actuator(o, looper.Does("keep the state file of "+called).Shortly("keep its state file"), looper.Pace{AtMostEvery: savingEvery, RetryAfter: savingRetry}, keepStateFile(o), looper.ChangeTo(o))
 }
 
 func (g *graph) tendInstalled(o needsTrust) {
 	g.takesInItsFile(o)
 	called := calledByKey(o.Key())
 	g.keepsStateFile(o, called)
-	g.actuator(o, does("delete the secrets of "+called+" once it's long gone").shortly("delete its secrets once it's long gone"), said.Text{}, pace{}, deleteSecretsOnceGone(o), aNewHour.onlyWhile(evaluating.Of1(&o.installed().fileGone, isKept)))
-	g.looksEvery(o, does("forget "+called+" once it's long gone").shortly("forget it once it's long gone"), forgetOnceGone(o), everyHour.onlyWhile(evaluating.Of1(&o.installed().fileGone, isKept)))
+	looper.Actuator(o, looper.Does("delete the secrets of "+called+" once it's long gone").Shortly("delete its secrets once it's long gone"), looper.Pace{}, deleteSecretsOnceGone(o), aNewHour.OnlyWhile(evaluating.Of1(&o.installed().fileGone, isKept)))
+	g.looksEvery(o, wherever, looper.Does("forget "+called+" once it's long gone").Shortly("forget it once it's long gone"), forgetOnceGone(o), everyHour.OnlyWhile(evaluating.Of1(&o.installed().fileGone, isKept)))
 }
 
-func (n *dataFolder) readDataFolder(_ context.Context, _ sequencer.Fired) (ownChange[*dataFolder], error) {
+func (n *dataFolder) readDataFolder(_ context.Context, _ looper.Fired) (looper.Change[*dataFolder], error) {
 	a := n.g.app
 	read := folderReading{setAside: a.Layout.setAsideKept(), secrets: a.SecretsProblems()}
-	return func(w state.Write, n *dataFolder) error { return n.reading.Holds(w, read) }, nil
+	return func(w looper.Write, n *dataFolder) error { return n.reading.Holds(w, read) }, nil
 }

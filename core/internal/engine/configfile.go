@@ -13,9 +13,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
@@ -24,7 +24,7 @@ type configFile struct {
 	leafOfTheApp
 	tending
 	ownFile
-	content state.Value[configRead]
+	content looper.Value[configRead]
 }
 
 func (n *configFile) Implies() (says desired.Says) {
@@ -44,14 +44,14 @@ func (n *configFile) isOnDisk() (version string, looked bool) {
 	return is.config, is.things != nil
 }
 
-func (n *configFile) takeConfig(later tryAgain) (ownChange[*configFile], error) {
+func (n *configFile) takeConfig(on looper.Turn) (looper.Change[*configFile], error) {
 	writes := n.written()
 	there, _ := n.toTakeIn()
 	read, again := readConfig(n.g.app.Layout.Config())
 	if again {
-		later(readAgain)
+		on.Again(readAgain)
 	}
-	return func(w state.Write, n *configFile) error {
+	return func(w looper.Write, n *configFile) error {
 		n.took(w, there, writes, again)
 		return n.content.Holds(w, *read)
 	}, nil
@@ -145,7 +145,7 @@ func (is *configRead) installedPages() ([]string, error) {
 const itsContent = "content"
 
 func (g *graph) settings() evaluating.Input[settings.Values] {
-	return evaluating.State(state.PartOf(configKey, itsContent), func() settings.Values { return g.config().read().values })
+	return evaluating.State(looper.PartOf(configKey, itsContent), func() settings.Values { return g.config().read().values })
 }
 
 func (a *App) Settings() settings.Values { return a.graph.config().read().values }

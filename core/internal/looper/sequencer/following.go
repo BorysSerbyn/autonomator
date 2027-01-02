@@ -35,6 +35,16 @@ func (s *Sequencer) Heard(by context.Context, evs ...Event) (done func(ctx conte
 	return w.wait
 }
 
+func (s *Sequencer) Gives(h Hook, evs ...Event) (done func(ctx context.Context) error) {
+	w := newWaiter(false)
+	s.mu.Lock()
+	s.waitsInLine(&waiting{to: h, events: evs}, awaited{w})
+	s.mu.Unlock()
+	w.ends(nil)
+	s.goesOn()
+	return w.wait
+}
+
 func (s *Sequencer) OnceDone[H Hook](ctx context.Context, hooks ...H) error {
 	s.mu.Lock()
 	asked := s.taken

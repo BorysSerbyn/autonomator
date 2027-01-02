@@ -10,8 +10,8 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -22,18 +22,19 @@ type tidied struct {
 	shown  *shownNow
 }
 
-func (n *tidied) tend(g *graph) {
+func (n *tidied) Tend() {
+	g := n.g
 	g.judges(n, evaluating.Of2(&n.seen, g.hooksGoing(n), func(seen *string, hooks hooksGo) statustree.Verdict {
 		return hooks.shownIn(statustree.Verdict{Says: said.T(*cmp.Or(seen, new(string)))})
 	}))
-	g.evaluator(n, "what's shown", evaluating.Of1(n.verdict, func(is statustree.Verdict) bool { n.shown.add(is.Says.String()); return true }))
-	g.controller(n, does("tidy the probe").forAtMost(n.atMost), func(tryAgain) (ownChange[*tidied], error) {
+	looper.Evaluator(n, "what's shown", evaluating.Of1(n.verdict, func(is statustree.Verdict) bool { n.shown.add(is.Says.String()); return true }))
+	looper.Controller(n, looper.Does("tidy the probe").Within(n.atMost), func(looper.Turn) (looper.Change[*tidied], error) {
 		if is := n.seen.Load(); is == nil || *is != "untidy" {
 			return nil, nil
 		}
 		n.tidies()
-		return func(w state.Write, n *tidied) error { return n.seen.Holds(w, "tidy") }, nil
-	}, changeTo(n))
+		return func(w looper.Write, n *tidied) error { return n.seen.Holds(w, "tidy") }, nil
+	}, looper.ChangeTo(n))
 }
 
 type shownNow struct {
@@ -51,9 +52,9 @@ func untidied(t *testing.T, tidies func(), atMost time.Duration) (*tidied, *show
 	g, shown := a.graph, &shownNow{}
 	n := needed(a, &tidied{tidies: tidies, atMost: atMost, shown: shown})
 	pipelineOf(t, a)
-	g.sequencer.Going.Wait()
+	g.Going.Wait()
 	shown.is = nil
-	if err := g.writer.apply(&changeOf[*tidied]{n, func(w state.Write, n *tidied) error { return n.seen.Holds(w, "untidy") }}); err != nil {
+	if err := g.apply(&changeOf[*tidied]{n, func(w looper.Write, n *tidied) error { return n.seen.Holds(w, "untidy") }}); err != nil {
 		t.Fatal(err)
 	}
 	return n, shown
@@ -61,7 +62,7 @@ func untidied(t *testing.T, tidies func(), atMost time.Duration) (*tidied, *show
 
 func TestWhatAControllerIsPuttingInOrderIsntShown(t *testing.T) {
 	n, shown := untidied(t, func() { time.Sleep(300 * time.Millisecond) }, time.Minute)
-	n.g.sequencer.Going.Wait()
+	n.g.Going.Wait()
 	if is := shown.all(); len(is) == 0 || slices.Contains(is, "untidy") {
 		t.Fatalf("shown %q", is)
 	}
@@ -76,12 +77,12 @@ func TestAControllerThatHangsHoldsNothingBackForLongAndShowsOnItsThing(t *testin
 		})
 	}
 	until(t, "shown as it is, and that it hangs", func() bool { return slices.Contains(shown.all(), "untidy") && hangs() })
-	if err := n.g.app.change(&changeOf[*tidied]{n, func(w state.Write, n *tidied) error { return n.seen.Holds(w, "untidy again") }}); err != nil || !hangs() {
+	if err := n.g.app.change(&changeOf[*tidied]{n, func(w looper.Write, n *tidied) error { return n.seen.Holds(w, "untidy again") }}); err != nil || !hangs() {
 		t.Fatalf("a command made while it hangs: %v", err)
 	}
 	close(ends)
 	until(t, "no longer hanging", func() bool { return !hangs() })
-	n.g.sequencer.Going.Wait()
+	n.g.Going.Wait()
 	if is := shown.all(); is[len(is)-1] != "tidy" {
 		t.Fatalf("shown %q", is)
 	}

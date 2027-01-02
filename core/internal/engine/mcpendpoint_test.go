@@ -11,7 +11,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/outside"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -22,7 +22,7 @@ func TestMCPThatCantBeServedIsRedAndToldUntilItIs(t *testing.T) {
 		if free.Load() {
 			return enginetest.ServedMCP(ctx, servesAt)
 		}
-		return outside.NeverStarted(errors.New("no space left"))
+		return looper.NeverStarted(errors.New("no space left"))
 	})
 	red := func() bool {
 		s, err := a.Status(context.Background(), engine.StatusQuery{Detail: runstatus.DetailAll})

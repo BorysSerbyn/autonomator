@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
@@ -19,7 +19,7 @@ func TestASlowPollHoldsNothingUpAndEndsOnceNothingAsksForIt(t *testing.T) {
 	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook, "true\n")
 	p := pipelineOf(t, a)
 	looksByTheClock(t, loaded(a))
-	polls := func() bool { return p.sequencer.Busy("poll stream cal") }
+	polls := func() bool { return p.a.graph.inside().Busy("poll stream cal") }
 	for range 2 {
 		waitUntil(t, "a poll", polls)
 		began := time.Now()
@@ -44,10 +44,10 @@ func TestAStreamIsPolledOnceItsIntervalIsOver(t *testing.T) {
 	at := time.Now()
 	after := func(since time.Duration, want int) {
 		t.Helper()
-		sets(a.graph, func(w state.Write) { s.read.Store(w, &streams.StreamState{TriedAt: time.Now().Add(-since)}) })
+		sets(a.graph, func(w looper.Write) { s.read.Store(w, &streams.StreamState{TriedAt: time.Now().Add(-since)}) })
 		tick(at)
 		at = at.Add(occurrence.TickEvery)
-		p.sequencer.Going.Wait()
+		p.a.graph.Going.Wait()
 		if got := strings.Count(mustRead(t, filepath.Join(a.Layout.StreamData("cal"), "polls")), "polled"); got != want {
 			t.Fatalf("%s after the last, polled %d times, not %d", since, got, want)
 		}

@@ -3,9 +3,7 @@ package engine
 import (
 	"errors"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/outside"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -31,18 +29,18 @@ func (g *graph) streamLog(name string) streams.ReadOnlyLog {
 }
 
 func (g *graph) writes(stream string, c Mutation) {
-	if err := g.writer.apply(c); err != nil {
+	if err := g.apply(c); err != nil {
 		logf("stream %s: %v", stream, err)
 	}
 }
 
 func (g *graph) hasRead(stream string, r streams.Read) { g.writes(stream, &streamReading{stream, r}) }
 
-func (g *graph) streamWent(stream string, how outside.Went) {
+func (g *graph) streamWent(stream string, how looper.Went) {
 	g.hasRead(stream, streams.Read{At: how.At, Started: how.Started, Worked: how.Worked, Failed: said.TextOf(how.Failed)})
 }
 
-func (g *graph) isTold(ev sequencer.Event) {
+func (g *graph) isTold(ev looper.Event) {
 	if r, is := ev.Says.(streams.Read); is {
 		g.hasRead(ev.Stream, r)
 		return
@@ -50,9 +48,9 @@ func (g *graph) isTold(ev sequencer.Event) {
 	g.writes(ev.Stream, toldByTheApp{ev})
 }
 
-type toldByTheApp []sequencer.Event
+type toldByTheApp []looper.Event
 
-func (evs toldByTheApp) apply(w state.Write, g *graph) error {
+func (evs toldByTheApp) apply(w looper.Write, g *graph) error {
 	if of, read := g.streamCalled(evs[0].Stream); of != nil {
 		read.isUp(w)
 		w.Tells(evs...)
@@ -65,7 +63,7 @@ type streamReading struct {
 	Read streams.Read
 }
 
-func (c *streamReading) apply(w state.Write, g *graph) error {
+func (c *streamReading) apply(w looper.Write, g *graph) error {
 	of, read := g.streamCalled(c.Name)
 	if of == nil {
 		return nil
@@ -73,7 +71,7 @@ func (c *streamReading) apply(w state.Write, g *graph) error {
 	return read.takes(w, c.Name, c.Read)
 }
 
-func (n *stateAndLog) takes(w state.Write, stream string, r streams.Read) error {
+func (n *stateAndLog) takes(w looper.Write, stream string, r streams.Read) error {
 	is := n.state()
 	if was := is.Failing; !r.Failed.IsZero() && (was == nil || was.Error != r.Failed.String()) {
 		logf("stream %s: %s", stream, r.Failed)
@@ -88,7 +86,7 @@ func (n *stateAndLog) takes(w state.Write, stream string, r streams.Read) error 
 
 type streamEnded struct{ name string }
 
-func (c *streamEnded) apply(w state.Write, g *graph) error {
+func (c *streamEnded) apply(w looper.Write, g *graph) error {
 	of, read := g.streamCalled(c.name)
 	if _, installed := of.(*Stream); of != nil && !installed {
 		read.ended(w)
@@ -98,7 +96,7 @@ func (c *streamEnded) apply(w state.Write, g *graph) error {
 
 type dismissedStreamError struct{ Name string }
 
-func (c *dismissedStreamError) apply(w state.Write, g *graph) error {
+func (c *dismissedStreamError) apply(w looper.Write, g *graph) error {
 	_, read := g.streamCalled(c.Name)
 	is := read.state()
 	if is.Failing == nil {

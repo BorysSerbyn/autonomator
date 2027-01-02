@@ -3,11 +3,10 @@ package engine
 import (
 	"slices"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 type Dependency interface {
@@ -40,9 +39,9 @@ func edgesOf(n statustree.Node) (es []edge) {
 	if !tended {
 		return nil
 	}
-	for _, l := range of.tendedBy().goesTo() {
-		if to, needed := l.to.(Dependency); needed {
-			es = append(es, edge{to, l.off})
+	for _, l := range of.tendedBy().Lines() {
+		if to, needed := l.To.(Dependency); needed {
+			es = append(es, edge{to, l.Off})
 		}
 	}
 	return es
