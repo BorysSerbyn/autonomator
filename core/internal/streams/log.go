@@ -21,6 +21,12 @@ type gave struct {
 	At     time.Time `json:"at"`
 	Events []event   `json:"events,omitempty"`
 	Cursor string    `json:"cursor,omitempty"`
+	former
+}
+
+type former struct {
+	Event   string `json:"event,omitempty"`
+	HandsOn event  `json:"handsOn,omitzero"`
 }
 
 type event struct {
@@ -31,7 +37,15 @@ type event struct {
 }
 
 func (g gave) Filed() (string, time.Time) { return g.id, g.At }
-func (g gave) FiledAs(id string) gave     { g.id = id; return g }
+
+func (g gave) FiledAs(id string) gave {
+	if g.Event != "" {
+		g.HandsOn.ID = g.Event
+		g.Events, g.Event, g.HandsOn = []event{g.HandsOn}, "", event{}
+	}
+	g.id = id
+	return g
+}
 
 type Log struct{ a *archive.Archive[gave] }
 

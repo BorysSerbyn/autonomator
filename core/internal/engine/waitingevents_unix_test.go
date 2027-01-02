@@ -578,7 +578,7 @@ func TestWhatComesWhileTheAutomationsCantBeReadRunsOnceTheyCan(t *testing.T) {
 			writeFile(t, a.Layout.Migrated(), strconv.Itoa(len(migrations)))
 			back := away(t, a)
 			b := a.reloaded(t)
-			hear(pipelineOf(t, b), "cal", event("came", "meeting.started", time.Now()))
+			pipelineOf(t, b).prints("cal", []occurrence.Observed{event("came", "meeting.started", time.Now())})
 			if outcomes, _ := ranFor(t, b, "open-meet"); len(outcomes) != 0 {
 				t.Fatalf("while it can't be read: %v", outcomes)
 			}

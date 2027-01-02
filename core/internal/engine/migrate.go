@@ -101,7 +101,7 @@ var migrations = []migration{
 	eachPromptListsItsProviders,
 	spendOnItsProvider,
 	theToDoListIsGone,
-	streamLogsSayWhatCame,
+	whatWaitedOnStreamsIsNotRun,
 }
 
 func retired(*App, secrets.Store) error { return nil }

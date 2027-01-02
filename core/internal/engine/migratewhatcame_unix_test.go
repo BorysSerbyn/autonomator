@@ -3,9 +3,7 @@
 package engine
 
 import (
-	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -13,7 +11,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func TestAnEarlierVersionsStreamLogSaysOnlyWhatCameAndWhatWaitedGetsALineOnce(t *testing.T) {
+func TestAnEarlierVersionsStreamLogSaysWhatCameAlsoBeforeItsConvertedAndWhatWaitedGetsALineOnce(t *testing.T) {
 	a := testApp(t)
 	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
 	for _, name := range []string{"waits", "has-its-line"} {
@@ -29,15 +27,14 @@ func TestAnEarlierVersionsStreamLogSaysOnlyWhatCameAndWhatWaitedGetsALineOnce(t 
 		"id": "held", "type": held.Type, "at": held.At, "stream": "cal", "data": held.Data, "heardBy": []string{"waits", "has-its-line", "deleted-since"}}})
 	formerly(t, log, now, map[string]any{"at": now, "cursor": "c3", "failing": map[string]any{"error": "no network", "since": now}})
 	a.graph.savedAtStop()
-	for range 2 {
-		must(t, streamLogsSayWhatCame(&App{Layout: a.Layout}, nil))
-	}
-	for _, path := range ok(filepath.Glob(filepath.Join(log, "*.json")))(t) {
-		if is := mustRead(t, path); strings.Contains(is, "handsOn") || strings.Contains(is, "it held this") {
-			t.Errorf("still in its log: %s", is)
-		}
-	}
 	b := a.reloaded(t)
+	if came := b.graph.streamLog("cal").Came(now.Add(-2*time.Hour), func(ev occurrence.Observed) bool { return ev.ID == "held" && ev.Type == held.Type && ev.At.Equal(held.At) }); !came {
+		t.Error("what it says came isn't known before the conversion")
+	}
+	for range 2 {
+		must(t, whatWaitedOnStreamsIsNotRun(&App{Layout: a.Layout}, nil))
+	}
+	b = a.reloaded(t)
 	is := b.graph.streamLog("cal")
 	if at := is.LastEventAt(); is.Cursor() != "c3" || at == nil || !at.Equal(now.Add(-time.Minute)) {
 		t.Errorf("it's read from %q, its last event at %v", is.Cursor(), at)
