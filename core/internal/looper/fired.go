@@ -52,6 +52,8 @@ func (h *Hook) Short() string { return h.deed.short }
 
 func (h *Hook) Kind() Kind {
 	switch h.kind {
+	case sequencer.Asked:
+		return ASensor
 	case sequencer.Builder, sequencer.Unawaited:
 		return AController
 	}

@@ -54,7 +54,7 @@ func (a *App) deletes(ctx context.Context, all []definedByFile, unless func(g *g
 		}
 		putBack = append(putBack, one)
 	}
-	err = a.graph.apply(&fileWritten{unless: unless, write: func() error {
+	_, err = a.graph.heeds(ctx, &fileWritten{unless: unless, write: func() error {
 		for _, o := range all {
 			if err := o.fromFile().store.remove(a.Layout, o.Name()); err != nil {
 				return err
@@ -90,22 +90,26 @@ func (a *App) forgets(o definedByFile, unsettled error) error {
 
 type forgotten struct{ of savedFromFile }
 
-type waitedOn interface {
-	letsGoOfWhatWaitsOnIt(w looper.Write, g *graph)
-}
+type waitedOn interface{ letsGoOfWhatWaitsOnIt() askedChanges }
 
-func (c *forgotten) apply(w looper.Write, g *graph) error {
-	var waited []string
-	if asker, asks := c.of.(keepsWaitingNotices); asks {
-		waited = asker.waitingNotices().ids()
+func (c *forgotten) asks(g *graph) (askedChanges, error) {
+	var each askedChanges
+	if g.thingAt(c.of.Key()) == thing(c.of) {
+		each = append(each, askedOf(c.of, holdNothing)...)
 	}
-	if hasFile(c.of) {
-		return nil
+	if asker, asks := c.of.(keepsWaitingNotices); asks {
+		waited := asker.waitingNotices().ids()
+		each = append(each, askedOf(g.notifyTool(), func(w looper.Write, n *notifyTool) error {
+			if hasFile(c.of) {
+				return nil
+			}
+			return n.drops(w, waited...)
+		})...)
 	}
 	if is, may := c.of.(waitedOn); may {
-		is.letsGoOfWhatWaitsOnIt(w, g)
+		each = append(each, is.letsGoOfWhatWaitsOnIt()...)
 	}
-	return errors.Join(holdNothing(w, c.of), g.notifyTool().drops(w, waited...))
+	return each, nil
 }
 
 func (g *graph) deletable(s fileStore, name string) (definedByFile, error) {

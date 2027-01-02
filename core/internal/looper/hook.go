@@ -9,10 +9,11 @@ import (
 )
 
 func Sensor[T Thing](of T, d Deed, read Reading[T], on ...FromOutside) *Hook {
-	return of.node().hook(sequencer.Sensor, d, evaluating.Fixed(heardOutside(on)), func(ctx context.Context, by Fired) (puts, error) {
-		change, err := read(ctx, by)
-		return writes(of, change), err
-	})
+	return read.as(sequencer.Sensor, of, d, on)
+}
+
+func Asked[T Thing](of T, d Deed, hear Reading[T], on ...FromOutside) *Hook {
+	return hear.as(sequencer.Asked, of, d, on)
 }
 
 func Controller[T Thing](of T, d Deed, decide Deciding[T], on FromInside) *Hook {
@@ -74,6 +75,13 @@ type (
 	Deciding[T Thing] func(on Turn) (Change[T], error)
 	Telling[V any]    func(is evaluating.Moved[V], soFar []passing.Change) (does func())
 )
+
+func (read Reading[T]) as(kind sequencer.Kind, of T, d Deed, on []FromOutside) *Hook {
+	return of.node().hook(kind, d, evaluating.Fixed(heardOutside(on)), func(ctx context.Context, by Fired) (puts, error) {
+		change, err := read(ctx, by)
+		return writes(of, change), err
+	})
+}
 
 func (decide Deciding[T]) as(kind sequencer.Kind, of T, d Deed, on FromInside) *Hook {
 	return of.node().hook(kind, d, evaluating.Fixed([]trigger{on.inside()}), func(_ context.Context, by Fired) (puts, error) {

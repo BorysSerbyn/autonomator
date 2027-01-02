@@ -102,7 +102,7 @@ func (a *App) takeIn(ctx context.Context, ready allPrepared, taken *templatesTak
 		}
 	}
 	taken.At = time.Now()
-	heeded, err := a.graph.applies(ctx, taken)
+	heeded, err := a.listsAndTakes(ctx, taken)
 	if err != nil {
 		return errors.Join(err, a.takeBack(ctx, there))
 	}
@@ -114,6 +114,15 @@ func (a *App) takeIn(ctx context.Context, ready allPrepared, taken *templatesTak
 	_ = heeded(context.WithoutCancel(ctx))
 	_ = a.graph.readsWhatsOutdated(ctx)
 	return nil
+}
+
+func (a *App) listsAndTakes(ctx context.Context, taken *templatesTaken) (settled func(context.Context) error, err error) {
+	if taken.Page != nil {
+		if _, err := a.graph.heeds(ctx, taken.Page); err != nil {
+			return nil, err
+		}
+	}
+	return a.graph.heeds(ctx, taken)
 }
 
 func (a *App) prepare(ctx context.Context, p *prepared, log io.Writer) (err error) {
@@ -268,49 +277,30 @@ type templatesTaken struct {
 	At        time.Time
 }
 
-func (c *templatesTaken) apply(w looper.Write, g *graph) error {
-	of := map[string]needsTrust{}
-	for id := range c.Records {
-		o, err := g.installedAs(id)
+func (c *templatesTaken) asks(g *graph) (each askedChanges, err error) {
+	for id, rec := range c.Records {
+		recorded, err := (&installRecorded{id, rec}).asks(g)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		of[id] = o
-	}
-	for name := range c.Chosen {
-		if _, err := g.configurable(name); err != nil {
-			return err
-		}
-	}
-	trusts := &trusted{c.Approvals, c.At}
-	if _, err := trusts.owners(g); err != nil {
-		return err
-	}
-	if c.Page != nil {
-		if err := c.Page.apply(w, g); err != nil {
-			return err
-		}
-	}
-	if err := trusts.apply(w, g); err != nil {
-		return err
-	}
-	for _, id := range c.TurnOn {
-		if n, pauses := g.thingAt(id).(pausable); pauses {
-			n.pausing().Store(w, nil)
-		}
+		each = append(each, recorded...)
 	}
 	for name, values := range c.Chosen {
-		n, _ := g.configurable(name)
-		n.choose(w, func(chosen map[string]string) {
-			for param, v := range values {
-				chosen[paramSetting+param] = v
-			}
-		})
+		n, err := g.configurable(name)
+		if err != nil {
+			return nil, err
+		}
+		each = append(each, askedOf(n, func(w looper.Write, n configurable) error {
+			n.choose(w, func(chosen map[string]string) {
+				for param, v := range values {
+					chosen[paramSetting+param] = v
+				}
+			})
+			return nil
+		})...)
 	}
-	for id, rec := range c.Records {
-		of[id].installed().template.Store(w, &rec)
-	}
-	return nil
+	trusts, err := (&trusted{c.Approvals, c.At}).asks(g)
+	return slices.Concat(each, trusts, g.turnsAll(c.TurnOn, true)), err
 }
 
 const paramSetting = "params."

@@ -17,25 +17,21 @@ func aMinuteAtMost(ctx context.Context) (context.Context, context.CancelFunc) {
 }
 
 func aMinuteOf(over func(context.Context) error) (settled func(context.Context) error) {
+	until := time.Now().Add(followedFor)
 	return func(ctx context.Context) error {
-		enough, done := aMinuteAtMost(ctx)
+		enough, done := context.WithDeadlineCause(ctx, until, errStillFollows)
 		defer done()
 		_ = over(enough)
 		return ctx.Err()
 	}
 }
 
-func (g *graph) applies(ctx context.Context, ms ...Mutation) (settled func(context.Context) error, err error) {
-	over, err := g.WriteAndFollow(ctx, g.changing(ms))
-	return aMinuteOf(over), err
-}
-
-func (g *graph) appliesAndSettles(ctx context.Context, ms ...Mutation) error {
-	settled, err := g.applies(ctx, ms...)
+func (g *graph) appliesAndSettles(ctx context.Context, m Mutation) error {
+	over, err := g.WriteAndFollow(ctx, g.changing(m))
 	if err != nil {
 		return err
 	}
-	return settled(ctx)
+	return aMinuteOf(over)(ctx)
 }
 
 func (g *graph) follows(ctx context.Context, evs []looper.Event) error {

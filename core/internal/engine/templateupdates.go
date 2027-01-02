@@ -3,7 +3,6 @@ package engine
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -61,13 +60,12 @@ type installRecorded struct {
 	Record installs.Record
 }
 
-func (c *installRecorded) apply(w looper.Write, g *graph) error {
+func (c *installRecorded) asks(g *graph) (askedChanges, error) {
 	o, err := g.installedAs(c.ID)
-	if err != nil {
-		return err
-	}
-	o.installed().template.Store(w, &c.Record)
-	return nil
+	return askedOf(o, func(w looper.Write, o needsTrust) error {
+		o.installed().template.Store(w, &c.Record)
+		return nil
+	}), err
 }
 
 func (g *graph) installedAs(id string) (needsTrust, error) {
@@ -82,22 +80,25 @@ type updatesSkipped struct {
 	Was    map[string]installs.Record
 }
 
-func (c *updatesSkipped) apply(w looper.Write, g *graph) error {
-	var errs []error
-	for id, hash := range c.Hashes {
+func (c *updatesSkipped) asks(g *graph) (each askedChanges, err error) {
+	for id := range c.Hashes {
 		o, err := g.installedAs(id)
 		if err != nil {
-			errs = append(errs, err)
-			continue
+			return nil, err
 		}
-		rec := c.Was[id]
-		if now := o.installed().template.Load(); now != nil {
-			rec = *now
-		}
-		rec.Skipped = hash
-		o.installed().template.Store(w, &rec)
+		each = append(each, askedOf(o, c.skips)...)
 	}
-	return errors.Join(errs...)
+	return each, nil
+}
+
+func (c *updatesSkipped) skips(w looper.Write, o needsTrust) error {
+	rec := c.Was[o.Key()]
+	if now := o.installed().template.Load(); now != nil {
+		rec = *now
+	}
+	rec.Skipped = c.Hashes[o.Key()]
+	o.installed().template.Store(w, &rec)
+	return nil
 }
 
 func (a *App) installedHash(id string) (string, error) {

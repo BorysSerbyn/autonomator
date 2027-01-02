@@ -24,7 +24,7 @@ func TestACommandWaitsAMinuteForWhatItSetsOffAndACheckThatsAskedForUntilItsDone(
 		g.Going.Wait()
 		takes.Store(int64(90 * time.Second))
 		began := time.Now()
-		if err := g.appliesAndSettles(t.Context(), &changeOf[*slow]{n, func(looper.Write, *slow) error { g.Moved(nothing); return nil }}); err != nil || time.Since(began) != time.Minute {
+		if err := g.does(t.Context(), askedOf(n, func(looper.Write, *slow) error { g.Moved(nothing); return nil })); err != nil || time.Since(began) != time.Minute {
 			t.Errorf("a command waited %s: %v", time.Since(began), err)
 		}
 		g.Going.Wait()

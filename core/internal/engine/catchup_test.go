@@ -418,7 +418,7 @@ func TestACatchUpWhoseEndWasToldBeforeTheDaemonDiedIsToldOnce(t *testing.T) {
 	addOnEvents(t, a, "sheet", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\neach-run: stands-alone\n", "exit 0\n")
 	occ := hourlyGaps(t, a, "sheet", 3)
 	for round := range 2 {
-		must(t, a.change(&changeOf[*automation]{a.graph.automation("sheet"), func(w looper.Write, n *automation) error { return n.told.Holds(w, toldOfGaps{}) }}))
+		must(t, a.writes(&changeOf[*automation]{a.graph.automation("sheet"), func(w looper.Write, n *automation) error { return n.told.Holds(w, toldOfGaps{}) }}))
 		must(t, a.change(&catchUpRequested{Name: "sheet", At: time.Now()}))
 		a.graph.savedAtStop()
 		for died := range 2 {

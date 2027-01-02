@@ -2,6 +2,7 @@ package engine
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -132,11 +133,11 @@ func (r *automationRun) howItEnded(j itsJob) (run runstatus.Run, some bool) {
 	}
 }
 
-func (n *automation) canBeRecorded() error {
+func (n *automation) canBeRecorded(ctx context.Context) error {
 	if !n.history().cantBeSaved() {
 		return nil
 	}
-	if err := n.g.apply(&changeOf[*runHistory]{n.history(), func(w looper.Write, n *runHistory) error { return n.triesToSave(w) }}); err != nil {
+	if _, err := n.g.heeds(ctx, askedOf(n.history(), func(w looper.Write, n *runHistory) error { return n.triesToSave(w) })); err != nil {
 		return errors.New("its run history can't be saved: " + innermost(err))
 	}
 	return nil

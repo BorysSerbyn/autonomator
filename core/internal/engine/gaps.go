@@ -190,10 +190,9 @@ type dismissedGaps struct {
 
 func (c *dismissedGaps) savedIn() string { return automationKey + c.Name }
 
-func (c *dismissedGaps) apply(w looper.Write, g *graph) error {
+func (c *dismissedGaps) asks(g *graph) (askedChanges, error) {
 	n, err := g.automationNamed(c.Name)
-	if err != nil {
-		return err
-	}
-	return n.told.Holds(w, n.toldOfGaps().dismissing(c.Occurrences))
+	return askedOf(n, func(w looper.Write, n *automation) error {
+		return n.told.Holds(w, n.toldOfGaps().dismissing(c.Occurrences))
+	}), err
 }

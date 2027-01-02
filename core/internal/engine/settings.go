@@ -148,7 +148,7 @@ func (c *Client) ListLLMProvider(automation string, change settings.LLMProviderC
 
 func (a *App) listLLMProviderHere(ctx context.Context, c *llmProviderListed) (settings.State, error) {
 	s := &listOfAnAutomation{llmProviderListed: c}
-	err := a.graph.appliesAndSettles(ctx, s)
+	err := a.graph.does(ctx, s)
 	_ = a.graph.readsWhatsOutdated(ctx)
 	return s.done, err
 }
@@ -158,11 +158,12 @@ type listOfAnAutomation struct {
 	done settings.State
 }
 
-func (c *listOfAnAutomation) apply(w looper.Write, g *graph) error {
+func (c *listOfAnAutomation) asks(g *graph) (askedChanges, error) {
 	n, err := g.configurable(c.Automation)
-	if err != nil {
-		return err
-	}
+	return askedOf(n, c.changes), err
+}
+
+func (c *listOfAnAutomation) changes(w looper.Write, n configurable) error {
 	had, err := n.values()
 	if err != nil {
 		return err
@@ -177,7 +178,7 @@ func (c *listOfAnAutomation) apply(w looper.Write, g *graph) error {
 		return err
 	}
 	set := &settingOfAnAutomation{settingChanged: &settingChanged{Key: key, Value: list.String()}}
-	err = set.apply(w, g)
+	err = set.changes(w, n)
 	c.done = set.done
 	return err
 }
@@ -185,7 +186,7 @@ func (c *listOfAnAutomation) apply(w looper.Write, g *graph) error {
 func (a *App) changeSettingHere(ctx context.Context, c *settingChanged) (settings.State, error) {
 	if _, _, own := automations.KeyOf(c.Key); own {
 		s := &settingOfAnAutomation{settingChanged: c}
-		err := a.graph.appliesAndSettles(ctx, s)
+		err := a.graph.does(ctx, s)
 		_ = a.graph.readsWhatsOutdated(ctx)
 		return s.done, err
 	}
@@ -213,12 +214,14 @@ type settingOfAnAutomation struct {
 	done settings.State
 }
 
-func (c *settingOfAnAutomation) apply(w looper.Write, g *graph) error {
-	name, field, _ := automations.KeyOf(c.Key)
+func (c *settingOfAnAutomation) asks(g *graph) (askedChanges, error) {
+	name, _, _ := automations.KeyOf(c.Key)
 	n, err := g.configurable(name)
-	if err != nil {
-		return err
-	}
+	return askedOf(n, c.changes), err
+}
+
+func (c *settingOfAnAutomation) changes(w looper.Write, n configurable) (err error) {
+	name, field, _ := automations.KeyOf(c.Key)
 	key := automations.Key(name, field)
 	had, _ := n.values()
 	setting, undeclared := had.Get(key)

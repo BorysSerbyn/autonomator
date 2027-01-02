@@ -8,7 +8,7 @@ import (
 
 func newGraph() *graph {
 	g := &graph{untaken: &savedUntaken{}, stopsFor: func(error) {}}
-	g.Loop = looper.New(looper.Kinds{Made: g.made, Why: func(err error) string { why, _ := reasonOf(err); return why }, InAWord: func(output any) string { return string(healthOf(output)) }, Log: logf})
+	g.Loop = looper.New(looper.Kinds{Made: g.made, EachHas: changesAsAsked, Why: func(err error) string { why, _ := reasonOf(err); return why }, InAWord: func(output any) string { return string(healthOf(output)) }, Log: logf})
 	g.watching = &followed[*pushedStatus, StatusQuery, *encodedStatus]{by: g, what: []string{askWatch}, last: g.lastWatched, now: g.watchedNow, part: (*pushedStatus).partFor}
 	g.evaluating = &followed[*pushedStatus, StatusQuery, *encodedStatus]{by: g, what: []string{askEvaluators}, last: neverKept[*pushedStatus], now: g.drawnFrom(func(is *pushedStatus) { is.Evaluators = g.evaluatorsFacts() }), part: (*pushedStatus).partFor, pace: drawnEvery}
 	g.atWork = &followed[*pushedStatus, StatusQuery, *encodedStatus]{by: g, what: []string{askAtWork, askWatch, askAutomations, askStreams}, last: neverKept[*pushedStatus], now: g.drawnFrom(func(is *pushedStatus) { is.Automations = g.automationsFacts() }), part: (*pushedStatus).partFor, pace: drawnEvery}

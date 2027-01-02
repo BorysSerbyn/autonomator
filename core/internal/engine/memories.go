@@ -74,17 +74,16 @@ func (c *Client) AddMemory(hook, text string) (memory.Memory, error) {
 	return done.Done, err
 }
 
-func (c *memoryAdded) apply(w looper.Write, g *graph) error {
+func (c *memoryAdded) asks(g *graph) (askedChanges, error) {
 	n, err := g.remembering(c.Hook)
-	if err != nil {
-		return err
-	}
-	now, err := n.remembered().With(c.Text)
-	if err != nil {
-		return err
-	}
-	c.Done = memory.Of(n.name, now[len(now)-1])
-	return g.remember(w, n, now)
+	return askedOf(n, func(w looper.Write, n *automation) error {
+		now, err := n.remembered().With(c.Text)
+		if err != nil {
+			return err
+		}
+		c.Done = memory.Of(n.name, now[len(now)-1])
+		return g.remember(w, n, now)
+	}), err
 }
 
 type memoryRemoved struct {
@@ -97,13 +96,22 @@ func (c *Client) RemoveMemory(id string) (memory.Memory, error) {
 	return done.Done, err
 }
 
-func (c *memoryRemoved) apply(w looper.Write, g *graph) error {
-	n, at, err := g.memoryWith(c.ID)
-	if err != nil {
-		return err
-	}
-	c.Done = memory.Of(n.name, n.remembered()[at])
-	return g.remember(w, n, n.remembered().Without(at))
+func (c *memoryRemoved) asks(g *graph) (askedChanges, error) {
+	return g.asksToChangeMemory(c.ID, func(w looper.Write, n *automation, at int) error {
+		c.Done = memory.Of(n.name, n.remembered()[at])
+		return g.remember(w, n, n.remembered().Without(at))
+	})
+}
+
+func (g *graph) asksToChangeMemory(id string, change func(w looper.Write, n *automation, at int) error) (askedChanges, error) {
+	n, _, err := g.memoryWith(id)
+	return askedOf(n, func(w looper.Write, n *automation) error {
+		_, at, err := g.memoryWith(id)
+		if err != nil {
+			return err
+		}
+		return change(w, n, at)
+	}), err
 }
 
 type memoryEdited struct {
@@ -116,17 +124,15 @@ func (c *Client) EditMemory(id, text string) (memory.Memory, error) {
 	return done.Done, err
 }
 
-func (c *memoryEdited) apply(w looper.Write, g *graph) error {
-	n, at, err := g.memoryWith(c.ID)
-	if err != nil {
-		return err
-	}
-	now, err := n.remembered().Changed(at, c.Text)
-	if err != nil {
-		return err
-	}
-	c.Done = memory.Of(n.name, now[at])
-	return g.remember(w, n, now)
+func (c *memoryEdited) asks(g *graph) (askedChanges, error) {
+	return g.asksToChangeMemory(c.ID, func(w looper.Write, n *automation, at int) error {
+		now, err := n.remembered().Changed(at, c.Text)
+		if err != nil {
+			return err
+		}
+		c.Done = memory.Of(n.name, now[at])
+		return g.remember(w, n, now)
+	})
 }
 
 type memoriesCompacted struct {
@@ -138,12 +144,11 @@ func (c *Client) SaveCompacted(hook string, from, to []string) error {
 	return c.asks(&memoriesCompacted{hook, from, to})
 }
 
-func (c *memoriesCompacted) apply(w looper.Write, g *graph) error {
+func (c *memoriesCompacted) asks(g *graph) (askedChanges, error) {
 	n, err := g.remembering(c.Hook)
-	if err != nil {
-		return err
-	}
-	return g.remember(w, n, n.remembered().Compacted(c.From, c.To))
+	return askedOf(n, func(w looper.Write, n *automation) error {
+		return g.remember(w, n, n.remembered().Compacted(c.From, c.To))
+	}), err
 }
 
 type CompactOutput struct {

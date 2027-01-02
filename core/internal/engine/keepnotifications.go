@@ -191,7 +191,7 @@ func (c *notified) apply(w looper.Write, g *graph) error {
 	return nil
 }
 
-func (g *graph) acknowledge(ids []string, all bool) ([]notifications.Notification, error) {
+func (g *graph) acknowledge(ctx context.Context, ids []string, all bool) ([]notifications.Notification, error) {
 	sent := g.notifyTool().notices()
 	var unknown []error
 	for _, id := range ids {
@@ -203,34 +203,38 @@ func (g *graph) acknowledge(ids []string, all bool) ([]notifications.Notificatio
 		return nil, errors.Join(unknown...)
 	}
 	c := &acknowledged{IDs: ids, All: all}
-	err := g.apply(c)
-	return c.done, err
+	_, err := g.heeds(ctx, c)
+	return append([]notifications.Notification{}, slices.Concat(c.done...)...), err
 }
 
 type acknowledged struct {
 	IDs  []string
 	All  bool
-	done []notifications.Notification
+	done [][]notifications.Notification
 }
 
-func (c *acknowledged) apply(w looper.Write, g *graph) error {
-	sent := g.notifyTool().notices()
-	c.done = []notifications.Notification{}
-	var errs []error
+func (c *acknowledged) asks(g *graph) (each askedChanges, err error) {
 	for n := range all[keepsWaitingNotices](g) {
-		done := n.waitingNotices().acknowledge(w, c.IDs, c.All)
-		if len(done) == 0 {
-			continue
-		}
-		for _, id := range done {
-			n, err := sent.Get(id)
-			errs = append(errs, err)
-			if err == nil {
-				c.done = append(c.done, n.Notification)
-			}
+		if len(n.waitingNotices().ids()) > 0 {
+			each = append(each, askedOf(n, c.by(len(each)))...)
 		}
 	}
-	return errors.Join(errs...)
+	c.done = make([][]notifications.Notification, len(each))
+	return each, nil
+}
+
+func (c *acknowledged) by(at int) looper.Change[keepsWaitingNotices] {
+	return func(w looper.Write, n keepsWaitingNotices) error {
+		var errs []error
+		for _, id := range n.waitingNotices().acknowledge(w, c.IDs, c.All) {
+			n, err := n.tendedBy().g.notifyTool().notices().Get(id)
+			errs = append(errs, err)
+			if err == nil {
+				c.done[at] = append(c.done[at], n.Notification)
+			}
+		}
+		return errors.Join(errs...)
+	}
 }
 
 type delivered struct {
@@ -240,16 +244,21 @@ type delivered struct {
 	Marked []string
 }
 
-func (c *delivered) apply(w looper.Write, g *graph) error {
-	if c.Remote != "" {
-		n := g.remoteNode(c.Remote)
-		if n == nil {
-			return nil
-		}
+func (c *delivered) asks(g *graph) (askedChanges, error) {
+	if c.Remote == "" {
+		return askedOf(g.notifyTool(), c.byMe), nil
+	}
+	n := g.remoteNode(c.Remote)
+	if n == nil {
+		return nil, nil
+	}
+	return askedOf(n, func(w looper.Write, n *remoteNode) error {
 		n.change(w, func(st *remoteState) { c.Marked = st.notes.MarkDelivered(c.IDs, c.At) })
 		return nil
-	}
-	tool := g.notifyTool()
+	}), nil
+}
+
+func (c *delivered) byMe(w looper.Write, tool *notifyTool) error {
 	var errs []error
 	for _, n := range tool.notices().Kept() {
 		if n.Delivers(c.At) && slices.Contains(c.IDs, n.ID) {

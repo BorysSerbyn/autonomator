@@ -26,6 +26,7 @@ type Loop struct {
 
 type Kinds struct {
 	Made    func(name string, saidByTheAppAlone bool) (how string, makes func(w Write) Thing)
+	EachHas func(x Thing)
 	Why     func(err error) string
 	InAWord func(output any) string
 	Log     func(format string, args ...any)
@@ -93,8 +94,12 @@ func (l *Loop) Write(by context.Context, change func(w Write) error) error {
 }
 
 func (l *Loop) WriteAndFollow(by context.Context, change func(w Write) error) (over func(ctx context.Context) error, err error) {
-	following, over := l.sequencer.Following(by)
+	following, over := l.Following(by)
 	return over, l.state.Write(following, change)
+}
+
+func (l *Loop) Following(by context.Context) (following context.Context, over func(ctx context.Context) error) {
+	return l.sequencer.Following(by)
 }
 
 func (l *Loop) Between(do func()) { l.state.Between(do) }

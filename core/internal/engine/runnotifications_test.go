@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"sync"
@@ -16,7 +17,7 @@ import (
 
 func notifyAt(a *App, n notifications.Notification, at time.Time) (notifications.Notification, error) {
 	c := &notified{Notification: notifications.New(n, at)}
-	return c.Notification, a.change(c)
+	return c.Notification, a.graph.appliesAndSettles(context.Background(), c)
 }
 
 func runNotice(hook, run, title string, waits bool) notifications.Notification {

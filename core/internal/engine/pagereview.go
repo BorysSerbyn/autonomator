@@ -325,6 +325,9 @@ func (a *App) installPageHere(ctx context.Context, id, shown string, log io.Writ
 	}
 	if err == nil {
 		err = a.finished(ctx, id, note)
+	} else if !r.Installed {
+		rest := context.WithoutCancel(ctx)
+		err = errors.Join(err, a.graph.settle(rest), a.isntListed(rest, id))
 	}
 	if err != nil {
 		return PageChanged{}, fmt.Errorf("%s isn't installed: %w", r.Title, err)

@@ -26,32 +26,39 @@ type turnedOn struct {
 	Path        string
 }
 
-func (c *turnedOn) apply(w looper.Write, g *graph) error {
+func (c *turnedOn) asks(g *graph) (askedChanges, error) {
 	s := fileStoreNamed(c.Store)
 	o := g.fromFileAt(s, c.Name)
 	if o == nil {
-		return g.missing(s, c.Name)
+		return nil, g.missing(s, c.Name)
 	}
 	if b := brokenOf(o); b != nil {
-		return *b
+		return nil, *b
 	}
 	n, ok := o.(pausable)
 	if !ok {
-		return said.Errorf("a %s isn't paused or resumed", said.NounOf(c.Store))
-	}
-	turning := []pausable{n}
-	for _, key := range c.WithIt {
-		if n, pauses := g.thingAt(key).(pausable); pauses {
-			turning = append(turning, n)
-		}
+		return nil, said.Errorf("a %s isn't paused or resumed", said.NounOf(c.Store))
 	}
 	c.Path = o.says().Path()
-	var now *pause
-	if !c.On {
-		now = &pause{}
+	return append(g.turnsAll(c.WithIt, c.On), askedOf(n, turns(c.On))...), nil
+}
+
+func (g *graph) turnsAll(keys []string, on bool) (each askedChanges) {
+	for _, key := range keys {
+		if n, pauses := g.thingAt(key).(pausable); pauses {
+			each = append(each, askedOf(n, turns(on))...)
+		}
 	}
-	for _, n := range turning {
+	return each
+}
+
+func turns(on bool) looper.Change[pausable] {
+	return func(w looper.Write, n pausable) error {
+		var now *pause
+		if !on {
+			now = &pause{}
+		}
 		n.pausing().Store(w, now)
+		return nil
 	}
-	return nil
 }

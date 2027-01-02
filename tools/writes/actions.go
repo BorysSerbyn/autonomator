@@ -19,7 +19,7 @@ const givenToARun = "runContext"
 const automationsNode, makesItsHook = "automation", "automates"
 
 var (
-	changeMemory = map[string][]string{"Loop": {"Write", "WriteAndFollow"}, "graph": {"apply", "applyFor", "applies", "appliesAndSettles"}, "App": {"change"}}
+	changeMemory = map[string][]string{"Loop": {"Write", "WriteAndFollow"}, "graph": {"apply", "appliesAndSettles", "heeds", "does"}, "App": {"change"}}
 	askTheDaemon = []string{"requested", "answered"}
 )
 
@@ -135,7 +135,7 @@ func (a *actions) walk(n ast.Node, name string) {
 				case a.asksTheDaemon(used.Origin()) && asking[n]:
 				case a.asksTheDaemon(used.Origin()) || a.changesMemory(used.Origin()):
 					a.found = append(a.found, fmt.Sprintf("%s: an action of %s changes memory itself, by %s", a.p.Fset.Position(n.Pos()), name, used.Name()))
-				case used.Name() != "apply":
+				default:
 					for _, fn := range a.funcsOf(n) {
 						a.walk(fn.Body, name)
 					}

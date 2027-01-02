@@ -135,7 +135,7 @@ func (a *App) requestCatchUp(ctx context.Context, name string, backfill []time.T
 	for _, gap := range opened {
 		times = append(times, *gap.Time)
 	}
-	return a.graph.appliesAndSaves(context.Background(), &catchUpRequested{Name: name, At: time.Now(), Backfill: times})
+	return a.graph.doesAndSaves(context.Background(), &catchUpRequested{Name: name, At: time.Now(), Backfill: times})
 }
 
 func (g *graph) mayCatchUp(def *automationDefinition) error {
@@ -166,11 +166,12 @@ type catchUpRequested struct {
 
 func (c *catchUpRequested) savedIn() string { return automationKey + c.Name }
 
-func (c *catchUpRequested) apply(w looper.Write, g *graph) error {
+func (c *catchUpRequested) asks(g *graph) (askedChanges, error) {
 	n, err := g.automationNamed(c.Name)
-	if err != nil {
-		return err
-	}
+	return askedOf(n, c.begins), err
+}
+
+func (c *catchUpRequested) begins(w looper.Write, n *automation) error {
 	if n.catchesUp() {
 		return errCatchingUp(c.Name)
 	}
@@ -191,11 +192,9 @@ type catchUpEnded struct {
 
 func (c *catchUpEnded) savedIn() string { return automationKey + c.Name }
 
-func (c *catchUpEnded) apply(w looper.Write, g *graph) error {
-	if n := g.automation(c.Name); n != nil {
-		return n.endsCatchUp(w, c.Stopped)
-	}
-	return nil
+func (c *catchUpEnded) asks(g *graph) (askedChanges, error) {
+	n, err := g.automationNamed(c.Name)
+	return askedOf(n, func(w looper.Write, n *automation) error { return n.endsCatchUp(w, c.Stopped) }), err
 }
 
 type gapToRun struct {

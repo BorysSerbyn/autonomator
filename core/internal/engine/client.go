@@ -60,7 +60,7 @@ func (c *Client) asks(x any) error {
 	return err
 }
 
-func asApplied[M Mutation](c *Client, m M) (M, error) {
+func asApplied[M command](c *Client, m M) (M, error) {
 	out, err := requested[M](context.Background(), c, m, io.Discard)
 	if err != nil || reflect.ValueOf(out).IsNil() {
 		return m, err

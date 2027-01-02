@@ -96,15 +96,17 @@ func (c *streamEnded) apply(w looper.Write, g *graph) error {
 
 type dismissedStreamError struct{ Name string }
 
-func (c *dismissedStreamError) apply(w looper.Write, g *graph) error {
-	_, read := g.streamCalled(c.Name)
-	is := read.state()
-	if is.Failing == nil {
-		return errors.New("the stream " + c.Name + " has no error to dismiss")
+func (c *dismissedStreamError) asks(g *graph) (askedChanges, error) {
+	of, read := g.streamCalled(c.Name)
+	if read.state().Failing == nil {
+		return nil, errors.New("the stream " + c.Name + " has no error to dismiss")
 	}
-	is.Failing = nil
-	read.read.Store(w, &is)
-	return nil
+	return askedOf(of, func(w looper.Write, _ thing) error {
+		is := read.state()
+		is.Failing = nil
+		read.read.Store(w, &is)
+		return nil
+	}), nil
 }
 
 func (c *Client) DismissStreamError(name string) error { return c.asks(&dismissedStreamError{name}) }

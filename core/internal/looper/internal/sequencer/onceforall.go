@@ -2,7 +2,7 @@ package sequencer
 
 import "slices"
 
-var looksOnceForAll = [kinds]bool{Evaluator: true, Sensor: true}
+var looksOnceForAll = [kinds]bool{Evaluator: true, Sensor: true, Asked: true}
 
 func (n newcomer) firstHears() (evs []Event) {
 	if looksOnceForAll[n.hook.Kind()] {

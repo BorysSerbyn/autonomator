@@ -41,7 +41,7 @@ func TestAnEventThatComesAsATriggerChangesIsHeardAndEveryListFollows(t *testing.
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := a.graph.apply(&trusted{Approvals: map[string]trust.Approval{n.Key(): x.Approval}, At: time.Now()}); err != nil {
+		if _, err := a.graph.heeds(t.Context(), &trusted{Approvals: map[string]trust.Approval{n.Key(): x.Approval}, At: time.Now()}); err != nil {
 			t.Fatal(err)
 		}
 		id := fmt.Sprint(i)

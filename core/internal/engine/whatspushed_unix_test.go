@@ -114,6 +114,10 @@ func TestWhatsPushedIsWhatsWorkedOutFromTheState(t *testing.T) {
 		t.Helper()
 		worked(t, g.apply(m))
 	}
+	asks := func(c command) {
+		t.Helper()
+		worked(t, g.does(t.Context(), c))
+	}
 	file := func(path, is string) func() {
 		return func() {
 			writeFile(t, path, is)
@@ -167,7 +171,7 @@ func TestWhatsPushedIsWhatsWorkedOutFromTheState(t *testing.T) {
 			addOnEvents(t, a, "on-event", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: events}\n", "true\n")
 		}},
 		{"it fails", func() { apply(&streamReading{Name: "events", Read: streams.Read{Failed: said.T("it broke"), At: now}}) }},
-		{"it works again", func() { apply(&dismissedStreamError{"events"}) }},
+		{"it works again", func() { asks(&dismissedStreamError{"events"}) }},
 		{"a run ends", func() {
 			recordRan(t, a, "standup", runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeFailed, Reason: "it broke"})
 		}},
@@ -184,7 +188,7 @@ func TestWhatsPushedIsWhatsWorkedOutFromTheState(t *testing.T) {
 			})
 		}},
 		{"it catches up", func() {
-			apply(&catchUpRequested{Name: "standup", At: now})
+			asks(&catchUpRequested{Name: "standup", At: now})
 		}},
 		{"an installed stream takes the place of the app's own", func() {
 			addOnEvents(t, a, "on-ping", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: pings}\n", "true\n")
@@ -225,7 +229,7 @@ func TestWhatsPushedIsWhatsWorkedOutFromTheState(t *testing.T) {
 		{"the stream prints an event", func() {
 			apply(&streamReading{Name: "events", Read: streams.Read{Events: []occurrence.Observed{{ID: "1", Type: "x", Stream: "events", At: now}}, At: now}})
 		}},
-		{"a newer release is out", func() { apply(&releaseRead{update.Reading{At: now, Latest: "v99.0.0"}}) }},
+		{"a newer release is out", func() { asks(&releaseRead{update.Reading{At: now, Latest: "v99.0.0"}}) }},
 		{"midnight passes", func() { y, m, d := now.Date(); tick(time.Date(y, m, d+1, 0, 0, 1, 0, time.Local)) }},
 		{"the automation is removed", gone(promptPath(a.Layout, "sheet", ""))},
 	} {

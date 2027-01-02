@@ -290,7 +290,7 @@ func TestARunAsksAgainWhatIsRedBelowItBeforeItGivesUp(t *testing.T) {
 	w.checks(cal)
 	is := *cal.reach.Load()
 	is.unreachable = "it was down"
-	worked(t, w.a.change(&changeOf[*Plugin]{cal, func(w looper.Write, p *Plugin) error { return p.reach.Holds(w, is) }}))
+	worked(t, w.a.writes(&changeOf[*Plugin]{cal, func(w looper.Write, p *Plugin) error { return p.reach.Holds(w, is) }}))
 	if p := statusNow(cal).Red(); p == nil || !strings.Contains(p.What.String(), "can't be reached") {
 		t.Fatalf("down: %+v", p)
 	}

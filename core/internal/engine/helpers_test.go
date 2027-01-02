@@ -505,7 +505,7 @@ func dueJob(a *App, why occurrence.Actual) looper.Job {
 }
 
 func (n *automation) isAsOf(a *App, now time.Time) {
-	_ = a.change(&changeOf[*automation]{n, func(w looper.Write, n *automation) error {
+	_ = a.writes(&changeOf[*automation]{n, func(w looper.Write, n *automation) error {
 		if def, before := n.whileOn(), now.Add(-time.Second); def != nil && (n.onSince.Load() == nil || n.sinceWhenOn().After(before)) {
 			n.onSince.Store(w, &occurrence.OnSince{ListensTo: def.listensTo(), Since: before})
 		}
@@ -520,7 +520,7 @@ func (n *automation) isAsOf(a *App, now time.Time) {
 
 func wasOnSince(t testing.TB, a *App, name string, at time.Time) {
 	t.Helper()
-	must(t, a.change(&changeOf[*automation]{a.graph.automation(name), func(w looper.Write, n *automation) error {
+	must(t, a.writes(&changeOf[*automation]{a.graph.automation(name), func(w looper.Write, n *automation) error {
 		n.onSince.Store(w, &occurrence.OnSince{ListensTo: n.whileOn().listensTo(), Since: at})
 		return nil
 	}}))
@@ -591,6 +591,8 @@ func looksByTheClock(t testing.TB, g *graph) {
 		t.Fatal(err)
 	}
 }
+
+func (a *App) writes(m Mutation) error { return a.graph.appliesAndSettles(context.Background(), m) }
 
 func sets(g *graph, its func(w looper.Write)) {
 	_ = g.Write(context.Background(), func(w looper.Write) error { its(w); return nil })

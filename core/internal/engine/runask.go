@@ -23,7 +23,7 @@ func (g *graph) asks(ctx context.Context, ask *runAsk) {
 	g.Going.Go(func() {
 		if j, _ := n.jobNamed(ask.job); j.Held != "" {
 			n.triesFirst(ask.ctx)
-			if err := g.apply(&givesUp{name, ask.job}); err != nil {
+			if err := g.givesUp(n, ask.job); err != nil {
 				logf("%s: %v", name, err)
 			}
 		}
