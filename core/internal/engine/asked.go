@@ -64,11 +64,11 @@ func (p *pipeline) stopAsked(ctx context.Context, x stopAct) (Stopped, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, stopWait+n.stopGrace())
 	defer cancel()
-	jobs := n.jobs()
+	jobs := slices.DeleteFunc(n.jobs(), func(j itsJob) bool { return j.Is.ended })
 	switch {
 	case oneOfThem:
 		j, there := n.jobNamed(name + "/" + job)
-		if jobs = []itsJob{j}; !there {
+		if jobs = []itsJob{j}; !there || j.Is.ended {
 			return Stopped{}, errors.New(x.Name + " isn't running")
 		}
 	case !x.All && len(jobs) > 0:

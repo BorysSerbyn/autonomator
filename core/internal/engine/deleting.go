@@ -90,6 +90,10 @@ func (a *App) forgets(o definedByFile, unsettled error) error {
 
 type forgotten struct{ of savedFromFile }
 
+type waitedOn interface {
+	letsGoOfWhatWaitsOnIt(w looper.Write, g *graph)
+}
+
 func (c *forgotten) apply(w looper.Write, g *graph) error {
 	var waited []string
 	if asker, asks := c.of.(keepsWaitingNotices); asks {
@@ -97,6 +101,9 @@ func (c *forgotten) apply(w looper.Write, g *graph) error {
 	}
 	if hasFile(c.of) {
 		return nil
+	}
+	if is, may := c.of.(waitedOn); may {
+		is.letsGoOfWhatWaitsOnIt(w, g)
 	}
 	return errors.Join(holdNothing(w, c.of), g.notifyTool().drops(w, waited...))
 }

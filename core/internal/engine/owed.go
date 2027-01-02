@@ -6,7 +6,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
@@ -49,8 +48,7 @@ func (n *appNode) saysWhoStillOwes(looper.Turn) (looper.Change[*appNode], error)
 }
 
 func (n *automation) stillOwesSome() bool {
-	off, _ := n.whyOff(evaluating.Now(n.set))
-	return n.catchesUp() || len(n.jobs()) > 0 || n.onSince.Load() != nil && (off != "" || n.isToStartOver()) || len(n.timesMissed()) > 0
+	return n.catchesUp() || len(n.jobs()) > 0 || n.onSince.Load() != nil && (n.whileOn() == nil || n.isToStartOver()) || len(n.timesMissed()) > 0
 }
 
 func (n *runHistory) turnsAwayWhatWontRun(on looper.Turn) (looper.Change[*runHistory], error) {
@@ -69,8 +67,8 @@ func (n *runHistory) turnsAwayWhatWontRun(on looper.Turn) (looper.Change[*runHis
 }
 
 func (n *automation) wontRun(now time.Time) (away []*turnedAway) {
-	missed, last := n.timesMissed(), n.newestTimeAJobIsFor()
-	if len(missed) == 0 {
+	missed, last, def, off := n.timesMissed(), n.newestTimeAJobIsFor(), n.whileOn(), n.letsGoOfItsTimes()
+	if len(missed) == 0 || def == nil && off == "" {
 		return nil
 	}
 	newest := missed[len(missed)-1]
@@ -78,13 +76,11 @@ func (n *automation) wontRun(now time.Time) (away []*turnedAway) {
 		return away
 	}
 	what := occurrence.At(n.name, occurrence.OnEvent, newest)
-	if why := n.letsGoOfItsTimes(); why != "" {
-		return append(away, notRun(what, stoppedWaiting(n.wasTurnedOff(why))))
+	if off != "" {
+		return append(away, notRun(what, stoppedWaiting(n.wasTurnedOff(off))))
 	}
-	if def := n.whileOn(); def != nil {
-		if late, stale := what.Stale(now, def.Config.Staleness); stale {
-			away = append(away, itMissed(what, late))
-		}
+	if late, stale := what.Stale(now, def.Config.Staleness); stale {
+		away = append(away, itMissed(what, late))
 	}
 	return away
 }

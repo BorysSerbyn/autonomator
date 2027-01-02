@@ -8,11 +8,12 @@ import (
 )
 
 type Dispatcher struct {
-	Going *going.Count
-	Under func() context.Context
-	Write func(by context.Context, write func(w state.Write) error) error
-	Moved func(jobsOf string)
-	Heard func(turnsOf string) error
+	Going  *going.Count
+	Under  func() context.Context
+	Write  func(by context.Context, write func(w state.Write) error) error
+	Moved  func(jobsOf string)
+	IsOver func(oneOf string)
+	Heard  func(turnsOf string) error
 
 	queues []interface{ stops() }
 }

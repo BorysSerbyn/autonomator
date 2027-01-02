@@ -343,6 +343,7 @@ type madeUp struct {
 	of   *automation
 	name string
 	line string
+	with *automationDefinition
 	over chan struct{}
 }
 
@@ -358,6 +359,8 @@ func (m *madeUp) Does(ctx context.Context, starts func() error) error {
 	}
 	return nil
 }
+
+func (m *madeUp) goesWith() *automationDefinition { return m.with }
 
 func (m *madeUp) IsOver(error) {}
 
@@ -386,7 +389,7 @@ func goes(n *automation, run runstatus.Run) (*madeUp, error) {
 				return err
 			}
 			_, m.line, _ = history.Split(line.ID)
-			is.started, is.with = run.StartedAt, n.definition.Load()
+			is.started, m.with = run.StartedAt, n.definition.Load()
 		}
 		n.g.queue.Queues(w, looper.Queued[itsRun]{Of: n.Key(), Name: m.name, Work: m, Is: is})
 		return nil

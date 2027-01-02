@@ -45,11 +45,6 @@ func (n *automation) hasAJobNamed(name string) bool {
 	return there
 }
 
-func runIn(j itsJob) *automationRun {
-	r, _ := j.Work.(*automationRun)
-	return r
-}
-
 func (n *automation) itsJobs() (lines pointers[*history.Entry]) {
 	for _, j := range n.jobs() {
 		if j.Is.line != nil {

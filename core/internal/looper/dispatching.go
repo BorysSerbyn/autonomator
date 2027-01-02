@@ -47,6 +47,8 @@ func NewQueue[Is any](l *Loop) *Queue[Is] {
 
 func (l *Loop) jobsMoved(of string) { l.Moved(PartOf(l.app.Key(), TheJobs), PartOf(of, TheJobs)) }
 
+func (l *Loop) oneIsOver(of string) { l.Moved(PartOf(of, TheirTurns)) }
+
 func (l *Loop) turnsAreHeard(of string) error {
 	ctx := context.Background()
 	return l.Heard(ctx, Event{Stream: StateChanges, About: PartOf(of, TheirTurns)})(ctx)

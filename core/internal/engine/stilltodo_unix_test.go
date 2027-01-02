@@ -170,7 +170,7 @@ func TestWhatWaitedAsTheDaemonStoppedRunsOnceOrIsRecordedWithItsGapWhateverChang
 			changeSetting(t, a, "automations.acts.staleness", "1ms")
 		}},
 		"it was paused": {only: "a time", off: func(t *testing.T, a *App) { setEnabled(t, a, "acts", false) }},
-		"its program was edited": {off: func(t *testing.T, a *App) {
+		"its program was edited": {only: "a catch-up", off: func(t *testing.T, a *App) {
 			writeExe(t, filepath.Dir(installed(t, a)), "act", "echo \"$PA_FOR\" >> ran # edited\n")
 		}},
 		"its file is gone": {only: "a time", off: func(t *testing.T, a *App) {

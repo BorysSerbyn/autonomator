@@ -122,6 +122,7 @@ func (q *Queue[Is]) removes(j *job[Is], why error) {
 		j.halt(why)
 	case j.Standing != Over:
 		j.Standing, j.Why = Over, why
+		q.dispatcher.IsOver(j.Of)
 		q.dispatcher.Going.Go(func() { q.ends(j) })
 	}
 }
