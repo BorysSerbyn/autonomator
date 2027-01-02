@@ -332,12 +332,12 @@ private func digest(_ actions: String) -> String {
     ])
     let install = TurnOn<PageReview>(name: "Days", cli: cli, verb: "install") { $0.pagesReview("days") }
     install.open()
-    await install.load()
+    try await until { install.review != nil }
     #expect(install.showing && install.title == "Install Days")
     #expect(install.confirmTitle(install.action) == "Install, Trust and Turn On")
     await install.confirm()
     #expect(!install.showing && install.error == nil)
-    #expect(ran(log).last == "pages install days --yes --shown abc --json")
+    #expect(ran(log) == ["pages review --json -- days", "pages install days --yes --shown abc --json"])
 }
 
 @MainActor
