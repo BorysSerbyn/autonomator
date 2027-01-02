@@ -186,6 +186,12 @@ func TestRunning(t *testing.T) {
 	if busy := evaluating.Now(a.graph.whatRuns()); busy != "" {
 		t.Fatalf("stuck or queued: %q", busy)
 	}
+	waits := testApp(t)
+	writeUntrusted(t, waits, "queued", "")
+	nowGoes(t, waits, "queued", runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeQueued})
+	if busy := evaluating.Now(waits.graph.whatRuns()); busy != "queued waits for its turn to run" {
+		t.Fatalf("one in line, behind none that's stuck: %q", busy)
+	}
 	nowGoes(t, a, "going", runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeRunning})
 	if busy := evaluating.Now(a.graph.whatRuns()); busy != "going is running" {
 		t.Fatalf("one running: %q", busy)

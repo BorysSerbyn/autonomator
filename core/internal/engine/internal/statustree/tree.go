@@ -25,20 +25,21 @@ type OnlySpeaksUp interface {
 }
 
 type Verdict struct {
-	Problems   []problem.Problem
-	OnNothing  bool
-	NotTakenIn bool
-	DueACheck  bool
-	Untrusted  bool
-	Paused     *problem.Problem
-	Runs       *Activity
-	Offers     *Offer
-	Combines   Combiner
-	Shows      Shower
-	Target     runstatus.Target
-	Says       said.Text
-	Elements   []runstatus.Element
-	Elsewhere  *Judgement
+	Problems    []problem.Problem
+	OnNothing   bool
+	NotTakenIn  bool
+	DueACheck   bool
+	StillToRead bool
+	Untrusted   bool
+	Paused      *problem.Problem
+	Runs        *Activity
+	Offers      *Offer
+	Combines    Combiner
+	Shows       Shower
+	Target      runstatus.Target
+	Says        said.Text
+	Elements    []runstatus.Element
+	Elsewhere   *Judgement
 }
 
 type Activity struct {

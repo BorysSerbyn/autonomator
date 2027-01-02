@@ -299,7 +299,7 @@ func TestWhateverIsRedBelowAnAutomationStopsItsRunsAndIsToldOnce(t *testing.T) {
 	w.ran("backup")
 	w.says(map[string]runstatus.Health{"brief": runstatus.HealthAttention, "backup": runstatus.HealthAttention}, "config recovered")
 
-	worked(t, known(w.a.graph, newStream("cal")).log().Failed("it can't connect", time.Now()))
+	worked(t, fails(w.a, "cal", "it can't connect"))
 	notes := w.a.graph.automation("notes")
 	notes.triesFirst(t.Context())
 	if err := notes.canStart(); err == nil || !strings.Contains(err.Error(), "it can't connect") {

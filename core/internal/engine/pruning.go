@@ -10,7 +10,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
@@ -48,21 +47,14 @@ func (n *runHistory) prune(_ context.Context, a *App, _ tryAgain) (ownChange[*ru
 }
 
 func (n *runHistory) neededFrom(now time.Time) time.Time {
-	var since time.Time
 	if of := n.g.automation(n.name); of != nil {
-		since = of.needsItsHistoryFrom(now)
+		return of.needsItsHistoryFrom(now)
 	}
-	if at, waits := n.g.waitsOnAStream(n.name); waits && (since.IsZero() || at.Before(since)) {
-		return at
-	}
-	return since
+	return time.Time{}
 }
 
 func pruneLog[T thing](of T, log func(T) *stateAndLog) deciding[T] {
 	return func(context.Context, *App, tryAgain) (ownChange[T], error) {
-		if log(of).log() == (streams.Log{}) {
-			return nil, nil
-		}
 		stale, err := log(of).log().Stale(time.Now())
 		if len(stale) == 0 {
 			return nil, err

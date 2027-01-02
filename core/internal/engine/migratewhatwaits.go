@@ -15,7 +15,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 func (l Layout) formerPlace(name string) string {
@@ -145,17 +144,17 @@ func (w *whatWaited) stillWaits(i formerItem) error {
 		if !ranLater && w.place.StillOwes(w.name, *left.Time) {
 			return nil
 		}
-		return w.isNotRun(occurrence.At(w.name, occurrence.OnEvent, left.Time.Local()), "not run")
+		return w.isNotRun(occurrence.At(w.name, occurrence.OnEvent, left.Time.Local()), droppedRun(nil, "not run"))
 	}
 	for _, ev := range left.Events {
 		if w.place.StillOwesThatNothingCame(ev) {
 			continue
 		}
-		waits, err := w.waitsOnItsStream(w.name, ev, i.Since)
-		if err == nil && !waits {
-			err = w.isNotRun(occurrence.Of(w.name, occurrence.OnEvent, ev), "not run: its stream "+ev.Stream+" isn't installed")
+		why, run := occurrence.Of(w.name, occurrence.OnEvent, ev), stoppedWaiting(nil, cutByTheStop)
+		if _, own := builtIn(ev.Stream); !own && !exists(Streams.file(w.Layout, ev.Stream)) {
+			run = droppedRun(nil, "not run: its stream "+ev.Stream+" isn't installed")
 		}
-		if err != nil {
+		if err := w.isNotRun(why, run); err != nil {
 			return err
 		}
 	}
@@ -182,18 +181,7 @@ func (w *whatWaited) whatHasNoLine(i formerItem) (left history.WhatFor, ranLater
 	return left, ranLater, errors.Join(errs...)
 }
 
-func (w *whatWaited) isNotRun(why occurrence.Actual, reason string) error {
-	now := time.Now()
-	run := runstatus.Run{StartedAt: why.At(), FinishedAt: &now, Outcome: runstatus.OutcomeMissed, Reason: reason}
-	_, err := w.runs.Append(history.Entry{Run: forOccurrence(run, why), Events: why.Observed(), StandsAlone: w.eachCounts})
-	return err
-}
-
-func (l Layout) waitsOnItsStream(name string, ev occurrence.Observed, since time.Time) (waits bool, err error) {
-	if _, own := builtIn(ev.Stream); !own && !exists(Streams.file(l, ev.Stream)) || !exists(l.StreamLog(ev.Stream)) {
-		return false, nil
-	}
-	log, _ := streams.OpenLog(l.StreamLog(ev.Stream))
-	ev.Heard = since
-	return true, log.WaitsAlsoFor(ev, name)
+func (w *whatWaited) isNotRun(why occurrence.Actual, run runstatus.Run) error {
+	run.StartedAt = why.At()
+	return isNotRun(w.runs, w.eachCounts, why, run)
 }

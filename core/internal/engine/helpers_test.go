@@ -17,6 +17,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/going"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
@@ -27,6 +28,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
@@ -485,10 +487,9 @@ func waitsInLine(a *App, why occurrence.Actual) dispatch.Job {
 	if why.IsATime() {
 		n.isAsOf(a, why.At())
 	}
-	for _, ev := range why.Observed() {
-		_ = a.graph.streamLog(ev.Stream).WaitsAlsoFor(ev, n.name)
-	}
-	return *n.jobFor(why, nil)
+	j := *n.jobFor(why, nil)
+	_ = a.graph.writer.apply(&runPutOff{j.Work.(*automationRun)})
+	return j
 }
 
 func (n *automation) isAsOf(a *App, now time.Time) {
@@ -512,7 +513,6 @@ func takesIn(a *App, name string, evs ...occurrence.Observed) {
 		return
 	}
 	for _, ev := range evs {
-		waitsInLine(a, occurrence.Of(name, occurrence.OnEvent, ev))
 		if does, _ := a.graph.automation(name).runsForWhatItHears(context.Background(), a, sequencer.Fired{Observed: []occurrence.Observed{ev}}); does.job != nil {
 			_ = a.graph.disp.Take(context.Background(), *does.job)
 		}
@@ -530,9 +530,13 @@ func hearsWhatRan(a *App, name string) {
 	_ = decidedNow(a, n, n.settlesItsGaps)
 }
 
-func started(a *App, stream string) streams.Log {
-	_ = a.graph.writer.apply(&streamReading{Name: stream, Read: streams.Read{At: time.Now(), Started: true}})
-	return a.graph.streamLog(stream)
+func fails(a *App, stream, why string) error {
+	return a.graph.writer.apply(&streamReading{Name: stream, Read: streams.Read{At: time.Now(), Failed: said.T(why)}})
+}
+
+func failureOf(a *App, stream string) *streams.Failure {
+	_, read := a.graph.streamCalled(stream)
+	return read.state().Failing
 }
 
 func lastRunOf(a *App, name string) *runstatus.Run {
@@ -821,10 +825,15 @@ func addPlugin(t *testing.T, a *App, name, source string) *Plugin {
 }
 func (p *pipeline) prints(stream string, evs []occurrence.Observed) {
 	p.runner.Change(stream, streams.Read{At: time.Now(), Events: from(stream, evs)})
+	var automators []*Automator
+	for n := range all[*automation](p.a.graph) {
+		automators = append(automators, n.automator)
+	}
+	_ = p.sequencer.OnceDone(context.Background(), automators...)
 }
 
 func (p *pipeline) heard(stream string, evs []occurrence.Observed) {
-	p.a.graph.handsOn(p.sequencer.WaitsUnder(), stream, from(stream, evs), false)
+	p.a.graph.handsOn(state.News{Stream: stream, Events: from(stream, evs)})
 }
 
 func from(stream string, evs []occurrence.Observed) []occurrence.Observed {

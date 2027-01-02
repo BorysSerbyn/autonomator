@@ -267,6 +267,7 @@ func TestAPausedStreamIsRedAndSoIsWhatHearsIt(t *testing.T) {
 	addOnEvents(t, a, "digest", "hook.yaml", recordingHook, "true\n")
 	setEnabled(t, a, "brief", true)
 	setEnabled(t, a, "digest", true)
+	must(t, a.graph.writer.apply(&streamReading{Name: "cal", Read: streams.Read{At: time.Now(), Worked: true}}))
 	var toldRed, told []string
 	pause := func(paused bool) *runstatus.Snapshot {
 		t.Helper()

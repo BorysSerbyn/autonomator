@@ -144,9 +144,6 @@ func TestWhatWaitedAsTheDaemonStoppedRunsOnceOrIsRecordedWithItsGapWhateverChang
 		comes   func(t *testing.T, p *pipeline)
 		key     string
 	}{
-		"an event": {"on: {stream: cal, type: meeting.started}\n", func(_ *testing.T, p *pipeline) {
-			p.prints("cal", []occurrence.Observed{{ID: "1", Type: "meeting.started", At: due, Stream: "cal"}})
-		}, "cal:1"},
 		"a time": {"schedule: \"0 * * * *\"\n", ticks, occurrence.Key(due)},
 		"a time behind a run by hand": {"schedule: \"0 * * * *\"\n", func(t *testing.T, p *pipeline) {
 			askedToRun(p.a, "acts")
@@ -167,28 +164,28 @@ func TestWhatWaitedAsTheDaemonStoppedRunsOnceOrIsRecordedWithItsGapWhateverChang
 		runs    bool
 	}{
 		"nothing changed": {runs: true},
-		"it's too old by then": {only: "an event a time", off: func(t *testing.T, a *App) {
+		"it's too old by then": {only: "a time", off: func(t *testing.T, a *App) {
 			changeSetting(t, a, "automations.acts.staleness", "1ms")
 		}},
-		"it was paused": {only: "an event a time", off: func(t *testing.T, a *App) { setEnabled(t, a, "acts", false) }},
+		"it was paused": {only: "a time", off: func(t *testing.T, a *App) { setEnabled(t, a, "acts", false) }},
 		"its program was edited": {off: func(t *testing.T, a *App) {
 			writeExe(t, filepath.Dir(installed(t, a)), "act", "echo \"$PA_FOR\" >> ran # edited\n")
 		}},
-		"its file no longer loads": {only: "an event a time", off: func(t *testing.T, a *App) {
+		"its file no longer loads": {only: "a time", off: func(t *testing.T, a *App) {
 			writeFile(t, installed(t, a), "executable: [")
 		}},
-		"its file is gone": {only: "an event a time", off: func(t *testing.T, a *App) {
+		"its file is gone": {only: "a time", off: func(t *testing.T, a *App) {
 			if err := os.Remove(installed(t, a)); err != nil {
 				t.Fatal(err)
 			}
 		}},
-		"what it ran since can't be read": {only: "an event a time", off: func(t *testing.T, a *App) {
+		"what it ran since can't be read": {only: "a time", off: func(t *testing.T, a *App) {
 			writeFile(t, filepath.Join(a.Layout.History(), "acts", time.Now().UTC().Format("2006-01-02T150405Z")+".json"), "{")
 		}},
 		"it has another schedule": {only: "a time", off: func(t *testing.T, a *App) {
 			changeSetting(t, a, "automations.acts.schedule", "59 23 31 12 *")
 		}, runs: true},
-		"its old runs were pruned": {only: "an event a time", waiting: func(t *testing.T, a *App) {
+		"its old runs were pruned": {only: "a time", waiting: func(t *testing.T, a *App) {
 			old := time.Now().AddDate(-1, 0, 0)
 			recordRun(a, occurrence.At("acts", occurrence.Manual, old), runstatus.Run{StartedAt: old, FinishedAt: &old, Outcome: runstatus.OutcomeSuccess})
 			if err := decidedNow(a, a.graph.automation("acts").history(), a.graph.automation("acts").history().prune); err != nil {
@@ -272,7 +269,7 @@ func TestARunWhoseTurnComesAsTheDaemonStopsDoesntBegin(t *testing.T) {
 	addOnEvents(t, a, "acts", "program.yaml", "executable: ./act\nwrites: false\n"+hourly, "echo ran >> ran\n")
 	ctx, stop := context.WithCancel(context.Background())
 	stop()
-	if err := a.graph.automation("acts").runFor(occurrence.At("acts", occurrence.OnEvent, hoursAgo(0)), nil).run(ctx); !errors.Is(err, errNextStart) || lastRunOf(a, "acts") != nil {
+	if err := a.graph.automation("acts").runFor(occurrence.At("acts", occurrence.OnEvent, hoursAgo(0)), nil).run(ctx); !errors.Is(err, errStopsFirst) || lastRunOf(a, "acts") != nil {
 		t.Fatalf("%v, recorded as %+v", err, lastRunOf(a, "acts"))
 	}
 }

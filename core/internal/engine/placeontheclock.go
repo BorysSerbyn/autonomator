@@ -89,8 +89,10 @@ func (n *automation) latestTimeIn(since, upTo time.Time) time.Time {
 }
 
 func (n *automation) heardSince(opened time.Time) (heard bool) {
-	for _, ev := range n.waitForIt() {
-		heard = heard || !ev.At.Before(opened)
+	if def := n.runnable(); def != nil && def.On != nil {
+		heard = n.g.streamLog(def.On.Stream).Came(opened, func(ev occurrence.Observed) bool {
+			return ev.Reaches(n.name) && (ev.Type == "" || def.On.Matches(ev.Type))
+		})
 	}
 	err := n.ranSince(opened, func(e *history.Entry) {
 		came := func(ev occurrence.Observed) bool { return ev.Type != occurrence.Missed && !ev.At.Before(opened) }

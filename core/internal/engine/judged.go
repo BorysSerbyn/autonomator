@@ -5,7 +5,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 type hooksGo struct {
@@ -28,21 +27,11 @@ func (g *graph) hooksGoing(of thing) *evaluating.Output[hooksGo] {
 	})
 	streams := evaluating.Each(evaluating.Fixed(t), func(t *tending) (each []evaluating.Input[*problem.Problem]) {
 		for _, s := range t.streams {
-			each = append(each, evaluating.Of1(s.failing(of, s.Name), s.cant))
+			each = append(each, evaluating.Of1(s.failing(), s.cant))
 		}
 		return each
 	})
 	return g.evaluator(of, HowItsHooksGo, evaluating.Of2(hooks, streams, howHooksGo))
-}
-
-func (n *stateAndLog) failing(of thing, stream string) evaluating.Input[*streams.Failure] {
-	says := evaluating.State(partOf(of.Key(), logOf(stream)), func() *streams.Failure { return n.log().Failing() })
-	return evaluating.Of3(&n.opened, &n.ended, says, func(_ *streams.Log, ended *bool, failing *streams.Failure) *streams.Failure {
-		if ended != nil {
-			return nil
-		}
-		return failing
-	})
 }
 
 func howHooksGo(hooks []hookGoes, streams []*problem.Problem) hooksGo {

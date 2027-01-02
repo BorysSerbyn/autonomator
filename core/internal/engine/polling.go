@@ -36,12 +36,12 @@ func (s *Stream) poll(ctx context.Context, _ *App, by sequencer.Fired) (ownChang
 	}
 	ctx, done := s.g.onlyWhile(ctx, func() bool { return s.goal.Load() == should && s.g.exists.At(s.Key()) == statustree.Node(s) })
 	defer done()
-	came := is.Poll(ctx, s.log().Cursor(), logf)
+	came := is.Poll(ctx, s.readsFrom(), logf)
 	if ctx.Err() != nil {
 		return nil, nil
 	}
 	beforeTheNextTick(by, is.Interval)
-	return func(s *Stream) error { return s.takes(s.g, s, s.name, came) }, nil
+	return func(s *Stream) error { return s.takes(s.g, s.name, came) }, nil
 }
 
 func beforeTheNextTick(by sequencer.Fired, after time.Duration) {

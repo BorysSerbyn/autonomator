@@ -13,6 +13,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -274,12 +275,27 @@ func whereUpdatesStand(automatic bool, blocked *string, read *update.Reading, tr
 }
 
 func (g *graph) whatRuns() evaluating.Input[string] {
-	return evaluating.Of1(alongWhatExists(g, func(x *automation) evaluating.Input[string] {
+	running := alongWhatExists(g, func(x *automation) evaluating.Input[string] {
 		return evaluating.Of1(x.runsGo, func(runs runsGo) string {
 			if runs.running {
 				return x.name + " is running"
 			}
 			return ""
 		})
-	}), func(each []string) string { return cmp.Or(each...) })
+	})
+	return evaluating.Of2(running, evaluating.State(partOf(theAppsKey, theJobs), g.whatWaitsToRun), func(running []string, waits string) string {
+		return cmp.Or(cmp.Or(running...), waits)
+	})
+}
+
+func (g *graph) whatWaitsToRun() (waits string) {
+	for n := range all[*automation](g) {
+		if n.hasNow(func(e *history.Entry) bool { return e.Outcome == runstatus.OutcomeRunning }) {
+			return ""
+		}
+		if g.disp.Busy(n.name) {
+			waits = n.name + " waits for its turn to run"
+		}
+	}
+	return waits
 }

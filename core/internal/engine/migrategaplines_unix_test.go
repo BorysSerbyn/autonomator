@@ -19,7 +19,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 func TestTheToDoListOfAnEarlierVersionIsWhereItAllCameFromWhereverItWasCutOff(t *testing.T) {
@@ -69,9 +68,6 @@ func TestTheToDoListOfAnEarlierVersionIsWhereItAllCameFromWhereverItWasCutOff(t 
 		formerly(t, a.Layout.formerToDo("sheet"), ago(0).Add(time.Second), fields{"since": ago(0), "events": []any{came("its entry is gone", 0, "still")}})
 		formerly(t, a.Layout.formerToDo("sheet"), ago(0).Add(2*time.Second), fields{"since": ago(0), "events": []any{occurrence.Observed{ID: "1", Type: "came", Stream: "gone", At: ago(0)}}})
 		addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
-		log := ok(streams.OpenLog(a.Layout.StreamLog("cal")))(t)
-		must(t, log.WaitsAlsoFor(came("waits", 0, "still"), "sheet"))
-		must(t, log.HasLinesOf("waits", "sheet"))
 		addOnEvents(t, a, "hourly", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\neach-run: stands-alone\n", "true\n")
 		formerly(t, a.Layout.formerToDo("hourly"), ago(2), fields{"since": ago(2), "time": ago(2)})
 		addOnEvents(t, a, "edited", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\neach-run: stands-alone\n", "true\n")
@@ -92,7 +88,7 @@ func TestTheToDoListOfAnEarlierVersionIsWhereItAllCameFromWhereverItWasCutOff(t 
 		for _, g := range ok(asked(b).Gaps("sheet", time.Now()))(t) {
 			gaps = append(gaps, g.Occurrence+" "+string(g.Outcome))
 		}
-		want := []string{occurrence.Key(ago(3000)) + " ", occurrence.Key(ago(10)) + " missed", "cal:kept failed", "cal:retried failed", occurrence.Key(ago(5)) + " missed", "gone:1 missed"}
+		want := []string{occurrence.Key(ago(3000)) + " ", occurrence.Key(ago(10)) + " missed", "cal:kept failed", "cal:retried failed", occurrence.Key(ago(5)) + " missed", "gone:1 missed", "cal:its entry is gone stopped", "cal:waits stopped"}
 		if !slices.Equal(gaps, want) {
 			t.Errorf("its gaps: %q, want %q", gaps, want)
 		}
@@ -110,14 +106,7 @@ func TestTheToDoListOfAnEarlierVersionIsWhereItAllCameFromWhereverItWasCutOff(t 
 		if !b.dismissedOf("sheet")["cal:dismissed"] {
 			t.Error("what was dismissed isn't shown as dismissed")
 		}
-		var waits []string
-		for _, why := range n.waits() {
-			waits = append(waits, why.Key())
-			if whole, unread := n.whole(why); len(unread) > 0 || whole.Observed()[0].Data["notes"] != "still" {
-				t.Errorf("what waits isn't whole: %+v", whole.Observed())
-			}
-		}
-		if slices.Sort(waits); !slices.Equal(waits, []string{"cal:its entry is gone", "cal:waits"}) {
+		if waits := n.waits(); len(waits) != 0 {
 			t.Errorf("what waits: %q", waits)
 		}
 		hourly := b.graph.automation("hourly")
@@ -171,38 +160,6 @@ func TestTheToDoListOfAnEarlierVersionIsWhereItAllCameFromWhereverItWasCutOff(t 
 	}
 }
 
-func TestAnEventAnEarlierVersionWasStillHandingOnRunsForEachThatHearsItOnce(t *testing.T) {
-	a := testApp(t)
-	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
-	names := []string{"took-it", "didnt-yet", "paused-since"}
-	for _, name := range names {
-		addOnEvents(t, a, name, "routine.yaml", recordingHook, "cat >> got.jsonl\n")
-	}
-	now := time.Now()
-	ev := event("1", "meeting.started", now)
-	ev.Stream, ev.Data = "cal", map[string]any{"link": "it held this"}
-	formerly(t, a.Layout.StreamLog("cal"), now, map[string]any{"event": ev.ID, "at": now, "handsOn": ev})
-	for _, name := range []string{"took-it", "paused-since"} {
-		formerly(t, a.Layout.formerToDo(name), now, map[string]any{"since": now, "events": []any{ev}})
-	}
-	setEnabled(t, a, "paused-since", false)
-	a.graph.savedAtStop()
-	must(t, theToDoListIsGone(&App{Layout: a.Layout}, nil))
-	b := a.reloaded(t)
-	startDaemon(t, b, names[0])
-	for _, name := range names[:2] {
-		waitOutcome(t, b, name, runstatus.OutcomeSuccess)
-	}
-	waitOutcome(t, b, "paused-since", runstatus.OutcomeStopped)
-	waitUntil(t, "nothing waiting", func() bool { return len(stillWaiting(t, b, "cal")) == 0 })
-	for _, name := range names[:2] {
-		got := mustRead(t, filepath.Join(b.Layout.ProgramData(name), "got.jsonl"))
-		if ran := gotEvents(b, name); !slices.Equal(ran, []string{"1"}) || !strings.Contains(got, "it held this") {
-			t.Errorf("%s ran for %q: %s", name, ran, got)
-		}
-	}
-}
-
 func TestWhatCantBeConvertedIsTriedAgainWithoutRewritingWhatIsKept(t *testing.T) {
 	a := testApp(t)
 	addOnEvents(t, a, "sheet", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\n", "true\n")
@@ -214,7 +171,7 @@ func TestWhatCantBeConvertedIsTriedAgainWithoutRewritingWhatIsKept(t *testing.T)
 		must(t, os.MkdirAll(filepath.Dir(path), 0o700))
 		writeFile(t, path, "{")
 	}
-	must(t, atomicfile.Write(a.Layout.Migrated(), []byte(strconv.Itoa(len(migrations)-1))))
+	must(t, atomicfile.Write(a.Layout.Migrated(), []byte(strconv.Itoa(len(migrations)-2))))
 	state := a.Layout.StateOf(automationKey + "sheet")
 	was := ok(os.Stat(state))(t)
 	for range 2 {

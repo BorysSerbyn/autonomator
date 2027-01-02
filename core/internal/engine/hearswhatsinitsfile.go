@@ -5,8 +5,9 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 func (n *automation) hearsWhatsInItsFile(def *automationDefinition) []fromOutside {
@@ -55,7 +56,9 @@ func (n *automation) isDueFor(ev occurrence.Observed) (due occurrence.Actual) {
 	switch {
 	case def == nil:
 	case ev.Stream != theClock || !ticked:
-		return n.stillOwed(occurrence.Of(n.name, occurrence.OnEvent, ev))
+		if n.takes(ev) {
+			return occurrence.Of(n.name, occurrence.OnEvent, ev)
+		}
 	case t.ComesBack():
 	case def.Config.Schedule != "":
 		if at, came := def.Config.Schedule.Within(n.name, t); came {
@@ -84,25 +87,30 @@ func (n *automation) takes(ev occurrence.Observed) bool {
 		logf("%s: %s", n.name, log)
 		return false
 	}
-	return true
+	return !ev.At.Before(n.g.streamLog(ev.Stream).Since()) || !n.ranBeforeItsStreamWasRead(ev)
+}
+
+func (n *automation) ranBeforeItsStreamWasRead(ev occurrence.Observed) (ran bool) {
+	if err := n.ranSince(ev.At, func(e *history.Entry) { ran = ran || e.IsFor(ev) }); err != nil {
+		logf("%s: doesn't run for %s, as it may have already, and the run history since then can't be read: %v", n.name, ev.Key(), err)
+		return true
+	}
+	return ran
 }
 
 func (g *graph) lacksAutomations() bool {
 	return !g.dataFolder().looked(Hooks) && anyOf(all[*automation](g), func(n *automation) bool { return !n.TakenIn() })
 }
 
-func (g *graph) whoTakes(stream string) streams.WhoTakes {
-	return func(ev occurrence.Observed) (names []string, known bool) {
-		if g.sequencer.StillBuilds() || g.lacksAutomations() {
-			return nil, false
-		}
-		ev.Stream = stream
-		for _, h := range g.sequencer.WhoHears(stream) {
-			_, wanted := h.Wants(ev, false)
-			if n, is := h.(Hook).of().(*automation); is && wanted && n.takes(ev) {
-				names = append(names, n.name)
-			}
-		}
-		return names, true
+func (g *graph) handsOn(is state.News) {
+	under := g.sequencer.WaitsUnder()
+	if _, read := g.streamCalled(is.Stream); read.opened.Load() == nil || !g.lacksAutomations() {
+		g.sequencer.Takes(under, is.Events...)
+		return
 	}
+	go func() {
+		if g.state.Until(under, func() bool { return !g.lacksAutomations() }) == nil {
+			g.sequencer.Takes(under, is.Events...)
+		}
+	}()
 }

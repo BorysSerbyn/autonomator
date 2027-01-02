@@ -18,6 +18,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 func TestNoTwoHooksHaveOneName(t *testing.T) {
@@ -123,11 +124,10 @@ func TestPermissionsThatCantBeCheckedAreAttentionOnTheirSystem(t *testing.T) {
 func TestAThingHasRecoveredOnceNothingOnItIsRed(t *testing.T) {
 	a := testApp(t)
 	n := a.graph.dataFolder()
-	var fails error
-	keep := a.graph.actuator(n, does("try"), fixAndRestart(), pace{}, func(*App) toOutside { return doing(func(context.Context) error { return fails }) }, changeTo(n))
+	var broke error
+	keep := a.graph.actuator(n, does("try"), fixAndRestart(), pace{}, func(*App) toOutside { return doing(func(context.Context) error { return broke }) }, changeTo(n))
 	watch := n.streams[0]
-	watch.openLog(a.graph, n, watch.Name)
-	if err := watch.log().Failed("too many watches", time.Now()); err != nil {
+	if err := fails(a, watch.Name, "too many watches"); err != nil {
 		t.Fatal(err)
 	}
 	told := func(want ...string) {
@@ -145,12 +145,12 @@ func TestAThingHasRecoveredOnceNothingOnItIsRed(t *testing.T) {
 		}
 	}
 	told()
-	fails = errors.New("it broke")
+	broke = errors.New("it broke")
 	told("can't try: it broke")
 	told()
-	fails = nil
+	broke = nil
 	told()
-	if err := watch.log().Worked(time.Now()); err != nil {
+	if err := a.graph.writer.apply(&streamReading{Name: watch.Name, Read: streams.Read{At: time.Now(), Worked: true}}); err != nil {
 		t.Fatal(err)
 	}
 	told("data folder recovered")

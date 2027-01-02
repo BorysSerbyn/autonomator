@@ -186,6 +186,7 @@ func TestABurstPausesItOnce(t *testing.T) {
 		burst[i] = event(fmt.Sprint(i), "meeting.started", time.Now())
 	}
 	q.prints("cal", burst)
+	waitUntil(t, "it paused", func() bool { return b.graph.automation("open-meet").pastRate() != nil })
 	if err := os.MkdirAll(b.Layout.ProgramData("open-meet"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +195,7 @@ func TestABurstPausesItOnce(t *testing.T) {
 	}
 	q.sequencer.Going.Wait()
 	outcomes, _ := ranFor(t, b, "open-meet")
-	if b.graph.automation("open-meet").pastRate() == nil || outcomes[runstatus.OutcomeSuccess] > 1 || outcomes[runstatus.OutcomeMissed] > 30 || outcomes[runstatus.OutcomeSuccess]+outcomes[runstatus.OutcomeMissed]+outcomes[runstatus.OutcomeStopped] != len(burst) {
+	if b.graph.automation("open-meet").pastRate() == nil || outcomes[runstatus.OutcomeSuccess] > 1 || outcomes[runstatus.OutcomeMissed] > 30 || outcomes[runstatus.OutcomeStopped] != MostWait {
 		t.Fatalf("one burst left %v", outcomes)
 	}
 	if last := b.graph.automation("open-meet").lastRun(); !strings.Contains(last.Reason, "it was paused while it waited for its turn, as it was due to run ") {
@@ -615,10 +616,10 @@ func TestAnEventItsStreamPrintedIsHeardThoughTheStreamStopsWhileItWaits(t *testi
 			case <-time.After(5 * time.Second):
 				t.Fatal("a controller that hangs holds the stop back")
 			}
-			waitUntil(t, "the event kept for the next start", func() bool { return slices.Equal(stillWaiting(t, a, "cal"), []string{"1"}) })
 			free()
-			p.sequencer.Going.Wait()
-			if run := lastRunOf(a, "open-meet"); run != nil {
+			p.stop()
+			a.graph.saysWhatTheStopCut()
+			if run := lastRunOf(a, "open-meet"); run == nil || run.Outcome != runstatus.OutcomeStopped || run.Reason != cutByTheStop {
 				t.Fatalf("recorded as %+v", run)
 			}
 		})

@@ -20,20 +20,22 @@ func (g *graph) stream(of thing, name string, from source) *heldStream {
 			b.doing = "tell the time"
 		}
 	}
-	s := &heldStream{stateAndLog: stateAndLog{inMemory: !logs}, Stream: b.Stream, doing: b.doing, from: from, goal: streamGoal{stream: name}}
+	s := &heldStream{Stream: b.Stream, doing: b.doing, from: from, goal: streamGoal{stream: name}}
 	called := "it"
 	if len(of.tendedBy().streams) > 0 {
 		called = name
 	}
 	of.tendedBy().streams = append(of.tendedBy().streams, s)
-	g.holdsState(reflect.ValueOf(s).Elem(), of.Key(), name)
+	g.holdsState(reflect.ValueOf(s).Elem(), of.Key(), whatTheStreamSays(name))
 	g.runs(of, called, does("start and stop "+name+" of "+calledByKey(of.Key())).shortly("start and stop "+called), func(of thing) *streamGoal { return &heldBy(of, name).goal }, evaluating.Of1(from.of, byItself), s.opens)
 	if logs {
+		s.openLog(g, of, name)
 		g.prunes(of, does("prune the log of "+name).shortly("prune its log"), pruneLog(of, func(of thing) *stateAndLog { return &heldBy(of, name).stateAndLog }))
-		g.letsGoOfWhatEnded(of, name, func(of thing) *stateAndLog { return &heldBy(of, name).stateAndLog })
 	}
 	return s
 }
+
+func whatTheStreamSays(stream string) string { return "what the stream " + stream + " says" }
 
 func heldBy(of thing, stream string) *heldStream {
 	for _, s := range of.tendedBy().streams {

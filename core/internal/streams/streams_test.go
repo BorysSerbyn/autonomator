@@ -3,9 +3,9 @@
 package streams_test
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -84,53 +84,22 @@ func TestParseLine(t *testing.T) {
 	}
 }
 
-func heardBy(names ...string) streams.WhoTakes {
-	return func(occurrence.Observed) ([]string, bool) { return names, true }
-}
-
-func waiting(t *testing.T, log streams.Log) []occurrence.Observed {
-	t.Helper()
-	evs, err := log.Waiting()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return evs
-}
-
-func endAll(t *testing.T, log streams.Log, names ...string) {
-	t.Helper()
-	for _, ev := range waiting(t, log) {
-		if err := log.HasLinesOf(ev.ID, names...); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
 func TestEachEventIsNewOnceForAWeekAcrossARestart(t *testing.T) {
 	dir, now := t.TempDir(), time.Now()
-	log, err := streams.OpenLog(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if fresh, err := log.New([]occurrence.Observed{{ID: "1"}, {ID: "2"}, {ID: "1"}}, "", now, heardBy("acts")); err != nil || len(fresh) != 2 || !fresh[1].Heard.Equal(now) {
+	log := reopened(t, dir)
+	if fresh, err := log.New([]occurrence.Observed{{ID: "1"}, {ID: "2"}, {ID: "1"}}, "", now); err != nil || len(fresh) != 2 || !fresh[1].Heard.Equal(now) {
 		t.Fatalf("fresh %+v %v", fresh, err)
 	}
-	if log, err = streams.OpenLog(dir); err != nil {
-		t.Fatal(err)
-	}
-	if fresh, _ := log.New([]occurrence.Observed{{ID: "2"}, {ID: "3"}}, "", now, heardBy("acts")); len(fresh) != 1 || fresh[0].ID != "3" {
+	log = reopened(t, dir)
+	if fresh, _ := log.New([]occurrence.Observed{{ID: "2"}, {ID: "3"}}, "", now); len(fresh) != 1 || fresh[0].ID != "3" {
 		t.Fatalf("after a restart: %+v", fresh)
 	}
 	later := now.Add(streams.SeenFor + time.Hour)
-	if stale, err := log.Stale(later); err != nil || len(stale) != 0 || len(waiting(t, log)) != 3 {
-		t.Fatalf("what still waits is kept: %v stale, %v wait, %v", stale, waiting(t, log), err)
-	}
-	endAll(t, log, "acts")
 	stale, err := log.Stale(later)
-	if err != nil || len(stale) != 2 {
+	if err != nil || len(stale) != 1 {
 		t.Fatalf("a week on, all but the newest are stale: %v %v", stale, err)
 	}
-	if fresh, _ := log.New([]occurrence.Observed{{ID: "1"}}, "", later, heardBy("acts")); len(fresh) != 1 {
+	if fresh, _ := log.New([]occurrence.Observed{{ID: "1"}}, "", later); len(fresh) != 1 {
 		t.Fatalf("an ID seen over a week ago is new again: %+v", fresh)
 	}
 	if err := log.Drop(stale...); err != nil {
@@ -141,243 +110,146 @@ func TestEachEventIsNewOnceForAWeekAcrossARestart(t *testing.T) {
 	}
 }
 
-func TestAnEventIsKeptUntilItsOverForAllWhoTookIt(t *testing.T) {
+func TestWhatCameTogetherIsOneEntryThatsNeverWrittenAgain(t *testing.T) {
 	dir, now := t.TempDir(), time.Now()
-	reopened := func() streams.Log {
-		t.Helper()
-		log, err := streams.OpenLog(dir)
-		if err != nil {
+	evs := make([]occurrence.Observed, 3000)
+	for i := range evs {
+		evs[i] = occurrence.Observed{ID: strconv.Itoa(i), Type: "x", At: now, Data: map[string]any{"link": "secret"}}
+	}
+	if fresh, err := reopened(t, dir).New(evs, "c", now); err != nil || len(fresh) != 3000 || fresh[0].Data["link"] != "secret" {
+		t.Fatalf("%d are new: %v", len(fresh), err)
+	}
+	is := onDisk(t, dir)
+	if len(is) != 1 || strings.Contains(is[0], "secret") {
+		t.Fatalf("its log holds %d files", len(is))
+	}
+	log := reopened(t, dir)
+	if fresh, err := log.New(evs, "further", now.Add(time.Minute)); err != nil || len(fresh) != 0 || !slices.Equal(onDisk(t, dir), is) {
+		t.Fatalf("read again, %d are new and the log is written again: %v", len(fresh), err)
+	}
+	evs[0].ID, evs[0].To = "one more", "greets"
+	if fresh, err := log.New(evs, "further", now.Add(2*time.Minute)); err != nil || len(fresh) != 1 || log.Cursor() != "further" {
+		t.Fatalf("%d are new: %v", len(fresh), err)
+	}
+	came := func(since time.Time, hook string) bool {
+		return reopened(t, dir).Came(since, func(ev occurrence.Observed) bool { return ev.Reaches(hook) && ev.Type == "x" })
+	}
+	if !came(now, "anyone") || came(now.Add(time.Second), "greets") {
+		t.Fatal("what came since isn't what its log says")
+	}
+}
+
+func TestTheNewestEventsAreKeptUpToAsManyAsItRemembers(t *testing.T) {
+	dir, now := t.TempDir(), time.Now()
+	log := reopened(t, dir)
+	for i, many := range []int{10, streams.MaxSeen - 1, 1} {
+		evs := make([]occurrence.Observed, many)
+		for j := range evs {
+			evs[j].ID = strconv.Itoa(i) + "-" + strconv.Itoa(j)
+		}
+		if _, err := log.New(evs, "", now.Add(time.Duration(i)*time.Second)); err != nil {
 			t.Fatal(err)
 		}
-		return log
 	}
-	link := map[string]any{"link": "x"}
-	if _, err := reopened().New([]occurrence.Observed{{ID: "1", Type: "started", Data: link}}, "", now, heardBy("notes", "greets")); err != nil {
-		t.Fatal(err)
-	}
-	isFor := func(log streams.Log, event, name string) bool {
-		is, _ := log.IsFor(event, name)
-		return is
-	}
-	log := reopened()
-	if err := errors.Join(log.HasLinesOf("1", "notes"), log.MoveTo("further", now), log.Failed("it broke", now)); err != nil {
-		t.Fatal(err)
-	}
-	if left := waiting(t, reopened()); len(left) != 1 || left[0].Data["link"] != "x" || !isFor(log, "1", "greets") || isFor(log, "1", "notes") {
-		t.Fatalf("while one still waits for it: %+v", left)
-	}
-	if err := log.HasLinesOf("1", "greets"); err != nil || len(waiting(t, reopened())) != 0 {
-		t.Fatalf("once it's over for both: %+v %v", waiting(t, reopened()), err)
-	}
-	files, err := os.ReadDir(dir)
-	if err != nil || len(files) != 1 {
-		t.Fatalf("its log holds %v %v", files, err)
-	}
-	if raw, err := os.ReadFile(filepath.Join(dir, files[0].Name())); err != nil || strings.Contains(string(raw), "greets") || strings.Contains(string(raw), "link") {
-		t.Fatalf("what's settled is still in its log: %s %v", raw, err)
-	}
-	older := `{"event":"2","at":"` + now.Add(time.Minute).Format(time.RFC3339Nano) + `","handsOn":{"id":"2","type":"started","at":"2026-12-01T09:00:00Z","stream":"cal","data":{"link":"y"}}}`
-	if err := os.WriteFile(filepath.Join(dir, archive.Stamp(now.Add(time.Minute))+".json"), []byte(older), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if left := waiting(t, reopened()); len(left) != 1 || left[0].ID != "2" || left[0].Data["link"] != "y" || isFor(reopened(), "2", "greets") {
-		t.Fatalf("logged by an older version, it waits for no one yet: %+v", left)
-	}
-	heldFor := func(event string, more bool, names ...string) {
-		t.Helper()
-		log := reopened()
-		left := waiting(t, log)
-		if len(left) != 1 || left[0].Data["link"] != "y" || log.MoreMayHear(event) != more {
-			t.Fatalf("held: %+v, and more may hear it: %v", left, log.MoreMayHear(event))
-		}
-		for _, name := range names {
-			if !isFor(log, event, name) {
-				t.Fatalf("it doesn't wait for %s", name)
-			}
-		}
-	}
-	log = reopened()
-	if err := errors.Join(log.HasLinesOf("2", "notes"), log.WaitsAlsoFor(waiting(t, log)[0], "sorts"), log.HasLinesOf("2", "sorts")); err != nil {
-		t.Fatal(err)
-	}
-	heldFor("2", true, "sorts")
-	if err := reopened().WaitsForThese("2", []string{"greets"}); err != nil {
-		t.Fatal(err)
-	}
-	heldFor("2", false, "sorts", "greets")
-	if err := reopened().HasLinesOf("2", "greets", "sorts"); err != nil || len(waiting(t, reopened())) != 0 {
-		t.Fatalf("once each has its line: %+v %v", waiting(t, reopened()), err)
+	if stale, err := log.Stale(now.Add(time.Minute)); err != nil || len(stale) != 1 || stale[0] != archive.Stamp(now.Truncate(time.Second)) {
+		t.Fatalf("stale: %v %v", stale, err)
 	}
 }
 
 func TestAStreamIsReadFromWhereItWasHoweverLongItsBeenQuiet(t *testing.T) {
 	dir, now := t.TempDir(), time.Now()
-	month := now.AddDate(0, 1, 0)
 	reads := func(cursor string, lastEventAt *time.Time, files int) {
 		t.Helper()
-		log, err := streams.OpenLog(dir)
-		if err != nil {
-			t.Fatal(err)
-		}
-		stale, err := log.Stale(month)
-		if err := errors.Join(err, log.Drop(stale...)); err != nil {
-			t.Fatal(err)
-		}
-		kept, _ := os.ReadDir(dir)
-		last := log.LastEventAt()
-		if log.Cursor() != cursor || (last == nil) != (lastEventAt == nil) || last != nil && !last.Equal(*lastEventAt) || len(kept) != files {
-			t.Fatalf("reads from %q, last event %v, %d files; want %q, %v, %d", log.Cursor(), last, len(kept), cursor, lastEventAt, files)
+		log := reopened(t, dir)
+		if last := log.LastEventAt(); log.Cursor() != cursor || (last == nil) != (lastEventAt == nil) || last != nil && !last.Equal(*lastEventAt) || len(onDisk(t, dir)) != files {
+			t.Fatalf("reads from %q, last event %v, %d files; want %q, %v, %d", log.Cursor(), last, len(onDisk(t, dir)), cursor, lastEventAt, files)
 		}
 	}
+	var state streams.StreamState
 	read := func(at time.Time, cursor string, ids ...string) {
 		t.Helper()
-		log, err := streams.OpenLog(dir)
-		if err != nil {
-			t.Fatal(err)
-		}
+		log := reopened(t, dir)
 		r := streams.Read{At: at, Polled: true, Worked: true, Cursor: &cursor}
 		for _, id := range ids {
 			r.Events = append(r.Events, occurrence.Observed{ID: id})
 		}
-		if _, err := r.To(&streams.StreamState{}, log, heardBy("acts")); err != nil {
-			t.Fatal(err)
+		if _, err := r.To(&state, log); err != nil || state.ReadsFrom(log) != cursor {
+			t.Fatalf("it's read from %q on: %v", state.ReadsFrom(log), err)
 		}
-		endAll(t, log, "acts")
 	}
 	read(now, "")
 	reads("", nil, 0)
 	read(now, "from now")
-	read(now, "a bit later")
-	reads("a bit later", nil, 1)
-	event := now.Add(time.Minute)
+	reads("from now", nil, 1)
+	read(now.Add(time.Hour), "a bit later")
+	reads("from now", nil, 1)
+	event := now.Add(2 * time.Hour)
 	read(event, "after 2", "1", "2")
-	reads("after 2", &event, 1)
-	read(event.Add(time.Hour), "nothing new since")
-	reads("nothing new since", &event, 1)
+	reads("after 2", &event, 2)
+	read(event.Add(23*time.Hour), "nothing new since")
+	reads("after 2", &event, 2)
+	read(event.Add(25*time.Hour), "nor since then")
+	reads("nor since then", &event, 3)
 }
 
-func TestWhatAStreamIsFailingOfIsInItsLogUntilItWorks(t *testing.T) {
+func TestWhatAStreamIsFailingOfStaysUntilItWorks(t *testing.T) {
 	dir, now := t.TempDir(), time.Now().UTC()
-	var log streams.Log
+	var state streams.StreamState
 	read := func(r streams.Read) {
 		t.Helper()
-		var err error
-		if log, err = streams.OpenLog(dir); err != nil {
+		if _, err := r.To(&state, reopened(t, dir)); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := r.To(&streams.StreamState{}, log, heardBy("acts")); err != nil {
-			t.Fatal(err)
-		}
-		if log, err = streams.OpenLog(dir); err != nil {
-			t.Fatal(err)
-		}
-	}
-	failed := func(after time.Duration, why string) streams.Read {
-		return streams.Read{At: now.Add(after), Failed: said.T(why)}
 	}
 	fails := func(why string, since time.Time) {
 		t.Helper()
-		if f := log.Failing(); f == nil || f.Error != why || !f.Since.Equal(since) {
+		if f := state.Failing; f == nil || f.Error != why || !f.Since.Equal(since) {
 			t.Fatalf("failing of %+v, want %q since %v", f, why, since)
 		}
 	}
-	file := func() os.FileInfo {
-		t.Helper()
-		files, err := os.ReadDir(dir)
-		if err != nil || len(files) != 1 {
-			t.Fatalf("its log holds %v %v", files, err)
-		}
-		info, err := files[0].Info()
-		if err != nil {
-			t.Fatal(err)
-		}
-		return info
+	read(streams.Read{At: now, Started: true})
+	if state.IsRead {
+		t.Fatal("that it was started says how it goes")
 	}
-
-	read(failed(0, "no network"))
-	fails("no network", now)
-	written := file()
-	read(failed(time.Minute, "no network"))
-	if !os.SameFile(written, file()) {
-		t.Fatal("failing of the same again is written again")
+	read(streams.Read{At: now, Failed: said.T("no network")})
+	read(streams.Read{At: now.Add(time.Minute), Failed: said.T("no sign-in")})
+	read(streams.Read{At: now.Add(time.Minute)})
+	if fails("no sign-in", now); !state.IsRead || len(onDisk(t, dir)) != 0 {
+		t.Fatalf("a failure is in its log: %v", onDisk(t, dir))
 	}
-	read(failed(2*time.Minute, "no sign-in"))
-	fails("no sign-in", now)
-	file()
-
-	cursor := "c"
-	read(streams.Read{At: now.Add(3 * time.Minute), Polled: true, Worked: true, Cursor: &cursor})
-	if log.Failing() != nil || log.Cursor() != "c" {
-		t.Fatalf("a poll that worked leaves it failing of %+v, read to %q", log.Failing(), log.Cursor())
+	read(streams.Read{At: now.Add(3 * time.Minute), Polled: true, Worked: true})
+	if state.Failing != nil {
+		t.Fatalf("a poll that worked leaves it failing of %+v", state.Failing)
 	}
-	read(failed(4*time.Minute, "it stopped"))
+	read(streams.Read{At: now.Add(4 * time.Minute), Failed: said.T("it stopped")})
 	fails("it stopped", now.Add(4*time.Minute))
-	if log.Cursor() != "c" || log.LastEventAt() != nil {
-		t.Fatalf("a failure moved it to %q, last event %v", log.Cursor(), log.LastEventAt())
-	}
-	file()
 	read(streams.Read{At: now.Add(-time.Hour), Events: []occurrence.Observed{{ID: "1"}}})
-	if log.Failing() != nil {
-		t.Fatalf("an event, even one after the clock was set back, leaves it failing of %+v", log.Failing())
+	if state.Failing != nil {
+		t.Fatalf("an event, even one after the clock was set back, leaves it failing of %+v", state.Failing)
 	}
 }
 
-func TestAnEventWithALineOfSomeIsWrittenAgainOnlyOnceAllHaveOne(t *testing.T) {
-	dir, now := t.TempDir(), time.Now()
+func reopened(t *testing.T, dir string) streams.Log {
+	t.Helper()
 	log, err := streams.OpenLog(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := log.New([]occurrence.Observed{{ID: "1", Type: "started", Data: map[string]any{"link": "x"}}}, "", now, heardBy("notes", "greets")); err != nil {
-		t.Fatal(err)
-	}
-	onDisk := func() string {
-		t.Helper()
-		files, err := os.ReadDir(dir)
-		if err != nil || len(files) != 1 {
-			t.Fatalf("its log holds %v %v", files, err)
-		}
-		raw, err := os.ReadFile(filepath.Join(dir, files[0].Name()))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(raw)
-	}
-	was := onDisk()
-	if err := log.HasLinesOf("1", "notes"); err != nil || onDisk() != was || log.WaitsFor("notes") || !log.WaitsFor("greets") {
-		t.Fatalf("with a line of one of two: %s %v", onDisk(), err)
-	}
-	if _, needs := log.NeedsLinesOf("notes"); !needs {
-		t.Fatal("the line may go though only it says the event is over")
-	}
-	if err := log.MoveTo("further", now); err != nil || log.WaitsFor("notes") {
-		t.Fatalf("it waits for notes again once the stream moved on: %v", err)
-	}
-	if err := log.HasLinesOf("1", "greets"); err != nil || strings.Contains(onDisk(), "link") {
-		t.Fatalf("with a line of both: %s %v", onDisk(), err)
-	}
-	if _, needs := log.NeedsLinesOf("notes"); needs {
-		t.Fatal("it still needs a line though it's over")
-	}
+	return log
 }
 
-func TestWhatWaitsCanBeReadWhileItEnds(t *testing.T) {
-	log, err := streams.OpenLog(t.TempDir())
+func onDisk(t *testing.T, dir string) (each []string) {
+	t.Helper()
+	files, err := os.ReadDir(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i := range 50 {
-		id := strconv.Itoa(i)
-		ev := occurrence.Observed{ID: id, At: time.Now(), Data: map[string]any{"link": "x"}}
-		if err := log.WaitsAlsoFor(ev, "notes"); err != nil {
+	for _, f := range files {
+		raw, err := os.ReadFile(filepath.Join(dir, f.Name()))
+		if err != nil {
 			t.Fatal(err)
 		}
-		over := make(chan error)
-		go func() { over <- log.HasLinesOf(id, "notes") }()
-		_, err := log.Waiting()
-		_, whole := log.Whole(ev)
-		if err := errors.Join(err, whole, <-over); err != nil {
-			t.Fatal(err)
-		}
+		each = append(each, string(raw))
 	}
+	return each
 }

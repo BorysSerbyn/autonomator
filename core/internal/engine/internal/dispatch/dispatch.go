@@ -109,9 +109,10 @@ func (d *Dispatcher) place(j *Job) (is Change) {
 	}
 	for _, waiting := range t.waits() {
 		if waiting.Way.OnlyLatest && j.Way.OnlyLatest {
+			is = Change{Dropped: []Work{waiting.Work}, Why: ErrGaveWay}
 			waiting.Why, waiting.Way, waiting.Work, waiting.taken = j.Why, j.Way, j.Work, j.taken
 			if waiting == t.queued {
-				is = Change{Waits: j.Work, Since: waiting.at}
+				is.Waits, is.Since = j.Work, waiting.at
 			}
 			return is
 		}

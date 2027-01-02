@@ -80,7 +80,7 @@ func Told(heard *runstatus.Snapshot, told Memory) []Notice {
 	var out []Notice
 	for _, n := range heard.Nodes {
 		switch why := toTell[n.Key]; {
-		case heard.Held[n.Key]:
+		case heard.Held[n.Key], why == nil && heard.StillToRead[n.Key]:
 		case why != nil && !told.Red(n.Key):
 			out = append(out, RedNotice(n.Key, *why, heard.UpdatedAt))
 		case told.Red(n.Key) && red[n.Key] == nil && n.Status.Health != runstatus.HealthNone:
@@ -97,7 +97,8 @@ func Logged(was, is *runstatus.Snapshot, red []TurnedRed) (lines []string) {
 			continue
 		}
 		old, known := before[n.Key]
-		if known && (off(old) != off(n) || !slices.Equal(texts(old), texts(n))) || !known && len(n.Problems) > 0 {
+		turned := off(old) != off(n) && !was.StillToRead[n.Key] && !is.StillToRead[n.Key]
+		if known && (turned || !slices.Equal(texts(old), texts(n))) || !known && len(n.Problems) > 0 {
 			lines = append(lines, changeLine(old, n, known))
 		}
 	}

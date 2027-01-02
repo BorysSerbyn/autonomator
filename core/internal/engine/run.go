@@ -43,6 +43,7 @@ type automationRun struct {
 	g        *graph
 	n        *automation
 	ask      *runAsk
+	why      occurrence.Actual
 	occ      occurrence.Actual
 	missed   bool
 	gap      *gapToRun
@@ -63,7 +64,7 @@ type automationRun struct {
 }
 
 func (n *automation) runFor(why occurrence.Actual, ask *runAsk) *automationRun {
-	r := &automationRun{g: n.g, n: n, ask: ask, occ: why, log: logWriter{n.name}}
+	r := &automationRun{g: n.g, n: n, ask: ask, why: why, occ: why, log: logWriter{n.name}}
 	_, r.entry.StandsAlone = n.standsAlone()
 	if ask != nil {
 		ask.taken = true
@@ -96,6 +97,9 @@ func (r *automationRun) Does(ctx context.Context) (left func(ctx context.Context
 	}
 	if r.ask.answer(r.res, err); r.unfiled != nil {
 		return r.filesItsEnd
+	}
+	if r.stillWaits() {
+		r.applies(&runPutOff{r})
 	}
 	return nil
 }
@@ -163,9 +167,11 @@ func (r *automationRun) prepares(ctx context.Context) (release func(), err error
 			return nil, notRecalled{err}
 		}
 	case r.isDue():
-		if some, err := r.readsWhatsDue(); !some {
-			return nil, err
+		goes, _ := r.whatGoes(time.Now())
+		if goes.Empty() {
+			return nil, nil
 		}
+		r.occ = goes
 	}
 	if r.def, err = r.mayRunAs(); err != nil {
 		return nil, err
@@ -292,7 +298,7 @@ func (r *automationRun) files(e history.Entry) (line history.Entry, err error) {
 func (r *automationRun) whatGoes(now time.Time) (goes occurrence.Actual, lines []*turnedAway) {
 	n, def := r.n, r.n.whileOn()
 	due := n.stillOwed(r.occ)
-	if due.Empty() || def == nil {
+	if due.Empty() || def == nil || r.missed && !n.isMadeUpFor(due) {
 		return goes, nil
 	}
 	due, unread := n.whatItsLinesLeave(n.withItsBatch(due))
@@ -321,30 +327,6 @@ func (r *automationRun) whatGoes(now time.Time) (goes occurrence.Actual, lines [
 	return takes, lines
 }
 
-func (r *automationRun) readsWhatsDue() (some bool, err error) {
-	n := r.n
-	goes, _ := r.whatGoes(time.Now())
-	whole, unread := n.whole(goes)
-	if len(unread) > 0 {
-		err = n.g.writer.apply(&changeOf[*runHistory]{n.history(), func(n *runHistory) error { return n.turnsAwayEach(unread) }})
-	}
-	if !whole.Empty() {
-		r.occ = whole
-	}
-	return !whole.Empty(), err
-}
-
-func (n *automation) whole(due occurrence.Actual) (whole occurrence.Actual, unread []*turnedAway) {
-	if due.IsATime() {
-		return due, nil
-	}
-	each, lost, why := n.g.withTheirContent(due.Observed())
-	for _, ev := range lost {
-		unread = append(unread, notRun(occurrence.Of(n.name, occurrence.OnEvent, ev), droppedRun(nil, "not run: its event can't be read: "+innermost(why))))
-	}
-	return occurrence.Of(n.name, occurrence.OnEvent, each...), unread
-}
-
 func (r *automationRun) takesWhatsDue(now time.Time) error {
 	goes, lines := r.whatGoes(now)
 	if err := r.n.turnsAwayAndPauses(lines...); err != nil {
@@ -354,23 +336,20 @@ func (r *automationRun) takesWhatsDue(now time.Time) error {
 		r.shownNoMore()
 		return errNotDue
 	}
-	r.occ, _ = r.n.whole(goes)
+	r.occ = goes
 	return nil
 }
 
-func (r *automationRun) isOneTooMany() {
-	n := r.n
+func (n *automation) isOneTooMany(what occurrence.Actual) error {
 	def := n.runnable()
-	if n.stillOwed(r.occ).Empty() || def == nil {
-		return
+	if def == nil || n.stillOwed(what).Empty() {
+		return nil
 	}
-	is := notRun(r.occ, oneTooMany(dispatch.MaxPending, "runs")).counts()
+	is := notRun(what, oneTooMany(dispatch.MaxPending, "runs")).counts()
 	if attempts := n.history().attempts(time.Now()) + 1; isFarPast(def.Config.Rate, attempts) && n.enabled() {
 		is.paused = &pause{PastRate: new(dueTooOften(def.Config.Rate, attempts, ""))}
 	}
-	if err := n.turnsAwayAndPauses(is); err != nil {
-		logf("%s: %v", n.name, err)
-	}
+	return n.turnsAwayAndPauses(is)
 }
 
 func daemonStops(ctx context.Context) bool {
@@ -378,8 +357,8 @@ func daemonStops(ctx context.Context) bool {
 }
 
 var (
-	errNextStart = errors.New("not run: the daemon stopped before its turn, and it runs at the next start")
-	errNotDue    = errors.New("nothing it has to run may run now")
+	errStopsFirst = errors.New("not run: the daemon stopped before its turn")
+	errNotDue     = errors.New("nothing it has to run may run now")
 )
 
 type (
@@ -410,7 +389,7 @@ func (r *automationRun) neverBegan(ctx context.Context, err error) error {
 		return errNotDue
 	case daemonStops(ctx) && !r.byHand():
 		r.applies(&runForgotten{r})
-		return errNextStart
+		return errStopsFirst
 	case daemonStops(ctx):
 		now := time.Now()
 		r.finish(runstatus.Run{StartedAt: r.called, FinishedAt: &now, Outcome: runstatus.OutcomeMissed, Reason: notStartedReason})
@@ -442,6 +421,10 @@ func (r *automationRun) wasTurnedAway() bool {
 	return r.isDue() && r.n.stillOwed(r.occ).Empty()
 }
 
+func (r *automationRun) stillWaits() bool {
+	return r.isDue() && !r.why.IsATime() && !r.n.isGone() && !r.n.stillOwed(r.why).Empty()
+}
+
 func (r *automationRun) isDue() bool { return r.gap == nil && !r.byHand() }
 
 func (r *automationRun) Queued(since time.Time) {
@@ -471,8 +454,16 @@ func (r *automationRun) showsItWaits(why string) {
 }
 
 func (r *automationRun) Dropped(why error) {
-	if r.isDue() && !r.missed && errors.Is(why, dispatch.ErrFull) {
-		r.isOneTooMany()
+	var err error
+	switch {
+	case !r.isDue():
+	case errors.Is(why, dispatch.ErrFull) && !r.missed && r.n.mayRunByItself():
+		err = r.n.isOneTooMany(r.why)
+	default:
+		err = r.n.holdsUp(r.why)
+	}
+	if err != nil {
+		logf("%s: %v", r.n.name, err)
 	}
 	if r.byHand() && r.queuedAt != nil && !r.dryRun {
 		if _, err := r.n.history().files(r.live(stoppedWaiting(r.queuedAt, why.Error()))); err != nil {
@@ -542,6 +533,10 @@ func (r *runForgotten) apply(*graph) error {
 	r.shownNoMore()
 	return nil
 }
+
+type runPutOff struct{ *automationRun }
+
+func (r *runPutOff) apply(*graph) error { return r.n.holdsUp(r.why) }
 
 type runEnds struct {
 	*automationRun

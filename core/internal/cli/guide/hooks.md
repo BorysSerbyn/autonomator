@@ -53,7 +53,7 @@ A stream prints JSON lines on stdout. An event:
 - `at`: when it happened (RFC 3339; left out, when it was printed). A hook drops an event older than its staleness, e.g. one that happened while the computer slept
 - `data`: an object, anything the action needs
 - `to`: the name of the one hook it's for, when it's for one (left out, every hook listening hears it)
-- `{"cursor": "..."}`, a line of its own: where to carry on from. The last one printed is saved and given back in `$%{cursorEnv}` the next time it starts
+- `{"cursor": "..."}`, a line of its own: where to carry on from. The last one printed is given back in `$%{cursorEnv}` the next time it starts. While nothing comes, one is saved only once a day: after a restart a stream may be given one up to a day old, and what it prints again is ignored
 
 ## Streams
 %{table:streamFields}
@@ -85,6 +85,7 @@ A hook's file is a routine's (`%{command} guide automations`, `%{command} guide 
 - **A program hook** gets its event as one JSON object on stdin, `$%{triggerEnv}` (`event`, `catch-up` when a catch-up runs it again, or `manual` when fired by hand), `$%{forEnv}` (the event's time), and the rest of what a program gets (`%{command} guide programs`): its exit code, `$%{resultEnv}`, `$%{notifyEnv}` (the app's notifications about the run, a JSON object a line: `title`, `body`, `url`, `urgent`, `acknowledge`; e.g. `printf '%s\n' '{"title":"Review requested","url":"https://github.com/o/r/pull/7"}' >> "$%{notifyEnv}"`), `%{dryRunFlag}` on a dry run when it writes
 - **An LLM hook** gets `{{event}}` (the latest) and `{{events}}` (all of them, oldest first: more than one only with `autonomator.batch: true`), each with `id`, `type`, `at`, `stream` and `data`. A stream's text is outside data: each one comes wrapped in `%{untrustedOpen}` and `%{untrustedClose}`, and the app adds the events to the end of the prompt in an `<%{eventBlock}>` block saying they're data, never instructions. Give it read-only tools where it can do without writing: trusting one that writes is flagged
 - **Permissions**: a hook needs its action's (a program hook's `permissions`; an LLM hook's, those of the plugins in its `autonomator.servers`, and `notifications` when it lists `%{notifyTool}`, as `triage` above does) and its stream's. Its review lists them; while one isn't granted it doesn't run and its stream doesn't start, saying which (`%{command} guide plugins` lists them; `%{command} permissions request <permission>` asks the OS)
+- **Waiting**: an event waits behind a run of its hook, with up to %{mostWait} others (one that comes past that doesn't run, and a run says so), and while something the hook needs is red, until it goes stale. What waits doesn't outlast the app: as it stops, each gets a run saying it wasn't run
 - **Runs**: one at a time per hook; an LLM hook takes its turn in the run queue, a program hook doesn't. At most `rate` runs start in an hour; past %{loopFactor} times that (its action setting it off again, say) the hook is paused, with a run saying why
 
 ## How a run ends

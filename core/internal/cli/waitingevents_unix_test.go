@@ -14,7 +14,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 )
 
-func TestAnEventThatWaitsAsTheDaemonIsKilledRunsOnceAfterIt(t *testing.T) {
+func TestAnEventThatWaitsAsTheDaemonIsKilledIsGoneAndWhatComesAfterRunsOnce(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	cfg, dir := a.Layout.Config(), t.TempDir()
 	printed, acted, goes := filepath.Join(dir, "printed"), filepath.Join(dir, "acted"), filepath.Join(dir, "goes")
@@ -81,19 +81,19 @@ func TestAnEventThatWaitsAsTheDaemonIsKilledRunsOnceAfterIt(t *testing.T) {
 	}
 	if got := waitFor(t, func() string {
 		heard, _ := filepath.Glob(filepath.Join(a.Layout.StreamLog("cal"), "*.json"))
-		return strings.Repeat("|", len(heard))
-	}, "|||"); got != "|||" {
+		var all strings.Builder
+		for _, path := range heard {
+			b, _ := os.ReadFile(path)
+			all.Write(b)
+		}
+		return strconv.Itoa(strings.Count(all.String(), `"came"`))
+	}, "3"); got != "3" {
 		t.Fatalf("heard %s", got)
 	}
 	kill()
 	must(t, os.WriteFile(goes, nil, 0o600))
-	kill = daemon()
-	says("a b c")
-	recorded("cal:c success, cal:b success, cal:a failed")
-	kill()
 	prints("a", "b", "c", "d")
 	daemon()
-	says("a b c d")
-
-	recorded("cal:d success, cal:c success, cal:b success, cal:a failed")
+	says("a d")
+	recorded("cal:d success, cal:a failed")
 }

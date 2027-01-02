@@ -29,8 +29,8 @@ func TestASlowPollHoldsNothingUpAndEndsOnceNothingAsksForIt(t *testing.T) {
 			t.Fatalf("it took %s to turn what listens off and on", took)
 		}
 	}
-	if s := a.graph.streamLog("cal"); s.Failing() != nil {
-		t.Fatalf("it fails of %+v", s.Failing())
+	if f := failureOf(a, "cal"); f != nil {
+		t.Fatalf("it fails of %+v", f)
 	}
 }
 
@@ -43,7 +43,7 @@ func TestAStreamIsPolledOnceItsIntervalIsOver(t *testing.T) {
 	at := time.Now()
 	after := func(since time.Duration, want int) {
 		t.Helper()
-		a.graph.state.Between(func() { s.held.Store(&streams.StreamState{TriedAt: time.Now().Add(-since)}) })
+		a.graph.state.Between(func() { s.read.Store(&streams.StreamState{TriedAt: time.Now().Add(-since)}) })
 		tick(at)
 		at = at.Add(occurrence.TickEvery)
 		p.sequencer.Going.Wait()

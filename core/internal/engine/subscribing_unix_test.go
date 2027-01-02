@@ -219,10 +219,6 @@ func TestEveryStreamAHookListensToIsTold(t *testing.T) {
 		holds := []reflect.Value{reflect.ValueOf(n).Elem()}
 		for _, s := range n.tendedBy().streams {
 			holds = append(holds, reflect.ValueOf(s).Elem())
-			told[partOf(n.Key(), logOf(s.Name))], told[partOf(n.Key(), howFarGoes(s.Name))] = true, true
-		}
-		if s, is := n.(*Stream); is {
-			told[partOf(n.Key(), logOf(s.name))], told[partOf(n.Key(), howFarGoes(s.name))] = true, true
 		}
 		for _, in := range holds {
 			eachStreamIn(in, told)

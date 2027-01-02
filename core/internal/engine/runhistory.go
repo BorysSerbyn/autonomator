@@ -36,13 +36,14 @@ type runHistory struct {
 	gaps     namedValue[history.Gaps]
 	gapsFrom value[time.Time]
 	lined    value[[]occurrence.Observed]
+	held     value[[]occurrence.Observed]
 	looker   *Controller
 }
 
 type whatRuns interface {
 	present() bool
 	itsJobs() pointers[*history.Entry]
-	stillWaitsFor(ev occurrence.Observed) bool
+	itsJobsAreFor() []occurrence.Observed
 }
 
 func (n *runHistory) Name() string { return n.name }
@@ -177,27 +178,9 @@ func (n *runHistory) files(e history.Entry) (history.Entry, error) {
 		n.gaps.Store(new(n.itsGaps().After(&e)))
 	}
 	if err == nil && e.Origin == occurrence.OnEvent {
-		n.lined.Store(new(n.waitWithALineAnd(e.Covers().Events)))
+		n.hasLinesOf(e.Covers().Events)
 	}
 	return e, err
-}
-
-func (n *runHistory) waitWithALineAnd(these []occurrence.Observed) (still []occurrence.Observed) {
-	if before := n.lined.Load(); before != nil {
-		these = slices.Concat(*before, these)
-	}
-	of := n.whose()
-	for _, ev := range these {
-		if of != nil && of.stillWaitsFor(ev) {
-			still = append(still, occurrence.Observed{ID: ev.ID, Stream: ev.Stream})
-		}
-	}
-	return still
-}
-
-func (n *runHistory) hasALineOf(ev occurrence.Observed) bool {
-	evs := n.lined.Load()
-	return evs != nil && slices.ContainsFunc(*evs, ev.Is)
 }
 
 func (n *runHistory) filesAnEnd(e history.Entry) error {

@@ -2,9 +2,7 @@ package engine
 
 import (
 	"errors"
-	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
@@ -27,30 +25,34 @@ func (g *graph) streamLog(name string) streams.Log {
 	return read.log()
 }
 
-func (g *graph) withTheirContent(evs []occurrence.Observed) (whole, lost []occurrence.Observed, why error) {
-	for _, ev := range evs {
-		if ev.Data != nil {
-			whole = append(whole, ev)
-		} else if is, err := g.streamLog(ev.Stream).Whole(ev); err == nil {
-			whole = append(whole, is)
-		} else {
-			lost, why = append(lost, ev), err
-		}
-	}
-	return whole, lost, why
+func (g *graph) readsFrom(name string) string {
+	_, read := g.streamCalled(name)
+	return read.readsFrom()
 }
 
-func (g *graph) eachLog(do func(stream string, log streams.Log)) {
-	for n := range all[thing](g) {
-		if s, is := n.(*Stream); is {
-			do(s.name, s.log())
-		}
-		for _, s := range n.tendedBy().streams {
-			if !s.inMemory {
-				do(s.Name, s.log())
-			}
-		}
+type streamReading struct {
+	Name string
+	Read streams.Read
+}
+
+func (c *streamReading) apply(g *graph) error {
+	of, read := g.streamCalled(c.Name)
+	if of == nil {
+		return nil
 	}
+	return read.takes(g, c.Name, c.Read)
+}
+
+func (n *stateAndLog) takes(g *graph, stream string, r streams.Read) error {
+	is := n.state()
+	if was := is.Failing; !r.Failed.IsZero() && (was == nil || was.Error != r.Failed.String()) {
+		logf("stream %s: %s", stream, r.Failed)
+	}
+	fresh, err := r.To(&is, n.log())
+	if n.read.Store(&is); len(fresh) > 0 {
+		g.state.HasNews(stream, fresh)
+	}
+	return err
 }
 
 type streamEnded struct{ name string }
@@ -58,7 +60,7 @@ type streamEnded struct{ name string }
 func (c *streamEnded) apply(g *graph) error {
 	of, read := g.streamCalled(c.name)
 	if _, installed := of.(*Stream); of != nil && !installed {
-		read.close()
+		read.ended()
 	}
 	return nil
 }
@@ -67,10 +69,13 @@ type dismissedStreamError struct{ Name string }
 
 func (c *dismissedStreamError) apply(g *graph) error {
 	_, read := g.streamCalled(c.Name)
-	if read.log().Failing() == nil {
+	is := read.state()
+	if is.Failing == nil {
 		return errors.New("the stream " + c.Name + " has no error to dismiss")
 	}
-	return read.log().Worked(time.Now())
+	is.Failing = nil
+	read.read.Store(&is)
+	return nil
 }
 
 func (c *Client) DismissStreamError(name string) error { return c.asks(&dismissedStreamError{name}) }

@@ -163,7 +163,7 @@ func (s *Status) preference(name string) int {
 var notCheckedYet = said.T("Not checked yet")
 
 func (s *Status) Snapshot(grey bool) *runstatus.Snapshot {
-	out := &runstatus.Snapshot{Status: runstatus.Status{SchemaVersion: runstatus.SchemaVersion}, Held: map[string]bool{}, Silent: map[string]bool{}}
+	out := &runstatus.Snapshot{Status: runstatus.Status{SchemaVersion: runstatus.SchemaVersion}, Held: map[string]bool{}, StillToRead: map[string]bool{}, Silent: map[string]bool{}}
 	walk([]*Status{s}, func(s *Status) bool {
 		node := s.Describe()
 		if grey {
@@ -172,6 +172,9 @@ func (s *Status) Snapshot(grey bool) *runstatus.Snapshot {
 		out.Nodes = append(out.Nodes, node)
 		if grey || s.unchecked {
 			out.Held[s.Of.Key()] = true
+		}
+		if s.StillToRead {
+			out.StillToRead[s.Of.Key()] = true
 		}
 		if _, only := s.Of.(OnlySpeaksUp); only && len(s.Problems) == 0 {
 			out.Silent[s.Of.Key()] = true
@@ -193,8 +196,11 @@ func (s *Status) Describe() runstatus.Node {
 	_, userDefined := s.Of.(UserDefined)
 	node := runstatus.Node{Key: s.Of.Key(), Name: s.Of.Name(), Status: s.is, UserDefined: userDefined, Target: s.Target,
 		JudgesItself: !s.OnNothing, ProblemsBelow: reasons(problemsOf(s.up[1:], nil)), Says: s.Says, TendedBy: s.Elements}
-	if !s.Checked() {
+	switch {
+	case !s.Checked():
 		node.Says = notCheckedYet
+	case s.StillToRead && s.is.Health == runstatus.HealthOK:
+		node = NotCheckedYet(node)
 	}
 	for _, p := range s.Problems {
 		node.Problems = append(node.Problems, reason(p))

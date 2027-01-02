@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"slices"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -41,7 +40,7 @@ func (x *streamDefinition) coming(*App) coming {
 	s := &Stream{}
 	s.store, s.name = Streams, x.Name()
 	return coming{Installation: x, needs: s.needsOf(x), offer: s.offers(x), says: func(_ context.Context, is *statustree.Status, needs []dependsOn) DependencyFacts {
-		says := s.described(is, fileSays[streamDefinition]{def: x, untrusted: true}, nil, streamReads{}, needs)
+		says := s.described(is, fileSays[streamDefinition]{def: x, untrusted: true}, nil, nil, needs)
 		says.Stream.Actions = nil
 		return says
 	}}
@@ -158,7 +157,10 @@ func (s *Stream) joined(g *graph) {
 	s.openLog(g, s, s.name)
 }
 
-func (s *Stream) dropLogs() error { return s.log().DropAll() }
+func (s *Stream) dropLogs() error {
+	s.read.Store(nil)
+	return s.log().DropAll()
+}
 
 func (s *Stream) Implies() desired.Says { return itself(s, false).Needing(s.needs()...) }
 
@@ -178,18 +180,7 @@ const streamKey = "stream:"
 
 func (s *Stream) Key() string { return streamKey + s.Name() }
 
-type streamReads struct {
-	startedAt *time.Time
-	failing   *streams.Failure
-}
-
-func (s *Stream) reads() evaluating.Input[streamReads] {
-	return evaluating.Of2(&s.held, s.failing(s, s.name), func(held *streams.StreamState, failing *streams.Failure) streamReads {
-		return streamReads{cmp.Or(held, &streams.StreamState{}).StartedAt, failing}
-	})
-}
-
-func (s *Stream) described(is *statustree.Status, file fileSays[streamDefinition], paused *pause, read streamReads, needs []dependsOn) DependencyFacts {
+func (s *Stream) described(is *statustree.Status, file fileSays[streamDefinition], paused *pause, held *streams.StreamState, needs []dependsOn) DependencyFacts {
 	v := StreamFacts{Name: s.name, Enabled: paused == nil, Node: is.Describe()}
 	if file.def == nil {
 		v.Enabled, v.Problems = true, problem.Reasons(statustree.Reaching(is))
@@ -204,10 +195,11 @@ func (s *Stream) described(is *statustree.Status, file fileSays[streamDefinition
 	}
 	v.Changes, v.Trusted = file.changes, !file.untrusted && len(untrusted) == 0
 	v.Problems = reasonsWithUntrusted(statustree.Reaching(is), untrusted)
-	v.StartedAt = read.startedAt
-	failing := read.failing != nil && v.Held == ""
+	read := cmp.Or(held, &streams.StreamState{})
+	v.StartedAt = read.StartedAt
+	failing := read.Failing != nil && v.Held == ""
 	if failing {
-		v.FailedAt = &read.failing.Since
+		v.FailedAt = &read.Failing.Since
 	}
 	v.Actions.toggle(Streams.Name(), s.name, !v.Trusted, v.Enabled, v.Trusted)
 	if len(v.Program.Secrets) > 0 {
@@ -278,7 +270,7 @@ func (g *graph) asOfNow(rows []DependencyFacts) {
 
 func (g *graph) streamAsOfNow(is *StreamFacts) {
 	if s := known(g, newStream(is.Name)); s != nil {
-		is.LastPollAt, is.LastEventAt = cmp.Or(s.held.Load(), &streams.StreamState{}).LastPollAt, s.log().LastEventAt()
+		is.LastPollAt, is.LastEventAt = cmp.Or(s.read.Load(), &streams.StreamState{}).LastPollAt, s.log().LastEventAt()
 	}
 }
 
@@ -300,14 +292,16 @@ func (s *Stream) unusableWith(file fileSays[streamDefinition], unmoved *json.Raw
 	return nil
 }
 
-func (s *Stream) judged(file fileSays[streamDefinition], unmoved *json.RawMessage, paused *pause, failing *streams.Failure, hooks hooksGo) statustree.Verdict {
+func (s *Stream) judged(file fileSays[streamDefinition], unmoved *json.RawMessage, paused *pause, held *streams.StreamState, listens []bool, hooks hooksGo) statustree.Verdict {
+	read := cmp.Or(held, &streams.StreamState{})
 	file.unusable = s.unusableWith(file, unmoved, paused)
 	v := file.judgedOf(s)
 	v.Offers = &statustree.Offer{Of: s.offers(file.def)}
 	if paused != nil {
 		v.Paused = new(unusable(s, *file.unusable))
 	}
-	v.Combines = streamAndItsApps{s.name, paused != nil, failing, s.needsOf(file.def)}
+	v.StillToRead = !read.IsRead && slices.Contains(listens, true)
+	v.Combines = streamAndItsApps{s.name, paused != nil, read.Failing, s.needsOf(file.def)}
 	return hooks.shownIn(v)
 }
 

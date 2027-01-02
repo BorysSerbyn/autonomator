@@ -65,7 +65,8 @@ func TestAnEventThatComesWhileItsHeldBackRunsOnceOnceItCan(t *testing.T) {
 	addOnEvents(t, a, "sheet", "routine.yaml", recordingHook+"relies-on: [analysis]\neach-run: stands-alone\n", "cat >> got.jsonl\n")
 	addOnEvents(t, a, "report", "routine.yaml", recordingHook+"relies-on: [analysis]\n", "cat >> got.jsonl\n")
 	recordRan(t, a, "analysis", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeFailed})
-	hear(listen(t, a), "cal", event("m1", "meeting.started", time.Now()))
+	p := listen(t, a)
+	hear(p, "cal", event("m1", "meeting.started", time.Now()))
 	told := len(notificationsOf(t, a))
 	for _, name := range []string{"sheet", "report"} {
 		if gaps := ok(asked(a).Gaps(name, time.Now()))(t); len(gaps) != 0 || len(a.graph.automation(name).waits()) != 1 || len(gotEvents(a, name)) != 0 {
@@ -73,15 +74,18 @@ func TestAnEventThatComesWhileItsHeldBackRunsOnceOnceItCan(t *testing.T) {
 		}
 	}
 	recordRan(t, a, "analysis", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess})
-	b := whatACrashLeaves(t, a)
-	startedAgain(t, b, "sheet")
-	waitUntil(t, "report ran too", func() bool { return b.graph.automation("report").waitsForNothing() && !b.graph.runsOrWillRun("report") })
+	tick := ticksOn(t, p)
+	for range 2 {
+		tick(time.Now())
+		p.sequencer.Going.Wait()
+	}
+	waitUntil(t, "report ran too", func() bool { return a.graph.automation("report").waitsForNothing() && !a.graph.runsOrWillRun("report") })
 	for _, name := range []string{"sheet", "report"} {
-		if got := gotEvents(b, name); !slices.Equal(got, []string{"m1"}) {
+		if got := gotEvents(a, name); !slices.Equal(got, []string{"m1"}) {
 			t.Fatalf("%s ran for %v", name, got)
 		}
 	}
-	for _, n := range notificationsOf(t, b)[told:] {
+	for _, n := range notificationsOf(t, a)[told:] {
 		if n.Hook != "analysis" {
 			t.Fatalf("being held back was told: %+v", n)
 		}
@@ -136,7 +140,7 @@ func TestARunWaitingAsWhatItReliesOnTurnsRedLeavesNothing(t *testing.T) {
 	if err := j.Work.(*automationRun).run(t.Context()); err == nil {
 		t.Fatal("it ran while what it relies on is red")
 	}
-	waitUntil(t, "nothing recorded, and nothing left to run", func() bool { return n.lastRun() == nil && n.waitsForNothing() })
+	waitUntil(t, "nothing recorded, and it waiting for what it relies on", func() bool { return n.lastRun() == nil && len(n.waits()) == 1 })
 }
 
 func TestWhatAnAutomationNeedsIsntNeededByTheOneThatReliesOnIt(t *testing.T) {

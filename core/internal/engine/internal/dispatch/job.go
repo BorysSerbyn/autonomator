@@ -3,6 +3,7 @@ package dispatch
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -11,7 +12,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
-var ErrFull = fmt.Errorf("not run: %d runs of it are waiting already", MaxPending)
+var (
+	ErrFull    = fmt.Errorf("not run: %d runs of it are waiting already", MaxPending)
+	ErrGaveWay = errors.New("a newer run of it goes in its place")
+)
 
 type Job struct {
 	Why    occurrence.Actual

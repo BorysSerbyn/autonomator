@@ -1,7 +1,6 @@
 package views
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
@@ -9,8 +8,7 @@ import (
 
 const (
 	theTickSaid  = "the clock's last tick"
-	theLogOf     = "the log of "
-	itsStream    = "its stream"
+	whatAStream  = "what the stream "
 	streamFails  = "whether its stream fails"
 	placeOnClock = "place"
 )
@@ -40,8 +38,6 @@ var stateWords = map[string]string{
 	"claims":          "who's using it",
 	"reach":           "whether it can be reached",
 	"unmoved":         "whether it stands still",
-	"opened":          "its log",
-	"ended":           "whether it ended",
 	"held":            "what of it waits",
 	"blocked":         "whether it can update itself",
 	"release":         "the latest release",
@@ -80,7 +76,7 @@ func thingAndPart(name string) (thing, part string) {
 	return name[:at], name[at+2:]
 }
 
-func stateWord(piece string, heardWith []string) string {
+func stateWord(piece string) string {
 	thing, part := thingAndPart(piece)
 	kind, _, _ := strings.Cut(thing, ":")
 	switch said, known := stateWords[part]; {
@@ -88,10 +84,8 @@ func stateWord(piece string, heardWith []string) string {
 		return stateOfKind[kind]
 	case known:
 		return said
-	case strings.HasPrefix(part, theLogOf):
+	case strings.HasPrefix(part, whatAStream):
 		return streamFails
-	case slices.Contains(heardWith, thing+": "+theLogOf+part):
-		return itsStream
 	}
 	return part
 }
@@ -101,7 +95,7 @@ func stateWordsOf(facts *engine.EvaluatorsFacts) map[string]string {
 	for _, e := range facts.Each {
 		for _, piece := range e.State {
 			if said[piece] == "" {
-				said[piece] = stateWord(piece, e.State)
+				said[piece] = stateWord(piece)
 			}
 		}
 	}
