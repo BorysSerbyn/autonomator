@@ -43,7 +43,8 @@ final class GraphModel: ObservableObject, Stepped {
     var followed: FollowedModel? { side.flatMap(drawnForARoom) }
 
     private func drawnForARoom(_ side: GraphSide) -> FollowedModel? {
-        side != .mainLoop && views.contains { $0.detail.rawValue == side.rawValue && $0.drawnForARoom == true } ? forARoom[side] : nil
+        let isOne = views.contains { $0.detail.rawValue == side.rawValue && $0.drawnForARoom == true }
+        return side != .mainLoop && isOne ? forARoom[side] : nil
     }
 
     func resized(to size: CGSize) {

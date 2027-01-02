@@ -99,7 +99,7 @@ type Graph struct {
 	Legend   []LegendGroup `json:"legend" desc:"Legend is each group a node below the head is in, once, in the graph's\norder of groups, hidden ones included. None with detail evaluators. Of a remote's tree, only the\nremote and its automations are in one. With detail loops, only the groups\nof things that would be drawn."`
 	Loops    *Loops        `json:"loops,omitempty" desc:"Loops is the rest of the drawing, with detail loops: what tends the\nnodes and closes their loops, drawn around them."`
 	Followed *Followed     `json:"followed,omitempty" desc:"Followed is the whole drawing, with detail evaluators: how one of the things that's followed is worked out, or all of\nthem. Nodes then has only the first."`
-	MainLoop *MainLoop     `json:"mainLoop,omitempty" desc:"MainLoop is the whole drawing, with detail main-loop: how the app works,\nas one loop, in two views. It depends only on\nthe room it's drawn for: there are no Nodes then, and no ValidUntil."`
+	MainLoop *MainLoop     `json:"mainLoop,omitempty" desc:"MainLoop is the whole drawing, with detail main-loop: how the app works,\nas one loop, in two views. It depends only on the room it's drawn for: there are\nno Nodes then, and no ValidUntil."`
 	Nothing  string        `json:"nothing,omitempty" desc:"Nothing says why there's nothing in the drawing, when there isn't, to\nshow in its place."`
 }
 

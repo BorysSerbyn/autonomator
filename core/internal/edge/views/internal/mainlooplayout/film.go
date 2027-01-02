@@ -260,8 +260,3 @@ func (f *film) takeWords(words []runstatus.MainLoopShape, opacity func(share flo
 		f.keep(&s.Opacity, opacity(float64(i)/float64(len(words))))
 	}
 }
-
-var tip = runstatus.MainLoopTip{
-	Corners: []runstatus.Point{{X: -6.5, Y: -5.2}, {X: 3.25, Y: 0}, {X: -6.5, Y: 5.2}, {X: -4.29, Y: 0}},
-	Outline: 1.3,
-}

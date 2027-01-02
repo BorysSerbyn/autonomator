@@ -1616,7 +1616,7 @@
         },
         "mainLoop": {
           "$ref": "#/$defs/RunStatusMainLoop",
-          "description": "MainLoop is the whole drawing, with detail main-loop: how the app works,\nas one loop, in two views. It depends only on\nthe room it's drawn for: there are no Nodes then, and no ValidUntil."
+          "description": "MainLoop is the whole drawing, with detail main-loop: how the app works,\nas one loop, in two views. It depends only on the room it's drawn for: there are\nno Nodes then, and no ValidUntil."
         },
         "nothing": {
           "type": "string",

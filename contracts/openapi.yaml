@@ -4923,8 +4923,8 @@ components:
           $ref: '#/components/schemas/RunStatusMainLoop'
           description: |-
             MainLoop is the whole drawing, with detail main-loop: how the app works,
-            as one loop, in two views. It depends only on
-            the room it's drawn for: there are no Nodes then, and no ValidUntil.
+            as one loop, in two views. It depends only on the room it's drawn for: there are
+            no Nodes then, and no ValidUntil.
         nothing:
           description: |-
             Nothing says why there's nothing in the drawing, when there isn't, to
