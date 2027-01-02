@@ -218,7 +218,7 @@ func TestPausingAStreamLeavesARoutineQueuedBehindItsWork(t *testing.T) {
 	if _, err := asked(a).SetEnabled(Streams, "inbox", false); err != nil {
 		t.Fatal(err)
 	}
-	p.runner.End("inbox")
+	endsStream(p, "inbox")
 	close(m.gate)
 	p.a.graph.Going.Wait()
 	runs, _ := history.List(a.Layout.History(), history.Filter{Hook: "standup"})
@@ -626,7 +626,7 @@ func TestAnEventItsStreamPrintedIsHeardThoughTheStreamStopsWhileItWaits(t *testi
 			}})
 			waitUntil(t, "the event in its stream's log", func() bool { return a.graph.streamLog("cal").LastEventAt() != nil })
 			if how == "its stream ends" {
-				p.runner.End("cal")
+				endsStream(p, "cal")
 				free()
 				waitUntil(t, "the event", func() bool { return len(gotEvents(a, "open-meet")) == 1 })
 				return

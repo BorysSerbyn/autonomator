@@ -1,6 +1,7 @@
 package state
 
 import (
+	"slices"
 	"strconv"
 	"sync/atomic"
 
@@ -13,7 +14,9 @@ type writing struct {
 	to      *State
 	by      string
 	over    atomic.Bool
-	refused []error
+	refused error
+	undoes  []func()
+	moved   []string
 }
 
 type NotItsOwn struct{ What, By string }
@@ -48,17 +51,25 @@ func (w Write) mayChange(value string, of *owner) bool {
 	if w.in == nil || w.in.over.Load() {
 		panic(value + " is written outside of a write")
 	}
-	if w.in.to != of.state {
-		return w.in.refuses(value, "another app")
+	switch {
+	case w.in.refused != nil:
+	case w.in.to != of.state:
+		w.in.refused = NotItsOwn{value, "another app"}
+	case w.in.by != "" && w.in.by != of.thing:
+		w.in.refused = NotItsOwn{value, w.in.by}
 	}
-	return w.in.isOf(of.thing, value)
+	return w.in.refused == nil
 }
 
-func (w *writing) isOf(thing, what string) bool {
-	return w.by == "" || w.by == thing || w.refuses(what, w.by)
+func (w *writing) moves(stream string) {
+	w.moved = append(w.moved, stream)
+	w.to.Moved(stream)
 }
 
-func (w *writing) refuses(what, by string) bool {
-	w.refused = append(w.refused, NotItsOwn{what, by})
-	return false
+func (w *writing) undo() {
+	for _, undoes := range slices.Backward(w.undoes) {
+		undoes()
+	}
+	w.to.news = nil
+	w.to.movedBack(w.moved)
 }

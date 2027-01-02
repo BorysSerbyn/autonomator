@@ -34,6 +34,16 @@ func (s *streams) Moved(each ...string) {
 	}
 }
 
+func (s *streams) movedBack(each []string) {
+	s.moving.Lock()
+	defer s.moving.Unlock()
+	s.moved = slices.DeleteFunc(s.moved, func(stream string) bool { return slices.Contains(each, stream) })
+	for _, stream := range each {
+		delete(s.has, stream)
+		s.movedIn[stream] = s.writes + 1
+	}
+}
+
 func (s *streams) next(at int) (stream string, there bool) {
 	s.moving.Lock()
 	defer s.moving.Unlock()

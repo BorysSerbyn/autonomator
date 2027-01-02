@@ -2,7 +2,6 @@ package state
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -47,8 +46,9 @@ func (s *State) writes(by context.Context, write func(w Write) error) (news [][]
 	w := &writing{to: s}
 	err = write(Write{w})
 	w.over.Store(true)
-	if len(w.refused) > 0 {
-		err = errors.Join(append(w.refused, err)...)
+	if w.refused != nil {
+		w.undo()
+		err = w.refused
 	}
 	s.signals(by, s.passedOn())
 	news, s.news = s.news, nil

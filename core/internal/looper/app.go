@@ -135,7 +135,7 @@ func (a *App) LastChanges() *passing.Kept { return a.changes.Load() }
 func (l *Loop) hearersMoved(of []string) {
 	l.Moved(PartOf(l.app.Key(), WhoHearsWhat))
 	for _, stream := range of {
-		if r := l.runs(stream); r != nil {
+		for _, r := range l.whatRuns(stream) {
 			l.Moved(PartOf(r.of.thing.Key(), WhoListensToIt), r.of.thing.Key())
 		}
 	}

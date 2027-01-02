@@ -58,7 +58,8 @@ func TestAValueSaysItselfThatItChanged(t *testing.T) {
 
 func TestAWriteByAThingReachesOnlyItsOwn(t *testing.T) {
 	s := New()
-	s.Signals = func(context.Context, []string) {}
+	var moved []string
+	s.Signals = func(_ context.Context, each []string) { moved = append(moved, each...) }
 	kitchen, hall := rooms(s)
 	byTheKitchen := func(change func(w Write) error) error {
 		return s.Write(t.Context(), func(w Write) error {
@@ -80,6 +81,14 @@ func TestAWriteByAThingReachesOnlyItsOwn(t *testing.T) {
 	}
 	if err := noting(hall); !errors.As(err, new(NotItsOwn)) || notes != 1 {
 		t.Errorf("the kitchen changed the hall's notes: %v", err)
+	}
+	moved = nil
+	if err := byTheKitchen(func(w Write) error {
+		_ = kitchen.wanted.Holds(w, 30)
+		hall.wanted.Store(w, new(30))
+		return kitchen.notes.Change(w, func(*[]string) error { notes++; return nil })
+	}); !errors.As(err, new(NotItsOwn)) || *kitchen.wanted.Load() != 21 || notes != 1 || len(moved) > 0 {
+		t.Errorf("it overstepped, and its own changed still: %v, %d notes, %q moved: %v", *kitchen.wanted.Load(), notes, moved, err)
 	}
 	if err := New().Write(t.Context(), func(w Write) error { return hall.wanted.Holds(w, 22) }); err == nil || hall.wanted.Load() != nil {
 		t.Errorf("another app's write changed it: %v, %v", hall.wanted.Load(), err)

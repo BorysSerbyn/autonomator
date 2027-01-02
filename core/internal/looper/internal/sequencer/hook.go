@@ -2,6 +2,7 @@ package sequencer
 
 import (
 	"context"
+	"reflect"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/passing"
@@ -14,10 +15,12 @@ type Event struct {
 
 func (e *Event) isTheSame(as *Event) bool {
 	if e.ID != "" {
-		return e.ID == as.ID && e.Stream == as.Stream && e.About == as.About
+		return e.ID == as.ID && e.isAlike(as)
 	}
-	return *e == *as
+	return as.ID == "" && e.isAlike(as) && (e.Says == nil || reflect.ValueOf(e.Says).Comparable()) && e.Says == as.Says
 }
+
+func (e *Event) isAlike(as *Event) bool { return e.Stream == as.Stream && e.About == as.About }
 
 type JustSubscribed struct{}
 

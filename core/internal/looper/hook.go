@@ -34,7 +34,7 @@ func Actuator(of Thing, d Deed, p Pace, act func() Job, on FromState) *Hook {
 }
 
 func Automator(of Thing, d Deed, start func(by Fired) Job, on evaluating.Input[[]FromOutside]) *Hook {
-	return of.node().hook(sequencer.Automator, d, evaluating.Of1(on, heardOutside), func(_ context.Context, by Fired) (puts, error) {
+	return of.node().hook(sequencer.Automator, d.Within(0), evaluating.Of1(on, heardOutside), func(_ context.Context, by Fired) (puts, error) {
 		return dispatches(of, start(by)), nil
 	})
 }

@@ -174,10 +174,16 @@ func TestAHookThatChangesAnotherThingFailsAndChangesNothing(t *testing.T) {
 	h.has(t, l, "kitchen", "attic")
 	kitchen, attic := l.At("kitchen").(*room), l.At("attic").(*room)
 	oversteps := looper.Sensor(kitchen, looper.Does("overstep"), func(context.Context, looper.Fired) (looper.Change[*room], error) {
-		return func(w looper.Write, _ *room) error { return attic.is.Holds(w, 5) }, nil
+		return func(w looper.Write, _ *room) error {
+			_ = kitchen.is.Holds(w, 4)
+			attic.is.Store(w, new(5))
+			_ = kitchen.is.Holds(w, 6)
+			w.Tells(warmth.Saying(7)...)
+			return nil
+		}, nil
 	})
 	err := loopertest.Inside(l).Fires(t.Context(), oversteps)(t.Context())
-	if !errors.As(err, new(looper.NotItsOwn)) || oversteps.Failed() == "" || attic.is.Load() != nil {
+	if !errors.As(err, new(looper.NotItsOwn)) || oversteps.Failed() == "" || attic.is.Load() != nil || kitchen.is.Load() != nil {
 		t.Errorf("it ended with %v, and is said to have failed: %q", err, oversteps.Failed())
 	}
 }

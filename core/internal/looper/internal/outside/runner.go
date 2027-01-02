@@ -88,8 +88,13 @@ func (r *Runner) Start(run Run) {
 	r.runs.Go(func() { r.keepsUp(ctx, run) })
 }
 
-func (r *Runner) End(stream string) {
+func (r *Runner) End(stream string, key any) {
 	r.mu.Lock()
+	is := r.running[stream]
+	if is == nil || is.key != key {
+		r.mu.Unlock()
+		return
+	}
 	r.cancels(stream)
 	r.mu.Unlock()
 	r.Ended(stream)

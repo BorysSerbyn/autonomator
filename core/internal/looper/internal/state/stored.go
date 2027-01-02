@@ -31,7 +31,7 @@ func (s *stored[Reads, Changes]) Read() Reads { return s.reads }
 
 func (s *stored[Reads, Changes]) Change(w Write, change func(Changes) error) error {
 	if s.of != nil && !w.mayChange(s.streams[0], s.of) {
-		return nil
+		return w.in.refused
 	}
 	return change(s.changes)
 }

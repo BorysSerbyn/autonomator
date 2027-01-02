@@ -905,3 +905,8 @@ func must[T any](v T, err error) T {
 	}
 	return v
 }
+
+func endsStream(p *pipeline, stream string) {
+	as, _ := p.runner.Running(stream)
+	p.runner.End(stream, as)
+}

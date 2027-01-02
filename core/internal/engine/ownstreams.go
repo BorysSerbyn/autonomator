@@ -20,9 +20,13 @@ func (g *graph) loggedStream(of thing, name string, from source[streams.Read]) *
 	b, _ := builtIn(name)
 	s := &heldStream{name: name, doing: b.doing}
 	s.opensLog(g, name)
-	holdsStream(of, s, looper.Stream[streams.Read](name), from)
+	holdsStream(of, s, looper.Stream[streams.Read](name), from.givesWay(g.installedStream(name)))
 	g.prunes(of, looper.Does("prune the log of "+name).Shortly("prune its log"), pruneLog(of, func(of thing) *stateAndLog { return &heldBy(of, name).stateAndLog }))
 	return s
+}
+
+func (g *graph) installedStream(name string) evaluating.Input[bool] {
+	return evaluating.State(looper.PartOf(theAppsKey, looper.WhatExists), func() bool { return g.keptIn(Streams, name) != nil })
 }
 
 func holdsStream[E any](of thing, s *heldStream, stream looper.Stream[E], from source[E]) {

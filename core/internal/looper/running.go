@@ -75,37 +75,45 @@ func (n *Node) RunsItsStreams(by *Runner) {
 	}
 }
 
-func (r *Running) starts(by *Runner, should ToRun) {
-	by.Start(outside.Run{Stream: r.stream, Key: should.Key, Open: r.opens(should.Of)})
+type startedBy struct {
+	thing string
+	key   any
 }
+
+func (r *Running) starts(by *Runner, should ToRun) {
+	by.Start(outside.Run{Stream: r.stream, Key: r.asRun(should), Open: r.opens(should.Of)})
+}
+
+func (r *Running) asRun(should ToRun) startedBy { return startedBy{r.of.thing.Key(), should.Key} }
 
 func (r *Running) startsAndStops() Job {
 	should := r.goal.Load()
-	if should == nil || should.by == nil || r.of.loop.runs(r.stream) != r {
+	if should == nil || should.by == nil {
 		return Job{}
 	}
-	key, runs := should.by.Running(r.stream)
-	switch {
-	case should.isLive() && (!runs || key != should.Key):
+	is, runs := should.by.Running(r.stream)
+	by, _ := is.(startedBy)
+	switch wanted := r.asRun(should.ToRun); {
+	case should.isLive() && (!runs || by != wanted):
 		return Do(func(context.Context) error {
 			r.starts(should.by, should.ToRun)
 			return nil
 		})
-	case !should.isLive() && runs:
-		return Do(func(context.Context) error { should.by.End(r.stream); return nil })
+	case !should.isLive() && runs && by.thing == wanted.thing:
+		return Do(func(context.Context) error { should.by.End(r.stream, is); return nil })
 	}
 	return Job{}
 }
 
-func (l *Loop) runs(stream string) *Running {
+func (l *Loop) whatRuns(stream string) (each []*Running) {
 	for _, x := range l.All() {
 		for _, r := range x.node().runs {
 			if r.stream == stream {
-				return r
+				each = append(each, r)
 			}
 		}
 	}
-	return nil
+	return each
 }
 
 func (a *App) stopsTheStreamsOfWhatsGone() Job {
@@ -113,13 +121,20 @@ func (a *App) stopsTheStreamsOfWhatsGone() Job {
 	if by == nil {
 		return Job{}
 	}
-	gone := slices.DeleteFunc(by.Names(), func(stream string) bool { return a.loop.runs(stream) != nil })
+	gone := map[string]any{}
+	for _, stream := range by.Names() {
+		is, runs := by.Running(stream)
+		started, _ := is.(startedBy)
+		if runs && !slices.ContainsFunc(a.loop.whatRuns(stream), func(r *Running) bool { return r.of.thing.Key() == started.thing }) {
+			gone[stream] = is
+		}
+	}
 	if len(gone) == 0 {
 		return Job{}
 	}
 	return Do(func(context.Context) error {
-		for _, stream := range gone {
-			by.End(stream)
+		for stream, is := range gone {
+			by.End(stream, is)
 		}
 		return nil
 	})
