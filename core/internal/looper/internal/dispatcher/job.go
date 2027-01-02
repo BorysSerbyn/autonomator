@@ -49,11 +49,12 @@ type Way struct {
 	StaleAfter  time.Duration
 }
 
-type job[Why For[Why]] struct {
+type job[Why For[Why], Shown any] struct {
 	of    string
 	why   Why
 	way   Way
 	work  Work[Why]
+	shown *Shown
 	came  time.Time
 	taken time.Time
 
@@ -61,7 +62,7 @@ type job[Why For[Why]] struct {
 	stands    Standing
 }
 
-func (j *job[Why]) goesStaleAt() time.Time {
+func (j *job[Why, Shown]) goesStaleAt() time.Time {
 	at := j.came.Round(0)
 	if happened := j.why.Earliest().Round(0); !happened.IsZero() && happened.Before(at) {
 		at = happened
@@ -77,6 +78,6 @@ func (j *job[Why]) goesStaleAt() time.Time {
 
 const forever = 100 * 365 * 24 * time.Hour
 
-func order[Why For[Why]](a, b *job[Why]) int {
+func order[Why For[Why], Shown any](a, b *job[Why, Shown]) int {
 	return cmp.Or(a.goesStaleAt().Compare(b.goesStaleAt()), strings.Compare(a.of, b.of))
 }

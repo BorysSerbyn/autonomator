@@ -301,10 +301,13 @@ func (a *App) installTemplate(ctx context.Context, plan TemplatePlan, values map
 func (a *App) setOtherwise(kept []KeptInstalled, values map[string]string) (warnings []string) {
 	for _, k := range kept {
 		o, err := a.graph.installedAs(k.id)
-		if err != nil || o.installed().template.Load() == nil {
+		if err != nil {
 			continue
 		}
 		rec := o.installed().template.Load()
+		if rec == nil {
+			continue
+		}
 		for _, param := range slices.Sorted(maps.Keys(rec.Values)) {
 			if v, given := values[param]; given && v != rec.Values[param] {
 				warnings = append(warnings, fmt.Sprintf("the %s %s was installed with the %s %s and stays so, while what's installed now, which uses it, has %s", k.Kind, k.Name, param, rec.Values[param], v))

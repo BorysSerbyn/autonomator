@@ -60,7 +60,7 @@ const (
 )
 
 type recorder struct {
-	d       *Dispatcher[parcels]
+	d       *Dispatcher[parcels, string]
 	told    []string
 	mu      sync.Mutex
 	ran     []string
@@ -99,7 +99,7 @@ func (w *work) Dropped(state.Write, error)    { w.r.notes(&w.r.dropped, w.label)
 func newRecorder() *recorder {
 	r := &recorder{gates: map[string]chan struct{}{}}
 	var oneAtATime sync.Mutex
-	r.d = New[parcels](In{Going: &going.Count{}, Under: context.Background, Moved: func(jobsOf ...string) { r.told = append(r.told, jobsOf...) },
+	r.d = New[parcels, string](In{Going: &going.Count{}, Under: context.Background, Moved: func(jobsOf ...string) { r.told = append(r.told, jobsOf...) },
 		Write: func(_ context.Context, write func(w state.Write) error) error {
 			oneAtATime.Lock()
 			defer oneAtATime.Unlock()
@@ -401,7 +401,7 @@ func TestAJobWhoseAllIsTakenNeverBegins(t *testing.T) {
 }
 
 func TestAJobRunsOnlyOnceWhatItStartsWithIsWritten(t *testing.T) {
-	r, standing := newRecorder(), func(d *Dispatcher[parcels]) Standing { return d.JobsOf("h")[0].Standing }
+	r, standing := newRecorder(), func(d *Dispatcher[parcels, string]) Standing { return d.JobsOf("h")[0].Standing }
 	var was []Standing
 	refused := errors.New("the disk is full")
 	r.takes(given{work: &work{of: "h", tries: func(starts Starts) {
@@ -417,4 +417,25 @@ func TestAJobRunsOnlyOnceWhatItStartsWithIsWritten(t *testing.T) {
 	if !slices.Equal(was, []Standing{Starting, Starting, Running}) {
 		t.Fatalf("it was %v", was)
 	}
+}
+
+func TestAListOfJobsKeepsWhatEachWasShownAs(t *testing.T) {
+	r := newRecorder()
+	j := jobOf("h", "a", Way{})
+	shows := func(is *string) func(state.Write) error {
+		return func(w state.Write) error {
+			r.d.Shows(w, "h", j.work, is)
+			return nil
+		}
+	}
+	j.work.tries = func(starts Starts) {
+		_ = starts(shows(new("going")))
+		was := r.d.JobsOf("h")
+		_ = r.d.in.Write(context.Background(), shows(nil))
+		if *was[0].Shown != "going" || r.d.JobsOf("h")[0].Shown != nil {
+			t.Errorf("it was shown as %v, and now as %v", was[0].Shown, r.d.JobsOf("h")[0].Shown)
+		}
+	}
+	r.takes(j)
+	r.d.in.Going.Wait()
 }

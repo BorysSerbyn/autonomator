@@ -25,7 +25,7 @@ func (n *automation) history() *runHistory {
 const theJobs = looper.TheJobs
 
 type (
-	itsJob  = looper.ListedJob[occurrence.Actual]
+	itsJob  = looper.ListedJob[occurrence.Actual, history.Entry]
 	itsWork = looper.Work[occurrence.Actual]
 )
 
@@ -35,15 +35,10 @@ func (n *automation) hasWaiting(what func(w itsWork) bool) bool {
 	return slices.ContainsFunc(n.jobs(), func(j itsJob) bool { return j.Waits() && what(j.Work) })
 }
 
-type shownAsARun interface {
-	shownAs() *history.Entry
-	goesWith() *automationDefinition
-}
-
 func (n *automation) itsJobs() (lines pointers[*history.Entry]) {
 	for _, j := range n.jobs() {
-		if r, is := j.Work.(shownAsARun); is && r.shownAs() != nil {
-			lines = append(lines, r.shownAs())
+		if j.Shown != nil {
+			lines = append(lines, j.Shown)
 		}
 	}
 	return lines

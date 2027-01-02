@@ -98,7 +98,7 @@ func (n *automation) assess() readiness {
 	return rd
 }
 
-func (n *automation) present() bool { return hasFile(n) || n.gone() }
+func (n *automation) present() bool { return hasFile(n) || n.goesWith() != nil }
 
 func (n *automation) BelowTheApp() looper.Place { return amongMyAutomations.OnlyIf(n.present()) }
 
@@ -109,19 +109,18 @@ type runningVersion struct {
 
 func (n *automation) goesWith() *runningVersion {
 	for _, j := range n.jobs() {
-		if r, is := j.Work.(shownAsARun); is && j.Goes() {
-			if line := r.shownAs(); line != nil && line.Outcome == runstatus.OutcomeRunning {
-				return &runningVersion{line.ID, r.goesWith()}
-			}
+		if r, is := j.Work.(interface {
+			goesWith() *automationDefinition
+		}); is && j.Goes() && j.Shown != nil && j.Shown.Outcome == runstatus.OutcomeRunning {
+			return &runningVersion{j.Shown.ID, r.goesWith()}
 		}
 	}
 	return nil
 }
 
-func (n *automation) gone() bool { return !hasFile(n) && n.goesWith() != nil }
-
 func (n *automation) shown() *automationDefinition {
-	return shownOf(n.definition.Load(), n.gone(), n.goesWith())
+	def, going := n.definition.Load(), n.goesWith()
+	return shownOf(def, def == nil && n.unloaded.Load() == nil && going != nil, going)
 }
 
 func shownOf(def *automationDefinition, gone bool, going *runningVersion) *automationDefinition {

@@ -57,7 +57,6 @@ type automationRun struct {
 	entry    history.Entry
 	unfiled  *history.Entry
 	res      *RunResult
-	line     looper.Value[history.Entry]
 }
 
 func (n *automation) runFor(why occurrence.Actual, ask *runAsk) *automationRun {
@@ -538,13 +537,8 @@ func (r *automationRun) shownNoMore(w looper.Write) {
 }
 
 func (r *automationRun) nowShows(w looper.Write, line *history.Entry) {
-	was := r.line.Load()
-	if r.line.Store(w, line); was != line {
-		r.g.disp.Moved(r.n.Key())
-	}
+	r.g.disp.Shows(w, r.n.Key(), r, line)
 }
-
-func (r *automationRun) shownAs() *history.Entry { return r.line.Load() }
 
 func (r *automationRun) applies(m Mutation) {
 	if r.n.isGone() {
@@ -586,10 +580,12 @@ func (r *runEnds) apply(w looper.Write, _ *graph) error {
 		return errNotInstalled(r.n.name)
 	}
 	line, err := r.files(w, r.as)
-	if r.shownNoMore(w); err != nil {
+	if err != nil {
 		r.nowShows(w, &line)
+		return err
 	}
-	return err
+	r.shownNoMore(w)
+	return nil
 }
 
 func (r *automationRun) finish(run runstatus.Run) {

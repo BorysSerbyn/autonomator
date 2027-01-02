@@ -22,7 +22,7 @@ const (
 	mostLately = 20
 )
 
-type Listed[Why For[Why]] struct {
+type Listed[Why For[Why], Shown any] struct {
 	Taken     time.Time
 	Standing  Standing
 	Place     int
@@ -30,28 +30,29 @@ type Listed[Why For[Why]] struct {
 	Came      time.Time
 	LateAfter time.Time
 	Work      Work[Why]
+	Shown     *Shown
 }
 
-func (is Listed[Why]) Goes() bool { return is.Standing == Starting || is.Standing == Running }
+func (is Listed[Why, Shown]) Goes() bool { return is.Standing == Starting || is.Standing == Running }
 
-func (is Listed[Why]) Waits() bool { return !is.Goes() && is.Standing != Over }
+func (is Listed[Why, Shown]) Waits() bool { return !is.Goes() && is.Standing != Over }
 
-func (j *job[Why]) listed(as Standing) Listed[Why] {
-	is := Listed[Why]{Taken: j.taken, Standing: as, Why: j.why, Came: j.came, Work: j.work}
+func (j *job[Why, Shown]) listed(as Standing) Listed[Why, Shown] {
+	is := Listed[Why, Shown]{Taken: j.taken, Standing: as, Why: j.why, Came: j.came, Work: j.work, Shown: j.shown}
 	if j.way.StaleAfter != 0 {
 		is.LateAfter = j.goesStaleAt()
 	}
 	return is
 }
 
-func lately[Why For[Why]](over []Listed[Why]) []Listed[Why] {
-	return slices.DeleteFunc(slices.Clone(over[max(0, len(over)-mostLately):]), func(was Listed[Why]) bool { return time.Since(was.Taken) >= Lately })
+func lately[Why For[Why], Shown any](over []Listed[Why, Shown]) []Listed[Why, Shown] {
+	return slices.DeleteFunc(slices.Clone(over[max(0, len(over)-mostLately):]), func(was Listed[Why, Shown]) bool { return time.Since(was.Taken) >= Lately })
 }
 
-func (d *Dispatcher[Why]) Jobs() []Listed[Why] {
+func (d *Dispatcher[Why, Shown]) Jobs() []Listed[Why, Shown] {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	var goes, queued, waits []Listed[Why]
+	var goes, queued, waits []Listed[Why, Shown]
 	for _, t := range d.targets {
 		for _, is := range d.listed(t) {
 			switch {
@@ -64,20 +65,20 @@ func (d *Dispatcher[Why]) Jobs() []Listed[Why] {
 			}
 		}
 	}
-	byTaken := func(a, b Listed[Why]) int { return a.Taken.Compare(b.Taken) }
+	byTaken := func(a, b Listed[Why, Shown]) int { return a.Taken.Compare(b.Taken) }
 	slices.SortFunc(goes, byTaken)
-	slices.SortFunc(queued, func(a, b Listed[Why]) int { return cmp.Compare(a.Place, b.Place) })
+	slices.SortFunc(queued, func(a, b Listed[Why, Shown]) int { return cmp.Compare(a.Place, b.Place) })
 	slices.SortFunc(waits, byTaken)
 	return slices.Concat(goes, queued, waits, lately(d.over))
 }
 
-func (d *Dispatcher[Why]) JobsOf(of string) []Listed[Why] {
+func (d *Dispatcher[Why, Shown]) JobsOf(of string) []Listed[Why, Shown] {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return d.listed(d.targets[of])
 }
 
-func (d *Dispatcher[Why]) listed(t *target[Why]) (each []Listed[Why]) {
+func (d *Dispatcher[Why, Shown]) listed(t *target[Why, Shown]) (each []Listed[Why, Shown]) {
 	if t == nil {
 		return nil
 	}

@@ -10,15 +10,15 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/internal/state"
 )
 
-type Dispatcher[Why For[Why]] struct {
+type Dispatcher[Why For[Why], Shown any] struct {
 	in   In
 	most Most
 
 	mu      sync.Mutex
-	targets map[string]*target[Why]
-	queue   []*job[Why]
+	targets map[string]*target[Why, Shown]
+	queue   []*job[Why, Shown]
 	working bool
-	over    []Listed[Why]
+	over    []Listed[Why, Shown]
 	changed int64
 }
 
@@ -31,8 +31,8 @@ type In struct {
 
 type Most struct{ Pending, HeldUp int }
 
-func New[Why For[Why]](in In, most Most) *Dispatcher[Why] {
-	return &Dispatcher[Why]{in: in, most: most, targets: map[string]*target[Why]{}}
+func New[Why For[Why], Shown any](in In, most Most) *Dispatcher[Why, Shown] {
+	return &Dispatcher[Why, Shown]{in: in, most: most, targets: map[string]*target[Why, Shown]{}}
 }
 
 type change[Why any] struct {
@@ -51,26 +51,26 @@ func (is change[Why]) tells(w state.Write) {
 	}
 }
 
-type target[Why For[Why]] struct {
+type target[Why For[Why], Shown any] struct {
 	of      string
 	under   context.Context
 	halt    context.CancelCauseFunc
 	idle    chan struct{}
-	goes    *job[Why]
-	queued  *job[Why]
-	pending []*job[Why]
-	heldUp  []*job[Why]
+	goes    *job[Why, Shown]
+	queued  *job[Why, Shown]
+	pending []*job[Why, Shown]
+	heldUp  []*job[Why, Shown]
 }
 
-func (d *Dispatcher[Why]) changes(ctx context.Context, of string, change func() change[Why]) error {
+func (d *Dispatcher[Why, Shown]) changes(ctx context.Context, of string, change func() change[Why]) error {
 	return d.in.Write(ctx, func(w state.Write) error {
-		d.LetsGoOfWhatsOver(of)
+		d.LetsGoOfWhatsOver(w, of)
 		d.noted(change).tells(w)
 		return nil
 	})
 }
 
-func (d *Dispatcher[Why]) noted(change func() change[Why]) change[Why] {
+func (d *Dispatcher[Why, Shown]) noted(change func() change[Why]) change[Why] {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	is := change()
@@ -78,26 +78,31 @@ func (d *Dispatcher[Why]) noted(change func() change[Why]) change[Why] {
 	return is
 }
 
-func (d *Dispatcher[Why]) moved(jobsOf ...string) {
+func (d *Dispatcher[Why, Shown]) moved(jobsOf ...string) {
 	d.changed++
 	d.in.Moved(jobsOf...)
 }
 
-func (d *Dispatcher[Why]) Moved(of string) {
+func (d *Dispatcher[Why, Shown]) Shows(_ state.Write, of string, work Work[Why], is *Shown) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.moved(of)
+	for _, j := range d.targets[of].jobs() {
+		if j.work == work && j.shown != is {
+			j.shown = is
+			d.moved(of)
+		}
+	}
 }
 
-func (d *Dispatcher[Why]) Changed() int64 {
+func (d *Dispatcher[Why, Shown]) Changed() int64 {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return d.changed
 }
 
-func Takes[Why For[Why]](ctx context.Context, d *Dispatcher[Why], of string, why Why, way Way, work Work[Why]) error {
+func Takes[Why For[Why], Shown any](ctx context.Context, d *Dispatcher[Why, Shown], of string, why Why, way Way, work Work[Why]) error {
 	now := time.Now()
-	j := &job[Why]{of: of, why: why, way: way, work: work, came: now, taken: now}
+	j := &job[Why, Shown]{of: of, why: why, way: way, work: work, came: now, taken: now}
 	return d.in.Write(ctx, func(w state.Write) error {
 		if j.work.NothingLeft() {
 			return nil
@@ -108,7 +113,7 @@ func Takes[Why For[Why]](ctx context.Context, d *Dispatcher[Why], of string, why
 	})
 }
 
-func (d *Dispatcher[Why]) LetsGoOfWhatsOver(of string) {
+func (d *Dispatcher[Why, Shown]) LetsGoOfWhatsOver(_ state.Write, of string) {
 	d.mu.Lock()
 	t := d.targets[of]
 	if t == nil {
@@ -117,11 +122,11 @@ func (d *Dispatcher[Why]) LetsGoOfWhatsOver(of string) {
 	}
 	waits := slices.Concat(t.pending, t.heldUp)
 	d.mu.Unlock()
-	waits = slices.DeleteFunc(waits, func(j *job[Why]) bool { return !j.work.NothingLeft() })
+	waits = slices.DeleteFunc(waits, func(j *job[Why, Shown]) bool { return !j.work.NothingLeft() })
 	if len(waits) == 0 {
 		return
 	}
-	isOver := func(j *job[Why]) bool { return slices.Contains(waits, j) }
+	isOver := func(j *job[Why, Shown]) bool { return slices.Contains(waits, j) }
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	t.pending, t.heldUp = slices.DeleteFunc(t.pending, isOver), slices.DeleteFunc(t.heldUp, isOver)
@@ -129,25 +134,25 @@ func (d *Dispatcher[Why]) LetsGoOfWhatsOver(of string) {
 	d.moved(of)
 }
 
-func (d *Dispatcher[Why]) forgetsIfDone(t *target[Why]) {
+func (d *Dispatcher[Why, Shown]) forgetsIfDone(t *target[Why, Shown]) {
 	if len(t.jobs()) == 0 && d.targets[t.of] == t {
 		delete(d.targets, t.of)
 	}
 }
 
-func (t *target[Why]) isBusy() bool { return t.goes != nil || t.queued != nil }
+func (t *target[Why, Shown]) isBusy() bool { return t.goes != nil || t.queued != nil }
 
-func (t *target[Why]) waits() (each []*job[Why]) {
+func (t *target[Why, Shown]) waits() (each []*job[Why, Shown]) {
 	if t.queued != nil {
 		each = append(each, t.queued)
 	}
 	return slices.Concat(each, t.pending, t.heldUp)
 }
 
-func (d *Dispatcher[Why]) place(j *job[Why]) (is change[Why]) {
+func (d *Dispatcher[Why, Shown]) place(j *job[Why, Shown]) (is change[Why]) {
 	t := d.targets[j.of]
 	if t == nil {
-		t = &target[Why]{of: j.of}
+		t = &target[Why, Shown]{of: j.of}
 		d.targets[t.of] = t
 	}
 	if t.alreadyHas(j) {
@@ -170,7 +175,7 @@ func (d *Dispatcher[Why]) place(j *job[Why]) (is change[Why]) {
 	for _, waiting := range t.waits() {
 		if waiting.way.OnlyLatest && j.way.OnlyLatest {
 			is = change[Why]{dropped: []Work[Why]{waiting.work}, why: ErrGaveWay}
-			waiting.why, waiting.way, waiting.work, waiting.taken = j.why, j.way, j.work, j.taken
+			waiting.why, waiting.way, waiting.work, waiting.shown, waiting.taken = j.why, j.way, j.work, j.shown, j.taken
 			if waiting == t.queued {
 				is.waits, is.since = j.work, waiting.came
 			}
@@ -188,7 +193,7 @@ func (d *Dispatcher[Why]) place(j *job[Why]) (is change[Why]) {
 	return is
 }
 
-func (t *target[Why]) alreadyHas(j *job[Why]) bool {
+func (t *target[Why, Shown]) alreadyHas(j *job[Why, Shown]) bool {
 	if j.why.Empty() {
 		return false
 	}
@@ -199,9 +204,9 @@ func (t *target[Why]) alreadyHas(j *job[Why]) bool {
 	return j.why.Empty()
 }
 
-func (d *Dispatcher[Why]) joins(t *target[Why], j *job[Why]) (w *job[Why], is change[Why]) {
+func (d *Dispatcher[Why, Shown]) joins(t *target[Why, Shown], j *job[Why, Shown]) (w *job[Why, Shown], is change[Why]) {
 	waits := t.waits()
-	at := slices.IndexFunc(waits, func(w *job[Why]) bool { return w.way.InBatches && j.way.InBatches })
+	at := slices.IndexFunc(waits, func(w *job[Why, Shown]) bool { return w.way.InBatches && j.way.InBatches })
 	if at < 0 {
 		return nil, is
 	}
@@ -220,10 +225,10 @@ func (d *Dispatcher[Why]) joins(t *target[Why], j *job[Why]) (w *job[Why], is ch
 	return w, is
 }
 
-func (d *Dispatcher[Why]) holdsUp(t *target[Why], j *job[Why]) (is change[Why]) {
+func (d *Dispatcher[Why, Shown]) holdsUp(t *target[Why, Shown], j *job[Why, Shown]) (is change[Why]) {
 	j.work = j.work.HeldUp()
 	t.heldUp = append(t.heldUp, j)
-	slices.SortStableFunc(t.heldUp, func(x, y *job[Why]) int { return x.taken.Compare(y.taken) })
+	slices.SortStableFunc(t.heldUp, func(x, y *job[Why, Shown]) int { return x.taken.Compare(y.taken) })
 	if tooMany := len(t.heldUp) - d.most.HeldUp; tooMany > 0 {
 		for _, oldest := range t.heldUp[:tooMany] {
 			is.dropped = append(is.dropped, oldest.work)
@@ -233,14 +238,14 @@ func (d *Dispatcher[Why]) holdsUp(t *target[Why], j *job[Why]) (is change[Why]) 
 	return is
 }
 
-func HoldsUp[Why For[Why]](d *Dispatcher[Why], of string) bool {
+func HoldsUp[Why For[Why], Shown any](d *Dispatcher[Why, Shown], of string) bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	t := d.targets[of]
 	return t != nil && !t.isBusy() && len(t.heldUp) > 0
 }
 
-func GoesOn[Why For[Why]](ctx context.Context, d *Dispatcher[Why], of string) error {
+func GoesOn[Why For[Why], Shown any](ctx context.Context, d *Dispatcher[Why, Shown], of string) error {
 	return d.changes(ctx, of, func() (is change[Why]) {
 		t := d.targets[of]
 		if t == nil || t.isBusy() || len(t.heldUp) == 0 {
@@ -252,7 +257,7 @@ func GoesOn[Why For[Why]](ctx context.Context, d *Dispatcher[Why], of string) er
 	})
 }
 
-func (d *Dispatcher[Why]) start(t *target[Why], j *job[Why], ownTurn bool) (is change[Why]) {
+func (d *Dispatcher[Why, Shown]) start(t *target[Why, Shown], j *job[Why, Shown], ownTurn bool) (is change[Why]) {
 	if !j.way.OneAtATime {
 		d.begins(t, j)
 		d.in.Going.Go(func() {
@@ -272,22 +277,22 @@ func (d *Dispatcher[Why]) start(t *target[Why], j *job[Why], ownTurn bool) (is c
 	return is
 }
 
-func (d *Dispatcher[Why]) begins(t *target[Why], j *job[Why]) {
+func (d *Dispatcher[Why, Shown]) begins(t *target[Why, Shown], j *job[Why, Shown]) {
 	t.goes, j.stands = j, Starting
 	t.under, t.halt = context.WithCancelCause(d.in.Under())
 }
 
-func (d *Dispatcher[Why]) run(t *target[Why]) Left {
+func (d *Dispatcher[Why, Shown]) run(t *target[Why, Shown]) Left {
 	defer t.halt(nil)
 	return t.goes.work.Does(t.under, func(write func(w state.Write) error) error { return d.starts(t.goes, write) })
 }
 
-func (d *Dispatcher[Why]) starts(j *job[Why], write func(w state.Write) error) error {
+func (d *Dispatcher[Why, Shown]) starts(j *job[Why, Shown], write func(w state.Write) error) error {
 	return d.in.Write(context.Background(), func(w state.Write) error {
 		if err := write(w); err != nil {
 			return err
 		}
-		d.LetsGoOfWhatsOver(j.of)
+		d.LetsGoOfWhatsOver(w, j.of)
 		d.mu.Lock()
 		defer d.mu.Unlock()
 		j.stands = Running
@@ -296,7 +301,7 @@ func (d *Dispatcher[Why]) starts(j *job[Why], write func(w state.Write) error) e
 	})
 }
 
-func (d *Dispatcher[Why]) settles(t *target[Why], left Left) {
+func (d *Dispatcher[Why, Shown]) settles(t *target[Why, Shown], left Left) {
 	if left.ToDo != nil {
 		d.mu.Lock()
 		t.isOver()
@@ -307,7 +312,7 @@ func (d *Dispatcher[Why]) settles(t *target[Why], left Left) {
 	_ = d.changes(context.Background(), t.of, func() change[Why] { return d.finished(t, left, false) })
 }
 
-func (d *Dispatcher[Why]) work() {
+func (d *Dispatcher[Why, Shown]) work() {
 	for t := d.next(nil, Left{}); t != nil; {
 		over := t
 		if left := d.run(t); left.ToDo != nil {
@@ -319,7 +324,7 @@ func (d *Dispatcher[Why]) work() {
 	}
 }
 
-func (d *Dispatcher[Why]) next(after *target[Why], left Left) (t *target[Why]) {
+func (d *Dispatcher[Why, Shown]) next(after *target[Why, Shown], left Left) (t *target[Why, Shown]) {
 	var of string
 	if after != nil {
 		of = after.of
@@ -330,7 +335,7 @@ func (d *Dispatcher[Why]) next(after *target[Why], left Left) (t *target[Why]) {
 		}
 		if d.working = len(d.queue) > 0; d.working {
 			goes := slices.MinFunc(d.queue, order)
-			d.queue = slices.DeleteFunc(d.queue, func(j *job[Why]) bool { return j == goes })
+			d.queue = slices.DeleteFunc(d.queue, func(j *job[Why, Shown]) bool { return j == goes })
 			t = d.targets[goes.of]
 			t.queued = nil
 			d.begins(t, goes)
@@ -340,7 +345,7 @@ func (d *Dispatcher[Why]) next(after *target[Why], left Left) (t *target[Why]) {
 	return t
 }
 
-func (d *Dispatcher[Why]) finished(t *target[Why], left Left, byWorker bool) (is change[Why]) {
+func (d *Dispatcher[Why, Shown]) finished(t *target[Why, Shown], left Left, byWorker bool) (is change[Why]) {
 	t.isOver()
 	d.moved(t.of)
 	over := t.goes
@@ -366,31 +371,31 @@ func (d *Dispatcher[Why]) finished(t *target[Why], left Left, byWorker bool) (is
 	return is
 }
 
-func (t *target[Why]) isOver() {
+func (t *target[Why, Shown]) isOver() {
 	if t.under, t.halt = nil, nil; t.idle != nil {
 		close(t.idle)
 		t.idle = nil
 	}
 }
 
-func (t *target[Why]) jobs() []*job[Why] {
+func (t *target[Why, Shown]) jobs() []*job[Why, Shown] {
 	if t == nil {
 		return nil
 	}
 	if t.goes == nil {
 		return t.waits()
 	}
-	return append([]*job[Why]{t.goes}, t.waits()...)
+	return append([]*job[Why, Shown]{t.goes}, t.waits()...)
 }
 
-func (d *Dispatcher[Why]) Busy(of string) bool {
+func (d *Dispatcher[Why, Shown]) Busy(of string) bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	t := d.targets[of]
 	return t != nil && t.isBusy()
 }
 
-func (d *Dispatcher[Why]) Drop(ctx context.Context, of string, why error) (dropped int) {
+func (d *Dispatcher[Why, Shown]) Drop(ctx context.Context, of string, why error) (dropped int) {
 	_ = d.changes(ctx, of, func() change[Why] {
 		is := change[Why]{dropped: d.takeOut(of), why: why}
 		dropped = len(is.dropped)
@@ -399,7 +404,7 @@ func (d *Dispatcher[Why]) Drop(ctx context.Context, of string, why error) (dropp
 	return dropped
 }
 
-func (d *Dispatcher[Why]) takeOut(of string) (dropped []Work[Why]) {
+func (d *Dispatcher[Why, Shown]) takeOut(of string) (dropped []Work[Why]) {
 	t := d.targets[of]
 	if t == nil {
 		return nil
@@ -407,14 +412,14 @@ func (d *Dispatcher[Why]) takeOut(of string) (dropped []Work[Why]) {
 	for _, j := range t.waits() {
 		dropped = append(dropped, j.work)
 	}
-	d.queue = slices.DeleteFunc(d.queue, func(q *job[Why]) bool { return q == t.queued })
+	d.queue = slices.DeleteFunc(d.queue, func(q *job[Why, Shown]) bool { return q == t.queued })
 	t.queued, t.pending, t.heldUp = nil, nil, nil
 	d.forgetsIfDone(t)
 	d.moved(of)
 	return dropped
 }
 
-func (d *Dispatcher[Why]) Stop(ctx context.Context, of string, cause error) bool {
+func (d *Dispatcher[Why, Shown]) Stop(ctx context.Context, of string, cause error) bool {
 	d.mu.Lock()
 	t := d.targets[of]
 	if t == nil || t.halt == nil {

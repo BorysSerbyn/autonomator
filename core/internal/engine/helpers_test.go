@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -335,11 +334,10 @@ func ok[T any](v T, err error) func(testing.TB) T {
 }
 
 type madeUp struct {
-	of    *automation
-	line  string
-	over  chan struct{}
-	with  *automationDefinition
-	shown atomic.Pointer[history.Entry]
+	of   *automation
+	line string
+	over chan struct{}
+	with *automationDefinition
 }
 
 func (m *madeUp) Does(ctx context.Context, _ looper.Starts) looper.Left {
@@ -360,7 +358,6 @@ func (m *madeUp) Queued(looper.Write, time.Time)         {}
 func (m *madeUp) Dropped(looper.Write, error)            {}
 
 func (m *madeUp) goesWith() *automationDefinition { return m.with }
-func (m *madeUp) shownAs() *history.Entry         { return m.shown.Load() }
 
 func (m *madeUp) shows(run *runstatus.Run, with *automationDefinition) error {
 	return m.of.g.apply(&changeOf[*automation]{m.of, func(w looper.Write, n *automation) error {
@@ -378,8 +375,7 @@ func (m *madeUp) shows(run *runstatus.Run, with *automationDefinition) error {
 		if run == nil && m.line != "" {
 			_ = n.history().drops(w, m.line)
 		}
-		m.shown.Store(line)
-		n.g.disp.Moved(n.Key())
+		n.g.disp.Shows(w, n.Key(), m, line)
 		return nil
 	}})
 }

@@ -143,8 +143,8 @@ func jobFacts(j itsJob) JobFacts {
 	case looper.IsRunning:
 		is.Runs = r.runsAt()
 	case looper.IsStarting:
-		if line := r.shownAs(); line != nil {
-			is.WaitsFor = line.Reason
+		if j.Shown != nil {
+			is.WaitsFor = j.Shown.Reason
 		}
 	}
 	return is

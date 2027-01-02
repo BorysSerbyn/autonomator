@@ -28,8 +28,10 @@ func saidBy(x Thing) (says desired.Says) {
 	if of, implies := x.(Implying); implies {
 		says = of.Implies()
 	}
-	if of, may := x.(RightBelowTheApp); may && of.BelowTheApp() != NotRightBelow {
-		says = says.RightBelowTheApp(int(of.BelowTheApp()), x.Key())
+	if of, may := x.(RightBelowTheApp); may {
+		if place := of.BelowTheApp(); place != NotRightBelow {
+			says = says.RightBelowTheApp(int(place), x.Key())
+		}
 	}
 	return says
 }

@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
@@ -23,7 +24,7 @@ type graph struct {
 	mcp           ServeMCP
 	saving        sync.Mutex
 	untaken       untakenStates
-	disp          *looper.Dispatcher[occurrence.Actual]
+	disp          *looper.Dispatcher[occurrence.Actual, history.Entry]
 	stopsFor      func(why error)
 }
 

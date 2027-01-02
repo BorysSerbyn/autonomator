@@ -32,17 +32,17 @@ type (
 	Starts   = dispatcher.Starts
 	Left     = dispatcher.Left
 
-	For[Why any]            = dispatcher.For[Why]
-	Work[Why any]           = dispatcher.Work[Why]
-	ListedJob[Why For[Why]] = dispatcher.Listed[Why]
+	For[Why any]                       = dispatcher.For[Why]
+	Work[Why any]                      = dispatcher.Work[Why]
+	ListedJob[Why For[Why], Shown any] = dispatcher.Listed[Why, Shown]
 
-	dispatches[Why For[Why]] = dispatcher.Dispatcher[Why]
+	dispatches[Why For[Why], Shown any] = dispatcher.Dispatcher[Why, Shown]
 )
 
-type Dispatcher[Why For[Why]] struct{ *dispatches[Why] }
+type Dispatcher[Why For[Why], Shown any] struct{ *dispatches[Why, Shown] }
 
-func NewDispatcher[Why For[Why]](l *Loop, most MostJobs) *Dispatcher[Why] {
-	return &Dispatcher[Why]{dispatcher.New[Why](dispatcher.In{Going: l.Going, Under: l.sequencer.Under, Write: l.Write, Moved: l.jobsMoved}, most)}
+func NewDispatcher[Why For[Why], Shown any](l *Loop, most MostJobs) *Dispatcher[Why, Shown] {
+	return &Dispatcher[Why, Shown]{dispatcher.New[Why, Shown](dispatcher.In{Going: l.Going, Under: l.sequencer.Under, Write: l.Write, Moved: l.jobsMoved}, most)}
 }
 
 func (l *Loop) jobsMoved(of ...string) {
@@ -52,11 +52,11 @@ func (l *Loop) jobsMoved(of ...string) {
 	}
 }
 
-func (d *Dispatcher[Why]) Job(of string, why Why, way Way, work Work[Why]) Job {
+func (d *Dispatcher[Why, Shown]) Job(of string, why Why, way Way, work Work[Why]) Job {
 	return Do(func(ctx context.Context) error { return dispatcher.Takes(ctx, d.dispatches, of, why, way, work) })
 }
 
-func (d *Dispatcher[Why]) GoesOn(of string) Job {
+func (d *Dispatcher[Why, Shown]) GoesOn(of string) Job {
 	if !dispatcher.HoldsUp(d.dispatches, of) {
 		return Job{}
 	}

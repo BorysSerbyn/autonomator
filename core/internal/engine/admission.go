@@ -164,7 +164,7 @@ func (n *runHistory) turnsAwayEach(w looper.Write, away []*turnedAway) error {
 			return err
 		}
 	}
-	n.g.disp.LetsGoOfWhatsOver(automationKey + n.name)
+	n.g.disp.LetsGoOfWhatsOver(w, automationKey+n.name)
 	return nil
 }
 
