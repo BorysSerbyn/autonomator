@@ -164,9 +164,9 @@ A reading that neither an actuator nor a verdict uses is an open loop, and it go
 
 **What checks these rules:**
 
-- **The compiler:** what each type of hook hears and returns, that an evaluator's function takes what its triggers name, that a controller or a sensor changes only its own kind of thing, but for the app's controllers, and that only the dispatcher runs a job.
-- **`make writes`:** that every hook is a line of the table, only the writer writes a node, a value on a node says itself that it changed, an action changes nothing itself, an evaluator's function uses nothing but its inputs, only the sequencer starts a hook, only one controller subscribes the evaluators, and nothing is remembered beside the graph. `writers.txt`, `judgements.txt` and `besidethegraph.txt` name the exceptions, and why.
-- **A test:** that no sensor or controller changed another thing, but the app's controllers.
+- **The compiler:** what each type of hook hears and returns, that an evaluator's function takes what its triggers name, that a controller or a sensor changes only its own kind of thing, but for the app's controllers, that nothing changes a value or what's kept on disk without a write, which only the writer hands out, and that only the dispatcher runs a job.
+- **The app as it runs:** that a hook changes only its own thing, but for the app's controllers, at every write. One that's refused shows as failed.
+- **`make writes`:** that every hook is a line of the table, a value on a node says itself that it changed, an action changes nothing itself, an evaluator's function uses nothing but its inputs, only the sequencer starts a hook, only one controller subscribes the evaluators, and nothing is remembered beside the graph. `judgements.txt` and `besidethegraph.txt` name the exceptions, and why.
 - **Review:** what an action reads.
 
 ## Boundaries
@@ -193,6 +193,6 @@ Where things live, and what the parts may know of each other. These come from th
 
 **20. What I add is a file or a folder of its own, and the code defines none of it.** That's any automation, stream, app, plugin or remote I add: dropping one in the data folder adds it, and taking it out removes it. The config file holds only preferences. The core names nothing I add, and the app's own features never go through one.
 
-**21. Only `core/autonomator`, `core/serve` and what an app draws its own pages with (`appwindow`, and `AutonomatorApp` in Swift) are public.** Keep them small and change them deliberately; `core/serve` imports only the standard library. A package only one other uses goes in that one's `internal/`, and `internal/mcp` knows nothing of plugins, secrets, the engine or the CLI. Nothing app-specific is a literal: names come from `autonomator.App`.
+**21. Only `core/autonomator`, `core/serve` and what an app draws its own pages with (`appwindow`, and `AutonomatorApp` in Swift) are public.** Keep them small and change them deliberately; `core/serve` imports only the standard library. What runs the main loop is `core/internal/looper`, which knows nothing of autonomator and imports only the standard library; the linter holds that. A package only one other uses goes in that one's `internal/`, and `internal/mcp` knows nothing of plugins, secrets, the engine or the CLI. Nothing app-specific is a literal: names come from `autonomator.App`.
 
 **22. Events and occurrences live in one package, `internal/occurrence`,** with all schedule arithmetic. An occurrence is one time an automation is due. The clock knows nothing of who hears it.
