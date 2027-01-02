@@ -86,7 +86,7 @@ func timesUp(beats ...time.Duration) outside.Bringing[time.Duration] {
 	}
 }
 
-func readTime(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*clockStream], error) {
+func readTime(_ context.Context, by sequencer.Fired) (ownChange[*clockStream], error) {
 	return func(w state.Write, n *clockStream) error {
 		was := n.read()
 		is := was

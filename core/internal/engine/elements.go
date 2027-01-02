@@ -98,32 +98,32 @@ func (g *graph) controls[T thing](of T, kind sequencer.Kind, d deed, decide chan
 	return c
 }
 
-type acting func(a *App) toOutside
+type acting func() toOutside
 
 func (g *graph) actuator(of thing, d deed, fix said.Text, p pace, act acting, on fromStateChange) *Actuator {
-	h := own(g, of, sequencer.Actuator, d, []fromStateChange{on}, func(_ context.Context, a *App, _ sequencer.Fired) (toOutside, error) {
-		return act(a), nil
+	h := own(g, of, sequencer.Actuator, d, []fromStateChange{on}, func(context.Context, sequencer.Fired) (toOutside, error) {
+		return act(), nil
 	})
 	h.pace, h.fix = p, fix
 	of.tendedBy().actuators = append(of.tendedBy().actuators, h)
 	return h
 }
 
-type changing[T thing] func(ctx context.Context, a *App, by sequencer.Fired) (ownChange[T], error)
+type changing[T thing] func(ctx context.Context, by sequencer.Fired) (ownChange[T], error)
 
 type tryAgain func(after time.Duration)
 
-type deciding[T thing] func(ctx context.Context, a *App, again tryAgain) (ownChange[T], error)
+type deciding[T thing] func(again tryAgain) (ownChange[T], error)
 
 func (decide deciding[T]) once() changing[T] {
-	return func(ctx context.Context, a *App, by sequencer.Fired) (ownChange[T], error) {
-		return decide(ctx, a, by.Again)
+	return func(_ context.Context, by sequencer.Fired) (ownChange[T], error) {
+		return decide(by.Again)
 	}
 }
 
-func (decide changing[T]) of(of T) func(ctx context.Context, a *App, by sequencer.Fired) (toState, error) {
-	return func(ctx context.Context, a *App, by sequencer.Fired) (toState, error) {
-		change, err := decide(ctx, a, by)
+func (decide changing[T]) of(of T) func(ctx context.Context, by sequencer.Fired) (toState, error) {
+	return func(ctx context.Context, by sequencer.Fired) (toState, error) {
+		change, err := decide(ctx, by)
 		if change == nil {
 			return toState{}, err
 		}
@@ -200,10 +200,10 @@ func (f *ownFile) took(w state.Write, version string, writes int, again bool) {
 }
 
 func (g *graph) taker[T takesWhatsItsOwn](of T, d deed, take deciding[T], hears fromStateChange) {
-	g.builder(of, d, func(ctx context.Context, a *App, again tryAgain) (ownChange[T], error) {
+	g.builder(of, d, func(again tryAgain) (ownChange[T], error) {
 		if _, there := of.toTakeIn(); !there {
 			return nil, nil
 		}
-		return take(ctx, a, again)
+		return take(again)
 	}, hears)
 }

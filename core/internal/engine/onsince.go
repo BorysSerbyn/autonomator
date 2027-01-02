@@ -20,7 +20,7 @@ func (n *automation) keepsSinceWhenItsOn(g *graph) {
 	g.controller(n, does("note that automation "+n.name+" is on since now at the latest").shortly("note it's on since now at the latest"), n.followsTheClockBack, changeToIts(&clockStream{}, itWentBack))
 }
 
-func (n *automation) notesSinceWhenItsOn(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*automation], error) {
+func (n *automation) notesSinceWhenItsOn(_ context.Context, by sequencer.Fired) (ownChange[*automation], error) {
 	def, was := n.whileOn(), n.onSince.Load()
 	of, why := n.letsGoOf()
 	hasYetToLetGo := was != nil && was.Schedule != "" && (n.g.clock().read().lastTick().IsZero() || len(of.times) > 0)
@@ -57,7 +57,7 @@ func changedAt(by sequencer.Fired) time.Time {
 	return at
 }
 
-func (n *automation) followsTheClockBack(context.Context, *App, tryAgain) (ownChange[*automation], error) {
+func (n *automation) followsTheClockBack(tryAgain) (ownChange[*automation], error) {
 	is, now := n.onSince.Load(), n.g.clock().read().at
 	if is == nil || !is.Since.After(now) {
 		return nil, nil

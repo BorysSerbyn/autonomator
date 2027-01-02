@@ -250,15 +250,15 @@ var howCatchUpsWent = changeAcrossThings("how catch-ups went")
 
 const isNewsFor = 24 * time.Hour
 
-func saysHowCatchUpsWent(_ context.Context, a *App, _ tryAgain) (ownChange[*notifyTool], error) {
+func (n *notifyTool) saysHowCatchUpsWent(tryAgain) (ownChange[*notifyTool], error) {
 	var news []reporters.Notice
-	for n := range all[*automation](a.graph) {
-		is := n.caughtUp.Load()
+	for of := range all[*automation](n.g) {
+		is := of.caughtUp.Load()
 		if is == nil || time.Since(is.at) > isNewsFor {
 			continue
 		}
-		notice := n.catchUpNotice(*is).notified().Notice
-		if !slices.ContainsFunc(a.graph.notifyTool().notices().Kept(), func(was reporters.Notice) bool {
+		notice := of.catchUpNotice(*is).notified().Notice
+		if !slices.ContainsFunc(n.notices().Kept(), func(was reporters.Notice) bool {
 			return was.Title == notice.Title && !was.At.Before(occurrence.Earlier(is.StartedAt, is.at))
 		}) {
 			news = append(news, notice)

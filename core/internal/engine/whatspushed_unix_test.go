@@ -86,7 +86,7 @@ func (*trier) Key() string  { return "trier" }
 func (*trier) Name() string { return "trier" }
 
 func (n *trier) tend(g *graph) {
-	g.sensor(n, does("try"), func(context.Context, *App, sequencer.Fired) (ownChange[*trier], error) { return nil, n.fails }, onStream("tries"))
+	g.sensor(n, does("try"), func(context.Context, sequencer.Fired) (ownChange[*trier], error) { return nil, n.fails }, onStream("tries"))
 	g.judges(n, evaluating.Of1(g.hooksGoing(n), func(hooks hooksGo) statustree.Verdict {
 		if n.judged++; n.breaks != nil {
 			panic(n.breaks)
@@ -369,7 +369,7 @@ func (*followsItself) Name() string { return "follows itself" }
 
 func (n *followsItself) tend(g *graph) {
 	asIs := func(is *int) int { return *cmp.Or(is, new(int)) }
-	g.controller(n, does("follow"), func(context.Context, *App, tryAgain) (ownChange[*followsItself], error) {
+	g.controller(n, does("follow"), func(tryAgain) (ownChange[*followsItself], error) {
 		to := asIs(n.leads.Load())
 		if to == asIs(n.follows.Load()) {
 			return nil, nil
@@ -710,7 +710,7 @@ func (*hangs) Key() string  { return "hangs" }
 func (*hangs) Name() string { return "hangs" }
 
 func (n *hangs) tend(g *graph) {
-	g.controller(n, does("settle").forAtMost(100*time.Millisecond), func(context.Context, *App, tryAgain) (ownChange[*hangs], error) {
+	g.controller(n, does("settle").forAtMost(100*time.Millisecond), func(tryAgain) (ownChange[*hangs], error) {
 		if n.begins.Load() != nil {
 			<-n.until
 		}

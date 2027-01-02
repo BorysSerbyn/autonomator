@@ -26,11 +26,11 @@ func (f *FromFile) isOnDisk() (version string, looked bool) {
 var templateOf func(g *graph, o needsTrust, x Installation) (*installs.Record, error)
 
 func takeOwnFile(o definedByFile) deciding[definedByFile] {
-	return func(_ context.Context, a *App, later tryAgain) (ownChange[definedByFile], error) {
+	return func(later tryAgain) (ownChange[definedByFile], error) {
 		f := o.fromFile()
 		writes := f.written()
 		there, _ := f.toTakeIn()
-		x, why, again := a.graph.readOwnFile(f.store, f.name)
+		x, why, again := f.g.readOwnFile(f.store, f.name)
 		if again {
 			later(readAgain)
 		}

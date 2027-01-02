@@ -37,8 +37,8 @@ func (n *remoteNode) follows(set evaluating.Input[settings.Values]) source[remot
 	})
 }
 
-func (n *remoteNode) hear(_ context.Context, a *App, by sequencer.Fired) (ownChange[*remoteNode], error) {
-	heard, keep := n.following().In(by), a.notificationRetention()
+func (n *remoteNode) hear(_ context.Context, by sequencer.Fired) (ownChange[*remoteNode], error) {
+	heard, keep := n.following().In(by), n.g.app.notificationRetention()
 	if len(heard) == 0 {
 		return nil, nil
 	}

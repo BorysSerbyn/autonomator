@@ -125,7 +125,7 @@ func TestAThingHasRecoveredOnceNothingOnItIsRed(t *testing.T) {
 	a := testApp(t)
 	n := a.graph.dataFolder()
 	var broke error
-	keep := a.graph.actuator(n, does("try"), fixAndRestart(), pace{}, func(*App) toOutside { return doing(func(context.Context) error { return broke }) }, changeTo(n))
+	keep := a.graph.actuator(n, does("try"), fixAndRestart(), pace{}, func() toOutside { return doing(func(context.Context) error { return broke }) }, changeTo(n))
 	watch := n.streams[0]
 	if err := fails(a, watch.name, "too many watches"); err != nil {
 		t.Fatal(err)

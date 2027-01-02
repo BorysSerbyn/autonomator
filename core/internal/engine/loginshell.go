@@ -40,7 +40,7 @@ const loginPathAgain = time.Minute
 
 var readLoginShellPath = sysenv.LoginShellPath
 
-func readLoginPath(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*loginShell], error) {
+func readLoginPath(_ context.Context, by sequencer.Fired) (ownChange[*loginShell], error) {
 	var read loginPathRead
 	path, err := readLoginShellPath()
 	if err != nil {
@@ -52,7 +52,7 @@ func readLoginPath(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*lo
 	return func(w state.Write, n *loginShell) error { return n.read.Holds(w, read) }, nil
 }
 
-func (n *loginShell) use(a *App) toOutside {
+func (n *loginShell) use() toOutside {
 	r := n.read.Load()
 	if r == nil || r.Unread != "" {
 		return toOutside{}
@@ -61,7 +61,7 @@ func (n *loginShell) use(a *App) toOutside {
 		if err := sysenv.UseLoginShellPath(r.Path); err != nil {
 			return err
 		}
-		if err := atomicfile.Write(a.Layout.LoginPath(), []byte(r.Path)); err != nil {
+		if err := atomicfile.Write(n.g.app.Layout.LoginPath(), []byte(r.Path)); err != nil {
 			return fmt.Errorf("commands started from here won't have the login shell's PATH: %w", err)
 		}
 		return nil

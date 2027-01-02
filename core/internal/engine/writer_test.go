@@ -53,7 +53,7 @@ func TestAnOwnHooksRunIsRecordedOnlyWhenItChangedSomethingOrFailed(t *testing.T)
 	n := probed(g)
 	var found ownChange[*probe]
 	var failure error
-	h := g.sensor(n, does("try"), func(context.Context, *App, sequencer.Fired) (ownChange[*probe], error) {
+	h := g.sensor(n, does("try"), func(context.Context, sequencer.Fired) (ownChange[*probe], error) {
 		return found, failure
 	}, onStream("s"))
 	ran := func(want string) {
@@ -81,7 +81,7 @@ func TestAHookIsTriggeredByEachOfItsTriggersWhileItsInForce(t *testing.T) {
 	g := loaded(testApp(t))
 	n := probed(g)
 	var changing state.Value[bool]
-	g.sensor(n, does("try"), func(context.Context, *App, sequencer.Fired) (ownChange[*probe], error) { return nil, nil },
+	g.sensor(n, does("try"), func(context.Context, sequencer.Fired) (ownChange[*probe], error) { return nil, nil },
 		onStream("mail"), onStream("calls"), onStream("news").onlyWhile(evaluating.Of1(&changing, isKept)))
 	triggers := func(stream, event string) bool {
 		return len(heardBy(g, eventsOn(stream, occurrence.Observed{ID: "1", Type: event, At: time.Now()})[0])) > 0

@@ -2,7 +2,6 @@ package engine
 
 import (
 	"cmp"
-	"context"
 	"slices"
 	"time"
 
@@ -101,7 +100,7 @@ func (s spend) isFor(as spend) bool {
 
 var whatRunsCost = changeAcrossThings("what runs cost")
 
-func (n *spending) countsWhatRunsCost(context.Context, *App, tryAgain) (ownChange[*spending], error) {
+func (n *spending) countsWhatRunsCost(tryAgain) (ownChange[*spending], error) {
 	if len(n.uncounted()) == 0 {
 		return nil, nil
 	}

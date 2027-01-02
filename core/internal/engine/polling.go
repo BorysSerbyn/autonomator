@@ -22,7 +22,7 @@ func (g *graph) polls(s *Stream) {
 	}
 }
 
-func (s *Stream) poll(ctx context.Context, _ *App, by sequencer.Fired) (ownChange[*Stream], error) {
+func (s *Stream) poll(ctx context.Context, by sequencer.Fired) (ownChange[*Stream], error) {
 	should := s.goal.Load()
 	if !should.isPolled() || s.g.lacksAutomations() {
 		return nil, nil

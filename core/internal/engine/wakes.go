@@ -29,7 +29,7 @@ func wakes(ctx context.Context, tell func(woke)) error {
 	})
 }
 
-func readWakes(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*clockStream], error) {
+func readWakes(_ context.Context, by sequencer.Fired) (ownChange[*clockStream], error) {
 	each := watchingForWakes.In(by)
 	if len(each) == 0 {
 		return nil, nil

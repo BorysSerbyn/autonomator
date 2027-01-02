@@ -2,7 +2,6 @@ package engine
 
 import (
 	"cmp"
-	"context"
 	"slices"
 	"time"
 
@@ -172,7 +171,7 @@ func (n *runHistory) triesToSave(w state.Write) error {
 	return err
 }
 
-func (n *runHistory) looksWhetherItCanBeSaved(_ context.Context, _ *App, again tryAgain) (ownChange[*runHistory], error) {
+func (n *runHistory) looksWhetherItCanBeSaved(again tryAgain) (ownChange[*runHistory], error) {
 	if n.unfiled.why.Load() == nil {
 		return nil, nil
 	}
@@ -184,7 +183,7 @@ func (n *runHistory) looksWhetherItCanBeSaved(_ context.Context, _ *App, again t
 	}, nil
 }
 
-func (n *runHistory) endsWhatACrashCutOff(_ context.Context, _ *App, again tryAgain) (ownChange[*runHistory], error) {
+func (n *runHistory) endsWhatACrashCutOff(again tryAgain) (ownChange[*runHistory], error) {
 	if len(n.cutOff()) == 0 {
 		return nil, nil
 	}

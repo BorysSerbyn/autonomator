@@ -28,7 +28,7 @@ func (g *graph) runs[N thing](of N, called string, d deed, goal func(N) *streamG
 }
 
 func (g *graph) startsAndStops(of thing, goal *streamGoal, opens opening) acting {
-	return func(*App) toOutside {
+	return func() toOutside {
 		should := goal.Load()
 		if is, _ := g.streamCalled(goal.stream); should == nil || should.by == nil || is != of {
 			return toOutside{}
@@ -48,7 +48,7 @@ func (g *graph) startsAndStops(of thing, goal *streamGoal, opens opening) acting
 	}
 }
 
-func (g *graph) stopStreamsOfWhatsGone(*App) toOutside {
+func (g *graph) stopStreamsOfWhatsGone() toOutside {
 	r := g.theApp().runner.Load()
 	if r == nil {
 		return toOutside{}

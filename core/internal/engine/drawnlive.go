@@ -44,11 +44,11 @@ func (g *graph) followedAt(d runstatus.Detail) *followed[*pushedStatus, StatusQu
 	return g.watching
 }
 
-func showsWhoFollows(what ...string) acting {
-	return func(a *App) toOutside {
+func (g *graph) showsWhoFollows(what ...string) acting {
+	return func() toOutside {
 		return doing(func(context.Context) error {
 			for _, each := range what {
-				a.graph.showsNext(each)
+				g.showsNext(each)
 			}
 			return nil
 		})

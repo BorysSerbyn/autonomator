@@ -16,24 +16,24 @@ import (
 )
 
 func (g *graph) prunes[T thing](of T, d deed, prune deciding[T]) {
-	g.controls(of, sequencer.Unawaited, d, func(ctx context.Context, a *App, by sequencer.Fired) (ownChange[T], error) {
+	g.controls(of, sequencer.Unawaited, d, func(_ context.Context, by sequencer.Fired) (ownChange[T], error) {
 		if !takenIn(g.config()) || !takenIn(of) {
 			return nil, nil
 		}
-		return prune(ctx, a, by.Again)
+		return prune(by.Again)
 	}, aNewHour)
 }
 
-func pruneNotices(_ context.Context, a *App, _ tryAgain) (ownChange[*notifyTool], error) {
-	aged, err := a.graph.agedNotices(a.notificationRetention(), time.Now())
+func (n *notifyTool) pruneNotices(tryAgain) (ownChange[*notifyTool], error) {
+	aged, err := n.g.agedNotices(n.g.app.notificationRetention(), time.Now())
 	if len(aged) == 0 {
 		return nil, err
 	}
 	return func(w state.Write, n *notifyTool) error { return n.drops(w, aged...) }, err
 }
 
-func (n *runHistory) prune(_ context.Context, a *App, _ tryAgain) (ownChange[*runHistory], error) {
-	vals, now := a.Settings(), time.Now()
+func (n *runHistory) prune(tryAgain) (ownChange[*runHistory], error) {
+	vals, now := n.g.app.Settings(), time.Now()
 	keep := history.Retention{Before: now.AddDate(0, 0, -vals.Int("history.retention-days")), Most: vals.Int("history.max-runs"), NeededFrom: n.neededFrom(now)}
 	aged, err := history.Pruned(n.runs(), keep)
 	from, _ := n.lookedBackFrom(now)
@@ -62,8 +62,8 @@ func (n *runHistory) neededFrom(now time.Time) time.Time {
 }
 
 func pruneLog[T thing](of T, log func(T) *stateAndLog) deciding[T] {
-	return func(_ context.Context, a *App, _ tryAgain) (ownChange[T], error) {
-		stale, err := log(of).log().Stale(time.Now(), a.graph.looksBackAtItsEventsFor())
+	return func(tryAgain) (ownChange[T], error) {
+		stale, err := log(of).log().Stale(time.Now(), of.tendedBy().g.looksBackAtItsEventsFor())
 		if len(stale) == 0 {
 			return nil, err
 		}
@@ -73,8 +73,8 @@ func pruneLog[T thing](of T, log func(T) *stateAndLog) deciding[T] {
 	}
 }
 
-func pruneSpend(_ context.Context, a *App, _ tryAgain) (ownChange[*spending], error) {
-	spent, err := a.graph.spending().spends().Listed()
+func (n *spending) pruneSpend(tryAgain) (ownChange[*spending], error) {
+	spent, err := n.spends().Listed()
 	var old []string
 	for _, s := range spent {
 		if time.Since(s.At) > usage.Week {

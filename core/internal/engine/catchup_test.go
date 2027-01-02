@@ -428,7 +428,7 @@ func TestACatchUpWhoseEndWasToldBeforeTheDaemonDiedIsToldOnce(t *testing.T) {
 			looksBack(n.history())
 			must(t, b.change(&dismissedGaps{Name: "sheet", Occurrences: occ}))
 			must(t, decidedNow(b, n, n.settlesItsGaps))
-			must(t, decidedNow(b, b.graph.notifyTool(), saysHowCatchUpsWent))
+			must(t, decidedNow(b, b.graph.notifyTool(), b.graph.notifyTool().saysHowCatchUpsWent))
 			if told := len(notificationsOf(t, b)); n.catchesUp() || told != round+1 {
 				t.Fatalf("catch-up %d, after %d crashes: it still catches up: %v, told %d times", round, died, n.catchesUp(), told)
 			}
@@ -447,7 +447,7 @@ func TestACatchUpAskedForBeforeTheClockWasSetBackIsToldOnce(t *testing.T) {
 	must(t, a.change(&dismissedGaps{Name: "sheet", Occurrences: occ}))
 	must(t, decidedNow(a, n, n.settlesItsGaps))
 	for range 3 {
-		must(t, decidedNow(a, a.graph.notifyTool(), saysHowCatchUpsWent))
+		must(t, decidedNow(a, a.graph.notifyTool(), a.graph.notifyTool().saysHowCatchUpsWent))
 	}
 	if told := len(notificationsOf(t, a)); n.catchesUp() || told != 1 {
 		t.Fatalf("it still catches up: %v, told %d times", n.catchesUp(), told)
@@ -493,7 +493,7 @@ func TestACatchUpDoesntAskTwiceForAGapWhoseRunShowsNoLineYet(t *testing.T) {
 	n := a.graph.automation("sheet")
 	asksFor := func() *dispatch.Job {
 		t.Helper()
-		job := n.catchesUpOnItsGaps(a).job
+		job := n.catchesUpOnItsGaps().job
 		if job == nil {
 			t.Fatal("it asks for nothing")
 		}

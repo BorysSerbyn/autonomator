@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"context"
 	"strings"
 	"time"
 
@@ -40,7 +39,7 @@ func (n *automation) toCatchUpOn() []openGap {
 	return n.toldOfGaps().toCatchUpOn(n.history().itsGaps(), n.openGaps(time.Now()))
 }
 
-func (n *automation) settlesItsGaps(context.Context, *App, tryAgain) (ownChange[*automation], error) {
+func (n *automation) settlesItsGaps(tryAgain) (ownChange[*automation], error) {
 	if !n.history().knowsItsGaps() || evaluating.Same(n.toldOfGaps(), n.toldNow()) && !n.isCaughtUp() {
 		return nil, nil
 	}

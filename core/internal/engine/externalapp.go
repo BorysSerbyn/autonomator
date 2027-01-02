@@ -138,7 +138,7 @@ func (e *ExternalApp) shouldBe(keptOpen evaluating.Input[[]bool]) evaluating.Fun
 	})
 }
 
-func (e *ExternalApp) comesInLine(*App) toOutside {
+func (e *ExternalApp) comesInLine() toOutside {
 	goal := e.goal.Load()
 	if goal == nil || !goal.matters {
 		return toOutside{}
@@ -270,7 +270,7 @@ func (e *ExternalApp) Implies() desired.Says { return itself(e, e.claimed()) }
 
 const answerStands = 2 * time.Minute
 
-func (e *ExternalApp) read(ctx context.Context, _ *App, _ sequencer.Fired) (ownChange[*ExternalApp], error) {
+func (e *ExternalApp) read(ctx context.Context, _ sequencer.Fired) (ownChange[*ExternalApp], error) {
 	def, p := e.trustedDefinition()
 	if p != nil {
 		return found(nil), nil

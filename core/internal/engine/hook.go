@@ -53,7 +53,7 @@ type lastRun struct {
 	asked string
 }
 
-type action[Out output] func(ctx context.Context, a *App, by sequencer.Fired) (Out, error)
+type action[Out output] func(ctx context.Context, by sequencer.Fired) (Out, error)
 
 func (f *flow[In, Out]) Name() string { return f.does.name }
 
@@ -107,7 +107,7 @@ func (f *flow[In, Out]) Fire(ctx context.Context, by sequencer.Fired) error {
 		by.Again(left)
 		return nil
 	}
-	out, err := f.act(ctx, f.g.app, by)
+	out, err := f.act(ctx, by)
 	asked := out.asked()
 	if asked != "" && last.asked == asked {
 		return nil

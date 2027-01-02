@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"context"
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -72,7 +71,7 @@ func (n *appNode) decided() desired.Graph {
 	return n.desired.Load().OnceTheySay(said)
 }
 
-func keepWhatShouldExist(context.Context, *App, tryAgain) (ownChange[*appNode], error) {
+func keepWhatShouldExist(tryAgain) (ownChange[*appNode], error) {
 	return func(w state.Write, n *appNode) error {
 		if !n.anySaysOther() {
 			return nil

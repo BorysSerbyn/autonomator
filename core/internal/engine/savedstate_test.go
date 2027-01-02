@@ -142,7 +142,7 @@ func TestStateThatCantBeSavedIsAProblemOfItsThing(t *testing.T) {
 
 func folderProblem(t *testing.T, a *App, text string) *runstatus.Reason {
 	t.Helper()
-	if err := sensedNow(a, a.graph.dataFolder(), readDataFolder); err != nil {
+	if err := sensedNow(a, a.graph.dataFolder(), a.graph.dataFolder().readDataFolder); err != nil {
 		t.Fatal(err)
 	}
 	return problemSaying(judgedStatus(t, a, time.Now()).Reaching(), text)

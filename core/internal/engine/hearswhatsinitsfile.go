@@ -26,7 +26,7 @@ func (n *automation) hearsWhatsInItsFile(def *automationDefinition) []fromOutsid
 	return on
 }
 
-func (n *automation) runsForWhatItHears(_ context.Context, _ *App, by sequencer.Fired) (toOutside, error) {
+func (n *automation) runsForWhatItHears(_ context.Context, by sequencer.Fired) (toOutside, error) {
 	ev := by.Events[0]
 	if ev.Stream == whatsAskedFor {
 		return toOutside{job: n.jobFor(whatsAsked(observed(ev)))}, nil

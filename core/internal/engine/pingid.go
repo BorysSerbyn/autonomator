@@ -31,12 +31,12 @@ type pingKept struct {
 	unkept *problem.Problem
 }
 
-func (n *automation) readPing(_ context.Context, a *App, by sequencer.Fired) (ownChange[*automation], error) {
+func (n *automation) readPing(_ context.Context, by sequencer.Fired) (ownChange[*automation], error) {
 	if !n.onPings() || n.pingID() != "" {
 		return nil, nil
 	}
 	var read pingKept
-	id, err := a.Plugins.Secrets.Get(pingKey(n.name))
+	id, err := n.g.app.Plugins.Secrets.Get(pingKey(n.name))
 	switch {
 	case errors.Is(err, secrets.ErrNotFound):
 		by.Again(pingReadAgain)
@@ -82,18 +82,17 @@ const (
 	pingIDRetry   = 5 * time.Minute
 )
 
-func makePing(n *automation) acting {
-	return func(a *App) toOutside {
-		if n.ping.Load() == nil || !n.awaitsPing() {
-			return toOutside{}
-		}
-		return doing(func(context.Context) error {
-			if _, stored, err := secrets.Lookup(a.Plugins.Secrets, pingKey(n.name)); stored || err != nil {
-				return err
-			}
-			return a.Plugins.Secrets.Set(pingKey(n.name), pings.NewID())
-		})
+func (n *automation) makesItsPing() toOutside {
+	if n.ping.Load() == nil || !n.awaitsPing() {
+		return toOutside{}
 	}
+	return doing(func(context.Context) error {
+		kept := n.g.app.Plugins.Secrets
+		if _, stored, err := secrets.Lookup(kept, pingKey(n.name)); stored || err != nil {
+			return err
+		}
+		return kept.Set(pingKey(n.name), pings.NewID())
+	})
 }
 
 func (n *automation) pingID() string {

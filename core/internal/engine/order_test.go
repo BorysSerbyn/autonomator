@@ -2,7 +2,6 @@ package engine
 
 import (
 	"cmp"
-	"context"
 	"slices"
 	"strings"
 	"sync"
@@ -28,7 +27,7 @@ func (n *tidied) tend(g *graph) {
 		return hooks.shownIn(statustree.Verdict{Says: said.T(*cmp.Or(seen, new(string)))})
 	}))
 	g.evaluator(n, "what's shown", evaluating.Of1(n.verdict, func(is statustree.Verdict) bool { n.shown.add(is.Says.String()); return true }))
-	g.controller(n, does("tidy the probe").forAtMost(n.atMost), func(context.Context, *App, tryAgain) (ownChange[*tidied], error) {
+	g.controller(n, does("tidy the probe").forAtMost(n.atMost), func(tryAgain) (ownChange[*tidied], error) {
 		if is := n.seen.Load(); is == nil || *is != "untidy" {
 			return nil, nil
 		}

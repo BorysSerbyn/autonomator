@@ -76,13 +76,13 @@ func (n *dataFolder) joined(g *graph) {
 
 func (is filesOnDisk) whole() bool { return is.things != nil && len(is.unread) == 0 }
 
-func lookAtFiles(_ context.Context, a *App, by sequencer.Fired) (ownChange[*dataFolder], error) {
-	was := a.graph.dataFolder().onDisk()
-	is, err := a.Layout.look(was, a.graph.untaken.all())
+func (n *dataFolder) lookAtFiles(_ context.Context, by sequencer.Fired) (ownChange[*dataFolder], error) {
+	was := n.onDisk()
+	is, err := n.g.app.Layout.look(was, n.g.untaken.all())
 	if err != nil {
 		by.Again(readAgain)
 	}
-	if held := a.graph.dataFolder().converted.Load(); held != nil && held.waitsToSee() && len(is.unread) == 0 {
+	if held := n.converted.Load(); held != nil && held.waitsToSee() && len(is.unread) == 0 {
 		return func(w state.Write, n *dataFolder) error { return n.canGoOn.Holds(w, true) }, nil
 	}
 	if evaluating.Same(was, is) {

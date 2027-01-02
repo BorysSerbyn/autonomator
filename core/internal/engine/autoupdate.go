@@ -48,16 +48,16 @@ var readLatestRelease = func(ctx context.Context, a *App) (*releaseRead, error) 
 	return read, err
 }
 
-func readRelease(ctx context.Context, a *App, _ sequencer.Fired) (ownChange[*appUpdate], error) {
+func (n *appUpdate) readRelease(ctx context.Context, _ sequencer.Fired) (ownChange[*appUpdate], error) {
 	if product.ReleaseRepo == "" {
 		return nil, nil
 	}
-	if r := a.graph.appUpdate().release.Load(); r != nil && time.Since(r.At) < releaseKept {
+	if r := n.release.Load(); r != nil && time.Since(r.At) < releaseKept {
 		return nil, r.Err()
 	}
 	ctx, cancel := context.WithTimeout(ctx, releaseReadTimeout)
 	defer cancel()
-	read, err := readLatestRelease(ctx, a)
+	read, err := readLatestRelease(ctx, n.g.app)
 	if read == nil {
 		return nil, err
 	}
@@ -66,9 +66,8 @@ func readRelease(ctx context.Context, a *App, _ sequencer.Fired) (ownChange[*app
 
 const startLapses = 5 * time.Minute
 
-func decideUpdate(_ context.Context, a *App, again tryAgain) (ownChange[*appUpdate], error) {
+func (n *appUpdate) decideUpdate(again tryAgain) (ownChange[*appUpdate], error) {
 	now := time.Now()
-	n := a.graph.appUpdate()
 	is := evaluating.Now(n.stands)
 	plan := is.plan
 	if plan.Waiting != "" {
@@ -104,7 +103,8 @@ func (c *updateStarting) recordedIn(a update.Attempt) bool {
 	return a.Recorded && !a.Progress.StartedAt.Before(c.At)
 }
 
-func (n *appUpdate) install(a *App) toOutside {
+func (n *appUpdate) install() toOutside {
+	a := n.g.app
 	s := n.start.Load()
 	if s == nil || s.Tag == "" {
 		return toOutside{}
@@ -201,9 +201,9 @@ func appUpdateJudged(a *update.Attempt, now time.Time, hooks hooksGo) (v statust
 	return hooks.shownIn(v)
 }
 
-func readUpdate(_ context.Context, a *App, _ sequencer.Fired) (ownChange[*appUpdate], error) {
+func (n *appUpdate) readUpdate(_ context.Context, _ sequencer.Fired) (ownChange[*appUpdate], error) {
 	blocked := autoBlocked()
-	attempt, err := a.Layout.updateAttempt()
+	attempt, err := n.g.app.Layout.updateAttempt()
 	return func(w state.Write, n *appUpdate) error {
 		if err == nil {
 			_ = n.attempt.Holds(w, attempt)
@@ -212,18 +212,18 @@ func readUpdate(_ context.Context, a *App, _ sequencer.Fired) (ownChange[*appUpd
 	}, err
 }
 
-func fileUpdateNotice(_ context.Context, a *App, _ tryAgain) (ownChange[*notifyTool], error) {
-	attempt := a.graph.appUpdate().attempt.Load()
+func (n *notifyTool) fileUpdateNotice(tryAgain) (ownChange[*notifyTool], error) {
+	attempt := n.g.appUpdate().attempt.Load()
 	if attempt == nil {
 		return nil, nil
 	}
 	now := time.Now()
 	is, p := attempt.At(now)
-	if is != update.StateDone || !p.Detached || p.Tag != "v"+product.Version || now.Sub(*p.FinishedAt) > a.notificationRetention() {
+	if is != update.StateDone || !p.Detached || p.Tag != "v"+product.Version || now.Sub(*p.FinishedAt) > n.g.app.notificationRetention() {
 		return nil, nil
 	}
 	news := updateNotice(p)
-	since, err := a.graph.notifyTool().notices().From(*p.FinishedAt)
+	since, err := n.notices().From(*p.FinishedAt)
 	if err != nil || slices.ContainsFunc(since, func(n reporters.Notice) bool { return n.Source == news.Source && n.Title == news.Title }) {
 		return nil, err
 	}

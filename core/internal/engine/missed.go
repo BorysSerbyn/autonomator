@@ -9,7 +9,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
-func (n *automation) runsWhatItMissed(*App) toOutside {
+func (n *automation) runsWhatItMissed() toOutside {
 	def := n.whileOn()
 	if def == nil || !n.mayRunByItself() || !n.isWithin(def.Config.Rate, time.Now()) {
 		return toOutside{}
@@ -26,7 +26,7 @@ func (n *automation) runsWhatItMissed(*App) toOutside {
 	return toOutside{job: j}
 }
 
-func (n *automation) saysItStillOwes(context.Context, *App, tryAgain) (ownChange[*automation], error) {
+func (n *automation) saysItStillOwes(tryAgain) (ownChange[*automation], error) {
 	if !n.stillOwesSome() || !n.mayRunByItself() {
 		return nil, nil
 	}

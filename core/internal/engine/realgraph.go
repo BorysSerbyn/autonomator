@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"context"
 	"slices"
 	"strings"
 
@@ -32,9 +31,9 @@ const whatExists = "what exists"
 
 var kindsOfThings []kindOfThing
 
-func makeWhatShouldExist(onceMade func(came []thing) error) deciding[*appNode] {
-	return func(_ context.Context, a *App, _ tryAgain) (ownChange[*appNode], error) {
-		if a.graph.theApp().isAsDesired() {
+func makeWhatShouldExist(n *appNode, onceMade func(came []thing) error) deciding[*appNode] {
+	return func(tryAgain) (ownChange[*appNode], error) {
+		if n.isAsDesired() {
 			return nil, nil
 		}
 		return func(w state.Write, n *appNode) error {
@@ -44,7 +43,7 @@ func makeWhatShouldExist(onceMade func(came []thing) error) deciding[*appNode] {
 				there, made := n.standing(name)
 				if made != nil {
 					x := made()
-					a.graph.adds(w, x)
+					n.g.adds(w, x)
 					came = append(came, x)
 					there = x
 				}

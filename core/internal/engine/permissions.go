@@ -130,7 +130,7 @@ func (*permissionSystem) Name() string             { return "permissions" }
 func (n *permissionSystem) Key() string            { return n.Name() }
 func (*permissionSystem) Target() runstatus.Target { return runstatus.Target{Action: "show-setup"} }
 
-func checkPermissions(_ context.Context, _ *App, _ sequencer.Fired) (ownChange[*permissionSystem], error) {
+func checkPermissions(_ context.Context, _ sequencer.Fired) (ownChange[*permissionSystem], error) {
 	started := time.Now()
 	statuses, err := checkAll()
 	return func(w state.Write, n *permissionSystem) error {
@@ -152,7 +152,7 @@ func (p *Permission) toTakeIn() (string, bool) {
 	return is.at.String(), true
 }
 
-func takeAnswer(context.Context, *App, tryAgain) (ownChange[*Permission], error) {
+func takeAnswer(tryAgain) (ownChange[*Permission], error) {
 	return func(w state.Write, p *Permission) error {
 		is := p.found()
 		return p.state.Holds(w, permissionState{is.statuses[p.id], is.at})
@@ -205,7 +205,7 @@ var (
 	followFor  = 3 * time.Minute
 )
 
-func (p *Permission) ask(*App) toOutside {
+func (p *Permission) ask() toOutside {
 	r := p.request.Load()
 	if r == nil {
 		return toOutside{}

@@ -235,7 +235,7 @@ func (g *graph) holdingAfter(changed []string) {
 			}
 		}
 		if name, ok := strings.CutPrefix(key, automationKey); ok && slices.Contains(changed, key) && g.automation(name) != nil {
-			do(g, makePing(g.automation(name))(g.app))
+			do(g, g.automation(name).makesItsPing())
 		}
 	}
 }
@@ -248,7 +248,7 @@ func restarted(a *App) {
 }
 
 func sensedNow[T thing](a *App, of T, read changing[T]) error {
-	change, err := read(context.Background(), a, sequencer.Fired{})
+	change, err := read(context.Background(), sequencer.Fired{})
 	if change == nil {
 		return err
 	}
@@ -552,7 +552,7 @@ func takesIn(a *App, name string, evs ...occurrence.Observed) {
 		return
 	}
 	for _, ev := range evs {
-		if does, _ := a.graph.automation(name).runsForWhatItHears(context.Background(), a, sequencer.Fired{Events: eventsOn(ev.Stream, ev)}); does.job != nil {
+		if does, _ := a.graph.automation(name).runsForWhatItHears(context.Background(), sequencer.Fired{Events: eventsOn(ev.Stream, ev)}); does.job != nil {
 			_ = a.graph.disp.Take(context.Background(), *does.job)
 		}
 	}

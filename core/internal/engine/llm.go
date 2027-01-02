@@ -209,7 +209,7 @@ const folderAnswersWithin = 5 * time.Second
 
 var isAFolder = sysenv.IsAFolder
 
-func (n *automation) checkFolder(ctx context.Context, _ *App, _ sequencer.Fired) (ownChange[*automation], error) {
+func (n *automation) checkFolder(ctx context.Context, _ sequencer.Fired) (ownChange[*automation], error) {
 	read := folderRead{path: n.folder()}
 	if read.path == "" {
 		return nil, nil

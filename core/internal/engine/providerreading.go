@@ -33,7 +33,7 @@ type providerReading struct {
 	unreadSignIn      bool
 }
 
-func (n *providerNode) read(ctx context.Context, _ *App, by sequencer.Fired) (ownChange[*providerNode], error) {
+func (n *providerNode) read(ctx context.Context, by sequencer.Fired) (ownChange[*providerNode], error) {
 	def := n.definition.Load()
 	if def == nil || !n.enabled() && !readsAfresh(by) {
 		return nil, nil
@@ -82,7 +82,7 @@ var whatItServes = func(ctx context.Context, on llm.ServesModels, named ...strin
 	return on.Served(ctx, named...)
 }
 
-func (n *providerNode) asksWhatItServes(ctx context.Context, _ *App, by sequencer.Fired) (ownChange[*providerNode], error) {
+func (n *providerNode) asksWhatItServes(ctx context.Context, by sequencer.Fired) (ownChange[*providerNode], error) {
 	def, r := n.definition.Load(), n.reading.Load()
 	if def == nil || r == nil || r.state.SignIn != "" || !n.enabled() && !readsAfresh(by) {
 		return nil, nil

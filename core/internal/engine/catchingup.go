@@ -7,7 +7,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
-func (n *automation) catchesUpOnItsGaps(*App) toOutside {
+func (n *automation) catchesUpOnItsGaps() toOutside {
 	asks := n.toldOfGaps().CatchUp
 	if asks == nil || !n.mayRunByItself() || n.g.disp.Waits(n.name, isACatchUp) {
 		return toOutside{}

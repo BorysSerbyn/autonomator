@@ -75,14 +75,14 @@ func (n *providerNode) limitsHit() usage.Windows {
 
 const usageEvery = 5 * time.Minute
 
-func (n *providerNode) readsItsUsage(ctx context.Context, a *App, by sequencer.Fired) (ownChange[*providerNode], error) {
+func (n *providerNode) readsItsUsage(ctx context.Context, by sequencer.Fired) (ownChange[*providerNode], error) {
 	def := n.definition.Load()
 	if def == nil || !n.enabled() {
 		return nil, nil
 	}
 	asked, now := n.usageAsked(def), time.Now()
 	var spent time.Time
-	if ss := a.graph.spending().kept(); len(ss) > 0 {
+	if ss := n.g.spending().kept(); len(ss) > 0 {
 		spent = ss[len(ss)-1].StartedAt
 	}
 	readFor := fmt.Sprint(asked, n.seen.Load().OrNone().Latest().UnixNano(), spent.UnixNano(), n.limitsHit().Latest().UnixNano())

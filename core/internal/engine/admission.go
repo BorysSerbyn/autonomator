@@ -90,7 +90,7 @@ func aFew(away []*turnedAway) (few []*turnedAway, more bool) {
 	return away[:min(len(away), turnedAwayAtOnce)], len(away) > turnedAwayAtOnce
 }
 
-func (n *runHistory) turnsAwayWhatWontRun(_ context.Context, _ *App, again tryAgain) (ownChange[*runHistory], error) {
+func (n *runHistory) turnsAwayWhatWontRun(again tryAgain) (ownChange[*runHistory], error) {
 	of := n.g.automation(n.name)
 	if of == nil || n.cantBeSaved() || len(of.wontRun(time.Now())) == 0 {
 		return nil, nil

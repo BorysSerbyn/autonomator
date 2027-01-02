@@ -16,8 +16,9 @@ func (a *App) longGone(o needsTrust) bool {
 	return o.installed().goneBefore(time.Now().AddDate(0, 0, -a.Settings().Int("history.retention-days"))) && o.saved() != nil
 }
 
-func deleteSecretsOnceGone(o needsTrust) func(a *App) toOutside {
-	return func(a *App) toOutside {
+func deleteSecretsOnceGone(o needsTrust) acting {
+	a := o.tendedBy().g.app
+	return func() toOutside {
 		if !a.longGone(o) {
 			return toOutside{}
 		}
@@ -26,7 +27,8 @@ func deleteSecretsOnceGone(o needsTrust) func(a *App) toOutside {
 }
 
 func forgetOnceGone(o needsTrust) changing[needsTrust] {
-	return func(_ context.Context, a *App, _ sequencer.Fired) (ownChange[needsTrust], error) {
+	a := o.tendedBy().g.app
+	return func(context.Context, sequencer.Fired) (ownChange[needsTrust], error) {
 		if !a.longGone(o) || slices.ContainsFunc(secretKeysOf(o), func(key string) bool {
 			_, stored, err := secrets.Lookup(a.Plugins.Secrets, key)
 			return stored || err != nil
@@ -52,8 +54,8 @@ func (n *notifyTool) toldOfGone() []string {
 	return slices.DeleteFunc(n.toldRed(), func(key string) bool { return !n.g.isGone(key) })
 }
 
-func forgetToldOfGone(_ context.Context, a *App, _ tryAgain) (ownChange[*notifyTool], error) {
-	gone := a.graph.notifyTool().toldOfGone()
+func (n *notifyTool) forgetToldOfGone(tryAgain) (ownChange[*notifyTool], error) {
+	gone := n.toldOfGone()
 	if len(gone) == 0 {
 		return nil, nil
 	}

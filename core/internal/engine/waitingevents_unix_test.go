@@ -787,7 +787,7 @@ func TestAPollIsOverThoughWhatHearsItsEventsIsHeldUp(t *testing.T) {
 	p := listen(t, a)
 	held, heard := make(chan struct{}), make(chan struct{})
 	needed(a, &slow{hooks: func(g *graph, n *slow) {
-		own(g, n, sequencer.Automator, does("be held up"), []fromOutside{onStream("cal")}, func(context.Context, *App, sequencer.Fired) (toOutside, error) {
+		own(g, n, sequencer.Automator, does("be held up"), []fromOutside{onStream("cal")}, func(context.Context, sequencer.Fired) (toOutside, error) {
 			close(heard)
 			<-held
 			return toOutside{}, nil

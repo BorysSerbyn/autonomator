@@ -48,7 +48,7 @@ func rulesToLookBy(file fileSays[datasetDefinition], held *datasets.Held) *datas
 	return held.Rules
 }
 
-func (n *Dataset) checkFiles(ctx context.Context, _ *App, _ sequencer.Fired) (ownChange[*Dataset], error) {
+func (n *Dataset) checkFiles(ctx context.Context, _ sequencer.Fired) (ownChange[*Dataset], error) {
 	is, file := datasetFiles{in: n.folder()}, evaluating.Now(n.file)
 	writesTo := 1
 	if file.unusable == nil && !file.unread {
@@ -134,7 +134,7 @@ func (n *Dataset) convertFix() said.Text {
 	return said.T("correct its `migrate` script, or put the earlier version back: `", said.Cmd("datasets", "update", n.name, "--from", "<folder>/"+datasets.File), "`")
 }
 
-func (n *Dataset) converts(*App) toOutside {
+func (n *Dataset) converts() toOutside {
 	is, file := n.files.Load(), evaluating.Now(n.file)
 	if !is.readBy(file) || is.held == nil || is.held.Empty || is.held.Version >= file.def.Version || file.def.Migrate == "" {
 		return toOutside{}
@@ -167,7 +167,7 @@ func (n *Dataset) converts(*App) toOutside {
 }
 
 func (n *Dataset) isToBeLookedAt() bool {
-	isWorkedOn := n.converts(nil).job != nil || n.tidies(nil).job != nil
+	isWorkedOn := n.converts().job != nil || n.tidies().job != nil
 	return !isChecked(n) || isWorkedOn && !n.tendedBy().anActuatorFailed()
 }
 
@@ -186,7 +186,7 @@ func (n *Dataset) moves(files func() error) error {
 	return files()
 }
 
-func (n *Dataset) tidies(*App) toOutside {
+func (n *Dataset) tidies() toOutside {
 	is, file := n.files.Load(), evaluating.Now(n.file)
 	if !is.readBy(file) || is.unwritable != "" {
 		return toOutside{}

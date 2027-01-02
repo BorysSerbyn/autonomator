@@ -30,7 +30,7 @@ func (n *slow) tend(g *graph) {
 }
 
 func reading(does func() error) changing[*slow] {
-	return func(context.Context, *App, sequencer.Fired) (ownChange[*slow], error) { return nil, does() }
+	return func(context.Context, sequencer.Fired) (ownChange[*slow], error) { return nil, does() }
 }
 
 func whatsWrong(t *testing.T, n thing, when string, says ...string) []problem.Problem {
@@ -62,10 +62,10 @@ func TestAHookPastItsMaximumTimeIsShownAsStuckUntilItFinishes(t *testing.T) {
 			g.sensor(n, d, reading(runs), onStream("nothing"))
 		}, 3 * time.Minute, "began to hang more than 3m ago"},
 		"a controller": {hangs, func(g *graph, n *slow, d deed, runs func() error) {
-			g.controller(n, d, func(context.Context, *App, tryAgain) (ownChange[*slow], error) { return nil, runs() }, changeToIts(n, "nothing"))
+			g.controller(n, d, func(tryAgain) (ownChange[*slow], error) { return nil, runs() }, changeToIts(n, "nothing"))
 		}, time.Minute, "began to hang more than 1m ago"},
 		"an actuator": {hangs, func(g *graph, n *slow, d deed, runs func() error) {
-			g.actuator(n, d, said.T("mend it"), pace{}, func(*App) toOutside {
+			g.actuator(n, d, said.T("mend it"), pace{}, func() toOutside {
 				return doing(func(context.Context) error { return runs() })
 			}, changeToIts(n, "nothing"))
 		}, time.Minute, "began to hang more than 1m ago"},

@@ -2,7 +2,6 @@ package engine
 
 import (
 	"cmp"
-	"context"
 	"slices"
 	"time"
 
@@ -49,7 +48,7 @@ func (n *automation) owes() (is owed) {
 	return is
 }
 
-func (n *appNode) saysWhoStillOwes(context.Context, *App, tryAgain) (ownChange[*appNode], error) {
+func (n *appNode) saysWhoStillOwes(tryAgain) (ownChange[*appNode], error) {
 	var owe []*automation
 	for of := range all[*automation](n.g) {
 		if of.stillOwesSome() {

@@ -46,7 +46,7 @@ func TestAnActuatorRunsAtItsPace(t *testing.T) {
 				a := testApp(t)
 				var now atomic.Pointer[step]
 				var runs atomic.Int32
-				h := a.graph.actuator(a.graph.mcpEndpoint(), does("try"), said.Text{}, c.pace, func(*App) toOutside {
+				h := a.graph.actuator(a.graph.mcpEndpoint(), does("try"), said.Text{}, c.pace, func() toOutside {
 					if now.Load().idle {
 						return toOutside{}
 					}
@@ -120,7 +120,7 @@ func TestAnActuatorFiredWhileItsJobRunsDecidesAgainAfterwardsAndDoesNothingTwice
 		a := testApp(t)
 		var wanted, is, runs atomic.Int32
 		goesOn := make(chan struct{})
-		h := a.graph.actuator(a.graph.mcpEndpoint(), does("try"), said.Text{}, pace{}, func(*App) toOutside {
+		h := a.graph.actuator(a.graph.mcpEndpoint(), does("try"), said.Text{}, pace{}, func() toOutside {
 			to := wanted.Load()
 			if is.Load() == to {
 				return toOutside{}

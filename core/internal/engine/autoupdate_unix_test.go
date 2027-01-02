@@ -54,11 +54,11 @@ func TestAnAppWithNoReleasesLooksForNone(t *testing.T) {
 		looked++
 		return nil, errors.New("404 Not Found")
 	}
-	if _, err := readRelease(context.Background(), a, sequencer.Fired{}); err == nil || looked != 1 {
+	if _, err := a.graph.appUpdate().readRelease(context.Background(), sequencer.Fired{}); err == nil || looked != 1 {
 		t.Fatalf("with releases, looked %d times: %v", looked, err)
 	}
 	product.ReleaseRepo = ""
-	if _, err := readRelease(context.Background(), a, sequencer.Fired{}); err != nil || looked != 1 {
+	if _, err := a.graph.appUpdate().readRelease(context.Background(), sequencer.Fired{}); err != nil || looked != 1 {
 		t.Fatalf("with none, looked %d times: %v", looked-1, err)
 	}
 	if why := autoBlocked(); why != update.ErrNoReleases.Error() {

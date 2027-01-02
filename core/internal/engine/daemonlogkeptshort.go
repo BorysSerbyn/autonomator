@@ -17,7 +17,7 @@ func (n *appNode) keepsItsLogShort(g *graph) {
 }
 
 func keepsShort(path string, unknown error) acting {
-	return func(*App) toOutside {
+	return func() toOutside {
 		if unknown == nil && !isOver(path, DaemonLogCap) {
 			return toOutside{}
 		}

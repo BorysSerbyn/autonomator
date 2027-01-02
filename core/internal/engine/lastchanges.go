@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"context"
 	"slices"
 	"time"
 
@@ -11,7 +10,7 @@ import (
 
 const aChangeIsOver = "a change is over"
 
-func (n *appNode) remembersWhatsOver(context.Context, *App, tryAgain) (ownChange[*appNode], error) {
+func (n *appNode) remembersWhatsOver(tryAgain) (ownChange[*appNode], error) {
 	if !n.g.sequencer.AnyOver() {
 		return nil, nil
 	}

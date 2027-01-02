@@ -21,7 +21,7 @@ import (
 type telling[V any] func(is evaluating.Moved[V], soFar []passing.Change) (does func())
 
 func (g *graph) reporter[V any](of thing, d deed, tells telling[V], on fromOutput) *Reporter {
-	return own(g, of, sequencer.Reporter, d, []fromOutput{on}, func(_ context.Context, _ *App, by sequencer.Fired) (toOutside, error) {
+	return own(g, of, sequencer.Reporter, d, []fromOutput{on}, func(_ context.Context, by sequencer.Fired) (toOutside, error) {
 		var each []func()
 		for _, ev := range by.Events {
 			if is, there := outputIn[V](ev); there {
@@ -86,12 +86,12 @@ func (g *graph) whatTurnedThemRed() (changes []passing.Change) {
 	return changes
 }
 
-func notifiesOfTheStatus(_ context.Context, a *App, _ tryAgain) (ownChange[*notifyTool], error) {
-	is, at, known := a.graph.theApp().whole.Last()
+func (n *notifyTool) notifiesOfTheStatus(tryAgain) (ownChange[*notifyTool], error) {
+	is, at, known := n.g.theApp().whole.Last()
 	if !known {
 		return nil, nil
 	}
-	told := slices.DeleteFunc(reporters.Told(is.all.drawn().at(at), a.graph.notifyTool().told()), func(n reporters.Notice) bool { return n.Red && !a.failureNotifications() })
+	told := slices.DeleteFunc(reporters.Told(is.all.drawn().at(at), n.told()), func(is reporters.Notice) bool { return is.Red && !n.g.app.failureNotifications() })
 	if len(told) == 0 {
 		return nil, nil
 	}

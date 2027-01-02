@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"context"
 	"iter"
 	"maps"
 	"slices"
@@ -27,7 +26,7 @@ func (g *graph) listenersTo(stream string) (out []statustree.Node) {
 	return out
 }
 
-func (n *appNode) keepsTheSubscriptions(context.Context, *App, tryAgain) (ownChange[*appNode], error) {
+func (n *appNode) keepsTheSubscriptions(tryAgain) (ownChange[*appNode], error) {
 	var hooks []sequencer.Hook
 	var at int
 	n.g.state.Between(func() { hooks, at = slices.Collect(maps.Keys(n.g.listsMoved)), n.g.state.Writes() })

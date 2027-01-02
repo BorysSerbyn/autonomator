@@ -56,8 +56,8 @@ type signInReading struct {
 	state  signin.State
 }
 
-func (s *SignIn) read(_ context.Context, a *App, _ sequencer.Fired) (ownChange[*SignIn], error) {
-	set := a.signIns()
+func (s *SignIn) read(_ context.Context, _ sequencer.Fired) (ownChange[*SignIn], error) {
+	set := s.g.app.signIns()
 	x, found := set.Find(s.name)
 	st := signin.State{SignedIn: true}
 	if found {

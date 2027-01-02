@@ -2,7 +2,6 @@ package engine
 
 import (
 	"cmp"
-	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -45,10 +44,10 @@ func (n *configFile) isOnDisk() (version string, looked bool) {
 	return is.config, is.things != nil
 }
 
-func takeConfig(_ context.Context, a *App, later tryAgain) (ownChange[*configFile], error) {
-	writes := a.graph.config().written()
-	there, _ := a.graph.config().toTakeIn()
-	read, again := readConfig(a.Layout.Config())
+func (n *configFile) takeConfig(later tryAgain) (ownChange[*configFile], error) {
+	writes := n.written()
+	there, _ := n.toTakeIn()
+	read, again := readConfig(n.g.app.Layout.Config())
 	if again {
 		later(readAgain)
 	}

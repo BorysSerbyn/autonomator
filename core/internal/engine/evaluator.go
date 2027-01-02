@@ -28,7 +28,7 @@ func changesSoFar(ev sequencer.Event) []passing.Change {
 func (g *graph) evaluator[V any](of thing, name string, works evaluating.Function[V]) *evaluating.Output[V] {
 	out := evaluating.NewOutput(state.PartOf(of.Key(), name), works)
 	f := &Evaluator{g: g, node: of, does: deed{name: "work out " + out.Name()}, feeds: out.Name(), kind: sequencer.Evaluator, triggers: inputsOf(works)}
-	f.act = func(ctx context.Context, _ *App, by sequencer.Fired) (told toWhoListens, err error) {
+	f.act = func(ctx context.Context, by sequencer.Fired) (told toWhoListens, err error) {
 		to, moved, err := out.WorksOut()
 		if err != nil {
 			logf("%s can't be worked out: %v", out.Name(), err)

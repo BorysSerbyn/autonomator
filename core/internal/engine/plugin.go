@@ -112,7 +112,7 @@ func reachKept(o *Plugin) bool {
 	return r != nil && r.unreachable == "" && (!r.signIn || !o.signedIn()) && time.Since(r.at) < reachedKept && r.builtAt == builtAt(r.ran) && evaluating.Same(r.ran, o.runs())
 }
 
-func (p *Plugin) tryReaching(ctx context.Context, a *App, by sequencer.Fired) (ownChange[*Plugin], error) {
+func (p *Plugin) tryReaching(ctx context.Context, by sequencer.Fired) (ownChange[*Plugin], error) {
 	def := p.definition.Load()
 	if def == nil || p.unusable() != nil || mayKeepItsReading(p.checker, by) && reachKept(p) {
 		return nil, nil
@@ -121,7 +121,7 @@ func (p *Plugin) tryReaching(ctx context.Context, a *App, by sequencer.Fired) (o
 	defer cancel()
 	ran := p.runs()
 	var list *sdk.ListToolsResult
-	session, err := a.Plugins.Connect(ctx, p.name)
+	session, err := p.g.app.Plugins.Connect(ctx, p.name)
 	if err == nil {
 		list, err = session.ListTools(ctx, nil)
 		_ = session.Close()
@@ -147,7 +147,7 @@ func (p *Plugin) tryReaching(ctx context.Context, a *App, by sequencer.Fired) (o
 	return read, nil
 }
 
-func (p *Plugin) heedsSignIn(context.Context, *App, tryAgain) (ownChange[*Plugin], error) {
+func (p *Plugin) heedsSignIn(tryAgain) (ownChange[*Plugin], error) {
 	signedIn, r := p.signedIn(), p.reading()
 	if r == nil || !r.signIn || r.outdated == signedIn {
 		return nil, nil

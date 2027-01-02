@@ -55,7 +55,7 @@ func (t *tending) runsItsStreams(r *outside.Runner) {
 	}
 }
 
-func readWhereMCPIsServed(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*mcpEndpoint], error) {
+func readWhereMCPIsServed(_ context.Context, by sequencer.Fired) (ownChange[*mcpEndpoint], error) {
 	each := servingMCP.In(by)
 	if len(each) == 0 {
 		return nil, nil
@@ -65,9 +65,9 @@ func readWhereMCPIsServed(_ context.Context, _ *App, by sequencer.Fired) (ownCha
 
 const mcpEndpointEvery = 5 * time.Minute
 
-func readMCPEndpoint(ctx context.Context, a *App, by sequencer.Fired) (ownChange[*mcpEndpoint], error) {
-	n, now := a.graph.mcpEndpoint(), time.Now()
-	check, readFor, err := n.itsCheck(a)
+func (n *mcpEndpoint) readMCPEndpoint(ctx context.Context, by sequencer.Fired) (ownChange[*mcpEndpoint], error) {
+	now := time.Now()
+	check, readFor, err := n.itsCheck(n.g.app)
 	if err != nil || mayKeepItsReading(n.checker, by) && !n.missing.Load().due(now, mcpEndpointEvery, readFor) {
 		return nil, err
 	}
@@ -80,16 +80,16 @@ func readMCPEndpoint(ctx context.Context, a *App, by sequencer.Fired) (ownChange
 	}, err
 }
 
-func (n *mcpEndpoint) connect(a *App) toOutside {
+func (n *mcpEndpoint) connect() toOutside {
 	if why := n.missing.Load(); why == nil || why.Value == "" {
 		return toOutside{}
 	}
 	return doing(func(ctx context.Context) error {
-		want, served, err := n.registration(a)
+		want, served, err := n.registration(n.g.app)
 		if err != nil || !served {
 			return err
 		}
-		_, err = registry.ConnectMCP(ctx, a.connectsItself(), want)
+		_, err = registry.ConnectMCP(ctx, n.g.app.connectsItself(), want)
 		return err
 	})
 }

@@ -27,7 +27,7 @@ func (n *runHistory) lookedBackFrom(now time.Time) (from time.Time, looks bool) 
 	return from, alone && (!n.knowsItsGaps() || from.Before(*n.gapsFrom.Load()))
 }
 
-func (n *runHistory) looksBackForGaps(context.Context, *App, tryAgain) (ownChange[*runHistory], error) {
+func (n *runHistory) looksBackForGaps(tryAgain) (ownChange[*runHistory], error) {
 	from, looks := n.lookedBackFrom(time.Now())
 	if !looks {
 		return nil, nil

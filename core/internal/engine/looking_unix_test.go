@@ -30,7 +30,7 @@ func TestACheckThatsAskedForReadsAnewThoughATickWaitsBeforeIt(t *testing.T) {
 	var anew []bool
 	runs, goesOn := make(chan struct{}), make(chan struct{})
 	a, n := testApp(t), &slow{hooks: func(g *graph, n *slow) {
-		g.check(n, does("look"), func(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*slow], error) {
+		g.check(n, does("look"), func(_ context.Context, by sequencer.Fired) (ownChange[*slow], error) {
 			if by.Events[0].JustSubscribed() {
 				return nil, nil
 			}
@@ -58,7 +58,7 @@ func TestOnlyWhoNeedsTheTimeHearsEachTickThatCameMeanwhile(t *testing.T) {
 	var times, looks []sequencer.Event
 	runs, goesOn := make(chan struct{}, 2), make(chan struct{})
 	hears := func(all *[]sequencer.Event) changing[*slow] {
-		return func(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*slow], error) {
+		return func(_ context.Context, by sequencer.Fired) (ownChange[*slow], error) {
 			if by.Events[0].JustSubscribed() {
 				return nil, nil
 			}
@@ -241,7 +241,7 @@ func TestAnEarlierReadingHidesNoCheckThatFailedSince(t *testing.T) {
 			addProvider(t, a, "claude-code", nil)
 			n := a.graph.mcpEndpoint()
 			must(t, a.graph.writer.apply(&changeOf[*mcpEndpoint]{n, func(w state.Write, n *mcpEndpoint) error { return n.servedAt.Holds(w, "http://127.0.0.1:1/mcp") }}))
-			must(t, sensedNow(a, n, readMCPEndpoint))
+			must(t, sensedNow(a, n, n.readMCPEndpoint))
 			return n.checker, aCheck.to(n), func() { writeFile(t, filepath.Join(home, ".claude.json"), "{") }
 		},
 	} {
