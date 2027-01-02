@@ -1,9 +1,11 @@
 package engine
 
 import (
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
+
+type request struct{ what string }
 
 func eventsOn(stream string, evs ...occurrence.Observed) []sequencer.Event {
 	each := make([]sequencer.Event, len(evs))

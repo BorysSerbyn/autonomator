@@ -1,9 +1,9 @@
 package engine
 
 import (
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 

@@ -15,9 +15,9 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/datasets"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"

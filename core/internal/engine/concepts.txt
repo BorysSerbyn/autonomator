@@ -37,6 +37,7 @@ the saved state: savedstate.go
 the state files: statefile.go
 what can't be saved: unsaved.go
 dependents: dependents.go
+events: events.go
 hooks: hook.go hooktriggers.go ownhookruns.go
 subscribing: subscribing.go hooksnamed.go
 evaluators: evaluator.go

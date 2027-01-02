@@ -4,19 +4,20 @@ import (
 	"context"
 	"errors"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/going"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/existing"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/going"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 )
 
 func newGraph() *graph {
 	g := &graph{untaken: &savedUntaken{}, listsMoved: map[sequencer.Hook]bool{}, maySayOther: map[statustree.Node]bool{}, stopsFor: func(error) {}}
 	g.state = state.New()
 	g.state.Signals = func(by context.Context, streams []string) { g.sequencer.Takes(by, signalsOf(streams)...) }
+	g.state.HandsOn = g.handsOn
 	g.writer = &writer{g}
 	g.watching = &followed[*pushedStatus, StatusQuery, *encodedStatus]{by: g, what: []string{askWatch}, last: g.lastWatched, now: g.watchedNow, part: (*pushedStatus).partFor}
 	g.evaluating = &followed[*pushedStatus, StatusQuery, *encodedStatus]{by: g, what: []string{askEvaluators}, last: neverKept[*pushedStatus], now: g.drawnFrom(func(is *pushedStatus) { is.Evaluators = g.evaluatorsFacts() }), part: (*pushedStatus).partFor, pace: drawnEvery}
@@ -45,7 +46,7 @@ func (a *App) holding(g *graph, boot []part) *graph {
 
 func (g *graph) buildsItself(boot []part) *graph {
 	n := &appNode{boot: boot}
-	n.exists = existing.Only(n)
+	n.exists = existing.Only[statustree.Node](n)
 	g.exists = n.exists
 	n.exists.Tells(func(moved []string) { g.state.Moved(append(moved, n.Key(), partOf(n.Key(), whatExists))...) })
 	g.adds(n)

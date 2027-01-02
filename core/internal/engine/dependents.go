@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 )
 
 func needsOfIts(n thing) evaluating.Input[[]dependsOn] {

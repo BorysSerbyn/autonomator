@@ -5,16 +5,19 @@ import (
 	"slices"
 	"sync"
 	"sync/atomic"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
 )
 
 type State struct {
 	Signals func(by context.Context, streams []string)
+	HandsOn func(evs []sequencer.Event)
 
 	mu        sync.Mutex
 	waiting   atomic.Int32
 	noneWaits sync.Cond
 	changed   chan struct{}
-	then      []func()
+	news      [][]sequencer.Event
 	streams
 }
 
@@ -25,16 +28,16 @@ func New() *State {
 }
 
 func (s *State) Write(by context.Context, write func() error) error {
-	then, err := s.writes(by, write)
-	for _, do := range then {
-		do()
+	news, err := s.writes(by, write)
+	for _, each := range news {
+		s.HandsOn(each)
 	}
 	return err
 }
 
-func (s *State) Then(do func()) { s.then = append(s.then, do) }
+func (s *State) HasNews(evs []sequencer.Event) { s.news = append(s.news, evs) }
 
-func (s *State) writes(by context.Context, write func() error) (then []func(), err error) {
+func (s *State) writes(by context.Context, write func() error) (news [][]sequencer.Event, err error) {
 	s.waiting.Add(1)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -43,8 +46,8 @@ func (s *State) writes(by context.Context, write func() error) (then []func(), e
 	}
 	err = write()
 	s.signals(by, s.passedOn())
-	then, s.then = s.then, nil
-	return then, err
+	news, s.news = s.news, nil
+	return news, err
 }
 
 func (s *State) Between(do func()) {

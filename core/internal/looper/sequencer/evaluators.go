@@ -1,6 +1,6 @@
 package sequencer
 
-import "github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
+import "github.com/BorysSerbyn/autonomator/core/internal/looper/passing"
 
 type evaluators struct {
 	working   bool

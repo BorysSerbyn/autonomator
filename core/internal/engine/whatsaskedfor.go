@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
@@ -17,8 +17,6 @@ const (
 	theRun = "for"
 	theAsk = "ask"
 )
-
-type request struct{ what string }
 
 var (
 	aCheck           = request{"a check"}

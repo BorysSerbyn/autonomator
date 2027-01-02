@@ -5,7 +5,8 @@ import (
 	"encoding/json"
 	"slices"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/passing"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 func (g *graph) evaluatorsFacts() *EvaluatorsFacts {
@@ -54,7 +55,7 @@ func changeFacts(c *passing.Change, ends []end) ChangeFacts {
 	for _, r := range slices.Backward(c.Ran) {
 		if !ranLater[r.Evaluator] {
 			ranLater[r.Evaluator] = true
-			is.Ran = append(is.Ran, RanFacts{Evaluator: r.Evaluator, After: r.At.Sub(c.Began), New: r.Moved, Health: r.Health})
+			is.Ran = append(is.Ran, RanFacts{Evaluator: r.Evaluator, After: r.At.Sub(c.Began), New: r.Moved, Health: runstatus.Health(r.Health)})
 		}
 	}
 	slices.Reverse(is.Ran)

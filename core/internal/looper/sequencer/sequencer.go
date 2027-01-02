@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/going"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/going"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/passing"
 )
 
 var (

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/passing"
 )
 
 func (r *recorder) another() *recorder {

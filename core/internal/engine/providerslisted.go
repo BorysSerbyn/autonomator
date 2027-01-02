@@ -5,7 +5,7 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 )
 
 func (n *appNode) listsProviders(g *graph) {

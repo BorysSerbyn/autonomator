@@ -5,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/passing"
 )
 
 const aChangeIsOver = "a change is over"

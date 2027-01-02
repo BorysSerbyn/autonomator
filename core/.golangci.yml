@@ -9,6 +9,13 @@ linters:
   settings:
     depguard:
       rules:
+        looper:
+          files:
+            - "**/internal/looper/**/*.go"
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/BorysSerbyn/autonomator/core/internal/looper
         reporters:
           files:
             - "**/internal/engine/internal/reporters/*.go"

@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
@@ -84,15 +84,15 @@ func (g *graph) lacksAutomations() bool {
 	return !g.dataFolder().looked(Hooks) && anyOf(all[*automation](g), func(n *automation) bool { return !n.TakenIn() })
 }
 
-func (g *graph) handsOn(stream string, evs []occurrence.Observed) {
+func (g *graph) handsOn(evs []sequencer.Event) {
 	under := g.sequencer.WaitsUnder()
-	if _, read := g.streamCalled(stream); read.opened.Load() == nil || !g.lacksAutomations() {
-		g.sequencer.Takes(under, eventsOn(stream, evs...)...)
+	if _, read := g.streamCalled(evs[0].Stream); read.opened.Load() == nil || !g.lacksAutomations() {
+		g.sequencer.Takes(under, evs...)
 		return
 	}
 	go func() {
 		if g.state.Until(under, func() bool { return !g.lacksAutomations() }) == nil {
-			g.sequencer.Takes(under, eventsOn(stream, evs...)...)
+			g.sequencer.Takes(under, evs...)
 		}
 	}()
 }

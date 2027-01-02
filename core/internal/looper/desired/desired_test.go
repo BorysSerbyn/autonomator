@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
 )
 
 type said = map[string]desired.Says

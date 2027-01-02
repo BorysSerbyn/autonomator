@@ -5,7 +5,7 @@ package engine
 import (
 	"testing"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
 )
 
 func judgingOnChange(t *testing.T, a *App) (judge func()) {

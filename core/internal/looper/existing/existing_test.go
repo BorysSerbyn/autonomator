@@ -4,14 +4,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/existing"
 )
 
-type thing struct {
-	statustree.Node
-	key string
-}
+type thing struct{ key string }
 
 func (t *thing) Key() string { return t.key }
 
@@ -22,7 +18,7 @@ func TestWhatExistsSaysWhichThingsCameWentOrWereReplaced(t *testing.T) {
 	l.Tells(func(each []string) { moved = each })
 	becomes := func(want []string, is ...*thing) {
 		t.Helper()
-		byKey := map[string]statustree.Node{}
+		byKey := map[string]*thing{}
 		for _, n := range is {
 			byKey[n.key] = n
 		}
@@ -30,7 +26,7 @@ func TestWhatExistsSaysWhichThingsCameWentOrWereReplaced(t *testing.T) {
 		if changed := l.Becomes(byKey); !slices.Equal(moved, want) || changed != (len(want) > 0) {
 			t.Fatalf("changed %v, moved %q, want %q", changed, moved, want)
 		}
-		if len(l.All()) != len(is) || slices.ContainsFunc(is, func(n *thing) bool { return l.At(n.key) != statustree.Node(n) }) {
+		if len(l.All()) != len(is) || slices.ContainsFunc(is, func(n *thing) bool { return l.At(n.key) != n }) {
 			t.Fatalf("there are %v", l.All())
 		}
 	}

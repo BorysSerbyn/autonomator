@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/datasets"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 )
 
 func TestAnAppJustClosedOrOpenedIsAsTheNextRunNeedsItAndNoOldReadingActsAgain(t *testing.T) {

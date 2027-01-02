@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 )
 
 var errGoalUnknown = errors.New("it couldn't be worked out, and the log says why")

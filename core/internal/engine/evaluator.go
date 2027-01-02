@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/passing"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -27,27 +27,28 @@ func changesSoFar(ev sequencer.Event) []passing.Change {
 func (g *graph) evaluator[V any](of thing, name string, works evaluating.Function[V]) *evaluating.Output[V] {
 	out := evaluating.NewOutput(partOf(of.Key(), name), works)
 	f := &Evaluator{g: g, node: of, does: deed{name: "work out " + out.Name()}, feeds: out.Name(), kind: sequencer.Evaluator, triggers: inputsOf(works)}
-	f.act = func(ctx context.Context, _ *App, by sequencer.Fired) (is toWhoListens, err error) {
+	f.act = func(ctx context.Context, _ *App, by sequencer.Fired) (told toWhoListens, err error) {
 		to, moved, err := out.WorksOut()
 		if err != nil {
 			logf("%s can't be worked out: %v", out.Name(), err)
 		}
-		ran := passing.Ran{Evaluator: out.Name(), At: to.At, Moved: moved, Was: healthOf(to.Was), Health: healthOf(to.Is)}
+		was, is := healthOf(to.Was), healthOf(to.Is)
+		ran := passing.Ran{Evaluator: out.Name(), At: to.At, Moved: moved, TurnedRed: moved && was != runstatus.HealthError && is == runstatus.HealthError, Health: string(is)}
 		for _, c := range by.Because {
 			c.Through(ran)
 		}
 		if !moved {
-			return is, err
+			return told, err
 		}
 		g.state.PassesOn(ctx, out.Name())
-		told := &whatMoved{moved: to}
-		if ran.TurnedRed() || len(g.toldOf(out.Name())) > 0 {
-			told.soFar = passing.SoFar(by.Because)
+		says := &whatMoved{moved: to}
+		if ran.TurnedRed || len(g.toldOf(out.Name())) > 0 {
+			says.soFar = passing.SoFar(by.Because)
 		}
-		if ran.TurnedRed() {
-			out.Keeps(told.soFar)
+		if ran.TurnedRed {
+			out.Keeps(says.soFar)
 		}
-		return toWhoListens{&sequencer.Event{Stream: out.Name(), Says: told}}, err
+		return toWhoListens{&sequencer.Event{Stream: out.Name(), Says: says}}, err
 	}
 	of.tendedBy().evaluates(evaluates{f, out, func() runstatus.Health {
 		last, _, _ := out.Last()

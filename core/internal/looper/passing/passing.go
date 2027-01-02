@@ -3,8 +3,6 @@ package passing
 import (
 	"slices"
 	"time"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 type Change struct {
@@ -15,10 +13,11 @@ type Change struct {
 }
 
 type Ran struct {
-	Evaluator   string
-	At          time.Time
-	Moved       bool
-	Was, Health runstatus.Health
+	Evaluator string
+	At        time.Time
+	Moved     bool
+	TurnedRed bool
+	Health    string
 }
 
 func Later(than time.Time) time.Time {
@@ -33,10 +32,6 @@ func First(of []*Change) (began time.Time) {
 		began = of[0].Began
 	}
 	return began
-}
-
-func (r Ran) TurnedRed() bool {
-	return r.Moved && r.Was != runstatus.HealthError && r.Health == runstatus.HealthError
 }
 
 func (c *Change) Through(r Ran) {

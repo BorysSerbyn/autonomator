@@ -6,9 +6,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/existing"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
 )
 
 type checksFor struct{ time.Duration }
@@ -35,7 +35,7 @@ func (aThingChanges) apply(g *graph) error {
 func TestACommandWaitsAMinuteForWhatItSetsOffAndACheckThatsAskedForUntilItsDone(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		g, app, h := newGraph(), &appNode{}, checksFor{90 * time.Second}
-		app.exists = existing.Only(app)
+		app.exists = existing.Only[statustree.Node](app)
 		g.exists = app.exists
 		if err := g.sequencer.Subscribe(map[sequencer.Hook][]sequencer.Topic{h: {{From: stateChanges, What: "a thing"}}}); err != nil {
 			t.Fatal(err)
