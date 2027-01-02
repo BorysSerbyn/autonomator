@@ -295,7 +295,7 @@ func (e *ExternalApp) asksWhetherItRuns(ctx context.Context, d apps.Definition) 
 
 func (e *ExternalApp) isToBeRead() bool {
 	_, p := e.trustedDefinition()
-	return p == nil && (e.running.Load() == nil || e.goal.Load().isUnmet())
+	return p == nil && (e.running.Load() == nil || e.waitsToBeReadAgain())
 }
 
 func (e *ExternalApp) mayHaveJustMoved() bool { return time.Since(e.keeper.lastRan().ended) < appWait }
