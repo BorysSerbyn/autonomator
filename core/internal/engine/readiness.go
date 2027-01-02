@@ -73,10 +73,8 @@ func (n *automation) whyOff(is automationSet) (why string, stays bool) {
 		return "it was deleted", settled
 	case !is.enabled:
 		return "it was paused", true
-	case is.wrong != nil:
-		return "its file stopped loading", stays
-	case is.untrusted != nil:
-		return "it lost its trust", stays
+	case !is.listens() && n.lastNotedOnASchedule() == nil:
+		return "it stopped listening", stays
 	}
 	return "", false
 }
