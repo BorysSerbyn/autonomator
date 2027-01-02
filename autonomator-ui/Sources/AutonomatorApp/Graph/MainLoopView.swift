@@ -8,7 +8,9 @@ struct MainLoopView: View {
     @State private var pointer: CGPoint?
     @Environment(\.colorScheme) private var scheme
 
-    private var palette: MainLoopPalette { MainLoopPalette(dark: scheme == .dark) }
+    private func palette(_ drawing: MainLoop) -> MainLoopPalette {
+        MainLoopPalette(tones: drawing.tones.additionalProperties, dark: scheme == .dark)
+    }
 
     var body: some View {
         if let drawing = model.drawing {
@@ -24,14 +26,14 @@ struct MainLoopView: View {
                 foot(drawing)
             }
             .background { ticking }
-            .background(palette.color("page"))
+            .background(palette(drawing).color("page"))
         }
     }
 
     private func stage(_ drawing: MainLoop) -> some View {
         ZStack(alignment: .topLeading) {
             light(drawing)
-            Canvas { [moment = model.turning.at, palette] context, _ in
+            Canvas { [moment = model.turning.at, palette = palette(drawing)] context, _ in
                 MainLoopPen(drawing: drawing, moment: moment, palette: palette).draw(in: context)
             }
             .opacity(model.shown)
@@ -70,7 +72,7 @@ struct MainLoopView: View {
 
     private func light(_ drawing: MainLoop) -> some View {
         StatusLight(
-            colour: palette.light(RunStatus.light(for: model.appStatus)),
+            colour: palette(drawing).light(RunStatus.light(for: model.appStatus)),
             pulses: lit(drawing) && !model.still && RunStatus.pulsing(for: model.appStatus), pace: drawing.pace
         )
         .frame(width: drawing.light.radius * 2, height: drawing.light.radius * 2)
@@ -90,13 +92,13 @@ struct MainLoopView: View {
             .font(.system(size: 13, weight: .semibold))
             .padding(.horizontal, 13)
             .frame(height: 32)
-            .background(scheme == .dark ? .white.opacity(0.09) : .black.opacity(0.06), in: RoundedRectangle(cornerRadius: 7))
+            .background(palette(drawing).color("button"), in: RoundedRectangle(cornerRadius: 7))
             .contentShape(RoundedRectangle(cornerRadius: 7))
         }
         .buttonStyle(.plain)
         .padding(.bottom, 8)
         .frame(maxWidth: .infinity)
-        .frame(height: MainLoopModel.foot)
+        .frame(height: CGFloat(drawing.foot))
     }
 
     @ViewBuilder private var ticking: some View {

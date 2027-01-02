@@ -98,7 +98,7 @@ func TestTheAutomationsAreDrawnForTheirRoom(t *testing.T) {
 			}
 		}
 	}
-	hooked := views.Following(runstatus.DetailAutomations, some)(runstatus.FollowedAsked{Graph: "standup", Width: 760, Height: 723}).Graph.Followed
+	hooked := views.Following(some)(runstatus.FollowedAsked{Graph: "standup", Width: 760, Height: 723}).Graph.Followed
 	if !says(hooked, "A letter arrived", "None by 09:00", "A manual ask", "run it", "run what it missed", "show its 5 triggers") {
 		t.Errorf("its hooks are drawn as %q", textsOf(hooked))
 	}
@@ -108,7 +108,7 @@ func TestTheAutomationsAreDrawnForTheirRoom(t *testing.T) {
 			if name != "nothing yet" {
 				facts.Automations.EndedLast = &runstatus.Run{Hook: "standup", FinishedAt: new(time.Now()), Outcome: runstatus.OutcomeSuccess}
 			}
-			drawn := views.Following(runstatus.DetailAutomations, facts)
+			drawn := views.Following(facts)
 			for _, room := range [][2]int{{340, 300}, {390, 690}, {560, 500}, {699, 500}, {700, 500}, {741, 671}, {1100, 900}, {2000, 1200}} {
 				for _, graph := range []string{"", "standup", "standup7"} {
 					ask := func(open ...string) *runstatus.Followed {
@@ -151,7 +151,7 @@ func TestThoseFoldedAwayShowTheWorstOfTheirHealths(t *testing.T) {
 	for i := range many.Automations.Each {
 		many.Automations.Each[i].Node.Status.Health = runstatus.HealthError
 	}
-	d := views.Following(runstatus.DetailAutomations, many)(runstatus.FollowedAsked{Width: 741, Height: 671}).Graph.Followed
+	d := views.Following(many)(runstatus.FollowedAsked{Width: 741, Height: 671}).Graph.Followed
 	i := slices.IndexFunc(d.Marks, func(m runstatus.FollowedMark) bool { return m.Key == "health of folded" })
 	if i < 0 || d.Marks[i].Health != runstatus.HealthError {
 		t.Errorf("all of them fail, and those folded away are drawn as %+v", d.Marks[max(0, i)])
@@ -188,7 +188,7 @@ func TestWhatCantBeReadOrIsntInstalledIsDrawnToo(t *testing.T) {
 	must(t, os.WriteFile(broken, []byte("executable: [\n"), 0o600))
 	must(t, os.RemoveAll(filepath.Join(a.Layout.Streams(), "mailbox")))
 	enginetest.FilesChanged(t, a)
-	d := views.Following(runstatus.DetailAutomations, factsAt(t, a, runstatus.DetailAutomations))(runstatus.FollowedAsked{Width: 1100, Height: 671}).Graph.Followed
+	d := views.Following(factsAt(t, a, runstatus.DetailAutomations))(runstatus.FollowedAsked{Width: 1100, Height: 671}).Graph.Followed
 	holdsTogether(t, d)
 	if !slices.Contains(textsOf(d), "isn't installed") {
 		t.Errorf("the stream that isn't installed doesn't say so: %q", textsOf(d))

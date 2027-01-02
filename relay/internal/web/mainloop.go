@@ -7,10 +7,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/relay/internal/wire"
 )
 
-const (
-	mainLoopDetail = "main-loop"
-	mainLoopFoot   = 50
-)
+const mainLoopDetail = "main-loop"
 
 type mainLoopDrawn struct {
 	*wire.RunStatusMainLoop

@@ -2,6 +2,7 @@ package ui
 
 import (
 	_ "embed"
+	"fmt"
 	"image"
 	"image/color"
 	"math"
@@ -17,34 +18,23 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
-var mainLoopPalettes = map[fyne.ThemeVariant]map[string]color.NRGBA{
-	theme.VariantLight: {
-		"state": rgb(0x0A8FC0), "dispatcher": rgb(0x1F7CF2), "outside": rgb(0x4F5CF0), "writer": rgb(0x7C4DF0), "middle": rgb(0x4B52E0),
-		"statePale": rgb(0xC9ECF8), "dispatcherPale": rgb(0xCFE3FD), "outsidePale": rgb(0xD9DCFD), "writerPale": rgb(0xE4DAFD), "middlePale": rgb(0xE8E9FD),
-		"stateVeil": rgb(0x9DE3F9), "dispatcherVeil": rgb(0xA9D1FF), "outsideVeil": rgb(0xBDC3FF), "writerVeil": rgb(0xD3BFFF), "middleVeil": rgb(0xDBDDFF),
-		"page": rgb(0xF5F5F7), "paper": rgb(0xFFFFFF), "line": rgb(0xC4C4CA), "text": rgb(0x1D1D1F), "second": rgb(0x6E6E73), "onMiddle": rgb(0xFFFFFF), "onMiddleSoft": rgba(0xFFFFFF, 0x33), "button": rgba(0x000000, 0x0f),
-		"green": rgb(0xC4ECCE), "yellow": rgb(0xF7E6A1), "red": rgb(0xF9CDCA), "grey": rgb(0xD9D9DE),
-	},
-	theme.VariantDark: {
-		"state": rgb(0x3CC4F0), "dispatcher": rgb(0x55A2FF), "outside": rgb(0x868FFF), "writer": rgb(0xAB8BFF), "middle": rgb(0x7D83FF),
-		"statePale": rgb(0x173E4D), "dispatcherPale": rgb(0x1A3458), "outsidePale": rgb(0x2A2D5C), "writerPale": rgb(0x3A2D5E), "middlePale": rgb(0x2B2D52),
-		"stateVeil": rgb(0x0F5D79), "dispatcherVeil": rgb(0x15498F), "outsideVeil": rgb(0x353B97), "writerVeil": rgb(0x553B9B), "middleVeil": rgb(0x373B83),
-		"page": rgb(0x1F1F21), "paper": rgb(0x2A2A2D), "line": rgb(0x515157), "text": rgb(0xECECF0), "second": rgb(0xA1A1A6), "onMiddle": rgb(0xFFFFFF), "onMiddleSoft": rgba(0xFFFFFF, 0x33), "button": rgba(0xFFFFFF, 0x17),
-		"green": rgb(0x22502F), "yellow": rgb(0x57491A), "red": rgb(0x612D2D), "grey": rgb(0x46464B),
-	},
-}
-
-func mainLoopColours() map[string]color.NRGBA {
-	return mainLoopPalettes[fyne.CurrentApp().Settings().ThemeVariant()]
+func (v *mainLoopView) colours() map[string]color.NRGBA {
+	dark, colours := fyne.CurrentApp().Settings().ThemeVariant() == theme.VariantDark, map[string]color.NRGBA{}
+	for name, tone := range v.is.Tones {
+		written := tone.Light
+		if dark {
+			written = tone.Dark
+		}
+		c := color.NRGBA{A: 0xff}
+		_, _ = fmt.Sscanf(written, "#%02x%02x%02x%02x", &c.R, &c.G, &c.B, &c.A)
+		colours[name] = c
+	}
+	return colours
 }
 
 const (
-	stripHeight  = 48
-	curvePieces  = 24
-	veilAlpha    = 0.5
-	outlineWidth = 1.2
-	tipScale     = 1.3
-	tipOutline   = 1.3
+	stripHeight = 48
+	curvePieces = 24
 )
 
 type mainLoopPicture struct {
@@ -159,9 +149,9 @@ func (m *mainLoopPicture) paintStrip(whole *image.RGBA, part image.Rectangle, li
 	for _, l := range lines.arrows {
 		width := m.now(l.Width)
 		p.stroke(l.at, width)
-		p.tip(l.at[len(l.at)-1], l.at[len(l.at)-2])
+		m.paintTip(p, l.at[len(l.at)-1], l.at[len(l.at)-2])
 		if l.Both {
-			p.tip(l.at[0], l.at[1])
+			m.paintTip(p, l.at[0], l.at[1])
 		}
 		p.fillShaded(l.shade, l.alpha)
 	}
@@ -208,7 +198,7 @@ func (m *mainLoopPicture) paintVeil(onto *image.RGBA, origin point, bands []main
 		p.stroke(l.at, m.now(l.Width))
 		p.fillShaded(l.shade, l.alpha)
 	}
-	const share = uint32(veilAlpha * 0x100)
+	share := uint32(m.is.Veil * 0x100)
 	for y := range onto.Rect.Dy() {
 		on, over := onto.Pix[y*onto.Stride:][:4*onto.Rect.Dx()], veil.Pix[y*veil.Stride:][:4*onto.Rect.Dx()]
 		for x := 0; x < len(over); x += 4 {
@@ -223,21 +213,20 @@ func (m *mainLoopPicture) paintVeil(onto *image.RGBA, origin point, bands []main
 	}
 }
 
-func (p *painter) tip(at, from point) {
-	angle := math.Atan2(at.y-from.y, at.x-from.x)
-	sin, cos := math.Sincos(angle)
+func (m *mainLoopPicture) paintTip(p *painter, at, from point) {
+	sin, cos := math.Sincos(math.Atan2(at.y-from.y, at.x-from.x))
 	var tip []point
-	for _, c := range []point{{1.5, 1}, {9, 5}, {1.5, 9}, {3.2, 5}} {
-		x, y := (c.x-6.5)*tipScale, (c.y-5)*tipScale
-		tip = append(tip, point{at.x + x*cos - y*sin, at.y + x*sin + y*cos})
+	for _, c := range m.is.Tip.Corners {
+		tip = append(tip, point{at.x + c.X*cos - c.Y*sin, at.y + c.X*sin + c.Y*cos})
 	}
 	p.add(tip)
-	p.stroke(append(tip, tip[0]), tipOutline)
+	p.stroke(append(tip, tip[0]), m.is.Tip.Outline)
 }
 
 func (m *mainLoopPicture) paintBox(p *painter, b *contract.RunStatusMainLoopBox, alpha float64) {
 	x, y, width, height, radius := m.now(b.X), m.now(b.Y), m.now(b.Width), m.now(b.Height), m.now(b.Radius)
-	if p.misses(point{x - width/2 - outlineWidth, y - height/2 - outlineWidth}, point{x + width/2 + outlineWidth, y + height/2 + outlineWidth}) {
+	outline := m.is.Outline
+	if p.misses(point{x - width/2 - outline, y - height/2 - outline}, point{x + width/2 + outline, y + height/2 + outline}) {
 		return
 	}
 	grown := func(more float64) []point {
@@ -245,7 +234,7 @@ func (m *mainLoopPicture) paintBox(p *painter, b *contract.RunStatusMainLoopBox,
 	}
 	p.shape(grown(0), m.colours[b.Tone], alpha)
 	if b.Outline != "" {
-		p.ring(grown, outlineWidth, m.colours[b.Outline], alpha)
+		p.ring(grown, outline, m.colours[b.Outline], alpha)
 	}
 }
 

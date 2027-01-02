@@ -1,40 +1,36 @@
 package ui
 
 import (
-	"encoding/json"
 	"testing"
 	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
 
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
-const aMainLoop = `{"schemaVersion": 5, "nodes": [{"key": "core", "status": {"health": "ok", "idling": true}}], "graph": {"width": 400, "height": 400, "iconSize": 1, "legend": [],
+const aMainLoop = `{"schemaVersion": 5, "nodes": [], "graph": {"width": 400, "height": 400, "iconSize": 1, "legend": [],
 	"views": [{"icon": "graph", "title": "Relies on", "detail": "graph"}, {"icon": "circle", "title": "Main loop", "detail": "main-loop", "drawnForARoom": true}],
-	"mainLoop": {"moments": 2, "says": "", "height": [400], "tints": [], "bands": [], "arrows": [],
+	"mainLoop": {"foot": 50, "says": "", "height": [400], "tints": [], "bands": [], "arrows": [],
 		"views": [{"icon": "rings", "title": "Two rings"}, {"icon": "hourglass", "title": "Hourglass"}],
 		"light": {"x": 200, "y": 200, "radius": 90, "opacity": [0, 1], "does": "Click for what it relies on"},
 		"shapes": [{"opacity": [1], "box": {"x": [100, 200], "y": [200], "width": [60], "height": [30], "radius": [5], "tone": "paper"}}],
-		"pace": {"takes": 1500, "ramp": 600, "starts": 0.2, "smooths": 80, "longest": 50, "fades": 200, "pulses": 800, "dims": 0.7}}}}`
+		"pace": {"takes": 1500, "ramp": 600, "starts": 0.2, "smooths": 80, "longest": 50, "fades": 200, "pulses": 800, "dims": 0.7}, "tones": {"paper": {"light": "#ffffff", "dark": "#000000"}}, "veil": 0.5, "outline": 1, "tip": {"corners": [], "outline": 1}}}}`
 
-func TestTheMainLoopTurnsIntoItsOtherViewAndItsLightOpensWhatTheAppReliesOn(t *testing.T) {
-	s := showGraph(t, fyne.NewSize(700, 600))
-	var loop contract.RunStatus
-	if err := json.Unmarshal([]byte(aMainLoop), &loop); err != nil {
-		t.Fatal(err)
+func showMainLoop(t *testing.T) (s *shownGraph, turn func(to string, passes time.Duration)) {
+	t.Helper()
+	s = showGraph(t, fyne.NewSize(700, 600))
+	if s.loop = cli.ParseStatus([]byte(aMainLoop)); s.loop == nil {
+		t.Fatal("it can't be read")
 	}
-	s.loop = &loop
-	s.views = loop.Graph.Views
-	view, at := s.sideOf("main-loop").asks.(*mainLoopView), time.Now()
+	s.views = s.loop.Graph.Views
+	view, at := s.mainLoop, time.Now()
 	view.clock = func() time.Time { return at }
 	s.Graph.turn("main-loop")
 	test.LaidOutObjects(s.w.Content())
-	if room := s.content.Size(); s.question.Width != int(room.Width) || s.question.Height != int(room.Height)-mainLoopFoot {
-		t.Fatalf("on a page of %v it asked for %+v", room, s.question)
-	}
-	turn := func(to string, passes time.Duration) {
+	return s, func(to string, passes time.Duration) {
 		t.Helper()
 		if view.title.Text != to {
 			t.Fatalf("the button offers %q, not %q", view.title.Text, to)
@@ -44,8 +40,15 @@ func TestTheMainLoopTurnsIntoItsOtherViewAndItsLightOpensWhatTheAppReliesOn(t *t
 			view.tick()
 		}
 	}
+}
+
+func TestTheMainLoopTurnsIntoItsOtherViewAndItsLightOpensWhatTheAppReliesOn(t *testing.T) {
+	s, turn := showMainLoop(t)
+	if room := s.content.Size(); s.question.Width != int(room.Width) || s.question.Height != int(room.Height) {
+		t.Fatalf("on a page of %v it asked for %+v", room, s.question)
+	}
 	onLight := func() fyne.Position {
-		return fyne.CurrentApp().Driver().AbsolutePositionForObject(view.stage).AddXY(200, 200)
+		return fyne.CurrentApp().Driver().AbsolutePositionForObject(s.mainLoop.stage).AddXY(200, 200)
 	}
 	turn("Hourglass", 700*time.Millisecond)
 	test.TapCanvas(s.w.Canvas(), onLight())
@@ -61,25 +64,28 @@ func TestTheMainLoopTurnsIntoItsOtherViewAndItsLightOpensWhatTheAppReliesOn(t *t
 	}
 }
 
-func TestTheLightPulsesOnlyWhileItsPageIsShown(t *testing.T) {
-	s := showGraph(t, fyne.NewSize(700, 600))
-	var loop contract.RunStatus
-	if err := json.Unmarshal([]byte(aMainLoop), &loop); err != nil {
-		t.Fatal(err)
+func TestAMainLoopLeftHalfwayIsWholeOnceItsShownAgain(t *testing.T) {
+	s, turn := showMainLoop(t)
+	turn("Hourglass", 700*time.Millisecond)
+	s.Left()
+	s.Load()
+	if drawn := s.mainLoop.stage.picture.at; drawn != 1 || s.mainLoop.title.Text != "Two rings" {
+		t.Fatalf("it's drawn %.2f of the way to the hourglass, and the button offers %q", drawn, s.mainLoop.title.Text)
 	}
+}
+
+func TestTheLightPulsesOnlyWhileItsPageIsShown(t *testing.T) {
+	s, turn := showMainLoop(t)
+	turn("Hourglass", 3*time.Second)
 	until := time.Now().Add(time.Hour)
-	loop.ValidUntil, loop.Nodes[0].Status.Idling = &until, false
-	s.loop, s.views = &loop, loop.Graph.Views
-	view := s.sideOf("main-loop").asks.(*mainLoopView)
-	view.turn = mainLoopTurning{at: 1, to: 1}
-	s.Graph.turn("main-loop")
-	s.Update(&loop)
-	if view.stage.pulse == nil {
+	runs := &contract.RunStatus{ValidUntil: &until, Nodes: []contract.RunStatusNode{{Status: contract.RunStatusNodeStatus{Health: "ok"}}}}
+	s.Update(runs)
+	if s.mainLoop.stage.pulse == nil {
 		t.Fatal("the light doesn't pulse while an automation runs")
 	}
 	s.Left()
-	s.Update(&loop)
-	if view.stage.pulse != nil {
+	s.Update(runs)
+	if s.mainLoop.stage.pulse != nil {
 		t.Fatal("the light pulses on a page that isn't shown")
 	}
 }

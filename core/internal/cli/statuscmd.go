@@ -89,9 +89,12 @@ func newStatusCmd() *cobra.Command {
 				return err
 			}
 			s := views.StatusAt(facts, v.Detail, how)
-			if wantsJSON(cmd) {
+			switch {
+			case wantsJSON(cmd):
 				err = writeJSON(cmd.OutOrStdout(), s)
-			} else {
+			case s.Graph != nil && s.Graph.MainLoop != nil:
+				fmt.Fprintln(cmd.OutOrStdout(), s.Graph.MainLoop.Says)
+			default:
 				printTree(cmd.OutOrStdout(), s.Nodes)
 			}
 			if err != nil || !v.Check {
@@ -135,6 +138,7 @@ func answerQuestions(ctx context.Context, client *engine.Client, v engine.Status
 	ctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
 	var mu sync.Mutex
+	drawn := views.DrawnForARoom(v.Detail)
 	var draw func(runstatus.FollowedAsked) *runstatus.Status
 	var asked *runstatus.FollowedAsked
 	answer := func(with func()) {
@@ -163,7 +167,7 @@ func answerQuestions(ctx context.Context, client *engine.Client, v engine.Status
 		}
 	}()
 	return client.WatchStatus(ctx, v, func(s *engine.StatusFacts) {
-		answer(func() { draw = views.Following(v.Detail, s) })
+		answer(func() { draw = drawn(s) })
 	})
 }
 

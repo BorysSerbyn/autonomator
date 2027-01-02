@@ -407,11 +407,11 @@ func TestMainLoop(t *testing.T) {
 	c := newCores(t)
 	c.fake.Set(func(s *fakeserve.Serve) {
 		s.Answers["status"] = json.RawMessage(`{"nodes": [], "graph": {"width": 800, "height": 550, "iconSize": 1, "legend": [], "views": [{"icon": "circle", "title": "Main loop", "detail": "main-loop", "drawnForARoom": true}],
-			"mainLoop": {"asked": {"width": 800, "height": 550}, "moments": 1, "views": [], "says": "Two rings", "height": [550], "tints": [], "bands": [], "arrows": [], "shapes": [],
-				"light": {"x": 1, "y": 1, "radius": 1, "opacity": [0], "does": ""}, "pace": {"takes": 1, "ramp": 1, "starts": 1, "smooths": 1, "longest": 1, "fades": 1, "pulses": 1, "dims": 1}}}}`)
+			"mainLoop": {"asked": {"width": 800, "height": 40}, "foot": 50, "views": [], "says": "Two rings", "height": [550], "tints": [], "bands": [], "arrows": [], "shapes": [],
+				"light": {"x": 1, "y": 1, "radius": 1, "opacity": [0], "does": ""}, "pace": {"takes": 1, "ramp": 1, "starts": 1, "smooths": 1, "longest": 1, "fades": 1, "pulses": 1, "dims": 1}, "tones": {}, "veil": 1, "outline": 1, "tip": {"corners": [], "outline": 1}}}}`)
 	})
-	page := body(c.do("GET", "/cores/homelab/main-loop", "", nil, "Cookie", "room=800x600; "+c.cookie.Name+"="+c.cookie.Value))
-	if last := c.fake.Asked()[len(c.fake.Asked())-1].Args; !reflect.DeepEqual(last, map[string]any{"detail": "main-loop", "width": 800.0, "height": 550.0}) {
+	page := body(c.do("GET", "/cores/homelab/main-loop", "", nil, "Cookie", "room=800x40; "+c.cookie.Name+"="+c.cookie.Value))
+	if last := c.fake.Asked()[len(c.fake.Asked())-1].Args; !reflect.DeepEqual(last, map[string]any{"detail": "main-loop", "width": 800.0, "height": 40.0}) {
 		t.Errorf("the page asks for %+v", last)
 	}
 	for _, want := range []string{`data-core="/cores/homelab"`, `"says":"Two rings"`, `"status":{"colour":"`} {

@@ -24,16 +24,21 @@ const noticeWidth = 420
 type graphDrawing interface {
 	fyne.CanvasObject
 	show(*contract.RunStatus)
-	zoomBy(factor float32)
-	showWhole()
 	left()
 }
 
+type zoomedDrawing interface {
+	zoomBy(factor float32)
+	showWhole()
+}
+
 type roomDrawing interface {
-	graphDrawing
 	fits(fyne.Size)
 	watched(tells func(question []byte))
 	repaint()
+}
+
+type steppedDrawing interface {
 	CanStep(back bool) bool
 	Step(back bool)
 }
@@ -44,7 +49,9 @@ type graphSide struct {
 	status *contract.RunStatus
 	view   graphDrawing
 	legend func(*contract.RunStatus) fyne.CanvasObject
+	zooms  zoomedDrawing
 	asks   roomDrawing
+	steps  steppedDrawing
 }
 
 type Graph struct {
@@ -56,7 +63,8 @@ type Graph struct {
 	side   *graphSide
 	reveal *Reveal
 	views  []contract.RunStatusGraphView
-	status *contract.RunStatus
+
+	mainLoop *mainLoopView
 
 	bar     *fyne.Container
 	drawing *fyne.Container
@@ -80,6 +88,7 @@ func NewGraph(follow Follow, show func(tray.Window), turned func()) *Graph {
 	})
 	g.corner = container.NewVBox(g.inCorner()...)
 	g.content = container.NewStack(g.drawing, container.NewCenter(g.notice), padded(0, 12, 12, 12, container.NewBorder(nil, nil, nil, g.corner, g.key)))
+	g.mainLoop = newMainLoopView(func() { g.turn("graph") })
 	g.wanted = g.sideOf("graph")
 	fyne.CurrentApp().Settings().AddListener(func(fyne.Settings) { g.repaint() })
 	return g
@@ -100,26 +109,26 @@ func (g *Graph) repaint() {
 }
 
 func (g *Graph) zooming() fyne.CanvasObject {
-	zoom := func(icon fyne.Resource, do func(graphDrawing)) *widget.Button {
+	zoom := func(icon fyne.Resource, do func(zoomedDrawing)) *widget.Button {
 		b := widget.NewButtonWithIcon("", icon, func() {
 			if g.side != nil {
-				do(g.side.view)
+				do(g.side.zooms)
 			}
 		})
 		b.Importance = widget.LowImportance
 		return b
 	}
 	return container.NewHBox(
-		zoom(theme.ZoomOutIcon(), func(v graphDrawing) { v.zoomBy(1 / zoomStep) }),
-		zoom(theme.ZoomFitIcon(), graphDrawing.showWhole),
-		zoom(theme.ZoomInIcon(), func(v graphDrawing) { v.zoomBy(zoomStep) }))
+		zoom(theme.ZoomOutIcon(), func(v zoomedDrawing) { v.zoomBy(1 / zoomStep) }),
+		zoom(theme.ZoomFitIcon(), zoomedDrawing.showWhole),
+		zoom(theme.ZoomInIcon(), func(v zoomedDrawing) { v.zoomBy(zoomStep) }))
 }
 
 func (g *Graph) CanStep(back bool) bool {
-	return g.side != nil && g.side.asks != nil && g.side.asks.CanStep(back)
+	return g.side != nil && g.side.steps != nil && g.side.steps.CanStep(back)
 }
 
-func (g *Graph) Step(back bool) { g.side.asks.Step(back) }
+func (g *Graph) Step(back bool) { g.side.steps.Step(back) }
 
 func (g *Graph) Content() fyne.CanvasObject { return g.content }
 
@@ -134,35 +143,22 @@ func (g *Graph) sideOf(detail string) *graphSide {
 	side := g.sides[detail]
 	if side == nil {
 		side = &graphSide{detail: detail, shown: map[string]bool{}}
-		if slices.ContainsFunc(g.views, func(v contract.RunStatusGraphView) bool { return v.Detail == detail && v.DrawnForARoom }) {
-			side.asks = g.drawnForARoom(detail)
-			side.view = side.asks
-		} else {
+		switch {
+		case detail == "main-loop":
+			side.view, side.asks = g.mainLoop, g.mainLoop
+		case slices.ContainsFunc(g.views, func(v contract.RunStatusGraphView) bool { return v.Detail == detail && v.DrawnForARoom }):
+			view := newFollowedView(g.open, g.turned, g.zooming())
+			side.view, side.zooms, side.asks, side.steps = view, view, view, view
+		default:
 			view := newGraphView(graphOpenings[detail], g.open)
-			side.view, side.legend = view, func(s *contract.RunStatus) fyne.CanvasObject { return g.legendOf(s, view) }
+			side.view, side.zooms, side.legend = view, view, func(s *contract.RunStatus) fyne.CanvasObject { return g.legendOf(s, view) }
 		}
 		g.sides[detail] = side
 	}
 	return side
 }
 
-func (g *Graph) drawnForARoom(detail string) roomDrawing {
-	if detail != "main-loop" {
-		return newFollowedView(g.open, g.turned, g.zooming())
-	}
-	v := newMainLoopView(func() { g.turn("graph") })
-	v.Update(g.status)
-	return v
-}
-
-func (g *Graph) Update(s *contract.RunStatus) {
-	g.status = s
-	for _, side := range g.sides {
-		if f, follows := side.view.(interface{ Update(*contract.RunStatus) }); follows {
-			f.Update(s)
-		}
-	}
-}
+func (g *Graph) Update(s *contract.RunStatus) { g.mainLoop.Update(s) }
 
 func (g *Graph) turn(detail string) {
 	g.Left()

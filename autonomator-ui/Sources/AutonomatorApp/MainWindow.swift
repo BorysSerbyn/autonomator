@@ -231,7 +231,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
             return DrawnPage(id, of: drawnPages, cli: cli)
         case .graph:
             let model = GraphModel(cli: cli)
-            model.appStatus = status
+            model.mainLoop.appStatus = status
             model.turned = { [weak self] in self?.objectWillChange.send() }
             return model
         case .automation(let name):
@@ -273,7 +273,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         for case let page as any RowsFollower in pages.values {
             page.reveal.hold { page.update(status, rows) }
         }
-        (pages[.graph] as? GraphModel)?.appStatus = status
+        (pages[.graph] as? GraphModel)?.mainLoop.appStatus = status
         guard heard else { return }
         for come in unheard { come() }
         unheard = []

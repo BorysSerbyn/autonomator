@@ -20,7 +20,6 @@ import (
 
 const (
 	mainLoopLeast = 300
-	mainLoopFoot  = 50
 	aroundPicture = 4
 )
 
@@ -66,14 +65,21 @@ func (v *mainLoopView) CreateRenderer() fyne.WidgetRenderer {
 
 func (v *mainLoopView) Resize(size fyne.Size) {
 	v.BaseWidget.Resize(size)
-	v.scroll.Resize(fyne.NewSize(size.Width, size.Height-mainLoopFoot))
-	v.placesButton()
+	v.lays()
 	v.fits(size)
+}
+
+func (v *mainLoopView) lays() {
+	if v.is == nil {
+		return
+	}
+	v.scroll.Resize(fyne.NewSize(v.Size().Width, v.Size().Height-float32(v.is.Foot)))
+	v.placesButton()
 }
 
 func (v *mainLoopView) placesButton() {
 	const high, beside, symbol, between, above = 32, 13, 15, 7, 5
-	title, top := v.title.MinSize(), v.Size().Height-mainLoopFoot+above
+	title, top := v.title.MinSize(), v.Size().Height-float32(v.is.Foot)+above
 	wide := 2*beside + symbol + between + title.Width
 	left := (v.Size().Width - wide) / 2
 	for _, o := range []fyne.CanvasObject{v.behind, v.button} {
@@ -87,7 +93,7 @@ func (v *mainLoopView) placesButton() {
 }
 
 func (v *mainLoopView) fits(size fyne.Size) {
-	if size.Width > 0 && size.Height > mainLoopFoot {
+	if size.Width > 0 && size.Height > 0 {
 		v.room = size
 		v.asks()
 	}
@@ -99,7 +105,7 @@ func (v *mainLoopView) watched(tells func(question []byte)) {
 }
 
 func (v *mainLoopView) asks() {
-	next := contract.RunStatusFollowedAsked{Width: max(mainLoopLeast, int(v.room.Width)), Height: max(1, int(v.room.Height-mainLoopFoot))}
+	next := contract.RunStatusFollowedAsked{Width: max(mainLoopLeast, int(v.room.Width)), Height: int(v.room.Height)}
 	if v.tells == nil || v.waits || v.room.Height == 0 || next.Width == v.told.Width && next.Height == v.told.Height {
 		return
 	}
@@ -114,11 +120,9 @@ func (v *mainLoopView) show(s *contract.RunStatus) {
 		v.is = nil
 		return
 	}
-	is := s.Graph.MainLoop
-	if was := v.is; was == nil || was.Asked.Width != is.Asked.Width || was.Asked.Height != is.Asked.Height {
-		v.is = is
-		v.repaint()
-	}
+	v.is = s.Graph.MainLoop
+	v.lays()
+	v.repaint()
 	v.asks()
 }
 
@@ -126,7 +130,8 @@ func (v *mainLoopView) repaint() {
 	if v.is == nil {
 		return
 	}
-	v.behind.FillColor = mainLoopColours()["button"]
+	v.stage.picture.colours = v.colours()
+	v.behind.FillColor = v.stage.picture.colours["button"]
 	v.behind.Refresh()
 	v.names()
 	v.stage.draws()
@@ -170,6 +175,7 @@ func (v *mainLoopView) turnOver() {
 func (v *mainLoopView) tick() {
 	if v.is == nil || v.turn.steps(v.clock(), v.is.Pace) {
 		v.lands()
+		return
 	}
 	v.stage.draws()
 }
@@ -185,16 +191,8 @@ func (v *mainLoopView) lands() {
 		v.animation = nil
 	}
 	v.turn.at = float64(v.turn.to)
-	v.stage.lights()
+	v.stage.draws()
 }
-
-func (v *mainLoopView) zoomBy(float32) {}
-
-func (v *mainLoopView) showWhole() {}
-
-func (v *mainLoopView) CanStep(bool) bool { return false }
-
-func (v *mainLoopView) Step(bool) {}
 
 type mainLoopTurning struct {
 	at, speed, pull float64
@@ -270,7 +268,6 @@ func (s *mainLoopStage) draws() {
 		s.area = s.picture.area()
 		s.picture.origin = point{s.area.x, s.area.y}
 	}
-	s.picture.colours = mainLoopColours()
 	if s.MinSize().Height != s.Size().Height {
 		s.v.scroll.Refresh()
 	}
@@ -302,6 +299,10 @@ func (s *mainLoopStage) paint(width, height int) image.Image {
 }
 
 func (m *mainLoopPicture) area() mainLoopArea {
+	tipReach := m.is.Tip.Outline
+	for _, c := range m.is.Tip.Corners {
+		tipReach = max(tipReach, math.Hypot(c.X, c.Y)+m.is.Tip.Outline)
+	}
 	low, high := point{math.Inf(1), math.Inf(1)}, point{math.Inf(-1), math.Inf(-1)}
 	reaches := func(xs, ys []float64, across, down float64) {
 		for _, x := range xs {
@@ -314,7 +315,7 @@ func (m *mainLoopPicture) area() mainLoopArea {
 	for _, lines := range [][]contract.RunStatusMainLoopLine{m.is.Tints, m.is.Bands, m.is.Arrows} {
 		for _, l := range lines {
 			for _, p := range l.Path {
-				half := tipScale * 4
+				half := tipReach
 				if len(l.Width) > 0 {
 					half = max(half, largest(l.Width)/2)
 				}
@@ -338,7 +339,6 @@ func (m *mainLoopPicture) area() mainLoopArea {
 }
 
 func (s *mainLoopStage) fadesIn() {
-	s.draws()
 	fade := fyne.NewAnimation(inMilliseconds(s.v.is.Pace.Fades), func(share float32) {
 		s.shown.Translucency = 1 - float64(share)
 		s.shown.Refresh()
@@ -371,7 +371,7 @@ func (s *mainLoopStage) lights() {
 
 func (s *mainLoopStage) shines() {
 	seen := s.picture.now(s.v.is.Light.Opacity) * s.dimmed
-	c := seeThrough(mainLoopColours()[string(tray.LightFor(s.v.status, s.v.clock()))], seen)
+	c := seeThrough(s.picture.colours[string(tray.LightFor(s.v.status, s.v.clock()))], seen)
 	if s.light.FillColor != color.Color(c) {
 		s.light.FillColor = c
 		s.light.Refresh()

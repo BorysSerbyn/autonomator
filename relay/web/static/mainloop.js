@@ -1,25 +1,18 @@
 const mainLoopTurning = { at: 0, to: 0, speed: 0, pull: 0, since: 0 };
-const mainLoopTones = {
-  state: ["#0a8fc0", "#3cc4f0"], dispatcher: ["#1f7cf2", "#55a2ff"], outside: ["#4f5cf0", "#868fff"], writer: ["#7c4df0", "#ab8bff"], middle: ["#4b52e0", "#7d83ff"],
-  statePale: ["#c9ecf8", "#173e4d"], dispatcherPale: ["#cfe3fd", "#1a3458"], outsidePale: ["#d9dcfd", "#2a2d5c"], writerPale: ["#e4dafd", "#3a2d5e"], middlePale: ["#e8e9fd", "#2b2d52"],
-  stateVeil: ["#9de3f9", "#0f5d79"], dispatcherVeil: ["#a9d1ff", "#15498f"], outsideVeil: ["#bdc3ff", "#353b97"], writerVeil: ["#d3bfff", "#553b9b"], middleVeil: ["#dbddff", "#373b83"],
-  page: ["#f5f5f7", "#1f1f21"], paper: ["#ffffff", "#2a2a2d"], line: ["#c4c4ca", "#515157"], text: ["#1d1d1f", "#ececf0"], second: ["#6e6e73", "#a1a1a6"], onMiddle: ["#ffffff", "#ffffff"], onMiddleSoft: ["#ffffff33", "#ffffff33"],
-  green: ["#c4ecce", "#22502f"], yellow: ["#f7e6a1", "#57491a"], red: ["#f9cdca", "#612d2d"], grey: ["#d9d9de", "#46464b"],
-};
 
 const mainLoopView = (root, { first, core, icons }) => {
-  const turning = mainLoopTurning, narrowest = 300, veil = 0.5, outline = 1.2, tipScale = 1.3;
+  const turning = mainLoopTurning, narrowest = 300;
   const still = matchMedia("(prefers-reduced-motion: reduce)"), dark = matchMedia("(prefers-color-scheme: dark)");
   const part = (tag, name, more = {}) => Object.assign(document.createElement(tag), { className: name }, more);
-  const room = part("div", "main-loop-room"), stage = part("div", "main-loop-stage"), light = part("a", "main-loop-light", { href: `${core}/graph` }), dot = part("span", ""), canvas = part("canvas", ""), card = part("div", "main-loop-card", { hidden: true });
+  const room = part("div", "main-loop-room"), stage = part("div", "main-loop-stage"), light = part("a", "main-loop-light", { href: `${core}/graph` }), dot = part("span", ""), canvas = part("canvas", ""), card = pointedCard(stage);
   const foot = part("div", "main-loop-foot"), button = part("button", "", { type: "button" });
   canvas.setAttribute("role", "img");
-  card.setAttribute("aria-hidden", "true");
   light.append(dot);
-  stage.append(light, canvas, card);
+  stage.append(light, canvas);
   room.append(stage);
   foot.append(button);
   root.append(room, foot);
+  foot.style.height = `${first.foot}px`;
   const shown = canvas.getContext("2d"), aside = document.createElement("canvas").getContext("2d");
   const font = getComputedStyle(root).fontFamily, glyphs = new Map(), gone = new AbortController();
   let drawing = first, status = first.status, asked = null, frame = 0, last = 0, pulse = null;
@@ -30,7 +23,7 @@ const mainLoopView = (root, { first, core, icons }) => {
     return track[i] + (track[i + 1] - track[i]) * (at - i);
   };
   const spot = (p) => [now(p.x), now(p.y)];
-  const colour = (tone) => mainLoopTones[tone][+dark.matches];
+  const colour = (tone) => drawing.tones[tone][dark.matches ? "dark" : "light"];
   const channels = (tone) => [1, 3, 5].map((i) => parseInt(colour(tone).slice(i, i + 2), 16));
   const between = (from, to, share) => {
     const a = channels(from), b = channels(to);
@@ -57,12 +50,10 @@ const mainLoopView = (root, { first, core, icons }) => {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(Math.atan2(y - fromY, x - fromX));
-    ctx.scale(tipScale, tipScale);
-    ctx.translate(-6.5, -5);
     ctx.beginPath();
-    for (const corner of [[1.5, 1], [9, 5], [1.5, 9], [3.2, 5]]) ctx.lineTo(...corner);
+    for (const corner of drawing.tip.corners) ctx.lineTo(corner.x, corner.y);
     ctx.closePath();
-    Object.assign(ctx, { fillStyle: colour(tone), strokeStyle: colour(tone), lineWidth: 1 });
+    Object.assign(ctx, { fillStyle: colour(tone), strokeStyle: colour(tone), lineWidth: drawing.tip.outline });
     ctx.fill();
     ctx.stroke();
     ctx.restore();
@@ -92,7 +83,7 @@ const mainLoopView = (root, { first, core, icons }) => {
     shown.fillStyle = colour(b.tone);
     shown.fill();
     if (!b.outline) return;
-    Object.assign(shown, { strokeStyle: colour(b.outline), lineWidth: outline });
+    Object.assign(shown, { strokeStyle: colour(b.outline), lineWidth: drawing.outline });
     shown.stroke();
   };
   const icon = (i) => {
@@ -136,7 +127,7 @@ const mainLoopView = (root, { first, core, icons }) => {
       shown.fill();
     }
     shown.globalAlpha = 1;
-    asOne(veil, (ctx) => {
+    asOne(drawing.veil, (ctx) => {
       for (const b of drawing.bands) {
         ctx.globalAlpha = now(b.opacity);
         if (ctx.globalAlpha) stroke(ctx, b);
@@ -165,7 +156,7 @@ const mainLoopView = (root, { first, core, icons }) => {
     dot.style.background = colour(status.colour);
     light.inert = opacity < 1;
     light.setAttribute("aria-label", [...status.says, drawing.light.does].join(". "));
-    if (light.inert) card.hidden = true;
+    if (light.inert) card.hide();
     const pulses = status.pulses && opacity === 1 && !still.matches;
     if (pulses && !pulse) pulse = dot.animate([{ opacity: 1 }, { opacity: pace.dims }], { duration: pace.pulses, direction: "alternate", iterations: Infinity, easing: "ease-in-out" });
     if (pulses || !pulse) return;
@@ -174,11 +165,8 @@ const mainLoopView = (root, { first, core, icons }) => {
   };
   const point = (e) => {
     const [heading, ...more] = status.says, at = stage.getBoundingClientRect(), [x, y] = [e.clientX - at.left, e.clientY - at.top];
-    card.replaceChildren(part("b", "", { textContent: heading }), ...more.map((textContent) => part("p", "", { textContent })), part("p", "does", { textContent: drawing.light.does }));
-    card.hidden = false;
-    const width = card.offsetWidth, height = card.offsetHeight;
-    card.style.left = `${Math.max(6, Math.min(at.width - width - 6, x + 16 + width > at.width ? x - width - 14 : x + 16))}px`;
-    card.style.top = `${Math.max(6, Math.min(at.height - height - 6, y + 14))}px`;
+    card.show(heading, more, drawing.light.does);
+    card.move(x, y, at);
   };
 
   const names = () => {
@@ -239,7 +227,7 @@ const mainLoopView = (root, { first, core, icons }) => {
     };
     const fits = (is, { width, height }) => is.width === width && is.height === height;
     if (asked) return;
-    for (let next = wanted(); next.height > foot.offsetHeight && !fits(next, asked ?? { width: drawing.asked.width, height: drawing.asked.height + foot.offsetHeight }); next = wanted()) {
+    for (let next = wanted(); next.height > 0 && !fits(next, asked ?? drawing.asked); next = wanted()) {
       asked = next;
       document.cookie = `room=${next.width}x${next.height}; path=/cores; max-age=31536000; samesite=lax`;
       const is = await fetched(`drawing/main-loop?width=${next.width}&height=${next.height}`);
@@ -252,13 +240,13 @@ const mainLoopView = (root, { first, core, icons }) => {
   };
 
   light.addEventListener("pointermove", (e) => e.pointerType === "mouse" && point(e));
-  light.addEventListener("pointerleave", (e) => e.pointerType === "mouse" && (card.hidden = true));
+  light.addEventListener("pointerleave", (e) => e.pointerType === "mouse" && card.hide());
   light.addEventListener("click", (e) => {
-    if (!card.hidden || e.pointerType !== "touch") return;
+    if (card.shown || e.pointerType !== "touch") return;
     e.preventDefault();
     point(e);
   });
-  document.addEventListener("pointerdown", (e) => light.contains(e.target) || (card.hidden = true), { signal: gone.signal });
+  document.addEventListener("pointerdown", (e) => light.contains(e.target) || card.hide(), { signal: gone.signal });
   button.addEventListener("click", turnOver);
   dark.addEventListener("change", draw, { signal: gone.signal });
   const sized = new ResizeObserver(() => {

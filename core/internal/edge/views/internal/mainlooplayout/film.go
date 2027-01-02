@@ -2,31 +2,37 @@ package mainlooplayout
 
 import (
 	"math"
-	"reflect"
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-const moments = 121
+const (
+	moments = 121
+	foot    = 50
+)
 
 func Draw(asked runstatus.FollowedAsked) *runstatus.MainLoop {
-	in := room{float64(asked.Width), float64(asked.Height)}
+	in := room{float64(asked.Width), float64(asked.Height) - foot}
 	t := newTurning(in)
 	light := t.hourglass.light
 	f := &film{turning: t, is: &runstatus.MainLoop{
 		Asked:   asked,
-		Moments: moments,
+		Foot:    foot,
 		Views:   []runstatus.GraphKind{{Title: "Rings view", Icon: edge.IconRings}, {Title: "Hourglass view", Icon: edge.IconHourglass}},
 		Says:    says,
-		Light:   runstatus.MainLoopLight{X: light.centre.x, Y: light.centre.y, Radius: light.radius, Does: "Click to open Relies on"},
+		Light:   runstatus.MainLoopLight{X: hundredths(light.centre.x), Y: hundredths(light.centre.y), Radius: light.radius, Does: "Click to open Relies on"},
 		Pace:    runstatus.MainLoopPace{Takes: 1500, Ramp: 600, Starts: 0.2, Smooths: 80, Longest: 50, Fades: 200, Pulses: 800, Dims: 0.7},
+		Tones:   tones,
+		Veil:    0.5,
+		Outline: 1.2,
+		Tip:     tip,
 	}}
-	for i := range moments {
-		f.take(float64(i) / (moments - 1))
+	for f.moment = range moments {
+		f.take(float64(f.moment) / (moments - 1))
 	}
-	f.settle()
+	f.is.Shapes = slices.DeleteFunc(f.is.Shapes, func(s runstatus.MainLoopShape) bool { return len(s.Opacity) == 1 && s.Opacity[0] == 0 })
 	return f.is
 }
 
@@ -37,6 +43,7 @@ const says = "The main loop. Streams give their events to the sequencer, which h
 type film struct {
 	*turning
 	is                           *runstatus.MainLoop
+	moment                       int
 	tints, bands, arrows, shapes int
 }
 
@@ -48,12 +55,23 @@ func next[Of any](all *[]Of, at *int) *Of {
 	return &(*all)[*at-1]
 }
 
-func keep(track *runstatus.Track, value float64) { *track = append(*track, value) }
+func (f *film) keep(track *runstatus.Track, value float64) {
+	value = hundredths(value)
+	if len(*track) == 1 {
+		if (*track)[0] == value {
+			return
+		}
+		*track = slices.Repeat(*track, f.moment)
+	}
+	*track = append(*track, value)
+}
+
+func hundredths(v float64) float64 { return math.Round(v*100) / 100 }
 
 func (f *film) take(p float64) {
 	f.tints, f.bands, f.arrows, f.shapes = 0, 0, 0, 0
-	keep(&f.is.Height, between(f.rings.height, f.hourglass.height, f.grown(p)))
-	keep(&f.is.Light.Opacity, lightComes.share(p))
+	f.keep(&f.is.Height, between(f.rings.height, f.hourglass.height, f.grown(p)))
+	f.keep(&f.is.Light.Opacity, lightComes.share(p))
 	for _, is := range f.rings.tints {
 		f.line(next(&f.is.Tints, &f.tints), is.path, is.along, stroke{from: is.from, to: is.to, ends: 1, opacity: tintedRings * (1 - tintsGo.eased(p))})
 	}
@@ -88,23 +106,23 @@ type stroke struct {
 
 func (f *film) line(l *runstatus.MainLoopLine, path []spot, along [2]spot, s stroke) {
 	l.From, l.To, l.Both = s.from, s.to, s.both
-	keepPath(&l.Path, path)
-	keepPath(&l.Along, along[:])
-	keep(&l.Starts, s.starts)
-	keep(&l.Ends, s.ends)
-	keep(&l.Opacity, s.opacity)
+	f.keepPath(&l.Path, path)
+	f.keepPath(&l.Along, along[:])
+	f.keep(&l.Starts, s.starts)
+	f.keep(&l.Ends, s.ends)
+	f.keep(&l.Opacity, s.opacity)
 	if s.width > 0 {
-		keep(&l.Width, s.width)
+		f.keep(&l.Width, s.width)
 	}
 }
 
-func keepPath(points *[]runstatus.MainLoopPoint, path []spot) {
+func (f *film) keepPath(points *[]runstatus.MainLoopPoint, path []spot) {
 	for i, at := range path {
 		if i == len(*points) {
 			*points = append(*points, runstatus.MainLoopPoint{})
 		}
-		keep(&(*points)[i].X, at.x)
-		keep(&(*points)[i].Y, at.y)
+		f.keep(&(*points)[i].X, at.x)
+		f.keep(&(*points)[i].Y, at.y)
 	}
 }
 
@@ -163,12 +181,12 @@ func (f *film) box(p part, tone, outline string, radius float64) {
 	if s.Box == nil {
 		s.Box = &runstatus.MainLoopBox{Tone: tone, Outline: outline}
 	}
-	keep(&s.Box.X, p.at.x)
-	keep(&s.Box.Y, p.at.y)
-	keep(&s.Box.Width, p.width)
-	keep(&s.Box.Height, p.height)
-	keep(&s.Box.Radius, radius)
-	keep(&s.Opacity, 1)
+	f.keep(&s.Box.X, p.at.x)
+	f.keep(&s.Box.Y, p.at.y)
+	f.keep(&s.Box.Width, p.width)
+	f.keep(&s.Box.Height, p.height)
+	f.keep(&s.Box.Radius, radius)
+	f.keep(&s.Opacity, 1)
 }
 
 func (f *film) text(text, tone string, bold bool, at spot, size, align, opacity float64) {
@@ -176,11 +194,11 @@ func (f *film) text(text, tone string, bold bool, at spot, size, align, opacity 
 	if s.Text == nil {
 		s.Text = &runstatus.MainLoopText{Text: text, Tone: tone, Bold: bold}
 	}
-	keep(&s.Text.X, at.x)
-	keep(&s.Text.Y, at.y)
-	keep(&s.Text.Size, size)
-	keep(&s.Text.Align, align)
-	keep(&s.Opacity, opacity)
+	f.keep(&s.Text.X, at.x)
+	f.keep(&s.Text.Y, at.y)
+	f.keep(&s.Text.Size, size)
+	f.keep(&s.Text.Align, align)
+	f.keep(&s.Opacity, opacity)
 }
 
 var (
@@ -211,9 +229,9 @@ func (f *film) takePart(p moving) {
 	if s.Icon == nil {
 		s.Icon = &runstatus.MainLoopIcon{Name: p.icon, Size: byRoom(f.room, 13, 18), Tone: ink}
 	}
-	keep(&s.Icon.X, icon.x)
-	keep(&s.Icon.Y, icon.y)
-	keep(&s.Opacity, 1)
+	f.keep(&s.Icon.X, icon.x)
+	f.keep(&s.Icon.Y, icon.y)
+	f.keep(&s.Opacity, 1)
 	size := between(from.size, to.size, p.turned)
 	size *= min(1, (p.width-12)/bold.width(p.name, size))
 	f.text(p.name, name, true, inside(a.name, b.name), size, between(a.nameAlign, b.nameAlign, slides), 1)
@@ -239,37 +257,11 @@ func (f *film) takeWords(words []runstatus.MainLoopShape, opacity func(share flo
 	for i, word := range words {
 		s := next(&f.is.Shapes, &f.shapes)
 		s.Box, s.Icon, s.Text = word.Box, word.Icon, word.Text
-		keep(&s.Opacity, opacity(float64(i)/float64(len(words))))
+		f.keep(&s.Opacity, opacity(float64(i)/float64(len(words))))
 	}
 }
 
-func (f *film) settle() {
-	settle(reflect.ValueOf(f.is))
-	f.is.Shapes = slices.DeleteFunc(f.is.Shapes, func(s runstatus.MainLoopShape) bool { return unseen(s.Opacity) })
-}
-
-func unseen(t runstatus.Track) bool { return len(t) == 1 && t[0] == 0 }
-
-func hundredths(v float64) float64 { return math.Round(v*100) / 100 }
-
-func settle(v reflect.Value) {
-	switch v.Kind() {
-	case reflect.Float64:
-		v.SetFloat(hundredths(v.Float()))
-	case reflect.Struct:
-		for i := range v.NumField() {
-			settle(v.Field(i))
-		}
-	case reflect.Slice:
-		for i := range v.Len() {
-			settle(v.Index(i))
-		}
-		if track, is := v.Interface().(runstatus.Track); is && len(slices.Compact(slices.Clone(track))) == 1 {
-			v.Set(reflect.ValueOf(track[:1]))
-		}
-	case reflect.Pointer:
-		if !v.IsNil() {
-			settle(v.Elem())
-		}
-	}
+var tip = runstatus.MainLoopTip{
+	Corners: []runstatus.Point{{X: -6.5, Y: -5.2}, {X: 3.25, Y: 0}, {X: -6.5, Y: 5.2}, {X: -4.29, Y: 0}},
+	Outline: 1.3,
 }

@@ -94,7 +94,7 @@ func (s *Server) graph(detail string) http.HandlerFunc {
 			return
 		}
 		asked := r.URL.Query()
-		p := page{Title: c.Name + " graph", Back: &link{"/cores/" + c.Name, c.Name}, Core: view(c), Scripts: []string{"followed.js", "mainloop.js", "graph.js"}}
+		p := page{Title: c.Name + " graph", Back: &link{"/cores/" + c.Name, c.Name}, Core: view(c), Scripts: []string{"pointedcard.js", "followed.js", "mainloop.js", "graph.js"}}
 		args := map[string]any{"detail": detail}
 		if slices.Contains(drawnForARoom, detail) {
 			args = followedArgs(detail, asked, lastRoom(r))

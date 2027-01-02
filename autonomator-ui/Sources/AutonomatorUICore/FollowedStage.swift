@@ -135,14 +135,14 @@ public struct FollowedQuestions: Sendable {
     private var told: FollowedAsked?
     private var next: FollowedAsked?
     private var answered = true
-    private let narrowest: Int
+    private static let narrowest = 340
 
-    public init(narrowest: Int = 340) { self.narrowest = narrowest }
+    public init() {}
 
     public mutating func asks(_ question: FollowedAsked, in room: CGSize) -> FollowedAsked? {
         guard room.width > 0, room.height > 0 else { return nil }
         var sized = question
-        (sized.width, sized.height) = (max(narrowest, Int(room.width)), Int(room.height))
+        (sized.width, sized.height) = (max(Self.narrowest, Int(room.width)), Int(room.height))
         next = sized
         return tells()
     }

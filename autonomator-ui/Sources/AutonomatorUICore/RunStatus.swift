@@ -14,7 +14,8 @@ extension RunStatus {
     }
 
     public static func read(_ line: Data) -> RunStatus? {
-        guard let status = try? decode(line), status.schemaVersion == supportedSchemaVersion, !status.nodes.isEmpty
+        guard let status = try? decode(line), status.schemaVersion == supportedSchemaVersion,
+            !status.nodes.isEmpty || status.graph?.mainLoop != nil
         else { return nil }
         return status
     }

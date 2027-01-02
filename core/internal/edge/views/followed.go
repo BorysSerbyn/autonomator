@@ -12,7 +12,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/automationslayout"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/followedlayout"
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/mainlooplayout"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -21,9 +20,8 @@ import (
 )
 
 const (
-	leastWidth         = 340
-	leastMainLoopWidth = 300
-	leastHeight        = 200
+	leastWidth  = 340
+	leastHeight = 200
 )
 
 func CheckFollowed(detail runstatus.Detail, asked runstatus.FollowedAsked) error {
@@ -39,7 +37,7 @@ func CheckFollowed(detail runstatus.Detail, asked runstatus.FollowedAsked) error
 	return nil
 }
 
-func Following(detail runstatus.Detail, s *engine.StatusFacts) func(runstatus.FollowedAsked) *runstatus.Status {
+func Following(s *engine.StatusFacts) func(runstatus.FollowedAsked) *runstatus.Status {
 	is := s.Status
 	is.Nodes = slices.Clone(s.Nodes[:min(1, len(s.Nodes))])
 	is.Graph = &runstatus.Graph{Legend: []runstatus.LegendGroup{}, Views: viewsWith(s.DevMode)}
@@ -47,35 +45,23 @@ func Following(detail runstatus.Detail, s *engine.StatusFacts) func(runstatus.Fo
 		is.Nodes[i].Summary = nodeSummary(is.Nodes[i])
 		is.Nodes[i].TendedBy, is.Nodes[i].Problems, is.Nodes[i].ProblemsBelow = nil, nil, nil
 	}
-	least := leastWidth
-	var draw func(runstatus.FollowedAsked, *runstatus.Graph)
-	asFollowed := func(draw func(runstatus.FollowedAsked) *runstatus.Followed) func(runstatus.FollowedAsked, *runstatus.Graph) {
-		return func(asked runstatus.FollowedAsked, on *runstatus.Graph) {
-			on.Followed = draw(asked)
-			on.Width, on.Height = on.Followed.Width, on.Followed.Height
-		}
-	}
+	var draw func(runstatus.FollowedAsked) *runstatus.Followed
 	switch now := time.Now(); {
-	case detail == runstatus.DetailMainLoop:
-		least = leastMainLoopWidth
-		draw = func(asked runstatus.FollowedAsked, on *runstatus.Graph) {
-			on.MainLoop = mainlooplayout.Draw(asked)
-			on.Width, on.Height = float64(asked.Width), on.MainLoop.Height[0]
-		}
 	case len(s.Nodes) > 0 && s.Evaluators != nil:
 		model := (&followed{facts: s.Evaluators, nodes: byKey(s.Nodes), groups: groupsBelowHead(s.Nodes), now: now}).model(words.Capitalize(is.Nodes[0].Summary))
-		draw = asFollowed(func(asked runstatus.FollowedAsked) *runstatus.Followed { return followedlayout.Draw(model, asked) })
+		draw = func(asked runstatus.FollowedAsked) *runstatus.Followed { return followedlayout.Draw(model, asked) }
 	case len(s.Nodes) > 0 && s.Automations != nil:
 		model := (&atWork{s.Automations, now}).model()
-		draw = asFollowed(func(asked runstatus.FollowedAsked) *runstatus.Followed { return automationslayout.Draw(model, asked) })
+		draw = func(asked runstatus.FollowedAsked) *runstatus.Followed { return automationslayout.Draw(model, asked) }
 	default:
 		is.Graph.Nothing = "There's nothing to draw until the daemon responds."
 		return func(runstatus.FollowedAsked) *runstatus.Status { return &is }
 	}
 	return func(asked runstatus.FollowedAsked) *runstatus.Status {
 		drawn, graph := is, *is.Graph
-		asked.Width, asked.Height = max(least, asked.Width), max(leastHeight, asked.Height)
-		draw(asked, &graph)
+		asked.Width, asked.Height = max(leastWidth, asked.Width), max(leastHeight, asked.Height)
+		graph.Followed = draw(asked)
+		graph.Width, graph.Height = graph.Followed.Width, graph.Followed.Height
 		drawn.Graph = &graph
 		return &drawn
 	}

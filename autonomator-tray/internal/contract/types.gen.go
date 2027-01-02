@@ -1163,17 +1163,21 @@ type RunStatusLoops struct {
 }
 
 type RunStatusMainLoop struct {
-	Asked   RunStatusFollowedAsked   `json:"asked"`
-	Moments int                      `json:"moments"`
-	Views   []RunStatusGraphKind     `json:"views"`
-	Says    string                   `json:"says"`
-	Height  []float64                `json:"height"`
-	Tints   []RunStatusMainLoopLine  `json:"tints"`
-	Light   RunStatusMainLoopLight   `json:"light"`
-	Bands   []RunStatusMainLoopLine  `json:"bands"`
-	Arrows  []RunStatusMainLoopLine  `json:"arrows"`
-	Shapes  []RunStatusMainLoopShape `json:"shapes"`
-	Pace    RunStatusMainLoopPace    `json:"pace"`
+	Asked   RunStatusFollowedAsked           `json:"asked"`
+	Foot    int                              `json:"foot"`
+	Views   []RunStatusGraphKind             `json:"views"`
+	Says    string                           `json:"says"`
+	Height  []float64                        `json:"height"`
+	Tints   []RunStatusMainLoopLine          `json:"tints"`
+	Light   RunStatusMainLoopLight           `json:"light"`
+	Bands   []RunStatusMainLoopLine          `json:"bands"`
+	Arrows  []RunStatusMainLoopLine          `json:"arrows"`
+	Shapes  []RunStatusMainLoopShape         `json:"shapes"`
+	Pace    RunStatusMainLoopPace            `json:"pace"`
+	Tones   map[string]RunStatusMainLoopTone `json:"tones"`
+	Veil    float64                          `json:"veil"`
+	Outline float64                          `json:"outline"`
+	Tip     RunStatusMainLoopTip             `json:"tip"`
 }
 
 type RunStatusMainLoopBox struct {
@@ -1245,6 +1249,16 @@ type RunStatusMainLoopText struct {
 	Align []float64 `json:"align"`
 	Bold  bool      `json:"bold,omitempty"`
 	Tone  string    `json:"tone"`
+}
+
+type RunStatusMainLoopTip struct {
+	Corners []RunStatusPoint `json:"corners"`
+	Outline float64          `json:"outline"`
+}
+
+type RunStatusMainLoopTone struct {
+	Light string `json:"light"`
+	Dark  string `json:"dark"`
 }
 
 type RunStatusNode struct {

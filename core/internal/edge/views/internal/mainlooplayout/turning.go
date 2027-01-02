@@ -57,8 +57,8 @@ type turning struct {
 }
 
 func newTurning(in room) *turning {
-	t := &turning{room: in, rings: asRings(in), hourglass: asHourglass(in), touches: map[*carried][]float64{}, swings: map[*role]float64{}}
-	t.swingInside()
+	t := &turning{room: in, rings: asRings(in), hourglass: asHourglass(in), touches: map[*carried][]float64{}}
+	t.swings = t.swingsInside()
 	for i := range measured + 1 {
 		p := float64(i) / measured
 		parts := t.partsAt(p)
@@ -73,30 +73,25 @@ func newTurning(in room) *turning {
 	return t
 }
 
-func (t *turning) swingInside() {
-	swung := func(p, all float64) map[*role]moving {
-		for _, of := range roles {
-			t.swings[of] = all
-		}
-		return t.partsAt(p)
+func (t *turning) swingsInside() map[*role]float64 {
+	swings := map[*role]float64{}
+	for _, of := range roles {
+		swings[of] = 1
 	}
-	least := map[*role]float64{}
 	for i := range measured + 1 {
 		p := float64(i) / measured
-		still, whole, height := swung(p, 0), swung(p, 1), between(t.rings.height, t.hourglass.height, t.grown(p))
-		for _, of := range roles {
-			room, by := still[of].at.y, still[of].at.y-whole[of].at.y
+		height := between(t.rings.height, t.hourglass.height, t.grown(p))
+		for of, is := range t.withoutSwings(p) {
+			room, by := is.at.y, -is.swing
 			if by < 0 {
 				room, by = height-room, -by
 			}
-			if room -= still[of].height/2 + edgeKept; by > room {
-				least[of] = max(least[of], 1-max(0, room)/by)
+			if room -= is.height/2 + edgeKept; by > room {
+				swings[of] = min(swings[of], max(0, room)/by)
 			}
 		}
 	}
-	for _, of := range roles {
-		t.swings[of] = 1 - least[of]
-	}
+	return swings
 }
 
 func (t *turning) clear(c *carried, p, reach float64) float64 {
@@ -120,15 +115,24 @@ func (t *turning) centreAt(p float64) spot {
 
 type moving struct {
 	part
-	turned float64
+	turned, swing float64
 }
 
 func (t *turning) partsAt(p float64) map[*role]moving {
+	parts := t.withoutSwings(p)
+	for of, is := range parts {
+		is.at.y += is.swing * t.swings[of]
+		parts[of] = is
+	}
+	return parts
+}
+
+func (t *turning) withoutSwings(p float64) map[*role]moving {
 	centre, parts := t.centreAt(p), map[*role]moving{}
 	from, to := t.rings.parts[sequencer], t.hourglass.parts[sequencer]
 	stands := window{squeeze.from, between(squeeze.from, squeeze.to, 0.8)}.eased(p)
 	middle := part{role: sequencer, at: centre, width: squeezed(from.width, to.width, p), height: squeezed(from.height, to.height, p)}
-	parts[sequencer] = moving{middle, stands}
+	parts[sequencer] = moving{part: middle, turned: stands}
 	gap := between(24, t.hourglass.gapBeside(sequencer, hooks), smooth(window{squeeze.from, rests.to}.share(p)))
 	for _, of := range roles {
 		if of == sequencer {
@@ -145,8 +149,8 @@ func (t *turning) partsAt(p float64) map[*role]moving {
 			end.x = math.Copysign(middle.width/2+gap+is.width/2, end.x)
 		}
 		at, swing := t.onItsWay(of, start, end, p)
-		is.at = centre.plus(at).plus(spot{0, swing * t.swings[of]})
-		parts[of] = moving{is, turned}
+		is.at = centre.plus(at)
+		parts[of] = moving{is, turned, swing}
 	}
 	return parts
 }

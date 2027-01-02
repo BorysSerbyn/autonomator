@@ -55,10 +55,10 @@ func lastRoom(r *http.Request) room {
 }
 
 func followedArgs(detail string, asked url.Values, is room) map[string]any {
-	if detail == mainLoopDetail {
-		return map[string]any{"detail": detail, "width": is.width, "height": is.height - mainLoopFoot}
-	}
 	args := map[string]any{"detail": detail, "width": is.width, "height": is.height}
+	if detail == mainLoopDetail {
+		return args
+	}
 	if of := asked.Get("of"); of != "" {
 		args["graph"] = of
 	}

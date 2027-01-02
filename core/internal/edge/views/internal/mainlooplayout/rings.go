@@ -130,8 +130,7 @@ func (r *rings) sources(side float64) {
 	}
 	above, below := mutationSources.listed(columns, size, pitch, 8, 25, tonePaper), jobSources.listed(1, size, pitch, 8, 25, tonePaper)
 	above.spread, below.spread = ringsSpread, ringsSpread
-	r.list(above, r.put(-along, 0).plus(spot{0, 5 - above.tall()/2}))
-	r.list(below, r.put(along, 0).plus(spot{0, 5 - below.tall()/2}))
+	up := func(l listed) spot { return spot{0, 5.5 - (l.height()+l.pitch)/2} }
+	r.list(above, r.put(-along, 0).plus(up(above)))
+	r.list(below, r.put(along, 0).plus(up(below)))
 }
-
-func (l listed) tall() float64 { return 24 + float64(len(l.columns[0]))*l.pitch }

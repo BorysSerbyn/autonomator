@@ -39,7 +39,7 @@ func (v *view) put(p part, at spot) part {
 
 func (v *view) centre() spot { return v.parts[sequencer].at }
 
-func still(value float64) runstatus.Track { return runstatus.Track{value} }
+func still(value float64) runstatus.Track { return runstatus.Track{hundredths(value)} }
 
 func (v *view) text(text string, at spot, size, align float64, tone string) *runstatus.MainLoopText {
 	is := &runstatus.MainLoopText{Text: text, X: still(at.x), Y: still(at.y), Size: still(size), Align: still(align), Tone: tone}

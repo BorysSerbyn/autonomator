@@ -4923,7 +4923,8 @@ components:
           $ref: '#/components/schemas/RunStatusMainLoop'
           description: |-
             MainLoop is the whole drawing, with detail main-loop: how the app works,
-            as one loop, in two views. Nodes then has only the first.
+            as one loop, in two views. It depends only on
+            the room it's drawn for: there are no Nodes then, and no ValidUntil.
         nothing:
           description: |-
             Nothing says why there's nothing in the drawing, when there isn't, to
@@ -5325,24 +5326,25 @@ components:
         bands:
           description: |-
             Bands are wide lines drawn over the light as one layer, which as a whole is
-            half see-through: two that cross don't darken each other.
+            as see-through as Veil says: two that cross don't darken each other.
           items:
             $ref: '#/components/schemas/RunStatusMainLoopLine'
           type: array
+        foot:
+          description: |-
+            Foot is how much of the height asked for is kept free below the drawing, for
+            the button that turns it.
+          type: integer
         height:
           $ref: '#/components/schemas/RunStatusTrack'
           description: |-
             Height is the drawing's own. It's as wide as what was asked, and scrolled
-            down where it's higher than that.
+            down where it's higher than what's left above Foot.
         light:
           $ref: '#/components/schemas/RunStatusMainLoopLight'
-        moments:
-          description: |-
-            Moments is how many there are from the first of Views to the second, both
-            included, evenly spaced. Each Track has a value for every one of them, or
-            a single one if it never changes. What's shown between two moments is as
-            far between their values.
-          type: integer
+        outline:
+          description: Outline is how thick the line around a box is.
+          type: number
         pace:
           $ref: '#/components/schemas/RunStatusMainLoopPace'
         says:
@@ -5358,14 +5360,31 @@ components:
           items:
             $ref: '#/components/schemas/RunStatusMainLoopLine'
           type: array
+        tip:
+          $ref: '#/components/schemas/RunStatusMainLoopTip'
+          description: Tip is an arrow's, in the colour that the arrow has there.
+        tones:
+          additionalProperties:
+            $ref: '#/components/schemas/RunStatusMainLoopTone'
+          description: |-
+            Tones are its colours, by the names that the rest gives: also page, which is
+            behind it all, button, and green, yellow, red and grey, the light's.
+          type: object
+        veil:
+          description: Veil is how much the layer of Bands shows.
+          type: number
         views:
-          description: 'Views are the two it turns into each other: the first is shown at first.'
+          description: |-
+            Views are the two it turns into each other: the first is shown at first. Each
+            Track has a value for every moment from the first to the second, both
+            included, evenly spaced, or a single one if it never changes. What's shown
+            between two moments is as far between their values.
           items:
             $ref: '#/components/schemas/RunStatusGraphKind'
           type: array
       required:
         - asked
-        - moments
+        - foot
         - views
         - says
         - height
@@ -5375,6 +5394,10 @@ components:
         - arrows
         - shapes
         - pace
+        - tones
+        - veil
+        - outline
+        - tip
       type: object
     RunStatusMainLoopBox:
       additionalProperties: false
@@ -5383,57 +5406,11 @@ components:
           $ref: '#/components/schemas/RunStatusTrack'
         outline:
           description: Outline is the tone of the line around it; absent for none.
-          enum:
-            - writer
-            - state
-            - dispatcher
-            - outside
-            - middle
-            - writerPale
-            - statePale
-            - dispatcherPale
-            - outsidePale
-            - middlePale
-            - writerVeil
-            - stateVeil
-            - dispatcherVeil
-            - outsideVeil
-            - middleVeil
-            - page
-            - paper
-            - line
-            - text
-            - second
-            - onMiddle
-            - onMiddleSoft
           type: string
         radius:
           $ref: '#/components/schemas/RunStatusTrack'
           description: Radius is its corners'.
         tone:
-          enum:
-            - writer
-            - state
-            - dispatcher
-            - outside
-            - middle
-            - writerPale
-            - statePale
-            - dispatcherPale
-            - outsidePale
-            - middlePale
-            - writerVeil
-            - stateVeil
-            - dispatcherVeil
-            - outsideVeil
-            - middleVeil
-            - page
-            - paper
-            - line
-            - text
-            - second
-            - onMiddle
-            - onMiddleSoft
           type: string
         width:
           $ref: '#/components/schemas/RunStatusTrack'
@@ -5495,29 +5472,6 @@ components:
         size:
           type: number
         tone:
-          enum:
-            - writer
-            - state
-            - dispatcher
-            - outside
-            - middle
-            - writerPale
-            - statePale
-            - dispatcherPale
-            - outsidePale
-            - middlePale
-            - writerVeil
-            - stateVeil
-            - dispatcherVeil
-            - outsideVeil
-            - middleVeil
-            - page
-            - paper
-            - line
-            - text
-            - second
-            - onMiddle
-            - onMiddleSoft
           type: string
         x:
           $ref: '#/components/schemas/RunStatusTrack'
@@ -5571,29 +5525,6 @@ components:
           $ref: '#/components/schemas/RunStatusTrack'
         from:
           description: From and To are the tones it goes from and to, evenly, along Along.
-          enum:
-            - writer
-            - state
-            - dispatcher
-            - outside
-            - middle
-            - writerPale
-            - statePale
-            - dispatcherPale
-            - outsidePale
-            - middlePale
-            - writerVeil
-            - stateVeil
-            - dispatcherVeil
-            - outsideVeil
-            - middleVeil
-            - page
-            - paper
-            - line
-            - text
-            - second
-            - onMiddle
-            - onMiddleSoft
           type: string
         opacity:
           $ref: '#/components/schemas/RunStatusTrack'
@@ -5608,29 +5539,6 @@ components:
           $ref: '#/components/schemas/RunStatusTrack'
           description: Starts and Ends are how much of To is in its colour at either end of Along.
         to:
-          enum:
-            - writer
-            - state
-            - dispatcher
-            - outside
-            - middle
-            - writerPale
-            - statePale
-            - dispatcherPale
-            - outsidePale
-            - middlePale
-            - writerVeil
-            - stateVeil
-            - dispatcherVeil
-            - outsideVeil
-            - middleVeil
-            - page
-            - paper
-            - line
-            - text
-            - second
-            - onMiddle
-            - onMiddleSoft
           type: string
         width:
           $ref: '#/components/schemas/RunStatusTrack'
@@ -5728,29 +5636,6 @@ components:
         text:
           type: string
         tone:
-          enum:
-            - writer
-            - state
-            - dispatcher
-            - outside
-            - middle
-            - writerPale
-            - statePale
-            - dispatcherPale
-            - outsidePale
-            - middlePale
-            - writerVeil
-            - stateVeil
-            - dispatcherVeil
-            - outsideVeil
-            - middleVeil
-            - page
-            - paper
-            - line
-            - text
-            - second
-            - onMiddle
-            - onMiddleSoft
           type: string
         x:
           $ref: '#/components/schemas/RunStatusTrack'
@@ -5764,6 +5649,37 @@ components:
         - size
         - align
         - tone
+      type: object
+    RunStatusMainLoopTip:
+      additionalProperties: false
+      properties:
+        corners:
+          description: Corners are the tip's, from the arrow's end, where the arrow goes along X.
+          items:
+            $ref: '#/components/schemas/RunStatusPoint'
+          type: array
+        outline:
+          description: |-
+            Outline is how thick the line around it is, in its own colour and with round
+            corners.
+          type: number
+      required:
+        - corners
+        - outline
+      type: object
+    RunStatusMainLoopTone:
+      additionalProperties: false
+      properties:
+        dark:
+          type: string
+        light:
+          description: |-
+            Light and Dark are the colour in each theme: #rrggbb, or #rrggbbaa for one that's
+            see-through.
+          type: string
+      required:
+        - light
+        - dark
       type: object
     RunStatusNode:
       additionalProperties: false

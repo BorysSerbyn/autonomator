@@ -6,24 +6,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 )
 
-const (
-	toneWriter     = "writer"
-	toneState      = "state"
-	toneDispatcher = "dispatcher"
-	toneOutside    = "outside"
-	toneMiddle     = "middle"
-	tonePage       = "page"
-	tonePaper      = "paper"
-	toneLine       = "line"
-	toneText       = "text"
-	toneSecond     = "second"
-	toneOnMiddle   = "onMiddle"
-	toneSoft       = "onMiddleSoft"
-)
-
-func pale(tone string) string { return tone + "Pale" }
-func veil(tone string) string { return tone + "Veil" }
-
 type role struct {
 	name, says string
 	saysNarrow [2]string

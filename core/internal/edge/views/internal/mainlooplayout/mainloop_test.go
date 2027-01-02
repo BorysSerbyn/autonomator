@@ -17,18 +17,15 @@ const (
 )
 
 func TestTheMainLoopTurnsSmoothlyInsideItsRoom(t *testing.T) {
-	for _, room := range [][2]int{{300, 480}, {360, 640}, {390, 780}, {639, 500}, {640, 420}, {741, 620}, {1100, 700}, {2400, 1300}} {
+	for _, room := range [][2]int{{300, 530}, {360, 690}, {390, 830}, {639, 550}, {640, 470}, {741, 670}, {1100, 750}, {2400, 1350}} {
 		t.Run(fmt.Sprintf("%dx%d", room[0], room[1]), func(t *testing.T) {
 			d := mainlooplayout.Draw(runstatus.FollowedAsked{Width: room[0], Height: room[1]})
 			at := func(track runstatus.Track, frame int) float64 {
 				if len(track) == 1 {
 					return track[0]
 				}
-				if len(track) != d.Moments {
-					t.Fatalf("a track has %d values for %d moments", len(track), d.Moments)
-				}
-				p := float64(frame) / framesOfATurn * float64(d.Moments-1)
-				i := min(int(p), d.Moments-2)
+				p := float64(frame) / framesOfATurn * float64(len(track)-1)
+				i := min(int(p), len(track)-2)
 				return track[i] + (track[i+1]-track[i])*(p-float64(i))
 			}
 			jolt := func(x, y runstatus.Track, frame int) float64 {

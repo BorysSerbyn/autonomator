@@ -2,7 +2,7 @@ import AutonomatorUICore
 import Foundation
 
 @MainActor
-final class FollowedModel: ObservableObject, DrawnForARoom {
+final class FollowedModel: ObservableObject {
     private struct Place {
         let asked: FollowedAsked
         let scrolled: CGFloat
@@ -41,7 +41,7 @@ final class FollowedModel: ObservableObject, DrawnForARoom {
         if let question, let line = try? JSONEncoder().encode(question) { tells(line) }
     }
 
-    func hears(_ status: RunStatus?, _ drawing: FollowedDrawing?) {
+    func hears(_ drawing: FollowedDrawing?) {
         guard let drawing else {
             player.forgets()
             slide = nil

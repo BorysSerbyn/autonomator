@@ -7,34 +7,33 @@ import (
 )
 
 type MainLoop struct {
-	Asked   FollowedAsked   `json:"asked" desc:"Asked is what this answers."`
-	Moments int             `json:"moments" desc:"Moments is how many there are from the first of Views to the second, both\nincluded, evenly spaced. Each Track has a value for every one of them, or\na single one if it never changes. What's shown between two moments is as\nfar between their values."`
-	Views   []GraphKind     `json:"views" desc:"Views are the two it turns into each other: the first is shown at first."`
-	Says    string          `json:"says" desc:"Says is what it shows, for who can't see it."`
-	Height  Track           `json:"height" desc:"Height is the drawing's own. It's as wide as what was asked, and scrolled\ndown where it's higher than that."`
-	Tints   []MainLoopLine  `json:"tints" desc:"Tints are at the very back: each is filled, not drawn as a line."`
-	Light   MainLoopLight   `json:"light"`
-	Bands   []MainLoopLine  `json:"bands" desc:"Bands are wide lines drawn over the light as one layer, which as a whole is\nhalf see-through: two that cross don't darken each other."`
-	Arrows  []MainLoopLine  `json:"arrows" desc:"Arrows are drawn over the bands, each with a tip at its end."`
-	Shapes  []MainLoopShape `json:"shapes" desc:"Shapes are drawn over the arrows, in this order."`
-	Pace    MainLoopPace    `json:"pace"`
+	Asked   FollowedAsked           `json:"asked" desc:"Asked is what this answers."`
+	Foot    int                     `json:"foot" desc:"Foot is how much of the height asked for is kept free below the drawing, for\nthe button that turns it."`
+	Views   []GraphKind             `json:"views" desc:"Views are the two it turns into each other: the first is shown at first. Each\nTrack has a value for every moment from the first to the second, both\nincluded, evenly spaced, or a single one if it never changes. What's shown\nbetween two moments is as far between their values."`
+	Says    string                  `json:"says" desc:"Says is what it shows, for who can't see it."`
+	Height  Track                   `json:"height" desc:"Height is the drawing's own. It's as wide as what was asked, and scrolled\ndown where it's higher than what's left above Foot."`
+	Tints   []MainLoopLine          `json:"tints" desc:"Tints are at the very back: each is filled, not drawn as a line."`
+	Light   MainLoopLight           `json:"light"`
+	Bands   []MainLoopLine          `json:"bands" desc:"Bands are wide lines drawn over the light as one layer, which as a whole is\nas see-through as Veil says: two that cross don't darken each other."`
+	Arrows  []MainLoopLine          `json:"arrows" desc:"Arrows are drawn over the bands, each with a tip at its end."`
+	Shapes  []MainLoopShape         `json:"shapes" desc:"Shapes are drawn over the arrows, in this order."`
+	Pace    MainLoopPace            `json:"pace"`
+	Tones   map[string]MainLoopTone `json:"tones" desc:"Tones are its colours, by the names that the rest gives: also page, which is\nbehind it all, button, and green, yellow, red and grey, the light's."`
+	Veil    float64                 `json:"veil" desc:"Veil is how much the layer of Bands shows."`
+	Outline float64                 `json:"outline" desc:"Outline is how thick the line around a box is."`
+	Tip     MainLoopTip             `json:"tip" desc:"Tip is an arrow's, in the colour that the arrow has there."`
 }
 
 type Track []float64
 
-var mainLoopTones = []any{
-	"writer", "state", "dispatcher", "outside", "middle",
-	"writerPale", "statePale", "dispatcherPale", "outsidePale", "middlePale",
-	"writerVeil", "stateVeil", "dispatcherVeil", "outsideVeil", "middleVeil",
-	"page", "paper", "line", "text", "second", "onMiddle", "onMiddleSoft",
+type MainLoopTone struct {
+	Light string `json:"light" desc:"Light and Dark are the colour in each theme: #rrggbb, or #rrggbbaa for one that's\nsee-through."`
+	Dark  string `json:"dark"`
 }
 
-func inTones(s *jsonschema.Schema, properties ...string) {
-	for _, name := range properties {
-		if p, ok := s.Properties.Get(name); ok {
-			p.Enum = mainLoopTones
-		}
-	}
+type MainLoopTip struct {
+	Corners []Point `json:"corners" desc:"Corners are the tip's, from the arrow's end, where the arrow goes along X."`
+	Outline float64 `json:"outline" desc:"Outline is how thick the line around it is, in its own colour and with round\ncorners."`
 }
 
 type MainLoopLight struct {
@@ -56,8 +55,6 @@ type MainLoopLine struct {
 	Opacity Track           `json:"opacity"`
 	Both    bool            `json:"both,omitempty" desc:"Both is true for an arrow with a tip at its start too."`
 }
-
-func (MainLoopLine) JSONSchemaExtend(s *jsonschema.Schema) { inTones(s, "from", "to") }
 
 type MainLoopPoint struct {
 	X Track `json:"x"`
@@ -81,8 +78,6 @@ type MainLoopBox struct {
 	Outline string `json:"outline,omitempty" desc:"Outline is the tone of the line around it; absent for none."`
 }
 
-func (MainLoopBox) JSONSchemaExtend(s *jsonschema.Schema) { inTones(s, "tone", "outline") }
-
 type MainLoopIcon struct {
 	Name string  `json:"name" desc:"Name is one of those of a Graph's Icon."`
 	X    Track   `json:"x" desc:"X and Y are its middle."`
@@ -91,10 +86,7 @@ type MainLoopIcon struct {
 	Tone string  `json:"tone"`
 }
 
-func (MainLoopIcon) JSONSchemaExtend(s *jsonschema.Schema) {
-	icons.OnlyNamed(s, "name")
-	inTones(s, "tone")
-}
+func (MainLoopIcon) JSONSchemaExtend(s *jsonschema.Schema) { icons.OnlyNamed(s, "name") }
 
 type MainLoopText struct {
 	Text  string `json:"text"`
@@ -105,8 +97,6 @@ type MainLoopText struct {
 	Bold  bool   `json:"bold,omitempty"`
 	Tone  string `json:"tone"`
 }
-
-func (MainLoopText) JSONSchemaExtend(s *jsonschema.Schema) { inTones(s, "tone") }
 
 type MainLoopPace struct {
 	Takes   int     `json:"takes" desc:"Takes is how long turning takes at full speed, and Ramp how long it takes\nto come from Starts of it, from standing still, to all of it. All are in\nmilliseconds but Starts and Dims."`

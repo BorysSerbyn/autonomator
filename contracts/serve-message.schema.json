@@ -1616,7 +1616,7 @@
         },
         "mainLoop": {
           "$ref": "#/$defs/RunStatusMainLoop",
-          "description": "MainLoop is the whole drawing, with detail main-loop: how the app works,\nas one loop, in two views. Nodes then has only the first."
+          "description": "MainLoop is the whole drawing, with detail main-loop: how the app works,\nas one loop, in two views. It depends only on\nthe room it's drawn for: there are no Nodes then, and no ValidUntil."
         },
         "nothing": {
           "type": "string",
@@ -2025,16 +2025,16 @@
           "$ref": "#/$defs/RunStatusFollowedAsked",
           "description": "Asked is what this answers."
         },
-        "moments": {
+        "foot": {
           "type": "integer",
-          "description": "Moments is how many there are from the first of Views to the second, both\nincluded, evenly spaced. Each Track has a value for every one of them, or\na single one if it never changes. What's shown between two moments is as\nfar between their values."
+          "description": "Foot is how much of the height asked for is kept free below the drawing, for\nthe button that turns it."
         },
         "views": {
           "items": {
             "$ref": "#/$defs/RunStatusGraphKind"
           },
           "type": "array",
-          "description": "Views are the two it turns into each other: the first is shown at first."
+          "description": "Views are the two it turns into each other: the first is shown at first. Each\nTrack has a value for every moment from the first to the second, both\nincluded, evenly spaced, or a single one if it never changes. What's shown\nbetween two moments is as far between their values."
         },
         "says": {
           "type": "string",
@@ -2042,7 +2042,7 @@
         },
         "height": {
           "$ref": "#/$defs/RunStatusTrack",
-          "description": "Height is the drawing's own. It's as wide as what was asked, and scrolled\ndown where it's higher than that."
+          "description": "Height is the drawing's own. It's as wide as what was asked, and scrolled\ndown where it's higher than what's left above Foot."
         },
         "tints": {
           "items": {
@@ -2059,7 +2059,7 @@
             "$ref": "#/$defs/RunStatusMainLoopLine"
           },
           "type": "array",
-          "description": "Bands are wide lines drawn over the light as one layer, which as a whole is\nhalf see-through: two that cross don't darken each other."
+          "description": "Bands are wide lines drawn over the light as one layer, which as a whole is\nas see-through as Veil says: two that cross don't darken each other."
         },
         "arrows": {
           "items": {
@@ -2077,13 +2077,32 @@
         },
         "pace": {
           "$ref": "#/$defs/RunStatusMainLoopPace"
+        },
+        "tones": {
+          "additionalProperties": {
+            "$ref": "#/$defs/RunStatusMainLoopTone"
+          },
+          "type": "object",
+          "description": "Tones are its colours, by the names that the rest gives: also page, which is\nbehind it all, button, and green, yellow, red and grey, the light's."
+        },
+        "veil": {
+          "type": "number",
+          "description": "Veil is how much the layer of Bands shows."
+        },
+        "outline": {
+          "type": "number",
+          "description": "Outline is how thick the line around a box is."
+        },
+        "tip": {
+          "$ref": "#/$defs/RunStatusMainLoopTip",
+          "description": "Tip is an arrow's, in the colour that the arrow has there."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "asked",
-        "moments",
+        "foot",
         "views",
         "says",
         "height",
@@ -2092,7 +2111,11 @@
         "bands",
         "arrows",
         "shapes",
-        "pace"
+        "pace",
+        "tones",
+        "veil",
+        "outline",
+        "tip"
       ]
     },
     "RunStatusMainLoopBox": {
@@ -2115,58 +2138,10 @@
           "description": "Radius is its corners'."
         },
         "tone": {
-          "type": "string",
-          "enum": [
-            "writer",
-            "state",
-            "dispatcher",
-            "outside",
-            "middle",
-            "writerPale",
-            "statePale",
-            "dispatcherPale",
-            "outsidePale",
-            "middlePale",
-            "writerVeil",
-            "stateVeil",
-            "dispatcherVeil",
-            "outsideVeil",
-            "middleVeil",
-            "page",
-            "paper",
-            "line",
-            "text",
-            "second",
-            "onMiddle",
-            "onMiddleSoft"
-          ]
+          "type": "string"
         },
         "outline": {
           "type": "string",
-          "enum": [
-            "writer",
-            "state",
-            "dispatcher",
-            "outside",
-            "middle",
-            "writerPale",
-            "statePale",
-            "dispatcherPale",
-            "outsidePale",
-            "middlePale",
-            "writerVeil",
-            "stateVeil",
-            "dispatcherVeil",
-            "outsideVeil",
-            "middleVeil",
-            "page",
-            "paper",
-            "line",
-            "text",
-            "second",
-            "onMiddle",
-            "onMiddleSoft"
-          ],
           "description": "Outline is the tone of the line around it; absent for none."
         }
       },
@@ -2235,31 +2210,7 @@
           "type": "number"
         },
         "tone": {
-          "type": "string",
-          "enum": [
-            "writer",
-            "state",
-            "dispatcher",
-            "outside",
-            "middle",
-            "writerPale",
-            "statePale",
-            "dispatcherPale",
-            "outsidePale",
-            "middlePale",
-            "writerVeil",
-            "stateVeil",
-            "dispatcherVeil",
-            "outsideVeil",
-            "middleVeil",
-            "page",
-            "paper",
-            "line",
-            "text",
-            "second",
-            "onMiddle",
-            "onMiddleSoft"
-          ]
+          "type": "string"
         }
       },
       "additionalProperties": false,
@@ -2316,58 +2267,10 @@
         },
         "from": {
           "type": "string",
-          "enum": [
-            "writer",
-            "state",
-            "dispatcher",
-            "outside",
-            "middle",
-            "writerPale",
-            "statePale",
-            "dispatcherPale",
-            "outsidePale",
-            "middlePale",
-            "writerVeil",
-            "stateVeil",
-            "dispatcherVeil",
-            "outsideVeil",
-            "middleVeil",
-            "page",
-            "paper",
-            "line",
-            "text",
-            "second",
-            "onMiddle",
-            "onMiddleSoft"
-          ],
           "description": "From and To are the tones it goes from and to, evenly, along Along."
         },
         "to": {
-          "type": "string",
-          "enum": [
-            "writer",
-            "state",
-            "dispatcher",
-            "outside",
-            "middle",
-            "writerPale",
-            "statePale",
-            "dispatcherPale",
-            "outsidePale",
-            "middlePale",
-            "writerVeil",
-            "stateVeil",
-            "dispatcherVeil",
-            "outsideVeil",
-            "middleVeil",
-            "page",
-            "paper",
-            "line",
-            "text",
-            "second",
-            "onMiddle",
-            "onMiddleSoft"
-          ]
+          "type": "string"
         },
         "along": {
           "items": {
@@ -2509,31 +2412,7 @@
           "type": "boolean"
         },
         "tone": {
-          "type": "string",
-          "enum": [
-            "writer",
-            "state",
-            "dispatcher",
-            "outside",
-            "middle",
-            "writerPale",
-            "statePale",
-            "dispatcherPale",
-            "outsidePale",
-            "middlePale",
-            "writerVeil",
-            "stateVeil",
-            "dispatcherVeil",
-            "outsideVeil",
-            "middleVeil",
-            "page",
-            "paper",
-            "line",
-            "text",
-            "second",
-            "onMiddle",
-            "onMiddleSoft"
-          ]
+          "type": "string"
         }
       },
       "additionalProperties": false,
@@ -2545,6 +2424,44 @@
         "size",
         "align",
         "tone"
+      ]
+    },
+    "RunStatusMainLoopTip": {
+      "properties": {
+        "corners": {
+          "items": {
+            "$ref": "#/$defs/RunStatusPoint"
+          },
+          "type": "array",
+          "description": "Corners are the tip's, from the arrow's end, where the arrow goes along X."
+        },
+        "outline": {
+          "type": "number",
+          "description": "Outline is how thick the line around it is, in its own colour and with round\ncorners."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "corners",
+        "outline"
+      ]
+    },
+    "RunStatusMainLoopTone": {
+      "properties": {
+        "light": {
+          "type": "string",
+          "description": "Light and Dark are the colour in each theme: #rrggbb, or #rrggbbaa for one that's\nsee-through."
+        },
+        "dark": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "light",
+        "dark"
       ]
     },
     "RunStatusNode": {
