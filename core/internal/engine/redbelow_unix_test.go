@@ -15,6 +15,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/datasets"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -27,15 +28,15 @@ func (w listening) due(name string, at time.Time) (goes func() error) {
 	if def := n.runnable(); def.On != nil {
 		why = occurrence.Of(name, occurrence.OnEvent, event(at.Format(time.RFC3339Nano), def.On.Type, at))
 	}
-	j := dueJob(w.a, why)
-	return func() error { return w.goes(n, j.Why) }
+	dueJob(w.a, why)
+	return func() error { return w.goes(n, why) }
 }
 
 func (w listening) goes(n *automation, why occurrence.Actual) error {
 	ctx, cancel := context.WithTimeout(w.t.Context(), 20*time.Second)
 	defer cancel()
 	ask := newRunAsk(w.t.Context(), why, false, "", io.Discard)
-	_ = w.a.graph.disp.Take(ctx, *n.jobFor(why, ask))
+	must(w.t, w.a.graph.inside().Does(n.jobFor(why, ask)))
 	_, err := ask.wait(ctx)
 	return err
 }
@@ -184,7 +185,7 @@ func TestWhatStopsARunThatWaitsDoesTheSameWheneverItsNoticed(t *testing.T) {
 					_ = due()
 				} else {
 					holds := &appsClaimed{by: newAutomation("backup"), hold: []*ExternalApp{g.externalApp("photos")}}
-					worked(t, g.writer.apply(holds))
+					worked(t, g.apply(holds))
 					ran := make(chan error, 1)
 					due := w.due("acts", time.Now())
 					go func() { ran <- due() }()
@@ -192,7 +193,7 @@ func TestWhatStopsARunThatWaitsDoesTheSameWheneverItsNoticed(t *testing.T) {
 						return has(n, runstatus.OutcomeQueued)
 					})
 					c.goes(t, w.a)
-					worked(t, g.writer.apply(appsReleased{holds}))
+					worked(t, g.apply(appsReleased{holds}))
 					if err := <-ran; err == nil {
 						t.Error("it ran")
 					}
@@ -219,14 +220,14 @@ func TestWhatWaitsAsItsStreamIsPausedRunsOnceItsResumed(t *testing.T) {
 	n, tick := a.graph.automation("acts"), ticksOn(t, p)
 	streamIs := func(on bool) { ok(asked(a).SetEnabled(Streams, "cal", on))(t) }
 	holds := &appsClaimed{by: newAutomation("backup"), hold: []*ExternalApp{a.graph.externalApp("photos")}}
-	must(t, a.graph.writer.apply(holds))
+	must(t, a.graph.apply(holds))
 	p.prints("cal", []occurrence.Observed{event("1", "meeting.started", time.Now())})
 	waitUntil(t, "it waiting for its app", func() bool { return has(n, runstatus.OutcomeQueued) })
 	streamIs(false)
-	must(t, a.graph.writer.apply(appsReleased{holds}))
+	must(t, a.graph.apply(appsReleased{holds}))
 	waitUntil(t, "it no longer in line", func() bool { return !a.graph.runsOrWillRun("acts") })
 	tick(time.Now())
-	p.sequencer.Going.Wait()
+	p.a.graph.Going.Wait()
 	if gaps := ok(asked(a).Gaps("acts", time.Now()))(t); len(gotEvents(a, "acts")) != 0 || n.lastRun() != nil || len(gaps) != 0 || len(n.waits()) != 1 {
 		t.Fatalf("its stream paused, it ran for %v, with the gaps %v, and %v waits", gotEvents(a, "acts"), gaps, n.waits())
 	}
@@ -310,7 +311,7 @@ func TestARunAsksAgainWhatIsRedBelowItBeforeItGivesUp(t *testing.T) {
 	w.checks(cal)
 	is := *cal.reach.Load()
 	is.unreachable = "it was down"
-	worked(t, w.a.change(&changeOf[*Plugin]{cal, func(p *Plugin) error { return p.reach.holds(is) }}))
+	worked(t, w.a.change(&changeOf[*Plugin]{cal, func(w looper.Write, p *Plugin) error { return p.reach.Holds(w, is) }}))
 	if p := statusNow(cal).Red(); p == nil || !strings.Contains(p.What.String(), "can't be reached") {
 		t.Fatalf("down: %+v", p)
 	}

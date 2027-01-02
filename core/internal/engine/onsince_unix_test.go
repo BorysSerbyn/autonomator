@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -17,7 +18,9 @@ import (
 
 func clockReads(t *testing.T, a *App, at, back time.Time) {
 	t.Helper()
-	must(t, a.change(&changeOf[*clockStream]{a.graph.clock(), func(n *clockStream) error { return n.ticked.holds(timeRead{at: at, hadItsTurn: at, back: back}) }}))
+	must(t, a.change(&changeOf[*clockStream]{a.graph.clock(), func(w looper.Write, n *clockStream) error {
+		return n.ticked.Holds(w, timeRead{at: at, hadItsTurn: at, back: back})
+	}}))
 }
 
 func TestAnEventFromBeforeItWasResumedIsntActedOn(t *testing.T) {
@@ -75,7 +78,7 @@ func TestWhatCameDueWhileTheAppWasOffIsOwedThoughItsFileIsReadLate(t *testing.T)
 	}
 	c.goes()
 	c.at(hoursAgo(3).Add(time.Minute))
-	c.p.sequencer.Going.Wait()
+	c.p.a.graph.Going.Wait()
 	c.has(hours(3), hours(5, 4))
 }
 
@@ -129,9 +132,8 @@ func TestAWindowIsMissedOnceItClosesWithNothingHeard(t *testing.T) {
 			addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
 			addOnEvents(t, a, "check", "program.yaml", recordingHook+"expect: {schedule: \""+c.schedule+"\", grace: "+c.grace+"}\n", "true\n")
 			wasOnSince(t, a, "check", c.since)
-			if n := a.graph.automation("check"); !c.came.IsZero() {
-				_, err := n.g.streamLog("cal").New([]occurrence.Observed{{ID: "1", Type: "meeting.started", At: c.came}}, "", c.came)
-				must(t, err)
+			if !c.came.IsZero() {
+				cameOn(t, a, "cal", occurrence.Observed{ID: "1", Type: "meeting.started", At: c.came})
 			}
 			clockReads(t, a, c.now, c.back)
 			n := a.graph.automation("check")
@@ -221,8 +223,8 @@ func TestEachWindowNothingCameInRunsOnceWhatHeldItUpIsWellOrGetsItsLineAtAStop(t
 				for after := time.Duration(0); after <= 11*time.Minute; after += time.Minute {
 					tick(hoursAgo(at).Add(after))
 				}
-				p.sequencer.Going.Wait()
-				p.disp.Going.Wait()
+				p.a.graph.Going.Wait()
+				p.a.graph.Going.Wait()
 				want = append(want, "missed:"+occurrence.Key(hoursAgo(at)))
 			}
 			if waits := n.waits(); len(waits) != 3 {

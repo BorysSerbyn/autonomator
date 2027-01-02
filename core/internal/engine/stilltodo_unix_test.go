@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -95,7 +96,9 @@ func TestWhereverTheDaemonDiesATimeRunsOnceAndItsGapStays(t *testing.T) {
 				defer copying.Unlock()
 				left = append(left, copyOfTheData(t, a))
 			}
-			n.history().runs.Tells(dies)
+			sets(a.graph, func(w looper.Write) {
+				must(t, n.history().filed.Change(w, func(runs keptRuns) error { runs.Tells(dies); return nil }))
+			})
 			a.graph.afterEachChange(func([]string) { dies() })
 			c.goes(t, a)
 			copying.Lock()
@@ -110,7 +113,7 @@ func TestWhereverTheDaemonDiesATimeRunsOnceAndItsGapStays(t *testing.T) {
 					startDaemon(t, b, "sheet")
 					n := b.graph.automation("sheet")
 					waitUntil(t, "nothing left to do", func() bool {
-						return !n.catchesUp() && !b.graph.runsOrWillRun("sheet") && !slices.ContainsFunc(n.history().runs.Kept(), func(e history.Entry) bool { return !e.Ended() })
+						return !n.catchesUp() && !b.graph.runsOrWillRun("sheet") && !slices.ContainsFunc(n.history().runs().Kept(), func(e history.Entry) bool { return !e.Ended() })
 					})
 					ran := map[string]int{}
 					written, _ := os.ReadFile(filepath.Join(b.Layout.ProgramData("sheet"), "ran"))
@@ -204,7 +207,7 @@ func TestWhatWaitedAsTheDaemonStoppedRunsOnceOrIsRecordedWithItsGapWhateverChang
 				ctx, stop := context.WithCancel(context.Background())
 				t.Cleanup(stop)
 				p := begun(t, newPipeline(ctx, a))
-				if err := a.graph.writer.apply(&appsClaimed{by: newAutomation("backup"), hold: []*ExternalApp{a.graph.externalApp("photos")}}); err != nil {
+				if err := a.graph.apply(&appsClaimed{by: newAutomation("backup"), hold: []*ExternalApp{a.graph.externalApp("photos")}}); err != nil {
 					t.Fatal(err)
 				}
 				k.comes(t, p)
@@ -268,7 +271,7 @@ func TestARunWhoseTurnComesAsTheDaemonStopsDoesntBegin(t *testing.T) {
 	addOnEvents(t, a, "acts", "program.yaml", "executable: ./act\nwrites: false\n"+hourly, "echo ran >> ran\n")
 	ctx, stop := context.WithCancel(context.Background())
 	stop()
-	if err := a.graph.automation("acts").runFor(occurrence.At("acts", occurrence.OnEvent, hoursAgo(0)), nil).run(ctx); !errors.Is(err, errStopsFirst) || lastRunOf(a, "acts") != nil {
+	if err := a.graph.automation("acts").runFor(occurrence.At("acts", occurrence.OnEvent, hoursAgo(0)), nil).run(ctx, a.graph.startsItself); !errors.Is(err, errStopsFirst) || lastRunOf(a, "acts") != nil {
 		t.Fatalf("%v, recorded as %+v", err, lastRunOf(a, "acts"))
 	}
 }
@@ -293,7 +296,7 @@ func TestATimeStopsWaitingOnlyOnceALaterOneReplacesIt(t *testing.T) {
 	c.at(hoursAgo(3).Add(time.Minute))
 	waitUntil(t, "the later one replacing it, which is a gap then", func() bool { return waiting() == hours(3) && slices.Equal(c.gaps(), []string{hours(4)}) })
 	c.goes()
-	c.p.sequencer.Going.Wait()
+	c.p.a.graph.Going.Wait()
 }
 
 func TestATimeThatComesAsTheDaemonStopsWaitsOnRecord(t *testing.T) {
@@ -302,7 +305,9 @@ func TestATimeThatComesAsTheDaemonStopsWaitsOnRecord(t *testing.T) {
 	ctx, stop := context.WithCancel(context.Background())
 	stop()
 	n := a.graph.automation("acts")
-	dueJob(a, occurrence.At("acts", occurrence.OnEvent, hoursAgo(0))).Work.Does(ctx)
+	why := occurrence.At("acts", occurrence.OnEvent, hoursAgo(0))
+	dueJob(a, why)
+	n.runFor(why, nil).Does(ctx, a.graph.startsItself)
 	if waits := n.waits(); len(n.itsJobs()) > 0 || len(waits) != 1 || !waits[0].At().Equal(hoursAgo(0)) {
 		t.Fatalf("it ran as %+v, on record: %+v", n.itsJobs(), waits)
 	}
@@ -335,7 +340,7 @@ func TestAGapDismissedWhileALaterTimeWaitsStaysDismissedAfterAStop(t *testing.T)
 	ctx, stop := context.WithCancel(context.Background())
 	t.Cleanup(stop)
 	p := begun(t, newPipeline(ctx, a))
-	if err := a.graph.writer.apply(&appsClaimed{by: newAutomation("backup"), hold: []*ExternalApp{a.graph.externalApp("photos")}}); err != nil {
+	if err := a.graph.apply(&appsClaimed{by: newAutomation("backup"), hold: []*ExternalApp{a.graph.externalApp("photos")}}); err != nil {
 		t.Fatal(err)
 	}
 	c := &onTheClock{t: t, a: a, p: p, tick: ticksOn(t, p)}
@@ -449,12 +454,12 @@ func TestALineSaysWhetherEachRunCountedAsItWasQueuedAndWhichCatchUpItWasFor(t *t
 	must(t, a.change(&catchUpRequested{Name: "sheet", At: asked}))
 	waitUntil(t, "it runs", func() bool { return has(n, runstatus.OutcomeRunning) })
 	byHand := newRunAsk(t.Context(), occurrence.At("sheet", occurrence.Manual, time.Now()), false, "", io.Discard)
-	_ = p.disp.Take(t.Context(), *n.jobFor(byHand.occ, byHand))
+	must(t, p.a.graph.inside().Does(n.jobFor(byHand.occ, byHand)))
 	changeSetting(t, a, "automations.sheet.each-run", settings.EachRunSupersedes)
 	writeFile(t, filepath.Join(a.Layout.ProgramData("sheet"), "go"), "")
 	_, err := byHand.wait(t.Context())
 	must(t, err)
-	kept := n.history().runs.Kept()
+	kept := n.history().runs().Kept()
 	caughtUp, manual := kept[len(kept)-2], kept[len(kept)-1]
 	if !caughtUp.StandsAlone || caughtUp.AskedAt == nil || !caughtUp.AskedAt.Equal(asked) {
 		t.Errorf("the catch-up's line: %+v", caughtUp)

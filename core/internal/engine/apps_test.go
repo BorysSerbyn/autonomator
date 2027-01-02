@@ -13,13 +13,13 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
 func appFolder(t *testing.T, dir, running, start string) string {
@@ -290,14 +290,16 @@ func touch(t *testing.T, path string) {
 	}
 }
 
-func triedByTheDispatcher(t *testing.T, h Hook, until func() bool) {
+func triedByTheDispatcher(t *testing.T, h *looper.Hook, until func() bool) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	l := onALoopOfItsOwn(ctx)
-	gives(ctx, l, h)
+	g := h.Of().(thing).tendedBy().g
+	g.RunsUnder(ctx)
+	defer g.RunsUnder(context.Background())
+	g.inside().Fires(ctx, h)
 	eventually(t, h.Name()+" wasn't tried again", until)
 	cancel()
-	l.Going.Wait()
+	g.Going.Wait()
 }
 
 func shortAppWait(t *testing.T) {
@@ -310,7 +312,7 @@ func TestARunningScriptThatAnswersNeitherYesNorNoIsAnError(t *testing.T) {
 	a := testApp(t)
 	log := filepath.Join(t.TempDir(), "started")
 	addApp(t, a, "cal-app", "exit 3\n", "echo >> '"+log+"'\n", true)
-	if err := a.graph.writer.apply(&appsClaimed{use: []*ExternalApp{a.graph.externalApp("cal-app")}}); err != nil {
+	if err := a.graph.apply(&appsClaimed{use: []*ExternalApp{a.graph.externalApp("cal-app")}}); err != nil {
 		t.Fatal(err)
 	}
 	e := a.graph.externalApp("cal-app")
@@ -423,7 +425,7 @@ func TestTheRunningDaemonOpensTheAppsItKeepsOpenAndLeavesTheRest(t *testing.T) {
 	if n := starts(log); n != 1 {
 		t.Fatalf("opened %d times", n)
 	}
-	if r := a.graph.externalApp("other-app").keeper.lastRan(); r != (lastRun{}) {
+	if r := a.graph.externalApp("other-app").keeper.LastRan(); !r.IsZero() {
 		t.Fatalf("an app nothing keeps open had a run: %+v", r)
 	}
 }
@@ -482,7 +484,7 @@ func TestAnAppIsAskedOnlyByItsCheckWhetherItRuns(t *testing.T) {
 			t.Fatal("showing it ran its script")
 		}
 	}
-	e.running.Store(nil)
+	sets(a.graph, func(w looper.Write) { e.running.Store(w, nil) })
 	says(false, "hasn't been checked yet")
 	if err := checked("0"); err != nil {
 		t.Fatal(err)
@@ -494,7 +496,7 @@ func TestAnAppIsAskedOnlyByItsCheckWhetherItRuns(t *testing.T) {
 	says(true, "")
 	last := *e.running.Load()
 	last.at = last.at.Add(-answerStands)
-	e.running.Store(&last)
+	sets(a.graph, func(w looper.Write) { e.running.Store(w, &last) })
 	if err := checked("3"); err == nil {
 		t.Fatal("it still hasn't answered, and nothing says so")
 	}
@@ -527,8 +529,8 @@ func TestAnAppIsOpenedThoughItsRunningScriptDoesntAnswerOnce(t *testing.T) {
 	silent, up, log := filepath.Join(d, "silent"), filepath.Join(d, "up"), filepath.Join(d, "log")
 	addApp(t, a, "cal-app", "if [ -f '"+silent+"' ]; then rm '"+silent+"'; exit 3; fi\n[ -f '"+up+"' ] || exit 1\n", "echo >> '"+log+"'\ntouch '"+up+"'\n", true)
 	e := a.graph.externalApp("cal-app")
-	e.running.Store(&runningRead{running: false, at: time.Now()})
-	must(t, a.graph.writer.apply(&appsClaimed{use: []*ExternalApp{e}}))
+	sets(a.graph, func(w looper.Write) { e.running.Store(w, &runningRead{running: false, at: time.Now()}) })
+	must(t, a.graph.apply(&appsClaimed{use: []*ExternalApp{e}}))
 	writeFile(t, silent, "")
 	if err := actsOnItsGoal(a.graph, e); err != nil || starts(log) != 1 {
 		t.Errorf("started %d times: %v", starts(log), err)
@@ -546,7 +548,7 @@ func TestAnEventRunsAsSoonAsTheAppThatsOpenedForItsStreamIsOpen(t *testing.T) {
 		last := a.graph.automation("notes").lastRun()
 		return a.graph.theApp().heardAll.Load() != nil && last != nil && last.Outcome == runstatus.OutcomeSuccess
 	})
-	a.graph.sequencer.Going.Wait()
+	a.graph.Going.Wait()
 	for _, n := range notificationsOf(t, a) {
 		t.Errorf("it told %q", n.Title)
 	}

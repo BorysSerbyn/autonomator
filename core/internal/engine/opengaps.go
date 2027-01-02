@@ -1,12 +1,12 @@
 package engine
 
 import (
-	"context"
 	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
@@ -39,15 +39,15 @@ func (n *automation) toCatchUpOn() []openGap {
 	return n.toldOfGaps().toCatchUpOn(n.history().itsGaps(), n.openGaps(time.Now()))
 }
 
-func (n *automation) settlesItsGaps(context.Context, *App, tryAgain) (ownChange[*automation], error) {
+func (n *automation) settlesItsGaps(looper.Turn) (looper.Change[*automation], error) {
 	if !n.history().knowsItsGaps() || evaluating.Same(n.toldOfGaps(), n.toldNow()) && !n.isCaughtUp() {
 		return nil, nil
 	}
-	return func(n *automation) error {
+	return func(w looper.Write, n *automation) error {
 		if n.isCaughtUp() {
-			return n.endsCatchUp(false)
+			return n.endsCatchUp(w, false)
 		}
-		return n.told.holds(n.toldNow())
+		return n.told.Holds(w, n.toldNow())
 	}, nil
 }
 
@@ -58,15 +58,15 @@ func (n *automation) isCaughtUp() bool {
 	return c != nil && (c.Left == 0 || n.TakenIn() && n.runnable() == nil)
 }
 
-func (n *automation) endsCatchUp(stopped bool) error {
+func (n *automation) endsCatchUp(w looper.Write, stopped bool) error {
 	was := n.catchingUp()
 	if was == nil {
 		return nil
 	}
 	told := n.toldNow()
 	told.CatchUp = nil
-	n.told.Store(&told)
-	return n.caughtUp.holds(caughtUp{*was, stopped, time.Now()})
+	n.told.Store(w, &told)
+	return n.caughtUp.Holds(w, caughtUp{*was, stopped, time.Now()})
 }
 
 func (n *automation) catchesUp() bool { return n.toldOfGaps().CatchUp != nil }

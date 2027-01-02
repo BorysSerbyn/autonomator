@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 )
 
 func (l Layout) savedOfThings() map[string][]byte {
@@ -49,7 +50,7 @@ func (g *graph) readSaved() error {
 			logf("%v", err)
 		}
 	}
-	return g.changesSaved(func(is atomicfile.States) error { maps.Copy(is, read); return nil })
+	return g.changesSaved(func(_ looper.Write, is atomicfile.States) error { maps.Copy(is, read); return nil })
 }
 
 func (g *graph) keepsWhatCantBeRead(key, path string, stays bool) error {
@@ -74,19 +75,21 @@ func (g *graph) readsAs(key string, raw []byte) error {
 	if err := isEntries(raw); err != nil {
 		return err
 	}
-	o, mine := g.exists.At(key).(savedThing)
+	o, mine := g.thingAt(key).(savedThing)
 	if !mine {
 		return nil
 	}
 	another := newLike(o)
-	return another.restore(atomicfile.States{key: raw}, key)
+	return another.restore(looper.Write{}, atomicfile.States{key: raw}, key)
 }
 
 func newLike(o savedThing) savedThing {
 	return reflect.New(reflect.TypeOf(o).Elem()).Interface().(savedThing)
 }
 
-type savedUntaken struct{ value[atomicfile.States] }
+type savedUntaken struct {
+	looper.Value[atomicfile.States]
+}
 
 func (u *savedUntaken) all() atomicfile.States {
 	if is := u.Load(); is != nil {
@@ -95,23 +98,23 @@ func (u *savedUntaken) all() atomicfile.States {
 	return nil
 }
 
-type untakenChange func(is atomicfile.States) error
+type untakenChange func(w looper.Write, is atomicfile.States) error
 
-func (change untakenChange) apply(g *graph) error {
+func (change untakenChange) apply(w looper.Write, g *graph) error {
 	is := atomicfile.States{}
 	maps.Copy(is, g.untaken.all())
-	if err := change(is); err != nil {
+	if err := change(w, is); err != nil {
 		return err
 	}
-	return g.untaken.holds(is)
+	return g.untaken.Holds(w, is)
 }
 
-func (g *graph) changesSaved(change untakenChange) error { return g.writer.apply(change) }
+func (g *graph) changesSaved(change untakenChange) error { return g.apply(change) }
 
 func (g *graph) toSave(key string) ([]byte, error) {
 	var is []byte
 	var err error
-	g.state.Between(func() { is, err = g.saves(key) })
+	g.Between(func() { is, err = g.saves(key) })
 	return is, err
 }
 
@@ -120,7 +123,7 @@ func (g *graph) saves(key string) ([]byte, error) {
 	if raw, held := g.untaken.all()[key]; held {
 		is = raw
 	}
-	if o, mine := g.exists.At(key).(savedThing); mine {
+	if o, mine := g.thingAt(key).(savedThing); mine {
 		is = o.saved()
 	}
 	if is == nil {

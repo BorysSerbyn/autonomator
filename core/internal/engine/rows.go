@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 

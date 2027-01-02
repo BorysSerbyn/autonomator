@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 )
 
 func TestOneWriteOfFourThingsAHookHearsRunsItOnce(t *testing.T) {
@@ -15,13 +17,13 @@ func TestOneWriteOfFourThingsAHookHearsRunsItOnce(t *testing.T) {
 	trustedProgram(t, a, "sheet", "schedule: \"0 9 * * *\"\n", "true\n")
 	g := begun(t, newPipeline(t.Context(), a)).a.graph
 	n, ran := g.automation("sheet"), hooksThatRan(t, g)
-	must(t, g.writer.apply(&changeOf[*automation]{n, func(n *automation) error {
-		for _, piece := range []string{partOf(n.Key(), stillOwes), partOf(n.Key(), theJobs), partOf(n.history().Key(), theRuns), partOf(n.history().Key(), theUnfiled)} {
-			g.state.Moved(piece)
+	must(t, g.apply(&changeOf[*automation]{n, func(_ looper.Write, n *automation) error {
+		for _, piece := range []string{looper.PartOf(n.Key(), stillOwes), looper.PartOf(n.Key(), theJobs), looper.PartOf(n.history().Key(), theRuns), looper.PartOf(n.history().Key(), theUnfiled)} {
+			g.Moved(piece)
 		}
 		return nil
 	}}))
-	g.sequencer.Going.Wait()
+	g.Going.Wait()
 	if times := len(slices.DeleteFunc(ran(), func(name string) bool { return name != n.runsMissed.Name() })); times != 1 {
 		t.Fatalf("it ran %d times", times)
 	}
@@ -37,7 +39,7 @@ func TestATickRunsNothingOfAnAutomationThatOwesNothing(t *testing.T) {
 	tick(now)
 	ran := hooksThatRan(t, p.a.graph)
 	tick(now.Add(time.Second))
-	p.sequencer.Going.Wait()
+	p.a.graph.Going.Wait()
 	for _, name := range ran() {
 		if strings.Contains(name, "missed") || strings.HasPrefix(name, "turn away") || strings.HasPrefix(name, "catch up") {
 			t.Errorf("it ran: %s", name)

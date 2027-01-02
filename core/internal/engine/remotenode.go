@@ -7,9 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
@@ -57,7 +58,7 @@ func (s *remoteStore) node(name string) definedByFile { return newRemoteNode(nam
 
 type remoteNode struct {
 	fromFileWith[remoteDefinition, *remoteDefinition]
-	state value[remoteState]
+	state looper.Value[remoteState]
 }
 
 type remoteState struct {
@@ -70,7 +71,7 @@ type remoteState struct {
 func newRemoteNode(name string) *remoteNode {
 	n := &remoteNode{}
 	n.store, n.name = Remotes, name
-	n.state.Store(n.unheard())
+	n.state.Starts(n.unheard())
 	return n
 }
 
@@ -85,11 +86,11 @@ func (n *remoteNode) at() (at remote.Address, loads bool) {
 	return at, false
 }
 
-func (n *remoteNode) take(x Definition, why *unloaded) {
+func (n *remoteNode) take(w looper.Write, x Definition, why *unloaded) {
 	was, _ := n.at()
-	n.fromFileWith.take(x, why)
+	n.fromFileWith.take(w, x, why)
 	if at, _ := n.at(); at != was {
-		n.change(func(st *remoteState) { *st = *n.unheard() })
+		n.change(w, func(st *remoteState) { *st = *n.unheard() })
 	}
 }
 
@@ -102,11 +103,11 @@ func (g *graph) remoteNode(name string) *remoteNode {
 	return nil
 }
 
-func (n *remoteNode) change(write func(*remoteState)) {
+func (n *remoteNode) change(w looper.Write, write func(*remoteState)) {
 	st := *n.state.Load()
 	st.notes.Notifications = slices.Clone(st.notes.Notifications)
 	write(&st)
-	n.state.Store(&st)
+	n.state.Store(w, &st)
 }
 
 func (n *remoteNode) followed() Followed {
@@ -129,7 +130,7 @@ func (st *remoteState) theirs() *runstatus.Status {
 	return f.Status
 }
 
-func (n *remoteNode) belowTheApp() placeBelowTheApp { return amongTheRemotes.onlyIf(n.present()) }
+func (n *remoteNode) BelowTheApp() looper.Place { return amongTheRemotes.OnlyIf(n.present()) }
 
 const remoteKey = "remote:"
 

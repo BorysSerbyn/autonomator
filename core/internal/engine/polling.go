@@ -4,29 +4,27 @@ import (
 	"context"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
-func (g *graph) polls(s *Stream) {
-	while := evaluating.Of1(&s.goal.namedValue, (*toRun).isPolled)
-	own(g, s, sequencer.Sensor, does("poll stream "+s.name).shortly("poll it").unawaited(), []fromOutside{everyTick.onlyWhile(while), aCheck.about(s.Key()).onlyWhile(while)}, changing[*Stream](s.poll).of(s)).lasts = func() time.Duration {
-		if should := s.goal.Load(); should.isPolled() {
-			return WakeSettle + should.of.(*streamDefinition).Timeout + time.Minute
+func (s *Stream) polls() {
+	while := s.runs.IsPolled()
+	looper.Sensor(s, looper.Does("poll stream "+s.name).Shortly("poll it").InItsOwnTime().WithinWhat(func() time.Duration {
+		if should := s.runs.Polled(); should != nil {
+			return WakeSettle + should.Of.(*streamDefinition).Timeout + time.Minute
 		}
 		return time.Minute
-	}
+	}), s.poll, everyTick.OnlyWhile(while), aCheck.about(s).OnlyWhile(while))
 }
 
-func (s *Stream) poll(ctx context.Context, _ *App, by sequencer.Fired) (ownChange[*Stream], error) {
-	should := s.goal.Load()
-	if !should.isPolled() || s.g.lacksAutomations() {
+func (s *Stream) poll(ctx context.Context, by looper.Fired) (looper.Change[*Stream], error) {
+	should := s.runs.Polled()
+	if should == nil || s.g.lacksAutomations() {
 		return nil, nil
 	}
-	is, last := s.opens(should.of), s.state().PolledAt(readsAfresh(by))
+	is, last := s.program(should.Of), s.state().PolledAt(readsAfresh(by))
 	if left := is.Interval - sysenv.WallSince(last); left > 0 {
 		beforeTheNextTick(by, left)
 		return nil, nil
@@ -34,17 +32,17 @@ func (s *Stream) poll(ctx context.Context, _ *App, by sequencer.Fired) (ownChang
 	if sysenv.Slept(last) && !sysenv.Wait(ctx, WakeSettle) || !sysenv.FullyAwake() {
 		return nil, nil
 	}
-	ctx, done := s.g.onlyWhile(ctx, func() bool { return s.goal.Load() == should && s.g.exists.At(s.Key()) == statustree.Node(s) })
+	ctx, done := s.g.onlyWhile(ctx, func() bool { return s.runs.Polled() == should && s.g.thingAt(s.Key()) == thing(s) })
 	defer done()
 	came := is.Poll(ctx, s.readsFrom(), logf)
 	if ctx.Err() != nil {
 		return nil, nil
 	}
 	beforeTheNextTick(by, is.Interval)
-	return func(s *Stream) error { return s.takes(s.g, s.name, came) }, nil
+	return func(w looper.Write, s *Stream) error { return s.takes(w, s.name, came) }, nil
 }
 
-func beforeTheNextTick(by sequencer.Fired, after time.Duration) {
+func beforeTheNextTick(by looper.Fired, after time.Duration) {
 	if after < occurrence.TickEvery {
 		by.Again(after)
 	}
@@ -54,7 +52,7 @@ func (g *graph) onlyWhile(ctx context.Context, so func() bool) (while context.Co
 	while, done = context.WithCancel(ctx)
 	go func() {
 		defer done()
-		_ = g.state.Until(while, func() bool { return !so() })
+		_ = g.Until(while, func() bool { return !so() })
 	}()
 	return while, done
 }

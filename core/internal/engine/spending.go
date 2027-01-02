@@ -2,7 +2,6 @@ package engine
 
 import (
 	"cmp"
-	"context"
 	"slices"
 	"time"
 
@@ -10,15 +9,24 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 type spending struct {
 	leafOfTheApp
 	tending
-	spent   value[archive.Archive[spend]]
+	spent   whatWasSpent
 	unspent unsaved
 }
+
+type keptSpend = *archive.Archive[spend]
+
+type whatWasSpent struct {
+	looper.NamedStored[archive.ReadOnly[spend], keptSpend]
+}
+
+func (*whatWasSpent) Called() string { return "what runs cost" }
 
 func (g *graph) spending() *spending { return known(g, &spending{}) }
 
@@ -53,11 +61,15 @@ func (n *spending) joined(g *graph) {
 	if err != nil {
 		logf("the week's spend can't all be read: %v", err)
 	}
-	n.spent.Store(spent)
-	g.movesWith(spent, partOf(n.Key(), "what runs cost"))
+	n.spent.Starts(spent, spent)
+	spent.Tells(n.spent.Moved)
 }
 
-func (n *spending) spends() *archive.Archive[spend] { return n.spent.Load() }
+func (n *spending) spends() archive.ReadOnly[spend] { return n.spent.Read() }
+
+func (n *spending) adds(w looper.Write, s spend) error {
+	return n.spent.Change(w, func(spent keptSpend) error { _, err := spent.Append(s); return err })
+}
 
 func (n *spending) kept() []spend { return n.spends().Kept() }
 
@@ -86,16 +98,16 @@ func (s spend) isFor(as spend) bool {
 	return s.StartedAt.Equal(as.StartedAt) && s.CostUSD == as.CostUSD
 }
 
-var whatRunsCost = changeAcrossThings("what runs cost")
+var whatRunsCost = looper.ChangeOf(looper.PartOf(theAppsKey, "what runs cost"))
 
-func (n *spending) countsWhatRunsCost(context.Context, *App, tryAgain) (ownChange[*spending], error) {
+func (n *spending) countsWhatRunsCost(looper.Turn) (looper.Change[*spending], error) {
 	if len(n.uncounted()) == 0 {
 		return nil, nil
 	}
-	return func(n *spending) error {
+	return func(w looper.Write, n *spending) error {
 		for _, s := range n.uncounted() {
-			_, err := n.spends().Append(s)
-			n.unspent.saved("what a run cost", err)
+			err := n.adds(w, s)
+			n.unspent.saved(w, "what a run cost", err)
 		}
 		return nil
 	}, nil

@@ -9,16 +9,16 @@ import (
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/pings"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
@@ -65,7 +65,7 @@ type streamStore struct{ place }
 func (s *streamStore) node(name string) definedByFile { return newStream(name) }
 
 func newStream(name string) *Stream {
-	s := &Stream{goal: streamGoal{stream: name}}
+	s := &Stream{}
 	s.store, s.name = Streams, name
 	return s
 }
@@ -145,21 +145,21 @@ func (s *streamStore) Read(t *templates.Template, path, text string) error {
 
 type Stream struct {
 	installedWith[streamDefinition, *streamDefinition]
-	paused value[pause]
+	paused looper.Value[pause]
 	row    *evaluating.Output[row[StreamFacts]]
 	stateAndLog
-	unmoved value[json.RawMessage]
-	goal    streamGoal
+	unmoved looper.Value[json.RawMessage]
+	runs    *looper.Running
 }
 
 func (s *Stream) joined(g *graph) {
 	s.FromFile.joined(g)
-	s.openLog(g, s, s.name)
+	s.opensLog(g, s.name)
 }
 
-func (s *Stream) dropLogs() error {
-	s.read.Store(nil)
-	return s.log().DropAll()
+func (s *Stream) dropLogs(w looper.Write) error {
+	s.read.Store(w, nil)
+	return s.logged.Change(w, streams.Log.DropAll)
 }
 
 func (s *Stream) Implies() desired.Says { return itself(s, false).Needing(s.needs()...) }
@@ -245,7 +245,7 @@ func (q *streamAsked) answer(_ context.Context, g *graph) (any, error) {
 	if err != nil {
 		return StreamFacts{}, err
 	}
-	all, err := outputNow(g, g.theApp().streamRows)
+	all, err := g.Now(g.theApp().streamRows)
 	if err != nil {
 		return StreamFacts{}, err
 	}
@@ -274,7 +274,7 @@ func (g *graph) streamAsOfNow(is *StreamFacts) {
 	}
 }
 
-func (s *Stream) pausing() *value[pause] { return &s.paused }
+func (s *Stream) pausing() *looper.Value[pause] { return &s.paused }
 
 func (s *Stream) unusable() *problem.Problem {
 	return s.unusableWith(evaluating.Now(s.file), s.unmoved.Load(), s.paused.Load())
@@ -351,12 +351,12 @@ func (s *Stream) saved() any {
 	return v
 }
 
-func (s *Stream) restore(states atomicfile.States, key string) error {
+func (s *Stream) restore(w looper.Write, states atomicfile.States, key string) error {
 	v, err := atomicfile.Load[savedStream](states, key)
-	s.keep(v.savedInstallation)
-	s.paused.Store(v.Paused)
+	s.keep(w, v.savedInstallation)
+	s.paused.Store(w, v.Paused)
 	if v.Unmoved != nil {
-		s.unmoved.Store(&v.Unmoved)
+		s.unmoved.Store(w, &v.Unmoved)
 	}
 	return err
 }

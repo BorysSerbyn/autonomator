@@ -49,6 +49,14 @@ func (g gave) FiledAs(id string) gave {
 
 type Log struct{ a *archive.Archive[gave] }
 
+type ReadOnlyLog interface {
+	Cursor() string
+	Since() time.Time
+	LastEventAt() *time.Time
+	Came(since time.Time, of func(occurrence.Observed) bool) bool
+	Stale(now time.Time, keeps time.Duration) (ids []string, err error)
+}
+
 func OpenLog(dir string) (Log, error) {
 	a, err := archive.Open(dir, archive.Keep[gave]{Newest: MaxSeen})
 	return Log{a}, err

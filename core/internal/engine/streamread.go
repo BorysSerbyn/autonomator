@@ -3,6 +3,9 @@ package engine
 import (
 	"errors"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
@@ -12,7 +15,7 @@ func (g *graph) streamCalled(name string) (of thing, read *stateAndLog) {
 	}
 	for n := range installed[thing](g) {
 		for _, s := range n.tendedBy().streams {
-			if s.Name == name {
+			if s.name == name {
 				return n, &s.stateAndLog
 			}
 		}
@@ -20,14 +23,39 @@ func (g *graph) streamCalled(name string) (of thing, read *stateAndLog) {
 	return nil, &stateAndLog{}
 }
 
-func (g *graph) streamLog(name string) streams.Log {
+func (g *graph) streamLog(name string) streams.ReadOnlyLog {
 	_, read := g.streamCalled(name)
 	return read.log()
 }
 
-func (g *graph) readsFrom(name string) string {
-	_, read := g.streamCalled(name)
-	return read.readsFrom()
+func (g *graph) writes(stream string, c Mutation) {
+	if err := g.apply(c); err != nil {
+		logf("stream %s: %v", stream, err)
+	}
+}
+
+func (g *graph) hasRead(stream string, r streams.Read) { g.writes(stream, &streamReading{stream, r}) }
+
+func (g *graph) streamWent(stream string, how looper.Went) {
+	g.hasRead(stream, streams.Read{At: how.At, Started: how.Started, Worked: how.Worked, Failed: said.TextOf(how.Failed)})
+}
+
+func (g *graph) isTold(ev looper.Event) {
+	if r, is := ev.Says.(streams.Read); is {
+		g.hasRead(ev.Stream, r)
+		return
+	}
+	g.writes(ev.Stream, toldByTheApp{ev})
+}
+
+type toldByTheApp []looper.Event
+
+func (evs toldByTheApp) apply(w looper.Write, g *graph) error {
+	if of, read := g.streamCalled(evs[0].Stream); of != nil {
+		read.isUp(w)
+		w.Tells(evs...)
+	}
+	return nil
 }
 
 type streamReading struct {
@@ -35,46 +63,47 @@ type streamReading struct {
 	Read streams.Read
 }
 
-func (c *streamReading) apply(g *graph) error {
+func (c *streamReading) apply(w looper.Write, g *graph) error {
 	of, read := g.streamCalled(c.Name)
 	if of == nil {
 		return nil
 	}
-	return read.takes(g, c.Name, c.Read)
+	return read.takes(w, c.Name, c.Read)
 }
 
-func (n *stateAndLog) takes(g *graph, stream string, r streams.Read) error {
+func (n *stateAndLog) takes(w looper.Write, stream string, r streams.Read) error {
 	is := n.state()
 	if was := is.Failing; !r.Failed.IsZero() && (was == nil || was.Error != r.Failed.String()) {
 		logf("stream %s: %s", stream, r.Failed)
 	}
-	fresh, err := r.To(&is, n.log())
-	if n.read.Store(&is); len(fresh) > 0 {
-		g.state.HasNews(stream, fresh)
+	var fresh []occurrence.Observed
+	err := n.logged.Change(w, func(l streams.Log) (err error) { fresh, err = r.To(&is, l); return err })
+	if n.read.Store(w, &is); len(fresh) > 0 {
+		w.Tells(eventsOn(stream, fresh...)...)
 	}
 	return err
 }
 
 type streamEnded struct{ name string }
 
-func (c *streamEnded) apply(g *graph) error {
+func (c *streamEnded) apply(w looper.Write, g *graph) error {
 	of, read := g.streamCalled(c.name)
 	if _, installed := of.(*Stream); of != nil && !installed {
-		read.ended()
+		read.ended(w)
 	}
 	return nil
 }
 
 type dismissedStreamError struct{ Name string }
 
-func (c *dismissedStreamError) apply(g *graph) error {
+func (c *dismissedStreamError) apply(w looper.Write, g *graph) error {
 	_, read := g.streamCalled(c.Name)
 	is := read.state()
 	if is.Failing == nil {
 		return errors.New("the stream " + c.Name + " has no error to dismiss")
 	}
 	is.Failing = nil
-	read.read.Store(&is)
+	read.read.Store(w, &is)
 	return nil
 }
 

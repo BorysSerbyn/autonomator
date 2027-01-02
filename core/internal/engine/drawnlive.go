@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -13,7 +14,7 @@ func (g *graph) drawnFrom(facts func(is *pushedStatus)) func() (*pushedStatus, e
 	return func() (is *pushedStatus, err error) {
 		known := false
 		is = &pushedStatus{}
-		g.state.Between(func() {
+		g.Between(func() {
 			is.watched, is.at, known = g.theApp().watched.Last()
 			facts(is)
 		})
@@ -44,11 +45,11 @@ func (g *graph) followedAt(d runstatus.Detail) *followed[*pushedStatus, StatusQu
 	return g.watching
 }
 
-func showsWhoFollows(what ...string) acting {
-	return func(a *App) toOutside {
-		return doing(func(context.Context) error {
+func (g *graph) showsWhoFollows(what ...string) func() looper.Job {
+	return func() looper.Job {
+		return looper.Do(func(context.Context) error {
 			for _, each := range what {
-				a.graph.showsNext(each)
+				g.showsNext(each)
 			}
 			return nil
 		})

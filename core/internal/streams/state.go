@@ -4,10 +4,9 @@ import (
 	"cmp"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/words"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 type StreamState struct {
@@ -48,7 +47,7 @@ func (s StreamState) PolledAt(afresh bool) time.Time {
 	return s.TriedAt
 }
 
-func (s StreamState) ReadsFrom(log Log) string {
+func (s StreamState) ReadsFrom(log ReadOnlyLog) string {
 	if s.Cursor != nil {
 		return *s.Cursor
 	}

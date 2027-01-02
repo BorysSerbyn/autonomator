@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -158,7 +159,7 @@ func TestWhatWaitsIsShownWhilePaused(t *testing.T) {
 		t.Fatal(err)
 	}
 	why := said.T("too many runs")
-	a.graph.automation("standup").paused.Store(&pause{PastRate: &why})
+	sets(a.graph, func(w looper.Write) { a.graph.automation("standup").paused.Store(w, &pause{PastRate: &why}) })
 	for _, hook := range []string{"scout", "standup"} {
 		if _, err := notifyAt(a, runNotice(hook, hook+"/1", hook, true), time.Now()); err != nil {
 			t.Fatal(err)

@@ -17,6 +17,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -68,7 +69,7 @@ func TestTheDeadManSwitchExampleRunsOnItsThreeEvents(t *testing.T) {
 		now := time.Now()
 		occ := ok(a.RunNow(x, &occurrence.Observed{ID: fired.typ, Type: fired.typ, At: now}, now))(t)
 		runsNow(p, occ)
-		p.sequencer.Going.Wait()
+		p.a.graph.Going.Wait()
 		if run := lastRunOf(a, x.Name()); run == nil || run.Outcome != fired.want {
 			t.Fatalf("on %s: %+v", fired.typ, run)
 		}
@@ -90,7 +91,7 @@ func TestAPingAddressMadeButNotReadYetIsKept(t *testing.T) {
 	a := testApp(t)
 	x := addPinged(t, a, "backup-check", filepath.Join("..", "..", "..", "examples", "dead-man-switch", automations.ProgramFile), true)
 	n, was := a.graph.automation(x.Name()), pingURLOf(t, a, x)
-	n.ping.Store(&pingKept{})
+	sets(a.graph, func(w looper.Write) { n.ping.Store(w, &pingKept{}) })
 	if err := a.graph.run(t.Context(), hookNamed(a.graph, "make the ping address of automation "+n.name)); err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +196,7 @@ func TestAWindowWithAnEventHeardIsNotMissed(t *testing.T) {
 	tick := func(now time.Time) {
 		t.Helper()
 		ticks(now)
-		p.sequencer.Going.Wait()
+		p.a.graph.Going.Wait()
 	}
 	tick(at(18, 8, 0, 0))
 	hear(p, "cal", event("started", "meeting.started", at(18, 9, 10, 0)))
@@ -263,7 +264,7 @@ func TestAnAddressThatCantBeMadeIsItsOwnAutomationsProblem(t *testing.T) {
 	a.Plugins.Secrets = noPingFor{a.Plugins.Secrets, "locked"}
 	addPinged(t, a, "fine", desc, true)
 	addPinged(t, a, "locked", desc, true)
-	for _, h := range a.graph.automation("locked").hooks {
+	for h := range a.graph.automation("locked").Hooks() {
 		if strings.HasPrefix(h.Name(), "make the ping address") {
 			_ = ranByHand(a, h)
 		}

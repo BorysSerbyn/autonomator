@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
@@ -35,9 +36,9 @@ func oneStateFile(a *App, _ secrets.Store) error {
 	}
 	move(a.Layout.formerRunFacts(), func([]byte) error { return nil })
 	move(a.Layout.formerTrust(), func(raw []byte) error {
-		return intoOwners(raw, "routines", g, func(o needsTrust, r trust.Record) {
+		return intoOwners(raw, "routines", g, func(w looper.Write, o needsTrust, r trust.Record) {
 			if in := o.installed(); in.trusted.Load() == nil {
-				in.trusted.Store(&r)
+				in.trusted.Store(w, &r)
 			}
 		})
 	})
@@ -66,7 +67,7 @@ func oneStateFile(a *App, _ secrets.Store) error {
 	return errors.Join(failed...)
 }
 
-func intoOwners[T any](raw []byte, field string, g *graph, put func(o needsTrust, v T)) error {
+func intoOwners[T any](raw []byte, field string, g *graph, put func(w looper.Write, o needsTrust, v T)) error {
 	var file map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &file); err != nil {
 		return err
@@ -77,12 +78,14 @@ func intoOwners[T any](raw []byte, field string, g *graph, put func(o needsTrust
 			return err
 		}
 	}
-	for name, v := range old {
-		if o := g.installedOwner(name); o != nil {
-			put(o, v)
+	return g.apply(migrated(func(w looper.Write) error {
+		for name, v := range old {
+			if o := g.installedOwner(name); o != nil {
+				put(w, o, v)
+			}
 		}
-	}
-	return nil
+		return nil
+	}))
 }
 
 func removeIfThere(path string) error {

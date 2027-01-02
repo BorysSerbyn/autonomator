@@ -3,7 +3,6 @@
 package engine
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -16,11 +15,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
@@ -156,7 +154,7 @@ func following(t *testing.T, a *App) (pass func()) {
 		judgedOn(t, a, g, time.Now())
 		follows := map[any]*remoteNode{}
 		for n := range installed[*remoteNode](g) {
-			if of := evaluating.Now(n.streams[0].from.of); of != nil {
+			if of := evaluating.Now(n.follows(g.settings()).of); of != nil {
 				follows[of] = n
 			}
 		}
@@ -172,18 +170,8 @@ func following(t *testing.T, a *App) (pass func()) {
 			}
 			session, stop := context.WithCancel(ctx)
 			running[key] = stop
-			out, in := io.Pipe()
-			lines := n.streams[0].from.lines(key)
-			wg.Go(func() { _ = in.CloseWithError(lines(session, "", in)) })
-			wg.Go(func() {
-				lines := bufio.NewScanner(out)
-				lines.Buffer(nil, streams.MaxLine)
-				for lines.Scan() {
-					if ev, _, err := streams.ParseLine(lines.Bytes(), time.Now()); err == nil && ev != nil {
-						hearOn(g, n, *ev)
-					}
-				}
-			})
+			follows := n.follows(g.settings()).tells(key)
+			wg.Go(func() { _ = follows(session, func(h remoteHeard) { hearOn(g, n, h) }) })
 		}
 	}
 	t.Cleanup(func() { cancel(); wg.Wait() })

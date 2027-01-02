@@ -1,6 +1,9 @@
 package engine
 
-import "github.com/BorysSerbyn/autonomator/core/internal/said"
+import (
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+)
 
 type pause struct {
 	PastRate *said.Text `json:"pastRate,omitempty"`
@@ -8,7 +11,7 @@ type pause struct {
 
 type pausable interface {
 	definedByFile
-	pausing() *value[pause]
+	pausing() *looper.Value[pause]
 }
 
 func (c *Client) SetEnabled(s fileStore, name string, on bool) (path string, err error) {
@@ -23,7 +26,7 @@ type turnedOn struct {
 	Path        string
 }
 
-func (c *turnedOn) apply(g *graph) error {
+func (c *turnedOn) apply(w looper.Write, g *graph) error {
 	s := fileStoreNamed(c.Store)
 	o := g.fromFileAt(s, c.Name)
 	if o == nil {
@@ -38,7 +41,7 @@ func (c *turnedOn) apply(g *graph) error {
 	}
 	turning := []pausable{n}
 	for _, key := range c.WithIt {
-		if n, pauses := g.exists.At(key).(pausable); pauses {
+		if n, pauses := g.thingAt(key).(pausable); pauses {
 			turning = append(turning, n)
 		}
 	}
@@ -48,7 +51,7 @@ func (c *turnedOn) apply(g *graph) error {
 		now = &pause{}
 	}
 	for _, n := range turning {
-		n.pausing().Store(now)
+		n.pausing().Store(w, now)
 	}
 	return nil
 }

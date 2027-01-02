@@ -5,8 +5,10 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -14,22 +16,36 @@ func (n *automation) history() *runHistory {
 	if is := known(n.g, &runHistory{name: n.name}); is != nil {
 		return is
 	}
-	return &runHistory{name: n.name, tending: tending{g: n.g}, runs: archive.Nowhere[history.Entry](errNotInstalled(n.name))}
+	none := &runHistory{name: n.name, tending: tending{g: n.g}}
+	runs := archive.Nowhere[history.Entry](errNotInstalled(n.name))
+	none.filed.Starts(runs, runs)
+	return none
 }
 
-const theJobs = "jobs"
+const theJobs = looper.TheJobs
 
-func (n *automation) itsJobs() pointers[*history.Entry] { return n.g.disp.Shown(n.name) }
+type (
+	itsJob  = looper.ListedJob[occurrence.Actual, history.Entry]
+	itsWork = looper.Work[occurrence.Actual]
+)
+
+func (n *automation) jobs() []itsJob { return n.g.queue.JobsOf(n.Key()) }
+
+func (n *automation) hasWaiting(what func(w itsWork) bool) bool {
+	return slices.ContainsFunc(n.jobs(), func(j itsJob) bool { return j.Waits() && what(j.Work) })
+}
+
+func (n *automation) itsJobs() (lines pointers[*history.Entry]) {
+	for _, j := range n.jobs() {
+		if j.Shown != nil {
+			lines = append(lines, j.Shown)
+		}
+	}
+	return lines
+}
 
 func (n *automation) jobsRead() evaluating.Input[pointers[*history.Entry]] {
-	return evaluating.State(partOf(n.Key(), theJobs), n.itsJobs)
-}
-
-func (g *graph) jobsMoved(shownOf ...string) {
-	g.state.Moved(partOf(theAppsKey, theJobs))
-	for _, name := range shownOf {
-		g.state.Moved(partOf(automationKey+name, theJobs))
-	}
+	return evaluating.State(looper.PartOf(n.Key(), theJobs), n.itsJobs)
 }
 
 func (n *automation) hasNow(is func(e *history.Entry) bool) bool {
@@ -52,12 +68,12 @@ type runsRead struct {
 }
 
 func (n *runHistory) read() runsRead {
-	priced, _ := n.runs.Newest(func(e history.Entry) bool { return e.Result != nil })
+	priced, _ := n.runs().Newest(func(e history.Entry) bool { return e.Result != nil })
 	return runsRead{n.newest(isALastRun), n.newest(func(e history.Entry) bool { return isALastRun(e) && e.Ended() }), n.newest(settlesHowItGoes), priced, history.Gaps{}}
 }
 
 func (n *runHistory) runsRead() evaluating.Input[runsRead] {
-	return evaluating.Of2(evaluating.State(partOf(n.Key(), theRuns), n.read), &n.gaps, func(is runsRead, gaps *history.Gaps) runsRead {
+	return evaluating.Of2(evaluating.State(looper.PartOf(n.Key(), theRuns), n.read), &n.gaps, func(is runsRead, gaps *history.Gaps) runsRead {
 		if gaps != nil {
 			is.gaps = *gaps
 		}
@@ -66,7 +82,7 @@ func (n *runHistory) runsRead() evaluating.Input[runsRead] {
 }
 
 func (n *automation) runsRead() evaluating.Input[runsRead] {
-	return evaluating.Of2(n.jobsRead(), alongLines(&n.lines, (*runHistory).runsRead), latestOf)
+	return evaluating.Of2(n.jobsRead(), alongLines(n.ItsLines(), (*runHistory).runsRead), latestOf)
 }
 
 func latestOf(now pointers[*history.Entry], recorded []runsRead) (is runsRead) {
@@ -102,5 +118,5 @@ func (n *automation) lastRun() *runstatus.Run {
 }
 
 func (n *automation) ranSince(at time.Time, each func(*history.Entry)) error {
-	return n.history().runs.Since(at, each)
+	return n.history().runs().Since(at, each)
 }

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/memory"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -80,12 +81,12 @@ func (n *automation) valuesOf(x Installation) (settings.Values, error) {
 	return def.With(n.chosen())
 }
 
-func (n *automation) choose(change func(chosen map[string]string)) {
+func (n *automation) choose(w looper.Write, change func(chosen map[string]string)) {
 	now := map[string]string{}
 	maps.Copy(now, n.chosen())
 	change(now)
-	n.settings.Store(&now)
-	n.settle()
+	n.settings.Store(w, &now)
+	n.settle(w)
 }
 
 func (n *automation) remembered() memory.List {
@@ -95,7 +96,7 @@ func (n *automation) remembered() memory.List {
 	return nil
 }
 
-func (n *automation) remember(now memory.List) {
-	n.memories.Store(&now)
-	n.settle()
+func (n *automation) remember(w looper.Write, now memory.List) {
+	n.memories.Store(w, &now)
+	n.settle(w)
 }

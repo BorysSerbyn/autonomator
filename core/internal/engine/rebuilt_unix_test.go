@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -52,7 +53,7 @@ func TestARestartMissesWhatCameDueWhileItWasDownAndNothingTwice(t *testing.T) {
 		ids = append(ids, f.ID)
 	}
 	n := a.graph.automation("sheet")
-	must(t, n.history().runs.Drop(ids[:len(ids)-1]...))
+	sets(a.graph, func(w looper.Write) { must(t, n.history().drops(w, ids[:len(ids)-1]...)) })
 	a.graph.savedAtStop()
 	a = a.reloaded(t)
 	ticksOf(t, a)(aDayLater.Add(2 * time.Minute))
@@ -87,7 +88,7 @@ func TestWhatIWasToldIsRedIsKeptByItsNotification(t *testing.T) {
 	tell := func(red bool) {
 		t.Helper()
 		n := reporters.Notice{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: "sheet"}, About: "automation:sheet", Red: red}
-		if err := a.graph.writer.apply(Notification{Notice: n}); err != nil {
+		if err := a.graph.apply(Notification{Notice: n}); err != nil {
 			t.Fatal(err)
 		}
 		for _, n := range a.graph.notifyTool().notices().Kept() {
@@ -128,22 +129,15 @@ func TestNothingIsSavedWhileNothingHappens(t *testing.T) {
 		})
 		return files
 	}
-	happening := func(i int) {
+	happening := func() {
 		now = now.Add(30 * time.Second)
 		tick(now)
-		for _, r := range []*streamReading{
-			{Name: cal, Read: streams.Read{At: now, Polled: true}},
-			{Name: watchingForWakes, Read: streams.Read{At: now, Events: from(watchingForWakes, []occurrence.Observed{{ID: fmt.Sprint(i), At: now}})}},
-		} {
-			if err := a.graph.writer.apply(r); err != nil {
-				t.Fatal(err)
-			}
-		}
+		must(t, a.graph.apply(&streamReading{Name: cal, Read: streams.Read{At: now, Polled: true}}, toldByTheApp(watchingForWakes.Saying(woke{at: now}))))
 	}
-	happening(0)
+	happening()
 	before := saved()
-	for i := range 3 {
-		happening(i + 1)
+	for range 3 {
+		happening()
 	}
 	if after := saved(); len(before) == 0 || !maps.Equal(before, after) {
 		t.Fatalf("saved %v, then %v", before, after)
@@ -184,7 +178,7 @@ func TestWhatStateHeldThatIsRecordedElsewhereMovesThere(t *testing.T) {
 		if exists(a.Layout.formerState()) {
 			t.Fatal("state.json is still there")
 		}
-		if got := a.graph.readsFrom("app-events"); got != "c" || len(a.Layout.leftUnconverted()) != 0 {
+		if got := a.graph.streamLog("app-events").Cursor(); got != "c" || len(a.Layout.leftUnconverted()) != 0 {
 			t.Fatalf("app-events reads from %q, left %q", got, a.Layout.leftUnconverted())
 		}
 		a = a.reloaded(t)

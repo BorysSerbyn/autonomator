@@ -5,7 +5,7 @@ package engine
 import (
 	"testing"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 )
 
 func judgingOnChange(t *testing.T, a *App) (judge func()) {
@@ -16,7 +16,7 @@ func judgingOnChange(t *testing.T, a *App) (judge func()) {
 	a.graph.hasHeardAll()
 	return func() {
 		t.Helper()
-		if err := a.graph.run(t.Context(), heardBy(a.graph, sequencer.Event{Stream: a.graph.theApp().whole.Name()})...); err != nil {
+		if err := a.graph.run(t.Context(), a.graph.inside().WhoHears(looper.Event{Stream: a.graph.theApp().whole.Name()})...); err != nil {
 			t.Error(err)
 		}
 	}

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/memory"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
@@ -32,13 +33,13 @@ func (g *graph) memoryWith(id string) (n *automation, at int, err error) {
 	return nil, 0, said.Errorf("no memory %q (see `%s`)", id, said.Cmd("memory", "list"))
 }
 
-func (g *graph) remember(n *automation, now memory.List) error {
+func (g *graph) remember(w looper.Write, n *automation, now memory.List) error {
 	was, size, limit := n.remembered(), now.Size(), g.app.Settings().Int("memories.max-chars")
 	if size > limit && size > was.Size() {
 		return said.Errorf("that would make %d characters of memories for %s, past memories.max-chars (%d): compact them (`%s`) or remove some first",
 			size, n.name, limit, said.CmdFor("memory", n.name, "compact"))
 	}
-	n.remember(now)
+	n.remember(w, now)
 	return nil
 }
 
@@ -73,7 +74,7 @@ func (c *Client) AddMemory(hook, text string) (memory.Memory, error) {
 	return done.Done, err
 }
 
-func (c *memoryAdded) apply(g *graph) error {
+func (c *memoryAdded) apply(w looper.Write, g *graph) error {
 	n, err := g.remembering(c.Hook)
 	if err != nil {
 		return err
@@ -83,7 +84,7 @@ func (c *memoryAdded) apply(g *graph) error {
 		return err
 	}
 	c.Done = memory.Of(n.name, now[len(now)-1])
-	return g.remember(n, now)
+	return g.remember(w, n, now)
 }
 
 type memoryRemoved struct {
@@ -96,13 +97,13 @@ func (c *Client) RemoveMemory(id string) (memory.Memory, error) {
 	return done.Done, err
 }
 
-func (c *memoryRemoved) apply(g *graph) error {
+func (c *memoryRemoved) apply(w looper.Write, g *graph) error {
 	n, at, err := g.memoryWith(c.ID)
 	if err != nil {
 		return err
 	}
 	c.Done = memory.Of(n.name, n.remembered()[at])
-	return g.remember(n, n.remembered().Without(at))
+	return g.remember(w, n, n.remembered().Without(at))
 }
 
 type memoryEdited struct {
@@ -115,7 +116,7 @@ func (c *Client) EditMemory(id, text string) (memory.Memory, error) {
 	return done.Done, err
 }
 
-func (c *memoryEdited) apply(g *graph) error {
+func (c *memoryEdited) apply(w looper.Write, g *graph) error {
 	n, at, err := g.memoryWith(c.ID)
 	if err != nil {
 		return err
@@ -125,7 +126,7 @@ func (c *memoryEdited) apply(g *graph) error {
 		return err
 	}
 	c.Done = memory.Of(n.name, now[at])
-	return g.remember(n, now)
+	return g.remember(w, n, now)
 }
 
 type memoriesCompacted struct {
@@ -137,12 +138,12 @@ func (c *Client) SaveCompacted(hook string, from, to []string) error {
 	return c.asks(&memoriesCompacted{hook, from, to})
 }
 
-func (c *memoriesCompacted) apply(g *graph) error {
+func (c *memoriesCompacted) apply(w looper.Write, g *graph) error {
 	n, err := g.remembering(c.Hook)
 	if err != nil {
 		return err
 	}
-	return g.remember(n, n.remembered().Compacted(c.From, c.To))
+	return g.remember(w, n, n.remembered().Compacted(c.From, c.To))
 }
 
 type CompactOutput struct {

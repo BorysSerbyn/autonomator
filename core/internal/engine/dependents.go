@@ -7,15 +7,16 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 )
 
 func needsOfIts(n thing) evaluating.Input[[]dependsOn] {
-	return evaluating.Each(&n.tendedBy().lines, func(along *pointers[line]) (each []evaluating.Input[dependsOn]) {
-		for _, l := range along.each() {
-			if d, is := l.to.(Dependency); is {
-				each = append(each, evaluating.Of1(d.(thing).tendedBy().description, func(is *described) dependsOn { return dependsOn{is, l.off} }))
+	return evaluating.Each(n.tendedBy().ItsLines(), func(along looper.Lines) (each []evaluating.Input[dependsOn]) {
+		for _, l := range along {
+			if d, is := l.To.(Dependency); is {
+				each = append(each, evaluating.Of1(d.(thing).tendedBy().description, func(is *described) dependsOn { return dependsOn{is, l.Off} }))
 			}
 		}
 		return each
@@ -24,7 +25,7 @@ func needsOfIts(n thing) evaluating.Input[[]dependsOn] {
 
 func (g *graph) describes(d Dependency, says evaluating.Input[DependencyFacts]) {
 	n := d.(thing)
-	n.tendedBy().description = g.evaluator(n, WhatItSays, evaluating.Of2(says, needsOfIts(n), func(is DependencyFacts, needs []dependsOn) *described {
+	n.tendedBy().description = looper.Evaluator(n, WhatItSays, evaluating.Of2(says, needsOfIts(n), func(is DependencyFacts, needs []dependsOn) *described {
 		is.Name, is.Called = cmp.Or(is.Name, d.Name()), cmp.Or(is.Called, d.called())
 		return &described{d, is, needs}
 	}))

@@ -14,9 +14,9 @@ import (
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
@@ -164,10 +164,10 @@ func (a *App) markOf(r pageReviewed) (string, error) {
 		}
 	}
 	for key := range r.approvals {
-		if n, automated := a.graph.exists.At(key).(*automation); automated {
+		if n, automated := a.graph.thingAt(key).(*automation); automated {
 			is.Chosen[key] = n.chosen()
 		}
-		if o, there := a.graph.exists.At(key).(needsTrust); there && hasFile(o) {
+		if o, there := a.graph.thingAt(key).(needsTrust); there && hasFile(o) {
 			is.Contents[key] = []string{contentsOf(o.defined())}
 		}
 	}
@@ -225,7 +225,7 @@ func (r *pageReviewed) stillUnmet() []problem.Problem {
 }
 
 func (a *App) reviewKept(ctx context.Context, r *pageReviewed, k KeptInstalled) {
-	kept, is := a.graph.exists.At(k.id).(needsTrust)
+	kept, is := a.graph.thingAt(k.id).(needsTrust)
 	if !is {
 		return
 	}
@@ -263,7 +263,7 @@ func (a *App) reviewComing(ctx context.Context, r *pageReviewed) error {
 		var below []*statustree.Status
 		for _, l := range x.needs {
 			of, is := coming[l.To], statuses[l.To]
-			if there, exists := a.graph.exists.At(l.To).(Dependency); exists && of == nil {
+			if there, exists := a.graph.thingAt(l.To).(Dependency); exists && of == nil {
 				of, is = evaluating.Now(there.(thing).tendedBy().description), statusNow(there)
 				r.below = append(r.below, is)
 			}
@@ -333,7 +333,7 @@ func (a *App) installPageHere(ctx context.Context, id, shown string, log io.Writ
 	done := PageChanged{ID: id, Added: r.Adds, Trusted: r.There, Paused: r.Paused, Kept: r.Kept}
 	var unmet []problem.Problem
 	for _, key := range slices.Sorted(maps.Keys(r.approvals)) {
-		if n, is := a.graph.exists.At(key).(*automation); is {
+		if n, is := a.graph.thingAt(key).(*automation); is {
 			var not wontStart
 			if n.looksFirst(ctx); errors.As(n.canStart(), &not) {
 				unmet = append(unmet, not.because...)
@@ -400,7 +400,7 @@ func (a *App) undoes(ctx context.Context, page string, note comingNote) error {
 	}
 	var added []definedByFile
 	for key, put := range note.Puts {
-		if o, is := a.graph.exists.At(key).(needsTrust); is && hasFile(o) && a.stillAsPut(o, page, put) {
+		if o, is := a.graph.thingAt(key).(needsTrust); is && hasFile(o) && a.stillAsPut(o, page, put) {
 			added = append(added, o)
 		}
 	}

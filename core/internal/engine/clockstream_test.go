@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -18,16 +19,15 @@ func TestWhatIsPastItsKeepingGoesWhenTheHourChanges(t *testing.T) {
 	left := func() int {
 		t.Helper()
 		now := time.Now()
-		tick := occurrence.Observed{ID: now.String(), Type: occurrence.Ticked, At: now, Stream: theClock, Data: occurrence.Tick{At: now}.Data()}
-		p.prints(theClock, []occurrence.Observed{tick})
-		p.sequencer.Going.Wait()
-		return len(ok(n.history().runs.Listed())(t))
+		tells(p, clockTicks, occurrence.Tick{At: now})
+		p.a.graph.Going.Wait()
+		return len(ok(n.history().runs().Listed())(t))
 	}
 	left()
-	if _, err := n.history().runs.Append(history.Entry{Run: runstatus.Run{StartedAt: long, FinishedAt: &long, Outcome: runstatus.OutcomeSuccess}}); err != nil {
-		t.Fatal(err)
-	}
-	if err := a.graph.writer.apply(&changeOf[*clockStream]{clock, func(n *clockStream) error { return n.woke.holds(time.Now()) }}); err != nil {
+	sets(a.graph, func(w looper.Write) {
+		ok(n.history().files(w, history.Entry{Run: runstatus.Run{StartedAt: long, FinishedAt: &long, Outcome: runstatus.OutcomeSuccess}}))(t)
+	})
+	if err := a.graph.apply(&changeOf[*clockStream]{clock, func(w looper.Write, n *clockStream) error { return n.woke.Holds(w, time.Now()) }}); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {
@@ -35,7 +35,7 @@ func TestWhatIsPastItsKeepingGoesWhenTheHourChanges(t *testing.T) {
 			t.Fatal("dropped, and the hour hadn't changed")
 		}
 	}
-	clock.hour.Store(new("2020-01-01T09"))
+	sets(a.graph, func(w looper.Write) { clock.hour.Store(w, new("2020-01-01T09")) })
 	if left() != 0 {
 		t.Fatal("still kept once the hour changed")
 	}

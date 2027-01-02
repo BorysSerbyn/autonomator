@@ -1,10 +1,8 @@
 package pings
 
 import (
-	"bufio"
 	"context"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"strings"
@@ -12,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 func freePort(t *testing.T) int {
@@ -27,19 +25,18 @@ func freePort(t *testing.T) int {
 
 func TestAPingIsAnEventForTheAutomationItsIDBelongsTo(t *testing.T) {
 	port, id := freePort(t), NewID()
-	r, w := io.Pipe()
+	told := make(chan occurrence.Observed)
 	var mu sync.Mutex
 	var logged []string
 	ctx, cancel := context.WithCancel(context.Background())
 	served := make(chan error, 1)
 	go func() {
-		served <- Serve(ctx, port, func(got string) (string, bool) { return "backup-check", got == id }, w, func(format string, args ...any) {
+		served <- Serve(ctx, port, func(got string) (string, bool) { return "backup-check", got == id }, func(ev occurrence.Observed) { told <- ev }, func(format string, args ...any) {
 			mu.Lock()
 			logged = append(logged, fmt.Sprintf(format, args...))
 			mu.Unlock()
 		})
 	}()
-	lines := bufio.NewScanner(r)
 	get := func(method, url string) int {
 		t.Helper()
 		for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
@@ -56,13 +53,7 @@ func TestAPingIsAnEventForTheAutomationItsIDBelongsTo(t *testing.T) {
 	}
 	heard := func() string {
 		t.Helper()
-		if !lines.Scan() {
-			t.Fatal("no line")
-		}
-		ev, _, err := streams.ParseLine(lines.Bytes(), time.Now())
-		if err != nil || ev == nil {
-			t.Fatalf("%s: %v", lines.Text(), err)
-		}
+		ev := <-told
 		return ev.Type + " to " + ev.To
 	}
 

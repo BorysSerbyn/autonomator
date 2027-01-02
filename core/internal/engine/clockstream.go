@@ -3,23 +3,21 @@ package engine
 import (
 	"context"
 	"errors"
-	"io"
 	"slices"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
 type clockStream struct {
 	leafOfTheApp
 	tending
-	woke   value[time.Time]
+	woke   looper.Value[time.Time]
 	hour   theHour
-	ticked namedValue[timeRead]
+	ticked looper.NamedValue[timeRead]
 }
 
 type timeRead struct{ at, hadItsTurn, back time.Time }
@@ -45,7 +43,7 @@ func (g *graph) clock() *clockStream { return known(g, &clockStream{}) }
 
 func (n *clockStream) joined(g *graph) {
 	n.tending.joined(g)
-	n.ticked.Store(&timeRead{at: time.Now()})
+	n.ticked.Starts(&timeRead{at: time.Now()})
 }
 
 func (n *clockStream) read() timeRead {
@@ -57,13 +55,13 @@ func (n *clockStream) read() timeRead {
 
 func (*clockStream) Name() string  { return theClock }
 func (n *clockStream) Key() string { return streamKey + n.Name() }
-func ticks(ctx context.Context, _ string, w io.Writer) error {
-	events := streams.NewEmitter(w)
+
+func ticks(ctx context.Context, tell func(occurrence.Tick)) error {
 	var since time.Time
 	return sysenv.Every(ctx, occurrence.TickEvery, func(at time.Time) error {
-		t := occurrence.Tick{Since: since, At: at}
+		tell(occurrence.Tick{Since: since, At: at})
 		since = at
-		return events.Emit(occurrence.Ticked, t.Data())
+		return nil
 	})
 }
 
@@ -71,14 +69,12 @@ func whatItsTimeFor(beats []time.Duration, since, at time.Time) []time.Duration 
 	return slices.DeleteFunc(slices.Clone(beats), func(beat time.Duration) bool { return !at.Truncate(beat).After(since) })
 }
 
-func timesUp(beats ...time.Duration) streams.Lines {
-	return func(ctx context.Context, _ string, w io.Writer) error {
-		events, since := streams.NewEmitter(w), time.Now()
+func timesUp(beats ...time.Duration) looper.Bringing[time.Duration] {
+	return func(ctx context.Context, tell func(time.Duration)) error {
+		since := time.Now()
 		return sysenv.Every(ctx, beats[0], func(at time.Time) error {
 			for _, each := range whatItsTimeFor(beats, since, at) {
-				if err := events.Emit(each.String(), nil); err != nil {
-					return err
-				}
+				tell(each)
 			}
 			since = at
 			return nil
@@ -86,39 +82,37 @@ func timesUp(beats ...time.Duration) streams.Lines {
 	}
 }
 
-func readTime(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*clockStream], error) {
-	return func(n *clockStream) error {
+func readTime(_ context.Context, by looper.Fired) (looper.Change[*clockStream], error) {
+	return func(w looper.Write, n *clockStream) error {
 		was := n.read()
 		is := was
 		is.at = time.Now()
-		for _, ev := range by.Observed {
-			if t, ticked := occurrence.TickOf(ev); ticked {
-				is = is.after(t)
-			}
+		for _, t := range clockTicks.In(by) {
+			is = is.after(t)
 		}
 		if was.back.IsZero() || is.at.Before(was.at) {
-			n.g.state.Moved(partOf(n.Key(), itWentBack))
+			n.g.Moved(looper.PartOf(n.Key(), itWentBack))
 		}
-		return errors.Join(n.ticked.holds(is), n.hour.holds(is.at.UTC().Format("2006-01-02T15")))
+		return errors.Join(n.ticked.Holds(w, is), n.hour.Holds(w, is.at.UTC().Format("2006-01-02T15")))
 	}, nil
 }
 
-type theHour struct{ namedValue[string] }
+type theHour struct{ looper.NamedValue[string] }
 
-func (*theHour) name() string { return "the hour" }
+func (*theHour) Called() string { return "the hour" }
 
-var aNewHour = changeToIts(&clockStream{}, (&theHour{}).name())
+var aNewHour = looper.ChangeToIts(&clockStream{}, (&theHour{}).Called())
 
 const theTick = "ticked"
 
-var theLastTick = partOf((&clockStream{}).Key(), theTick)
+var theLastTick = looper.PartOf((&clockStream{}).Key(), theTick)
 
 func (g *graph) theTime() evaluating.Input[time.Time] {
 	return evaluating.State(theLastTick, func() time.Time { return g.clock().read().at })
 }
 
 func (n *appNode) saysWhatDayItIs(g *graph) {
-	n.today = g.evaluator(n, WhatDayItIs, evaluating.Of1(g.theTime(), func(now time.Time) time.Time {
+	n.today = looper.Evaluator(n, WhatDayItIs, evaluating.Of1(g.theTime(), func(now time.Time) time.Time {
 		y, m, d := now.Local().Date()
 		return time.Date(y, m, d, 0, 0, 0, 0, time.Local)
 	}))

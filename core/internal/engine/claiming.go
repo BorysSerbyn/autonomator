@@ -13,7 +13,7 @@ func (g *graph) takeTurn(ctx context.Context, c *appsClaimed, waiting func(reaso
 		return func() {}, nil
 	}
 	told := ""
-	gaveUp := g.state.Until(ctx, func() bool {
+	gaveUp := g.Until(ctx, func() bool {
 		var busy appBusy
 		if release, err = g.claim(ctx, c); !errors.As(err, &busy) {
 			return true
@@ -37,7 +37,7 @@ func (g *graph) claim(ctx context.Context, c *appsClaimed) (release func(), err 
 		return nil, err
 	}
 	if err := g.keptApps(ctx, c, c.apps()); err != nil {
-		return nil, errors.Join(err, g.writer.apply(appsReleased{c}))
+		return nil, errors.Join(err, g.apply(appsReleased{c}))
 	}
 	return func() { _ = g.keptApps(context.WithoutCancel(ctx), appsReleased{c}, c.apps()) }, nil
 }
@@ -48,7 +48,7 @@ func (g *graph) keptApps(ctx context.Context, c Mutation, apps []*ExternalApp) e
 	}
 	var errs []error
 	for _, e := range apps {
-		if why := cmp.Or(e.decider.whyFailed(), e.keeper.whyFailed()); why != "" {
+		if why := cmp.Or(e.decider.Failed(), e.keeper.Failed()); why != "" {
 			errs = append(errs, fmt.Errorf("%s: %s", e.name, why))
 		}
 	}

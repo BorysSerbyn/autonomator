@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
@@ -31,8 +32,8 @@ type formerNotification struct {
 }
 
 func moveToTheTool(g *graph, ns []formerNotification) error {
-	sent := g.notifyTool().notices()
-	had, err := sent.From(time.Time{})
+	tool := g.notifyTool()
+	had, err := tool.notices().From(time.Time{})
 	if err != nil {
 		return err
 	}
@@ -43,13 +44,15 @@ func moveToTheTool(g *graph, ns []formerNotification) error {
 		}) {
 			continue
 		}
-		if err := sent.Refile(reporters.Notice{Notification: n.Notification}); err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		if asker, ok := g.installedOwner(n.Hook).(keepsWaitingNotices); ok && n.Acknowledge && n.AcknowledgedAt == nil {
-			asker.waitingNotices().add(n.ID)
-		}
+		errs = append(errs, g.apply(migrated(func(w looper.Write) error {
+			if err := tool.sent.Change(w, func(sent sentNotices) error { return sent.Refile(reporters.Notice{Notification: n.Notification}) }); err != nil {
+				return err
+			}
+			if asker, ok := g.installedOwner(n.Hook).(keepsWaitingNotices); ok && n.Acknowledge && n.AcknowledgedAt == nil {
+				asker.waitingNotices().add(w, n.ID)
+			}
+			return nil
+		})))
 	}
 	return errors.Join(errs...)
 }

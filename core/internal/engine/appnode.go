@@ -4,35 +4,23 @@ import (
 	"slices"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 type appNode struct {
 	tending
-	boot        []part
-	desired     desiredGraph
-	exists      *existing.List
-	comesWith   namedValue[comesWithTheApp]
-	decider     *Controller
-	maker       *Controller
-	keeper      *Controller
-	looks       namedValue[bool]
-	running     hasBegun
-	started     hasStarted
-	runner      runsTheStreams
-	heardAll    namedValue[bool]
-	today       *evaluating.Output[time.Time]
-	lastChanges lastChanges
-	rememberer  *Controller
-	followers   namedValue[pointers[*follower]]
+	looper.App
+	boot      []part
+	comesWith looper.NamedValue[comesWithTheApp]
+	heardAll  looper.NamedValue[bool]
+	today     *evaluating.Output[time.Time]
+	followers looper.NamedValue[pointers[*follower]]
 	topOfTheStatus
 	listsOfTheApp
 	notifications *evaluating.Output[*gathered]
@@ -42,22 +30,6 @@ type appNode struct {
 	providers     *evaluating.Output[*AsOf[[]Provider]]
 	listable      *evaluating.Output[[]listable]
 }
-
-const thatItBegan = "that it began"
-
-type hasBegun struct{ namedValue[bool] }
-
-func (*hasBegun) name() string { return thatItBegan }
-
-func (n *appNode) begun() bool { return n.running.Load() != nil }
-
-const thatItStarted = "that it started"
-
-type hasStarted struct{ namedValue[bool] }
-
-func (*hasStarted) name() string { return thatItStarted }
-
-func (n *appNode) isShown() bool { return n.started.Load() != nil }
 
 type keepsOpen interface {
 	statustree.Node
@@ -74,24 +46,6 @@ type appKeepers []appKeeper
 func (ks appKeepers) Same(as appKeepers) bool {
 	return slices.EqualFunc(ks, as, func(a, b appKeeper) bool { return a.is == b.is && slices.Equal(a.apps, b.apps) })
 }
-
-type streamsRunner struct{ *streams.Runner }
-
-func (r streamsRunner) Same(as streamsRunner) bool { return r.Runner == as.Runner }
-
-const whatRunsTheStreams = "what runs the streams"
-
-type runsTheStreams struct{ namedValue[streamsRunner] }
-
-func (*runsTheStreams) name() string { return whatRunsTheStreams }
-
-const theLastChanges = "the last changes"
-
-type lastChanges struct {
-	namedValue[passing.Kept]
-}
-
-func (*lastChanges) name() string { return theLastChanges }
 
 type part struct {
 	name string
@@ -111,13 +65,13 @@ var (
 )
 
 func (g *graph) theApp() *appNode {
-	n, _ := g.exists.At(theAppsKey).(*appNode)
+	n, _ := g.thingAt(theAppsKey).(*appNode)
 	return n
 }
 
 func (*appNode) Name() string          { return "" }
 func (*appNode) Key() string           { return theAppsKey }
-func (*appNode) decidesWhatOthersSay() {}
+func (*appNode) DecidesWhatOthersSay() {}
 
 func (n *appNode) Implies() (says desired.Says) {
 	for _, p := range n.boot {
@@ -144,8 +98,8 @@ type follower struct {
 func (g *graph) followedBy(of ...string) (next <-chan struct{}, noMore func()) {
 	f := &follower{of, make(chan struct{}, 1)}
 	is := func(now func(each []*follower) []*follower) {
-		_ = g.writer.apply(&changeOf[*appNode]{g.theApp(), func(n *appNode) error {
-			return n.followers.holds(now(slices.Clone(n.followers.Load().each())))
+		_ = g.apply(&changeOf[*appNode]{g.theApp(), func(w looper.Write, n *appNode) error {
+			return n.followers.Holds(w, now(slices.Clone(n.followers.Load().each())))
 		}})
 	}
 	is(func(each []*follower) []*follower { return append(each, f) })

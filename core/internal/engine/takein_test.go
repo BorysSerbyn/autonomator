@@ -3,11 +3,9 @@
 package engine
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -17,7 +15,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -244,7 +242,7 @@ func TestAThingAddedByHandTakesItselfInAndKeepsItsState(t *testing.T) {
 	edited := func(schedule string) {
 		t.Helper()
 		writeFile(t, path, "---\nautonomator.schedule: \""+schedule+"\"\n---\nGo.")
-		p.heard(watchingMyFiles, []occurrence.Observed{{ID: schedule, Type: "files.changed", At: time.Now(), Data: map[string]any{"paths": []any{path}}}})
+		tells(p, watchingMyFiles, watch.Changed{Paths: []string{path}})
 		waitUntil(t, "its file to be taken in", func() bool {
 			n := a.graph.automation("standup")
 			return n != nil && n.runnable() != nil && string(n.runnable().Config.Schedule) == schedule
@@ -272,34 +270,24 @@ func TestEveryFileOfABigDropIsTakenInWhileTheDataFolderIsBusy(t *testing.T) {
 	var blocks atomic.Bool
 	p := newPipeline(t.Context(), a)
 	t.Cleanup(p.stop)
-	p.sequencer.Stands = func(h sequencer.Hook) bool {
+	p.a.graph.inside().BeforeEach(func(h *looper.Hook) {
 		if h == looker && blocks.CompareAndSwap(true, false) {
 			close(busy)
 			<-free
 		}
-		return a.graph.stands(h)
-	}
+	})
 	begun(t, p)
-	p.sequencer.Going.Wait()
+	p.a.graph.Going.Wait()
 	blocks.Store(true)
-	lines, printed := io.Pipe()
+	heardLast := make(chan struct{})
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
-	go func() { _ = printed.CloseWithError(watchMyFiles(a.Layout)(ctx, "", printed)) }()
-	heardLast := make(chan struct{})
 	go func() {
-		for in := bufio.NewScanner(lines); in.Scan(); {
-			ev, _, err := streams.ParseLine(in.Bytes(), time.Now())
-			if err != nil {
-				t.Error(err)
-				return
-			}
-			p.heard(watchingMyFiles, []occurrence.Observed{*ev})
-			if strings.Contains(in.Text(), "last.prompt") {
+		_ = watchMyFiles(a.Layout)(ctx, func(is watch.Changed) {
+			if tells(p, watchingMyFiles, is); strings.Contains(strings.Join(is.Paths, " "), "last.prompt") {
 				close(heardLast)
-				return
 			}
-		}
+		})
 	}()
 	<-busy
 	const dropped = occurrence.MaxBatch + 50
@@ -326,7 +314,7 @@ func (s answersLate) names(l Layout) ([]string, error) {
 func TestACommandWaitsNoLongerThanItWantsForADataFolderThatDoesntAnswer(t *testing.T) {
 	a := testApp(t)
 	p := pipelineOf(t, a)
-	p.sequencer.Going.Wait()
+	p.a.graph.Going.Wait()
 	was, answers := fileStores, make(chan struct{})
 	fileStores = append([]fileStore{answersLate{was[0], answers}}, was[1:]...)
 	ctx, enough := context.WithTimeout(t.Context(), 50*time.Millisecond)
@@ -343,6 +331,6 @@ func TestACommandWaitsNoLongerThanItWantsForADataFolderThatDoesntAnswer(t *testi
 		defer func() { t.Log(<-settled) }()
 	}
 	close(answers)
-	p.sequencer.Going.Wait()
+	p.a.graph.Going.Wait()
 	fileStores = was
 }

@@ -14,6 +14,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
@@ -60,17 +61,17 @@ type installRecorded struct {
 	Record installs.Record
 }
 
-func (c *installRecorded) apply(g *graph) error {
+func (c *installRecorded) apply(w looper.Write, g *graph) error {
 	o, err := g.installedAs(c.ID)
 	if err != nil {
 		return err
 	}
-	o.installed().template.Store(&c.Record)
+	o.installed().template.Store(w, &c.Record)
 	return nil
 }
 
 func (g *graph) installedAs(id string) (needsTrust, error) {
-	if o, ok := g.exists.At(id).(needsTrust); ok && hasFile(o) {
+	if o, ok := g.thingAt(id).(needsTrust); ok && hasFile(o) {
 		return o, nil
 	}
 	return nil, fmt.Errorf("no %s is installed", calledByKey(id))
@@ -81,7 +82,7 @@ type updatesSkipped struct {
 	Was    map[string]installs.Record
 }
 
-func (c *updatesSkipped) apply(g *graph) error {
+func (c *updatesSkipped) apply(w looper.Write, g *graph) error {
 	var errs []error
 	for id, hash := range c.Hashes {
 		o, err := g.installedAs(id)
@@ -94,7 +95,7 @@ func (c *updatesSkipped) apply(g *graph) error {
 			rec = *now
 		}
 		rec.Skipped = hash
-		o.installed().template.Store(&rec)
+		o.installed().template.Store(w, &rec)
 	}
 	return errors.Join(errs...)
 }

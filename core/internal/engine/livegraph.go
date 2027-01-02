@@ -5,16 +5,15 @@ import (
 	"sync"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/state"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 type graph struct {
+	*looper.Loop
 	app           *App
 	watching      *followed[*pushedStatus, StatusQuery, *encodedStatus]
 	evaluating    *followed[*pushedStatus, StatusQuery, *encodedStatus]
@@ -24,14 +23,8 @@ type graph struct {
 	ends          []end
 	mcp           ServeMCP
 	saving        sync.Mutex
-	exists        existing.Things
 	untaken       untakenStates
-	state         *state.State
-	writer        *writer
-	listsMoved    map[sequencer.Hook]bool
-	maySayOther   map[statustree.Node]bool
-	sequencer     *sequencer.Sequencer
-	disp          *dispatch.Dispatcher
+	queue         *looper.Queue[occurrence.Actual, history.Entry]
 	stopsFor      func(why error)
 }
 
@@ -45,8 +38,5 @@ type end struct {
 
 type untakenStates interface {
 	all() atomicfile.States
-	holds(is atomicfile.States) error
-	isStateOf(thing, called string, moved func(streams ...string))
+	Holds(w looper.Write, is atomicfile.States) error
 }
-
-type writer struct{ g *graph }

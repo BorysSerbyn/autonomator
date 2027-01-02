@@ -10,14 +10,16 @@ import (
 	"golang.org/x/tools/go/packages"
 )
 
-var handedOver = []string{ownChange, "toState", "toOutside"}
+var handedOver = []string{"Change", "Job"}
+
+const whatMoved = "Moved"
 
 const givenToARun = "runContext"
 
 const automationsNode, makesItsHook = "automation", "automates"
 
 var (
-	changeMemory = map[string][]string{"writer": {"apply", "applyFor"}, "graph": {"applies", "appliesAndSettles"}, "App": {"change"}}
+	changeMemory = map[string][]string{"Loop": {"Write", "WriteAndFollow"}, "graph": {"apply", "applyFor", "applies", "appliesAndSettles"}, "App": {"change"}}
 	askTheDaemon = []string{"requested", "answered"}
 )
 
@@ -102,7 +104,7 @@ func (a *actions) isAction(t types.Type) bool {
 		}
 	}
 	for v := range sig.Params().Variables() {
-		if a.typeName(v.Type()) == givenToARun {
+		if a.typeName(v.Type()) == givenToARun || namedOf(v.Type()) == whatMoved {
 			return true
 		}
 	}
@@ -157,7 +159,7 @@ func (a *actions) typeName(t types.Type) string {
 	if p, ok := t.(*types.Pointer); ok {
 		t = p.Elem()
 	}
-	if named, ok := t.(*types.Named); ok && named.Obj().Pkg() == a.p.Types {
+	if named, ok := t.(*types.Named); ok && (named.Obj().Pkg() == a.p.Types || named.Obj().Pkg() != nil && strings.HasSuffix(named.Obj().Pkg().Path(), looper)) {
 		return named.Obj().Name()
 	}
 	return ""

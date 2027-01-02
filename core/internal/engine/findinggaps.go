@@ -7,12 +7,13 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 func (n *runHistory) looksForItsGaps(ctx context.Context) {
 	if n.looker != nil && !n.knowsItsGaps() {
-		_ = n.g.sequencer.OnceDone(ctx, n.looker)
+		_ = n.g.OnceDone(ctx, n.looker)
 	}
 }
 
@@ -26,7 +27,7 @@ func (n *runHistory) lookedBackFrom(now time.Time) (from time.Time, looks bool) 
 	return from, alone && (!n.knowsItsGaps() || from.Before(*n.gapsFrom.Load()))
 }
 
-func (n *runHistory) looksBackForGaps(context.Context, *App, tryAgain) (ownChange[*runHistory], error) {
+func (n *runHistory) looksBackForGaps(looper.Turn) (looper.Change[*runHistory], error) {
 	from, looks := n.lookedBackFrom(time.Now())
 	if !looks {
 		return nil, nil
@@ -38,18 +39,18 @@ func (n *runHistory) looksBackForGaps(context.Context, *App, tryAgain) (ownChang
 			is, read[e.ID] = is.After(e), true
 		}
 	}
-	err := n.runs.Since(from, reads)
-	return func(n *runHistory) error {
-		filed, _ := n.runs.Listed()
+	err := n.runs().Since(from, reads)
+	return func(w looper.Write, n *runHistory) error {
+		filed, _ := n.runs().Listed()
 		for _, f := range filed {
 			if !f.At.Before(from) && !read[n.name+"/"+f.ID] {
-				if e, err := n.runs.Get(f.ID); err == nil {
+				if e, err := n.runs().Get(f.ID); err == nil {
 					reads(&e)
 				}
 			}
 		}
-		n.gaps.Store(&is)
-		return n.gapsFrom.holds(from)
+		n.gaps.Store(w, &is)
+		return n.gapsFrom.Holds(w, from)
 	}, err
 }
 
@@ -58,7 +59,7 @@ func (n *runHistory) staysOpen(gap history.Gap) bool {
 	return of != nil && of.toldOfGaps().keepsOpen(gap)
 }
 
-func (n *runHistory) letsGoOfGaps(from time.Time) error {
+func (n *runHistory) letsGoOfGaps(w looper.Write, from time.Time) error {
 	if !n.knowsItsGaps() {
 		return nil
 	}
@@ -66,12 +67,12 @@ func (n *runHistory) letsGoOfGaps(from time.Time) error {
 	var errs []error
 	for _, id := range is.TooLong() {
 		_, filed, _ := strings.Cut(id, "/")
-		e, err := n.runs.Get(filed)
+		e, err := n.runs().Get(filed)
 		if err == nil {
-			err = n.runs.Change(e.Cut())
+			err = n.filed.Change(w, func(runs keptRuns) error { return runs.Change(e.Cut()) })
 		}
 		errs = append(errs, err)
 	}
-	n.gaps.Store(new(is.Cut()))
-	return errors.Join(append(errs, n.gapsFrom.holds(occurrence.Later(from, *n.gapsFrom.Load())))...)
+	n.gaps.Store(w, new(is.Cut()))
+	return errors.Join(append(errs, n.gapsFrom.Holds(w, occurrence.Later(from, *n.gapsFrom.Load())))...)
 }

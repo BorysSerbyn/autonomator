@@ -16,11 +16,10 @@ import (
 	"strings"
 	"time"
 
-	"go.yaml.in/yaml/v3"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -28,6 +27,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
+
+	"go.yaml.in/yaml/v3"
 )
 
 type migration func(a *App, s secrets.Store) error
@@ -126,7 +127,7 @@ func (l Layout) hadSome(of Store) bool {
 
 func (l Layout) Migrated() string { return l.in("migrated") }
 
-func (l Layout) migrate(s secrets.Store, state *graph) error {
+func (l Layout) migrate(s secrets.Store, g *graph) error {
 	if _, err := os.Stat(l.Data()); err != nil || migratedUpTo(l) == len(migrations) && !exists(l.MigrationLeft()) {
 		return nil
 	}
@@ -138,7 +139,7 @@ func (l Layout) migrate(s secrets.Store, state *graph) error {
 	if err := l.migratedByNewer(); err != nil {
 		return err
 	}
-	a := &App{Layout: l, graph: state}
+	a := &App{Layout: l, graph: g}
 	var was map[int][]string
 	left := map[int][]string{}
 	run := func(i int) error {
@@ -241,7 +242,7 @@ func (a *App) converts() error {
 
 func (a *App) convertsWith(g *graph) error {
 	NewApp(a.Layout, a.Plugins.Secrets).hold(g).startsFrom(context.Background(), conversion{})
-	defer g.sequencer.Close()
+	defer g.Close()
 	if err := g.readSaved(); err != nil {
 		logf("loading what an earlier version left: %v", err)
 	}
@@ -398,12 +399,14 @@ func (a *App) formerRecords() (map[string]installs.Record, error) {
 
 func (a *App) keepFormerRecords(recs map[string]installs.Record) error {
 	if a.graph != nil {
-		for name, rec := range recs {
-			if o := a.graph.installedOwner(name); o != nil {
-				o.installed().template.Store(&rec)
+		return a.graph.apply(migrated(func(w looper.Write) error {
+			for name, rec := range recs {
+				if o := a.graph.installedOwner(name); o != nil {
+					o.installed().template.Store(w, &rec)
+				}
 			}
-		}
-		return nil
+			return nil
+		}))
 	}
 	if len(recs) == 0 {
 		return nil
@@ -647,10 +650,14 @@ func editKey(text, key string, edit func(value string) string) string {
 	return text
 }
 
+type migrated func(w looper.Write) error
+
+func (change migrated) apply(w looper.Write, _ *graph) error { return change(w) }
+
 func (g *graph) edit(key string, change func(saved json.RawMessage) (json.RawMessage, error)) error {
-	return g.changesSaved(func(is atomicfile.States) (err error) {
+	return g.changesSaved(func(w looper.Write, is atomicfile.States) (err error) {
 		raw := is[key]
-		o, kept := g.exists.At(key).(savedThing)
+		o, kept := g.thingAt(key).(savedThing)
 		if kept {
 			if raw, err = json.Marshal(o.saved()); err != nil {
 				return err
@@ -659,7 +666,7 @@ func (g *graph) edit(key string, change func(saved json.RawMessage) (json.RawMes
 		if is[key], err = change(raw); err != nil || !kept {
 			return err
 		}
-		return o.restore(is, key)
+		return o.restore(w, is, key)
 	})
 }
 

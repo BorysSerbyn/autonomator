@@ -7,17 +7,16 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 func (a *App) secretEnv(s Store, name string, secrets []programs.Secret, vars map[string]string) error {
@@ -37,7 +36,7 @@ func (a *App) secretEnv(s Store, name string, secrets []programs.Secret, vars ma
 type SignIn struct {
 	tending
 	name  string
-	state value[signInReading]
+	state looper.Value[signInReading]
 }
 
 func (s *SignIn) Name() string           { return s.name }
@@ -55,8 +54,8 @@ type signInReading struct {
 	state  signin.State
 }
 
-func (s *SignIn) read(_ context.Context, a *App, _ sequencer.Fired) (ownChange[*SignIn], error) {
-	set := a.signIns()
+func (s *SignIn) read(_ context.Context, _ looper.Fired) (looper.Change[*SignIn], error) {
+	set := s.g.app.signIns()
 	x, found := set.Find(s.name)
 	st := signin.State{SignedIn: true}
 	if found {
@@ -70,8 +69,8 @@ func (s *SignIn) read(_ context.Context, a *App, _ sequencer.Fired) (ownChange[*
 			st.SignedIn = true
 		}
 	}
-	read := func(s *SignIn) error {
-		return s.state.holds(signInReading{signIn: x, found: found, state: st})
+	read := func(w looper.Write, s *SignIn) error {
+		return s.state.Holds(w, signInReading{signIn: x, found: found, state: st})
 	}
 	if st.Problem != "" {
 		return read, errors.New(st.Problem)

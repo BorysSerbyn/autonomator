@@ -1,38 +1,35 @@
 package engine
 
 import (
-	"context"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
-func (n *automation) runsWhatItMissed(*App) toOutside {
+func (n *automation) runsWhatItMissed() looper.Job {
 	def := n.whileOn()
 	if def == nil || !n.mayRunByItself() || !n.isWithin(def.Config.Rate, time.Now()) {
-		return toOutside{}
+		return looper.Job{}
 	}
-	if n.g.disp.HoldsUp(n.name) {
-		return doing(func(ctx context.Context) error { n.g.disp.GoesOn(ctx, n.name); return nil })
+	if goesOn := n.g.queue.GoesOn(n.Key()); !goesOn.IsNone() {
+		return goesOn
 	}
 	missed := n.hasMissed()
-	if missed.Empty() || n.g.disp.Waits(n.name, wasMissed) {
-		return toOutside{}
+	if missed.Empty() || n.hasWaiting(wasMissed) {
+		return looper.Job{}
 	}
-	j := n.jobFor(missed, nil)
-	j.Work = j.Work.HeldUp()
-	return toOutside{job: j}
+	return n.runForMissed(missed).asAJob()
 }
 
-func (n *automation) saysItStillOwes(context.Context, *App, tryAgain) (ownChange[*automation], error) {
+func (n *automation) saysItStillOwes(looper.Turn) (looper.Change[*automation], error) {
 	if !n.stillOwesSome() || !n.mayRunByItself() {
 		return nil, nil
 	}
-	return func(n *automation) error { n.owedLast.Store(new(time.Now())); return nil }, nil
+	return func(w looper.Write, n *automation) error { n.owedLast.Store(w, new(time.Now())); return nil }, nil
 }
 
-func wasMissed(w dispatch.Work) bool {
+func wasMissed(w itsWork) bool {
 	r, is := w.(*automationRun)
 	return is && r.missed
 }

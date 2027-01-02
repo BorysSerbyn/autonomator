@@ -5,41 +5,36 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
 type pipeline struct {
-	a         *App
-	ctx       context.Context
-	sequencer *sequencer.Sequencer
-	disp      *dispatch.Dispatcher
-	runner    *streams.Runner
+	a      *App
+	ctx    context.Context
+	runner *looper.Runner
 }
 
 func newPipeline(ctx context.Context, a *App) *pipeline {
-	p := &pipeline{a: a, ctx: ctx, sequencer: a.graph.sequencer, disp: a.graph.disp}
-	writes := func(stream string, c Mutation) {
-		if err := a.graph.writer.apply(c); err != nil {
-			logf("stream %s: %v", stream, err)
+	p := &pipeline{a: a, ctx: ctx}
+	onceItsHeard := func(stream string, tells func()) {
+		if a.graph.onceWhoHearsItIsKnown(ctx, stream) == nil {
+			tells()
 		}
 	}
-	p.runner = &streams.Runner{Under: ctx, UntilAwake: sysenv.UntilFullyAwake, MinBackoff: time.Second, Log: logf, ReadsFrom: a.graph.readsFrom,
-		Change: func(stream string, r streams.Read) {
-			if a.graph.onceWhoHearsItIsKnown(ctx, stream) == nil {
-				writes(stream, &streamReading{stream, r})
-			}
-		}, Ended: func(stream string) { writes(stream, &streamEnded{stream}) }}
-	p.sequencer.RunsUnder(ctx)
-	p.disp.RunsUnder(ctx)
+	p.runner = &looper.Runner{Under: ctx, UntilAwake: sysenv.UntilFullyAwake, MinBackoff: time.Second, Log: logf,
+		Tells: func(ev looper.Event) { onceItsHeard(ev.Stream, func() { a.graph.isTold(ev) }) },
+		Went: func(stream string, how looper.Went) {
+			onceItsHeard(stream, func() { a.graph.streamWent(stream, how) })
+		},
+		Ended: func(stream string) { a.graph.writes(stream, &streamEnded{stream}) }}
+	a.graph.RunsUnder(ctx)
 	return p
 }
 
 func (p *pipeline) stop() {
 	var stopped sync.WaitGroup
 	stopped.Go(p.runner.Stop)
-	stopped.Go(p.sequencer.Close)
+	stopped.Go(p.a.graph.Close)
 	stopped.Wait()
 }

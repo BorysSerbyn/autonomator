@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -18,16 +19,16 @@ func ticked(t testing.TB, a *App, name string, at time.Time) {
 	n.isAsOf(a, at)
 	hearsWhatRan(a, name)
 	must(t, decidedNow(a, n.history(), n.history().turnsAwayWhatWontRun))
-	must(t, sensedNow(a, n, n.notesSinceWhenItsOn))
+	must(t, decidedNow(a, n, n.notesSinceWhenItsOn))
 }
 
 func missedAt(t testing.TB, a *App, name string, at ...time.Time) {
 	t.Helper()
 	of := a.graph.automation(name).history()
-	err := a.graph.writer.apply(&changeOf[*runHistory]{of, func(of *runHistory) error {
+	err := a.graph.apply(&changeOf[*runHistory]{of, func(w looper.Write, of *runHistory) error {
 		var errs []error
 		for _, at := range at {
-			errs = append(errs, of.turnsAway(wasPassedOver(occurrence.At(name, occurrence.OnEvent, at))))
+			errs = append(errs, of.turnsAway(w, wasPassedOver(occurrence.At(name, occurrence.OnEvent, at))))
 		}
 		return errors.Join(errs...)
 	}})

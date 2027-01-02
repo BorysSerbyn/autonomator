@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -53,7 +54,7 @@ func (a *App) deletes(ctx context.Context, all []definedByFile, unless func(g *g
 		}
 		putBack = append(putBack, one)
 	}
-	err = a.graph.writer.apply(&fileWritten{unless: unless, write: func() error {
+	err = a.graph.apply(&fileWritten{unless: unless, write: func() error {
 		for _, o := range all {
 			if err := o.fromFile().store.remove(a.Layout, o.Name()); err != nil {
 				return err
@@ -89,9 +90,11 @@ func (a *App) forgets(o definedByFile, unsettled error) error {
 
 type forgotten struct{ of savedFromFile }
 
-type waitedOn interface{ turnsAwayEachWaitingOnIt(g *graph) error }
+type waitedOn interface {
+	turnsAwayEachWaitingOnIt(w looper.Write, g *graph) error
+}
 
-func (c *forgotten) apply(g *graph) error {
+func (c *forgotten) apply(w looper.Write, g *graph) error {
 	var waited []string
 	if asker, asks := c.of.(keepsWaitingNotices); asks {
 		waited = asker.waitingNotices().ids()
@@ -100,11 +103,11 @@ func (c *forgotten) apply(g *graph) error {
 		return nil
 	}
 	if is, may := c.of.(waitedOn); may {
-		if err := is.turnsAwayEachWaitingOnIt(g); err != nil {
+		if err := is.turnsAwayEachWaitingOnIt(w, g); err != nil {
 			return err
 		}
 	}
-	return errors.Join(holdNothing(c.of), g.notifyTool().notices().Drop(waited...))
+	return errors.Join(holdNothing(w, c.of), g.notifyTool().drops(w, waited...))
 }
 
 func (g *graph) deletable(s fileStore, name string) (definedByFile, error) {

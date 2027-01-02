@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -194,7 +195,7 @@ func TestARemoteIsFollowed(t *testing.T) {
 
 	reset := notify(t, there, "reset", true, time.Now())
 	waitUntil(t, "one to lose", mirrors(t, here, there))
-	if err := there.graph.writer.apply(&changeOf[*notifyTool]{there.graph.notifyTool(), func(n *notifyTool) error { return n.notices().Drop(reset.ID) }}); err != nil {
+	if err := there.graph.apply(&changeOf[*notifyTool]{there.graph.notifyTool(), func(w looper.Write, n *notifyTool) error { return n.drops(w, reset.ID) }}); err != nil {
 		t.Fatal(err)
 	}
 	p.drop()

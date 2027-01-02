@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
@@ -54,12 +54,12 @@ type hitInADryRun struct {
 	provider string
 }
 
-func (c *hitInADryRun) apply(g *graph) error {
+func (c *hitInADryRun) apply(w looper.Write, g *graph) error {
 	n := g.provider(c.provider)
 	if n == nil {
 		return nil
 	}
-	return n.hitUnrecorded.holds(n.hitUnrecorded.Load().OrNone().OrLater(c.Windows))
+	return n.hitUnrecorded.Holds(w, n.hitUnrecorded.Load().OrNone().OrLater(c.Windows))
 }
 
 func (n *providerNode) limitsHit() usage.Windows {
@@ -74,25 +74,25 @@ func (n *providerNode) limitsHit() usage.Windows {
 
 const usageEvery = 5 * time.Minute
 
-func (n *providerNode) readsItsUsage(ctx context.Context, a *App, by sequencer.Fired) (ownChange[*providerNode], error) {
+func (n *providerNode) readsItsUsage(ctx context.Context, by looper.Fired) (looper.Change[*providerNode], error) {
 	def := n.definition.Load()
 	if def == nil || !n.enabled() {
 		return nil, nil
 	}
 	asked, now := n.usageAsked(def), time.Now()
 	var spent time.Time
-	if ss := a.graph.spending().kept(); len(ss) > 0 {
+	if ss := n.g.spending().kept(); len(ss) > 0 {
 		spent = ss[len(ss)-1].StartedAt
 	}
 	readFor := fmt.Sprint(asked, n.seen.Load().OrNone().Latest().UnixNano(), spent.UnixNano(), n.limitsHit().Latest().UnixNano())
-	if mayKeepItsReading(n.usageReader, by) && !n.usage.Load().due(now, usageEvery, readFor) {
+	if mayKeepItsReading(n.usageReader.Hook, by) && !n.usage.Load().due(now, usageEvery, readFor) {
 		return nil, nil
 	}
 	is, err := measureUsage(ctx, n, asked)
 	if err != nil {
 		return nil, err
 	}
-	return func(n *providerNode) error {
-		return n.usage.holds(stamped[measured]{measured{is, asked}, readFor, now})
+	return func(w looper.Write, n *providerNode) error {
+		return n.usage.Holds(w, stamped[measured]{measured{is, asked}, readFor, now})
 	}, nil
 }

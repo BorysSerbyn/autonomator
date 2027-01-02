@@ -7,10 +7,11 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -20,12 +21,12 @@ import (
 )
 
 func (g *graph) judgesAutomation(n *automation) {
-	n.set = g.evaluator(n, HowItsSet, evaluating.Of5(&n.definition, &n.unloaded, evaluating.State(partOf(n.Key(), theJobs), n.goesWith), &n.trusted, &n.paused, n.howItsSet))
-	n.runsGo = g.evaluator(n, HowItsRunsGo, evaluating.Of4(n.set, n.runsRead(), &n.told, g.theTime(), n.howItsRunsGo))
-	facts := g.evaluator(n, WhatElseItKnows, evaluating.Of6(n.set, &n.folderIs, &n.ping, &n.waiting.held, &n.stuck, &n.lines, n.whatElseItKnows))
-	g.judges(n, evaluating.Of6(n.set, n.runsGo, facts, &n.circles, &n.taken, g.hooksGoing(n), n.judged))
-	n.row = g.evaluator(n, ItsRow, evaluating.Of5(n.status, &n.unloaded, needsOfIts(n), g.theApp().listable, g.theApp().grey(), n.asRow))
-	n.description = g.evaluator(n, WhatItSays, evaluating.Of2(n.status, n.row, n.describedAbove))
+	n.set = looper.Evaluator(n, HowItsSet, evaluating.Of5(&n.definition, &n.unloaded, evaluating.State(looper.PartOf(n.Key(), theJobs), n.goesWith), &n.trusted, &n.paused, n.howItsSet))
+	n.runsGo = looper.Evaluator(n, HowItsRunsGo, evaluating.Of4(n.set, n.runsRead(), &n.told, g.theTime(), n.howItsRunsGo))
+	facts := looper.Evaluator(n, WhatElseItKnows, evaluating.Of6(n.set, &n.folderIs, &n.ping, &n.waiting.held, n.checker.StuckPast(), n.ItsLines(), n.whatElseItKnows))
+	g.judges(n, evaluating.Of6(n.set, n.runsGo, facts, n.ItsCircles(), &n.taken, g.hooksGoing(n), n.judged))
+	n.row = looper.Evaluator(n, ItsRow, evaluating.Of5(n.status, &n.unloaded, needsOfIts(n), g.theApp().listable, g.theApp().grey(), n.asRow))
+	n.description = looper.Evaluator(n, WhatItSays, evaluating.Of2(n.status, n.row, n.describedAbove))
 }
 
 type automationSet struct {
@@ -158,14 +159,14 @@ type automationFacts struct {
 	on          itsProvider
 }
 
-func (n *automation) whatElseItKnows(is automationSet, folder *folderRead, ping *pingKept, waits *[]string, stuck *stuckHooks, lines *pointers[line]) (out automationFacts) {
+func (n *automation) whatElseItKnows(is automationSet, folder *folderRead, ping *pingKept, waits *[]string, stuckPast time.Duration, lines looper.Lines) (out automationFacts) {
 	switch {
 	case is.gone:
 	case is.wrong != nil:
 		out.lacksItself = []problem.Problem{*is.wrong}
 	default:
 		out.dueACheck = folder.unchecked(is.def) || ping.awaited(is.def)
-		hangs := stuck.past(n.checker.Name()) > 0
+		hangs := stuckPast > 0
 		if folder.unchecked(is.def) && !hangs {
 			out.unread = []problem.Problem{notReadYet("its folder " + is.def.folder() + " hasn't answered yet")}
 		}
@@ -208,7 +209,7 @@ func waitingProblems(name string, waiting int) []problem.Problem {
 		Severity: problem.Attention, PassesPause: true, Opens: runstatus.Target{Action: "show-notifications"}}}
 }
 
-func (n *automation) judged(is automationSet, runs runsGo, facts automationFacts, circles *[][]string, taken *fileTaken, hooks hooksGo) statustree.Verdict {
+func (n *automation) judged(is automationSet, runs runsGo, facts automationFacts, circles [][]string, taken *fileTaken, hooks hooksGo) statustree.Verdict {
 	v := statustree.Verdict{NotTakenIn: taken == nil, DueACheck: facts.dueACheck, Target: runs.opens, Runs: &statustree.Activity{Off: !is.enabled && !is.gone, Busy: runs.busy}}
 	v.Target.Hook, v.Target.Section = n.name, n.sectionOf(is.def)
 	v.Target = v.Target.Aimed("")
@@ -225,7 +226,7 @@ func (n *automation) judged(is automationSet, runs runsGo, facts automationFacts
 		shown.runNeeds = append(actionNeeds(def, facts.on.provider), whatItReliesOn(def.Definition)...)
 	}
 	if circles != nil {
-		shown.runNeeds = slices.DeleteFunc(shown.runNeeds, func(l desired.Line) bool { return desired.IsInACircle(l, *circles) })
+		shown.runNeeds = slices.DeleteFunc(shown.runNeeds, func(l desired.Line) bool { return desired.IsInACircle(l, circles) })
 	}
 	if is.untrusted != nil {
 		shown.own = []problem.Problem{*is.untrusted}

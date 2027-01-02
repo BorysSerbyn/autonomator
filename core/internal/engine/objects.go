@@ -8,12 +8,13 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 )
 
 type savedThing interface {
 	thing
 	saved() any
-	restore(states atomicfile.States, key string) error
+	restore(w looper.Write, states atomicfile.States, key string) error
 }
 
 type edge struct {
@@ -21,20 +22,20 @@ type edge struct {
 	off bool
 }
 
-func (g *graph) join(n statustree.Node) {
+func (g *graph) join(w looper.Write, n thing) {
 	if o, mine := n.(savedThing); mine {
-		_ = o.restore(g.untaken.all(), o.Key())
+		_ = o.restore(w, g.untaken.all(), o.Key())
 	}
-	if t, tended := n.(thing); tended {
-		t.joined(g)
-		g.holdsState(reflect.ValueOf(t).Elem(), t.Key(), "")
-		t.tend(g)
-		t.tendedBy().seesWhatsStuck()
-	}
+	n.joined(g)
+}
+
+func (g *graph) thingAt(key string) thing {
+	n, _ := g.At(key).(thing)
+	return n
 }
 
 func made[T statustree.Node](g *graph, n T) (T, bool) {
-	is, ok := g.exists.At(n.Key()).(T)
+	is, ok := g.thingAt(n.Key()).(T)
 	return is, ok && reflect.TypeOf(is) == reflect.TypeOf(n)
 }
 
@@ -43,11 +44,11 @@ func known[T statustree.Node](g *graph, n T) T {
 	return is
 }
 
-func (g *graph) has(key string) bool { return g.exists.At(key) != nil }
+func (g *graph) has(key string) bool { return g.thingAt(key) != nil }
 
 func all[T statustree.Node](g *graph) iter.Seq[T] {
 	return func(yield func(T) bool) {
-		for _, n := range g.exists.All() {
+		for _, n := range g.All() {
 			if is, ok := n.(T); ok && !yield(is) {
 				return
 			}
@@ -123,28 +124,13 @@ func copied[T any](p *T) *T {
 	return &c
 }
 
-type placeBelowTheApp int
-
 const (
-	notRightBelow placeBelowTheApp = iota
-	amongItsParts
+	amongItsParts looper.Place = iota + 1
 	amongMyAutomations
 	amongTheAppsHeldClosed
 	amongTheRemotes
 )
 
-type rightBelowTheApp interface {
-	statustree.Node
-	belowTheApp() placeBelowTheApp
-}
-
-func (at placeBelowTheApp) onlyIf(so bool) placeBelowTheApp {
-	if so {
-		return at
-	}
-	return notRightBelow
-}
-
 type leafOfTheApp struct{}
 
-func (leafOfTheApp) belowTheApp() placeBelowTheApp { return amongItsParts }
+func (leafOfTheApp) BelowTheApp() looper.Place { return amongItsParts }

@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -40,7 +40,7 @@ func TestUpdatesInstallThemselves(t *testing.T) {
 	install := func() {
 		t.Helper()
 		readUpdateNow(t, a)
-		if err := decidedNow(a, a.graph.appUpdate(), decideUpdate); err != nil {
+		if err := decidedNow(a, a.graph.appUpdate(), a.graph.appUpdate().decideUpdate); err != nil {
 			t.Fatal(err)
 		}
 		for range 2 {
@@ -162,7 +162,7 @@ func TestAnUpdateThatFailedOrDiedNeedsAttention(t *testing.T) {
 
 func readUpdateNow(t *testing.T, a *App) {
 	t.Helper()
-	if err := errors.Join(sensedNow(a, a.graph.appUpdate(), readUpdate), decidedNow(a, a.graph.notifyTool(), fileUpdateNotice)); err != nil {
+	if err := errors.Join(sensedNow(a, a.graph.appUpdate(), a.graph.appUpdate().readUpdate), decidedNow(a, a.graph.notifyTool(), a.graph.notifyTool().fileUpdateNotice)); err != nil {
 		t.Fatal(err)
 	}
 }

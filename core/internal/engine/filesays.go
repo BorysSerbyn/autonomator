@@ -1,14 +1,15 @@
 package engine
 
 import (
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
-func (in *installedWith[D, P]) readsItsFile(g *graph, of thing) *evaluating.Output[fileSays[D]] {
-	in.file = g.evaluator(of, WhatItsFileSays, evaluating.Of4(&in.definition, &in.unloaded, &in.trusted, &in.taken, in.whatItsFileSays))
+func (in *installedWith[D, P]) readsItsFile(of thing) *evaluating.Output[fileSays[D]] {
+	in.file = looper.Evaluator(of, WhatItsFileSays, evaluating.Of4(&in.definition, &in.unloaded, &in.trusted, &in.taken, in.whatItsFileSays))
 	return in.file
 }
 

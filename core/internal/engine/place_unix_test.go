@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
@@ -42,7 +42,7 @@ func (c *onTheClock) dies() {
 	c.t.Helper()
 	dead := c.a.graph
 	c.a = c.a.reloaded(c.t)
-	dead.state.Between(func() { dead.theApp().exists.Becomes(map[string]statustree.Node{theAppsKey: dead.theApp()}) })
+	dead.inside().Only(func(x looper.Thing) bool { return x == looper.Thing(dead.theApp()) })
 	c.starts()
 }
 
@@ -50,7 +50,7 @@ func (c *onTheClock) at(now time.Time) {
 	c.t.Helper()
 	c.tick(now)
 	waitUntil(c.t, "the time read", func() bool {
-		return !c.p.sequencer.Busy("read the time")
+		return !c.p.a.graph.inside().Busy("read the time")
 	})
 }
 
@@ -111,14 +111,14 @@ func TestATimeHandedOverBeforeTheDaemonDiesRunsOnceItsBack(t *testing.T) {
 	c.dies()
 	c.goes()
 	c.at(hoursAgo(3).Add(2 * time.Minute))
-	c.p.sequencer.Going.Wait()
+	c.p.a.graph.Going.Wait()
 	c.has(hours(3), hours(5, 4))
-	_ = c.p.disp.Take(t.Context(), *c.a.graph.automation("sheet").jobFor(waits[0], nil))
-	c.p.sequencer.Going.Wait()
+	must(t, c.p.a.graph.inside().Does(c.a.graph.automation("sheet").jobFor(waits[0], nil)))
+	c.p.a.graph.Going.Wait()
 	c.at(hoursAgo(3).Add(3 * time.Minute))
 	c.dies()
 	c.at(hoursAgo(3).Add(4 * time.Minute))
-	c.p.sequencer.Going.Wait()
+	c.p.a.graph.Going.Wait()
 	c.has(hours(3), hours(5, 4))
 }
 
@@ -131,9 +131,9 @@ func TestTimesThatComeWhileItRunsAreOneRunAndGaps(t *testing.T) {
 		c.at(now)
 	}
 	c.goes()
-	c.p.sequencer.Going.Wait()
+	c.p.a.graph.Going.Wait()
 	c.at(hoursAgo(3).Add(3 * time.Minute))
-	c.p.sequencer.Going.Wait()
+	c.p.a.graph.Going.Wait()
 	c.has(hours(5, 3), hours(4))
 }
 
@@ -163,7 +163,7 @@ func TestWhatWaitedWhenTheDaemonDiedRunsOnceItsBack(t *testing.T) {
 	c.dies()
 	c.goes()
 	c.at(hoursAgo(3).Add(2 * time.Minute))
-	c.p.sequencer.Going.Wait()
+	c.p.a.graph.Going.Wait()
 	if ran := c.ran(); !slices.Equal(ran, strings.Fields(hours(5, 3))) {
 		t.Fatalf("it ran for %q", ran)
 	}
@@ -181,14 +181,14 @@ func TestPausedWhileATimeWaitsItDoesntRunItOnceResumed(t *testing.T) {
 			c.at(hoursAgo(3).Add(2 * time.Minute))
 		}
 		c.goes()
-		c.p.sequencer.Going.Wait()
+		c.p.a.graph.Going.Wait()
 		setEnabled(t, c.a, "sheet", true)
 		c.a.graph.automation("sheet").isOnSinceTheLastTick(t, c.a)
 		c.at(hoursAgo(3).Add(3 * time.Minute))
 		c.at(hoursAgo(2).Add(time.Minute))
-		c.p.sequencer.Going.Wait()
+		c.p.a.graph.Going.Wait()
 		c.at(hoursAgo(2).Add(2 * time.Minute))
-		c.p.sequencer.Going.Wait()
+		c.p.a.graph.Going.Wait()
 		if ran := c.ran(); !slices.Equal(ran, strings.Fields(hours(5, 2))) {
 			t.Fatalf("ticking while paused %v, it ran for %q", ticksWhilePaused, ran)
 		}
@@ -205,13 +205,13 @@ func TestAnotherScheduleWhileATimeWaitsLeavesTheNextTimesToIt(t *testing.T) {
 	c.a.graph.automation("sheet").isOnSinceTheLastTick(t, c.a)
 	c.at(hoursAgo(4).Add(2 * time.Minute))
 	c.goes()
-	c.p.sequencer.Going.Wait()
+	c.p.a.graph.Going.Wait()
 	c.at(hoursAgo(4).Add(31 * time.Minute))
-	c.p.sequencer.Going.Wait()
+	c.p.a.graph.Going.Wait()
 	c.at(hoursAgo(4).Add(32 * time.Minute))
 	c.dies()
 	c.at(hoursAgo(4).Add(33 * time.Minute))
-	c.p.sequencer.Going.Wait()
+	c.p.a.graph.Going.Wait()
 	if ran := timesOf(t, c.a, "sheet"); len(ran) != 3 || !strings.HasPrefix(ran[1], hours(4)+":00") || !strings.HasPrefix(ran[2], hours(4)+":30") {
 		t.Fatalf("it ran %q", ran)
 	}
@@ -222,10 +222,10 @@ func TestATimeThatGoesStaleIsOneGapAcrossARestart(t *testing.T) {
 	c.at(hoursAgo(5).Add(-time.Minute))
 	for _, ago := range []int{5, 3} {
 		c.at(hoursAgo(ago).Add(5 * time.Minute))
-		c.p.sequencer.Going.Wait()
+		c.p.a.graph.Going.Wait()
 		c.dies()
 		c.at(hoursAgo(ago).Add(6 * time.Minute))
-		c.p.sequencer.Going.Wait()
+		c.p.a.graph.Going.Wait()
 	}
 	c.has("", hours(5, 4, 3))
 	if runs := timesOf(t, c.a, "sheet"); len(runs) != 3 {

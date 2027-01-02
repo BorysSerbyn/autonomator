@@ -2,11 +2,11 @@ package engine
 
 import (
 	"cmp"
-	"context"
 	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
@@ -48,7 +48,7 @@ func (n *automation) owes() (is owed) {
 	return is
 }
 
-func (n *appNode) saysWhoStillOwes(context.Context, *App, tryAgain) (ownChange[*appNode], error) {
+func (n *appNode) saysWhoStillOwes(looper.Turn) (looper.Change[*appNode], error) {
 	var owe []*automation
 	for of := range all[*automation](n.g) {
 		if of.stillOwesSome() {
@@ -58,9 +58,9 @@ func (n *appNode) saysWhoStillOwes(context.Context, *App, tryAgain) (ownChange[*
 	if len(owe) == 0 {
 		return nil, nil
 	}
-	return func(n *appNode) error {
+	return func(w looper.Write, n *appNode) error {
 		for _, of := range owe {
-			of.owedLast.Store(new(n.g.clock().read().at))
+			of.owedLast.Store(w, new(n.g.clock().read().at))
 		}
 		return nil
 	}, nil
@@ -71,11 +71,11 @@ func (n *automation) stillOwesSome() bool {
 }
 
 func (n *automation) asksToRun() (whys []occurrence.Actual) {
-	for _, why := range n.g.disp.Whys(n.name) {
-		if why.Origin() != occurrence.OnEvent {
+	for _, j := range n.jobs() {
+		if j.Why.Origin() != occurrence.OnEvent {
 			continue
 		}
-		if why = n.stillOwed(why); !why.Empty() {
+		if why := n.stillOwed(j.Why); !why.Empty() {
 			whys = append(whys, why)
 		}
 	}
@@ -90,9 +90,9 @@ func (n *automation) eventsAskedFor() (evs []occurrence.Observed) {
 }
 
 func (n *automation) itsJobsAreFor() (evs []occurrence.Observed) {
-	for _, why := range n.g.disp.Whys(n.name) {
-		if why.Origin() == occurrence.OnEvent {
-			evs = append(evs, why.Observed()...)
+	for _, j := range n.jobs() {
+		if j.Why.Origin() == occurrence.OnEvent {
+			evs = append(evs, j.Why.Observed()...)
 		}
 	}
 	return evs

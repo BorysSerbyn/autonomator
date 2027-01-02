@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/passing"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -57,7 +57,7 @@ func whatLedTo(status evaluating.Tree, since time.Time, changes []passing.Change
 	}
 	slices.SortFunc(turns, func(a, b passing.Ran) int { return a.At.Compare(b.At) })
 	for _, ran := range slices.Backward(turns) {
-		if ran.TurnedRed() {
+		if turnedRed(ran) {
 			turns = []passing.Ran{ran}
 			break
 		}
@@ -104,7 +104,7 @@ func (s *story) told(atTheStart bool) string {
 	for _, c := range s.by {
 		for _, r := range c.Ran {
 			ran[r.Evaluator] = true
-			if thing, _ := cutLast(r.Evaluator); r.TurnedRed() && (slices.Contains(s.red, thing) || slices.Contains(s.withIt, thing)) {
+			if thing, _ := cutLast(r.Evaluator); turnedRed(r) && (slices.Contains(s.red, thing) || slices.Contains(s.withIt, thing)) {
 				s.steps = union(s.steps, []passing.Ran{r})
 			}
 		}
@@ -196,8 +196,8 @@ type step struct {
 
 func with(steps []*step, ran passing.Ran) []*step {
 	thing, part := cutLast(ran.Evaluator)
-	made := cmp.Or(colours[ran.Health], "something new")
-	if ran.Health == runstatus.HealthError && !ran.TurnedRed() {
+	made := cmp.Or(colours[runstatus.Health(ran.Is)], "something new")
+	if runstatus.Health(ran.Is) == runstatus.HealthError && !turnedRed(ran) {
 		made = "still red"
 	}
 	at := slices.IndexFunc(steps, func(s *step) bool { return s.part == part && s.made == made })
@@ -239,4 +239,8 @@ func some(all []string, between string) string {
 func cutLast(name string) (thing, part string) {
 	at := strings.LastIndex(name, ": ")
 	return name[:at], name[at+2:]
+}
+
+func turnedRed(ran passing.Ran) bool {
+	return ran.Moved && runstatus.Health(ran.Was) != runstatus.HealthError && runstatus.Health(ran.Is) == runstatus.HealthError
 }

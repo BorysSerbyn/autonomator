@@ -5,12 +5,13 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 )
 
 func (n *appNode) listsProviders(g *graph) {
 	each := alongWhatExists(g, func(x *providerNode) evaluating.Input[*Provider] { return x.row })
-	n.listable = g.evaluator(n, "what prompts can run on", evaluating.Of1(each, whatCanBeListed))
+	n.listable = looper.Evaluator(n, "what prompts can run on", evaluating.Of1(each, whatCanBeListed))
 	apps := alongWhatExists(g, func(x *ExternalApp) evaluating.Input[string] { return evaluating.Fixed(x.Name()) })
 	rows := evaluating.Of3(each, apps, rowsOfAutomations(g), func(all []*Provider, apps []string, automations []row[HookFacts]) []Provider {
 		out := []Provider{}
@@ -23,7 +24,7 @@ func (n *appNode) listsProviders(g *graph) {
 		}
 		return out
 	})
-	n.providers = g.evaluator(n, "the providers", evaluating.Of2(rows, n.today, asOf[[]Provider]))
+	n.providers = looper.Evaluator(n, "the providers", evaluating.Of2(rows, n.today, asOf[[]Provider]))
 	g.letsFollow(askProviders, n, n.providers, allOfIt)
 }
 
@@ -38,7 +39,7 @@ func whatUses(provider string, automations []row[HookFacts]) (names []string) {
 }
 
 func (g *graph) providersNow() ([]Provider, error) {
-	is, err := outputNow(g, g.theApp().providers)
+	is, err := g.Now(g.theApp().providers)
 	if err != nil {
 		return nil, err
 	}

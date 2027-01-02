@@ -9,8 +9,8 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
@@ -18,8 +18,8 @@ import (
 type loginShell struct {
 	leafOfTheApp
 	tending
-	read   value[loginPathRead]
-	keeper *Actuator
+	read   looper.Value[loginPathRead]
+	keeper *looper.Hook
 }
 
 type loginPathRead struct{ Path, Unread string }
@@ -39,7 +39,7 @@ const loginPathAgain = time.Minute
 
 var readLoginShellPath = sysenv.LoginShellPath
 
-func readLoginPath(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*loginShell], error) {
+func readLoginPath(_ context.Context, by looper.Fired) (looper.Change[*loginShell], error) {
 	var read loginPathRead
 	path, err := readLoginShellPath()
 	if err != nil {
@@ -48,19 +48,19 @@ func readLoginPath(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*lo
 	} else {
 		read.Path = path
 	}
-	return func(n *loginShell) error { return n.read.holds(read) }, nil
+	return func(w looper.Write, n *loginShell) error { return n.read.Holds(w, read) }, nil
 }
 
-func (n *loginShell) use(a *App) toOutside {
+func (n *loginShell) use() looper.Job {
 	r := n.read.Load()
 	if r == nil || r.Unread != "" {
-		return toOutside{}
+		return looper.Job{}
 	}
-	return doing(func(context.Context) error {
+	return looper.Do(func(context.Context) error {
 		if err := sysenv.UseLoginShellPath(r.Path); err != nil {
 			return err
 		}
-		if err := atomicfile.Write(a.Layout.LoginPath(), []byte(r.Path)); err != nil {
+		if err := atomicfile.Write(n.g.app.Layout.LoginPath(), []byte(r.Path)); err != nil {
 			return fmt.Errorf("commands started from here won't have the login shell's PATH: %w", err)
 		}
 		return nil
@@ -75,5 +75,5 @@ func (g *graph) readsTheLoginPath(ctx context.Context) {
 }
 
 func (g *graph) usesTheLoginPath(ctx context.Context) {
-	_ = errors.Join(g.sequencer.OnceBuilt(ctx), g.onceDone(ctx, g.loginShell().checker), g.onceDone(ctx, g.loginShell().keeper))
+	_ = errors.Join(g.OnceBuilt(ctx), g.onceDone(ctx, g.loginShell().checker), g.onceDone(ctx, g.loginShell().keeper))
 }

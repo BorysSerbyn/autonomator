@@ -7,7 +7,8 @@ import (
 	"io"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/datasets"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 )
 
 func (g *graph) datasetNamed(name string) (*Dataset, error) {
@@ -97,7 +98,7 @@ func (x *datasetWriteAct) act(ctx context.Context, d *daemon, _ io.Writer) (any,
 		return nil, err
 	}
 	defer in.Unstage(staged)
-	return nil, g.writer.applyFor(ctx, &datasetFileMoved{n, def, func() error { return in.Place(def.Definition, x.File, staged) }})
+	return nil, g.applyFor(ctx, &datasetFileMoved{n, def, func() error { return in.Place(def.Definition, x.File, staged) }})
 }
 
 type datasetDeleteAct struct{ Dataset, File string }
@@ -115,7 +116,7 @@ func (x *datasetDeleteAct) act(ctx context.Context, d *daemon, _ io.Writer) (any
 		return nil, err
 	}
 	defer func() { _ = g.followsForAMinute(ctx, aCheck.to(n)) }()
-	return nil, g.writer.applyFor(ctx, &datasetFileMoved{n, def, func() error { return n.folder().Delete(def.Definition, x.File) }})
+	return nil, g.applyFor(ctx, &datasetFileMoved{n, def, func() error { return n.folder().Delete(def.Definition, x.File) }})
 }
 
 type datasetFileMoved struct {
@@ -124,7 +125,7 @@ type datasetFileMoved struct {
 	move func() error
 }
 
-func (c *datasetFileMoved) apply(*graph) error {
+func (c *datasetFileMoved) apply(looper.Write, *graph) error {
 	if def, err := c.in.usable(); err != nil {
 		return err
 	} else if !evaluating.Same(def, c.by) {

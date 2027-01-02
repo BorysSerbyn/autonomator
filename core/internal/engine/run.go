@@ -11,21 +11,18 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
-	"github.com/BorysSerbyn/autonomator/core/internal/words"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 func runNow(a *App, d automations.Definition, ev *occurrence.Observed, now time.Time) (occurrence.Actual, error) {
@@ -72,17 +69,23 @@ func (n *automation) runFor(why occurrence.Actual, ask *runAsk) *automationRun {
 	return r
 }
 
+func (n *automation) runForMissed(why occurrence.Actual) *automationRun {
+	r := n.runFor(why, nil)
+	r.missed = true
+	return r
+}
+
 func (r *automationRun) byHand() bool { return r.occ.Origin() == occurrence.Manual }
 
-func (r *automationRun) Does(ctx context.Context) dispatch.Went {
-	ctx = sequencer.OnItsOwn(ctx)
+func (r *automationRun) Does(ctx context.Context, starts looper.Starts) looper.Left {
+	ctx = r.g.OnItsOwn(ctx)
 	if ask := r.ask; ask != nil {
 		var cancel context.CancelCauseFunc
 		ctx, cancel = context.WithCancelCause(ctx)
 		defer cancel(nil)
 		defer context.AfterFunc(ask.ctx, func() { cancel(context.Cause(ask.ctx)) })()
 	}
-	err := r.run(ctx)
+	err := r.run(ctx, starts)
 	switch {
 	case errors.Is(err, errNotDue):
 	case errors.Is(err, ErrStopped):
@@ -95,14 +98,14 @@ func (r *automationRun) Does(ctx context.Context) dispatch.Went {
 		logf("%s: done [%s]", r.n.name, r.res.Line)
 	}
 	if r.ask.answer(r.res, err); r.unfiled != nil {
-		return dispatch.Went{Left: r.filesItsEnd}
+		return looper.Left{ToDo: r.filesItsEnd}
 	}
-	return dispatch.Went{StillWaits: r.stillWaits()}
+	return looper.Left{StillWaits: r.stillWaits()}
 }
 
-func (r *automationRun) run(ctx context.Context) error {
+func (r *automationRun) run(ctx context.Context, starts looper.Starts) error {
 	r.called = time.Now()
-	release, err := r.begins(ctx)
+	release, err := r.begins(ctx, starts)
 	if err != nil {
 		return r.neverBegan(ctx, err)
 	}
@@ -121,7 +124,7 @@ func (r *automationRun) run(ctx context.Context) error {
 	return r.ended(ctx, r.started, err)
 }
 
-func (r *automationRun) begins(ctx context.Context) (release func(), err error) {
+func (r *automationRun) begins(ctx context.Context, starts looper.Starts) (release func(), err error) {
 	if r.n.isGone() {
 		return nil, cantRunAnyMore{errNotInstalled(r.n.name)}
 	}
@@ -131,7 +134,7 @@ func (r *automationRun) begins(ctx context.Context) (release func(), err error) 
 	for {
 		release, err = r.prepares(ctx)
 		if err == nil {
-			err = r.g.writer.apply(&runStarts{ctx, r})
+			err = starts(func(w looper.Write) error { return r.startsNow(ctx, w) })
 		}
 		if err == nil {
 			return release, nil
@@ -149,7 +152,7 @@ var errPrepareAnew = errors.New("what it was prepared for changed")
 
 func (r *automationRun) prepares(ctx context.Context) (release func(), err error) {
 	r.prepared = false
-	if err := r.g.sequencer.OnceBuilt(ctx); err != nil {
+	if err := r.g.OnceBuilt(ctx); err != nil {
 		return nil, err
 	}
 	n := r.n
@@ -196,7 +199,7 @@ func (r *automationRun) prepares(ctx context.Context) (release func(), err error
 }
 
 func (n *automation) canBeRecorded() error {
-	if err := n.g.writer.apply(&changeOf[*runHistory]{n.history(), func(n *runHistory) error { return n.triesToSave() }}); err != nil {
+	if err := n.g.apply(&changeOf[*runHistory]{n.history(), func(w looper.Write, n *runHistory) error { return n.triesToSave(w) }}); err != nil {
 		return notRecorded{err}
 	}
 	return nil
@@ -228,66 +231,60 @@ func (n *automation) notRunnable() error {
 	return fmt.Errorf("%s changed as its turn came: run it again", n.name)
 }
 
-type runStarts struct {
-	ctx context.Context
-	*automationRun
-}
-
-func (r *runStarts) apply(g *graph) error {
+func (r *automationRun) startsNow(ctx context.Context, w looper.Write) error {
 	n := r.n
-	if r.ctx.Err() != nil {
-		return context.Cause(r.ctx)
+	if ctx.Err() != nil {
+		return context.Cause(ctx)
 	}
 	switch {
 	case r.gap != nil:
 		if _, is := n.stillToRun(*r.gap); !is || n.runnable() == nil {
-			r.shownNoMore()
+			r.shownNoMore(w)
 			return errNotDue
 		}
 	case r.isDue():
-		if err := r.takesWhatsDue(time.Now()); err != nil {
+		if err := r.takesWhatsDue(w, time.Now()); err != nil {
 			return err
 		}
 	}
 	switch {
 	case !r.isPrepared():
 		return errPrepareAnew
-	case !g.theApp().shouldExist(n):
+	case !r.g.ShouldExist(n):
 		return cantRunAnyMore{errNotInstalled(n.name)}
 	}
-	if err := r.saysWhatWasLost(); err != nil {
+	if err := r.saysWhatWasLost(w); err != nil {
 		return err
 	}
 	if r.started = time.Now(); r.dryRun {
-		r.shownNoMore()
+		r.shownNoMore(w)
 	} else {
-		line, err := r.files(r.live(r.running()))
+		line, err := r.files(w, r.live(r.running()))
 		if err != nil {
 			r.started = time.Time{}
 			return notRecorded{err}
 		}
-		r.nowShows(&line)
+		r.nowShows(w, &line)
 	}
-	g.disp.LetsGoOfWhatsOver(n.name)
 	r.ask.begin()
 	return nil
 }
 
-func (r *automationRun) saysWhatWasLost() error {
+func (r *automationRun) saysWhatWasLost(w looper.Write) error {
 	if r.lost.Empty() {
 		return nil
 	}
 	is := notRun(r.lost, droppedRun(nil, fmt.Sprintf("not run: %d events of its batch weren't kept", r.lost.Len())))
 	is.line.AskedAt = &r.gap.asked
-	if err := r.n.history().turnsAway(is); err != nil {
+	if err := r.n.history().turnsAway(w, is); err != nil {
 		return notRecorded{err}
 	}
 	r.lost = occurrence.Actual{}
 	return nil
 }
 
-func (r *automationRun) files(e history.Entry) (line history.Entry, err error) {
-	line, err = r.n.history().files(e)
+func (r *automationRun) files(w looper.Write, e history.Entry) (line history.Entry, err error) {
+	line, err = r.n.history().files(w, e)
 	r.entry.ID = line.ID
 	return line, err
 }
@@ -324,41 +321,47 @@ func (r *automationRun) whatGoes(now time.Time) (goes occurrence.Actual, lines [
 	return takes, lines
 }
 
-func (r *automationRun) takesWhatsDue(now time.Time) error {
+func (r *automationRun) takesWhatsDue(w looper.Write, now time.Time) error {
 	goes, lines := r.whatGoes(now)
-	if err := r.n.turnsAwayAndPauses(lines...); err != nil {
+	if err := r.n.turnsAwayAndPauses(w, lines...); err != nil {
 		return notRecorded{err}
 	}
 	if goes.Empty() {
-		r.shownNoMore()
+		r.shownNoMore(w)
 		return errNotDue
 	}
 	r.occ = goes
 	return nil
 }
 
-func (n *automation) isOneTooMany(what occurrence.Actual) error {
+func (n *automation) isOneTooMany(w looper.Write, what occurrence.Actual) error {
 	def := n.runnable()
 	if def == nil || n.stillOwed(what).Empty() {
 		return nil
 	}
-	is := notRun(what, oneTooMany(dispatch.MaxPending, "runs")).counts()
+	is := notRun(what, oneTooMany(MostWait, "runs")).counts()
 	if attempts := n.history().attempts(time.Now()) + 1; isFarPast(def.Config.Rate, attempts) && n.enabled() {
 		is.paused = &pause{PastRate: new(dueTooOften(def.Config.Rate, attempts, ""))}
 	}
-	return n.turnsAwayAndPauses(is)
+	return n.turnsAwayAndPauses(w, is)
 }
 
-func (n *automation) isDropped(what occurrence.Actual, why error) error {
+func (n *automation) isDropped(w looper.Write, what occurrence.Actual, why error) error {
 	if what = n.stillOwed(what); what.Empty() {
 		return nil
 	}
 	run := stoppedWaiting(nil, why.Error())
-	if errors.Is(why, dispatch.ErrTooManyHeldUp) {
+	if errors.Is(why, errTooManyHeldUp) {
 		run = droppedRun(nil, why.Error())
 	}
-	return n.turnsAwayAndPauses(notRun(what, run))
+	return n.turnsAwayAndPauses(w, notRun(what, run))
 }
+
+var (
+	errFull          = fmt.Errorf("not run: %d runs of it are waiting already", MostWait)
+	errGaveWay       = errors.New("a newer run of it goes in its place")
+	errTooManyHeldUp = fmt.Errorf("not run: %d events of it were waiting already", mostHeldUp)
+)
 
 func daemonStops(ctx context.Context) bool {
 	return ctx.Err() != nil && !errors.Is(context.Cause(ctx), ErrStopped)
@@ -418,7 +421,7 @@ func (r *automationRun) neverBegan(ctx context.Context, err error) error {
 	case !r.dryRun:
 		var wont wontStart
 		errors.As(err, &wont)
-		if failed := r.g.writer.apply(&notStarted{r, wont.because}); failed != nil {
+		if failed := r.g.apply(&notStarted{r, wont.because}); failed != nil {
 			logf("%s: %v", r.n.name, failed)
 		}
 	}
@@ -439,11 +442,7 @@ func (r *automationRun) MayBegin() bool {
 
 func (r *automationRun) IsFor(why occurrence.Actual) { r.occ = why }
 
-func (r *automationRun) HeldUp() dispatch.Work {
-	again := r.n.runFor(r.occ, nil)
-	again.missed = true
-	return again
-}
+func (r *automationRun) HeldUp() itsWork { return r.n.runForMissed(r.occ) }
 
 func (r *automationRun) stillWaits() bool {
 	return r.isDue() && r.started.IsZero() && !r.occ.IsATime() && !r.n.isGone() && !r.n.stillOwed(r.occ).Empty()
@@ -451,14 +450,14 @@ func (r *automationRun) stillWaits() bool {
 
 func (r *automationRun) isDue() bool { return r.gap == nil && !r.byHand() }
 
-func (r *automationRun) Queued(since time.Time) {
+func (r *automationRun) Queued(w looper.Write, since time.Time) {
 	logf("%s: queued behind another run %s", r.n.name, r.occ.ForText())
 	r.ask.begin()
 	r.queuedAt = &since
 	if r.gap != nil || r.NothingLeft() {
 		return
 	}
-	r.shows(runstatus.Run{StartedAt: since, Outcome: runstatus.OutcomeQueued})
+	r.shows(w, runstatus.Run{StartedAt: since, Outcome: runstatus.OutcomeQueued})
 }
 
 func (r *automationRun) waits() {
@@ -477,24 +476,24 @@ func (r *automationRun) showsItWaits(why string) {
 	r.applies(&runShown{r, runstatus.Run{StartedAt: *r.queuedAt, Outcome: runstatus.OutcomeQueued, Reason: why}})
 }
 
-func (r *automationRun) Dropped(why error) {
+func (r *automationRun) Dropped(w looper.Write, why error) {
 	var err error
 	switch {
 	case !r.isDue() || r.occ.IsATime():
-	case errors.Is(why, dispatch.ErrFull):
-		err = r.n.isOneTooMany(r.occ)
+	case errors.Is(why, errFull):
+		err = r.n.isOneTooMany(w, r.occ)
 	default:
-		err = r.n.isDropped(r.occ, why)
+		err = r.n.isDropped(w, r.occ, why)
 	}
 	if err != nil {
 		logf("%s: %v", r.n.name, err)
 	}
 	if r.byHand() && r.queuedAt != nil && !r.dryRun {
-		if _, err := r.n.history().files(r.live(stoppedWaiting(r.queuedAt, why.Error()))); err != nil {
+		if _, err := r.n.history().files(w, r.live(stoppedWaiting(r.queuedAt, why.Error()))); err != nil {
 			logf("%s: %v", r.n.name, err)
 		}
 	}
-	r.shownNoMore()
+	r.shownNoMore(w)
 	r.ask.answer(nil, why)
 }
 
@@ -507,32 +506,32 @@ func (r *automationRun) live(run runstatus.Run) history.Entry {
 	return e
 }
 
-func (r *automationRun) shows(run runstatus.Run) {
+func (r *automationRun) shows(w looper.Write, run runstatus.Run) {
 	if r.dryRun {
 		return
 	}
 	e := r.n.history().named(r.live(run))
 	r.entry.ID = e.ID
-	r.nowShows(&e)
+	r.nowShows(w, &e)
 }
 
 func (r *automationRun) running() runstatus.Run {
 	return runstatus.Run{StartedAt: r.started, Outcome: runstatus.OutcomeRunning, Deadline: new(r.started.Add(r.def.Config.Timeout))}
 }
 
-func (r *automationRun) shownNoMore() {
-	r.nowShows(nil)
+func (r *automationRun) shownNoMore(w looper.Write) {
+	r.nowShows(w, nil)
 }
 
-func (r *automationRun) nowShows(line *history.Entry) {
-	r.g.disp.Shows(r.n.name, r, line)
+func (r *automationRun) nowShows(w looper.Write, line *history.Entry) {
+	r.g.queue.Shows(w, r.n.Key(), r, line)
 }
 
 func (r *automationRun) applies(m Mutation) {
 	if r.n.isGone() {
 		return
 	}
-	if err := r.g.writer.apply(m); err != nil {
+	if err := r.g.apply(m); err != nil {
 		logf("%s: %v", r.n.name, err)
 	}
 }
@@ -542,19 +541,19 @@ type runShown struct {
 	run runstatus.Run
 }
 
-func (r *runShown) apply(*graph) error {
-	r.shows(r.run)
+func (r *runShown) apply(w looper.Write, _ *graph) error {
+	r.shows(w, r.run)
 	if r.run.Outcome != runstatus.OutcomeRunning {
 		return nil
 	}
-	_, err := r.files(r.live(r.run))
+	_, err := r.files(w, r.live(r.run))
 	return err
 }
 
 type runForgotten struct{ *automationRun }
 
-func (r *runForgotten) apply(*graph) error {
-	r.shownNoMore()
+func (r *runForgotten) apply(w looper.Write, _ *graph) error {
+	r.shownNoMore(w)
 	return nil
 }
 
@@ -563,21 +562,23 @@ type runEnds struct {
 	as history.Entry
 }
 
-func (r *runEnds) apply(*graph) error {
+func (r *runEnds) apply(w looper.Write, _ *graph) error {
 	if r.n.isGone() {
 		return errNotInstalled(r.n.name)
 	}
-	line, err := r.files(r.as)
-	if r.shownNoMore(); err != nil {
-		r.nowShows(&line)
+	line, err := r.files(w, r.as)
+	if err != nil {
+		r.nowShows(w, &line)
+		return err
 	}
-	return err
+	r.shownNoMore(w)
+	return nil
 }
 
 func (r *automationRun) finish(run runstatus.Run) {
 	if r.dryRun {
 		if hit := r.entry.PlanLimit; hit != nil {
-			_ = r.g.writer.apply(&hitInADryRun{hit.Windows(*run.FinishedAt), r.entry.Backend})
+			_ = r.g.apply(&hitInADryRun{hit.Windows(*run.FinishedAt), r.entry.Backend})
 		}
 		return
 	}
@@ -596,8 +597,8 @@ func (r *automationRun) finish(run runstatus.Run) {
 }
 
 func (r *automationRun) filesItsEnd(ctx context.Context) {
-	_ = r.g.state.Until(ctx, func() bool {
-		return r.n.isGone() || !r.n.history().cantBeSaved() && r.g.writer.apply(&runEnds{r, *r.unfiled}) == nil
+	_ = r.g.Until(ctx, func() bool {
+		return r.n.isGone() || !r.n.history().cantBeSaved() && r.g.apply(&runEnds{r, *r.unfiled}) == nil
 	})
 }
 
@@ -658,7 +659,7 @@ func (r *automationRun) tellsAs(id, section string) func(Notification) error {
 			return nil
 		}
 		n.Hook, n.Section, n.Run = hook, section, cmp.Or(n.Run, id)
-		return g.writer.apply(n)
+		return g.apply(n)
 	}
 }
 

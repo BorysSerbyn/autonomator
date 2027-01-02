@@ -3,7 +3,6 @@ package pings
 import (
 	"context"
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"hash/fnv"
@@ -13,8 +12,11 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
@@ -42,26 +44,12 @@ func URL(port int, id string) string {
 	return "http://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(port)) + path + id
 }
 
-type event struct {
-	ID   string `json:"id"`
-	Type string `json:"type"`
-	To   string `json:"to"`
-}
-
-func Serve(ctx context.Context, port int, route func(id string) (hook string, ok bool), w io.Writer, log func(format string, args ...any)) error {
+func Serve(ctx context.Context, port int, route func(id string) (hook string, ok bool), tell func(occurrence.Observed), log func(format string, args ...any)) error {
 	l, err := (&net.ListenConfig{}).Listen(ctx, "tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
 	if err != nil {
-		return streams.NeverStarted(err)
+		return looper.NeverStarted(err)
 	}
-	var mu sync.Mutex
-	out := json.NewEncoder(w)
-	started, n := time.Now().UnixNano(), 0
-	tell := func(typ, hook string) error {
-		mu.Lock()
-		defer mu.Unlock()
-		n++
-		return out.Encode(event{ID: fmt.Sprintf("%d-%d", started, n), Type: typ, To: hook})
-	}
+	started, n := time.Now().UnixNano(), atomic.Int64{}
 	unknown := &unknownIDs{}
 	srv := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		id, ok := strings.CutPrefix(strings.TrimSuffix(r.URL.Path, "/"), path)
@@ -84,10 +72,7 @@ func Serve(ctx context.Context, port int, route func(id string) (hook string, ok
 		if v, ok := r.URL.Query()[Fail]; ok && v[0] != "0" {
 			typ = Failed
 		}
-		if err := tell(typ, hook); err != nil {
-			http.Error(rw, "the app couldn't take it", http.StatusServiceUnavailable)
-			return
-		}
+		tell(occurrence.Observed{ID: fmt.Sprintf("%d-%d", started, n.Add(1)), Type: typ, To: hook, At: time.Now(), Stream: Stream.Name})
 		_, _ = io.WriteString(rw, "OK\n")
 	})}
 	stopped := context.AfterFunc(ctx, func() { _ = srv.Close() })

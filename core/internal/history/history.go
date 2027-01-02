@@ -52,7 +52,7 @@ func Split(id string) (hook, filed string, err error) {
 
 var errNoRun = errors.New("no such run")
 
-func Read(runs *archive.Archive[Entry], id string) (*Entry, error) {
+func Read(runs archive.ReadOnly[Entry], id string) (*Entry, error) {
 	_, filed, err := Split(id)
 	if err != nil {
 		return nil, err
@@ -172,7 +172,7 @@ type Retention struct {
 	NeededFrom time.Time
 }
 
-func Pruned(runs *archive.Archive[Entry], r Retention) ([]string, error) {
+func Pruned(runs archive.ReadOnly[Entry], r Retention) ([]string, error) {
 	listed, err := runs.Listed()
 	var drops []string
 	for i, f := range listed {

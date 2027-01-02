@@ -2,38 +2,41 @@ package engine
 
 import (
 	"context"
-	"io"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
 const (
-	WakeSettle       = 15 * time.Second
-	wakesEvery       = time.Second
-	watchingForWakes = "watch for wakes"
+	WakeSettle = 15 * time.Second
+	wakesEvery = time.Second
+
+	watchingForWakes looper.Stream[woke] = "watch for wakes"
 )
 
-func wakes(ctx context.Context, _ string, w io.Writer) error {
-	events := streams.NewEmitter(w)
+type woke struct {
+	at     time.Time
+	asleep time.Duration
+}
+
+func wakes(ctx context.Context, tell func(woke)) error {
 	return sysenv.Wakes(ctx, wakesEvery, func(asleep time.Duration) error {
-		return events.Emit("woke", map[string]string{"asleep": asleep.Round(time.Second).String()})
+		tell(woke{time.Now(), asleep})
+		return nil
 	})
 }
 
-func readWakes(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*clockStream], error) {
-	var woke *time.Time
-	for _, ev := range by.Observed {
-		logf("the computer woke up (asleep %v)", ev.Data["asleep"])
-		woke = &ev.At
-	}
-	if woke == nil {
+func readWakes(_ context.Context, by looper.Fired) (looper.Change[*clockStream], error) {
+	each := watchingForWakes.In(by)
+	if len(each) == 0 {
 		return nil, nil
 	}
-	return func(n *clockStream) error {
-		return n.woke.holds(*woke)
+	for _, is := range each {
+		logf("the computer woke up (asleep %v)", is.asleep.Round(time.Second))
+	}
+	return func(w looper.Write, n *clockStream) error {
+		return n.woke.Holds(w, each[len(each)-1].at)
 	}, nil
 }
 

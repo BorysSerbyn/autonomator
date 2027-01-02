@@ -4,11 +4,14 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
-const MostWait = dispatch.MaxPending
+const (
+	MostWait   = 50
+	mostHeldUp = 1000
+)
 
 const cutByTheStop = "not run: the app stopped while it waited for its turn"
 
@@ -23,37 +26,37 @@ func (n *automation) awayWith(is owed, why string) (away []*turnedAway) {
 
 func (n *automation) turnsAwayWhatWaits(why string) (some bool, err error) {
 	for more := true; more && err == nil; {
-		err = n.g.writer.apply(&changeOf[*runHistory]{n.history(), func(of *runHistory) error {
+		err = n.g.apply(&changeOf[*runHistory]{n.history(), func(w looper.Write, of *runHistory) error {
 			var away []*turnedAway
 			away, more = aFew(n.awayWith(n.owes(), why))
 			some = some || len(away) > 0
-			return of.turnsAwayEach(away)
+			return of.turnsAwayEach(w, away)
 		}})
 	}
 	return some, err
 }
 
-func (g *graph) letsGoOfEvents(why string, which func(occurrence.Observed) bool) error {
+func (g *graph) letsGoOfEvents(w looper.Write, why string, which func(occurrence.Observed) bool) error {
 	var errs []error
 	for n := range all[*automation](g) {
 		waits := slices.DeleteFunc(n.eventsAskedFor(), func(ev occurrence.Observed) bool { return !which(ev) })
-		errs = append(errs, n.history().turnsAwayEach(n.awayWith(owed{events: waits}, why)))
+		errs = append(errs, n.history().turnsAwayEach(w, n.awayWith(owed{events: waits}, why)))
 	}
 	return errors.Join(errs...)
 }
 
-func (s *Stream) turnsAwayEachWaitingOnIt(g *graph) error {
-	return g.letsGoOfEvents("not run: the stream "+s.name+" was deleted while it waited for its turn", func(ev occurrence.Observed) bool { return ev.Stream == s.name })
+func (s *Stream) turnsAwayEachWaitingOnIt(w looper.Write, g *graph) error {
+	return g.letsGoOfEvents(w, "not run: the stream "+s.name+" was deleted while it waited for its turn", func(ev occurrence.Observed) bool { return ev.Stream == s.name })
 }
 
 type appStops struct{}
 
-func (appStops) apply(g *graph) error {
-	return g.letsGoOfEvents(cutByTheStop, func(occurrence.Observed) bool { return true })
+func (appStops) apply(w looper.Write, g *graph) error {
+	return g.letsGoOfEvents(w, cutByTheStop, func(occurrence.Observed) bool { return true })
 }
 
 func (g *graph) saysWhatTheStopCut() {
-	if err := g.writer.apply(appStops{}); err != nil {
+	if err := g.apply(appStops{}); err != nil {
 		logf("what waited as the app stopped can't all be put on record: %v", err)
 	}
 }

@@ -7,18 +7,16 @@ import (
 	"slices"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/templates"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
@@ -127,7 +125,7 @@ func (e *ExternalApp) shouldBe(keptOpen evaluating.Input[[]bool]) evaluating.Fun
 		}
 		return []evaluating.Input[[]bool]{keptOpen}
 	})
-	return evaluating.Of6(e.file, &e.claims, &e.closed, &e.running, unlessClaimed, &e.neededSince, func(file fileSays[appDefinition], claims *pointers[appClaim], closed *closedApp, running *runningRead, each [][]bool, needed *time.Time) appGoal {
+	return evaluating.Of6(e.file, &e.claims, &e.closed, &e.running, unlessClaimed, e.NeededSince(), func(file fileSays[appDefinition], claims *pointers[appClaim], closed *closedApp, running *runningRead, each [][]bool, needed *time.Time) appGoal {
 		kept := slices.Concat(each...)
 		claimed, open := len(claims.each()) > 0, len(holdersIn(claims)) == 0
 		if !claimed && (!running.answered() || file.unusable != nil || !slices.Contains(kept, true) && (closed == nil || !closed.WasRunning)) {
@@ -137,12 +135,12 @@ func (e *ExternalApp) shouldBe(keptOpen evaluating.Input[[]bool]) evaluating.Fun
 	})
 }
 
-func (e *ExternalApp) comesInLine(*App) toOutside {
+func (e *ExternalApp) comesInLine() looper.Job {
 	goal := e.goal.Load()
 	if goal == nil || !goal.matters {
-		return toOutside{}
+		return looper.Job{}
 	}
-	return doing(func(ctx context.Context) error {
+	return looper.Do(func(ctx context.Context) error {
 		if p := goal.unusable; p != nil {
 			return (&problem.Problem{What: said.T("the app "+e.name+" ", p.What), Fix: p.Fix}).Err()
 		}
@@ -218,12 +216,12 @@ func (e *ExternalApp) view(users dependents) AppFacts {
 
 type ExternalApp struct {
 	installedWith[appDefinition, *appDefinition]
-	closed  value[closedApp]
-	running value[runningRead]
-	claims  value[pointers[appClaim]]
-	goal    namedValue[appGoal]
-	decider *Controller
-	keeper  *Actuator
+	closed  looper.Value[closedApp]
+	running looper.Value[runningRead]
+	claims  looper.Value[pointers[appClaim]]
+	goal    looper.NamedValue[appGoal]
+	decider *looper.Hook
+	keeper  *looper.Hook
 }
 
 var appRetry = 5 * time.Minute
@@ -249,12 +247,12 @@ func (r *runningRead) unknown() string {
 	return r.unread
 }
 
-func found(is *runningRead) ownChange[*ExternalApp] {
-	return func(e *ExternalApp) error {
+func found(is *runningRead) looper.Change[*ExternalApp] {
+	return func(w looper.Write, e *ExternalApp) error {
 		if is.says(true) && len(e.holders()) == 0 {
-			e.closed.Store(nil)
+			e.closed.Store(w, nil)
 		}
-		e.running.Store(is)
+		e.running.Store(w, is)
 		return nil
 	}
 }
@@ -269,7 +267,7 @@ func (e *ExternalApp) Implies() desired.Says { return itself(e, e.claimed()) }
 
 const answerStands = 2 * time.Minute
 
-func (e *ExternalApp) read(ctx context.Context, _ *App, _ sequencer.Fired) (ownChange[*ExternalApp], error) {
+func (e *ExternalApp) read(ctx context.Context, _ looper.Fired) (looper.Change[*ExternalApp], error) {
 	def, p := e.trustedDefinition()
 	if p != nil {
 		return found(nil), nil
@@ -303,10 +301,10 @@ func isAnAppToBeRead(n thing) bool {
 	return is && e.isToBeRead()
 }
 
-func (e *ExternalApp) mayHaveJustMoved() bool { return time.Since(e.keeper.lastRan().ended) < appWait }
+func (e *ExternalApp) mayHaveJustMoved() bool { return time.Since(e.keeper.LastRan()) < appWait }
 
 func (e *ExternalApp) waitsToBeReadAgain() bool {
-	return e.goal.Load().isUnmet() && e.mayHaveJustMoved() && e.keeper.whyFailed() == ""
+	return e.goal.Load().isUnmet() && e.mayHaveJustMoved() && e.keeper.Failed() == ""
 }
 
 func (g *graph) readsOpenedApps(ctx context.Context) error {
@@ -338,10 +336,10 @@ func (e *ExternalApp) saved() any {
 	return v
 }
 
-func (e *ExternalApp) restore(states atomicfile.States, key string) error {
+func (e *ExternalApp) restore(w looper.Write, states atomicfile.States, key string) error {
 	v, err := atomicfile.Load[savedExternalApp](states, key)
-	e.keep(v.savedInstallation)
-	e.closed.Store(v.Closed)
+	e.keep(w, v.savedInstallation)
+	e.closed.Store(w, v.Closed)
 	return err
 }
 

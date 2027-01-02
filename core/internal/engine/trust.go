@@ -8,11 +8,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/programs"
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
+	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
@@ -103,7 +103,7 @@ type trusted struct {
 func (c *trusted) owners(g *graph) (map[string]needsTrust, error) {
 	owners := map[string]needsTrust{}
 	for key := range c.Approvals {
-		o, _ := g.exists.At(key).(needsTrust)
+		o, _ := g.thingAt(key).(needsTrust)
 		if o == nil || !hasFile(o) {
 			return nil, fmt.Errorf("%s isn't installed", calledByKey(key))
 		}
@@ -115,13 +115,13 @@ func (c *trusted) owners(g *graph) (map[string]needsTrust, error) {
 	return owners, nil
 }
 
-func (c *trusted) apply(g *graph) error {
+func (c *trusted) apply(w looper.Write, g *graph) error {
 	owners, err := c.owners(g)
 	if err != nil {
 		return err
 	}
 	for key, ap := range c.Approvals {
-		owners[key].installed().trusted.Store(&trust.Record{Approval: ap.Normalized(), TrustedAt: c.At})
+		owners[key].installed().trusted.Store(w, &trust.Record{Approval: ap.Normalized(), TrustedAt: c.At})
 	}
 	return nil
 }

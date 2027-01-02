@@ -8,9 +8,10 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -21,8 +22,16 @@ const theNotices = "the notices"
 type notifyTool struct {
 	tending
 	unsaved
-	sent value[archive.Archive[reporters.Notice]]
+	sent noticesSent
 }
+
+type sentNotices = *archive.Archive[reporters.Notice]
+
+type noticesSent struct {
+	looper.Stored[archive.ReadOnly[reporters.Notice], sentNotices]
+}
+
+func (*noticesSent) Called() string { return theNotices }
 
 func announced(notices []reporters.Notice) []notifications.Notification {
 	out := []notifications.Notification{}
@@ -42,15 +51,23 @@ func (n *notifyTool) joined(g *graph) {
 	if err != nil {
 		logf("the notifications can't all be read: %v", err)
 	}
-	n.sent.Store(sent)
-	g.movesWith(sent, partOf(n.Key(), theNotices), n.Key())
+	n.sent.Starts(sent, sent)
+	sent.Tells(n.sent.Moved)
 }
 
 func (n *notifyTool) Implies() desired.Says { return desired.Says{}.Needing(n.needs()...) }
 
 func (*notifyTool) needs() Dependencies { return permissionsNeeded([]string{notificationsPermission}) }
 
-func (n *notifyTool) notices() *archive.Archive[reporters.Notice] { return n.sent.Load() }
+func (n *notifyTool) notices() archive.ReadOnly[reporters.Notice] { return n.sent.Read() }
+
+func (n *notifyTool) changes(w looper.Write, s reporters.Notice) error {
+	return n.sent.Change(w, func(sent sentNotices) error { return sent.Change(s) })
+}
+
+func (n *notifyTool) drops(w looper.Write, ids ...string) error {
+	return n.sent.Change(w, func(sent sentNotices) error { return sent.Drop(ids...) })
+}
 
 func (n *notifyTool) told() reporters.Memory {
 	return reporters.Memory{Notices: n.notices().Kept(), Since: time.Now().Add(-sentKept.Within)}
@@ -66,12 +83,12 @@ func (n *notifyTool) toldRed() []string {
 	return keys
 }
 
-func (n *notifyTool) notRedAnymore(keys ...string) error {
+func (n *notifyTool) notRedAnymore(w looper.Write, keys ...string) error {
 	var errs []error
 	for _, s := range n.notices().Kept() {
 		if s.Red && slices.Contains(keys, s.About) {
 			s.Red = false
-			errs = append(errs, n.notices().Change(s))
+			errs = append(errs, n.changes(w, s))
 		}
 	}
 	return errors.Join(errs...)
@@ -109,7 +126,7 @@ func (q *notificationAsked) answer(_ context.Context, g *graph) (any, error) {
 	return n.Notification, err
 }
 
-func (n Notification) apply(g *graph) error { return n.notified().apply(g) }
+func (n Notification) apply(w looper.Write, g *graph) error { return n.notified().apply(w, g) }
 
 func (n Notification) notified() *notified {
 	n.Notification = notifications.New(n.Notification, time.Now())
@@ -130,28 +147,29 @@ func (c *notified) asker(g *graph) (keepsWaitingNotices, error) {
 	return nil, fmt.Errorf("%s can't ask for a notification to wait for me", c.Hook)
 }
 
-func (n *notifyTool) files(notices []reporters.Notice) error {
+func (n *notifyTool) files(w looper.Write, notices []reporters.Notice) error {
 	var errs []error
 	for _, notice := range notices {
-		_, err := n.file(notice)
+		_, err := n.file(w, notice)
 		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
 }
 
-func (n *notifyTool) file(notice reporters.Notice) (reporters.Notice, error) {
+func (n *notifyTool) file(w looper.Write, notice reporters.Notice) (reporters.Notice, error) {
 	if err := notifications.Admits(announced(n.notices().Kept()), notice.Notification); err != nil {
 		return notice, err
 	}
-	filed, err := n.notices().Append(notice)
+	filed := notice
+	err := n.sent.Change(w, func(sent sentNotices) (err error) { filed, err = sent.Append(notice); return err })
 	if notice.About != "" && !notice.Red {
-		err = errors.Join(err, n.notRedAnymore(notice.About))
+		err = errors.Join(err, n.notRedAnymore(w, notice.About))
 	}
-	n.saved("a notification", err)
+	n.saved(w, "a notification", err)
 	return filed, nil
 }
 
-func (c *notified) apply(g *graph) error {
+func (c *notified) apply(w looper.Write, g *graph) error {
 	tool := g.notifyTool()
 	asker, err := c.asker(g)
 	if err != nil {
@@ -162,13 +180,13 @@ func (c *notified) apply(g *graph) error {
 			return err
 		}
 	}
-	filed, err := tool.file(c.Notice)
+	filed, err := tool.file(w, c.Notice)
 	if err != nil {
 		return err
 	}
 	c.Notification = filed.Notification
 	if asker != nil {
-		asker.waitingNotices().add(filed.ID)
+		asker.waitingNotices().add(w, filed.ID)
 	}
 	return nil
 }
@@ -185,7 +203,7 @@ func (g *graph) acknowledge(ids []string, all bool) ([]notifications.Notificatio
 		return nil, errors.Join(unknown...)
 	}
 	c := &acknowledged{IDs: ids, All: all}
-	err := g.writer.apply(c)
+	err := g.apply(c)
 	return c.done, err
 }
 
@@ -195,12 +213,12 @@ type acknowledged struct {
 	done []notifications.Notification
 }
 
-func (c *acknowledged) apply(g *graph) error {
+func (c *acknowledged) apply(w looper.Write, g *graph) error {
 	sent := g.notifyTool().notices()
 	c.done = []notifications.Notification{}
 	var errs []error
 	for n := range all[keepsWaitingNotices](g) {
-		done := n.waitingNotices().acknowledge(c.IDs, c.All)
+		done := n.waitingNotices().acknowledge(w, c.IDs, c.All)
 		if len(done) == 0 {
 			continue
 		}
@@ -222,22 +240,22 @@ type delivered struct {
 	Marked []string
 }
 
-func (c *delivered) apply(g *graph) error {
+func (c *delivered) apply(w looper.Write, g *graph) error {
 	if c.Remote != "" {
 		n := g.remoteNode(c.Remote)
 		if n == nil {
 			return nil
 		}
-		n.change(func(st *remoteState) { c.Marked = st.notes.MarkDelivered(c.IDs, c.At) })
+		n.change(w, func(st *remoteState) { c.Marked = st.notes.MarkDelivered(c.IDs, c.At) })
 		return nil
 	}
-	sent := g.notifyTool().notices()
+	tool := g.notifyTool()
 	var errs []error
-	for _, n := range sent.Kept() {
+	for _, n := range tool.notices().Kept() {
 		if n.Delivers(c.At) && slices.Contains(c.IDs, n.ID) {
 			n.DeliveredAt = c.At
 			c.Marked = append(c.Marked, n.ID)
-			errs = append(errs, sent.Change(n))
+			errs = append(errs, tool.changes(w, n))
 		}
 	}
 	return errors.Join(errs...)

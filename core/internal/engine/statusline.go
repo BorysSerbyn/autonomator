@@ -6,18 +6,19 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 type statusLineSaw struct{ usage.Windows }
 
-func (c *statusLineSaw) apply(g *graph) error {
+func (c *statusLineSaw) apply(w looper.Write, g *graph) error {
 	n := g.provider(claudecode.Name)
 	if n == nil {
 		return nil
 	}
-	return n.seen.holds(n.seen.Load().OrNone().OrLater(c.SeenAt(time.Now())))
+	return n.seen.Holds(w, n.seen.Load().OrNone().OrLater(c.SeenAt(time.Now())))
 }
 
 func (o *CommandsOwn) StatusLineSees(in []byte, carried string) (mine string, told func()) {

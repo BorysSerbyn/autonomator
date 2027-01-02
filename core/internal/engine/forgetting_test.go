@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 )
 
 func TestAnAutomationIsForgottenTheSameWayHoweverItGoes(t *testing.T) {
@@ -38,7 +39,7 @@ func TestAnAutomationIsForgottenTheSameWayHoweverItGoes(t *testing.T) {
 				t.Fatalf("what's its own went with its file, which may come back: %v", err)
 			}
 			longAgo := time.Now().AddDate(-1, 0, 0)
-			a.graph.automation("backup").fileGone.Store(&longAgo)
+			sets(a.graph, func(w looper.Write) { a.graph.automation("backup").fileGone.Store(w, &longAgo) })
 			if err := tried(); err == nil || !exists(a.Layout.StateOf("automation:backup")) {
 				t.Fatalf("with the keychain locked, what names its secrets went: %v", err)
 			}

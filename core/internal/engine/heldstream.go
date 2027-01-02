@@ -1,16 +1,16 @@
 package engine
 
 import (
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 type stateAndLog struct {
-	read   value[streams.StreamState]
-	opened value[streams.Log]
+	read   looper.Value[streams.StreamState]
+	logged looper.Stored[streams.ReadOnlyLog, streams.Log]
 }
 
 func (n *stateAndLog) state() streams.StreamState {
@@ -20,20 +20,22 @@ func (n *stateAndLog) state() streams.StreamState {
 	return streams.StreamState{}
 }
 
-func (n *stateAndLog) log() streams.Log {
-	if l := n.opened.Load(); l != nil {
-		return *l
+func (n *stateAndLog) hasLog() bool { return n.logged.Read() != nil }
+
+func (n *stateAndLog) log() streams.ReadOnlyLog {
+	if n.hasLog() {
+		return n.logged.Read()
 	}
 	return streams.Log{}
 }
 
-func (n *stateAndLog) openLog(g *graph, of statustree.Node, stream string) {
+func (n *stateAndLog) opensLog(g *graph, stream string) {
 	opened, err := streams.OpenLog(g.app.Layout.StreamLog(stream))
 	if err != nil {
 		logf("%s: its log can't all be read: %v", stream, err)
 	}
-	g.movesWith(opened, of.Key())
-	n.opened.Store(&opened)
+	n.logged.Starts(opened, opened)
+	opened.Tells(n.logged.Moved)
 }
 
 func (n *stateAndLog) readsFrom() string { return n.state().ReadsFrom(n.log()) }
@@ -47,37 +49,39 @@ func (n *stateAndLog) failing() evaluating.Input[*streams.Failure] {
 	})
 }
 
-func (n *stateAndLog) ended() {
+func (n *stateAndLog) isUp(w looper.Write) {
+	if is := n.state(); !is.IsRead || is.Failing != nil {
+		is.IsRead, is.Failing = true, nil
+		n.read.Store(w, &is)
+	}
+}
+
+func (n *stateAndLog) ended(w looper.Write) {
 	is := n.state()
-	n.read.Store(&streams.StreamState{Cursor: is.Cursor, IsRead: is.IsRead})
+	n.read.Store(w, &streams.StreamState{Cursor: is.Cursor, IsRead: is.IsRead})
 }
 
-type toRun struct {
-	of, key any
-	polled  bool
-	by      *streams.Runner
-}
-
-func (r toRun) Same(as toRun) bool { return r.key == as.key && r.by == as.by }
-
-func (r *toRun) isPolled() bool { return r != nil && r.by != nil && r.polled }
-
-func (r *toRun) isLive() bool { return r.of != nil && !r.polled }
-
-type streamGoal struct {
-	namedValue[toRun]
-	stream string
-}
-
-func (s *streamGoal) name() string { return "whether " + s.stream + " should run" }
-
-type source struct {
+type source[E any] struct {
 	of    evaluating.Input[any]
-	lines func(of any) streams.Lines
+	tells func(of any) looper.Bringing[E]
 }
 
-func reads[Of comparable](of evaluating.Input[Of], lines func(Of) streams.Lines) source {
-	return source{evaluating.Of1(of, unlessNone[Of]), func(of any) streams.Lines { return lines(of.(Of)) }}
+func reads[Of comparable, E any](of evaluating.Input[Of], tells func(Of) looper.Bringing[E]) source[E] {
+	return source[E]{evaluating.Of1(of, unlessNone[Of]), func(of any) looper.Bringing[E] { return tells(of.(Of)) }}
+}
+
+func always[E any](tells looper.Bringing[E]) source[E] {
+	return reads(evaluating.Fixed(true), func(bool) looper.Bringing[E] { return tells })
+}
+
+func (s source[E]) givesWay(once evaluating.Input[bool]) source[E] {
+	s.of = evaluating.Of2(s.of, once, func(of any, gone bool) any {
+		if gone {
+			return nil
+		}
+		return of
+	})
+	return s
 }
 
 func unlessNone[Of comparable](of Of) any {
@@ -87,19 +91,16 @@ func unlessNone[Of comparable](of Of) any {
 	return of
 }
 
-type heldStream struct {
-	stateAndLog
-	streams.Stream
-	doing string
-	from  source
-	goal  streamGoal
-	fix   said.Text
+func (s source[E]) opens(stream looper.Stream[E]) func(of any) func() (looper.Source, error) {
+	return func(of any) func() (looper.Source, error) {
+		return func() (looper.Source, error) { return stream.From(s.tells(of)), nil }
+	}
 }
 
-func (s *heldStream) opens(of any) streams.Stream {
-	is := s.Stream
-	is.Open = streams.Reading(s.from.lines(of))
-	return is
+type heldStream struct {
+	stateAndLog
+	name, doing string
+	fix         said.Text
 }
 
 func (s *heldStream) cant(failing *streams.Failure) *problem.Problem {

@@ -83,7 +83,7 @@ func TestANotificationThatCantBeSavedIsShownAndItsToolSaysSoUntilOneIs(t *testin
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
 	tell := func(title string) {
 		t.Helper()
-		if err := g.writer.apply(Notification{Notice: reporters.Notice{Notification: notifications.Notification{Source: notifications.SourceRun, Title: title}}}); err != nil {
+		if err := g.apply(Notification{Notice: reporters.Notice{Notification: notifications.Notification{Source: notifications.SourceRun, Title: title}}}); err != nil {
 			t.Fatalf("telling %s: %v", title, err)
 		}
 	}

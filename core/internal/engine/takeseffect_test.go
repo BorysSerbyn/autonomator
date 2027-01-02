@@ -19,8 +19,9 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -286,7 +287,7 @@ func TestAFolderThatDoesntAnswerHoldsUpNothingAPersonWaitsFor(t *testing.T) {
 		waits := func(long time.Duration) {
 			t.Helper()
 			began := time.Now()
-			if err := a.graph.run(t.Context(), n.checker); !errors.Is(err, sequencer.ErrStuck) || time.Since(began) != long {
+			if err := a.graph.run(t.Context(), n.checker); !errors.Is(err, looper.ErrStuck) || time.Since(began) != long {
 				t.Fatalf("waited %s: %v", time.Since(began), err)
 			}
 		}
@@ -332,7 +333,7 @@ func TestAFolderThatDoesntAnswerHoldsUpNothingAPersonWaitsFor(t *testing.T) {
 		}
 		time.Sleep(2 * time.Second)
 		synctest.Wait()
-		if n.folderUnchecked() || a.graph.sequencer.StuckPast(n.checker.Name()) > 0 {
+		if n.folderUnchecked() || evaluating.Now(n.checker.StuckPast()) > 0 {
 			t.Fatalf("set to another folder: unchecked %t", n.folderUnchecked())
 		}
 	})
@@ -412,7 +413,7 @@ func TestWhatComesBeforeAnEditMadeByHandIsCheckedStillRuns(t *testing.T) {
 	p := pipelineOf(t, a)
 	tick, hour := ticksOn(t, p), time.Now().Truncate(time.Hour)
 	tick(hour.Add(-time.Minute))
-	p.sequencer.Going.Wait()
+	p.a.graph.Going.Wait()
 
 	choosesByHand(t, a, "claude-code")
 	writeFile(t, promptPath(a.Layout, "brief", brief(is)), listingProviders(brief(is)))
@@ -426,7 +427,7 @@ func TestWhatComesBeforeAnEditMadeByHandIsCheckedStillRuns(t *testing.T) {
 	hear(p, "cal", event("standup", "meeting.started", time.Now()))
 	for _, at := range []time.Time{hour.Add(time.Second), time.Now().Add(time.Second)} {
 		tick(at)
-		p.sequencer.Going.Wait()
+		p.a.graph.Going.Wait()
 	}
 	for _, name := range []string{"brief", "sorter"} {
 		if run := lastRunOf(a, name); run == nil || run.Outcome != runstatus.OutcomeSuccess {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -165,7 +166,7 @@ type catchUpRequested struct {
 
 func (c *catchUpRequested) savedIn() string { return automationKey + c.Name }
 
-func (c *catchUpRequested) apply(g *graph) error {
+func (c *catchUpRequested) apply(w looper.Write, g *graph) error {
 	n, err := g.automationNamed(c.Name)
 	if err != nil {
 		return err
@@ -180,7 +181,7 @@ func (c *catchUpRequested) apply(g *graph) error {
 			told.CatchUp.Of = append(told.CatchUp.Of, gap.Key())
 		}
 	}
-	return n.told.holds(told)
+	return n.told.Holds(w, told)
 }
 
 type catchUpEnded struct {
@@ -190,9 +191,9 @@ type catchUpEnded struct {
 
 func (c *catchUpEnded) savedIn() string { return automationKey + c.Name }
 
-func (c *catchUpEnded) apply(g *graph) error {
+func (c *catchUpEnded) apply(w looper.Write, g *graph) error {
 	if n := g.automation(c.Name); n != nil {
-		return n.endsCatchUp(c.Stopped)
+		return n.endsCatchUp(w, c.Stopped)
 	}
 	return nil
 }
@@ -233,7 +234,7 @@ func (n *automation) recall(gap openGap) (whole, lost occurrence.Actual, err err
 	if gap.Time != nil {
 		return why, lost, nil
 	}
-	first, err := history.Read(n.history().runs, gap.First)
+	first, err := history.Read(n.history().runs(), gap.First)
 	if err != nil {
 		return why, lost, err
 	}
@@ -245,19 +246,19 @@ func (n *automation) recall(gap openGap) (whole, lost occurrence.Actual, err err
 	return occurrence.Of(n.name, why.Origin(), kept...), occurrence.Of(n.name, why.Origin(), gone...), nil
 }
 
-var howCatchUpsWent = changeAcrossThings("how catch-ups went")
+var howCatchUpsWent = looper.ChangeOf(looper.PartOf(theAppsKey, "how catch-ups went"))
 
 const isNewsFor = 24 * time.Hour
 
-func saysHowCatchUpsWent(_ context.Context, a *App, _ tryAgain) (ownChange[*notifyTool], error) {
+func (n *notifyTool) saysHowCatchUpsWent(looper.Turn) (looper.Change[*notifyTool], error) {
 	var news []reporters.Notice
-	for n := range all[*automation](a.graph) {
-		is := n.caughtUp.Load()
+	for of := range all[*automation](n.g) {
+		is := of.caughtUp.Load()
 		if is == nil || time.Since(is.at) > isNewsFor {
 			continue
 		}
-		notice := n.catchUpNotice(*is).notified().Notice
-		if !slices.ContainsFunc(a.graph.notifyTool().notices().Kept(), func(was reporters.Notice) bool {
+		notice := of.catchUpNotice(*is).notified().Notice
+		if !slices.ContainsFunc(n.notices().Kept(), func(was reporters.Notice) bool {
 			return was.Title == notice.Title && !was.At.Before(occurrence.Earlier(is.StartedAt, is.at))
 		}) {
 			news = append(news, notice)
@@ -266,7 +267,7 @@ func saysHowCatchUpsWent(_ context.Context, a *App, _ tryAgain) (ownChange[*noti
 	if len(news) == 0 {
 		return nil, nil
 	}
-	return func(n *notifyTool) error { return n.files(news) }, nil
+	return func(w looper.Write, n *notifyTool) error { return n.files(w, news) }, nil
 }
 
 func (n *automation) catchUpNotice(c caughtUp) Notification {

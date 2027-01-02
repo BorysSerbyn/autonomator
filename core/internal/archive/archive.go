@@ -43,6 +43,21 @@ type Archive[E Entry[E]] struct {
 	nowhere error
 }
 
+type ReadOnly[E any] interface {
+	Writable() error
+	Named(e E, elsewhere func(id string) bool) E
+	Kept() []E
+	Newest(passes func(E) bool) (E, bool)
+	Back(to func() time.Time, do func(*E)) error
+	Get(id string) (E, error)
+	From(at time.Time) ([]E, error)
+	Since(at time.Time, each func(*E)) error
+	KeptSince(at time.Time, each func(*E))
+	EachKept(do func(*E))
+	Empty() bool
+	Listed() ([]Filing, error)
+}
+
 type Filing struct {
 	ID string
 	At time.Time

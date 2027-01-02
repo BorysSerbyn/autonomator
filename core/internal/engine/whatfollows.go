@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 )
 
 const followedFor = time.Minute
@@ -16,15 +16,18 @@ func aMinuteAtMost(ctx context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeoutCause(ctx, followedFor, errStillFollows)
 }
 
-func (g *graph) applies(ctx context.Context, ms ...Mutation) (settled func(context.Context) error, err error) {
-	following, over := g.sequencer.Following(ctx)
-	err = g.writer.applyFor(following, ms...)
+func aMinuteOf(over func(context.Context) error) (settled func(context.Context) error) {
 	return func(ctx context.Context) error {
 		enough, done := aMinuteAtMost(ctx)
 		defer done()
 		_ = over(enough)
 		return ctx.Err()
-	}, err
+	}
+}
+
+func (g *graph) applies(ctx context.Context, ms ...Mutation) (settled func(context.Context) error, err error) {
+	over, err := g.WriteAndFollow(ctx, g.changing(ms))
+	return aMinuteOf(over), err
 }
 
 func (g *graph) appliesAndSettles(ctx context.Context, ms ...Mutation) error {
@@ -35,11 +38,11 @@ func (g *graph) appliesAndSettles(ctx context.Context, ms ...Mutation) error {
 	return settled(ctx)
 }
 
-func (g *graph) follows(ctx context.Context, evs []sequencer.Event) error {
-	return g.sequencer.Follows(ctx, evs...)(ctx)
+func (g *graph) follows(ctx context.Context, evs []looper.Event) error {
+	return g.Follows(ctx, evs...)(ctx)
 }
 
-func (g *graph) followsForAMinute(ctx context.Context, evs []sequencer.Event) error {
+func (g *graph) followsForAMinute(ctx context.Context, evs []looper.Event) error {
 	enough, done := aMinuteAtMost(ctx)
 	defer done()
 	return g.follows(enough, evs)

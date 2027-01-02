@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
@@ -50,7 +51,7 @@ func gapMarksInState(a *App, _ secrets.Store) error {
 }
 
 func (g *graph) markGaps(key, field string, marks json.RawMessage) error {
-	return g.changesSaved(func(is atomicfile.States) (err error) {
+	return g.changesSaved(func(_ looper.Write, is atomicfile.States) (err error) {
 		entry := map[string]json.RawMessage{}
 		if raw := is[key]; len(raw) > 0 {
 			if err := json.Unmarshal(raw, &entry); err != nil {

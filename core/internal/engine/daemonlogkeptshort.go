@@ -5,23 +5,24 @@ import (
 	"context"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
-func (n *appNode) keepsItsLogShort(g *graph) {
+func (n *appNode) keepsItsLogShort() {
 	path, err := daemonLogFile()
 	if path == "" && err == nil {
 		return
 	}
-	g.actuator(n, does("keep the daemon's log short"), said.T("check that "+cmp.Or(path, "it")+" can be written"), pace{retryAfter: time.Hour}, keepsShort(path, err), changeToIts(&clockStream{}, theTick))
+	looper.Actuator(n, looper.Does("keep the daemon's log short").Noting(fixedBy(said.T("check that "+cmp.Or(path, "it")+" can be written"))), looper.Pace{RetryAfter: time.Hour}, keepsShort(path, err), looper.ChangeToIts(&clockStream{}, theTick))
 }
 
-func keepsShort(path string, unknown error) acting {
-	return func(*App) toOutside {
+func keepsShort(path string, unknown error) func() looper.Job {
+	return func() looper.Job {
 		if unknown == nil && !isOver(path, DaemonLogCap) {
-			return toOutside{}
+			return looper.Job{}
 		}
-		return doing(func(context.Context) error {
+		return looper.Do(func(context.Context) error {
 			if unknown != nil {
 				return unknown
 			}

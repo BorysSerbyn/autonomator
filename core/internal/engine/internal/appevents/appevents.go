@@ -2,17 +2,16 @@ package appevents
 
 import (
 	"encoding/json"
-	"io"
 	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
-	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
-var Stream = streams.Stream{Name: "app-events", Mode: streams.ModeLive, LineCap: serve.MaxMessage, Events: streams.Events{
+var Stream = streams.Stream{Name: "app-events", Mode: streams.ModeLive, Events: streams.Events{
 	{Type: "notification", Label: "the app notifies"},
 	{Type: "status", Label: "the app's health changes"},
 }}
@@ -24,59 +23,67 @@ type Heard struct {
 	Notifications []notifications.Standing
 }
 
-type event struct {
-	ID   string `json:"id"`
-	Type string `json:"type"`
-	At   string `json:"at"`
-	Data any    `json:"data"`
-}
-
 type healthChange struct {
 	Health  runstatus.Health   `json:"health"`
 	Reasons []runstatus.Reason `json:"reasons"`
 }
 
-func Print(w io.Writer, cursor string, now time.Time, hear func(func(Heard) error) error) error {
-	out := json.NewEncoder(w)
-	moved := func(t time.Time) error { return out.Encode(map[string]string{"cursor": t.Format(time.RFC3339Nano)}) }
+func Tell(cursor string, now time.Time, hear func(func(Heard) error) error, tell func(streams.Read)) error {
 	newest, err := time.Parse(time.RFC3339Nano, cursor)
 	first := err != nil
 	if first {
 		newest = now
-		if err := moved(now); err != nil {
-			return err
-		}
+		tell(readUpTo(now))
 	}
 	since := newest.Add(-Slack)
 	if forgotten := now.Add(-streams.SeenFor); since.Before(forgotten) {
 		since = forgotten
 	}
-	var printed map[string]bool
+	var told map[string]bool
 	var h health
 	return hear(func(heard Heard) error {
-		was := printed
-		printed = map[string]bool{}
+		was := told
+		told = map[string]bool{}
 		for _, n := range heard.Notifications {
-			printed[n.ID] = true
+			told[n.ID] = true
 			if was == nil && (first || n.At.Before(since)) || was[n.ID] {
 				continue
 			}
-			if err := out.Encode(event{ID: n.ID, Type: "notification", At: n.At.Format(time.RFC3339Nano), Data: n.Notification}); err != nil {
+			ev, err := event(n.ID, "notification", n.At, n.Notification)
+			if err != nil {
 				return err
 			}
+			is := streams.Read{At: time.Now()}
 			if n.At.After(newest) {
 				newest = n.At
-				if err := moved(newest); err != nil {
-					return err
-				}
+				is = readUpTo(newest)
 			}
+			is.Events = append(is.Events, ev)
+			tell(is)
 		}
 		if st := heard.Status; h.changed(st) {
-			at := st.UpdatedAt.Format(time.RFC3339Nano)
-			return out.Encode(event{ID: "status:" + at, Type: "status", At: at, Data: healthChange{Health: st.Head().Status.Health, Reasons: append([]runstatus.Reason{}, st.Reaching()...)}})
+			at := st.UpdatedAt
+			ev, err := event("status:"+at.Format(time.RFC3339Nano), "status", at, healthChange{Health: st.Head().Status.Health, Reasons: append([]runstatus.Reason{}, st.Reaching()...)})
+			if err != nil {
+				return err
+			}
+			tell(streams.Read{At: time.Now(), Events: []occurrence.Observed{ev}})
 		}
 		return nil
 	})
+}
+
+func readUpTo(at time.Time) streams.Read {
+	return streams.Read{At: time.Now(), Cursor: new(at.Format(time.RFC3339Nano))}
+}
+
+func event(id, kind string, at time.Time, says any) (is occurrence.Observed, err error) {
+	is = occurrence.Observed{ID: id, Type: kind, At: at, Stream: Stream.Name}
+	raw, err := json.Marshal(says)
+	if err == nil {
+		err = json.Unmarshal(raw, &is.Data)
+	}
+	return is, err
 }
 
 type health struct {

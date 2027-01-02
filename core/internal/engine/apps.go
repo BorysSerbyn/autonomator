@@ -6,9 +6,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
@@ -91,13 +92,13 @@ func appsBelow(n statustree.Node) evaluating.Input[[]string] {
 	if !tended {
 		return evaluating.Fixed[[]string](nil)
 	}
-	return evaluating.Of1(evaluating.Each(&of.tendedBy().lines, func(along *pointers[line]) (each []evaluating.Input[[]string]) {
-		for _, l := range along.each() {
-			if _, is := l.to.(*ExternalApp); is && !l.off {
-				each = append(each, evaluating.Fixed([]string{l.to.Key()}))
+	return evaluating.Of1(evaluating.Each(of.tendedBy().ItsLines(), func(along looper.Lines) (each []evaluating.Input[[]string]) {
+		for _, l := range along {
+			if _, is := l.To.(*ExternalApp); is && !l.Off {
+				each = append(each, evaluating.Fixed([]string{l.To.Key()}))
 			}
-			if !standsOnItsOwn(l.to) {
-				each = append(each, appsBelow(l.to))
+			if !standsOnItsOwn(l.To.(thing)) {
+				each = append(each, appsBelow(l.To.(thing)))
 			}
 		}
 		return each
