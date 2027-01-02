@@ -125,7 +125,7 @@ func (r *automationRun) begins(ctx context.Context) (release func(), err error) 
 	if r.n.isGone() {
 		return nil, cantRunAnyMore{errNotInstalled(r.n.name)}
 	}
-	if settled := r.byHand() || untilFullyAwake(ctx, r.n.name, r.waits) && r.g.app.untilSettled(ctx, r.n.name, r.waits); !settled {
+	if goesOn := r.ask.onceLooked(ctx, r.waits) && (r.byHand() || untilFullyAwake(ctx, r.n.name, r.waits) && r.g.app.untilSettled(ctx, r.n.name, r.waits)); !goesOn {
 		return nil, context.Cause(ctx)
 	}
 	for {

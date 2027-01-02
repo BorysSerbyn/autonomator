@@ -194,7 +194,7 @@ func TestWhatsPushedIsWhatsWorkedOutFromTheState(t *testing.T) {
 		}},
 		{"a setting is changed", func() { _, err := asked(a).SetSetting("automations.standup.timeout", "7m"); worked(t, err) }},
 		{"a sensor hangs", func() {
-			apply(&changeOf[*dataFolder]{g.dataFolder(), func(n *dataFolder) error { return n.stuck.holds([]string{n.looker.Name()}) }})
+			apply(&changeOf[*dataFolder]{g.dataFolder(), func(n *dataFolder) error { return n.stuck.holds(stuckHooks{n.looker.Name(): time.Minute}) }})
 		}},
 		{"a hook fails", func() {
 			tries.fails = errors.New("it broke")

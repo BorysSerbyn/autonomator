@@ -66,7 +66,7 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 	settled := live.begins(ctx)
 	reading.Go(func() { takeUp(live.sequencer.WaitsUnder()) })
 	reading.Go(func() { d.hearsAll(toRead, settled) })
-	_ = live.onceLooked(ctx, func(s *Sensor) bool { return s.isLocal })
+	_ = live.onceLooked(ctx, func(s *Sensor) bool { return s.does.local })
 	asked.started()
 	select {
 	case <-ctx.Done():

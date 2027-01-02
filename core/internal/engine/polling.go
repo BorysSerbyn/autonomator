@@ -14,7 +14,10 @@ import (
 func (g *graph) polls(s *Stream) {
 	while := evaluating.Of1(&s.goal.namedValue, (*toRun).isPolled)
 	own(g, s, sequencer.Sensor, does("poll stream "+s.name).shortly("poll it").unawaited(), []fromOutside{everyTick.onlyWhile(while), aCheck.about(s.Key()).onlyWhile(while)}, changing[*Stream](s.poll).of(s)).lasts = func() time.Duration {
-		return WakeSettle + s.definition.Load().Timeout + time.Minute
+		if should := s.goal.Load(); should.isPolled() {
+			return WakeSettle + should.of.(*streamDefinition).Timeout + time.Minute
+		}
+		return time.Minute
 	}
 }
 

@@ -166,14 +166,14 @@ type automationFacts struct {
 	on          itsProvider
 }
 
-func (n *automation) whatElseItKnows(is automationSet, folder *folderRead, ping *pingKept, waits, stuck *[]string, lines *pointers[line]) (out automationFacts) {
+func (n *automation) whatElseItKnows(is automationSet, folder *folderRead, ping *pingKept, waits *[]string, stuck *stuckHooks, lines *pointers[line]) (out automationFacts) {
 	switch {
 	case is.gone:
 	case is.wrong != nil:
 		out.lacksItself = []problem.Problem{*is.wrong}
 	default:
 		out.dueACheck = folder.unchecked(is.def) || ping.awaited(is.def)
-		hangs := isAmong(n.checker.Name(), stuck)
+		hangs := stuck.past(n.checker.Name()) > 0
 		if folder.unchecked(is.def) && !hangs {
 			out.unread = []problem.Problem{notReadYet("its folder " + is.def.folder() + " hasn't answered yet")}
 		}

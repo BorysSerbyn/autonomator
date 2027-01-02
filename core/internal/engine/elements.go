@@ -48,13 +48,14 @@ func thatShow[In input](triggers []In) iter.Seq[In] {
 }
 
 func (f *flow[In, Out]) goes(of thing) evaluating.Input[hookGoes] {
-	return evaluating.Of3(f.inForceAs(), &of.tendedBy().failed, &of.tendedBy().stuck, func(as *runstatus.Element, failed *failedHooks, stuck *[]string) hookGoes {
+	return evaluating.Of3(f.inForceAs(), &of.tendedBy().failed, &of.tendedBy().stuck, func(as *runstatus.Element, failed *failedHooks, stuck *stuckHooks) hookGoes {
 		why := failed.why(f.Name())
+		past := stuck.past(f.Name())
 		switch {
-		case isAmong(f.Name(), stuck) && f.does.inItsWords:
+		case past > 0 && f.does.inItsWords:
 			return hookGoes{as: as}
-		case isAmong(f.Name(), stuck):
-			return hookGoes{as, f.stuck()}
+		case past > 0:
+			return hookGoes{as, f.stuck(past)}
 		case as != nil && why != "":
 			return hookGoes{as, f.failure(why)}
 		}
@@ -62,8 +63,8 @@ func (f *flow[In, Out]) goes(of thing) evaluating.Input[hookGoes] {
 	})
 }
 
-func (f *flow[In, Out]) stuck() *problem.Problem {
-	return &problem.Problem{What: said.T("it's stuck: it began to " + f.Name() + " more than " + settings.DurationText(f.AtMost()) + " ago and hasn't finished"),
+func (f *flow[In, Out]) stuck(past time.Duration) *problem.Problem {
+	return &problem.Problem{What: said.T("it's stuck: it began to " + f.Name() + " more than " + settings.DurationText(past) + " ago and hasn't finished"),
 		Fix: said.T("if the computer is asking you for something, such as to unlock the Keychain or keyring, answer it; if not, ", restartTheDaemon()), Severity: problem.Error, PassesPause: true}
 }
 
@@ -76,18 +77,9 @@ func own[In input, Out output](g *graph, of thing, kind sequencer.Kind, d deed, 
 	return f
 }
 
-func (g *graph) sensor[T thing](of T, d deed, read changing[T], first fromOutside, more ...fromOutside) *Sensor {
-	s := own(g, of, sequencer.Sensor, d, append([]fromOutside{first}, more...), read.of(of))
+func (g *graph) sensor[T thing](of T, d deed, read changing[T], on ...fromOutside) *Sensor {
+	s := own(g, of, sequencer.Sensor, d, on, read.of(of))
 	of.tendedBy().sensors = append(of.tendedBy().sensors, s)
-	if first.Stream == itsTime {
-		s.alsoHears(aCheck.about(theAppsKey).onlyWhile(first.while), whatIsOutdated.about(of.Key()).onlyWhile(first.while).heardOnlyIf(s.isOutdated))
-	}
-	return s
-}
-
-func (g *graph) check[T thing](of T, d deed, read changing[T], first fromOutside, more ...fromOutside) *Sensor {
-	s := g.sensor(of, d, read, first, append(more, aCheck.about(of.Key()))...).outdatedWhile(func() bool { return !isChecked(of) })
-	of.tendedBy().checker = s
 	return s
 }
 

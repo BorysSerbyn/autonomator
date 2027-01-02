@@ -10,6 +10,7 @@ func (s *Sequencer) getsStuckAfter(atMost time.Duration, h *hookNow, r *run) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	r.atMost = atMost
 	s.countsDown(atMost, h, r)
 }
 
@@ -42,9 +43,11 @@ func (s *Sequencer) runsOut(left time.Duration, h *hookNow, r *run) (stuck bool)
 	return true
 }
 
-func (s *Sequencer) IsStuck(hook string) bool {
+func (s *Sequencer) StuckPast(hook string) (atMost time.Duration) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	h := s.hooks[hook]
-	return h != nil && h.stuck
+	if h := s.hooks[hook]; h != nil && h.stuck {
+		return h.run.atMost
+	}
+	return 0
 }

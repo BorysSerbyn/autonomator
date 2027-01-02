@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/datasets"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
@@ -884,5 +885,54 @@ func TestARunWhoseAppIsBeingOpenedShowsAsQueuedAndCanBeStopped(t *testing.T) {
 				t.Fatal("it ran")
 			}
 		})
+	}
+}
+
+func TestARunByHandThatHasWhatItNeedsLookedAtFirstShowsAsQueuedAndCanBeStopped(t *testing.T) {
+	a, in := testApp(t), t.TempDir()
+	slowly, looking, goOn := filepath.Join(in, "slowly"), filepath.Join(in, "looking"), filepath.Join(in, "go")
+	addApp(t, a, "slow", "[ ! -e '"+slowly+"' ] || { touch '"+looking+"'\n"+untilExists(goOn)+"}\n", "true\n", true)
+	writeFile(t, filepath.Join(in, datasets.File), "version: 1\nfiles: {day: {path: '*.json', keep: forever, schema: {type: object}}}\n")
+	ok(ownOf(a).Add(t.Context(), Datasets, "days", filepath.Join(in, datasets.File), false))(t)
+	worked(t, ownOf(a).trustOne(Datasets, "days"))
+	addOnEvents(t, a, "sheet", "program.yaml", "executable: ./act\nwrites: false\nneeds: [slow]\ndatasets: [days]\n", "true\n")
+	p, n := pipelineOf(t, a), a.graph.automation("sheet")
+	t.Cleanup(func() { writeFile(t, goOn, "") })
+	if n.isReady() {
+		t.Fatal("its dataset was looked through already, so nothing is looked at first")
+	}
+	writeFile(t, slowly, "")
+	asked := make(chan error, 1)
+	go func() {
+		_, err := p.runAsked(t.Context(), RunAsked{Name: "sheet", Detach: true}, io.Discard)
+		asked <- err
+	}()
+	waitUntil(t, "its app is being looked at", func() bool { _, err := os.Stat(looking); return err == nil })
+	if last := n.lastRun(); last == nil || last.Outcome != runstatus.OutcomeQueued {
+		t.Fatalf("while its app is being looked at: %+v", last)
+	}
+	if out, err := p.stopAsked(t.Context(), "sheet"); err != nil || out.Outcome != runstatus.OutcomeStopped {
+		t.Fatalf("stopped: %+v %v", out, err)
+	}
+	if err := <-asked; !errors.Is(err, ErrStopped) {
+		t.Fatalf("whoever asked for it is told %v", err)
+	}
+}
+
+func TestAPollThatHangsIsToldThoughTheFileOfItsStreamNoLongerLoads(t *testing.T) {
+	a := testApp(t)
+	addStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n")
+	n, _ := a.graph.at(Streams, "cal").(*Stream)
+	hangs := "poll stream cal"
+	must(t, a.graph.writer.apply(&changeOf[*Stream]{n, func(n *Stream) error { return n.stuck.holds(stuckHooks{hangs: 2 * time.Minute}) }}))
+	writeFile(t, Streams.file(a.Layout, "cal"), "mode: [")
+	told(t, a)
+	if said := fmt.Sprint(verdictNow(n).Problems); !strings.Contains(said, "began to "+hangs+" more than 2m ago") {
+		t.Errorf("it says %s", said)
+	}
+	for h := range n.itsHooks {
+		if h.AtMost() <= 0 {
+			t.Errorf("it may %s for ever", h.Name())
+		}
 	}
 }

@@ -93,6 +93,7 @@ type run struct {
 	kind      Kind
 	because   []*passing.Change
 	awaited   awaited
+	atMost    time.Duration
 	late      bool
 	countdown *time.Timer
 	again     time.Duration

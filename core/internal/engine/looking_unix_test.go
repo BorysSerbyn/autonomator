@@ -71,7 +71,7 @@ func TestOnlyWhoNeedsTheTimeHearsEachTickThatCameMeanwhile(t *testing.T) {
 	a := testApp(t)
 	needed(a, &slow{hooks: func(g *graph, n *slow) {
 		g.sensor(n, does("keep the time"), hears(&times), onStream(theClock))
-		g.sensor(n, does("look"), hears(&looks), everyMinute)
+		g.looksEvery(n, does("look"), hears(&looks), everyMinute)
 	}})
 	looksByTheClock(t, a.graph)
 	at := time.Now()
@@ -146,6 +146,25 @@ func TestOnceACommandChangedADatasetsFilesItsDatasetIsReadAgain(t *testing.T) {
 	worked(t, asked(a).WriteDatasetFile(t.Context(), "days", "days/mon.json", []byte(`{}`)))
 	if held := n.files.Load().held; held == nil || held.Empty {
 		t.Fatalf("once the command is done, it holds: %+v", held)
+	}
+}
+
+func TestReadingADatasetGoesByItsLastCheck(t *testing.T) {
+	a, src := testApp(t), filepath.Join(t.TempDir(), datasets.File)
+	listen(t, a)
+	writeFile(t, src, "version: 1\nfiles: {day: {path: '*.json', keep: forever, schema: {type: object}}}\n")
+	ok(ownOf(a).Add(t.Context(), Datasets, "days", src, false))(t)
+	worked(t, ownOf(a).trustOne(Datasets, "days"))
+	n := a.graph.at(Datasets, "days").(*Dataset)
+	list := func() error {
+		_, err := (&datasetFilesListed{Dataset: "days"}).answer(t.Context(), a.graph)
+		return err
+	}
+	worked(t, asked(a).WriteDatasetFile(t.Context(), "days", "mon.json", []byte(`{}`)))
+	worked(t, list())
+	must(t, a.graph.writer.apply(&changeOf[*Dataset]{n, func(n *Dataset) error { n.files.Store(nil); return nil }}))
+	if err := list(); err == nil || n.files.Load() != nil {
+		t.Errorf("not checked yet, and reading it says %v, its files read as %+v", err, n.files.Load())
 	}
 }
 

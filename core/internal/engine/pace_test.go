@@ -93,8 +93,8 @@ func TestAStateFileIsWrittenAtOnceAfterATriggerThatChangedNothing(t *testing.T) 
 			_, err := os.Stat(file)
 			return err == nil
 		}
-		if !saved() || h.last != (lastRun{}) {
-			t.Fatalf("it was as it should be, and yet a run was recorded: %+v", h.last)
+		if !saved() || h.lastRan() != (lastRun{}) {
+			t.Fatalf("it was as it should be, and yet a run was recorded: %+v", h.lastRan())
 		}
 		for _, at := range []struct {
 			what string

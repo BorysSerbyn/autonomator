@@ -16,7 +16,7 @@ type input interface {
 	fromOutside | fromStateChange | fromInput | fromOutput | fromWithin
 	topic() sequencer.Topic
 	gives(hook string, ev occurrence.Observed) (as occurrence.Observed, lets bool)
-	inForce() bool
+	inForce() evaluating.Input[bool]
 	shownAs(by *runstatus.Waker)
 	shows() bool
 	only() evaluating.Input[bool]
@@ -49,9 +49,14 @@ func (t fromOutput) within() fromWithin {
 	return fromWithin{fromStateChange{gate: t.gate}, t.of}
 }
 
-type gate struct{ while evaluating.Input[bool] }
+type gate struct{ while, from evaluating.Input[bool] }
 
-func (g gate) inForce() bool { return g.while == nil || evaluating.Now(g.while) }
+func (g gate) inForce() evaluating.Input[bool] {
+	if g.from == nil {
+		return g.only()
+	}
+	return evaluating.Of2(g.only(), g.from, func(only, from bool) bool { return only && from })
+}
 
 func (gate) shows() bool { return true }
 
@@ -125,6 +130,11 @@ func changeAcrossThings(what string) fromStateChange {
 
 func (t fromOutside) onlyWhile(on evaluating.Input[bool]) fromOutside {
 	t.while = on
+	return t
+}
+
+func (t fromOutside) notBefore(so evaluating.Input[bool]) fromOutside {
+	t.from = so
 	return t
 }
 
