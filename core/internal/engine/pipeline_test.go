@@ -384,6 +384,21 @@ func takesTheProviderAway(t *testing.T, a *App) {
 	}
 }
 
+func jobsSayWhatFor(t *testing.T, a *App) (isFor func(events ...int)) {
+	return func(events ...int) {
+		t.Helper()
+		var each []int
+		a.graph.state.Between(func() {
+			for _, j := range a.graph.disp.Jobs() {
+				each = append(each, len(jobFacts(j).Events))
+			}
+		})
+		if !slices.Equal(each, events) {
+			t.Errorf("its jobs say they're for %v events, and are for %v", each, events)
+		}
+	}
+}
+
 func TestBatching(t *testing.T) {
 	a := testApp(t)
 	m := &fakeModel{gate: make(chan struct{}), started: make(chan struct{})}
@@ -398,18 +413,7 @@ func TestBatching(t *testing.T) {
 	<-m.started
 	p.prints("inbox", []occurrence.Observed{ev("2")})
 	p.prints("inbox", []occurrence.Observed{ev("3"), ev("4")})
-	isFor := func(events ...int) {
-		t.Helper()
-		var each []int
-		a.graph.state.Between(func() {
-			for _, j := range a.graph.disp.Jobs() {
-				each = append(each, len(jobFacts(j).Events))
-			}
-		})
-		if !slices.Equal(each, events) {
-			t.Errorf("its jobs say they're for %v events, and are for %v", each, events)
-		}
-	}
+	isFor := jobsSayWhatFor(t, a)
 	isFor(1, 3)
 	close(m.gate)
 	p.sequencer.Going.Wait()
@@ -432,6 +436,29 @@ func TestBatching(t *testing.T) {
 	if got := ids(m.jobs[1]); !slices.Equal(got, []string{"2", "3", "4"}) {
 		t.Fatalf("the batch: %v", got)
 	}
+}
+
+func TestWhatABatchTakesAlongHasNoJobOfItsOwn(t *testing.T) {
+	a := testApp(t)
+	m := &fakeModel{gate: make(chan struct{}), started: make(chan struct{})}
+	useModel(t, a, m)
+	addStream(t, a, "inbox", "executable: ./watch\nmode: live\n", "true\n")
+	addOnEvents(t, a, "triage", "triage.prompt", "---\nautonomator.on: {stream: inbox}\nautonomator.batch: true\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
+	setEnabled(t, a, "triage", true)
+	p, now := listen(t, a), time.Now()
+	isFor := jobsSayWhatFor(t, a)
+	must(t, a.graph.writer.apply(&changeOf[*clockStream]{a.graph.clock(), func(n *clockStream) error { return n.woke.holds(now.Add(2*time.Second - WakeSettle)) }}))
+	p.prints("inbox", []occurrence.Observed{event("1", "email.received", now)})
+	waitUntil(t, "its run waits, as the computer just woke", func() bool { return len(a.graph.disp.Shown("triage")) == 1 })
+	second := event("2", "email.received", now)
+	p.prints("inbox", []occurrence.Observed{second})
+	<-m.started
+	isFor(2)
+	must(t, a.graph.disp.Take(t.Context(), *a.graph.automation("triage").jobFor(occurrence.Of("triage", occurrence.OnEvent, from("inbox", []occurrence.Observed{second})...), nil)))
+	isFor(2)
+	close(m.gate)
+	p.sequencer.Going.Wait()
+	isFor(2)
 }
 
 func TestMissedScheduledRunRecordedOnce(t *testing.T) {

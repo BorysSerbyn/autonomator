@@ -476,6 +476,7 @@ func TestACatchUpIsOverWithItsLastGapWhateverElseRuns(t *testing.T) {
 type holdsItsTurn chan struct{}
 
 func (h holdsItsTurn) Does(context.Context) (left func(ctx context.Context)) { <-h; return nil }
+func (holdsItsTurn) NothingLeft() bool                                       { return false }
 func (holdsItsTurn) Queued(time.Time)                                        {}
 func (holdsItsTurn) Dropped(error)                                           {}
 
