@@ -121,9 +121,7 @@ func (r *automationRun) howItEnded(j itsJob) (run runstatus.Run, some bool) {
 	case errors.Is(why, looper.ErrStops):
 		return stoppedWaiting(cutByTheStop), !comesAgain
 	case errors.Is(why, ErrStopped):
-		run = stoppedWaiting(stoppedWhileWaiting.String())
-		run.ReasonSays = stoppedWhileWaiting
-		return run, true
+		return stoppedWaiting(stoppedWhileWaiting.String()), true
 	case errors.As(why, &never):
 		return stoppedWaiting(why.Error()), true
 	case errors.As(why, &forgotten):

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -39,7 +40,9 @@ func (p *pipeline) runAsked(ctx context.Context, q RunAsked, log io.Writer) (*Ru
 	if !q.Detach {
 		ask := newRunAsk(ctx, occ, q.DryRun, q.Extra, log)
 		a.graph.asks(ctx, ask)
-		return ask.wait(ctx)
+		res, err := ask.wait(ctx)
+		n.onceItShows(ctx)
+		return res, err
 	}
 	ask := newRunAsk(p.ctx, occ, q.DryRun, q.Extra, logWriter{d.Name()})
 	a.graph.asks(ctx, ask)
@@ -50,6 +53,10 @@ func (p *pipeline) runAsked(ctx context.Context, q RunAsked, log io.Writer) (*Ru
 	case <-ctx.Done():
 	}
 	return nil, nil
+}
+
+func (n *automation) onceItShows(ctx context.Context) {
+	_ = n.g.followsForAMinute(ctx, []looper.Event{{Stream: looper.StateChanges, About: looper.PartOf(n.Key(), theJobs)}})
 }
 
 const stopWait = time.Minute
@@ -89,10 +96,10 @@ func (p *pipeline) stopAsked(ctx context.Context, x stopAct) (Stopped, error) {
 			is.Outcome, is.Reason = r.ending.Outcome, r.ending.Reason
 		}
 	}
-	switch {
-	case ctx.Err() != nil:
+	if ctx.Err() != nil {
 		return Stopped{}, errors.New("asked the run to stop, but it hasn't ended")
-	case endsTheCatchUp:
+	}
+	if n.onceItShows(ctx); endsTheCatchUp {
 		return Stopped{Outcome: runstatus.OutcomeStopped, Reason: "its catch-up stopped; the gaps it didn't run stay gaps"}, nil
 	}
 	return is, nil
