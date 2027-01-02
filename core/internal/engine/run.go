@@ -78,7 +78,7 @@ func (r *automationRun) Does(ctx context.Context, starts func() error) error {
 	if r.n.isGone() {
 		return errNotInstalled(r.n.name)
 	}
-	if !r.byHand() && !(untilFullyAwake(ctx, r.n.name) && r.g.app.untilSettled(ctx, r.n.name)) {
+	if !r.byHand() && (!untilFullyAwake(ctx, r.n.name) || !r.g.app.untilSettled(ctx, r.n.name)) {
 		return context.Cause(ctx)
 	}
 	release, err := r.prepares(ctx)

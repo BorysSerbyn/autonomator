@@ -32,7 +32,7 @@ func (n *runHistory) putsItsRunsOnRecord(looper.Turn) (looper.Change[*runHistory
 			switch {
 			case !isToBePutOnRecord(j):
 			case j.Standing == looper.IsOver:
-				n.putsItsEndOnRecord(w, of, j)
+				n.putsItsEndOnRecord(w, j)
 			default:
 				n.putsItsStartOnRecord(w, of, j)
 			}
@@ -93,7 +93,7 @@ func (r *automationRun) turnsAwayFirst(of occurrence.Actual) (away []*turnedAway
 	return away
 }
 
-func (n *runHistory) putsItsEndOnRecord(w looper.Write, of *automation, j itsJob) {
+func (n *runHistory) putsItsEndOnRecord(w looper.Write, j itsJob) {
 	r := runIn(j)
 	run, some := r.howItEnded(j)
 	r.ending = run

@@ -100,7 +100,7 @@
     },
     "^automations\\.[a-z0-9][a-z0-9-]*\\.staleness$": {
       "default": "1h",
-      "description": "How late a missed run may still run before it's recorded as missed. Defaults to `autonomator.staleness` (or `staleness`) in the automation's file. On events: How old an event may be when it would run (its at time); an older one is dropped, e.g. one that happened while the computer slept. (default 10m).",
+      "description": "How late a missed run may still run before it's recorded as missed. Defaults to `autonomator.staleness` (or `staleness`) in the automation's file. On events: How old an event may be when it comes (its at time); an older one is dropped, e.g. one that happened while the computer slept. (default 10m).",
       "type": "string",
       "x-type": "duration",
       "x-when": [

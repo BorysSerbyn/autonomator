@@ -56,7 +56,7 @@ func (n *runHistory) turnsAwayWhatWontRun(on looper.Turn) (looper.Change[*runHis
 	if of == nil || n.cantBeSaved() || len(of.wontRun(time.Now())) == 0 {
 		return nil, nil
 	}
-	return func(w looper.Write, n *runHistory) error {
+	return func(w looper.Write, _ *runHistory) error {
 		away := of.wontRun(time.Now())
 		if len(away) > turnedAwayAtOnce {
 			away = away[:turnedAwayAtOnce]

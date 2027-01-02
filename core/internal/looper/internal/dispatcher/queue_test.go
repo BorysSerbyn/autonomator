@@ -197,7 +197,7 @@ func TestWhatWaitsAsTheAppStopsIsOverAndHeardSo(t *testing.T) {
 		w.queues("it 1", Way{}, "")
 		w.queues("it 2", Way{}, "")
 		var heard []string
-		w.heard = func(of string) error {
+		w.heard = func(string) error {
 			stand := w.stand()
 			w.noted(func() { heard = append(heard, stand...) })
 			return nil
