@@ -92,7 +92,7 @@ func (g *graph) asks(ctx context.Context, ask *runAsk) {
 			n.triesFirst(ask.looks)
 		})
 	}
-	heard := g.sequencer.Heard(ctx, false, asking(aRun, now.Format(time.RFC3339Nano), now, ask.occ, ask))
+	heard := g.sequencer.Heard(ctx, asking(aRun, now.Format(time.RFC3339Nano), now, ask.occ, ask))
 	if err := heard(ctx); ctx.Err() == nil && (err != nil || !ask.taken) {
 		ask.answer(nil, cmp.Or(err, errNotInstalled(name)))
 	}

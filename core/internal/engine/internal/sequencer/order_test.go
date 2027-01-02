@@ -118,7 +118,7 @@ func TestNothingElseGoesWhileTheGraphIsBuiltUnlessWhatBuildsItIsStuck(t *testing
 
 func (r *recorder) evaluator(name string, works func() int, from ...string) *hook {
 	was := 0
-	h := &hook{name: name, kind: Evaluator, wants: func(ev Event, _ bool) bool { return ev.Type != "a change is over" }}
+	h := &hook{name: name, kind: Evaluator, wants: func(ev Event) bool { return ev.Type != "a change is over" }}
 	h.runs = func(ctx context.Context, _ Fired) error {
 		r.did(name)
 		if is := works(); is != was {

@@ -54,14 +54,13 @@ type Sequencer struct {
 type waiting struct {
 	to      Hook
 	events  []Event
-	again   bool
 	because []*passing.Change
 	awaited awaited
 	came    int
 }
 
 func (w *waiting) isTheSame(as *waiting) bool {
-	return w.to == as.to && w.again == as.again && slices.EqualFunc(w.events, as.events, Event.IsTheSame)
+	return w.to == as.to && slices.EqualFunc(w.events, as.events, Event.IsTheSame)
 }
 
 func (w *waiting) joins(as *waiting) {
@@ -121,9 +120,7 @@ func (s *Sequencer) WaitsUnder() context.Context {
 	return cmp.Or(s.after, context.Background())
 }
 
-func (s *Sequencer) Takes(by context.Context, evs ...Event) { s.takes(by, false, evs) }
-
-func (s *Sequencer) takes(by context.Context, again bool, evs []Event) {
+func (s *Sequencer) Takes(by context.Context, evs ...Event) {
 	s.mu.Lock()
 	who := whoAwaits(by)
 	if s.closed {
@@ -136,7 +133,7 @@ func (s *Sequencer) takes(by context.Context, again bool, evs []Event) {
 	s.holdsTheNewcomers(because, who)
 	for _, ev := range evs {
 		for kind := range s.kindsThatHear(ev) {
-			s.holds(kind, &waiting{events: []Event{ev}, again: again, because: because}, who)
+			s.holds(kind, &waiting{events: []Event{ev}, because: because}, who)
 		}
 	}
 	who.ended(nil)
@@ -196,8 +193,8 @@ func (s *Sequencer) offers(kind Kind) {
 	s.mu.Unlock()
 	each := make([]*waiting, 0, len(to))
 	for _, h := range to {
-		if ev, wanted := h.Wants(w.events[0], w.again); wanted {
-			each = append(each, &waiting{to: h, events: []Event{ev}, again: w.again, because: w.because})
+		if ev, wanted := h.Wants(w.events[0]); wanted {
+			each = append(each, &waiting{to: h, events: []Event{ev}, because: w.because})
 		}
 	}
 	s.mu.Lock()
@@ -282,7 +279,7 @@ func (s *Sequencer) finished(h *hookNow, w *waiting, err error) {
 	s.mu.Lock()
 	r, wasStuck := h.run, h.stuck
 	if r.again > 0 && !s.stops() {
-		s.triesLater(h, &waiting{to: w.to, events: w.events, again: w.again, because: w.because}, r.again)
+		s.triesLater(h, &waiting{to: w.to, events: w.events, because: w.because}, r.again)
 	}
 	s.isDone(h, err)
 	s.mu.Unlock()

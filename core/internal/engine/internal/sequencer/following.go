@@ -26,10 +26,10 @@ func (s *Sequencer) Follows(by context.Context, evs ...Event) (over func(ctx con
 	return over
 }
 
-func (s *Sequencer) Heard(by context.Context, again bool, evs ...Event) (done func(ctx context.Context) error) {
+func (s *Sequencer) Heard(by context.Context, evs ...Event) (done func(ctx context.Context) error) {
 	w := newWaiter(false)
 	asking, allSaid := askedFor(by, w)
-	s.takes(asking, again, evs)
+	s.Takes(asking, evs...)
 	allSaid()
 	return w.wait
 }
@@ -56,12 +56,6 @@ func (s *Sequencer) stillToOffer(kind Kind, asked int) bool {
 
 func (s *Sequencer) OnceBuilt(ctx context.Context) error {
 	return s.once(ctx, func() bool { return !s.left(Builder) })
-}
-
-func (s *Sequencer) StillBuilds() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.left(Builder)
 }
 
 func (s *Sequencer) once(ctx context.Context, so func() bool) error {

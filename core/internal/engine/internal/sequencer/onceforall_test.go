@@ -29,7 +29,7 @@ func TestWhoeverWaitsForAnEventThatsTakenAlongIsTold(t *testing.T) {
 		r.hook("h", Sensor, time.Second, stateChanges)
 		r.says("first", "second")
 		began := time.Now()
-		if err := r.Heard(t.Context(), false, changed("third"))(t.Context()); err != nil || time.Since(began) != 2*time.Second {
+		if err := r.Heard(t.Context(), changed("third"))(t.Context()); err != nil || time.Since(began) != 2*time.Second {
 			t.Errorf("told after %s: %v", time.Since(began), err)
 		}
 		r.wants("ran", "h first", "h second+third")
@@ -53,7 +53,7 @@ func TestWhatANewHookFirstLooksAtIsNoCauseOfWhatItFinds(t *testing.T) {
 
 type looksAtFirst struct{ *hook }
 
-func (*looksAtFirst) Wants(ev Event, _ bool) (Event, bool) { return ev, true }
+func (*looksAtFirst) Wants(ev Event) (Event, bool) { return ev, true }
 
 func TestASensorLooksAsItSubscribesToTheTimeAndAtNothingElse(t *testing.T) {
 	onAFakeClock(t, func(t *testing.T, r *recorder) {
