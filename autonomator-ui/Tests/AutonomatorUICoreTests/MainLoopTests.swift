@@ -3,7 +3,7 @@ import Testing
 @testable import AutonomatorUICore
 
 private let pace = MainLoopPace(
-    takes: 1500, ramp: 600, starts: 0.2, smooths: 80, longest: 50, fades: 200, pulses: 800, dims: 0.7)
+    dims: 0.7, fades: 200, longest: 50, pulses: 800, ramp: 600, smooths: 80, starts: 0.2, takes: 1500)
 
 @Test func turningRoundHalfwayGoesBackWithoutAJolt() {
     var turning = MainLoopTurning()

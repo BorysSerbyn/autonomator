@@ -30,7 +30,6 @@ struct MainLoopPalette {
 
     func color(_ tone: String) -> Color {
         switch tone {
-        case "page": Color(nsColor: .windowBackgroundColor)
         case "onMiddle": .white
         case "onMiddleSoft": .white.opacity(0.2)
         default: colour(tone).color
@@ -38,13 +37,13 @@ struct MainLoopPalette {
     }
 
     func light(_ light: RunStatus.Light) -> NSColor {
-        let is = switch light {
+        let shade = switch light {
         case .green: colour("green")
         case .yellow: colour("yellow")
         case .red: colour("red")
         case .grey: colour("grey")
         }
-        return NSColor(srgbRed: is.red, green: is.green, blue: is.blue, alpha: 1)
+        return NSColor(srgbRed: shade.red, green: shade.green, blue: shade.blue, alpha: 1)
     }
 
     private static let text: (UInt32, UInt32) = (0x1D1D1F, 0xECECF0)
@@ -55,7 +54,8 @@ struct MainLoopPalette {
         "writerPale": (0xE4DAFD, 0x3A2D5E), "middlePale": (0xE8E9FD, 0x2B2D52),
         "stateVeil": (0x9DE3F9, 0x0F5D79), "dispatcherVeil": (0xA9D1FF, 0x15498F), "outsideVeil": (0xBDC3FF, 0x353B97),
         "writerVeil": (0xD3BFFF, 0x553B9B), "middleVeil": (0xDBDDFF, 0x373B83),
-        "paper": (0xFFFFFF, 0x2A2A2D), "line": (0xC4C4CA, 0x515157), "text": text, "second": (0x6E6E73, 0xA1A1A6),
+        "paper": (0xFFFFFF, 0x2A2A2D), "line": (0xC4C4CA, 0x515157), "page": (0xF5F5F7, 0x1F1F21),
+        "text": text, "second": (0x6E6E73, 0xA1A1A6),
         "green": (0xC4ECCE, 0x22502F), "yellow": (0xF7E6A1, 0x57491A), "red": (0xF9CDCA, 0x612D2D),
         "grey": (0xD9D9DE, 0x46464B),
     ]
@@ -70,6 +70,7 @@ struct MainLoopPen {
     private static let veil = 0.5
     private static let outline = 1.2
     private static let tipScale = 1.3
+    private static let filled = ["bolt": "bolt.fill", "eye": "eye.fill", "hand": "hand.tap.fill"]
 
     func draw(in context: GraphicsContext) {
         for tint in drawing.tints where tint.opacity.at(moment) > 0 {
@@ -165,8 +166,8 @@ struct MainLoopPen {
     private func draw(_ icon: Components.Schemas.RunStatusMainLoopIcon, in context: GraphicsContext) {
         let middle = CGPoint(x: icon.x.at(moment), y: icon.y.at(moment))
         if icon.name == .hook { return drawHook(at: middle, icon.size, palette.color(icon.tone.rawValue), in: context) }
-        let symbol = Text(Image(systemName: iconSymbol(icon.name.rawValue)))
-            .font(.system(size: icon.size * 0.8, weight: .medium))
+        let symbol = Text(Image(systemName: Self.filled[icon.name.rawValue] ?? iconSymbol(icon.name.rawValue)))
+            .font(.system(size: icon.size * 0.8, weight: .semibold))
             .foregroundStyle(palette.color(icon.tone.rawValue))
         context.draw(symbol, at: middle)
     }

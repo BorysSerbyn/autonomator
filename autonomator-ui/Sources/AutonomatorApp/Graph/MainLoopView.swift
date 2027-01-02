@@ -24,6 +24,7 @@ struct MainLoopView: View {
                 foot(drawing)
             }
             .background { ticking }
+            .background(palette.color("page"))
         }
     }
 
