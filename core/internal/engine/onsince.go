@@ -21,7 +21,7 @@ func (n *automation) keepsSinceWhenItsOn() {
 func (n *automation) notesSinceWhenItsOn(on looper.Turn) (looper.Change[*automation], error) {
 	def, was := n.whileOn(), n.onSince.Load()
 	of, why := n.letsGoOf()
-	hasYetToLetGo := n.isOnASchedule() && (n.g.clock().read().lastTick().IsZero() || len(of.times) > 0)
+	hasYetToLetGo := n.lastNotedOnASchedule() != nil && (n.g.clock().read().lastTick().IsZero() || len(of.times) > 0)
 	if why == "" || n.isToTakeAgain() || hasYetToLetGo || def == nil && was == nil {
 		return nil, nil
 	}
@@ -77,14 +77,16 @@ func (n *automation) hasAJobFor(at time.Time) bool {
 	return slices.ContainsFunc(n.asksToRun(), func(why occurrence.Actual) bool { return why.IsATime() && why.At().Equal(at) })
 }
 
-func (n *automation) isOnASchedule() bool {
-	is := n.onSince.Load()
-	return is != nil && is.Schedule != ""
+func (n *automation) lastNotedOnASchedule() *occurrence.OnSince {
+	if is := n.onSince.Load(); is != nil && is.Schedule != "" {
+		return is
+	}
+	return nil
 }
 
 func (n *automation) timesOwed(upTo time.Time) []time.Time {
-	is, most := n.onSince.Load(), 1
-	if is == nil || is.Schedule == "" {
+	is, most := n.lastNotedOnASchedule(), 1
+	if is == nil {
 		return nil
 	}
 	if _, alone := n.standsAlone(); alone {
