@@ -28,7 +28,9 @@ func TestAnEarlierVersionsStreamLogSaysWhatCameAlsoBeforeItsConvertedAndWhatWait
 	formerly(t, log, now, map[string]any{"at": now, "cursor": "c3", "failing": map[string]any{"error": "no network", "since": now}})
 	a.graph.savedAtStop()
 	b := a.reloaded(t)
-	if came := b.graph.streamLog("cal").Came(now.Add(-2*time.Hour), func(ev occurrence.Observed) bool { return ev.ID == "held" && ev.Type == held.Type && ev.At.Equal(held.At) }); !came {
+	if came := b.graph.streamLog("cal").Came(now.Add(-2*time.Hour), func(ev occurrence.Observed) bool {
+		return ev.ID == "held" && ev.Type == held.Type && ev.At.Equal(held.At)
+	}); !came {
 		t.Error("what it says came isn't known before the conversion")
 	}
 	for range 2 {
