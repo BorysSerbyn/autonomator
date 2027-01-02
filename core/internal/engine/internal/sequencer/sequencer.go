@@ -130,7 +130,7 @@ func (s *Sequencer) WaitsUnder() context.Context {
 
 func (s *Sequencer) Takes(by context.Context, evs ...Event) {
 	s.mu.Lock()
-	who := whoAwaits(by)
+	who := s.whoAwaits(by)
 	if s.closed {
 		s.mu.Unlock()
 		who.ended(ErrDropped)
@@ -146,13 +146,13 @@ func (s *Sequencer) Takes(by context.Context, evs ...Event) {
 	}
 	who.ended(nil)
 	s.mu.Unlock()
-	if r := runIn(by); r == nil || r.kind != Evaluator {
+	if r := s.runIn(by); r == nil || r.kind != Evaluator {
 		s.goesOn()
 	}
 }
 
 func (s *Sequencer) because(by context.Context, evs []Event) []*passing.Change {
-	if r := runIn(by); r != nil && r.kind == Evaluator {
+	if r := s.runIn(by); r != nil && r.kind == Evaluator {
 		return slices.Clip(r.because)
 	}
 	var of []string
@@ -165,7 +165,7 @@ func (s *Sequencer) because(by context.Context, evs []Event) []*passing.Change {
 		}
 	}
 	s.began = occurrence.Later(time.Now(), s.began.Add(1))
-	return []*passing.Change{{Began: s.began, Because: passing.WhatCaused(by), Of: of}}
+	return []*passing.Change{{Began: s.began, Because: s.within(by).because, Of: of}}
 }
 
 func (s *Sequencer) holds(kind Kind, w *waiting, who awaited) {
@@ -279,8 +279,7 @@ func (s *Sequencer) runs(h *hookNow, w *waiting) error {
 		return errGone
 	}
 	s.getsStuckAfter(w.to.AtMost(), h, h.run)
-	ctx := passing.Because(in(s.runsUnder(), h.run), w.because)
-	return w.to.Fire(ctx, Fired{Observed: w.events, Because: w.because, again: &h.run.again})
+	return w.to.Fire(s.in(s.runsUnder(), within{h.run, passing.First(w.because)}), Fired{Observed: w.events, Because: w.because, again: &h.run.again})
 }
 
 func (s *Sequencer) finished(h *hookNow, w *waiting, err error) {

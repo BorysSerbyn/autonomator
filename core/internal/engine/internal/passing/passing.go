@@ -1,7 +1,6 @@
 package passing
 
 import (
-	"context"
 	"slices"
 	"time"
 
@@ -23,22 +22,11 @@ type Ran struct {
 	Was, Health runstatus.Health
 }
 
-type because struct{}
-
-func Because(ctx context.Context, of []*Change) context.Context {
-	if len(of) == 0 {
-		return ctx
+func First(of []*Change) (began time.Time) {
+	if len(of) > 0 {
+		began = of[0].Began
 	}
-	first := of[0].Began
-	for _, c := range of[1:] {
-		first = occurrence.Earlier(first, c.Began)
-	}
-	return context.WithValue(ctx, because{}, first)
-}
-
-func WhatCaused(ctx context.Context) time.Time {
-	at, _ := ctx.Value(because{}).(time.Time)
-	return at
+	return began
 }
 
 func (r Ran) TurnedRed() bool {

@@ -6,14 +6,15 @@ import (
 	"errors"
 	"slices"
 	"sync"
+	"time"
 )
 
 func (s *Sequencer) Following(by context.Context) (following context.Context, over func(ctx context.Context) error) {
-	if runIn(by) != nil {
+	if s.runIn(by) != nil {
 		return by, func(context.Context) error { return nil }
 	}
 	heard, follows := newWaiter(false), newWaiter(true)
-	following, allSaid := askedFor(by, heard, follows)
+	following, allSaid := s.askedFor(by, heard, follows)
 	return following, func(ctx context.Context) error {
 		allSaid()
 		return cmp.Or(follows.wait(ctx), heard.wait(ctx))
@@ -28,7 +29,7 @@ func (s *Sequencer) Follows(by context.Context, evs ...Event) (over func(ctx con
 
 func (s *Sequencer) Heard(by context.Context, evs ...Event) (done func(ctx context.Context) error) {
 	w := newWaiter(false)
-	asking, allSaid := askedFor(by, w)
+	asking, allSaid := s.askedFor(by, w)
 	s.Takes(asking, evs...)
 	allSaid()
 	return w.wait
@@ -149,33 +150,44 @@ func (a *awaited) ended(err error) {
 	*a = nil
 }
 
-func whoAwaits(by context.Context) (who awaited) {
-	if r := runIn(by); r != nil {
+func (s *Sequencer) whoAwaits(by context.Context) (who awaited) {
+	if r := s.runIn(by); r != nil {
 		who.byWhoFollows(r.awaited)
 	}
-	who.byAll(asks(by))
+	who.byAll(s.asks(by))
 	return who
 }
 
-type asksKey struct{}
+type asksKey struct{ of *Sequencer }
 
-func asks(by context.Context) awaited {
-	is, _ := by.Value(asksKey{}).(awaited)
+func (s *Sequencer) asks(by context.Context) awaited {
+	is, _ := by.Value(asksKey{s}).(awaited)
 	return is
 }
 
-func askedFor(by context.Context, each ...*waiter) (asking context.Context, allSaid func()) {
+func (s *Sequencer) askedFor(by context.Context, each ...*waiter) (asking context.Context, allSaid func()) {
 	who := awaited(each)
-	return context.WithValue(by, asksKey{}, slices.Concat(asks(by), who)), func() { who.ended(nil) }
+	return context.WithValue(by, asksKey{s}, slices.Concat(s.asks(by), who)), func() { who.ended(nil) }
 }
 
-type goKey struct{}
+type withinKey struct{ of *Sequencer }
 
-func in(ctx context.Context, is *run) context.Context { return context.WithValue(ctx, goKey{}, is) }
+type within struct {
+	run     *run
+	because time.Time
+}
 
-func OnItsOwn(ctx context.Context) context.Context { return in(ctx, nil) }
-
-func runIn(ctx context.Context) *run {
-	is, _ := ctx.Value(goKey{}).(*run)
+func (s *Sequencer) within(ctx context.Context) within {
+	is, _ := ctx.Value(withinKey{s}).(within)
 	return is
+}
+
+func (s *Sequencer) in(ctx context.Context, is within) context.Context {
+	return context.WithValue(ctx, withinKey{s}, is)
+}
+
+func (s *Sequencer) runIn(ctx context.Context) *run { return s.within(ctx).run }
+
+func (s *Sequencer) OnItsOwn(ctx context.Context) context.Context {
+	return s.in(ctx, within{because: s.within(ctx).because})
 }

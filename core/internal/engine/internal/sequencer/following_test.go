@@ -155,7 +155,7 @@ func TestWhoFollowsIsPassedOnOnceHoweverEventsMerge(t *testing.T) {
 				r.of.Lock()
 				defer r.of.Unlock()
 				r.mu.Lock()
-				most = max(most, len(runIn(ctx).awaited))
+				most = max(most, len(r.runIn(ctx).awaited))
 				r.mu.Unlock()
 				if runs++; runs < rounds {
 					r.Follows(ctx, changed("one"), changed("another"))

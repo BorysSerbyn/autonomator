@@ -17,7 +17,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
@@ -76,7 +75,7 @@ func (n *automation) runFor(why occurrence.Actual, ask *runAsk) *automationRun {
 func (r *automationRun) byHand() bool { return r.occ.Origin() == occurrence.Manual }
 
 func (r *automationRun) Does(ctx context.Context) (left func(ctx context.Context)) {
-	ctx = sequencer.OnItsOwn(ctx)
+	ctx = r.g.sequencer.OnItsOwn(ctx)
 	if ask := r.ask; ask != nil {
 		var cancel context.CancelCauseFunc
 		ctx, cancel = context.WithCancelCause(ctx)
