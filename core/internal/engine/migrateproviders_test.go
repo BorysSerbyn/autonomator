@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -170,7 +171,9 @@ func TestAPromptOnAnthropicsAPIByDefaultKeepsAllItHadWhileTheKeyringIsLocked(t *
 	a.Plugins.Secrets = keyring
 	const src = "---\nmodel: claude-opus-5-5\n---\nGo."
 	writeFile(t, promptPath(a.Layout, "brief", src), src)
-	ok(a.graph.spending().spends().Append(spend{Run: usage.Run{StartedAt: time.Now(), CostUSD: 1}, Backend: "api"}))(t)
+	sets(a.graph, func(w state.Write) {
+		must(t, a.graph.spending().adds(w, spend{Run: usage.Run{StartedAt: time.Now(), CostUSD: 1}, Backend: "api"}))
+	})
 	keeps := func(when string, a *App) {
 		t.Helper()
 		if got := providerFiles(t, a); !maps.Equal(got, map[string]string{"anthropic": "url: https://api.anthropic.com\nbudget-weekly-usd: 3.5\n"}) {

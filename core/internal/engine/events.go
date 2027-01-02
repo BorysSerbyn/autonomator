@@ -24,11 +24,3 @@ func observed(ev sequencer.Event) (is occurrence.Observed) {
 	}
 	return is
 }
-
-func eachObserved(by sequencer.Fired) []occurrence.Observed {
-	each := make([]occurrence.Observed, len(by.Events))
-	for i, ev := range by.Events {
-		each[i] = observed(ev)
-	}
-	return each
-}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/outside"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 
 	"github.com/spf13/cobra"
@@ -263,7 +264,7 @@ func guideValues() map[string]string {
 		"configEnv":        programs.ConfigEnv,
 		"loopFactor":       fmt.Sprint(engine.LoopFactor),
 		"mostWait":         fmt.Sprint(engine.MostWait),
-		"maxBackoff":       settings.DurationText(streams.MaxLiveBackoff),
+		"maxBackoff":       settings.DurationText(outside.MaxBackoff),
 	}
 }
 

@@ -10,18 +10,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/outside"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
@@ -160,19 +159,18 @@ func takeAnswer(context.Context, *App, tryAgain) (ownChange[*Permission], error)
 	}, nil
 }
 
-const followingRequests = "follow permission requests"
+const followingRequests outside.Stream[mayBeAnswered] = "follow permission requests"
 
-func (g *graph) followRequests(ctx context.Context, _ string, w io.Writer) error {
-	events := streams.NewEmitter(w)
+type mayBeAnswered struct{}
+
+func (g *graph) followRequests(ctx context.Context, tell func(mayBeAnswered)) error {
 	var emitted time.Time
 	for {
 		changed := g.state.Changes()
 		now := time.Now()
 		asked, following := g.followed(now)
 		if following && (asked.After(emitted) || now.Sub(emitted) >= followPoll) {
-			if err := events.Emit("follow", nil); err != nil {
-				return err
-			}
+			tell(mayBeAnswered{})
 			emitted = now
 		}
 		var poll <-chan time.Time

@@ -28,7 +28,7 @@ func TestATimeWhoseRunGoesBeforeTheFirstTickDoesntComeDueAgain(t *testing.T) {
 	recordRun(a, occurrence.At("monthly", occurrence.OnEvent, at), runstatus.Run{StartedAt: at, FinishedAt: &finished, Outcome: runstatus.OutcomeSuccess})
 	a = a.reloaded(t)
 	n := loaded(a).automation("monthly")
-	ran := func() []archive.Filing { return ok(n.history().runs.Listed())(t) }
+	ran := func() []archive.Filing { return ok(n.history().runs().Listed())(t) }
 	prunes := func() { must(t, decidedNow(a, n.history(), n.history().prune)) }
 	if prunes(); len(ran()) != 1 {
 		t.Fatalf("what shows it ran is gone: %+v", ran())

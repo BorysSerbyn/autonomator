@@ -127,7 +127,7 @@ func TestAThingHasRecoveredOnceNothingOnItIsRed(t *testing.T) {
 	var broke error
 	keep := a.graph.actuator(n, does("try"), fixAndRestart(), pace{}, func(*App) toOutside { return doing(func(context.Context) error { return broke }) }, changeTo(n))
 	watch := n.streams[0]
-	if err := fails(a, watch.Name, "too many watches"); err != nil {
+	if err := fails(a, watch.name, "too many watches"); err != nil {
 		t.Fatal(err)
 	}
 	told := func(want ...string) {
@@ -150,7 +150,7 @@ func TestAThingHasRecoveredOnceNothingOnItIsRed(t *testing.T) {
 	told()
 	broke = nil
 	told()
-	if err := a.graph.writer.apply(&streamReading{Name: watch.Name, Read: streams.Read{At: time.Now(), Worked: true}}); err != nil {
+	if err := a.graph.writer.apply(&streamReading{Name: watch.name, Read: streams.Read{At: time.Now(), Worked: true}}); err != nil {
 		t.Fatal(err)
 	}
 	told("data folder recovered")
@@ -196,7 +196,7 @@ func TestAnUpgradeTellsNothingOfStateFilesThatCouldntBeWritten(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		ok(a.graph.notifyTool().notices().Append(reporters.Notice{Notification: notifications.Notification{At: time.Now()}, About: formerStateFilesKey, Red: true}))(t)
+		must(t, a.graph.alreadyTold([]string{formerStateFilesKey}))
 		if err := redsOnTheirThings(a, nil); err != nil {
 			t.Fatal(err)
 		}

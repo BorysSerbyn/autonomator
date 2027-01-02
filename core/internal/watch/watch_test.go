@@ -2,20 +2,12 @@ package watch
 
 import (
 	"context"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 	"time"
 )
-
-type hearing func(line []byte)
-
-func (h hearing) Write(line []byte) (int, error) {
-	h(line)
-	return len(line), nil
-}
 
 func TestWhatChangesOnceItSaysItsWatchingIsSaid(t *testing.T) {
 	dir := t.TempDir()
@@ -26,21 +18,16 @@ func TestWhatChangesOnceItSaysItsWatchingIsSaid(t *testing.T) {
 	var heard []string
 	ctx, stop := context.WithTimeout(context.Background(), 5*time.Second)
 	defer stop()
-	err := Print(ctx, hearing(func(line []byte) {
-		var ev struct {
-			Type string
-			Data struct{ Paths []string }
-		}
-		must(t, json.Unmarshal(line, &ev))
-		if ev.Type == "watching" {
+	err := Files(ctx, func() []string { return []string{dir, filepath.Join(dir, "missing")} }, 10*time.Millisecond, func(is Changed) {
+		if len(is.Paths) == 0 {
 			write(t, kept, "two, longer")
 			write(t, added, "new")
 			must(t, os.Remove(gone))
 			return
 		}
-		heard = append(heard, ev.Data.Paths...)
+		heard = append(heard, is.Paths...)
 		stop()
-	}), func() []string { return []string{dir, filepath.Join(dir, "missing")} }, 10*time.Millisecond)
+	})
 	must(t, err)
 	slices.Sort(heard)
 	if !slices.Equal(heard, want) {

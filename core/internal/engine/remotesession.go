@@ -2,68 +2,61 @@ package engine
 
 import (
 	"context"
-	"encoding/json"
-	"io"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
-	"github.com/BorysSerbyn/autonomator/core/internal/words"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/outside"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
-func (n *remoteNode) following() string { return "follow " + n.name }
+func (n *remoteNode) following() outside.Stream[remoteHeard] {
+	return outside.Stream[remoteHeard]("follow " + n.name)
+}
 
 type session struct {
 	at        remote.Address
 	otherApps bool
 }
 
-func (n *remoteNode) follows(set evaluating.Input[settings.Values]) source {
+func (n *remoteNode) follows(set evaluating.Input[settings.Values]) source[remoteHeard] {
 	return reads(evaluating.Of2(&n.definition, set, func(def *remoteDefinition, set settings.Values) (is session) {
 		if def != nil {
 			is = session{def.Address, set.Bool(OtherAppsSetting)}
 		}
 		return is
-	}), func(is session) streams.Lines {
-		return func(ctx context.Context, _ string, w io.Writer) error {
-			return remote.Follow(ctx, w, RemoteTransport(is.at, true), is.otherApps)
+	}), func(is session) outside.Bringing[remoteHeard] {
+		return func(ctx context.Context, tell func(remoteHeard)) error {
+			remote.Follow(ctx, RemoteTransport(is.at, true), is.otherApps, func(h remote.Heard) { tell(remoteHeard{h, time.Now()}) })
+			return nil
 		}
 	})
 }
 
 func (n *remoteNode) hear(_ context.Context, a *App, by sequencer.Fired) (ownChange[*remoteNode], error) {
-	var heard []remoteHeard
-	for _, ev := range eachObserved(by) {
-		var h remote.Heard
-		if raw, err := json.Marshal(ev.Data); err == nil && json.Unmarshal(raw, &h) == nil {
-			heard = append(heard, remoteHeard{Heard: h, At: ev.At, keep: a.notificationRetention()})
-		}
-	}
+	heard, keep := n.following().In(by), a.notificationRetention()
 	if len(heard) == 0 {
 		return nil, nil
 	}
 	return func(w state.Write, n *remoteNode) error {
 		for _, h := range heard {
-			h.on(w, n)
+			h.on(w, n, keep)
 		}
 		return nil
 	}, nil
 }
 
 type remoteHeard struct {
-	Heard remote.Heard
-	At    time.Time
-	keep  time.Duration
+	remote.Heard
+	at time.Time
 }
 
-func (c remoteHeard) on(w state.Write, n *remoteNode) {
-	heard, keep, at := c.Heard, c.keep, c.At
+func (heard remoteHeard) on(w state.Write, n *remoteNode, keep time.Duration) {
+	at := heard.at
 	n.change(w, func(st *remoteState) {
 		f := &st.followed
 		switch heard.Type {

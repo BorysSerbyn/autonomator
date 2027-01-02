@@ -6,12 +6,12 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/pings"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/outside"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 func (n *Stream) tend(g *graph) {
@@ -25,8 +25,8 @@ func (n *Stream) tend(g *graph) {
 }
 
 func (n *appStream) tend(g *graph) {
-	if n.lines != nil {
-		g.stream(n, n.name, n.lines(g))
+	if n.from != nil {
+		g.loggedStream(n, n.name, n.from(g))
 	}
 	g.judges(n, evaluating.Of1(g.hooksGoing(n), judgesNothing))
 }
@@ -149,14 +149,14 @@ func (n *mcpEndpoint) tend(g *graph) {
 }
 
 func (n *pingAddresses) tend(g *graph) {
-	g.stream(n, pings.Stream.Name, g.pinging(n))
+	g.loggedStream(n, pings.Stream.Name, g.pinging(n))
 	g.judges(n, evaluating.Of1(g.hooksGoing(n), judgesNothing))
 }
 
 func (n *clockStream) tend(g *graph) {
-	g.stream(n, theClock, always(ticks))
-	g.stream(n, itsTime, always(timesUp(occurrence.TickEvery, time.Minute, 5*time.Minute, time.Hour)))
-	g.stream(n, eachSecond, reads(evaluating.State(state.PartOf(n.Key(), itsListeners), func() bool { return len(g.sequencer.WhoHears(eachSecond)) > 0 }), func(bool) streams.Lines { return timesUp(time.Second) }))
+	g.stream(n, clockTicks, always(ticks)).doing = tellingTheTime
+	g.stream(n, itsTime, always(timesUp(occurrence.TickEvery, time.Minute, 5*time.Minute, time.Hour))).doing = tellingTheTime
+	g.stream(n, eachSecond, reads(evaluating.State(state.PartOf(n.Key(), itsListeners), func() bool { return len(g.sequencer.WhoHears(eachSecond)) > 0 }), func(bool) outside.Bringing[time.Duration] { return timesUp(time.Second) })).doing = tellingTheTime
 	g.stream(n, watchingForWakes, always(wakes))
 	g.sensor(n, does("read the wakes"), readWakes, onStream(watchingForWakes))
 	g.sensor(n, does("read the time"), readTime, onStream(theClock))

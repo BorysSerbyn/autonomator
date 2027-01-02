@@ -14,18 +14,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/going"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/going"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/outside"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -157,7 +157,7 @@ func needed[T thing](a *App, n T) T {
 }
 
 func hasParts(g *graph, parts []part) {
-	_ = g.appliesAndSettles(context.Background(), &changeOf[*appNode]{g.theApp(), func(w state.Write, n *appNode) error {
+	_ = g.appliesAndSettles(context.Background(), &changeOf[*appNode]{g.theApp(), func(_ state.Write, n *appNode) error {
 		n.boot = parts
 		g.state.Moved(n.Key())
 		return nil
@@ -191,7 +191,7 @@ func (g *graph) afterEachChange(f func(moved []string)) {
 }
 
 func (g *graph) listensToItsNewHooks(n thing) {
-	_ = g.writer.apply(&changeOf[thing]{n, func(w state.Write, n thing) error {
+	_ = g.writer.apply(&changeOf[thing]{n, func(_ state.Write, n thing) error {
 		g.listensFromNow(slices.Values([]thing{n}))
 		return nil
 	}})
@@ -393,7 +393,7 @@ func (m *madeUp) shows(run *runstatus.Run, with *automationDefinition) error {
 			m.with = with
 		}
 		if run == nil && m.line != "" {
-			_ = n.history().runs.Drop(m.line)
+			_ = n.history().drops(w, m.line)
 		}
 		n.g.disp.Shows(n.name, m, line)
 		return nil
@@ -578,7 +578,7 @@ func waitOutcome(t *testing.T, a *App, name string, want runstatus.Outcome) {
 
 func looksByTheClock(t testing.TB, g *graph) {
 	t.Helper()
-	runsNothing := &streams.Runner{}
+	runsNothing := &outside.Runner{}
 	runsNothing.Stop()
 	if err := g.runStreams(context.Background(), runsNothing); err != nil {
 		t.Fatal(err)
@@ -605,9 +605,9 @@ func ticksOn(t testing.TB, p *pipeline) func(now time.Time) {
 		}
 		tick := occurrence.Tick{Since: since, At: now}
 		since = now
-		p.heard(theClock, []occurrence.Observed{{ID: now.Format(time.RFC3339Nano), Type: occurrence.Ticked, At: now, Stream: theClock, Data: tick.Data()}})
+		tells(p, clockTicks, tick)
 		for _, each := range whatItsTimeFor([]time.Duration{occurrence.TickEvery, time.Minute, 5 * time.Minute, time.Hour}, tick.Since, now) {
-			p.heard(itsTime, []occurrence.Observed{{ID: now.Format(time.RFC3339Nano), Type: each.String(), At: now, Stream: itsTime}})
+			tells(p, itsTime, each)
 		}
 	}
 }
@@ -620,6 +620,10 @@ func ticksOf(t *testing.T, a *App) func(time.Time) {
 		tick(now)
 		p.sequencer.Going.Wait()
 	}
+}
+
+func tells[E any](p *pipeline, stream outside.Stream[E], each ...E) {
+	p.a.graph.writes(string(stream), toldByTheApp(stream.Saying(each...)))
 }
 
 func synced(t testing.TB, p *pipeline) {
@@ -850,17 +854,14 @@ func addPlugin(t *testing.T, a *App, name, source string) *Plugin {
 	}
 	return a.graph.pluginNamed(name)
 }
+
 func (p *pipeline) prints(stream string, evs []occurrence.Observed) {
-	p.runner.Change(stream, streams.Read{At: time.Now(), Events: from(stream, evs)})
+	p.a.graph.hasRead(stream, streams.Read{At: time.Now(), Events: from(stream, evs)})
 	var automators []*Automator
 	for n := range all[*automation](p.a.graph) {
 		automators = append(automators, n.automator)
 	}
 	_ = p.sequencer.OnceDone(context.Background(), automators...)
-}
-
-func (p *pipeline) heard(stream string, evs []occurrence.Observed) {
-	p.a.graph.handsOn(eventsOn(stream, from(stream, evs)...))
 }
 
 func from(stream string, evs []occurrence.Observed) []occurrence.Observed {

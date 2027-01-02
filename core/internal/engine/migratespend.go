@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
@@ -26,11 +27,13 @@ func spendOnItsProvider(a *App, _ secrets.Store) error {
 	if err != nil {
 		return leftAsIs(fmt.Errorf("which provider the week's spend was on: %w", err))
 	}
-	spends, left := g.spending().spends(), []error{}
-	for _, s := range spends.Kept() {
+	n, left := g.spending(), []error{}
+	for _, s := range n.kept() {
 		if s.Backend == formerAPI {
 			s.Backend = names[to]
-			left = append(left, leftAsIs(spends.Change(s)))
+			left = append(left, leftAsIs(g.writer.apply(migrated(func(w state.Write) error {
+				return n.spent.Change(w, func(spent keptSpend) error { return spent.Change(s) })
+			}))))
 		}
 	}
 	return errors.Join(left...)

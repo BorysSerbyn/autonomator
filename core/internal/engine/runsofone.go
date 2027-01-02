@@ -15,7 +15,10 @@ func (n *automation) history() *runHistory {
 	if is := known(n.g, &runHistory{name: n.name}); is != nil {
 		return is
 	}
-	return &runHistory{name: n.name, tending: tending{g: n.g}, runs: archive.Nowhere[history.Entry](errNotInstalled(n.name))}
+	none := &runHistory{name: n.name, tending: tending{g: n.g}}
+	runs := archive.Nowhere[history.Entry](errNotInstalled(n.name))
+	none.filed.Starts(runs, runs)
+	return none
 }
 
 const theJobs = "jobs"
@@ -53,7 +56,7 @@ type runsRead struct {
 }
 
 func (n *runHistory) read() runsRead {
-	priced, _ := n.runs.Newest(func(e history.Entry) bool { return e.Result != nil })
+	priced, _ := n.runs().Newest(func(e history.Entry) bool { return e.Result != nil })
 	return runsRead{n.newest(isALastRun), n.newest(func(e history.Entry) bool { return isALastRun(e) && e.Ended() }), n.newest(settlesHowItGoes), priced, history.Gaps{}}
 }
 
@@ -103,5 +106,5 @@ func (n *automation) lastRun() *runstatus.Run {
 }
 
 func (n *automation) ranSince(at time.Time, each func(*history.Entry)) error {
-	return n.history().runs.Since(at, each)
+	return n.history().runs().Since(at, each)
 }

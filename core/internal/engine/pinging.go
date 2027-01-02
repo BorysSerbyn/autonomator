@@ -4,12 +4,13 @@ import (
 	"cmp"
 	"context"
 	"crypto/subtle"
-	"io"
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/pings"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/outside"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
@@ -24,7 +25,7 @@ func (g *graph) pingListeners() []*automation {
 	return out
 }
 
-func (g *graph) pinging(n *pingAddresses) source {
+func (g *graph) pinging(n *pingAddresses) source[streams.Read] {
 	awaits := g.whoListens(n, pings.Stream.Name, func(of *automation) evaluating.Input[bool] {
 		return evaluating.Of2(of.set, &of.ping, func(is automationSet, ping *pingKept) bool { return is.listens() && ping != nil && ping.id != "" })
 	})
@@ -35,9 +36,9 @@ func (g *graph) pinging(n *pingAddresses) source {
 			port = cmp.Or(set.Int(settings.PingsPort), usual)
 		}
 		return port
-	}), func(port int) streams.Lines {
-		return func(ctx context.Context, _ string, w io.Writer) error {
-			return pings.Serve(ctx, port, g.pinged, w, logf)
+	}), func(port int) outside.Bringing[streams.Read] {
+		return func(ctx context.Context, tell func(streams.Read)) error {
+			return pings.Serve(ctx, port, g.pinged, func(ev occurrence.Observed) { tell(streams.Read{At: ev.At, Events: []occurrence.Observed{ev}}) }, logf)
 		}
 	})
 }

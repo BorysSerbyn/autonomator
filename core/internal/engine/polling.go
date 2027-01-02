@@ -27,7 +27,7 @@ func (s *Stream) poll(ctx context.Context, _ *App, by sequencer.Fired) (ownChang
 	if !should.isPolled() {
 		return nil, nil
 	}
-	is, last := s.opens(should.of), s.state().PolledAt(readsAfresh(by))
+	is, last := s.program(should.of), s.state().PolledAt(readsAfresh(by))
 	if left := is.Interval - sysenv.WallSince(last); left > 0 {
 		beforeTheNextTick(by, left)
 		return nil, nil
@@ -42,7 +42,7 @@ func (s *Stream) poll(ctx context.Context, _ *App, by sequencer.Fired) (ownChang
 		return nil, nil
 	}
 	beforeTheNextTick(by, is.Interval)
-	return func(w state.Write, s *Stream) error { return s.takes(w, s.g, s.name, came) }, nil
+	return func(w state.Write, s *Stream) error { return s.takes(w, s.name, came) }, nil
 }
 
 func beforeTheNextTick(by sequencer.Fired, after time.Duration) {

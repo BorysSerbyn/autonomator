@@ -28,7 +28,7 @@ func (c checksFor) Fire(context.Context, sequencer.Fired) error {
 
 type aThingChanges struct{}
 
-func (aThingChanges) apply(w state.Write, g *graph) error {
+func (aThingChanges) apply(_ state.Write, g *graph) error {
 	g.state.Moved("a thing")
 	return nil
 }

@@ -32,7 +32,7 @@ func (n *appNode) keepsTheSubscriptions(context.Context, *App, tryAgain) (ownCha
 	var at int
 	n.g.state.Between(func() { hooks, at = slices.Collect(maps.Keys(n.g.listsMoved)), n.g.state.Writes() })
 	each := n.g.listsOf(hooks)
-	return func(w state.Write, n *appNode) error {
+	return func(_ state.Write, n *appNode) error {
 		for h, is := range each {
 			switch {
 			case !n.g.listsMoved[h]:

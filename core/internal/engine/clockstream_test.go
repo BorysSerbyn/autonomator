@@ -19,15 +19,14 @@ func TestWhatIsPastItsKeepingGoesWhenTheHourChanges(t *testing.T) {
 	left := func() int {
 		t.Helper()
 		now := time.Now()
-		tick := occurrence.Observed{ID: now.String(), Type: occurrence.Ticked, At: now, Stream: theClock, Data: occurrence.Tick{At: now}.Data()}
-		p.prints(theClock, []occurrence.Observed{tick})
+		tells(p, clockTicks, occurrence.Tick{At: now})
 		p.sequencer.Going.Wait()
-		return len(ok(n.history().runs.Listed())(t))
+		return len(ok(n.history().runs().Listed())(t))
 	}
 	left()
-	if _, err := n.history().runs.Append(history.Entry{Run: runstatus.Run{StartedAt: long, FinishedAt: &long, Outcome: runstatus.OutcomeSuccess}}); err != nil {
-		t.Fatal(err)
-	}
+	sets(a.graph, func(w state.Write) {
+		ok(n.history().files(w, history.Entry{Run: runstatus.Run{StartedAt: long, FinishedAt: &long, Outcome: runstatus.OutcomeSuccess}}))(t)
+	})
 	if err := a.graph.writer.apply(&changeOf[*clockStream]{clock, func(w state.Write, n *clockStream) error { return n.woke.Holds(w, time.Now()) }}); err != nil {
 		t.Fatal(err)
 	}

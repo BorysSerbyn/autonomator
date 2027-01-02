@@ -80,8 +80,8 @@ func gapsAndSpendFromHistory(a *App, _ secrets.Store) error {
 func (a *App) weekOfSpendFromHistory(g *graph, now time.Time) error {
 	hooks, err := history.Hooks(a.Layout.History())
 	errs := []error{err}
-	spends := g.spending().spends()
-	had := spends.Kept()
+	n := g.spending()
+	had := n.kept()
 	for _, hook := range hooks {
 		runs, err := a.runsOf(hook)
 		var week []history.Entry
@@ -94,8 +94,7 @@ func (a *App) weekOfSpendFromHistory(g *graph, now time.Time) error {
 			if s == nil || slices.ContainsFunc(had, s.isFor) {
 				continue
 			}
-			_, err := spends.Append(*s)
-			errs = append(errs, err)
+			errs = append(errs, g.writer.apply(migrated(func(w state.Write) error { return n.adds(w, *s) })))
 		}
 	}
 	return errors.Join(errs...)
@@ -119,8 +118,10 @@ func (a *App) gapsFromHistory(g *graph, n *automation, on formerListening, ticke
 		errs = append(errs, n.ranSince(from, func(e *history.Entry) { ran = append(ran, *e) }))
 		for at := range c.Schedule.Back(occurrence.Later(on.Since, from), ticked) {
 			if !on.off(at) && !slices.ContainsFunc(ran, func(r history.Entry) bool { return r.Occurrence == occurrence.Key(at) }) {
-				_, err := n.history().runs.Append(wasPassedOver(occurrence.At(n.name, occurrence.OnEvent, at)).asALine())
-				errs = append(errs, err)
+				passedOver := wasPassedOver(occurrence.At(n.name, occurrence.OnEvent, at)).asALine()
+				errs = append(errs, g.writer.apply(migrated(func(w state.Write) error {
+					return n.history().filed.Change(w, func(runs keptRuns) error { _, err := runs.Append(passedOver); return err })
+				})))
 			}
 		}
 	}
@@ -132,13 +133,15 @@ func (a *App) gapsFromHistory(g *graph, n *automation, on formerListening, ticke
 }
 
 func (n *automation) linesStandAlone(from time.Time) error {
-	runs := n.history().runs
-	ran, err := runs.From(from)
+	of := n.history()
+	ran, err := of.runs().From(from)
 	errs := []error{err}
 	for _, e := range ran {
 		if e.Ended() && e.IsDue() && e.Outcome != runstatus.OutcomeSuccess && !e.StandsAlone {
 			e.StandsAlone = true
-			errs = append(errs, runs.Change(e))
+			errs = append(errs, n.g.writer.apply(migrated(func(w state.Write) error {
+				return of.filed.Change(w, func(runs keptRuns) error { return runs.Change(e) })
+			})))
 		}
 	}
 	return errors.Join(errs...)

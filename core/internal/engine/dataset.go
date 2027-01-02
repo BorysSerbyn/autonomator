@@ -31,7 +31,7 @@ const datasetKey = "dataset:"
 func (n *Dataset) Key() string                { return datasetKey + n.name }
 func (*Dataset) called() string               { return "dataset" }
 func (n *Dataset) Implies() desired.Says      { return itself(n, false) }
-func (*Dataset) dropLogs(w state.Write) error { return nil }
+func (*Dataset) dropLogs(state.Write) error { return nil }
 
 func (n *Dataset) folder() datasets.Folder { return n.g.app.Layout.DatasetFiles(n.name) }
 

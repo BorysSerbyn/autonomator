@@ -57,5 +57,5 @@ func forgetToldOfGone(_ context.Context, a *App, _ tryAgain) (ownChange[*notifyT
 	if len(gone) == 0 {
 		return nil, nil
 	}
-	return func(w state.Write, n *notifyTool) error { return n.notRedAnymore(gone...) }, nil
+	return func(w state.Write, n *notifyTool) error { return n.notRedAnymore(w, gone...) }, nil
 }

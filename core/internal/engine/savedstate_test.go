@@ -1,13 +1,14 @@
 package engine
 
 import (
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 func TestAnAutomationMissingFromOneLoadKeepsItsTrustAndRuns(t *testing.T) {

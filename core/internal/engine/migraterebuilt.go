@@ -69,8 +69,10 @@ func (g *graph) alreadyTold(keys []string) error {
 	for _, key := range keys {
 		if !slices.Contains(known, key) {
 			known = append(known, key)
-			_, err := tool.notices().Append(reporters.Notice{Notification: notifications.Notification{At: time.Now()}, About: key, Red: true})
-			errs = append(errs, err)
+			told := reporters.Notice{Notification: notifications.Notification{At: time.Now()}, About: key, Red: true}
+			errs = append(errs, g.writer.apply(migrated(func(w state.Write) error {
+				return tool.sent.Change(w, func(sent sentNotices) error { _, err := sent.Append(told); return err })
+			})))
 		}
 	}
 	return errors.Join(errs...)

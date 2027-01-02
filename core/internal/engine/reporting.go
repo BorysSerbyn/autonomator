@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"io"
 	"slices"
 	"sync"
 	"time"
@@ -16,6 +15,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 type telling[V any] func(is evaluating.Moved[V], soFar []passing.Change) (does func())
@@ -125,8 +125,9 @@ func toWhoFollows[V any](g *graph, what string) telling[V] {
 	return func(evaluating.Moved[V], []passing.Change) (does func()) { return func() { g.showsNext(what) } }
 }
 
-func (g *graph) appEventLines(ctx context.Context, cursor string, out io.Writer) error {
-	return appevents.Print(out, cursor, time.Now(), func(heard func(appevents.Heard) error) error {
+func (g *graph) tellsTheAppsEvents(ctx context.Context, tell func(streams.Read)) error {
+	_, read := g.streamCalled(appevents.Stream.Name)
+	return appevents.Tell(read.readsFrom(), time.Now(), func(heard func(appevents.Heard) error) error {
 		next, noMore := g.followedBy(askWatch, askNotifications)
 		defer noMore()
 		for {
@@ -144,5 +145,5 @@ func (g *graph) appEventLines(ctx context.Context, cursor string, out io.Writer)
 			case <-next:
 			}
 		}
-	})
+	}, tell)
 }

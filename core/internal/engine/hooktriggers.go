@@ -85,6 +85,8 @@ const (
 	itsTime      = "it's time"
 	eachSecond   = "each second"
 	stateChanges = "state changes"
+
+	tellingTheTime = "tell the time"
 )
 
 const whoseListsMoved = "whose lists moved"
@@ -101,7 +103,7 @@ func signalsOf(streams []string) []sequencer.Event {
 	return signals
 }
 
-func onStream(stream string) fromOutside { return fromOutside{Stream: stream} }
+func onStream[S ~string](stream S) fromOutside { return fromOutside{Stream: string(stream)} }
 
 func every(d time.Duration) fromOutside { return fromOutside{Stream: itsTime, Event: d.String()} }
 
@@ -160,11 +162,17 @@ func (t fromOutside) letsIn(hook string, came sequencer.Event) bool {
 	if came.Stream != t.Stream || t.about != "" && came.About != t.about || t.onlyIf != nil && !t.onlyIf() {
 		return false
 	}
-	ev := observed(came)
-	if tick, ticked := occurrence.TickOf(ev); ticked && t.Stream == theClock && t.Event != "" {
-		_, came := occurrence.Schedule(t.Event).Within(hook, tick)
-		return came
+	switch says := came.Says.(type) {
+	case occurrence.Tick:
+		if t.Event == "" {
+			return true
+		}
+		_, isDue := occurrence.Schedule(t.Event).Within(hook, says)
+		return isDue
+	case time.Duration:
+		return t.Event == says.String()
 	}
+	ev := observed(came)
 	return ev.Reaches(hook) && (automations.On{Stream: t.Stream, Type: t.Event}).Matches(ev.Type)
 }
 

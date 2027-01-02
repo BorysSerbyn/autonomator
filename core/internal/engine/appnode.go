@@ -9,11 +9,11 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/existing"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/outside"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/passing"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 type appNode struct {
@@ -76,7 +76,7 @@ func (ks appKeepers) Same(as appKeepers) bool {
 	return slices.EqualFunc(ks, as, func(a, b appKeeper) bool { return a.is == b.is && slices.Equal(a.apps, b.apps) })
 }
 
-type streamsRunner struct{ *streams.Runner }
+type streamsRunner struct{ *outside.Runner }
 
 func (r streamsRunner) Same(as streamsRunner) bool { return r.Runner == as.Runner }
 

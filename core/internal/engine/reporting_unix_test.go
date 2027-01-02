@@ -5,7 +5,6 @@ package engine
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -203,9 +202,7 @@ func TestARemotesRedIsPutDownToWhatTheRemoteSaid(t *testing.T) {
 	g := a.graph
 	pipelineOf(t, a)
 	hears := func(said remote.Heard) {
-		var data map[string]any
-		worked(t, json.Unmarshal(ok(json.Marshal(said))(t), &data))
-		hearOn(g, g.remoteNode("homelab"), occurrence.Observed{ID: "1", Type: said.Type, Data: data, At: time.Now()})
+		hearOn(g, g.remoteNode("homelab"), remoteHeard{said, time.Now()})
 	}
 	broke := runstatus.Reason{Text: "gmail can't be reached", Health: runstatus.HealthError, Node: "plugin:gmail"}
 	hears(remote.Heard{Message: remote.Message{Type: "connected"}})

@@ -20,21 +20,22 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/datasets"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
-	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/outside"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
+	"github.com/BorysSerbyn/autonomator/core/internal/watch"
 )
 
 func writeExe(t *testing.T, dir, name, body string) {
@@ -131,7 +132,7 @@ func event(id, typ string, at time.Time) occurrence.Observed {
 
 func failStream(t *testing.T, p *pipeline, name string, err error) {
 	t.Helper()
-	p.runner.Change(name, streams.Read{At: time.Now(), Failed: said.TextOf(err)})
+	p.a.graph.hasRead(name, streams.Read{At: time.Now(), Failed: said.TextOf(err)})
 }
 
 func TestRateLimitAndLoopPause(t *testing.T) {
@@ -625,11 +626,13 @@ func TestAnEventItsStreamPrintedIsHeardThoughTheStreamStopsWhileItWaits(t *testi
 			hangs.Store(true)
 			p.a.graph.asksFor(t.Context(), keeper)
 			waitUntil(t, "its subscribers being kept", func() bool { return !hangs.Load() })
-			p.runner.Start(streams.Run{Stream: streams.Stream{Name: "cal", Mode: streams.ModeLive, Open: streams.Reading(func(ctx context.Context, _ string, w io.Writer) error {
-				_, err := io.WriteString(w, `{"id":"1","type":"meeting.started"}`+"\n")
-				<-ctx.Done()
-				return err
-			})}})
+			p.runner.Start(outside.Run{Stream: "cal", Open: func() (outside.Source, error) {
+				return func(ctx context.Context, _ func(sequencer.Event)) error {
+					a.graph.hasRead("cal", streams.Read{At: time.Now(), Events: []occurrence.Observed{event("1", "meeting.started", time.Now())}})
+					<-ctx.Done()
+					return nil
+				}, nil
+			}})
 			waitUntil(t, "the event in its stream's log", func() bool { return a.graph.streamLog("cal").LastEventAt() != nil })
 			if how == "its stream ends" {
 				p.runner.End("cal")
@@ -822,8 +825,8 @@ func TestABusySensorStillHearsOfEachFileThatChanged(t *testing.T) {
 	busy, free := make(chan struct{}), make(chan struct{})
 	var heard []string
 	a.graph.sensor(a.graph.dataFolder(), does("takes files in"), func(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*dataFolder], error) {
-		for _, ev := range eachObserved(by) {
-			heard = append(heard, ev.ID)
+		for _, is := range watchingMyFiles.In(by) {
+			heard = append(heard, is.Paths...)
 		}
 		if len(heard) == 1 {
 			close(busy)
@@ -834,7 +837,7 @@ func TestABusySensorStillHearsOfEachFileThatChanged(t *testing.T) {
 	a.graph.listensToItsNewHooks(a.graph.dataFolder())
 	p := pipelineOf(t, a)
 	changed := func(file string) {
-		p.heard(watchingMyFiles, []occurrence.Observed{{ID: file, At: time.Now()}})
+		tells(p, watchingMyFiles, watch.Changed{Paths: []string{file}})
 	}
 	changed("a")
 	<-busy

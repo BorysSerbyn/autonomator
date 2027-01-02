@@ -24,7 +24,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
-var aMinuteWentBy = eventsOn(itsTime, occurrence.Observed{Type: everyMinute.Event})[0]
+var aMinuteWentBy = sequencer.Event{Stream: itsTime, Says: time.Minute}
 
 func TestACheckThatsAskedForReadsAnewThoughATickWaitsBeforeIt(t *testing.T) {
 	var anew []bool
@@ -79,7 +79,7 @@ func TestOnlyWhoNeedsTheTimeHearsEachTickThatCameMeanwhile(t *testing.T) {
 	for i := range 4 {
 		tick := occurrence.Tick{Since: at, At: at.Add(2 * time.Minute)}
 		at = tick.At
-		a.graph.sequencer.Takes(t.Context(), append(eventsOn(theClock, occurrence.Observed{Type: occurrence.Ticked, At: at, Data: tick.Data()}), aMinuteWentBy)...)
+		a.graph.sequencer.Takes(t.Context(), append(clockTicks.Saying(tick), aMinuteWentBy)...)
 		if i == 0 {
 			<-runs
 			<-runs

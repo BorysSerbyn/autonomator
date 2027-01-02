@@ -8,6 +8,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/outside"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -15,7 +16,7 @@ import (
 
 func byItself(of any) toRun { return toRun{of: of, key: of} }
 
-func (g *graph) runs[N thing](of N, called string, d deed, goal func(N) *streamGoal, should evaluating.Input[toRun], opens func(of any) streams.Stream) {
+func (g *graph) runs[N thing](of N, called string, d deed, goal func(N) *streamGoal, should evaluating.Input[toRun], opens opening) {
 	once := evaluating.Of2(should, &g.theApp().runner, func(is toRun, by *streamsRunner) toRun {
 		if by != nil {
 			is.by = by.Runner
@@ -26,7 +27,7 @@ func (g *graph) runs[N thing](of N, called string, d deed, goal func(N) *streamG
 	g.actuator(of, d, said.Text{}, pace{}, g.startsAndStops(of, goal(of), opens), changeToWhatIts(of, goal(of)))
 }
 
-func (g *graph) startsAndStops(of thing, goal *streamGoal, opens func(of any) streams.Stream) acting {
+func (g *graph) startsAndStops(of thing, goal *streamGoal, opens opening) acting {
 	return func(*App) toOutside {
 		should := goal.Load()
 		if is, _ := g.streamCalled(goal.stream); should == nil || should.by == nil || is != of {
@@ -37,7 +38,7 @@ func (g *graph) startsAndStops(of thing, goal *streamGoal, opens func(of any) st
 		switch {
 		case should.isLive() && (!runs || key != should.key):
 			return doing(func(context.Context) error {
-				r.Start(streams.Run{Stream: opens(should.of), Key: should.key})
+				r.Start(outside.Run{Stream: goal.stream, Key: should.key, Open: opens(should.of)})
 				return nil
 			})
 		case !should.isLive() && runs:
@@ -64,7 +65,7 @@ func (g *graph) stopStreamsOfWhatsGone(*App) toOutside {
 	})
 }
 
-func (g *graph) runStreams(ctx context.Context, r *streams.Runner) error {
+func (g *graph) runStreams(ctx context.Context, r *outside.Runner) error {
 	return g.appliesAndSettles(ctx, &changeOf[*appNode]{g.theApp(), func(w state.Write, n *appNode) error { return n.runner.Holds(w, streamsRunner{r}) }})
 }
 
@@ -89,9 +90,19 @@ func (s *Stream) whoListensNow() evaluating.Input[[]bool] {
 	return s.g.whoListens(s, s.name, func(n *automation) evaluating.Input[bool] { return evaluating.Of1(n.set, automationSet.listens) })
 }
 
-func (s *Stream) opens(of any) streams.Stream {
+func (s *Stream) program(of any) streams.Stream {
 	def := of.(*streamDefinition)
 	return def.Stream(s.g.app.openProgram(def))
+}
+
+func (s *Stream) opens(of any) func() (outside.Source, error) {
+	is := s.program(of)
+	return func() (outside.Source, error) {
+		lines, err := is.Open()
+		return outside.Stream[streams.Read](s.name).From(func(ctx context.Context, tell func(streams.Read)) error {
+			return is.Live(ctx, lines, s.readsFrom(), tell, logf)
+		}), err
+	}
 }
 
 func allTakenIn(needed Dependencies, below []*statustree.Status) bool {

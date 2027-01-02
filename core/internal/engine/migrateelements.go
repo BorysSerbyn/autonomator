@@ -8,6 +8,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
@@ -64,7 +65,7 @@ func redsOnTheirThings(a *App, _ secrets.Store) error {
 	if !exists(a.Layout.Notices()) {
 		return nil
 	}
-	sent, errs := a.sentNotices()
+	sent, change, errs := a.sentNotices()
 	for _, n := range sent.Kept() {
 		switch {
 		case !n.Red || !strings.HasPrefix(n.About, formerActuatorKey):
@@ -80,15 +81,18 @@ func redsOnTheirThings(a *App, _ secrets.Store) error {
 		default:
 			n.About = thingOf(n.About)
 		}
-		errs = append(errs, leftAsIs(sent.Change(n)))
+		errs = append(errs, leftAsIs(change(n)))
 	}
 	return errors.Join(errs...)
 }
 
-func (a *App) sentNotices() (*archive.Archive[reporters.Notice], []error) {
+func (a *App) sentNotices() (sent archive.ReadOnly[reporters.Notice], change func(reporters.Notice) error, unread []error) {
 	if a.graph != nil {
-		return a.graph.notifyTool().notices(), nil
+		tool := a.graph.notifyTool()
+		return tool.notices(), func(n reporters.Notice) error {
+			return a.graph.writer.apply(migrated(func(w state.Write) error { return tool.changes(w, n) }))
+		}, nil
 	}
-	sent, err := archive.Open(a.Layout.Notices(), sentKept)
-	return sent, []error{leftAsIs(err)}
+	kept, err := archive.Open(a.Layout.Notices(), sentKept)
+	return kept, kept.Change, []error{leftAsIs(err)}
 }

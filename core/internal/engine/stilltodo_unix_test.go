@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -95,7 +96,9 @@ func TestWhereverTheDaemonDiesATimeRunsOnceAndItsGapStays(t *testing.T) {
 				defer copying.Unlock()
 				left = append(left, copyOfTheData(t, a))
 			}
-			n.history().runs.Tells(dies)
+			sets(a.graph, func(w state.Write) {
+				must(t, n.history().filed.Change(w, func(runs keptRuns) error { runs.Tells(dies); return nil }))
+			})
 			a.graph.afterEachChange(func([]string) { dies() })
 			c.goes(t, a)
 			copying.Lock()
@@ -110,7 +113,7 @@ func TestWhereverTheDaemonDiesATimeRunsOnceAndItsGapStays(t *testing.T) {
 					startDaemon(t, b, "sheet")
 					n := b.graph.automation("sheet")
 					waitUntil(t, "nothing left to do", func() bool {
-						return !n.catchesUp() && !b.graph.runsOrWillRun("sheet") && !slices.ContainsFunc(n.history().runs.Kept(), func(e history.Entry) bool { return !e.Ended() })
+						return !n.catchesUp() && !b.graph.runsOrWillRun("sheet") && !slices.ContainsFunc(n.history().runs().Kept(), func(e history.Entry) bool { return !e.Ended() })
 					})
 					ran := map[string]int{}
 					written, _ := os.ReadFile(filepath.Join(b.Layout.ProgramData("sheet"), "ran"))
@@ -454,7 +457,7 @@ func TestALineSaysWhetherEachRunCountedAsItWasQueuedAndWhichCatchUpItWasFor(t *t
 	writeFile(t, filepath.Join(a.Layout.ProgramData("sheet"), "go"), "")
 	_, err := byHand.wait(t.Context())
 	must(t, err)
-	kept := n.history().runs.Kept()
+	kept := n.history().runs().Kept()
 	caughtUp, manual := kept[len(kept)-2], kept[len(kept)-1]
 	if !caughtUp.StandsAlone || caughtUp.AskedAt == nil || !caughtUp.AskedAt.Equal(asked) {
 		t.Errorf("the catch-up's line: %+v", caughtUp)

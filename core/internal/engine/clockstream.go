@@ -3,15 +3,14 @@ package engine
 import (
 	"context"
 	"errors"
-	"io"
 	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/outside"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
@@ -58,13 +57,15 @@ func (n *clockStream) read() timeRead {
 
 func (*clockStream) Name() string  { return theClock }
 func (n *clockStream) Key() string { return streamKey + n.Name() }
-func ticks(ctx context.Context, _ string, w io.Writer) error {
-	events := streams.NewEmitter(w)
+
+const clockTicks outside.Stream[occurrence.Tick] = theClock
+
+func ticks(ctx context.Context, tell func(occurrence.Tick)) error {
 	var since time.Time
 	return sysenv.Every(ctx, occurrence.TickEvery, func(at time.Time) error {
-		t := occurrence.Tick{Since: since, At: at}
+		tell(occurrence.Tick{Since: since, At: at})
 		since = at
-		return events.Emit(occurrence.Ticked, t.Data())
+		return nil
 	})
 }
 
@@ -72,14 +73,12 @@ func whatItsTimeFor(beats []time.Duration, since, at time.Time) []time.Duration 
 	return slices.DeleteFunc(slices.Clone(beats), func(beat time.Duration) bool { return !at.Truncate(beat).After(since) })
 }
 
-func timesUp(beats ...time.Duration) streams.Lines {
-	return func(ctx context.Context, _ string, w io.Writer) error {
-		events, since := streams.NewEmitter(w), time.Now()
+func timesUp(beats ...time.Duration) outside.Bringing[time.Duration] {
+	return func(ctx context.Context, tell func(time.Duration)) error {
+		since := time.Now()
 		return sysenv.Every(ctx, beats[0], func(at time.Time) error {
 			for _, each := range whatItsTimeFor(beats, since, at) {
-				if err := events.Emit(each.String(), nil); err != nil {
-					return err
-				}
+				tell(each)
 			}
 			since = at
 			return nil
@@ -92,10 +91,8 @@ func readTime(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*clockSt
 		was := n.read()
 		is := was
 		is.at = time.Now()
-		for _, ev := range eachObserved(by) {
-			if t, ticked := occurrence.TickOf(ev); ticked {
-				is = is.after(t)
-			}
+		for _, t := range clockTicks.In(by) {
+			is = is.after(t)
 		}
 		if was.back.IsZero() || is.at.Before(was.at) {
 			n.g.state.Moved(state.PartOf(n.Key(), itWentBack))

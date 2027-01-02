@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"strings"
 	"time"
 
@@ -12,11 +11,11 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/outside"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
@@ -34,38 +33,34 @@ func (g *graph) mcpEndpoint() *mcpEndpoint { return known(g, &mcpEndpoint{}) }
 func (*mcpEndpoint) Name() string  { return "MCP endpoint" }
 func (n *mcpEndpoint) Key() string { return n.Name() }
 
-const (
-	servingMCP = "serve MCP"
-	servesMCP  = "serves"
-	servedMCP  = "served"
-)
+type mcpServed struct{ at string }
 
-func (g *graph) servesMCP() source {
+const servingMCP outside.Stream[mcpServed] = "serve MCP"
+
+func (g *graph) servesMCP() source[mcpServed] {
 	served := evaluating.State(state.PartOf(theAppsKey, whatRunsTheStreams), func() bool { return g.mcp != nil })
-	return reads(served, func(bool) streams.Lines { return g.printMCP })
+	return reads(served, func(bool) outside.Bringing[mcpServed] { return g.tellsWhereMCPIsServed })
 }
 
-func (g *graph) printMCP(ctx context.Context, _ string, w io.Writer) error {
-	events := streams.NewEmitter(w)
-	defer func() { _ = events.Emit(servedMCP, nil) }()
-	return g.mcp(ctx, func(url string) { _ = events.Emit(servesMCP, map[string]string{"at": url}) })
+func (g *graph) tellsWhereMCPIsServed(ctx context.Context, tell func(mcpServed)) error {
+	defer tell(mcpServed{})
+	return g.mcp(ctx, func(url string) { tell(mcpServed{url}) })
 }
 
-func (t *tending) runsItsStreams(r *streams.Runner) {
+func (t *tending) runsItsStreams(r *outside.Runner) {
 	for _, s := range t.streams {
-		if of := evaluating.Now(s.from.of); of != nil {
-			r.Start(streams.Run{Stream: s.opens(of), Key: of})
+		if of := evaluating.Now(s.from); of != nil {
+			r.Start(outside.Run{Stream: s.name, Key: of, Open: s.opens(of)})
 		}
 	}
 }
 
 func readWhereMCPIsServed(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*mcpEndpoint], error) {
-	evs := by.Events
-	if len(evs) == 0 {
+	each := servingMCP.In(by)
+	if len(each) == 0 {
 		return nil, nil
 	}
-	at, _ := observed(evs[len(evs)-1]).Data["at"].(string)
-	return func(w state.Write, n *mcpEndpoint) error { return n.servedAt.Holds(w, at) }, nil
+	return func(w state.Write, n *mcpEndpoint) error { return n.servedAt.Holds(w, each[len(each)-1].at) }, nil
 }
 
 const mcpEndpointEvery = 5 * time.Minute

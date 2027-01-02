@@ -222,7 +222,7 @@ func (n *runHistory) started(now time.Time) int {
 }
 
 func (n *runHistory) withinTheHour(now time.Time, are func(*history.Entry) bool) (times int) {
-	n.runs.EachKept(func(e *history.Entry) {
+	n.runs().EachKept(func(e *history.Entry) {
 		if ago := now.Sub(e.StartedAt); ago < rateWindow && ago > -theClockIsSetBackBy && are(e) {
 			times++
 		}

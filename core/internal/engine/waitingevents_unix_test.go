@@ -660,7 +660,7 @@ func TestABurstThatWontRunIsTurnedAwayAFewAtATimeAndNoneIsForgotten(t *testing.T
 			addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
 			addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook+"staleness: 1h\n", "true\n")
 			n := a.graph.automation("open-meet")
-			lines := func() int { return len(ok(n.history().runs.Listed())(t)) }
+			lines := func() int { return len(ok(n.history().runs().Listed())(t)) }
 			waits := make([]occurrence.Observed, burst)
 			for i := range waits {
 				waits[i] = event(fmt.Sprint(i), "meeting.started", heard)
@@ -700,7 +700,7 @@ func TestAPollIsOverThoughWhatHearsItsEventsIsHeldUp(t *testing.T) {
 	}})
 	over := make(chan struct{})
 	go func() {
-		p.runner.Change("cal", streams.Read{At: time.Now(), Events: []occurrence.Observed{event("1", "meeting.started", time.Now())}})
+		p.a.graph.hasRead("cal", streams.Read{At: time.Now(), Events: []occurrence.Observed{event("1", "meeting.started", time.Now())}})
 		close(over)
 	}()
 	<-heard

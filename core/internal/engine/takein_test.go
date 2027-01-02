@@ -3,11 +3,9 @@
 package engine
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -244,7 +242,7 @@ func TestAThingAddedByHandTakesItselfInAndKeepsItsState(t *testing.T) {
 	edited := func(schedule string) {
 		t.Helper()
 		writeFile(t, path, "---\nautonomator.schedule: \""+schedule+"\"\n---\nGo.")
-		p.heard(watchingMyFiles, []occurrence.Observed{{ID: schedule, Type: "files.changed", At: time.Now(), Data: map[string]any{"paths": []any{path}}}})
+		tells(p, watchingMyFiles, watch.Changed{Paths: []string{path}})
 		waitUntil(t, "its file to be taken in", func() bool {
 			n := a.graph.automation("standup")
 			return n != nil && n.runnable() != nil && string(n.runnable().Config.Schedule) == schedule
@@ -282,24 +280,15 @@ func TestEveryFileOfABigDropIsTakenInWhileTheDataFolderIsBusy(t *testing.T) {
 	begun(t, p)
 	p.sequencer.Going.Wait()
 	blocks.Store(true)
-	lines, printed := io.Pipe()
+	heardLast := make(chan struct{})
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
-	go func() { _ = printed.CloseWithError(watchMyFiles(a.Layout)(ctx, "", printed)) }()
-	heardLast := make(chan struct{})
 	go func() {
-		for in := bufio.NewScanner(lines); in.Scan(); {
-			ev, _, err := streams.ParseLine(in.Bytes(), time.Now())
-			if err != nil {
-				t.Error(err)
-				return
-			}
-			p.heard(watchingMyFiles, []occurrence.Observed{*ev})
-			if strings.Contains(in.Text(), "last.prompt") {
+		_ = watchMyFiles(a.Layout)(ctx, func(is watch.Changed) {
+			if tells(p, watchingMyFiles, is); strings.Contains(strings.Join(is.Paths, " "), "last.prompt") {
 				close(heardLast)
-				return
 			}
-		}
+		})
 	}()
 	<-busy
 	const dropped = occurrence.MaxBatch + 50

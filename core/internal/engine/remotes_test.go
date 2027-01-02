@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -28,8 +27,8 @@ func TestAuthorizedKeys(t *testing.T) {
 	}
 }
 
-func hearOn(g *graph, n *remoteNode, evs ...occurrence.Observed) {
-	_ = ranOn(g, n.sensors[0], eventsOn("", evs...)...)
+func hearOn(g *graph, n *remoteNode, each ...remoteHeard) {
+	_ = ranOn(g, n.sensors[0], n.following().Saying(each...)...)
 }
 
 func TestARemoteThatCantBeReachedSaysWhyAndWhatToDo(t *testing.T) {
@@ -42,10 +41,7 @@ func TestARemoteThatCantBeReachedSaysWhyAndWhatToDo(t *testing.T) {
 	now := time.Now()
 	g := reloaded(t, a).graph
 	heard := func(name string, h remote.Heard) {
-		raw, _ := json.Marshal(h)
-		var data map[string]any
-		_ = json.Unmarshal(raw, &data)
-		hearOn(g, g.remoteNode(name), occurrence.Observed{ID: "1", Type: h.Type, Data: data, At: now})
+		hearOn(g, g.remoteNode(name), remoteHeard{h, now})
 	}
 	heard("homelab", remote.Heard{Message: remote.Message{Type: "unreachable"}, Problem: "timed out"})
 	heard("nas", remote.Heard{Message: remote.Message{Type: "unreachable"}, Problem: "me@nas: Permission denied (publickey).", RefusedWithoutAgent: true})
@@ -70,10 +66,7 @@ func TestARemotesRunHoldsNothingItHasToTell(t *testing.T) {
 	now := time.Now()
 	g := reloaded(t, a).graph
 	heard := func(h remote.Heard) *runstatus.Snapshot {
-		raw, _ := json.Marshal(h)
-		var data map[string]any
-		_ = json.Unmarshal(raw, &data)
-		hearOn(g, g.remoteNode("homelab"), occurrence.Observed{ID: "1", Type: h.Type, Data: data, At: now})
+		hearOn(g, g.remoteNode("homelab"), remoteHeard{h, now})
 		_ = g.settle(t.Context())
 		s := g.shownAt(t, now)
 		return s
@@ -106,10 +99,7 @@ func TestARemotesTreeIsBelowItAsItsCoreJudgedIt(t *testing.T) {
 	now := time.Now()
 	g := reloaded(t, a).graph
 	heard := func(h remote.Heard) *runstatus.Snapshot {
-		raw, _ := json.Marshal(h)
-		var data map[string]any
-		_ = json.Unmarshal(raw, &data)
-		hearOn(g, g.remoteNode("homelab"), occurrence.Observed{ID: "1", Type: h.Type, Data: data, At: now})
+		hearOn(g, g.remoteNode("homelab"), remoteHeard{h, now})
 		_ = g.settle(t.Context())
 		return g.shownAt(t, now)
 	}

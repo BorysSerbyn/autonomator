@@ -9,6 +9,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 func TestAnEarlierVersionsStreamLogSaysWhatCameAlsoBeforeItsConvertedAndWhatWaitedGetsALineOnce(t *testing.T) {
@@ -37,7 +38,7 @@ func TestAnEarlierVersionsStreamLogSaysWhatCameAlsoBeforeItsConvertedAndWhatWait
 		must(t, whatWaitedOnStreamsIsNotRun(&App{Layout: a.Layout}, nil))
 	}
 	b = a.reloaded(t)
-	is := b.graph.streamLog("cal")
+	is := ok(streams.OpenLog(b.Layout.StreamLog("cal")))(t)
 	if at := is.LastEventAt(); is.Cursor() != "c3" || at == nil || !at.Equal(now.Add(-time.Minute)) {
 		t.Errorf("it's read from %q, its last event at %v", is.Cursor(), at)
 	}

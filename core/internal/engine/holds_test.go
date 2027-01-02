@@ -446,7 +446,7 @@ func TestAnAppIsOpenedThoughWhatKeepsAnotherOpenIsUnknown(t *testing.T) {
 		t.Errorf("lists that don't match the triggers: %q", differ)
 	}
 	must(t, errors.Join(os.Remove(p.marker), os.Remove(another)))
-	worked(t, g.appliesAndSettles(t.Context(), &changeOf[*automation]{g.automation("uses"), func(w state.Write, n *automation) error {
+	worked(t, g.appliesAndSettles(t.Context(), &changeOf[*automation]{g.automation("uses"), func(_ state.Write, n *automation) error {
 		n.status = evaluating.NewOutput("broken", evaluating.Of1(evaluating.Fixed(0), func(int) *statustree.Status { panic("broken") }))
 		return nil
 	}}))

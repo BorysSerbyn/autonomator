@@ -234,7 +234,7 @@ func (n *automation) recall(gap openGap) (whole, lost occurrence.Actual, err err
 	if gap.Time != nil {
 		return why, lost, nil
 	}
-	first, err := history.Read(n.history().runs, gap.First)
+	first, err := history.Read(n.history().runs(), gap.First)
 	if err != nil {
 		return why, lost, err
 	}

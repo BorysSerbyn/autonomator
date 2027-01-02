@@ -1,10 +1,14 @@
 package engine
 
+import (
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
+)
+
 type appStream struct {
 	leafOfTheApp
 	tending
-	name  string
-	lines func(*graph) source
+	name string
+	from func(*graph) source[streams.Read]
 }
 
 func (n *appStream) Name() string { return n.name }

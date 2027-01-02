@@ -40,7 +40,7 @@ func init() {
 	bootGraph = partsOf(
 		func() thing { return &notifyTool{} }, func() thing { return &spending{} }, func() thing { return &dataFolder{} }, func() thing { return &configFile{} }, func() thing { return &loginShell{} }, func() thing { return &clockStream{} }, func() thing { return &mcpEndpoint{} }, func() thing { return &appUpdate{} }, func() thing { return &pingAddresses{} }, func() thing { return &permissionSystem{} },
 		func() thing {
-			return &appStream{name: appevents.Stream.Name, lines: func(g *graph) source { return always(g.appEventLines) }}
+			return &appStream{name: appevents.Stream.Name, from: func(g *graph) source[streams.Read] { return always(g.tellsTheAppsEvents) }}
 		},
 		func() thing { return &appStream{name: whatsAskedFor} })
 	theAppsOwnTools = ownTools{notifyMe}

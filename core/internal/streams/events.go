@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"regexp"
 	"strings"
 	"sync"
@@ -38,30 +37,6 @@ type line struct {
 	Data   map[string]any `json:"data"`
 	To     string         `json:"to"`
 	Cursor *string        `json:"cursor"`
-}
-
-type Emitter struct {
-	mu      sync.Mutex
-	enc     *json.Encoder
-	started int64
-	n       int
-}
-
-func NewEmitter(w io.Writer) *Emitter {
-	return &Emitter{enc: json.NewEncoder(w), started: time.Now().UnixNano()}
-}
-
-func (e *Emitter) Emit(typ string, data any) error {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	e.n++
-	return e.enc.Encode(emitted{ID: fmt.Sprintf("%d-%d", e.started, e.n), Type: typ, Data: data})
-}
-
-type emitted struct {
-	ID   string `json:"id"`
-	Type string `json:"type"`
-	Data any    `json:"data,omitempty"`
 }
 
 func ParseLine(raw []byte, now time.Time) (ev *occurrence.Observed, cursor *string, err error) {

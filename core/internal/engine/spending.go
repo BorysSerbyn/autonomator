@@ -17,9 +17,17 @@ import (
 type spending struct {
 	leafOfTheApp
 	tending
-	spent   state.Value[archive.Archive[spend]]
+	spent   whatWasSpent
 	unspent unsaved
 }
+
+type keptSpend = *archive.Archive[spend]
+
+type whatWasSpent struct {
+	state.NamedStored[archive.ReadOnly[spend], keptSpend]
+}
+
+func (*whatWasSpent) Called() string { return "what runs cost" }
 
 func (g *graph) spending() *spending { return known(g, &spending{}) }
 
@@ -54,11 +62,15 @@ func (n *spending) joined(g *graph) {
 	if err != nil {
 		logf("the week's spend can't all be read: %v", err)
 	}
-	n.spent.Starts(spent)
-	g.movesWith(spent, n, state.PartOf(n.Key(), "what runs cost"))
+	n.spent.Starts(spent, spent)
+	spent.Tells(n.spent.Moved)
 }
 
-func (n *spending) spends() *archive.Archive[spend] { return n.spent.Load() }
+func (n *spending) spends() archive.ReadOnly[spend] { return n.spent.Read() }
+
+func (n *spending) adds(w state.Write, s spend) error {
+	return n.spent.Change(w, func(spent keptSpend) error { _, err := spent.Append(s); return err })
+}
 
 func (n *spending) kept() []spend { return n.spends().Kept() }
 
@@ -95,7 +107,7 @@ func (n *spending) countsWhatRunsCost(context.Context, *App, tryAgain) (ownChang
 	}
 	return func(w state.Write, n *spending) error {
 		for _, s := range n.uncounted() {
-			_, err := n.spends().Append(s)
+			err := n.adds(w, s)
 			n.unspent.saved(w, "what a run cost", err)
 		}
 		return nil

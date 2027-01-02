@@ -19,7 +19,7 @@ type State struct {
 	noneWaits sync.Cond
 	changed   chan struct{}
 	news      [][]sequencer.Event
-	goes      atomic.Pointer[writing]
+	told      int
 	streams
 }
 
@@ -37,8 +37,6 @@ func (s *State) Write(by context.Context, write func(w Write) error) error {
 	return err
 }
 
-func (s *State) HasNews(evs []sequencer.Event) { s.news = append(s.news, evs) }
-
 func (s *State) writes(by context.Context, write func(w Write) error) (news [][]sequencer.Event, err error) {
 	s.waiting.Add(1)
 	s.mu.Lock()
@@ -47,9 +45,7 @@ func (s *State) writes(by context.Context, write func(w Write) error) (news [][]
 		s.noneWaits.Broadcast()
 	}
 	w := &writing{to: s}
-	s.goes.Store(w)
 	err = write(Write{w})
-	s.goes.Store(nil)
 	w.over.Store(true)
 	if len(w.refused) > 0 {
 		err = errors.Join(append(w.refused, err)...)

@@ -9,17 +9,16 @@ import (
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/pings"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
@@ -155,12 +154,12 @@ type Stream struct {
 
 func (s *Stream) joined(g *graph) {
 	s.FromFile.joined(g)
-	s.opensLog(g, s, s.name)
+	s.opensLog(g, s.name)
 }
 
 func (s *Stream) dropLogs(w state.Write) error {
 	s.read.Store(w, nil)
-	return s.log().DropAll()
+	return s.logged.Change(w, streams.Log.DropAll)
 }
 
 func (s *Stream) Implies() desired.Says { return itself(s, false).Needing(s.needs()...) }

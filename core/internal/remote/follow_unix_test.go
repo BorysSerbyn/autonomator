@@ -3,7 +3,6 @@
 package remote
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -14,16 +13,6 @@ import (
 type refused string
 
 func (r refused) Dial() (io.ReadWriteCloser, error) { return nil, errors.New(string(r)) }
-
-type firstEvent struct {
-	bytes.Buffer
-	cancel context.CancelFunc
-}
-
-func (w *firstEvent) Write(b []byte) (int, error) {
-	defer w.cancel()
-	return w.Buffer.Write(b)
-}
 
 func TestASessionSaysWhenSSHRefusedItWithoutAnAgent(t *testing.T) {
 	for _, c := range []struct {
@@ -38,10 +27,10 @@ func TestASessionSaysWhenSSHRefusedItWithoutAnAgent(t *testing.T) {
 	} {
 		t.Setenv("SSH_AUTH_SOCK", c.agent)
 		ctx, cancel := context.WithCancel(context.Background())
-		w := &firstEvent{cancel: cancel}
-		_ = Follow(ctx, w, refused(c.ssh), false)
-		if said := w.String(); !strings.Contains(said, c.ssh) || strings.Contains(said, `"refusedWithoutAgent":true`) != c.told {
-			t.Errorf("agent %q, ssh said %q: %s", c.agent, c.ssh, said)
+		var said Heard
+		Follow(ctx, refused(c.ssh), false, func(h Heard) { said = h; cancel() })
+		if !strings.Contains(said.Problem, c.ssh) || said.RefusedWithoutAgent != c.told {
+			t.Errorf("agent %q, ssh said %q: %+v", c.agent, c.ssh, said)
 		}
 	}
 }

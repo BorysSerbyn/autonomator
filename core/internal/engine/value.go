@@ -9,12 +9,6 @@ import (
 
 const theAppsKey = "core"
 
-type archived interface{ Tells(says func()) }
-
-func (g *graph) movesWith(kept archived, of thing, streams ...string) {
-	kept.Tells(func() { g.state.Changed(of.Key(), streams...) })
-}
-
 func isKept[V any](is *V) bool { return is != nil }
 
 type pointers[T comparable] []T

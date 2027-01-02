@@ -2,28 +2,23 @@ package watch
 
 import (
 	"context"
-	"io"
 	"io/fs"
 	"path/filepath"
 	"time"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 var Every = 2 * time.Second
 
-const FilesChanged = "files.changed"
+type Changed struct{ Paths []string }
 
 type file struct {
 	size int64
 	mod  time.Time
 }
 
-func Print(ctx context.Context, w io.Writer, paths func() []string, every time.Duration) error {
-	events, was := streams.NewEmitter(w), snapshot(paths())
-	if err := events.Emit("watching", nil); err != nil {
-		return err
-	}
+func Files(ctx context.Context, paths func() []string, every time.Duration, tell func(Changed)) error {
+	was := snapshot(paths())
+	tell(Changed{})
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
@@ -45,9 +40,7 @@ func Print(ctx context.Context, w io.Writer, paths func() []string, every time.D
 			}
 		}
 		if len(differ) > 0 {
-			if err := events.Emit(FilesChanged, map[string][]string{"paths": differ}); err != nil {
-				return err
-			}
+			tell(Changed{differ})
 		}
 		was = now
 	}

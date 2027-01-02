@@ -199,7 +199,7 @@ func TestALargeBatchThatFailedIsKeptWholeAcrossARestartUntilItWorks(t *testing.T
 	keeps := func() (whole int) {
 		t.Helper()
 		must(t, decidedNow(a, its, its.prune))
-		for _, ev := range ok(its.runs.From(time.Now().Add(-time.Hour)))(t)[0].Events {
+		for _, ev := range ok(its.runs().From(time.Now().Add(-time.Hour)))(t)[0].Events {
 			if ev.Data != nil {
 				whole++
 			}

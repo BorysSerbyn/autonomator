@@ -39,12 +39,12 @@ func (n *runHistory) looksBackForGaps(context.Context, *App, tryAgain) (ownChang
 			is, read[e.ID] = is.After(e), true
 		}
 	}
-	err := n.runs.Since(from, reads)
+	err := n.runs().Since(from, reads)
 	return func(w state.Write, n *runHistory) error {
-		filed, _ := n.runs.Listed()
+		filed, _ := n.runs().Listed()
 		for _, f := range filed {
 			if !f.At.Before(from) && !read[n.name+"/"+f.ID] {
-				if e, err := n.runs.Get(f.ID); err == nil {
+				if e, err := n.runs().Get(f.ID); err == nil {
 					reads(&e)
 				}
 			}
@@ -67,9 +67,9 @@ func (n *runHistory) letsGoOfGaps(w state.Write, from time.Time) error {
 	var errs []error
 	for _, id := range is.TooLong() {
 		_, filed, _ := strings.Cut(id, "/")
-		e, err := n.runs.Get(filed)
+		e, err := n.runs().Get(filed)
 		if err == nil {
-			err = n.runs.Change(e.Cut())
+			err = n.filed.Change(w, func(runs keptRuns) error { return runs.Change(e.Cut()) })
 		}
 		errs = append(errs, err)
 	}

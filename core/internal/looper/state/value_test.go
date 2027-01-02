@@ -5,12 +5,15 @@ import (
 	"errors"
 	"slices"
 	"testing"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
 )
 
 type room struct {
 	wanted Value[int]
 	warm   struct{ NamedValue[bool] }
 	files  Value[inside]
+	notes  Stored[[]string, *[]string]
 }
 
 type inside map[string]int
@@ -68,8 +71,15 @@ func TestAWriteByAThingReachesOnlyItsOwn(t *testing.T) {
 	if err := byTheKitchen(func(w Write) error { return hall.wanted.Holds(w, 21) }); !errors.As(err, new(NotItsOwn)) || hall.wanted.Load() != nil {
 		t.Errorf("the kitchen changed the hall's: %v, %v", hall.wanted.Load(), err)
 	}
-	if err := byTheKitchen(func(Write) error { s.Changed("hall", "the hall's log"); return nil }); !errors.As(err, new(NotItsOwn)) {
-		t.Errorf("the kitchen changed the hall's log: %v", err)
+	notes := 0
+	noting := func(of *room) error {
+		return byTheKitchen(func(w Write) error { return of.notes.Change(w, func(*[]string) error { notes++; return nil }) })
+	}
+	if err := noting(kitchen); err != nil || notes != 1 {
+		t.Errorf("its own notes: %v", err)
+	}
+	if err := noting(hall); !errors.As(err, new(NotItsOwn)) || notes != 1 {
+		t.Errorf("the kitchen changed the hall's notes: %v", err)
 	}
 	if err := New().Write(t.Context(), func(w Write) error { return hall.wanted.Holds(w, 22) }); err == nil || hall.wanted.Load() != nil {
 		t.Errorf("another app's write changed it: %v, %v", hall.wanted.Load(), err)
@@ -93,5 +103,26 @@ func TestAWriteIsOverOnceItsIn(t *testing.T) {
 			}()
 			kitchen.wanted.Store(w, new(30))
 		}()
+	}
+}
+
+func TestWhatsToldTwiceIsTwoEventsUnlessItSaysWhichItIs(t *testing.T) {
+	s := New()
+	var came []string
+	s.HandsOn = func(evs []sequencer.Event) {
+		for _, ev := range evs {
+			came = append(came, ev.ID)
+		}
+	}
+	for range 2 {
+		if err := s.Write(t.Context(), func(w Write) error {
+			w.Tells(sequencer.Event{Stream: "doorbell", Says: "rang"}, sequencer.Event{Stream: "post", ID: "a letter"})
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(came) != 4 || came[0] == "" || came[0] == came[2] || came[1] != "a letter" || came[3] != "a letter" {
+		t.Errorf("what came is called %q", came)
 	}
 }

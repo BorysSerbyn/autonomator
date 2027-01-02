@@ -107,7 +107,7 @@ func (c *forgotten) apply(w state.Write, g *graph) error {
 			return err
 		}
 	}
-	return errors.Join(holdNothing(w, c.of), g.notifyTool().notices().Drop(waited...))
+	return errors.Join(holdNothing(w, c.of), g.notifyTool().drops(w, waited...))
 }
 
 func (g *graph) deletable(s fileStore, name string) (definedByFile, error) {

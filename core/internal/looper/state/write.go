@@ -1,6 +1,11 @@
 package state
 
-import "sync/atomic"
+import (
+	"strconv"
+	"sync/atomic"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+)
 
 type Write struct{ in *writing }
 
@@ -25,6 +30,20 @@ func (w Write) By(thing string, write func() error) error {
 	return write()
 }
 
+func (w Write) Tells(evs ...sequencer.Event) {
+	if w.in == nil || w.in.over.Load() {
+		panic("a stream is told something outside of a write")
+	}
+	to := w.in.to
+	for i := range evs {
+		if evs[i].ID == "" {
+			to.told++
+			evs[i].ID = strconv.Itoa(to.told)
+		}
+	}
+	to.news = append(to.news, evs)
+}
+
 func (w Write) mayChange(value string, of *owner) bool {
 	if w.in == nil || w.in.over.Load() {
 		panic(value + " is written outside of a write")
@@ -42,13 +61,4 @@ func (w *writing) isOf(thing, what string) bool {
 func (w *writing) refuses(what, by string) bool {
 	w.refused = append(w.refused, NotItsOwn{what, by})
 	return false
-}
-
-func (s *State) Changed(thing string, streams ...string) {
-	w := s.goes.Load()
-	if w == nil {
-		panic(thing + " changes outside of a write")
-	}
-	w.isOf(thing, streams[0])
-	s.Moved(streams...)
 }

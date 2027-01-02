@@ -26,9 +26,9 @@ func (n *automation) hearsWhatsInItsFile(def *automationDefinition) []fromOutsid
 }
 
 func (n *automation) runsForWhatItHears(_ context.Context, _ *App, by sequencer.Fired) (toOutside, error) {
-	ev := observed(by.Events[0])
+	ev := by.Events[0]
 	if ev.Stream == whatsAskedFor {
-		return toOutside{job: n.jobFor(whatsAsked(ev))}, nil
+		return toOutside{job: n.jobFor(whatsAsked(observed(ev)))}, nil
 	}
 	if due := n.isDueFor(ev); !due.Empty() && n.listens() {
 		return toOutside{job: n.jobFor(due, nil)}, nil
@@ -36,13 +36,13 @@ func (n *automation) runsForWhatItHears(_ context.Context, _ *App, by sequencer.
 	return toOutside{}, nil
 }
 
-func (n *automation) isDueFor(ev occurrence.Observed) (due occurrence.Actual) {
+func (n *automation) isDueFor(came sequencer.Event) (due occurrence.Actual) {
 	def := n.runnable()
-	t, ticked := occurrence.TickOf(ev)
+	t, ticked := came.Says.(occurrence.Tick)
 	switch {
 	case def == nil:
-	case ev.Stream != theClock || !ticked:
-		if n.takes(ev) {
+	case !ticked:
+		if ev := observed(came); n.takes(ev) {
 			return occurrence.Of(n.name, occurrence.OnEvent, ev)
 		}
 	case t.ComesBack():
@@ -86,7 +86,7 @@ func (g *graph) lacksAutomations() bool {
 
 func (g *graph) handsOn(evs []sequencer.Event) {
 	under := g.sequencer.WaitsUnder()
-	if _, read := g.streamCalled(evs[0].Stream); read.opened.Load() == nil || !g.lacksAutomations() {
+	if _, read := g.streamCalled(evs[0].Stream); !read.hasLog() || !g.lacksAutomations() {
 		g.sequencer.Takes(under, evs...)
 		return
 	}

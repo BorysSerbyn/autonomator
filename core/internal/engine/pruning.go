@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
@@ -28,19 +29,19 @@ func pruneNotices(_ context.Context, a *App, _ tryAgain) (ownChange[*notifyTool]
 	if len(aged) == 0 {
 		return nil, err
 	}
-	return func(_ state.Write, n *notifyTool) error { return n.notices().Drop(aged...) }, err
+	return func(w state.Write, n *notifyTool) error { return n.drops(w, aged...) }, err
 }
 
 func (n *runHistory) prune(_ context.Context, a *App, _ tryAgain) (ownChange[*runHistory], error) {
 	vals, now := a.Settings(), time.Now()
 	keep := history.Retention{Before: now.AddDate(0, 0, -vals.Int("history.retention-days")), Most: vals.Int("history.max-runs"), NeededFrom: n.neededFrom(now)}
-	aged, err := history.Pruned(n.runs, keep)
+	aged, err := history.Pruned(n.runs(), keep)
 	from, _ := n.lookedBackFrom(now)
 	if is := n.itsGaps(); len(aged) == 0 && len(is.TooLong()) == 0 && evaluating.Same(is, is.Since(from, n.staysOpen)) {
 		return nil, err
 	}
 	stays := map[string]bool{}
-	for _, e := range n.runs.Kept() {
+	for _, e := range n.runs().Kept() {
 		stays[e.ID] = !e.Ended()
 	}
 	if of := n.g.automation(n.name); of != nil && !of.isOnSince().IsZero() {
@@ -49,7 +50,7 @@ func (n *runHistory) prune(_ context.Context, a *App, _ tryAgain) (ownChange[*ru
 	}
 	aged = slices.DeleteFunc(aged, func(id string) bool { return stays[n.name+"/"+id] })
 	return func(w state.Write, n *runHistory) error {
-		return errors.Join(n.runs.Drop(aged...), n.letsGoOfGaps(w, from))
+		return errors.Join(n.drops(w, aged...), n.letsGoOfGaps(w, from))
 	}, err
 }
 
@@ -66,7 +67,9 @@ func pruneLog[T thing](of T, log func(T) *stateAndLog) deciding[T] {
 		if len(stale) == 0 {
 			return nil, err
 		}
-		return func(w state.Write, of T) error { return log(of).log().Drop(stale...) }, err
+		return func(w state.Write, of T) error {
+			return log(of).logged.Change(w, func(l streams.Log) error { return l.Drop(stale...) })
+		}, err
 	}
 }
 
@@ -81,5 +84,7 @@ func pruneSpend(_ context.Context, a *App, _ tryAgain) (ownChange[*spending], er
 	if len(old) == 0 {
 		return nil, err
 	}
-	return func(w state.Write, n *spending) error { return n.spends().Drop(old...) }, err
+	return func(w state.Write, n *spending) error {
+		return n.spent.Change(w, func(spent keptSpend) error { return spent.Drop(old...) })
+	}, err
 }

@@ -22,8 +22,16 @@ const theNotices = "the notices"
 type notifyTool struct {
 	tending
 	unsaved
-	sent state.Value[archive.Archive[reporters.Notice]]
+	sent noticesSent
 }
+
+type sentNotices = *archive.Archive[reporters.Notice]
+
+type noticesSent struct {
+	state.Stored[archive.ReadOnly[reporters.Notice], sentNotices]
+}
+
+func (*noticesSent) Called() string { return theNotices }
 
 func announced(notices []reporters.Notice) []notifications.Notification {
 	out := []notifications.Notification{}
@@ -43,15 +51,23 @@ func (n *notifyTool) joined(g *graph) {
 	if err != nil {
 		logf("the notifications can't all be read: %v", err)
 	}
-	n.sent.Starts(sent)
-	g.movesWith(sent, n, state.PartOf(n.Key(), theNotices), n.Key())
+	n.sent.Starts(sent, sent)
+	sent.Tells(n.sent.Moved)
 }
 
 func (n *notifyTool) Implies() desired.Says { return desired.Says{}.Needing(n.needs()...) }
 
 func (*notifyTool) needs() Dependencies { return permissionsNeeded([]string{notificationsPermission}) }
 
-func (n *notifyTool) notices() *archive.Archive[reporters.Notice] { return n.sent.Load() }
+func (n *notifyTool) notices() archive.ReadOnly[reporters.Notice] { return n.sent.Read() }
+
+func (n *notifyTool) changes(w state.Write, s reporters.Notice) error {
+	return n.sent.Change(w, func(sent sentNotices) error { return sent.Change(s) })
+}
+
+func (n *notifyTool) drops(w state.Write, ids ...string) error {
+	return n.sent.Change(w, func(sent sentNotices) error { return sent.Drop(ids...) })
+}
 
 func (n *notifyTool) told() reporters.Memory {
 	return reporters.Memory{Notices: n.notices().Kept(), Since: time.Now().Add(-sentKept.Within)}
@@ -67,12 +83,12 @@ func (n *notifyTool) toldRed() []string {
 	return keys
 }
 
-func (n *notifyTool) notRedAnymore(keys ...string) error {
+func (n *notifyTool) notRedAnymore(w state.Write, keys ...string) error {
 	var errs []error
 	for _, s := range n.notices().Kept() {
 		if s.Red && slices.Contains(keys, s.About) {
 			s.Red = false
-			errs = append(errs, n.notices().Change(s))
+			errs = append(errs, n.changes(w, s))
 		}
 	}
 	return errors.Join(errs...)
@@ -144,9 +160,10 @@ func (n *notifyTool) file(w state.Write, notice reporters.Notice) (reporters.Not
 	if err := notifications.Admits(announced(n.notices().Kept()), notice.Notification); err != nil {
 		return notice, err
 	}
-	filed, err := n.notices().Append(notice)
+	filed := notice
+	err := n.sent.Change(w, func(sent sentNotices) (err error) { filed, err = sent.Append(notice); return err })
 	if notice.About != "" && !notice.Red {
-		err = errors.Join(err, n.notRedAnymore(notice.About))
+		err = errors.Join(err, n.notRedAnymore(w, notice.About))
 	}
 	n.saved(w, "a notification", err)
 	return filed, nil
@@ -232,13 +249,13 @@ func (c *delivered) apply(w state.Write, g *graph) error {
 		n.change(w, func(st *remoteState) { c.Marked = st.notes.MarkDelivered(c.IDs, c.At) })
 		return nil
 	}
-	sent := g.notifyTool().notices()
+	tool := g.notifyTool()
 	var errs []error
-	for _, n := range sent.Kept() {
+	for _, n := range tool.notices().Kept() {
 		if n.Delivers(c.At) && slices.Contains(c.IDs, n.ID) {
 			n.DeliveredAt = c.At
 			c.Marked = append(c.Marked, n.ID)
-			errs = append(errs, sent.Change(n))
+			errs = append(errs, tool.changes(w, n))
 		}
 	}
 	return errors.Join(errs...)

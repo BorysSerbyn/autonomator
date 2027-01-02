@@ -128,9 +128,8 @@ func TestWhatsPushedIsWhatsWorkedOutFromTheState(t *testing.T) {
 	}
 	hears := func(h remote.Heard) func() {
 		return func() {
-			var data map[string]any
-			worked(t, json.Unmarshal(ok(json.Marshal(h))(t), &data))
-			worked(t, ranOn(g, g.remoteNode("homelab").sensors[0], eventsOn("", occurrence.Observed{ID: h.Type, Type: h.Type, Data: data, At: now})...))
+			n := g.remoteNode("homelab")
+			worked(t, ranOn(g, n.sensors[0], n.following().Saying(remoteHeard{h, now})...))
 		}
 	}
 	remotes := &runstatus.Status{Nodes: []runstatus.Node{

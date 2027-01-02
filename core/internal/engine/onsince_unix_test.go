@@ -132,8 +132,13 @@ func TestAWindowIsMissedOnceItClosesWithNothingHeard(t *testing.T) {
 			addOnEvents(t, a, "check", "program.yaml", recordingHook+"expect: {schedule: \""+c.schedule+"\", grace: "+c.grace+"}\n", "true\n")
 			wasOnSince(t, a, "check", c.since)
 			if n := a.graph.automation("check"); !c.came.IsZero() {
-				_, err := n.g.streamLog("cal").New([]occurrence.Observed{{ID: "1", Type: "meeting.started", At: c.came}}, "", c.came)
-				must(t, err)
+				p := n.g.at(Streams, "cal").(*Stream)
+				sets(n.g, func(w state.Write) {
+					must(t, p.logged.Change(w, func(l streams.Log) error {
+						_, err := l.New([]occurrence.Observed{{ID: "1", Type: "meeting.started", At: c.came}}, "", c.came)
+						return err
+					}))
+				})
 			}
 			clockReads(t, a, c.now, c.back)
 			n := a.graph.automation("check")
