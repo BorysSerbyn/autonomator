@@ -140,7 +140,15 @@
             "gauge",
             "done",
             "play",
-            "database"
+            "database",
+            "pen",
+            "steps",
+            "layers",
+            "globe",
+            "turns",
+            "hook",
+            "hourglass",
+            "rings"
           ],
           "description": "Icon names the symbol it's shown with, one the graph draws its nodes\nas; each frontend maps it, one to one, to a symbol of its own."
         },

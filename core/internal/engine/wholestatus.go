@@ -131,6 +131,8 @@ func (w *pushedStatus) partFor(v StatusQuery) (*encodedStatus, error) {
 	devMode, until := w.devMode, w.until
 	s := &encodedStatus{Status: runstatus.Status{SchemaVersion: d.SchemaVersion, Pages: w.pages}, forTheDrawings: forTheDrawings{&devMode, w.drawnFrom}, until: until}
 	switch {
+	case v.Detail == runstatus.DetailMainLoop:
+		s.Nodes = json.RawMessage("[]")
 	case v.Detail == runstatus.DetailMinimum, v.Detail == runstatus.DetailAutomations:
 		s.Nodes, _ = json.Marshal(d.Nodes[:1])
 	case v.Detail.ShowsHowItWorks():

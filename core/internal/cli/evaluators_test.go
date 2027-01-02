@@ -345,11 +345,11 @@ func TestOnlyDevModeOffersTheOtherDrawings(t *testing.T) {
 		}
 		return details
 	}
-	if is := offered(); !slices.Equal(is, []runstatus.Detail{runstatus.DetailGraph, runstatus.DetailAutomations}) {
+	if is := offered(); !slices.Equal(is, []runstatus.Detail{runstatus.DetailGraph, runstatus.DetailMainLoop, runstatus.DetailAutomations}) {
 		t.Errorf("without it, the graph offers %q", is)
 	}
 	mustCLI(t, cfg, "settings", "set", "app.dev-mode", "true")
-	if is := offered(); !slices.Equal(is, []runstatus.Detail{runstatus.DetailGraph, runstatus.DetailAutomations, runstatus.DetailEvaluators, runstatus.DetailLoops}) {
+	if is := offered(); !slices.Equal(is, []runstatus.Detail{runstatus.DetailGraph, runstatus.DetailMainLoop, runstatus.DetailAutomations, runstatus.DetailEvaluators, runstatus.DetailLoops}) {
 		t.Errorf("with it, the graph offers %q", is)
 	}
 }

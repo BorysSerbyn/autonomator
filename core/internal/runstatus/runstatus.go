@@ -88,7 +88,7 @@ type Status struct {
 	ValidUntil    *time.Time     `json:"validUntil,omitempty" desc:"ValidUntil is the daemon's heartbeat: the status holds until then.\nPast it (or absent), the core isn't responding."`
 	Pages         []product.Page `json:"pages,omitzero" desc:"Pages are the ones the app adds to the window that are there now, as\npaths lists them. Absent when there's no telling: whatever is shown stays."`
 	Nodes         []Node         `json:"nodes" desc:"Nodes are the tree: the one asked about first (core, the app, unless\na head is named), then with any other detail than minimum every node below it,\neach once. Each has its status and a summary; with all, graph, loops or evaluators also its own\nproblems and those below it that reach it."`
-	Graph         *Graph         `json:"graph,omitempty" desc:"Graph is how to draw Nodes, with detail graph, loops or evaluators: each node's Drawn\nis its place in it."`
+	Graph         *Graph         `json:"graph,omitempty" desc:"Graph is how to draw Nodes, with detail graph, main-loop, loops, evaluators or automations: each node's Drawn\nis its place in it."`
 }
 
 type Graph struct {
@@ -99,12 +99,13 @@ type Graph struct {
 	Legend   []LegendGroup `json:"legend" desc:"Legend is each group a node below the head is in, once, in the graph's\norder of groups, hidden ones included. None with detail evaluators. Of a remote's tree, only the\nremote and its automations are in one. With detail loops, only the groups\nof things that would be drawn."`
 	Loops    *Loops        `json:"loops,omitempty" desc:"Loops is the rest of the drawing, with detail loops: what tends the\nnodes and closes their loops, drawn around them."`
 	Followed *Followed     `json:"followed,omitempty" desc:"Followed is the whole drawing, with detail evaluators: how one of the things that's followed is worked out, or all of\nthem. Nodes then has only the first."`
+	MainLoop *MainLoop     `json:"mainLoop,omitempty" desc:"MainLoop is the whole drawing, with detail main-loop: how the app works,\nas one loop, in two views. It depends only on the room it's drawn for: there are\nno Nodes then, and no ValidUntil."`
 	Nothing  string        `json:"nothing,omitempty" desc:"Nothing says why there's nothing in the drawing, when there isn't, to\nshow in its place."`
 }
 
 type GraphView struct {
 	GraphKind
-	Detail        Detail `json:"detail" jsonschema:"enum=graph,enum=loops,enum=evaluators,enum=automations" desc:"Detail is what status takes in --detail for it."`
+	Detail        Detail `json:"detail" jsonschema:"enum=graph,enum=main-loop,enum=loops,enum=evaluators,enum=automations" desc:"Detail is what status takes in --detail for it."`
 	DrawnForARoom bool   `json:"drawnForARoom,omitempty" desc:"DrawnForARoom is true when its drawing is made for the room it's shown in:\nstatus takes that as --width and --height, or with --questions as it changes."`
 }
 
@@ -227,15 +228,18 @@ const (
 	DetailLoops       Detail = "loops"
 	DetailEvaluators  Detail = "evaluators"
 	DetailAutomations Detail = "automations"
+	DetailMainLoop    Detail = "main-loop"
 )
 
-var Details = []Detail{DetailMinimum, DetailTree, DetailAll, DetailGraph, DetailLoops, DetailEvaluators, DetailAutomations}
+var Details = []Detail{DetailMinimum, DetailTree, DetailAll, DetailGraph, DetailLoops, DetailEvaluators, DetailAutomations, DetailMainLoop}
 
 func (d Detail) Drawn() bool {
 	return d == DetailGraph || d == DetailLoops || d.DrawnForARoom()
 }
 
-func (d Detail) DrawnForARoom() bool { return d == DetailEvaluators || d == DetailAutomations }
+func (d Detail) DrawnForARoom() bool {
+	return d == DetailEvaluators || d == DetailAutomations || d == DetailMainLoop
+}
 
 func (d Detail) ShowsHowItWorks() bool { return d == DetailLoops || d == DetailEvaluators }
 

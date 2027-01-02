@@ -4,12 +4,12 @@ const followedView = (root, { ask, open, went, icons }) => {
 
   const part = (tag, name, more = {}) => Object.assign(document.createElement(tag), { className: name }, more);
   const gone = new AbortController();
-  const legend = part("div", "followed-legend"), changes = part("div", "followed-changes"), stage = part("div", "followed-stage"), canvas = part("canvas", "followed-canvas"), card = part("div", "followed-card", { hidden: true }), rows = part("ul", "unseen"), said = part("div", "unseen"), zooming = part("div", "followed-zoom");
+  const legend = part("div", "followed-legend"), changes = part("div", "followed-changes"), stage = part("div", "followed-stage"), canvas = part("canvas", "followed-canvas"), card = pointedCard(stage), rows = part("ul", "unseen"), said = part("div", "unseen"), zooming = part("div", "followed-zoom");
   said.setAttribute("aria-live", "polite");
   rows.setAttribute("aria-label", "Lines");
   legend.setAttribute("role", "group");
   canvas.setAttribute("aria-hidden", "true");
-  stage.append(canvas, card);
+  stage.append(canvas);
   root.append(legend, stage, changes, zooming, rows, said);
   const ctx = canvas.getContext("2d");
 
@@ -245,7 +245,7 @@ const followedView = (root, { ask, open, went, icons }) => {
     settle();
     if (was === scrolled) return;
     hover = null;
-    card.hidden = true;
+    card.hide();
     draw();
   };
   const zoomBy = (k, x = now.page.drawing.width / 2, y = now.page.drawing.height / 2) => {
@@ -685,8 +685,7 @@ const followedView = (root, { ask, open, went, icons }) => {
     return row ? { row, key: `row ${row.key}` } : null;
   };
   const hint = ({ label, says, ran, does }) => {
-    card.replaceChildren(part("b", "", { textContent: label }), ...[...says ?? [], ...ran && !playing ? [ran] : []].map((textContent) => part("p", "", { textContent })), ...does ? [part("p", "does", { textContent: does })] : []);
-    card.hidden = false;
+    card.show(label, [...says ?? [], ...ran && !playing ? [ran] : []], does);
   };
   const point = (px, py) => {
     pointer = [px, py];
@@ -694,7 +693,7 @@ const followedView = (root, { ask, open, went, icons }) => {
     canvas.style.cursor = at && (at.heading || is.press || is.opens) ? "pointer" : "default";
     if (at?.key !== hover?.key) {
       hover = null;
-      card.hidden = true;
+      card.hide();
       if (at && !at.heading) {
         const lines = new Set(is.joined), marks = new Set(at.mark ? [at.mark.key] : now.marks.filter((m) => m.row === at.row.key).map((m) => m.key));
         for (const i of lines) marks.add(now.lines[i].from).add(now.lines[i].to);
@@ -706,10 +705,7 @@ const followedView = (root, { ask, open, went, icons }) => {
       }
       draw();
     }
-    if (card.hidden) return;
-    const { width, height } = now.page.drawing, w = card.offsetWidth, h = card.offsetHeight;
-    card.style.left = `${Math.max(6, Math.min(width - w - 6, px + 16 + w > width ? px - w - 14 : px + 16))}px`;
-    card.style.top = `${Math.max(6, Math.min(height - h - 6, py + 14))}px`;
+    if (card.shown) card.move(px, py, now.page.drawing);
   };
   const press = (px, py) => {
     const at = under(px, py), is = at?.heading ?? at?.mark ?? at?.row;
@@ -753,7 +749,7 @@ const followedView = (root, { ask, open, went, icons }) => {
     pointer = null;
     if (!hover) return;
     hover = null;
-    card.hidden = true;
+    card.hide();
     draw();
   };
   canvas.addEventListener("wheel", (e) => {

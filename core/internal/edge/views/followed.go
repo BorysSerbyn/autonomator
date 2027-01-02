@@ -28,6 +28,9 @@ func CheckFollowed(detail runstatus.Detail, asked runstatus.FollowedAsked) error
 	if detail == runstatus.DetailEvaluators && !followedlayout.Known(asked.Graph) {
 		return fmt.Errorf("%q isn't something that's followed: leave it out for all of them in one", asked.Graph)
 	}
+	if detail == runstatus.DetailMainLoop && (asked.Graph != "" || len(asked.Open) > 0 || asked.Change != "") {
+		return errors.New("--graph, --open and --change don't go with --detail main-loop: it's always the same drawing")
+	}
 	if asked.Width <= 0 || asked.Height <= 0 {
 		return errors.New("it's drawn for the room there is, so it takes a --width and a --height. If the relay or an app asked, it's older than this core and doesn't give them: update it")
 	}

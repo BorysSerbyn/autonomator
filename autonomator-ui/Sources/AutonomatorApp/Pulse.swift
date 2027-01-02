@@ -5,13 +5,14 @@ enum Pulse {
     static let dimmed = 0.25
     static let halfPeriod = 0.8
 
-    static func animation() -> CABasicAnimation {
+    static func animation(to dimmed: Double = dimmed, in halfPeriod: Double = halfPeriod) -> CABasicAnimation {
         let pulse = CABasicAnimation(keyPath: "opacity")
         pulse.fromValue = 1.0
         pulse.toValue = dimmed
         pulse.duration = halfPeriod
         pulse.autoreverses = true
         pulse.repeatCount = .infinity
+        pulse.timeOffset = CACurrentMediaTime().truncatingRemainder(dividingBy: 2 * halfPeriod)
         pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         return pulse
     }

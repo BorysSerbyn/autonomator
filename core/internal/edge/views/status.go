@@ -31,12 +31,13 @@ func StatusAt(s *engine.StatusFacts, detail runstatus.Detail, h HowDrawn) *runst
 
 func StatusesAt(detail runstatus.Detail, h HowDrawn) func(*engine.StatusFacts) *runstatus.Status {
 	var last lastLayout
+	drawnForARoom := DrawnForARoom(detail)
 	return func(s *engine.StatusFacts) *runstatus.Status {
 		if s == nil {
 			return nil
 		}
 		if detail.DrawnForARoom() {
-			return Following(s)(h.Followed)
+			return drawnForARoom(s)(h.Followed)
 		}
 		worded := s.Status
 		worded.Nodes = slices.Clone(s.Nodes)

@@ -57,6 +57,14 @@ const (
 	IconDone      = "done"
 	IconPlay      = "play"
 	IconDatabase  = "database"
+	IconPen       = "pen"
+	IconSteps     = "steps"
+	IconLayers    = "layers"
+	IconGlobe     = "globe"
+	IconTurns     = "turns"
+	IconHook      = "hook"
+	IconHourglass = "hourglass"
+	IconRings     = "rings"
 )
 
 func Icon(section string, run bool) string {
