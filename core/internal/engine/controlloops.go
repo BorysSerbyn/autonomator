@@ -20,7 +20,7 @@ func (n *Stream) Tend() {
 	g.describes(n, evaluating.Of5(n.status, n.file, &n.paused, &n.read, needsOfIts(n), n.described))
 	n.row = looper.Evaluator(n, ItsRow, evaluating.Of5(n.status, n.file, &n.unloaded, n.description, g.theApp().grey(), n.asRow))
 	n.runs = runs(n, n.name, "it", looper.Does("start and stop stream "+n.name).Shortly("start and stop it"), n.shouldRun(), n.opens)
-	n.isPolled()
+	n.polls()
 }
 
 func (n *appStream) Tend() {

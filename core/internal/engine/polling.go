@@ -9,7 +9,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
-func (s *Stream) isPolled() {
+func (s *Stream) polls() {
 	while := s.runs.IsPolled()
 	looper.Sensor(s, looper.Does("poll stream "+s.name).Shortly("poll it").InItsOwnTime().WithinWhat(func() time.Duration {
 		if should := s.runs.Polled(); should != nil {
