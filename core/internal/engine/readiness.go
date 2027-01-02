@@ -251,7 +251,7 @@ type automation struct {
 	heardPings value[bool]
 	here       value[bool]
 	waiting    waitingNotices
-	place      value[occurrence.Place]
+	onSince    value[occurrence.OnSince]
 	owedLast   owedLast
 	heldBack   value[time.Time]
 	told       value[toldOfGaps]
@@ -306,13 +306,6 @@ func (x *automationDefinition) runs() bool { return x != nil && x.BadSetting == 
 
 func (n *automation) pausing() *value[pause] { return &n.paused }
 
-func (n *automation) isAt() occurrence.Place {
-	if p := n.place.Load(); p != nil {
-		return *p
-	}
-	return occurrence.Place{}
-}
-
 func (n *automation) enabled() bool { return hasFile(n) && n.paused.Load() == nil }
 
 func (n *automation) pastRate() *said.Text {
@@ -330,26 +323,22 @@ func (*owedLast) name() string { return stillOwes }
 
 type savedAutomation struct {
 	savedInstallation
-	Paused     *pause            `json:"paused,omitempty"`
-	Settings   map[string]string `json:"settings,omitempty"`
-	Memories   memory.List       `json:"memories,omitempty"`
-	Waiting    []string          `json:"waiting,omitempty"`
-	HeardPings *bool             `json:"heardPings,omitempty"`
-	Here       *bool             `json:"here,omitempty"`
-	Clock      *occurrence.Place `json:"clock,omitempty"`
-	Gaps       *toldOfGaps       `json:"gaps,omitempty"`
-}
-
-func (n *automation) isNowAt(is *occurrence.Place) {
-	n.place.Store(is)
+	Paused     *pause              `json:"paused,omitempty"`
+	Settings   map[string]string   `json:"settings,omitempty"`
+	Memories   memory.List         `json:"memories,omitempty"`
+	Waiting    []string            `json:"waiting,omitempty"`
+	HeardPings *bool               `json:"heardPings,omitempty"`
+	Here       *bool               `json:"here,omitempty"`
+	OnSince    *occurrence.OnSince `json:"onSince,omitempty"`
+	Gaps       *toldOfGaps         `json:"gaps,omitempty"`
 }
 
 func (n *automation) saved() any {
-	v := savedAutomation{savedInstallation: n.kept(), Paused: n.paused.Load(), Settings: n.chosen(), Memories: n.remembered(), Waiting: n.waiting.ids(), HeardPings: n.heardPings.Load(), Here: n.here.Load(), Clock: n.isAt().Kept()}
+	v := savedAutomation{savedInstallation: n.kept(), Paused: n.paused.Load(), Settings: n.chosen(), Memories: n.remembered(), Waiting: n.waiting.ids(), HeardPings: n.heardPings.Load(), Here: n.here.Load(), OnSince: n.onSince.Load()}
 	if told := n.toldOfGaps(); !told.empty() {
 		v.Gaps = &told
 	}
-	if v.empty() && v.Paused == nil && len(v.Settings) == 0 && len(v.Memories) == 0 && len(v.Waiting) == 0 && v.HeardPings == nil && v.Here == nil && v.Clock == nil && v.Gaps == nil {
+	if v.empty() && v.Paused == nil && len(v.Settings) == 0 && len(v.Memories) == 0 && len(v.Waiting) == 0 && v.HeardPings == nil && v.Here == nil && v.OnSince == nil && v.Gaps == nil {
 		return nil
 	}
 	return v
@@ -364,7 +353,7 @@ func (n *automation) restore(states atomicfile.States, key string) error {
 	n.waiting.held.Store(&v.Waiting)
 	n.heardPings.Store(v.HeardPings)
 	n.here.Store(v.Here)
-	n.isNowAt(v.Clock)
+	n.onSince.Store(v.OnSince)
 	n.told.Store(v.Gaps)
 	return err
 }

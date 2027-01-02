@@ -29,7 +29,7 @@ func TestWithTheClockSetBackWhatWaitsAndWhatsCaughtUpOnRunsOnce(t *testing.T) {
 		"an event": {"on: {stream: cal, type: meeting.started}\nrate: 100\n", func(t *testing.T, c *onTheClock) []string {
 			ev := event("1", "meeting.started", ahead)
 			ev.Heard = ahead
-			must(t, c.p.disp.Take(t.Context(), waitsInLine(c.a, occurrence.Of("sheet", occurrence.OnEvent, ev))))
+			must(t, c.p.disp.Take(t.Context(), dueJob(c.a, occurrence.Of("sheet", occurrence.OnEvent, ev))))
 			return []string{"cal:1"}
 		}},
 		"a catch-up": {"schedule: \"0 * * * *\"\n", func(t *testing.T, c *onTheClock) []string {

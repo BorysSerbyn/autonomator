@@ -28,6 +28,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
@@ -360,19 +361,22 @@ type madeUp struct {
 	with *automationDefinition
 }
 
-func (m *madeUp) Does(ctx context.Context) (left func(ctx context.Context)) {
+func (m *madeUp) Does(ctx context.Context) dispatch.Went {
 	m.of.g.disp.Going.Ends()
 	defer m.of.g.disp.Going.Begins()
 	select {
 	case <-m.over:
 	case <-ctx.Done():
 	}
-	return nil
+	return dispatch.Went{}
 }
 
-func (m *madeUp) NothingLeft() bool { return false }
-func (m *madeUp) Queued(time.Time)  {}
-func (m *madeUp) Dropped(error)     {}
+func (m *madeUp) NothingLeft() bool       { return false }
+func (m *madeUp) MayBegin() bool          { return true }
+func (m *madeUp) IsFor(occurrence.Actual) {}
+func (m *madeUp) HeldUp() dispatch.Work   { return m }
+func (m *madeUp) Queued(time.Time)        {}
+func (m *madeUp) Dropped(error)           {}
 
 func (m *madeUp) goesWith() *automationDefinition { return m.with }
 
@@ -453,9 +457,6 @@ func recordRun(a *App, occ occurrence.Actual, run runstatus.Run) {
 }
 
 func recordMissed(a *App, why occurrence.Actual, run runstatus.Run) {
-	if !why.IsATime() {
-		waitsInLine(a, why)
-	}
 	n := a.graph.automation(why.Hook())
 	if n.stillOwed(why).Empty() {
 		return
@@ -465,6 +466,14 @@ func recordMissed(a *App, why occurrence.Actual, run runstatus.Run) {
 }
 
 func (n *automation) waits() []occurrence.Actual { return n.owes().each(n.name, false) }
+
+func isHeldUp(t *testing.T, n *automation, evs ...occurrence.Observed) {
+	t.Helper()
+	for _, ev := range evs {
+		must(t, n.g.disp.Take(t.Context(), *n.jobFor(occurrence.Of(n.name, occurrence.OnEvent, ev), nil)))
+	}
+	n.g.disp.Going.Wait()
+}
 
 func (n *automation) waitsForNothing() bool { return n.owes().nothing() }
 
@@ -482,27 +491,39 @@ func onALoopOfItsOwn(ctx context.Context) *sequencer.Sequencer {
 	return l
 }
 
-func waitsInLine(a *App, why occurrence.Actual) dispatch.Job {
+func dueJob(a *App, why occurrence.Actual) dispatch.Job {
 	n := a.graph.automation(why.Hook())
 	if why.IsATime() {
 		n.isAsOf(a, why.At())
-	}
-	for _, ev := range why.Observed() {
-		_ = a.graph.streamLog(ev.Stream).WaitsAlsoFor(ev, n.name)
 	}
 	return *n.jobFor(why, nil)
 }
 
 func (n *automation) isAsOf(a *App, now time.Time) {
-	moves := func(since time.Time) {
-		_ = sensedNow(a, n, func(context.Context, *App, sequencer.Fired) (ownChange[*automation], error) {
-			return n.movesOn(func(occurrence.Place) []occurrence.Tick { return []occurrence.Tick{{Since: since, At: now}} }), nil
-		})
-	}
-	if n.isAt().Listening == nil {
-		moves(now.Add(-time.Second))
-	}
-	moves(now)
+	_ = a.change(&changeOf[*automation]{n, func(n *automation) error {
+		if def, before := n.whileOn(), now.Add(-time.Second); def != nil && (n.onSince.Load() == nil || n.sinceWhenOn().After(before)) {
+			n.onSince.Store(&occurrence.OnSince{ListensTo: def.listensTo(), Since: before})
+		}
+		is := n.g.clock().read()
+		is.at = now
+		if is.back.IsZero() {
+			is.back = now.AddDate(0, 0, -1)
+		}
+		return n.g.clock().ticked.holds(is)
+	}})
+}
+
+func wasOnSince(t testing.TB, a *App, name string, at time.Time) {
+	t.Helper()
+	must(t, a.change(&changeOf[*automation]{a.graph.automation(name), func(n *automation) error {
+		n.onSince.Store(&occurrence.OnSince{ListensTo: n.whileOn().listensTo(), Since: at})
+		return nil
+	}}))
+}
+
+func (n *automation) isOnSinceTheLastTick(t testing.TB, a *App) {
+	t.Helper()
+	wasOnSince(t, a, n.name, a.graph.clock().read().at)
 }
 
 func has(n *automation, outcome runstatus.Outcome) bool {
@@ -514,7 +535,6 @@ func takesIn(a *App, name string, evs ...occurrence.Observed) {
 		return
 	}
 	for _, ev := range evs {
-		waitsInLine(a, occurrence.Of(name, occurrence.OnEvent, ev))
 		if does, _ := a.graph.automation(name).runsForWhatItHears(context.Background(), a, sequencer.Fired{Observed: []occurrence.Observed{ev}}); does.job != nil {
 			_ = a.graph.disp.Take(context.Background(), *does.job)
 		}
@@ -532,9 +552,13 @@ func hearsWhatRan(a *App, name string) {
 	_ = decidedNow(a, n, n.settlesItsGaps)
 }
 
-func started(a *App, stream string) streams.Log {
-	_ = a.graph.writer.apply(&streamReading{Name: stream, Read: streams.Read{At: time.Now(), Started: true}})
-	return a.graph.streamLog(stream)
+func fails(a *App, stream, why string) error {
+	return a.graph.writer.apply(&streamReading{Name: stream, Read: streams.Read{At: time.Now(), Failed: said.T(why)}})
+}
+
+func failureOf(a *App, stream string) *streams.Failure {
+	_, read := a.graph.streamCalled(stream)
+	return read.state().Failing
 }
 
 func lastRunOf(a *App, name string) *runstatus.Run {
@@ -572,6 +596,9 @@ func ticksOn(t testing.TB, p *pipeline) func(now time.Time) {
 		g := loaded(p.a)
 		if since.IsZero() {
 			g.state.Between(func() { g.clock().ticked.Store(&timeRead{at: now}) })
+			for n := range all[*automation](g) {
+				must(t, decidedNow(p.a, n, n.followsTheClockBack))
+			}
 			if g.theApp().runner.Load() == nil {
 				looksByTheClock(t, g)
 			}
@@ -620,7 +647,7 @@ func judgedOn(t testing.TB, a *App, g *graph, now time.Time) *runstatus.Snapshot
 func (g *graph) shownAt(t testing.TB, now time.Time) *runstatus.Snapshot {
 	t.Helper()
 	if clock := g.clock(); clock != nil {
-		if err := g.writer.apply(&changeOf[*clockStream]{clock, func(n *clockStream) error { n.ticked.Store(&timeRead{at: now}); return nil }}); err != nil {
+		if err := g.writer.apply(&changeOf[*clockStream]{clock, func(n *clockStream) error { return n.ticked.holds(timeRead{at: now, back: n.read().back}) }}); err != nil {
 			t.Fatal(err)
 		}
 	}

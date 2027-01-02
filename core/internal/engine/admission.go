@@ -2,12 +2,10 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -16,8 +14,6 @@ import (
 )
 
 const LoopFactor = 3
-
-const theClockIsSetBackBy = 24 * time.Hour
 
 type turnedAway struct {
 	occ    occurrence.Actual
@@ -72,6 +68,11 @@ func (r *automationRun) whyNot(def *automationDefinition, due occurrence.Actual,
 	return nil, false
 }
 
+func (n *automation) mayRunByItself() bool {
+	def := n.runnable()
+	return !n.g.disp.Stops() && def != nil && n.mayRun(def, false) == nil && n.isReady() && !n.history().cantBeSaved()
+}
+
 func (n *automation) isWithin(rate int, now time.Time) bool {
 	return rate == 0 || n.history().started(now) < rate
 }
@@ -103,17 +104,17 @@ func (n *runHistory) turnsAwayWhatWontRun(_ context.Context, _ *App, again tryAg
 }
 
 func (n *automation) wontRun(now time.Time) (away []*turnedAway) {
-	owes, is := n.owes(), evaluating.Now(n.set)
-	off, stays := n.whyOff(is)
-	if owes.nothing() || off != "" && !stays {
-		return nil
+	if of, why := n.letsGoOf(); why != "" {
+		away = n.awayWith(of, n.wasTurnedOff(why))
 	}
-	away = n.passesOver(owes.times)
-	def := is.runnable()
-	for _, what := range owes.each(n.name, def != nil && def.Config.Batch) {
-		if off != "" {
-			away = append(away, notRun(what, stoppedWaiting(nil, n.wasTurnedOff(off))))
-		} else if late, stale := what.Stale(now, def.Config.Staleness); stale {
+	def := n.whileOn()
+	if def == nil {
+		return away
+	}
+	is := n.owes()
+	away = append(away, n.passesOver(is.times)...)
+	for _, what := range is.each(n.name, def.Config.Batch) {
+		if late, stale := what.Stale(now, def.Config.Staleness); stale {
 			away = append(away, itMissed(what, late, nil))
 		}
 	}
@@ -153,35 +154,6 @@ func oneTooMany(most int, of string) runstatus.Run {
 	return droppedRun(nil, fmt.Sprintf("not run: %d %s of it were waiting already", most, of))
 }
 
-func (n *automation) turnsAwayWhatWaits(why string) (some bool, err error) {
-	for more := true; more && err == nil; {
-		err = n.g.writer.apply(&changeOf[*runHistory]{n.history(), func(of *runHistory) error {
-			is := n.owes()
-			away := n.passesOver(is.times)
-			for _, what := range is.each(n.name, false) {
-				away = append(away, notRun(what, stoppedWaiting(nil, why)))
-			}
-			some = some || len(away) > 0
-			away, more = aFew(away)
-			return of.turnsAwayEach(away)
-		}})
-	}
-	return some, err
-}
-
-func (s *Stream) turnsAwayEachWaitingOnIt(g *graph) error {
-	var errs []error
-	s.log().EachWaiting(func(ev occurrence.Observed, whoFor []string) {
-		for _, name := range whoFor {
-			if n := g.automation(name); n != nil && !n.isOver(ev) {
-				away := notRun(occurrence.Of(name, occurrence.OnEvent, ev), stoppedWaiting(nil, "not run: the stream "+s.name+" was deleted while it waited for its turn"))
-				errs = append(errs, n.history().turnsAway(away))
-			}
-		}
-	})
-	return errors.Join(errs...)
-}
-
 func (n *runHistory) turnsAwayEach(away []*turnedAway) error {
 	for _, is := range away {
 		if err := n.turnsAway(is); err != nil {
@@ -195,9 +167,6 @@ func (n *runHistory) turnsAwayEach(away []*turnedAway) error {
 func (n *runHistory) turnsAway(is *turnedAway) error {
 	logf("%s: %s: %s", n.name, is.occ.ID(), is.log)
 	e := is.asALine()
-	whole, lost, _ := n.g.withTheirContent(e.Events)
-	e.Events = whole
-	e.OnlyNames(lost...)
 	if of := n.g.automation(n.name); of != nil && !e.StandsAlone {
 		_, alone := of.standsAlone()
 		e.StandsAlone = alone || of.runnable() == nil
@@ -275,7 +244,7 @@ func (n *automation) way(why occurrence.Actual) dispatch.Way {
 	w := dispatch.Way{OnlyLatest: isDue && why.IsATime()}
 	if def := n.runnable(); def != nil {
 		if w.OneAtATime = def.Config.Queued; isDue {
-			w.OnlyLatest, w.StaleAfter = why.IsATime() || def.Config.Batch, def.Config.Staleness
+			w.InBatches, w.StaleAfter = def.Config.Batch && !why.IsATime(), def.Config.Staleness
 		}
 	}
 	return w

@@ -194,7 +194,7 @@ func TestABurstPausesItOnce(t *testing.T) {
 	}
 	q.sequencer.Going.Wait()
 	outcomes, _ := ranFor(t, b, "open-meet")
-	if b.graph.automation("open-meet").pastRate() == nil || outcomes[runstatus.OutcomeSuccess] > 1 || outcomes[runstatus.OutcomeMissed] > 30 || outcomes[runstatus.OutcomeSuccess]+outcomes[runstatus.OutcomeMissed]+outcomes[runstatus.OutcomeStopped] != len(burst) {
+	if b.graph.automation("open-meet").pastRate() == nil || outcomes[runstatus.OutcomeSuccess] > 1 || outcomes[runstatus.OutcomeMissed] > 30 || outcomes[runstatus.OutcomeStopped] != MostWait {
 		t.Fatalf("one burst left %v", outcomes)
 	}
 	if last := b.graph.automation("open-meet").lastRun(); !strings.Contains(last.Reason, "it was paused while it waited for its turn, as it was due to run ") {
@@ -215,7 +215,7 @@ func TestPausingAStreamLeavesARoutineQueuedBehindItsWork(t *testing.T) {
 	p := listen(t, a)
 	p.prints("inbox", []occurrence.Observed{{ID: "1", Type: "email.received", At: time.Now(), Stream: "inbox"}})
 	<-m.started
-	must(t, p.disp.Take(t.Context(), waitsInLine(a, occurrence.At("standup", occurrence.OnEvent, time.Now()))))
+	must(t, p.disp.Take(t.Context(), dueJob(a, occurrence.At("standup", occurrence.OnEvent, time.Now()))))
 	if _, err := asked(a).SetEnabled(Streams, "inbox", false); err != nil {
 		t.Fatal(err)
 	}
@@ -450,11 +450,8 @@ func TestWhatABatchTakesAlongHasNoJobOfItsOwn(t *testing.T) {
 	must(t, a.graph.writer.apply(&changeOf[*clockStream]{a.graph.clock(), func(n *clockStream) error { return n.woke.holds(now.Add(2*time.Second - WakeSettle)) }}))
 	p.prints("inbox", []occurrence.Observed{event("1", "email.received", now)})
 	waitUntil(t, "its run waits, as the computer just woke", func() bool { return len(a.graph.disp.Shown("triage")) == 1 })
-	second := event("2", "email.received", now)
-	p.prints("inbox", []occurrence.Observed{second})
+	p.prints("inbox", []occurrence.Observed{event("2", "email.received", now)})
 	<-m.started
-	isFor(2)
-	must(t, a.graph.disp.Take(t.Context(), *a.graph.automation("triage").jobFor(occurrence.Of("triage", occurrence.OnEvent, from("inbox", []occurrence.Observed{second})...), nil)))
 	isFor(2)
 	close(m.gate)
 	p.sequencer.Going.Wait()
@@ -642,10 +639,10 @@ func TestAnEventItsStreamPrintedIsHeardThoughTheStreamStopsWhileItWaits(t *testi
 			case <-time.After(5 * time.Second):
 				t.Fatal("a controller that hangs holds the stop back")
 			}
-			waitUntil(t, "the event kept for the next start", func() bool { return slices.Equal(stillWaiting(t, a, "cal"), []string{"1"}) })
 			free()
-			p.sequencer.Going.Wait()
-			if run := lastRunOf(a, "open-meet"); run != nil {
+			p.stop()
+			a.graph.saysWhatTheStopCut()
+			if run := lastRunOf(a, "open-meet"); run == nil || run.Outcome != runstatus.OutcomeStopped || run.Reason != cutByTheStop {
 				t.Fatalf("recorded as %+v", run)
 			}
 		})
@@ -692,7 +689,7 @@ func TestSayingARunWaitsAfterItRanLeavesItAsItRan(t *testing.T) {
 	addStream(t, a, "inbox", "executable: ./watch\nmode: live\n", "true\n")
 	addOnEvents(t, a, "triage", "triage.prompt", "---\nautonomator.on: {stream: inbox}\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
 	p := listen(t, a)
-	j := waitsInLine(a, occurrence.Of("triage", occurrence.OnEvent, occurrence.Observed{ID: "1", Type: "email.received", At: time.Now(), Stream: "inbox"}))
+	j := dueJob(a, occurrence.Of("triage", occurrence.OnEvent, occurrence.Observed{ID: "1", Type: "email.received", At: time.Now(), Stream: "inbox"}))
 	must(t, p.disp.Take(t.Context(), j))
 	p.sequencer.Going.Wait()
 	p.disp.Applies(t.Context(), func() dispatch.Change { return dispatch.Change{Waits: j.Work, Since: time.Now()} })
@@ -734,6 +731,7 @@ func TestStaleEventIsAGapOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	wasOnSince(t, a, "notes", now.AddDate(0, 0, -2))
 	old := occurrence.Observed{ID: "m0", Type: "meeting.started", Stream: "cal", At: now.Add(-30 * time.Hour)}
 	recordRun(a, occurrence.Of("notes", occurrence.OnEvent, old), runstatus.Run{StartedAt: old.At, Outcome: runstatus.OutcomeSuccess})
 	hear(listen(t, a), "cal", event("m1", "meeting.started", now.Add(-time.Hour)), old)
@@ -864,11 +862,7 @@ func TestATimeOwedAsTheClockIsSetBackRunsOnceTheClockGetsThereAgain(t *testing.T
 	addOnEvents(t, a, "hourly", "routine.yaml", "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\nstaleness: 200h\n", "true\n")
 	setEnabled(t, a, "hourly", true)
 	tick, due := ticksOf(t, a), time.Now().Truncate(time.Hour).Add(-time.Hour)
-	is := occurrence.Place{Listening: &occurrence.Listening{Schedule: "0 * * * *", Since: due.Add(-time.Minute)}}
-	if !is.StillOwes("hourly", due) {
-		t.Fatal("it isn't a time of its schedule")
-	}
-	must(t, a.change(&changeOf[*automation]{a.graph.automation("hourly"), func(n *automation) error { n.isNowAt(&is); return nil }}))
+	a.graph.automation("hourly").isAsOf(a, due)
 	for _, c := range []struct {
 		at  time.Duration
 		ran int
@@ -884,7 +878,7 @@ func TestARunWhoseAppIsBeingOpenedShowsAsQueuedAndCanBeStopped(t *testing.T) {
 	for what, comes := range map[string]func(a *App) occurrence.Actual{
 		"by hand": func(*App) occurrence.Actual { return occurrence.At("sheet", occurrence.Manual, time.Now()) },
 		"due": func(a *App) occurrence.Actual {
-			return waitsInLine(a, occurrence.Of("sheet", occurrence.OnEvent, event("1", "meeting.started", time.Now()))).Why
+			return dueJob(a, occurrence.Of("sheet", occurrence.OnEvent, event("1", "meeting.started", time.Now()))).Why
 		},
 	} {
 		t.Run(what, func(t *testing.T) {

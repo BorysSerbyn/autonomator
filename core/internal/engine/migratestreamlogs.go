@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,7 +12,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
@@ -21,10 +19,8 @@ import (
 const formerRead = "read"
 
 type formerStreamRead struct {
-	Seen      map[string]time.Time `json:"seen"`
-	Cursor    string               `json:"cursor"`
-	Error     string               `json:"error"`
-	ErrorSays said.Text            `json:"errorSays"`
+	Seen   map[string]time.Time `json:"seen"`
+	Cursor string               `json:"cursor"`
 }
 
 func streamsRememberInTheirLogs(a *App, _ secrets.Store) error {
@@ -89,11 +85,7 @@ func (l Layout) readIntoLog(key string, raw json.RawMessage) (json.RawMessage, e
 	if err := json.Unmarshal(entry[formerRead], &read); err != nil {
 		logf("%s: only some of what it had read could be understood: %v", name, err)
 	}
-	_, own := builtIn(name)
-	if own {
-		read.Error, read.ErrorSays = "", said.Text{}
-	}
-	if own || l.isAThing(key) {
+	if _, own := builtIn(name); own || l.isAThing(key) {
 		if err := read.into(l.StreamLog(name)); err != nil {
 			return nil, err
 		}
@@ -114,15 +106,13 @@ func (r formerStreamRead) into(dir string) error {
 	var errs []error
 	for _, id := range slices.SortedFunc(maps.Keys(r.Seen), func(x, y string) int { return r.Seen[x].Compare(r.Seen[y]) }) {
 		if now.Sub(r.Seen[id]) <= streams.SeenFor {
-			_, err := log.New([]occurrence.Observed{{ID: id}}, log.Cursor(), r.Seen[id], streams.NoOne)
+			_, err := log.New([]occurrence.Observed{{ID: id}}, log.Cursor(), r.Seen[id])
 			errs = append(errs, err)
 		}
 	}
 	if log.Cursor() == "" {
-		errs = append(errs, log.MoveTo(r.Cursor, now))
-	}
-	if failing := cmp.Or(r.Error, r.ErrorSays.String()); failing != "" {
-		errs = append(errs, log.Failed(failing, now))
+		_, err := log.New(nil, r.Cursor, now)
+		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
 }

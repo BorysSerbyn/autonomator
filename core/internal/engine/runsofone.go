@@ -7,7 +7,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -104,19 +103,4 @@ func (n *automation) lastRun() *runstatus.Run {
 
 func (n *automation) ranSince(at time.Time, each func(*history.Entry)) error {
 	return n.history().runs.Since(at, each)
-}
-
-func isATimesRun(e history.Entry) bool { return e.Origin == occurrence.StoredClock && e.For != nil }
-
-func (n *runHistory) newestTime(since, upTo time.Time) (last, began time.Time, err error) {
-	last = since
-	looks := func(e *history.Entry) {
-		if isATimesRun(*e) && e.For.After(last) && !e.For.After(upTo) {
-			last, began = *e.For, e.StartedAt
-		}
-	}
-	if n.runs.EachKept(looks); began.IsZero() {
-		err = n.runs.Back(func() time.Time { return last }, looks)
-	}
-	return last, began, err
 }

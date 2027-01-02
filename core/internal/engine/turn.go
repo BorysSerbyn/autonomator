@@ -60,8 +60,8 @@ type notStarted struct {
 
 func (c *notStarted) apply(g *graph) error {
 	c.run.shownNoMore()
-	if c.run.isDue() {
-		c.run.n.heldBack.Store(new(c.run.occ.Heard()))
+	if c.run.occ.IsATime() {
+		c.run.n.heldBack.Store(new(c.run.occ.At()))
 	}
 	var errs []error
 	for _, p := range c.because {

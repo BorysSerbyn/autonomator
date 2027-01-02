@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"time"
@@ -32,18 +33,15 @@ func (is owed) each(hook string, inBatches bool) (each []occurrence.Actual) {
 }
 
 func (n *automation) owes() (is owed) {
-	l := n.listener()
-	is.times = l.Owes(n.isAt())
-	is.events, _ = n.withoutALine(append(n.waitForIt(), l.NothingCame(n.isAt())...))
+	now := n.g.clock().read().lastTick()
+	if !n.isToStartOver() {
+		is.times = n.timesOwed(now)
+	}
 	for _, why := range n.asksToRun() {
 		if why.IsATime() && !slices.ContainsFunc(is.times, why.At().Equal) {
 			is.times = append(is.times, why.At())
 		}
-		for _, ev := range why.Observed() {
-			if !slices.ContainsFunc(is.events, ev.Is) {
-				is.events = append(is.events, ev)
-			}
-		}
+		is.events = append(is.events, why.Observed()...)
 	}
 	slices.SortFunc(is.times, time.Time.Compare)
 	slices.SortStableFunc(is.events, func(x, y occurrence.Observed) int { return x.Heard.Compare(y.Heard) })
@@ -68,7 +66,9 @@ func (n *appNode) saysWhoStillOwes(context.Context, *App, tryAgain) (ownChange[*
 	}, nil
 }
 
-func (n *automation) stillOwesSome() bool { return n.catchesUp() || !n.owes().nothing() }
+func (n *automation) stillOwesSome() bool {
+	return n.catchesUp() || !n.owes().nothing() || n.onSince.Load() != nil && (n.whileOn() == nil || n.isToStartOver())
+}
 
 func (n *automation) asksToRun() (whys []occurrence.Actual) {
 	for _, why := range n.g.disp.Whys(n.name) {
@@ -82,9 +82,25 @@ func (n *automation) asksToRun() (whys []occurrence.Actual) {
 	return whys
 }
 
+func (n *automation) eventsAskedFor() (evs []occurrence.Observed) {
+	for _, why := range n.asksToRun() {
+		evs = append(evs, why.Observed()...)
+	}
+	return evs
+}
+
+func (n *automation) itsJobsAreFor() (evs []occurrence.Observed) {
+	for _, why := range n.g.disp.Whys(n.name) {
+		if why.Origin() == occurrence.OnEvent {
+			evs = append(evs, why.Observed()...)
+		}
+	}
+	return evs
+}
+
 func (n *automation) stillOwed(why occurrence.Actual) occurrence.Actual {
 	if why.IsATime() {
-		if at := why.At(); !n.latestTimeIn(at.Add(-time.Nanosecond), occurrence.Later(at, time.Now())).Before(at) {
+		if _, ran := n.history().latestTime(why.At().Add(-time.Nanosecond), why.At()); ran != "" {
 			return occurrence.Actual{}
 		}
 		return why
@@ -97,26 +113,14 @@ func (n *automation) withItsBatch(due occurrence.Actual) occurrence.Actual {
 	if def := n.runnable(); def == nil || !def.Config.Batch || due.IsATime() {
 		return due
 	}
-	each := n.owes().events
-	for _, ev := range due.Observed() {
-		if i := slices.IndexFunc(each, ev.Is); i >= 0 {
-			each[i] = ev
-		}
-	}
-	return occurrence.Of(n.name, occurrence.OnEvent, each...)
+	return occurrence.Of(n.name, occurrence.OnEvent, n.owes().events...)
 }
 
 func (n *automation) timesUpTo(due occurrence.Actual) []time.Time {
-	at := n.isAt()
-	if !due.IsATime() || at.Listening == nil {
+	if !due.IsATime() {
 		return nil
 	}
-	before := due.At().Add(-time.Nanosecond)
-	if at.Listening.Until != nil {
-		before = occurrence.Earlier(before, at.UpTo)
-	}
-	at.UpTo = before
-	return append(n.listener().Owes(at), due.At())
+	return append(n.timesOwed(due.At().Add(-time.Nanosecond)), due.At())
 }
 
 func (n *automation) isOver(ev occurrence.Observed) bool {
@@ -129,40 +133,32 @@ func (n *automation) whatItsLinesLeave(due occurrence.Actual) (occurrence.Actual
 		return due, n.ranSince(due.At(), func(*history.Entry) {})
 	}
 	left, unread := n.withoutALine(due.Observed())
+	for _, ev := range left {
+		_, cant := n.ranBeforeWhatItsLogRemembers(ev)
+		unread = cmp.Or(unread, cant)
+	}
 	return occurrence.Of(n.name, occurrence.OnEvent, left...), unread
 }
 
+func (n *automation) ranBeforeWhatItsLogRemembers(ev occurrence.Observed) (ran bool, unread error) {
+	if ev.At.Before(occurrence.Later(n.g.streamLog(ev.Stream).Since(), time.Now().Add(-streams.SeenFor))) {
+		unread = n.ranSince(ev.At, func(e *history.Entry) { ran = ran || e.IsFor(ev) })
+	}
+	return ran, unread
+}
+
 func (n *automation) withoutALine(evs []occurrence.Observed) (left []occurrence.Observed, unread error) {
-	since, mayHaveOne := time.Now(), false
-	for _, ev := range evs {
-		log := n.g.streamLog(ev.Stream)
-		waits, logged := log.IsFor(ev.ID, n.name)
-		waits = waits && !n.history().hasALineOf(ev)
-		if waits || !logged {
-			left = append(left, ev)
-		}
-		if waits && log.MayBeOver(ev.ID) || !logged {
-			since, mayHaveOne = occurrence.Earlier(since, occurrence.Earlier(ev.At, ev.Heard)), true
+	left = slices.DeleteFunc(slices.Clone(evs), n.history().hasALineOf)
+	since, nothingCame := time.Now(), false
+	for _, ev := range left {
+		if isThatNothingCame(ev) {
+			since, nothingCame = occurrence.Earlier(since, ev.At), true
 		}
 	}
-	if mayHaveOne {
+	if nothingCame {
 		unread = n.ranSince(since, func(e *history.Entry) { left = slices.DeleteFunc(left, e.IsFor) })
 	}
 	return left, unread
 }
 
-func (n *automation) stillWaitsFor(ev occurrence.Observed) bool {
-	is, _ := n.g.streamLog(ev.Stream).IsFor(ev.ID, n.name)
-	return is
-}
-
-func (n *automation) waitForIt() (evs []occurrence.Observed) {
-	n.g.eachLog(func(_ string, log streams.Log) {
-		log.EachWaiting(func(ev occurrence.Observed, whoFor []string) {
-			if slices.Contains(whoFor, n.name) {
-				evs = append(evs, ev)
-			}
-		})
-	})
-	return evs
-}
+func isThatNothingCame(ev occurrence.Observed) bool { return ev.Type == occurrence.Missed }

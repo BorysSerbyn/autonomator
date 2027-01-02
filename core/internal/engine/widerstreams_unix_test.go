@@ -16,7 +16,7 @@ func TestOneWriteOfFourThingsAHookHearsRunsItOnce(t *testing.T) {
 	g := begun(t, newPipeline(t.Context(), a)).a.graph
 	n, ran := g.automation("sheet"), hooksThatRan(t, g)
 	must(t, g.writer.apply(&changeOf[*automation]{n, func(n *automation) error {
-		for _, piece := range []string{partOf(n.Key(), itsPlace), partOf(n.Key(), theJobs), partOf(n.history().Key(), theRuns), partOf(n.history().Key(), theUnfiled)} {
+		for _, piece := range []string{partOf(n.Key(), stillOwes), partOf(n.Key(), theJobs), partOf(n.history().Key(), theRuns), partOf(n.history().Key(), theUnfiled)} {
 			g.state.Moved(piece)
 		}
 		return nil

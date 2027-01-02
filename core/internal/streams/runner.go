@@ -9,7 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
@@ -24,7 +23,7 @@ type Runner struct {
 	UntilAwake func(ctx context.Context) bool
 	MinBackoff time.Duration
 	Log        func(format string, args ...any)
-	StreamLog  func(stream string) Log
+	ReadsFrom  func(stream string) string
 	Change     func(stream string, r Read)
 	Ended      func(stream string)
 
@@ -111,7 +110,9 @@ func (r *Runner) live(ctx context.Context, stream Stream) {
 		started := time.Now()
 		if err == nil {
 			r.Change(stream.Name, Read{At: started, Started: true})
-			err = r.readLive(ctx, stream, lines, r.StreamLog(stream.Name).Cursor(), func(reading Read) { r.Change(stream.Name, reading) })
+			stillUp := time.AfterFunc(liveUp, func() { r.Change(stream.Name, Read{At: time.Now()}) })
+			err = r.readLive(ctx, stream, lines, r.ReadsFrom(stream.Name), func(reading Read) { r.Change(stream.Name, reading) })
+			stillUp.Stop()
 			if err == nil {
 				err = errors.New("it ended")
 			}
@@ -161,9 +162,8 @@ func (r *Runner) readLive(ctx context.Context, stream Stream, lines Lines, curso
 			unread.Cursor = c
 			readIt()
 		case ev != nil && declares(*ev):
-			readIt()
 			ev.Stream = stream.Name
-			unread.Events = []occurrence.Observed{*ev}
+			unread.Events = append(unread.Events, *ev)
 		}
 	}, skipped: skipped, caughtUp: readIt, max: stream.lineCap()}
 	err := lines(ctx, cursor, lw)

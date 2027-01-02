@@ -267,6 +267,7 @@ func TestAPausedStreamIsRedAndSoIsWhatHearsIt(t *testing.T) {
 	addOnEvents(t, a, "digest", "hook.yaml", recordingHook, "true\n")
 	setEnabled(t, a, "brief", true)
 	setEnabled(t, a, "digest", true)
+	must(t, a.graph.writer.apply(&streamReading{Name: "cal", Read: streams.Read{At: time.Now(), Worked: true}}))
 	var toldRed, told []string
 	pause := func(paused bool) *runstatus.Snapshot {
 		t.Helper()
@@ -421,24 +422,6 @@ func TestOnlyATickMovesValidUntil(t *testing.T) {
 	}
 	if s := shows(StatusQuery{Detail: runstatus.DetailAll}); !s.ValidUntil.Equal(tick.Add(HeartbeatTTL)) || !reflect.DeepEqual(s.Nodes, first.Nodes) {
 		t.Fatalf("after a tick: %+v", s)
-	}
-}
-
-func TestARoutineWhoseTimePassedWithoutTheClockIsRed(t *testing.T) {
-	a := testApp(t)
-	addOnEvents(t, a, "backup", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\n", "true\n")
-	setEnabled(t, a, "backup", true)
-	now := time.Now()
-	didnt := func() bool {
-		return slices.ContainsFunc(judgedStatus(t, a, now).Reaching(), func(r runstatus.Reason) bool { return strings.Contains(r.Text, "backup didn't start at") })
-	}
-	ticked(t, a, "backup", now.Add(-3*time.Hour))
-	if !didnt() {
-		t.Fatal("not red though the clock stopped past its time")
-	}
-	ticked(t, a, "backup", now.Add(-time.Minute))
-	if didnt() {
-		t.Fatal("red while the clock keeps ticking")
 	}
 }
 

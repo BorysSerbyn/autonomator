@@ -58,12 +58,6 @@ func (s *Sequencer) OnceBuilt(ctx context.Context) error {
 	return s.once(ctx, func() bool { return !s.left(Builder) })
 }
 
-func (s *Sequencer) StillBuilds() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.left(Builder)
-}
-
 func (s *Sequencer) once(ctx context.Context, so func() bool) error {
 	for {
 		s.mu.Lock()

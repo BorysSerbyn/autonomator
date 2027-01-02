@@ -10,7 +10,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
@@ -43,27 +42,24 @@ func (n *runHistory) prune(_ context.Context, a *App, _ tryAgain) (ownChange[*ru
 	for _, e := range n.runs.Kept() {
 		stays[e.ID] = !e.Ended()
 	}
+	if of := n.g.automation(n.name); of != nil && !of.sinceWhenOn().IsZero() {
+		_, latest := n.latestTime(of.sinceWhenOn(), now)
+		stays[latest] = true
+	}
 	aged = slices.DeleteFunc(aged, func(id string) bool { return stays[n.name+"/"+id] })
 	return func(n *runHistory) error { return errors.Join(n.runs.Drop(aged...), n.letsGoOfGaps(from)) }, err
 }
 
 func (n *runHistory) neededFrom(now time.Time) time.Time {
-	var since time.Time
 	if of := n.g.automation(n.name); of != nil {
-		since = of.needsItsHistoryFrom(now)
+		return of.needsItsHistoryFrom(now)
 	}
-	if at, waits := n.g.waitsOnAStream(n.name); waits && (since.IsZero() || at.Before(since)) {
-		return at
-	}
-	return since
+	return time.Time{}
 }
 
 func pruneLog[T thing](of T, log func(T) *stateAndLog) deciding[T] {
-	return func(context.Context, *App, tryAgain) (ownChange[T], error) {
-		if log(of).log() == (streams.Log{}) {
-			return nil, nil
-		}
-		stale, err := log(of).log().Stale(time.Now())
+	return func(_ context.Context, a *App, _ tryAgain) (ownChange[T], error) {
+		stale, err := log(of).log().Stale(time.Now(), a.graph.looksBackAtItsEventsFor())
 		if len(stale) == 0 {
 			return nil, err
 		}

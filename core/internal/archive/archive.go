@@ -36,7 +36,7 @@ type Archive[E Entry[E]] struct {
 	dir     string
 	keep    Keep[E]
 	mu      sync.RWMutex
-	kept    []E
+	kept    []inMemory[E]
 	lost    []Filing
 	letGo   time.Time
 	says    []func()
@@ -46,6 +46,16 @@ type Archive[E Entry[E]] struct {
 type Filing struct {
 	ID string
 	At time.Time
+}
+
+func (f Filing) named() (at time.Time) {
+	at, _ = Stamped(f.ID)
+	return at
+}
+
+type inMemory[E any] struct {
+	Filing
+	is E
 }
 
 var ErrNone = errors.New("no such entry")
@@ -74,7 +84,7 @@ func Open[E Entry[E]](dir string, keep Keep[E]) (*Archive[E], error) {
 			a.letsGoOf(at)
 		}
 	}
-	slices.SortFunc(a.kept, order)
+	slices.SortFunc(a.kept, inMemory[E].order)
 	a.forget(now)
 	return a, errors.Join(errs...)
 }
@@ -108,11 +118,12 @@ func (a *Archive[E]) changed() {
 	}
 }
 
-func (a *Archive[E]) held(e E) E {
+func (a *Archive[E]) held(e E) inMemory[E] {
+	id, at := e.Filed()
 	if a.keep.As != nil {
-		return a.keep.As(e)
+		e = a.keep.As(e)
 	}
-	return e
+	return inMemory[E]{Filing{id, at}, e}
 }
 
 func (a *Archive[E]) Append(e E) (E, error) {
@@ -152,8 +163,7 @@ func (a *Archive[E]) named(e E, elsewhere func(id string) bool) E {
 
 func (a *Archive[E]) newestStamp() (at time.Time) {
 	if len(a.kept) > 0 {
-		id, _ := a.kept[len(a.kept)-1].Filed()
-		at, _ = Stamped(id)
+		at = a.kept[len(a.kept)-1].named()
 	}
 	return at
 }
@@ -215,12 +225,12 @@ func (a *Archive[E]) file(e E) error {
 	if err != nil && a.keep.OnDisk {
 		return err
 	}
-	id, _ := e.Filed()
-	if i := a.index(id); i >= 0 {
+	held := a.held(e)
+	if i := a.index(held.ID); i >= 0 {
 		a.kept = slices.Delete(a.kept, i, i+1)
 	}
-	i, _ := slices.BinarySearchFunc(a.kept, e, order)
-	a.kept = slices.Insert(a.kept, i, a.held(e))
+	i, _ := slices.BinarySearchFunc(a.kept, held, inMemory[E].order)
+	a.kept = slices.Insert(a.kept, i, held)
 	a.forget(time.Now())
 	return err
 }
@@ -228,11 +238,10 @@ func (a *Archive[E]) file(e E) error {
 func (a *Archive[E]) forget(now time.Time) {
 	kept := a.kept[:0]
 	for i, e := range a.kept {
-		_, at := e.Filed()
-		if a.recent(len(a.kept)-1-i, at, now) || a.passes(e) {
+		if a.recent(len(a.kept)-1-i, e.At, now) || a.passes(e.is) {
 			kept = append(kept, e)
 		} else {
-			a.letsGoOf(at)
+			a.letsGoOf(e.At)
 		}
 	}
 	clear(a.kept[len(kept):])
@@ -294,15 +303,19 @@ func (a *Archive[E]) DropAll() error {
 func (a *Archive[E]) Kept() []E {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	return slices.Clone(a.kept)
+	all := make([]E, len(a.kept))
+	for i, e := range a.kept {
+		all[i] = e.is
+	}
+	return all
 }
 
 func (a *Archive[E]) Newest(passes func(E) bool) (E, bool) {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 	for _, e := range slices.Backward(a.kept) {
-		if passes(e) {
-			return e, true
+		if passes(e.is) {
+			return e.is, true
 		}
 	}
 	var none E
@@ -330,7 +343,7 @@ func (a *Archive[E]) inMemoryOrOnDisk(id string) (E, error) {
 	i := a.index(id)
 	if i >= 0 {
 		defer a.mu.RUnlock()
-		return a.kept[i], nil
+		return a.kept[i].is, nil
 	}
 	a.mu.RUnlock()
 	return a.Get(id)
@@ -343,7 +356,7 @@ func (a *Archive[E]) Get(id string) (E, error) {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 	if i := a.index(id); i >= 0 {
-		return a.kept[i], nil
+		return a.kept[i].is, nil
 	}
 	var none E
 	return none, fmt.Errorf("%w: %s", ErrNone, id)
@@ -397,12 +410,9 @@ func (a *Archive[E]) KeptSince(at time.Time, each func(*E)) {
 	at = at.Truncate(time.Second)
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	from, _ := slices.BinarySearchFunc(a.kept, at, func(e E, at time.Time) int {
-		_, when := e.Filed()
-		return when.Compare(at)
-	})
+	from, _ := slices.BinarySearchFunc(a.kept, at, func(e inMemory[E], at time.Time) int { return e.At.Compare(at) })
 	for i := range a.kept[from:] {
-		each(&a.kept[from+i])
+		each(&a.kept[from+i].is)
 	}
 }
 
@@ -410,7 +420,7 @@ func (a *Archive[E]) EachKept(do func(*E)) {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 	for i := range a.kept {
-		do(&a.kept[i])
+		do(&a.kept[i].is)
 	}
 }
 
@@ -426,8 +436,7 @@ func (a *Archive[E]) Listed() ([]Filing, error) {
 		defer a.mu.RUnlock()
 		var out []Filing
 		for _, e := range a.kept {
-			id, at := e.Filed()
-			out = append(out, Filing{id, at})
+			out = append(out, e.Filing)
 		}
 		return out, nil
 	}
@@ -463,7 +472,7 @@ func (a *Archive[E]) read(id string) (E, error) {
 
 func (a *Archive[E]) index(id string) int {
 	for i, e := range slices.Backward(a.kept) {
-		if kept, _ := e.Filed(); kept == id {
+		if e.ID == id {
 			return i
 		}
 	}
@@ -472,16 +481,12 @@ func (a *Archive[E]) index(id string) int {
 
 func (a *Archive[E]) path(id string) string { return filepath.Join(a.dir, id+ext) }
 
-func order[E Entry[E]](x, y E) int {
-	xid, xat := x.Filed()
-	yid, yat := y.Filed()
-	return cmp.Or(xat.Compare(yat), byID(xid, yid))
-}
-
-func byID(x, y string) int {
-	xat, _ := Stamped(x)
-	yat, _ := Stamped(y)
-	return cmp.Or(xat.Compare(yat), strings.Compare(x, y))
+func (e inMemory[E]) order(as inMemory[E]) int {
+	if by := e.At.Compare(as.At); by != 0 {
+		return by
+	}
+	named, asNamed := e.named(), as.named()
+	return cmp.Or(named.Compare(asNamed), strings.Compare(e.ID, as.ID))
 }
 
 const (

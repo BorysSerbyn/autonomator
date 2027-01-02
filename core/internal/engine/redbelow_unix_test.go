@@ -27,7 +27,7 @@ func (w listening) due(name string, at time.Time) (goes func() error) {
 	if def := n.runnable(); def.On != nil {
 		why = occurrence.Of(name, occurrence.OnEvent, event(at.Format(time.RFC3339Nano), def.On.Type, at))
 	}
-	j := waitsInLine(w.a, why)
+	j := dueJob(w.a, why)
 	return func() error { return w.goes(n, j.Why) }
 }
 
@@ -295,7 +295,7 @@ func TestWhateverIsRedBelowAnAutomationStopsItsRunsAndIsToldOnce(t *testing.T) {
 	w.ran("backup")
 	w.says(map[string]runstatus.Health{"brief": runstatus.HealthAttention, "backup": runstatus.HealthAttention}, "config recovered")
 
-	worked(t, known(w.a.graph, newStream("cal")).log().Failed("it can't connect", time.Now()))
+	worked(t, fails(w.a, "cal", "it can't connect"))
 	notes := w.a.graph.automation("notes")
 	notes.triesFirst(t.Context())
 	if err := notes.canStart(); err == nil || !strings.Contains(err.Error(), "it can't connect") {

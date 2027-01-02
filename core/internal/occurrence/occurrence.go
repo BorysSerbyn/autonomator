@@ -1,6 +1,7 @@
 package occurrence
 
 import (
+	"slices"
 	"time"
 )
 
@@ -101,14 +102,6 @@ func (o facts) Observed() []Observed {
 	return out
 }
 
-func (o facts) Heard() time.Time {
-	at := o.At()
-	for _, ev := range o.Observed() {
-		at = ev.Heard
-	}
-	return at
-}
-
 func (o facts) CatchesUp() bool { return CatchesUp(o.origin) }
 
 func (o facts) Stale(now time.Time, staleness time.Duration) (late time.Duration, stale bool) {
@@ -123,6 +116,12 @@ func (o facts) Input() map[string]any {
 func (a Actual) IsATime() bool {
 	_, is := a.last().(Synthetic)
 	return is && len(a.events) > 0 && a.origin == OnEvent
+}
+
+func (a Actual) Without(others Actual) Actual {
+	return Actual{a.holding(slices.DeleteFunc(slices.Clone(a.events), func(e Event) bool {
+		return slices.ContainsFunc(others.events, func(o Event) bool { return o.Key() == e.Key() })
+	}))}
 }
 
 func (a Actual) Split(now time.Time, staleness time.Duration) (fresh, stale Actual) {
@@ -140,6 +139,10 @@ func (a Actual) Split(now time.Time, staleness time.Duration) (fresh, stale Actu
 func (a Actual) Latest(most int) (latest, older Actual) {
 	at := max(0, len(a.events)-most)
 	return Actual{a.holding(a.events[at:])}, Actual{a.holding(a.events[:at])}
+}
+
+func (a Actual) And(later Actual) Actual {
+	return Actual{a.holding(slices.Concat(a.events, later.events))}
 }
 
 func (e Expected) Act(origin string) Actual {

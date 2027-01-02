@@ -160,7 +160,6 @@ func manualAsk(a engine.AutomationAtWork) *automationslayout.Trigger {
 var whatChanged = map[string][]string{
 	"":                 {"what you asked of it", "Event: any change to the " + edge.Noun + " itself"},
 	engine.ItStillOwes: {"its turn came", "Event: a tick came after its turn, and it still owes a run"},
-	engine.ItsPlace:    {"its place on the clock", "Event: how far it got on its schedule"},
 	engine.ItsJobs:     {"its jobs", "Event: one began to wait, began to run, or ended"},
 	engine.ItsRuns:     {"its runs", "Event: its history has a new line, or one changed"},
 	engine.ItsGaps:     {"its gaps", "Event: a run it should have had is found missing, or made up for"},
@@ -217,7 +216,11 @@ func (w *atWork) job(j engine.JobFacts) *automationslayout.Job {
 		is.Since, is.Knows = "", []automationslayout.Known{{What: "Now", Is: cmp.Or(j.WaitsFor, "reads its file")}}
 		is.Says = append(is.Says, "Now: "+is.Knows[0].Is, startsBy)
 	case engine.Held:
-		is.Says = append(is.Says, "Held since: "+j.Came.Local().Format(clockWithSeconds), startsBy, "Held by the dispatcher: until the first job of "+j.Of+" ends, as it never runs twice at once", "Then: it's the next of its jobs")
+		until := "the first job of " + j.Of + " ends, as it never runs twice at once"
+		if j.WaitsFor != "" {
+			until = "it can run (" + j.WaitsFor + ")"
+		}
+		is.Says = append(is.Says, "Held since: "+j.Came.Local().Format(clockWithSeconds), startsBy, "Held by the dispatcher: until "+until, "Then: it's the next of its jobs")
 	case engine.Queued:
 		is.Says = append(is.Says, "In the queue since: "+j.Came.Local().Format(clockWithSeconds), startsBy, "Its place: "+placeRule(j))
 	}
@@ -270,9 +273,6 @@ func (w *atWork) why(j engine.JobFacts) string {
 	case engine.SetOffByNone:
 		return "None came by " + w.clock(j.For)
 	case engine.SetOffByMissing:
-		if what != "" {
-			return "Missed: " + words.Uncapitalize(what)
-		}
 		return "Missed at " + w.clock(j.For)
 	case engine.SetOffByAGap:
 		return "Its gap of " + j.For.Local().Format("2 January")

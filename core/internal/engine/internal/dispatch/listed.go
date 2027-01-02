@@ -25,6 +25,7 @@ const (
 type Listed struct {
 	Taken     time.Time
 	Standing  Standing
+	HeldUp    bool
 	Place     int
 	Why       occurrence.Actual
 	Came      time.Time
@@ -55,6 +56,11 @@ func (d *Dispatcher) Jobs() []Listed {
 		}
 		for _, j := range t.pending {
 			held = append(held, j.listed(Held))
+		}
+		for _, j := range t.heldUp {
+			is := j.listed(Held)
+			is.HeldUp = true
+			held = append(held, is)
 		}
 	}
 	for i, j := range slices.SortedFunc(slices.Values(d.queue), order) {

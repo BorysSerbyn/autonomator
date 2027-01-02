@@ -30,12 +30,22 @@ type work struct {
 	of, label string
 	left      func(ctx context.Context)
 	isTaken   *atomic.Bool
+	isRed     *atomic.Bool
 }
 
-func (w *work) Does(ctx context.Context) (left func(ctx context.Context)) {
+func (w *work) Does(ctx context.Context) Went {
 	w.r.does(ctx, w)
-	return w.left
+	return Went{Left: w.left, StillWaits: !w.MayBegin()}
 }
+func (w *work) MayBegin() bool { return w.isRed == nil || !w.isRed.Load() }
+func (w *work) IsFor(why occurrence.Actual) {
+	var ids []string
+	for _, ev := range why.Observed() {
+		ids = append(ids, ev.ID)
+	}
+	w.label = strings.Join(ids, "+")
+}
+func (w *work) HeldUp() Work      { return w }
 func (w *work) NothingLeft() bool { return w.isTaken != nil && w.isTaken.Load() }
 func (w *work) Queued(time.Time)  { w.r.notes(&w.r.queued, w.of) }
 func (w *work) Dropped(error)     { w.r.notes(&w.r.dropped, w.label) }
@@ -265,8 +275,8 @@ func TestWhatsDueWaitsOnceForTheLatestAndACatchUpComesAfterARunByHand(t *testing
 	r.takes(job("h", "by hand", beside))
 	close(g)
 	r.d.Going.Wait()
-	if ran, full := r.got(); !slices.Equal(ran, []string{"first", "due " + strconv.Itoa(MaxPending), "by hand", "gap"}) || len(full) != 0 {
-		t.Fatalf("ran %v, too many %v", ran, full)
+	if ran, gaveWay := r.got(); !slices.Equal(ran, []string{"first", "due " + strconv.Itoa(MaxPending), "by hand", "gap"}) || len(gaveWay) != MaxPending || gaveWay[0] != "due 0" {
+		t.Fatalf("ran %v, and %v gave way", ran, gaveWay)
 	}
 }
 
@@ -287,7 +297,7 @@ func TestAJobAskedForAgainAsItEndsGetsAnotherTurn(t *testing.T) {
 	r, turns := newRecorder(), 0
 	r.does = func(context.Context, *work) {
 		if turns++; turns == 1 {
-			r.takes(job("brief", "b1", beside))
+			r.takes(job("brief", "b2", beside))
 		}
 	}
 	r.takes(job("brief", "b1", beside))

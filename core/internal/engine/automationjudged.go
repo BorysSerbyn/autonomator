@@ -12,7 +12,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -20,13 +19,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
-const (
-	startGrace = 2 * time.Minute
-)
-
 func (g *graph) judgesAutomation(n *automation) {
 	n.set = g.evaluator(n, HowItsSet, evaluating.Of5(&n.definition, &n.unloaded, evaluating.State(partOf(n.Key(), theJobs), n.goesWith), &n.trusted, &n.paused, n.howItsSet))
-	n.runsGo = g.evaluator(n, HowItsRunsGo, evaluating.Of5(n.set, n.runsRead(), &n.told, &n.place, g.theTime(), n.howItsRunsGo))
+	n.runsGo = g.evaluator(n, HowItsRunsGo, evaluating.Of4(n.set, n.runsRead(), &n.told, g.theTime(), n.howItsRunsGo))
 	facts := g.evaluator(n, WhatElseItKnows, evaluating.Of6(n.set, &n.folderIs, &n.ping, &n.waiting.held, &n.stuck, &n.lines, n.whatElseItKnows))
 	g.judges(n, evaluating.Of6(n.set, n.runsGo, facts, &n.circles, &n.taken, g.hooksGoing(n), n.judged))
 	n.row = g.evaluator(n, ItsRow, evaluating.Of5(n.status, &n.unloaded, needsOfIts(n), g.theApp().listable, g.theApp().grey(), n.asRow))
@@ -101,7 +96,7 @@ type runsGo struct {
 	unwell   *problem.Problem
 }
 
-func (n *automation) howItsRunsGo(is automationSet, runs runsRead, told *toldOfGaps, place *occurrence.Place, now time.Time) runsGo {
+func (n *automation) howItsRunsGo(is automationSet, runs runsRead, told *toldOfGaps, now time.Time) runsGo {
 	def := is.runnable()
 	out := runsGo{running: runningNow(runs.last, now)}
 	out.busy = out.running || runs.last != nil && runs.last.Outcome == runstatus.OutcomeQueued
@@ -132,9 +127,6 @@ func (n *automation) howItsRunsGo(is automationSet, runs runsRead, told *toldOfG
 	if def != nil {
 		if out.next = def.Config.Next(n.name, now); out.next != nil {
 			out.soon = words.Soon(*out.next, now)
-		}
-		if at, late := cmp.Or(place, &occurrence.Place{}).Overdue(n.name, def.Config.Schedule, now, startGrace); late && !busy(out.ran) {
-			out.problems = append(out.problems, problem.Problem{What: said.F("%s didn't start at %s: the daemon may be stuck", n.name, at.Local().Format("15:04")), Severity: problem.Error})
 		}
 	}
 	if !trouble.IsZero() {

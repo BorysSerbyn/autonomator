@@ -222,36 +222,6 @@ func TestWhatComesWhileTheGraphIsBehindWaitsForItAndRuns(t *testing.T) {
 	}
 }
 
-func TestATickThatComesWhileAPlaceIsKeptIsKeptToo(t *testing.T) {
-	a := testApp(t)
-	trustedProgram(t, a, "backup", "schedule: \"0 9 * * *\"\n", "true\n")
-	setEnabled(t, a, "backup", true)
-	n, p := a.graph.automation("backup"), pipelineOf(t, a)
-	p.sequencer.Going.Wait()
-	runs, held := make(chan struct{}), make(chan struct{})
-	var holds atomic.Bool
-	p.sequencer.Stands = func(h sequencer.Hook) bool {
-		if strings.HasPrefix(h.Name(), "keep the place of automation backup on") && !holds.Swap(true) {
-			close(runs)
-			<-held
-		}
-		return a.graph.stands(h)
-	}
-	for h := range n.itsHooks {
-		if strings.HasPrefix(h.Name(), "keep the place of automation backup on") {
-			p.a.graph.asksFor(t.Context(), h)
-		}
-	}
-	<-runs
-	now := time.Now()
-	p.sequencer.Takes(t.Context(), occurrence.Observed{ID: "tick", Type: occurrence.Ticked, At: now, Stream: theClock, Data: occurrence.Tick{At: now}.Data()})
-	close(held)
-	p.sequencer.Going.Wait()
-	if n.isAt().Listening == nil {
-		t.Fatal("the tick that came while it ran was dropped")
-	}
-}
-
 func TestAnAppThatWontOpenIsTriedOnceByEachThatBeginsToNeedIt(t *testing.T) {
 	a := testApp(t)
 	shortAppWait(t)

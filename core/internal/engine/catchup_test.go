@@ -22,13 +22,13 @@ import (
 func hourlyGaps(t *testing.T, a *App, name string, n int) []string {
 	t.Helper()
 	hour := time.Now().Truncate(time.Hour)
-	on := occurrence.Listening{Schedule: "0 * * * *", Since: hour.Add(-time.Duration(n)*time.Hour - time.Minute)}
-	ticked(t, a, name, on.Since)
+	since := hour.Add(-time.Duration(n)*time.Hour - time.Minute)
+	ticked(t, a, name, since)
 	ticked(t, a, name, hour.Add(time.Second))
 	recordRun(a, occurrence.At(name, occurrence.OnEvent, hour), runstatus.Run{StartedAt: hour, FinishedAt: &hour, Outcome: runstatus.OutcomeSuccess})
 	var occ []string
-	for o := range on.Replay("x", hour.Add(-time.Nanosecond)) {
-		occ = append(occ, o.Key())
+	for at := range occurrence.Schedule("0 * * * *").Back(since, hour.Add(-time.Nanosecond)) {
+		occ = append(occ, occurrence.Key(at))
 	}
 	slices.Reverse(occ)
 	return occ
@@ -475,10 +475,13 @@ func TestACatchUpIsOverWithItsLastGapWhateverElseRuns(t *testing.T) {
 
 type holdsItsTurn chan struct{}
 
-func (h holdsItsTurn) Does(context.Context) (left func(ctx context.Context)) { <-h; return nil }
-func (holdsItsTurn) NothingLeft() bool                                       { return false }
-func (holdsItsTurn) Queued(time.Time)                                        {}
-func (holdsItsTurn) Dropped(error)                                           {}
+func (h holdsItsTurn) Does(context.Context) dispatch.Went { <-h; return dispatch.Went{} }
+func (holdsItsTurn) NothingLeft() bool                    { return false }
+func (holdsItsTurn) MayBegin() bool                       { return true }
+func (holdsItsTurn) IsFor(occurrence.Actual)              {}
+func (h holdsItsTurn) HeldUp() dispatch.Work              { return h }
+func (holdsItsTurn) Queued(time.Time)                     {}
+func (holdsItsTurn) Dropped(error)                        {}
 
 func TestACatchUpDoesntAskTwiceForAGapWhoseRunShowsNoLineYet(t *testing.T) {
 	a := testApp(t)

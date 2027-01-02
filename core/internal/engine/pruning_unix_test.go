@@ -31,7 +31,7 @@ func TestATimeWhoseRunGoesBeforeTheFirstTickDoesntComeDueAgain(t *testing.T) {
 	ran := func() []archive.Filing { return ok(n.history().runs.Listed())(t) }
 	prunes := func() { must(t, decidedNow(a, n.history(), n.history().prune)) }
 	if prunes(); len(ran()) != 1 {
-		t.Fatalf("its place on the clock is before it, and what shows it ran is gone: %+v", ran())
+		t.Fatalf("what shows it ran is gone: %+v", ran())
 	}
 	p := pipelineOf(t, a)
 	ticks := func() {
@@ -39,10 +39,8 @@ func TestATimeWhoseRunGoesBeforeTheFirstTickDoesntComeDueAgain(t *testing.T) {
 		p.sequencer.Going.Wait()
 	}
 	ticks()
-	if prunes(); len(ran()) != 0 {
-		t.Fatalf("kept past its days: %+v", ran())
-	}
-	if ticks(); len(ran()) != 0 {
+	prunes()
+	if ticks(); len(ran()) != 1 {
 		t.Fatalf("it came due again: %+v", timesOf(t, a, "monthly"))
 	}
 }

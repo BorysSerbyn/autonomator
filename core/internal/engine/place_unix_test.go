@@ -26,6 +26,8 @@ func runsHourly(t *testing.T, front string) *onTheClock {
 	a := testApp(t)
 	addOnEvents(t, a, "sheet", "program.yaml", "executable: ./act\nwrites: false\neach-run: stands-alone\n"+front, "echo \"$PA_FOR\" >> ran\n"+untilExists("go"))
 	setEnabled(t, a, "sheet", true)
+	wasOnSince(t, a, "sheet", hoursAgo(5).Add(-time.Minute))
+	a.graph.savedAtStop()
 	c := &onTheClock{t: t, a: a}
 	c.starts()
 	return c
@@ -47,8 +49,8 @@ func (c *onTheClock) dies() {
 func (c *onTheClock) at(now time.Time) {
 	c.t.Helper()
 	c.tick(now)
-	waitUntil(c.t, "its place noted", func() bool {
-		return !c.p.sequencer.Busy("read the time") && !c.p.sequencer.Busy("keep the place of automation sheet on the clock")
+	waitUntil(c.t, "the time read", func() bool {
+		return !c.p.sequencer.Busy("read the time")
 	})
 }
 
@@ -97,42 +99,6 @@ func hours(ago ...int) string {
 
 const hourly = "schedule: \"0 * * * *\"\nstaleness: 100h\n"
 
-func TestAPlaceNotedBeforeOrAfterTheTimeIsReadKeepsWhatCameDue(t *testing.T) {
-	for what, readsTheTime := range map[string]func(c *onTheClock, at time.Time, notes func()){
-		"before": func(c *onTheClock, at time.Time, notes func()) {
-			notes()
-			if err := ranNamed(c.a, "keep the place of automation sheet as it's turned off or edited"); err != nil {
-				c.t.Fatal(err)
-			}
-			c.reads(at)
-		},
-		"after": func(c *onTheClock, at time.Time, notes func()) {
-			c.reads(at)
-			c.p.sequencer.Going.Wait()
-			notes()
-		},
-	} {
-		t.Run(what, func(t *testing.T) {
-			c := runsHourly(t, hourly)
-			c.goes()
-			c.at(hoursAgo(1).Add(-time.Minute))
-			c.p.sequencer.Going.Wait()
-			due := hoursAgo(1).Add(time.Minute)
-			readsTheTime(c, due, func() { c.a.graph.automation("sheet").isAsOf(c.a, due) })
-			waitUntil(t, "it to run", func() bool { return len(c.ran()) == 1 })
-			c.has(hours(1), "")
-		})
-	}
-}
-
-func (c *onTheClock) reads(at time.Time) {
-	c.t.Helper()
-	clock := c.a.graph.clock()
-	if err := c.a.change(&changeOf[*clockStream]{clock, func(n *clockStream) error { return n.ticked.holds(timeRead{at: at, hadItsTurn: at}) }}); err != nil {
-		c.t.Fatal(err)
-	}
-}
-
 func TestATimeHandedOverBeforeTheDaemonDiesRunsOnceItsBack(t *testing.T) {
 	c := runsHourly(t, hourly)
 	c.at(hoursAgo(5).Add(-time.Minute))
@@ -179,6 +145,7 @@ func TestARunThatOutlastsManyOfItsTimesIsFollowedByTheLatest(t *testing.T) {
 	for ago := 59; ago > 0; ago-- {
 		c.at(hoursAgo(ago).Add(time.Minute))
 	}
+	waitUntil(t, "the latest waiting behind it", func() bool { return c.a.graph.automation("sheet").hasAJobFor(hoursAgo(1)) })
 	c.goes()
 	waitUntil(t, "the latest", func() bool { return len(c.ran()) == 2 && !c.a.graph.runsOrWillRun("sheet") })
 	if got := strings.Join(c.ran(), " "); got != hours(60, 1) || len(c.gaps()) != 58 {
@@ -216,6 +183,7 @@ func TestPausedWhileATimeWaitsItDoesntRunItOnceResumed(t *testing.T) {
 		c.goes()
 		c.p.sequencer.Going.Wait()
 		setEnabled(t, c.a, "sheet", true)
+		c.a.graph.automation("sheet").isOnSinceTheLastTick(t, c.a)
 		c.at(hoursAgo(3).Add(3 * time.Minute))
 		c.at(hoursAgo(2).Add(time.Minute))
 		c.p.sequencer.Going.Wait()
@@ -234,6 +202,7 @@ func TestAnotherScheduleWhileATimeWaitsLeavesTheNextTimesToIt(t *testing.T) {
 	waitUntil(t, "the first run", func() bool { return len(c.ran()) == 1 })
 	c.at(hoursAgo(4).Add(time.Minute))
 	_ = ok(asked(c.a).SetSetting("automations.sheet.schedule", "30 * * * *"))(t)
+	c.a.graph.automation("sheet").isOnSinceTheLastTick(t, c.a)
 	c.at(hoursAgo(4).Add(2 * time.Minute))
 	c.goes()
 	c.p.sequencer.Going.Wait()
@@ -276,17 +245,12 @@ func TestAWindowMissedAsTheDaemonDiesIsToldOnce(t *testing.T) {
 		}
 	}
 	through(hoursAgo(5).Add(5 * time.Minute))
-	place := a.graph.automation("check").isAt()
 	through(hoursAgo(5).Add(12 * time.Minute))
 	if got := gotEvents(a, "check"); len(got) != 1 {
 		t.Fatalf("told %q", got)
 	}
-	a.graph.automation("check").isNowAt(&place)
 	through(hoursAgo(5).Add(14 * time.Minute))
 	if got := gotEvents(a, "check"); len(got) != 1 {
 		t.Fatalf("told again: %q", got)
-	}
-	if now := a.graph.automation("check").isAt(); now.Expected.Equal(*place.Expected) {
-		t.Fatal("its place isn't noted again")
 	}
 }

@@ -132,7 +132,7 @@ Inside the app, a stream is one of three types, by where its news comes from, so
 
 A **signal** is an event that says only "look again". If one event replaces the last, as with a change to the state, a signal is all there is to send, and two that wait are one. If each counts, as with a tick of a schedule or a message, the event says what happened.
 
-The app's own events, which my automations can hear, are an outside stream though they come from inside: what an automation hasn't heard yet has to survive a restart, and a pipe keeps only its newest output.
+The app's own events, which my automations can hear, are an outside stream: what the app has told me is outside it by then, and the stream follows it as my phone does.
 
 A hook can say when it expects its events, so that silence becomes an event too.
 
@@ -233,14 +233,15 @@ A **node** is a thing in the graph, something that can break. A **hook**, inside
 ## Decision: each piece of state has one home
 **State** is whatever the app remembers past the execution of a flow, what's running now included, and it's held by a thing in the graph, so it can be seen, and what depends on it hears it change. What the app writes and never reads back, such as its own log, isn't state. Each sort has one home, so nothing is told twice and nothing in memory grows without a bound:
 - **What's bounded** (trust, a pause, a sign-in that works) is in memory, on the node it describes; the copy on disk is only for a restart, and holds only what a start couldn't rebuild from a log or learn again by itself
-- **What grows with every event** (runs, notifications, what a stream gave) is a log, so it's on disk and the disk is the truth: what the log can answer is asked of the log, and only what's asked for is read. An automation's runs are its **history**, a thing of its own: the dispatcher writes a run's line there before it starts, and how it went when it ends. Its gaps are the lines there that didn't work, and only which of them I dismissed or asked to catch up on is the automation's own, as is its place on the clock. What's queued and running is the dispatcher's, in memory only: what should have run and is neither there nor in the history was missed, and an actuator on the automation runs it, after a crash too
+- **What grows with every event** (runs, notifications, what a stream gave) is a log, so it's on disk and the disk is the truth: what the log can answer is asked of the log, and only what's asked for is read. An automation's runs are its **history**, a thing of its own: the dispatcher writes a run's line there before it starts, and how it went when it ends. Its gaps are the lines there that didn't work, and only which of them I dismissed or asked to catch up on is the automation's own, as is since when it's on. What's queued and running is the dispatcher's, in memory only: a time that should have run and is neither there nor in the history was missed, and an actuator on the automation runs it, after a crash too. An event that waits when the app stops is lost
+- **A log only says what happened.** It's never changed to make the app do something: what the app needs to know, it asks the log
 - **What I wrote** is a file, and it stays as I wrote it: its thing takes it in and puts what it says on its own node, whole, and nothing else reads it. The data folder only passes on which files are there and when each last changed; which files a thing is made of is its kind's to say, and a plugin's are its `plugin.yaml` and the code that names
 
 ### Rejected
 - **Everything in memory**: what I wanted first; a log grows forever
 - **A to-do list for each automation**: it worked out what the triggers and their streams already say, and kept what the stream, the dispatcher and the history already know. What I wrote in the file ended up on the list's hook instead of the automation's
 - **Gaps kept beside the history**: the history already says what didn't work, so the two could disagree, and a crash between writing one and the other loses a gap
-- **A queue saved on disk**: what's missed can be worked out without it
+- **A queue saved on disk**: a missed time can be worked out without it, and an event still waiting when the app closes may be lost
 - **Missed runs as another trigger of the automator**: what was missed is worked out from state, and an automator hears only the outside
 - **Everything read from disk when asked**: storage in the middle of every question
 - **A copy on disk of everything in memory**: what a log already says is recorded twice, and times that change constantly rewrite a file all day for a restart that doesn't need them

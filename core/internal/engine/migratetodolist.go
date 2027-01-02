@@ -43,7 +43,7 @@ func whatWaitedIsAList(a *App, _ secrets.Store) error {
 func (l Layout) eachHookIn(folders ...string) (names []string, errs []error) {
 	names, err := Hooks.names(l)
 	errs = []error{err}
-	for _, path := range glob(filepath.Dir(l.formerPlace("")), "*.json") {
+	for _, path := range glob(filepath.Dir(l.formerPlacePath("")), "*.json") {
 		names = append(names, strings.TrimSuffix(filepath.Base(path), ".json"))
 	}
 	for _, folder := range folders {

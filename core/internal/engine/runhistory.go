@@ -24,6 +24,8 @@ const (
 
 	fileAgain  = time.Minute
 	rateWindow = time.Hour
+
+	theClockIsSetBackBy = 24 * time.Hour
 )
 
 type runHistory struct {
@@ -35,14 +37,14 @@ type runHistory struct {
 	costing  value[string]
 	gaps     namedValue[history.Gaps]
 	gapsFrom value[time.Time]
-	lined    value[[]occurrence.Observed]
+	lined    value[map[string]bool]
 	looker   *Controller
 }
 
 type whatRuns interface {
 	present() bool
 	itsJobs() pointers[*history.Entry]
-	stillWaitsFor(ev occurrence.Observed) bool
+	itsJobsAreFor() []occurrence.Observed
 }
 
 func (n *runHistory) Name() string { return n.name }
@@ -66,6 +68,23 @@ func (n *runHistory) isHeld(id string) bool {
 	return slices.ContainsFunc(n.itsRuns(), func(r *history.Entry) bool { return r.ID == id })
 }
 
+func (n *runHistory) hasALineOf(ev occurrence.Observed) bool {
+	lined := n.lined.Load()
+	return lined != nil && (*lined)[ev.Key()]
+}
+
+func (n *runHistory) hasLinesOf(these []occurrence.Observed) {
+	lined := map[string]bool{}
+	if of := n.whose(); of != nil {
+		for _, ev := range of.itsJobsAreFor() {
+			if slices.ContainsFunc(these, ev.Is) || n.hasALineOf(ev) {
+				lined[ev.Key()] = true
+			}
+		}
+	}
+	n.lined.Store(&lined)
+}
+
 func (n *runHistory) Implies() desired.Says {
 	if n.runs.Empty() {
 		return desired.Says{}
@@ -85,6 +104,23 @@ func (n *runHistory) joined(g *graph) {
 		logf("%s: its runs can't all be read: %v", n.name, err)
 	}
 	g.movesWith(n.runs, partOf(n.Key(), theRuns))
+}
+
+func isATimesRun(e history.Entry) bool { return e.Origin == occurrence.StoredClock && e.For != nil }
+
+func (n *runHistory) latestTime(since, upTo time.Time) (at time.Time, id string) {
+	looks := func(e *history.Entry) {
+		if isATimesRun(*e) && e.For.After(occurrence.Later(since, at)) && e.For.Sub(upTo) < theClockIsSetBackBy {
+			at, id = *e.For, e.ID
+		}
+	}
+	if n.runs.EachKept(looks); id != "" {
+		return at, id
+	}
+	if err := n.runs.Back(func() time.Time { return occurrence.Later(since, at) }, looks); err != nil {
+		logf("%s: its runs since %s can't all be read, for the times it missed: %v", n.name, since.Format(time.RFC3339), err)
+	}
+	return at, id
 }
 
 func costMoney(e *history.Entry) bool { return e.Result != nil && e.Result.CostUSD > 0 }
@@ -177,27 +213,9 @@ func (n *runHistory) files(e history.Entry) (history.Entry, error) {
 		n.gaps.Store(new(n.itsGaps().After(&e)))
 	}
 	if err == nil && e.Origin == occurrence.OnEvent {
-		n.lined.Store(new(n.waitWithALineAnd(e.Covers().Events)))
+		n.hasLinesOf(e.Covers().Events)
 	}
 	return e, err
-}
-
-func (n *runHistory) waitWithALineAnd(these []occurrence.Observed) (still []occurrence.Observed) {
-	if before := n.lined.Load(); before != nil {
-		these = slices.Concat(*before, these)
-	}
-	of := n.whose()
-	for _, ev := range these {
-		if of != nil && of.stillWaitsFor(ev) {
-			still = append(still, occurrence.Observed{ID: ev.ID, Stream: ev.Stream})
-		}
-	}
-	return still
-}
-
-func (n *runHistory) hasALineOf(ev occurrence.Observed) bool {
-	evs := n.lined.Load()
-	return evs != nil && slices.ContainsFunc(*evs, ev.Is)
 }
 
 func (n *runHistory) filesAnEnd(e history.Entry) error {

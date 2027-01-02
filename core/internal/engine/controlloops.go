@@ -16,9 +16,8 @@ import (
 func (n *Stream) tend(g *graph) {
 	g.tendInstalled(n)
 	g.prunes(n, does("prune the log of stream "+n.name).shortly("prune its log"), pruneLog(n, func(n *Stream) *stateAndLog { return &n.stateAndLog }))
-	g.letsGoOfWhatEnded(n, n.name, func(n *Stream) *stateAndLog { return &n.stateAndLog })
-	g.judges(n, evaluating.Of5(n.readsItsFile(g, n), &n.unmoved, &n.paused, n.failing(n, n.name), g.hooksGoing(n), n.judged))
-	g.describes(n, evaluating.Of5(n.status, n.file, &n.paused, n.reads(), needsOfIts(n), n.described))
+	g.judges(n, evaluating.Of6(n.readsItsFile(g, n), &n.unmoved, &n.paused, &n.read, n.whoListensNow(), g.hooksGoing(n), n.judged))
+	g.describes(n, evaluating.Of5(n.status, n.file, &n.paused, &n.read, needsOfIts(n), n.described))
 	n.row = g.evaluator(n, ItsRow, evaluating.Of5(n.status, n.file, &n.unloaded, n.description, g.theApp().grey(), n.asRow))
 	g.runs(n, "it", does("start and stop stream "+n.name).shortly("start and stop it"), func(n *Stream) *streamGoal { return &n.goal }, n.shouldRun(), n.opens)
 	g.polls(n)
@@ -35,7 +34,7 @@ func (n *automation) tend(g *graph) {
 	g.asksToExist(n, partOf(n.Key(), theJobs))
 	n.automates(g)
 	g.tendInstalled(n)
-	n.keepsItsPlace(g)
+	n.keepsSinceWhenItsOn(g)
 	n.makesUpForWhatItMissed(g)
 	n.catchesUpWhenAsked(g)
 	g.looksEvery(n, does("read the ping address of automation "+n.name).shortly("read its ping address"), n.readPing, everyMinute.onlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hearsPings))).outdatedWhile(n.awaitsPing)
@@ -54,7 +53,7 @@ func (n *automation) automates(g *graph) {
 func (n *automation) makesUpForWhatItMissed(g *graph) {
 	its := &runHistory{name: n.name}
 	n.runsMissed = g.actuator(n, does("run what automation "+n.name+" missed").shortly("run what it missed"), said.Text{}, pace{}, n.runsWhatItMissed,
-		g.covers(n, changeToIts(n, "what it may have missed").shownAsOf(its), changeToIts(n, stillOwes), changeToIts(n, itsPlace), changeToIts(n, theJobs), changeToIts(its, theRuns), changeToIts(its, theUnfiled)))
+		g.covers(n, changeToIts(n, "what it may have missed").shownAsOf(its), changeToIts(n, stillOwes), changeToIts(n, theJobs), changeToIts(its, theRuns), changeToIts(its, theUnfiled)))
 }
 
 func (n *automation) catchesUpWhenAsked(g *graph) {
@@ -69,11 +68,10 @@ func (n *runHistory) tend(g *graph) {
 	n.looker = g.controller(n, does("look back for the gaps of automation "+n.name).shortly("look back for its gaps"), n.looksBackForGaps, fromStateChange{part: automationKey + n.name, of: automationKey + n.name})
 	of := &automation{}
 	of.name = n.name
-	g.controller(n, does("turn away what automation "+n.name+" won't run").shortly("turn away what it won't run"), n.turnsAwayWhatWontRun, g.covers(n, changeToIts(n, "what it may not run any more").shownAsOf(of), changeToIts(of, stillOwes), changeToIts(of, itsPlace), changeTo(of)))
+	g.controller(n, does("turn away what automation "+n.name+" won't run").shortly("turn away what it won't run"), n.turnsAwayWhatWontRun, g.covers(n, changeToIts(n, "what it may not run any more").shownAsOf(of), changeToIts(of, theJobs), changeToIts(of, stillOwes), changeTo(of)))
 	g.controller(n, does("end the runs of automation "+n.name+" that a crash cut off").shortly("end what a crash cut off"), n.endsWhatACrashCutOff, changeToIts(n, theRuns))
 	g.controller(n, does("look whether the history of automation "+n.name+" can be saved again").shortly("look whether it can be saved"), n.looksWhetherItCanBeSaved, changeToIts(n, theUnfiled)).pace = pace{atMostEvery: fileAgain}
 	g.prunes(n, does("prune the history of automation "+n.name).shortly("prune it"), n.prune)
-	g.covers(n, whatHasALine, changeToWhatIts(n, &n.lined))
 	g.covers(n, whatRunsCost, changeToWhatIts(n, &n.costing))
 	g.judges(n, evaluating.Of2(&n.unfiled.why, g.hooksGoing(n), n.judged))
 }
@@ -87,7 +85,6 @@ func (n *appNode) tend(g *graph) {
 	n.rememberer = g.controls(n, sequencer.Unawaited, does("remember the last changes"), deciding[*appNode](n.remembersWhatsOver).once(), changeToIts(n, aChangeIsOver))
 	g.actuator(n, does("show the last changes"), said.Text{}, pace{}, showsWhoFollows(askEvaluators, askLastChange), changeToIts(n, theLastChanges))
 	g.actuator(n, does("show the jobs"), said.Text{}, pace{}, showsWhoFollows(askAtWork, askLastChange), changeToIts(n, theJobs))
-	g.covers(n, whatHasALine, changeToIts(n, whatExists))
 	n.keepsItsLogShort(g)
 	n.appKeepers = g.evaluator(n, "what may keep an app open", g.whatMayKeepApps())
 	n.judgesTheWhole(g)

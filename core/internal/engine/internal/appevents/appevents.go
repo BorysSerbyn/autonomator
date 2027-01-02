@@ -80,8 +80,9 @@ func Print(w io.Writer, cursor string, now time.Time, hear func(func(Heard) erro
 }
 
 type health struct {
-	told  runstatus.Health
-	nodes map[string][]runstatus.Reason
+	told   runstatus.Health
+	nodes  map[string][]runstatus.Reason
+	unread map[string]bool
 }
 
 func (h *health) changed(st *runstatus.Snapshot) bool {
@@ -96,12 +97,25 @@ func (h *health) changed(st *runstatus.Snapshot) bool {
 			}
 		}
 	}
-	changed := h.nodes != nil && health != h.told
-	h.told, h.nodes = health, map[string][]runstatus.Reason{}
+	changed := h.nodes != nil && health != h.told && !h.wasOnlyRead(st)
+	h.told, h.nodes, h.unread = health, map[string][]runstatus.Reason{}, st.StillToRead
 	for _, n := range st.Nodes {
 		h.nodes[n.Key] = n.Problems
 	}
 	return changed
+}
+
+func (h *health) wasOnlyRead(st *runstatus.Snapshot) (read bool) {
+	for _, n := range st.Nodes {
+		if slices.Equal(h.nodes[n.Key], n.Problems) {
+			continue
+		}
+		if !h.unread[n.Key] {
+			return false
+		}
+		read = true
+	}
+	return read
 }
 
 func gathering(st *runstatus.Snapshot) bool {

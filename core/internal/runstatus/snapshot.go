@@ -7,10 +7,11 @@ import (
 
 type Snapshot struct {
 	Status
-	UpdatedAt time.Time
-	Held      map[string]bool
-	Silent    map[string]bool
-	Rows      []Entry
+	UpdatedAt   time.Time
+	Held        map[string]bool
+	StillToRead map[string]bool
+	Silent      map[string]bool
+	Rows        []Entry
 }
 
 func (s *Snapshot) WhatSpeaks() []Node {

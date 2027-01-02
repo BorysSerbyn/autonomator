@@ -262,6 +262,7 @@ func guideValues() map[string]string {
 		"appEnv":           programs.AppEnv,
 		"configEnv":        programs.ConfigEnv,
 		"loopFactor":       fmt.Sprint(engine.LoopFactor),
+		"mostWait":         fmt.Sprint(engine.MostWait),
 		"maxBackoff":       settings.DurationText(streams.MaxLiveBackoff),
 	}
 }

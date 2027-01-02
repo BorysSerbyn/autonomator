@@ -9,14 +9,12 @@ import (
 )
 
 type stateAndLog struct {
-	inMemory bool
-	held     value[streams.StreamState]
-	opened   value[streams.Log]
-	ended    value[bool]
+	read   value[streams.StreamState]
+	opened value[streams.Log]
 }
 
 func (n *stateAndLog) state() streams.StreamState {
-	if st := n.held.Load(); st != nil {
+	if st := n.read.Load(); st != nil {
 		return *st
 	}
 	return streams.StreamState{}
@@ -30,30 +28,28 @@ func (n *stateAndLog) log() streams.Log {
 }
 
 func (n *stateAndLog) openLog(g *graph, of statustree.Node, stream string) {
-	if n.opened.Load() != nil {
-		return
+	opened, err := streams.OpenLog(g.app.Layout.StreamLog(stream))
+	if err != nil {
+		logf("%s: its log can't all be read: %v", stream, err)
 	}
-	opened := streams.InMemory()
-	if !n.inMemory {
-		var err error
-		if opened, err = streams.OpenLog(g.app.Layout.StreamLog(stream)); err != nil {
-			logf("%s: its log can't all be read: %v", stream, err)
-		}
-	}
-	g.movesWith(opened, partOf(of.Key(), howFarGoes(stream)), of.Key())
-	opened.TellsOfFailing(func() { g.state.Moved(partOf(of.Key(), logOf(stream))) })
+	g.movesWith(opened, of.Key())
 	n.opened.Store(&opened)
 }
 
-func (n *stateAndLog) keepsItsLog() bool { return !n.inMemory && n.opened.Load() != nil }
+func (n *stateAndLog) readsFrom() string { return n.state().ReadsFrom(n.log()) }
 
-func (n *stateAndLog) close() {
-	n.held.Store(nil)
-	if n.inMemory {
-		n.opened.Store(nil)
-	} else {
-		n.ended.Store(new(true))
-	}
+func (n *stateAndLog) failing() evaluating.Input[*streams.Failure] {
+	return evaluating.Of1(&n.read, func(is *streams.StreamState) *streams.Failure {
+		if is == nil {
+			return nil
+		}
+		return is.Failing
+	})
+}
+
+func (n *stateAndLog) ended() {
+	is := n.state()
+	n.read.Store(&streams.StreamState{Cursor: is.Cursor, IsRead: is.IsRead})
 }
 
 type toRun struct {
@@ -105,10 +101,6 @@ func (s *heldStream) opens(of any) streams.Stream {
 	is.Open = streams.Reading(s.from.lines(of))
 	return is
 }
-
-func howFarGoes(stream string) string { return "how far " + logOf(stream) + " goes" }
-
-func logOf(stream string) string { return "the log of " + stream }
 
 func (s *heldStream) cant(failing *streams.Failure) *problem.Problem {
 	if failing == nil {

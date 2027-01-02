@@ -27,8 +27,8 @@ type Observed struct {
 	Says   any            `json:"-"`
 }
 
-func (e Observed) IsTheSame(as Observed) bool {
-	return e.About == as.About && e.Stream == as.Stream && e.ID == as.ID && e.Type == as.Type && e.To == as.To && e.At.Equal(as.At) &&
+func (e *Observed) IsTheSame(as *Observed) bool {
+	return e.ID == as.ID && e.About == as.About && e.Stream == as.Stream && e.Type == as.Type && e.To == as.To && e.At.Equal(as.At) &&
 		reflect.DeepEqual(e.Data, as.Data) && reflect.DeepEqual(e.Says, as.Says)
 }
 

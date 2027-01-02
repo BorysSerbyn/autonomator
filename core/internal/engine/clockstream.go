@@ -24,6 +24,15 @@ type clockStream struct {
 
 type timeRead struct{ at, hadItsTurn, back time.Time }
 
+func (is timeRead) lastTick() time.Time {
+	if is.back.IsZero() {
+		return is.back
+	}
+	return is.at
+}
+
+const itWentBack = "it went back"
+
 func (is timeRead) after(t occurrence.Tick) timeRead {
 	is.at, is.hadItsTurn = t.At, t.Since
 	if t.ComesBack() {
@@ -79,12 +88,16 @@ func timesUp(beats ...time.Duration) streams.Lines {
 
 func readTime(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*clockStream], error) {
 	return func(n *clockStream) error {
-		is := n.read()
+		was := n.read()
+		is := was
 		is.at = time.Now()
 		for _, ev := range by.Observed {
 			if t, ticked := occurrence.TickOf(ev); ticked {
 				is = is.after(t)
 			}
+		}
+		if was.back.IsZero() || is.at.Before(was.at) {
+			n.g.state.Moved(partOf(n.Key(), itWentBack))
 		}
 		return errors.Join(n.ticked.holds(is), n.hour.holds(is.at.UTC().Format("2006-01-02T15")))
 	}, nil

@@ -74,7 +74,7 @@ func (s *Stream) shouldRun() evaluating.Input[toRun] {
 		}
 		return file.def
 	})
-	return evaluating.Of4(usable, s.status, needsOfIts(s), s.g.whoListens(s, s.name, func(n *automation) evaluating.Input[bool] { return evaluating.Of1(n.set, automationSet.listens) }),
+	return evaluating.Of4(usable, s.status, needsOfIts(s), s.whoListensNow(),
 		func(def *streamDefinition, is *statustree.Status, needs []dependsOn, listens []bool) toRun {
 			if def == nil || !slices.Contains(listens, true) || heldClosed(needs) != "" || !allTakenIn(s.needsOf(def), is.Below) || statustree.DeepestRed(is.Below...) != nil {
 				return toRun{}
@@ -82,6 +82,10 @@ func (s *Stream) shouldRun() evaluating.Input[toRun] {
 			b, _ := json.Marshal(def.Approval)
 			return toRun{of: def, key: string(b) + def.Mode, polled: def.Mode == streams.ModePoll}
 		})
+}
+
+func (s *Stream) whoListensNow() evaluating.Input[[]bool] {
+	return s.g.whoListens(s, s.name, func(n *automation) evaluating.Input[bool] { return evaluating.Of1(n.set, automationSet.listens) })
 }
 
 func (s *Stream) opens(of any) streams.Stream {

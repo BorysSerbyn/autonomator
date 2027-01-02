@@ -578,8 +578,8 @@ func TestTheShippedAppEventsStreamGivesWayToTheBuiltInOneAndAStreamOfMineStays(t
 	if o := a.graph.at(Streams, formerAppEvents); exists(shipped) || o != nil {
 		t.Fatalf("left %v, %+v", exists(shipped), o)
 	}
-	if log := started(a, formerAppEvents); exists(a.Layout.formerStreamState()) || log.Failing() != nil || log.Cursor() != "c" {
-		t.Fatalf("it reads from %q, failing of %+v", log.Cursor(), log.Failing())
+	if log := a.graph.streamLog(formerAppEvents); exists(a.Layout.formerStreamState()) || log.Cursor() != "c" {
+		t.Fatalf("it reads from %q", log.Cursor())
 	}
 
 	if err := os.Rename(mine, shipped); err != nil {
@@ -602,12 +602,12 @@ func TestTheClocksFileMovesIntoState(t *testing.T) {
 	if exists(file) {
 		t.Fatal("the file is left")
 	}
-	if l := a.graph.automation("sheet").isAt().Listening; l == nil || !l.Since.Equal(ticked) {
-		t.Fatalf("it listens from %+v, want the last tick", l)
+	if on := a.graph.automation("sheet").onSince.Load(); on == nil || !on.Since.Equal(ticked) {
+		t.Fatalf("it's on since %+v, want the last tick", on)
 	}
 	var missed []string
-	for e := range (occurrence.Listening{Schedule: "0 9 * * *", Since: since}).Replay("sheet", ticked) {
-		missed = append([]string{e.Key()}, missed...)
+	for at := range occurrence.Schedule("0 9 * * *").Back(since, ticked) {
+		missed = append([]string{occurrence.Key(at)}, missed...)
 	}
 	var gaps []string
 	for _, g := range ok(asked(a).Gaps("sheet", time.Now()))(t) {
@@ -727,21 +727,18 @@ func TestWhatAStreamHadReadMovesToItsLogOnce(t *testing.T) {
 	})
 	writeFile(t, a.Layout.Migrated(), strconv.Itoa(step))
 	a = a.reloaded(t)
-	if b, _ := os.ReadFile(a.Layout.StateOf("stream:cal")); bytes.Contains(b, []byte(`"read"`)) || a.graph.streamLog("cal").Cursor() != "c" || a.graph.streamLog("cal").Failing() == nil || a.graph.streamLog("cal").Failing().Error != "went away" {
+	if b, _ := os.ReadFile(a.Layout.StateOf("stream:cal")); bytes.Contains(b, []byte(`"read"`)) || a.graph.streamLog("cal").Cursor() != "c" {
 		t.Fatalf("it still holds what it read, or lost the rest: %s", b)
 	}
 	if quiet := ok(streams.OpenLog(a.Layout.StreamLog("quiet")))(t); quiet.Cursor() != "q" {
 		t.Fatalf("a quiet stream reads from %q", quiet.Cursor())
 	}
-	for stream, want := range map[string]int{"cal": 1, "gone": 1, "quiet": 1} {
+	for stream, want := range map[string]int{"cal": 2, "gone": 1, "quiet": 1} {
 		if files, _ := os.ReadDir(a.Layout.StreamLog(stream)); len(files) != want {
 			t.Fatalf("%s's archive: %v", stream, files)
 		}
 	}
-	if left := stillWaiting(t, a, "cal"); len(left) != 0 {
-		t.Fatalf("what it had seen is handed on again: %v", left)
-	}
-	if fresh, _ := a.graph.streamLog("cal").New([]occurrence.Observed{{ID: "a"}, {ID: "old"}}, "", time.Now(), streams.NoOne); len(fresh) != 1 || fresh[0].ID != "old" {
+	if fresh, _ := a.graph.streamLog("cal").New([]occurrence.Observed{{ID: "a"}, {ID: "old"}}, "", time.Now()); len(fresh) != 1 || fresh[0].ID != "old" {
 		t.Fatalf("what the stream saw before is still seen, and only within a week: %+v", fresh)
 	}
 }

@@ -2,11 +2,12 @@ package engine
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 func (n *automation) hearsWhatsInItsFile(def *automationDefinition) []fromOutside {
@@ -26,18 +27,6 @@ func (n *automation) hearsWhatsInItsFile(def *automationDefinition) []fromOutsid
 	return on
 }
 
-func (n *automation) nothingCame(ev occurrence.Observed) (missed occurrence.Observed, came bool) {
-	t, ticked := occurrence.TickOf(ev)
-	if !ticked || t.ComesBack() {
-		return missed, false
-	}
-	l := n.listener()
-	for _, missed = range l.NothingCame(l.MovesOn(t, n.isAt())) {
-		came = missed.Heard.After(t.Since)
-	}
-	return missed, came
-}
-
 func (n *automation) runsForWhatItHears(_ context.Context, _ *App, by sequencer.Fired) (toOutside, error) {
 	ev := by.Observed[0]
 	if ev.Stream == whatsAskedFor {
@@ -55,14 +44,16 @@ func (n *automation) isDueFor(ev occurrence.Observed) (due occurrence.Actual) {
 	switch {
 	case def == nil:
 	case ev.Stream != theClock || !ticked:
-		return n.stillOwed(occurrence.Of(n.name, occurrence.OnEvent, ev))
+		if n.takes(ev) {
+			return occurrence.Of(n.name, occurrence.OnEvent, ev)
+		}
 	case t.ComesBack():
 	case def.Config.Schedule != "":
-		if at, came := def.Config.Schedule.Within(n.name, t); came {
+		if at, came := def.Config.Schedule.Within(n.name, t); came && at.At().After(n.sinceWhenOn()) {
 			return at.Act(occurrence.OnEvent)
 		}
 	default:
-		if missed, came := n.nothingCame(ev); came {
+		if missed, some := n.nothingCame(t.At); some && !slices.ContainsFunc(n.itsJobsAreFor(), missed.Is) {
 			return occurrence.Of(n.name, occurrence.OnEvent, missed)
 		}
 	}
@@ -72,6 +63,9 @@ func (n *automation) isDueFor(ev occurrence.Observed) (due occurrence.Actual) {
 func (n *automation) takes(ev occurrence.Observed) bool {
 	def := n.whileOn()
 	if def == nil {
+		return false
+	}
+	if !n.wasOnAt(ev.At) {
 		return false
 	}
 	heardAt := ev.Heard
@@ -84,25 +78,19 @@ func (n *automation) takes(ev occurrence.Observed) bool {
 		logf("%s: %s", n.name, log)
 		return false
 	}
-	return true
+	ran, _ := n.ranBeforeWhatItsLogRemembers(ev)
+	return !ran
 }
 
 func (g *graph) lacksAutomations() bool {
 	return !g.dataFolder().looked(Hooks) && anyOf(all[*automation](g), func(n *automation) bool { return !n.TakenIn() })
 }
 
-func (g *graph) whoTakes(stream string) streams.WhoTakes {
-	return func(ev occurrence.Observed) (names []string, known bool) {
-		if g.sequencer.StillBuilds() || g.lacksAutomations() {
-			return nil, false
-		}
-		ev.Stream = stream
-		for _, h := range g.sequencer.WhoHears(stream) {
-			_, wanted := h.Wants(ev)
-			if n, is := h.(Hook).of().(*automation); is && wanted && n.takes(ev) {
-				names = append(names, n.name)
-			}
-		}
-		return names, true
+func (g *graph) handsOn(is state.News) { g.sequencer.Takes(g.sequencer.WaitsUnder(), is.Events...) }
+
+func (g *graph) onceWhoHearsItIsKnown(ctx context.Context, stream string) error {
+	if _, read := g.streamCalled(stream); read.opened.Load() == nil {
+		return nil
 	}
+	return g.state.Until(ctx, func() bool { return !g.lacksAutomations() })
 }
