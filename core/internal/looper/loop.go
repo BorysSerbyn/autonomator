@@ -4,6 +4,7 @@ import (
 	"context"
 	"iter"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/internal/dispatcher"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/internal/existing"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/internal/going"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/internal/sequencer"
@@ -18,6 +19,7 @@ type Loop struct {
 	exists      *existing.List[Thing]
 	state       *state.State
 	sequencer   *sequencer.Sequencer
+	dispatcher  *dispatcher.Dispatcher
 	listsMoved  map[*Hook]bool
 	maySayOther map[Thing]bool
 }
@@ -45,6 +47,7 @@ func New(kinds Kinds) *Loop {
 	l.state.HandsOn = func(evs []Event) { l.sequencer.Takes(l.sequencer.WaitsUnder(), evs...) }
 	l.sequencer = &sequencer.Sequencer{Going: l.Going, Stands: func(h sequencer.Hook) bool { return l.stands(hookOf(h)) }, StuckOrNot: l.seesWhatsStuck, Between: l.state.Between,
 		Changes: StateChanges, Time: string(ItsTime), Subscribed: l.hearersMoved}
+	l.dispatcher = &dispatcher.Dispatcher{Going: l.Going, Under: l.sequencer.Under, Write: l.Write, Moved: l.jobsMoved}
 	return l
 }
 

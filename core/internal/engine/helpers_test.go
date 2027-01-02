@@ -375,7 +375,7 @@ func (m *madeUp) shows(run *runstatus.Run, with *automationDefinition) error {
 		if run == nil && m.line != "" {
 			_ = n.history().drops(w, m.line)
 		}
-		n.g.disp.Shows(w, n.Key(), m, line)
+		n.g.queue.Shows(w, n.Key(), m, line)
 		return nil
 	}})
 }
@@ -383,7 +383,7 @@ func (m *madeUp) shows(run *runstatus.Run, with *automationDefinition) error {
 func (m *madeUp) ends() error {
 	defer func() {
 		close(m.over)
-		for m.of.g.disp.Busy(m.of.Key()) {
+		for m.of.g.queue.Busy(m.of.Key()) {
 			time.Sleep(time.Millisecond)
 		}
 	}()
@@ -392,7 +392,7 @@ func (m *madeUp) ends() error {
 
 func goes(n *automation, run runstatus.Run) (*madeUp, error) {
 	m := &madeUp{of: n, over: make(chan struct{})}
-	byHand := n.g.disp.Job(n.Key(), occurrence.At(n.name, occurrence.Manual, run.StartedAt), looper.Way{}, m)
+	byHand := n.g.queue.Job(n.Key(), occurrence.At(n.name, occurrence.Manual, run.StartedAt), looper.Way{}, m)
 	return m, errors.Join(n.g.inside().Does(byHand), m.shows(&run, n.definition.Load()))
 }
 
@@ -461,7 +461,7 @@ func (g *graph) startsItself(write func(w looper.Write) error) error {
 func (n *automation) waitsForNothing() bool { return n.owes().nothing() }
 
 func (g *graph) runsOrWillRun(automation string) bool {
-	return g.inside().Busy(automation) || g.disp.Busy(automationKey+automation)
+	return g.inside().Busy(automation) || g.queue.Busy(automationKey+automation)
 }
 
 func runsNow(p *pipeline, occ occurrence.Actual) {

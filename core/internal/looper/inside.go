@@ -124,12 +124,7 @@ func (in Inside) IsStuck(w Write, h *Hook, past time.Duration) error {
 
 func (in Inside) Ran(h *Hook, failed error) { h.of.ran(h, "", failed) }
 
-func (in Inside) Does(j Job) error {
-	if j.IsNone() {
-		return nil
-	}
-	return j.does(context.Background())
-}
+func (in Inside) Does(j Job) error { return in.l.dispatcher.Takes(context.Background(), j) }
 
 func (in Inside) FiresUnder(ctx context.Context, h *Hook, with ...Event) error {
 	return h.fires().Fire(ctx, Fired{Events: with})

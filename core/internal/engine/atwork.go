@@ -57,7 +57,7 @@ func (g *graph) automationsFacts() *AutomationsFacts {
 			}
 		}
 	}
-	for _, j := range g.disp.Jobs() {
+	for _, j := range g.queue.Jobs() {
 		is.Jobs = append(is.Jobs, jobFacts(j))
 	}
 	return is

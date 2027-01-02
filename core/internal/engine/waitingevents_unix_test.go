@@ -603,7 +603,7 @@ func TestAnEventPrintedAgainAfterAWeekDoesntWaitTwice(t *testing.T) {
 		t.Fatalf("waiting: %+v", waits)
 	}
 	a.graph.Between(func() {
-		for _, j := range a.graph.disp.Jobs() {
+		for _, j := range a.graph.queue.Jobs() {
 			if r := j.Work.(*automationRun); !j.Goes() && (r.entry.ID != "" || r.queuedAt != nil) {
 				t.Errorf("held up, it still has what it was shown as: %q since %v", r.entry.ID, r.queuedAt)
 			}

@@ -164,7 +164,7 @@ func (n *runHistory) turnsAwayEach(w looper.Write, away []*turnedAway) error {
 			return err
 		}
 	}
-	n.g.disp.LetsGoOfWhatsOver(w, automationKey+n.name)
+	n.g.queue.LetsGoOfWhatsOver(w, automationKey+n.name)
 	return nil
 }
 
@@ -244,7 +244,7 @@ func (n *automation) jobFor(why occurrence.Actual, asked any) looper.Job {
 }
 
 func (r *automationRun) asAJob() looper.Job {
-	return r.g.disp.Job(r.n.Key(), r.occ, r.n.way(r.occ), r)
+	return r.g.queue.Job(r.n.Key(), r.occ, r.n.way(r.occ), r)
 }
 
 func (n *automation) way(why occurrence.Actual) looper.Way {

@@ -24,7 +24,7 @@ type graph struct {
 	mcp           ServeMCP
 	saving        sync.Mutex
 	untaken       untakenStates
-	disp          *looper.Dispatcher[occurrence.Actual, history.Entry]
+	queue         *looper.Queue[occurrence.Actual, history.Entry]
 	stopsFor      func(why error)
 }
 

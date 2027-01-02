@@ -537,7 +537,7 @@ func (r *automationRun) shownNoMore(w looper.Write) {
 }
 
 func (r *automationRun) nowShows(w looper.Write, line *history.Entry) {
-	r.g.disp.Shows(w, r.n.Key(), r, line)
+	r.g.queue.Shows(w, r.n.Key(), r, line)
 }
 
 func (r *automationRun) applies(m Mutation) {

@@ -147,22 +147,6 @@ func (h *Hook) hears() (to []sequencer.Topic, restsOn []string) {
 	return to, restsOn
 }
 
-type Job struct {
-	does  func(ctx context.Context) error
-	asked string
-}
-
-func Do(does func(ctx context.Context) error) Job { return Job{does: does} }
-
-func (j Job) OnceFor(request string) Job {
-	j.asked = request
-	return j
-}
-
-func (j Job) IsNone() bool { return j.does == nil }
-
-func (j Job) putOut() puts { return puts{j.does, j.asked} }
-
 func writes[T Thing](of T, change Change[T]) puts {
 	if change == nil {
 		return puts{}
@@ -173,4 +157,12 @@ func writes[T Thing](of T, change Change[T]) puts {
 			return n.itsOwn(w, func() error { return change(w, of) })
 		})
 	}}
+}
+
+func dispatches(of Thing, j Job) puts {
+	is := puts{asked: j.Asked()}
+	if !j.IsNone() {
+		is.out = func(ctx context.Context) error { return of.node().loop.dispatcher.Takes(ctx, j) }
+	}
+	return is
 }

@@ -29,7 +29,7 @@ type (
 	itsWork = looper.Work[occurrence.Actual]
 )
 
-func (n *automation) jobs() []itsJob { return n.g.disp.JobsOf(n.Key()) }
+func (n *automation) jobs() []itsJob { return n.g.queue.JobsOf(n.Key()) }
 
 func (n *automation) hasWaiting(what func(w itsWork) bool) bool {
 	return slices.ContainsFunc(n.jobs(), func(j itsJob) bool { return j.Waits() && what(j.Work) })

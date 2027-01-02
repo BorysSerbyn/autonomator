@@ -17,5 +17,5 @@ type lastChanged struct {
 }
 
 func (g *graph) changedLast() (lastChanged, error) {
-	return lastChanged{g.theApp().LastChanges().MovedAt(), g.disp.Changed()}, nil
+	return lastChanged{g.theApp().LastChanges().MovedAt(), g.queue.Changed()}, nil
 }

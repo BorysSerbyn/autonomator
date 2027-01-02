@@ -49,12 +49,12 @@ func lately[Why For[Why], Shown any](over []Listed[Why, Shown]) []Listed[Why, Sh
 	return slices.DeleteFunc(slices.Clone(over[max(0, len(over)-mostLately):]), func(was Listed[Why, Shown]) bool { return time.Since(was.Taken) >= Lately })
 }
 
-func (d *Dispatcher[Why, Shown]) Jobs() []Listed[Why, Shown] {
-	d.mu.Lock()
-	defer d.mu.Unlock()
+func (q *Queue[Why, Shown]) Jobs() []Listed[Why, Shown] {
+	q.mu.Lock()
+	defer q.mu.Unlock()
 	var goes, queued, waits []Listed[Why, Shown]
-	for _, t := range d.targets {
-		for _, is := range d.listed(t) {
+	for _, t := range q.targets {
+		for _, is := range q.listed(t) {
 			switch {
 			case is.Goes():
 				goes = append(goes, is)
@@ -69,16 +69,16 @@ func (d *Dispatcher[Why, Shown]) Jobs() []Listed[Why, Shown] {
 	slices.SortFunc(goes, byTaken)
 	slices.SortFunc(queued, func(a, b Listed[Why, Shown]) int { return cmp.Compare(a.Place, b.Place) })
 	slices.SortFunc(waits, byTaken)
-	return slices.Concat(goes, queued, waits, lately(d.over))
+	return slices.Concat(goes, queued, waits, lately(q.over))
 }
 
-func (d *Dispatcher[Why, Shown]) JobsOf(of string) []Listed[Why, Shown] {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	return d.listed(d.targets[of])
+func (q *Queue[Why, Shown]) JobsOf(of string) []Listed[Why, Shown] {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.listed(q.targets[of])
 }
 
-func (d *Dispatcher[Why, Shown]) listed(t *target[Why, Shown]) (each []Listed[Why, Shown]) {
+func (q *Queue[Why, Shown]) listed(t *target[Why, Shown]) (each []Listed[Why, Shown]) {
 	if t == nil {
 		return nil
 	}
@@ -88,7 +88,7 @@ func (d *Dispatcher[Why, Shown]) listed(t *target[Why, Shown]) (each []Listed[Wh
 	if t.queued != nil {
 		is := t.queued.listed(Queued)
 		is.Place = 1
-		for _, other := range d.queue {
+		for _, other := range q.queued {
 			if order(other, t.queued) < 0 {
 				is.Place++
 			}

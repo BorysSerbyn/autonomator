@@ -291,7 +291,7 @@ func TestStoppingARunWaitingForItsTurn(t *testing.T) {
 	if out, err := p.stopAsked(context.Background(), "second"); err != nil || out.Outcome != runstatus.OutcomeStopped || !strings.Contains(out.Reason, "while waiting for its turn") {
 		t.Fatalf("stopped: %+v %v", out, err)
 	}
-	if p.a.graph.disp.Busy(automationKey + "second") {
+	if p.a.graph.queue.Busy(automationKey + "second") {
 		t.Fatal("still queued after being stopped")
 	}
 	if _, err := p.stopAsked(context.Background(), "second"); err == nil {
@@ -388,7 +388,7 @@ func jobsSayWhatFor(t *testing.T, a *App) (isFor func(events ...int)) {
 		t.Helper()
 		var each []int
 		a.graph.Between(func() {
-			for _, j := range a.graph.disp.Jobs() {
+			for _, j := range a.graph.queue.Jobs() {
 				each = append(each, len(jobFacts(j).Events))
 			}
 		})

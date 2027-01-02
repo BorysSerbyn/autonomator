@@ -60,7 +60,7 @@ const (
 )
 
 type recorder struct {
-	d       *Dispatcher[parcels, string]
+	q       *Queue[parcels, string]
 	told    []string
 	mu      sync.Mutex
 	ran     []string
@@ -99,7 +99,7 @@ func (w *work) Dropped(state.Write, error)    { w.r.notes(&w.r.dropped, w.label)
 func newRecorder() *recorder {
 	r := &recorder{gates: map[string]chan struct{}{}}
 	var oneAtATime sync.Mutex
-	r.d = New[parcels, string](In{Going: &going.Count{}, Under: context.Background, Moved: func(jobsOf ...string) { r.told = append(r.told, jobsOf...) },
+	r.q = NewQueue[parcels, string](&Dispatcher{Going: &going.Count{}, Under: context.Background, Moved: func(jobsOf ...string) { r.told = append(r.told, jobsOf...) },
 		Write: func(_ context.Context, write func(w state.Write) error) error {
 			oneAtATime.Lock()
 			defer oneAtATime.Unlock()
@@ -118,7 +118,7 @@ func (r *recorder) notes(in *[]string, what string) {
 func (r *recorder) takes(jobs ...given) {
 	for _, j := range jobs {
 		j.work.r = r
-		_ = Takes(context.Background(), r.d, j.work.of, j.why, j.way, j.work)
+		_ = r.q.dispatcher.Takes(context.Background(), r.q.Job(j.work.of, j.why, j.way, j.work))
 	}
 }
 
@@ -190,7 +190,7 @@ func TestOneJobOfAThingAtATimeInOrder(t *testing.T) {
 	r.takes(jobOf("a", "a1", beside))
 	r.takes(jobOf("a", "a2", beside))
 	r.takes(jobOf("a", "a3", beside))
-	if !r.d.Busy("a") {
+	if !r.q.Busy("a") {
 		t.Fatal("a isn't busy while it runs")
 	}
 	if ran, _ := r.got(); len(ran) != 0 {
@@ -198,11 +198,11 @@ func TestOneJobOfAThingAtATimeInOrder(t *testing.T) {
 	}
 	close(g)
 	waitFor(t, func() bool { ran, _ := r.got(); return len(ran) == 3 })
-	r.d.in.Going.Wait()
+	r.q.dispatcher.Going.Wait()
 	if ran, _ := r.got(); !slices.Equal(ran, []string{"a1", "a2", "a3"}) {
 		t.Fatalf("ran %v", ran)
 	}
-	if r.d.Busy("a") {
+	if r.q.Busy("a") {
 		t.Fatal("a is still busy")
 	}
 }
@@ -221,7 +221,7 @@ func TestQueueAndParallel(t *testing.T) {
 		t.Fatalf("queued runs didn't wait their turn: %v", ran)
 	}
 	close(g)
-	r.d.in.Going.Wait()
+	r.q.dispatcher.Going.Wait()
 	if ran, _ := r.got(); !slices.Equal(ran, []string{"side", "first", "tight", "loose"}) {
 		t.Fatalf("ran %v", ran)
 	}
@@ -240,12 +240,12 @@ func TestPendingCapAndDrop(t *testing.T) {
 	if _, full := r.got(); len(full) != 2 {
 		t.Fatalf("%d too many, want 2", len(full))
 	}
-	dropped := r.d.Drop(context.Background(), "a", context.Canceled)
+	dropped := r.q.Drop(context.Background(), "a", context.Canceled)
 	if _, all := r.got(); dropped != mostPending || all[2] != "more 0" {
 		t.Fatalf("dropped %d, want the %d waiting behind the running one", dropped, mostPending)
 	}
 	close(g)
-	r.d.in.Going.Wait()
+	r.q.dispatcher.Going.Wait()
 	if ran, _ := r.got(); !slices.Equal(ran, []string{"first"}) {
 		t.Fatalf("what waited still ran after Drop: %v", ran)
 	}
@@ -255,11 +255,11 @@ func TestPendingCapAndDrop(t *testing.T) {
 	r2.takes(jobOf("x", "x", inLine))
 	waitFor(t, func() bool { r2.mu.Lock(); defer r2.mu.Unlock(); return slices.Contains(r2.started, "x") })
 	r2.takes(jobOf("y", "y", inLine))
-	if d := r2.d.Drop(context.Background(), "y", context.Canceled); d != 1 || !slices.Equal(r2.queued, []string{"y"}) {
+	if d := r2.q.Drop(context.Background(), "y", context.Canceled); d != 1 || !slices.Equal(r2.queued, []string{"y"}) {
 		t.Fatalf("dropped %d, and queued %v", d, r2.queued)
 	}
 	close(g2)
-	r2.d.in.Going.Wait()
+	r2.q.dispatcher.Going.Wait()
 	if ran, _ := r2.got(); !slices.Equal(ran, []string{"x"}) {
 		t.Fatalf("ran %v", ran)
 	}
@@ -274,7 +274,7 @@ func TestWhatsTakenTogetherIsOrderedToo(t *testing.T) {
 		t.Fatalf("queued %v", r.queued)
 	}
 	close(g)
-	r.d.in.Going.Wait()
+	r.q.dispatcher.Going.Wait()
 	if ran, _ := r.got(); !slices.Equal(ran, []string{"tight", "mid", "loose"}) {
 		t.Fatalf("ran %v", ran)
 	}
@@ -288,7 +288,7 @@ func TestWhatGoesStaleSoonestGoesFirst(t *testing.T) {
 	r.takes(jobAt("routine", inLine, time.Now().Add(-55*time.Minute), "routine"))
 	r.takes(jobOf("hook", "hook", staleAfter(10*time.Minute)))
 	close(g)
-	r.d.in.Going.Wait()
+	r.q.dispatcher.Going.Wait()
 	if ran, _ := r.got(); !slices.Equal(ran, []string{"first", "routine", "hook"}) {
 		t.Fatalf("ran %v", ran)
 	}
@@ -302,7 +302,7 @@ func TestAnEventDatedAheadDoesntWaitBehindEverything(t *testing.T) {
 	r.takes(jobAt("routine", inLine, time.Now().Add(-45*time.Minute), "routine"))
 	r.takes(jobAt("hook", staleAfter(10*time.Minute), time.Now().Add(time.Hour), "ahead", "later"))
 	close(g)
-	r.d.in.Going.Wait()
+	r.q.dispatcher.Going.Wait()
 	if ran, _ := r.got(); !slices.Equal(ran, []string{"first", "ahead+later", "routine"}) {
 		t.Fatalf("ran %v", ran)
 	}
@@ -319,7 +319,7 @@ func TestTheLatestTakesThePlaceOfWhatWaitsAndWhatGoesAfterOthersIsLast(t *testin
 	r.takes(jobOf("h", "last of all", Way{AfterOthers: true}))
 	r.takes(jobOf("h", "by hand", beside))
 	close(g)
-	r.d.in.Going.Wait()
+	r.q.dispatcher.Going.Wait()
 	if ran, gaveWay := r.got(); !slices.Equal(ran, []string{"first", "due " + strconv.Itoa(mostPending), "by hand", "last of all"}) || len(gaveWay) != mostPending || gaveWay[0] != "due 0" {
 		t.Fatalf("ran %v, and %v gave way", ran, gaveWay)
 	}
@@ -330,10 +330,10 @@ func TestStoppingAJobWaitsForItToEnd(t *testing.T) {
 	r.gate("c")
 	r.takes(jobOf("h", "c", beside))
 	waitFor(t, func() bool { r.mu.Lock(); defer r.mu.Unlock(); return slices.Contains(r.started, "c") })
-	if !r.d.Stop(context.Background(), "h", context.Canceled) || r.d.Busy("h") {
+	if !r.q.Stop(context.Background(), "h", context.Canceled) || r.q.Busy("h") {
 		t.Fatal("stopping the run didn't wait for it to end")
 	}
-	if r.d.Stop(context.Background(), "h", context.Canceled) {
+	if r.q.Stop(context.Background(), "h", context.Canceled) {
 		t.Fatal("stopped an automation with no run")
 	}
 }
@@ -346,7 +346,7 @@ func TestAJobAskedForAgainAsItEndsGetsAnotherTurn(t *testing.T) {
 		}
 	}
 	r.takes(jobOf("brief", "b1", beside))
-	r.d.in.Going.Wait()
+	r.q.dispatcher.Going.Wait()
 	if turns != 2 {
 		t.Fatalf("%d turns", turns)
 	}
@@ -358,11 +358,11 @@ func TestWhatAJobLeavesToDoHoldsUpItsOwnThingButNotTheOthers(t *testing.T) {
 	first.work.left = func(context.Context) { <-over }
 	r.takes(first, jobOf("h", "again", inLine), jobOf("other", "other", inLine))
 	waitFor(t, func() bool { ran, _ := r.got(); return slices.Equal(ran, []string{"first", "other"}) })
-	if r.d.Stop(context.Background(), "h", context.Canceled) || !r.d.Busy("h") {
+	if r.q.Stop(context.Background(), "h", context.Canceled) || !r.q.Busy("h") {
 		t.Fatal("a run that's over was stopped, or its target let go of")
 	}
 	close(over)
-	r.d.in.Going.Wait()
+	r.q.dispatcher.Going.Wait()
 	if ran, _ := r.got(); !slices.Equal(ran, []string{"first", "other", "again"}) {
 		t.Fatalf("ran %v", ran)
 	}
@@ -372,9 +372,9 @@ func TestWhoHearsTheJobsOfAThingIsToldWhenOneIsOverOrDropped(t *testing.T) {
 	r := newRecorder()
 	first := r.gate("first")
 	r.takes(jobOf("sheet", "first", beside), jobOf("sheet", "second", beside))
-	r.d.Drop(context.Background(), "sheet", context.Canceled)
+	r.q.Drop(context.Background(), "sheet", context.Canceled)
 	close(first)
-	r.d.in.Going.Wait()
+	r.q.dispatcher.Going.Wait()
 	if !slices.Equal(r.told, []string{"sheet", "sheet"}) {
 		t.Fatalf("told of %q", r.told)
 	}
@@ -392,28 +392,28 @@ func TestAJobWhoseAllIsTakenNeverBegins(t *testing.T) {
 	taken.Store(true)
 	r.takes(takenAlong("comes once it's taken"))
 	close(first)
-	r.d.in.Going.Wait()
+	r.q.dispatcher.Going.Wait()
 	r.takes(takenAlong("comes as none goes"))
-	r.d.in.Going.Wait()
-	if ran, _ := r.got(); !slices.Equal(ran, []string{"first", "last"}) || r.d.Busy("h") {
+	r.q.dispatcher.Going.Wait()
+	if ran, _ := r.got(); !slices.Equal(ran, []string{"first", "last"}) || r.q.Busy("h") {
 		t.Fatalf("ran %v", ran)
 	}
 }
 
 func TestAJobRunsOnlyOnceWhatItStartsWithIsWritten(t *testing.T) {
-	r, standing := newRecorder(), func(d *Dispatcher[parcels, string]) Standing { return d.JobsOf("h")[0].Standing }
+	r, standing := newRecorder(), func(d *Queue[parcels, string]) Standing { return d.JobsOf("h")[0].Standing }
 	var was []Standing
 	refused := errors.New("the disk is full")
 	r.takes(given{work: &work{of: "h", tries: func(starts Starts) {
-		was = append(was, standing(r.d))
+		was = append(was, standing(r.q))
 		if err := starts(func(state.Write) error { return refused }); err != refused {
 			t.Errorf("it's told %v", err)
 		}
-		was = append(was, standing(r.d))
+		was = append(was, standing(r.q))
 		_ = starts(func(state.Write) error { return nil })
-		was = append(was, standing(r.d))
+		was = append(was, standing(r.q))
 	}}})
-	r.d.in.Going.Wait()
+	r.q.dispatcher.Going.Wait()
 	if !slices.Equal(was, []Standing{Starting, Starting, Running}) {
 		t.Fatalf("it was %v", was)
 	}
@@ -424,18 +424,18 @@ func TestAListOfJobsKeepsWhatEachWasShownAs(t *testing.T) {
 	j := jobOf("h", "a", Way{})
 	shows := func(is *string) func(state.Write) error {
 		return func(w state.Write) error {
-			r.d.Shows(w, "h", j.work, is)
+			r.q.Shows(w, "h", j.work, is)
 			return nil
 		}
 	}
 	j.work.tries = func(starts Starts) {
 		_ = starts(shows(new("going")))
-		was := r.d.JobsOf("h")
-		_ = r.d.in.Write(context.Background(), shows(nil))
-		if *was[0].Shown != "going" || r.d.JobsOf("h")[0].Shown != nil {
-			t.Errorf("it was shown as %v, and now as %v", was[0].Shown, r.d.JobsOf("h")[0].Shown)
+		was := r.q.JobsOf("h")
+		_ = r.q.dispatcher.Write(context.Background(), shows(nil))
+		if *was[0].Shown != "going" || r.q.JobsOf("h")[0].Shown != nil {
+			t.Errorf("it was shown as %v, and now as %v", was[0].Shown, r.q.JobsOf("h")[0].Shown)
 		}
 	}
 	r.takes(j)
-	r.d.in.Going.Wait()
+	r.q.dispatcher.Going.Wait()
 }

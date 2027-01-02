@@ -12,7 +12,7 @@ func (n *automation) runsWhatItMissed() looper.Job {
 	if def == nil || !n.mayRunByItself() || !n.isWithin(def.Config.Rate, time.Now()) {
 		return looper.Job{}
 	}
-	if goesOn := n.g.disp.GoesOn(n.Key()); !goesOn.IsNone() {
+	if goesOn := n.g.queue.GoesOn(n.Key()); !goesOn.IsNone() {
 		return goesOn
 	}
 	missed := n.hasMissed()

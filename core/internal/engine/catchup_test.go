@@ -492,7 +492,7 @@ func TestACatchUpDoesntAskTwiceForAGapWhoseRunShowsNoLineYet(t *testing.T) {
 	n := a.graph.automation("sheet")
 	held := make(holdsItsTurn)
 	first := n.toCatchUpOn()[0].occurrence(n.name)
-	must(t, a.graph.inside().Does(a.graph.disp.Job(n.Key(), first, n.way(first), held)))
+	must(t, a.graph.inside().Does(a.graph.queue.Job(n.Key(), first, n.way(first), held)))
 	must(t, a.graph.inside().Does(n.catchesUpOnItsGaps()))
 	var asked []string
 	for _, j := range n.jobs() {

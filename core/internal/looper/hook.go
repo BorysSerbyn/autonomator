@@ -29,13 +29,13 @@ func Unawaited[T Thing](of T, d Deed, decide Deciding[T], on FromInside) *Hook {
 
 func Actuator(of Thing, d Deed, p Pace, act func() Job, on FromState) *Hook {
 	return of.node().hook(sequencer.Actuator, d.Paced(p), evaluating.Fixed([]trigger{on.trigger}), func(context.Context, Fired) (puts, error) {
-		return act().putOut(), nil
+		return dispatches(of, act()), nil
 	})
 }
 
 func Automator(of Thing, d Deed, start func(by Fired) Job, on evaluating.Input[[]FromOutside]) *Hook {
 	return of.node().hook(sequencer.Automator, d, evaluating.Of1(on, heardOutside), func(_ context.Context, by Fired) (puts, error) {
-		return start(by).putOut(), nil
+		return dispatches(of, start(by)), nil
 	})
 }
 
@@ -59,12 +59,12 @@ func Reporter[V any](of Thing, d Deed, tell Telling[V], on FromEvaluator[V]) *Ho
 		if each == nil {
 			return puts{}, nil
 		}
-		return Do(func(context.Context) error {
+		return dispatches(of, Do(func(context.Context) error {
 			for _, does := range each {
 				does()
 			}
 			return nil
-		}).putOut(), nil
+		})), nil
 	})
 }
 

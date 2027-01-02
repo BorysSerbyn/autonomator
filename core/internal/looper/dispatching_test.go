@@ -50,7 +50,7 @@ func (w *welcome) Does(ctx context.Context, starts looper.Starts) (left looper.L
 
 func TestAHooksJobsWaitTheirTurnShowAsStateAndStopWithTheLoop(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		var jobs *looper.Dispatcher[guests, string]
+		var jobs *looper.Queue[guests, string]
 		var bell looper.Stream[string] = "bell"
 		opens, began, welcomed, stood := make(chan struct{}), make(chan guests, 10), make(chan guests, 10), make(chan []looper.Standing, 100)
 		l := built(t, &house{also: func(h *house) {
@@ -66,7 +66,7 @@ func TestAHooksJobsWaitTheirTurnShowAsStateAndStopWithTheLoop(t *testing.T) {
 				return looper.Do(func(context.Context) error { stood <- each; return nil })
 			}, looper.ChangeToIts(h, looper.TheJobs))
 		}})
-		jobs = looper.NewDispatcher[guests, string](l, looper.MostJobs{Pending: 5, HeldUp: 5})
+		jobs = looper.NewQueue[guests, string](l, looper.MostJobs{Pending: 5, HeldUp: 5})
 		ctx, stop := context.WithCancel(t.Context())
 		l.RunsUnder(ctx)
 		if _, err := l.Begins(ctx); err != nil {
