@@ -385,7 +385,7 @@ func TestTheDaemonCatchesUpUntilStopped(t *testing.T) {
 	if err := NewClient(a.Layout).StartCatchUp(ctx, "sheet", nil); err == nil {
 		t.Fatal("a second catch-up started while one runs")
 	}
-	stopped, err := NewClient(a.Layout).Stop(ctx, "sheet")
+	stopped, err := NewClient(a.Layout).Stop(ctx, "sheet", false)
 	if err != nil || stopped.Outcome != runstatus.OutcomeStopped || stopped.Reason != "its catch-up stopped; the gaps it didn't run stay gaps" {
 		t.Fatalf("stopped: %+v %v", stopped, err)
 	}
@@ -471,36 +471,4 @@ func TestACatchUpIsOverWithItsLastGapWhateverElseRuns(t *testing.T) {
 	if told := notificationsOf(t, a); len(told) != 1 || !strings.Contains(told[0].Title, "Caught up 0 of ") {
 		t.Fatalf("told %+v", told)
 	}
-}
-
-type holdsItsTurn chan struct{}
-
-func (h holdsItsTurn) Does(context.Context, looper.Starts) looper.Left { <-h; return looper.Left{} }
-func (holdsItsTurn) NothingLeft() bool                                 { return false }
-func (holdsItsTurn) MayBegin() bool                                    { return true }
-func (holdsItsTurn) IsFor(occurrence.Actual)                           {}
-func (h holdsItsTurn) HeldUp() looper.Work[occurrence.Actual]          { return h }
-func (holdsItsTurn) Queued(looper.Write, time.Time)                    {}
-func (holdsItsTurn) Dropped(looper.Write, error)                       {}
-
-func TestACatchUpDoesntAskTwiceForAGapWhoseRunShowsNoLineYet(t *testing.T) {
-	a := testApp(t)
-	addOnEvents(t, a, "sheet", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\neach-run: stands-alone\n", "true\n")
-	setEnabled(t, a, "sheet", true)
-	occ := hourlyGaps(t, a, "sheet", 3)
-	must(t, a.requestCatchUp(t.Context(), "sheet", nil))
-	n := a.graph.automation("sheet")
-	held := make(holdsItsTurn)
-	first := n.toCatchUpOn()[0].occurrence(n.name)
-	must(t, a.graph.inside().Does(a.graph.queue.Job(n.Key(), first, n.way(first), held)))
-	must(t, a.graph.inside().Does(n.catchesUpOnItsGaps()))
-	var asked []string
-	for _, j := range n.jobs() {
-		asked = append(asked, j.Why.Key())
-	}
-	if !slices.Equal(asked, occ[:2]) {
-		t.Errorf("it asked for %s, of %v", asked, occ)
-	}
-	close(held)
-	a.graph.Going.Wait()
 }

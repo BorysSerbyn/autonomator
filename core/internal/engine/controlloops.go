@@ -45,7 +45,7 @@ func (n *automation) Tend() {
 	looper.Actuator(n, looper.Does("make the ping address of automation "+n.name).Shortly("make its ping address"), looper.Pace{RetryAfter: pingIDRetry}, n.makesItsPing, looper.ChangeTo(n).OnlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hearsPings)))
 	looper.Covers(n, howCatchUpsWent, looper.ChangeToWhatIts(n, &n.caughtUp))
 	g.judgesAutomation(n)
-	looper.Controller(n, looper.Does("say that automation "+n.name+" still owes something once it may run").Shortly("say it still owes something once it may run"), n.saysItStillOwes, looper.OutputOf(n.status))
+	n.holdsWhatCantRun()
 }
 
 func (n *automation) automates() {
@@ -55,7 +55,13 @@ func (n *automation) automates() {
 func (n *automation) makesUpForWhatItMissed() {
 	its := &runHistory{name: n.name}
 	n.runsMissed = looper.Actuator(n, looper.Does("run what automation "+n.name+" missed").Shortly("run what it missed"), looper.Pace{}, n.runsWhatItMissed,
-		looper.Covers(n, looper.ChangeToIts(n, "what it may have missed").ShownAsOf(its), looper.ChangeToIts(n, stillOwes), looper.ChangeToIts(n, theJobs), looper.ChangeToIts(its, theRuns), looper.ChangeToIts(its, theUnfiled)))
+		looper.Covers(n, looper.ChangeToIts(n, "what it may have missed").ShownAsOf(its), looper.ChangeToIts(n, stillOwes), looper.ChangeToIts(n, HowItsSet), looper.ChangeToIts(n, theJobs), looper.ChangeToIts(its, theRuns), looper.ChangeToIts(its, theUnfiled)))
+}
+
+func (n *automation) holdsWhatCantRun() {
+	its, app := &runHistory{name: n.name}, n.g.theApp()
+	looper.Controller(n, looper.Does("hold the runs of automation "+n.name+" while they can't start, and let them go once they can").Shortly("hold its runs while they can't start"), n.holdsItsJobs,
+		looper.Covers(n, looper.ChangeToIts(n, "what its runs wait for").ShownAsOf(n), looper.ChangeToIts(n, TheStatus), looper.ChangeToWhatIts(app, &app.heardAll), looper.ChangeToIts(n, theJobs), looper.ChangeToIts(n, stillOwes), looper.ChangeTo(n), looper.ChangeToIts(its, theUnfiled), looper.ChangeToIts(its, theGaps)))
 }
 
 func (n *automation) catchesUpWhenAsked() {
@@ -72,6 +78,7 @@ func (n *runHistory) Tend() {
 	of.name = n.name
 	n.looker = looper.Controller(n, looper.Does("look back for the gaps of automation "+n.name).Shortly("look back for its gaps"), n.looksBackForGaps, looper.ChangeTo(of))
 	looper.Controller(n, looper.Does("turn away what automation "+n.name+" won't run").Shortly("turn away what it won't run"), n.turnsAwayWhatWontRun, looper.Covers(n, looper.ChangeToIts(n, "what it may not run any more").ShownAsOf(of), looper.ChangeToIts(of, theJobs), looper.ChangeToIts(of, stillOwes), looper.ChangeTo(of)))
+	looper.Controller(n, looper.Does("put on record what automation "+n.name+" runs").Shortly("put its runs on record"), n.putsItsRunsOnRecord, looper.ChangeToIts(of, looper.TheirTurns))
 	looper.Controller(n, looper.Does("end the runs of automation "+n.name+" that a crash cut off").Shortly("end what a crash cut off"), n.endsWhatACrashCutOff, looper.ChangeToIts(n, theRuns))
 	looper.Controller(n, looper.Does("look whether the history of automation "+n.name+" can be saved again").Shortly("look whether it can be saved").Paced(looper.Pace{AtMostEvery: fileAgain}), n.looksWhetherItCanBeSaved, looper.ChangeToIts(n, theUnfiled))
 	g.prunes(n, looper.Does("prune the history of automation "+n.name).Shortly("prune it"), n.prune)

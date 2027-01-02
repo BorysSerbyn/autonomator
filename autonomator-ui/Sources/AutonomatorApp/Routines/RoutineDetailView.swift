@@ -104,7 +104,7 @@ struct RoutineDetailView: View {
             Button(role: .destructive, action: model.stop) {
                 PendingLabel(pending: model.pending, actions: ["stop"], title: stop.label, systemImage: "stop.fill")
             }
-            .help("Stop the run in progress (or waiting for its turn); it's recorded as stopped")
+            .help("Stop the run in progress, or the next one waiting for its turn; it's recorded as stopped")
         } else if model.can("fire") || model.can("fire-dry-run") {
             Button {
                 firing = true
@@ -140,7 +140,7 @@ struct RoutineDetailView: View {
         if model.resolvable {
             ResolveButton(resolve: model.resolve)
         }
-        if let detail = model.detail {
+        if let detail = model.detail, !model.can("stop") || !model.can("pause") {
             StateToggle(
                 row: detail, pending: model.pending, turnOn: model.startTurnOn, setPaused: model.setPaused)
         }

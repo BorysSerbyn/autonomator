@@ -57,7 +57,7 @@ func TestAnAutomationsGraphFollowsItsJobs(t *testing.T) {
 	one := room
 	one.Graph = "standup"
 	d = shows(one, "its second job", func(d *runstatus.Followed) bool {
-		return says(d, "Dry run", "held", "Stops by", "its prompt", "A manual ask")
+		return says(d, "Dry run", "Queue", "Stops by", "its prompt", "A manual ask")
 	})
 	if s := d.Shown; s == nil || len(s.Play.Lights) < 3 {
 		t.Errorf("a manual ask goes through its trigger and its hook, and it plays %+v", s)
@@ -99,7 +99,7 @@ func TestTheAutomationsAreDrawnForTheirRoom(t *testing.T) {
 		}
 	}
 	hooked := views.Following(some)(runstatus.FollowedAsked{Graph: "standup", Width: 760, Height: 723}).Graph.Followed
-	if !says(hooked, "A letter arrived", "None by 09:00", "A manual ask", "run it", "run what it missed", "show its 4 triggers") {
+	if !says(hooked, "A letter arrived", "None by 09:00", "A manual ask", "run it", "run what it missed", "show its 5 triggers") {
 		t.Errorf("its hooks are drawn as %q", textsOf(hooked))
 	}
 	for name, facts := range map[string]*engine.StatusFacts{"nothing yet": nothingYet, "some": some, "many": many} {
@@ -242,12 +242,12 @@ func TestServeTellsOfAJobThatsHeld(t *testing.T) {
 func jobsOf(each []engine.AutomationAtWork) (jobs []engine.JobFacts) {
 	now := time.Now()
 	for i, one := range each {
-		j := engine.JobFacts{Of: one.Name, Taken: now.Add(time.Duration(i)), Came: now, For: now, SetOffBy: engine.SetOffByAnEvent, Events: []string{"mail.arrived"}, Stands: engine.Queued, Place: i}
+		j := engine.JobFacts{Of: one.Name, Came: now.Add(time.Duration(i)), For: now, SetOffBy: engine.SetOffByAnEvent, Events: []string{"mail.arrived"}, Stands: engine.Queued, Place: i}
 		if i == 0 {
 			j.Stands, j.Runs = engine.Running, &engine.RunsFacts{Since: now, StopsBy: now, Folder: "/data/one", Uses: []string{"calendar"}}
 		}
 		held := j
-		held.Taken, held.Stands, held.SetOffBy = j.Taken.Add(time.Hour), engine.Held, engine.SetOffByAGap
+		held.Came, held.Stands, held.SetOffBy = j.Came.Add(time.Hour), engine.Held, engine.SetOffByAGap
 		jobs = append(jobs, j, held)
 	}
 	return jobs

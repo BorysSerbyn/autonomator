@@ -245,7 +245,7 @@ func TestAnAppThatWontOpenIsTriedOnceByEachThatBeginsToNeedIt(t *testing.T) {
 func TestNothingBeginsOnAThingThatsToGo(t *testing.T) {
 	a := testApp(t)
 	photosApp(t, a)
-	x := trustedProgram(t, a, "backup", "", "true\n")
+	trustedProgram(t, a, "backup", "", "true\n")
 	setEnabled(t, a, "backup", true)
 	p, g := pipelineOf(t, a), a.graph
 	p.a.graph.Going.Wait()
@@ -276,11 +276,11 @@ func TestNothingBeginsOnAThingThatsToGo(t *testing.T) {
 	if g.thingAt(n.Key()) == nil || g.thingAt(e.Key()) == nil {
 		t.Fatal("they're gone already, so this tests nothing")
 	}
-	runs := g.startsItself(func(w looper.Write) error {
-		return (&automationRun{g: g, n: n, def: x, needs: n.actionNeeds(x), prepared: true, occ: occurrence.At("backup", occurrence.Manual, time.Now())}).startsNow(t.Context(), w)
-	})
+	ask := newRunAsk(t.Context(), occurrence.At("backup", occurrence.Manual, time.Now()), false, "", io.Discard)
+	must(t, g.Write(t.Context(), func(w looper.Write) error { n.queues(w, n.runFor(ask), ask.occ, ""); return nil }))
 	claims := g.apply(&appsClaimed{by: n, hold: []*ExternalApp{e}})
 	letsGo()
+	_, runs := ask.wait(t.Context())
 	if err := g.OnceBuilt(t.Context()); err != nil {
 		t.Fatal(err)
 	}

@@ -7,26 +7,23 @@ import (
 )
 
 func (n *automation) catchesUpOnItsGaps() looper.Job {
-	asks := n.toldOfGaps().CatchUp
-	if asks == nil || !n.mayRunByItself() || n.hasWaiting(isACatchUp) {
+	asks, def := n.toldOfGaps().CatchUp, n.runnable()
+	if asks == nil || def == nil || n.mayRun(def, false) != nil || n.g.Stops() {
 		return looper.Job{}
 	}
-	jobs := n.jobs()
-	for _, gap := range n.toCatchUpOn() {
-		if !slices.ContainsFunc(jobs, func(j itsJob) bool { return j.Why.CatchesUp() && j.Why.Key() == gap.Key() }) {
-			return n.runForGap(gapToRun{gap, asks.Asked}).asAJob()
+	return n.g.queue.Job(func(w looper.Write) error {
+		jobs, left := n.jobs(), n.toCatchUpOn()
+		if slices.ContainsFunc(jobs, isACatchUp) || len(left) == 0 {
+			return nil
 		}
-	}
-	return looper.Job{}
+		r := n.runFor(nil)
+		r.gap, r.entry.AskedAt = &gapToRun{left[0], asks.Asked}, &asks.Asked
+		n.queues(w, r, left[0].occurrence(n.name), n.holdsUp(r))
+		return nil
+	})
 }
 
-func isACatchUp(w itsWork) bool {
-	r, is := w.(*automationRun)
-	return is && r.gap != nil
-}
-
-func (n *automation) runForGap(gap gapToRun) *automationRun {
-	r := n.runFor(gap.occurrence(n.name), nil)
-	r.gap, r.entry.AskedAt = &gap, &gap.asked
-	return r
+func isACatchUp(j itsJob) bool {
+	r := runIn(j)
+	return r != nil && r.gap != nil
 }

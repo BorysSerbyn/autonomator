@@ -16,7 +16,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/memory"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -109,8 +108,8 @@ func (n *automation) goesWith() *runningVersion {
 	for _, j := range n.jobs() {
 		if r, is := j.Work.(interface {
 			goesWith() *automationDefinition
-		}); is && j.Goes() && j.Shown != nil && j.Shown.Outcome == runstatus.OutcomeRunning {
-			return &runningVersion{j.Shown.ID, r.goesWith()}
+		}); is && j.Is.line != nil && j.Is.hasStarted() {
+			return &runningVersion{j.Is.line.ID, r.goesWith()}
 		}
 	}
 	return nil
@@ -244,7 +243,6 @@ type automation struct {
 	waiting    waitingNotices
 	onSince    looper.Value[occurrence.OnSince]
 	owedLast   owedLast
-	heldBack   looper.Value[time.Time]
 	told       looper.Value[toldOfGaps]
 	caughtUp   looper.Value[caughtUp]
 }
@@ -402,4 +400,11 @@ func (n *automation) mayRun(def *automationDefinition, dryRun bool) error {
 		return said.Errorf("%s isn't trusted to run, even as a dry run: %s", n.name, why)
 	}
 	return said.Errorf("%s isn't trusted to run for real: %s (a dry run needs no trust)", n.name, why)
+}
+
+func (n *automation) lastNotedOnASchedule() *occurrence.OnSince {
+	if is := n.onSince.Load(); is != nil && is.Schedule != "" {
+		return is
+	}
+	return nil
 }

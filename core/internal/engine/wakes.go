@@ -40,13 +40,20 @@ func readWakes(_ context.Context, by looper.Fired) (looper.Change[*clockStream],
 	}, nil
 }
 
-func (a *App) untilSettled(ctx context.Context, name string, waits func()) bool {
+func (a *App) untilSettled(ctx context.Context, name string) bool {
 	woke := a.graph.clock().woke.Load()
 	if woke == nil || time.Since(*woke) >= WakeSettle {
 		return true
 	}
 	left := time.Until(woke.Add(WakeSettle))
 	logf("%s: waiting %s for the network, as the computer just woke", name, left.Round(time.Second))
-	waits()
 	return sysenv.Wait(ctx, left)
+}
+
+func untilFullyAwake(ctx context.Context, name string) bool {
+	if sysenv.FullyAwake() {
+		return true
+	}
+	logf("%s: waiting for the computer to wake fully (it's in a maintenance wake)", name)
+	return sysenv.UntilFullyAwake(ctx) && sysenv.Wait(ctx, WakeSettle)
 }

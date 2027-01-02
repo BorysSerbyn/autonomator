@@ -3,9 +3,8 @@
 package engine
 
 import (
-	"context"
+	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -20,25 +19,25 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func (w listening) comesDue(name string, at time.Time) error { return w.due(name, at)() }
-
-func (w listening) due(name string, at time.Time) (goes func() error) {
+func (w listening) comesDue(name string, at time.Time) error {
 	n := w.a.graph.automation(name)
-	why := occurrence.At(name, occurrence.OnEvent, at)
-	if def := n.runnable(); def.On != nil {
-		why = occurrence.Of(name, occurrence.OnEvent, event(at.Format(time.RFC3339Nano), def.On.Type, at))
+	w.queuesWhatsDue(n, at)
+	w.a.graph.Going.Wait()
+	for _, j := range n.jobs() {
+		return errors.New(j.Held)
 	}
-	dueJob(w.a, why)
-	return func() error { return w.goes(n, why) }
+	if last := n.lastRun(); last == nil || last.Outcome != runstatus.OutcomeSuccess {
+		return fmt.Errorf("it's recorded as %+v", last)
+	}
+	return nil
 }
 
-func (w listening) goes(n *automation, why occurrence.Actual) error {
-	ctx, cancel := context.WithTimeout(w.t.Context(), 20*time.Second)
-	defer cancel()
-	ask := newRunAsk(w.t.Context(), why, false, "", io.Discard)
-	must(w.t, w.a.graph.inside().Does(n.jobFor(why, ask)))
-	_, err := ask.wait(ctx)
-	return err
+func (w listening) queuesWhatsDue(n *automation, at time.Time) {
+	why := occurrence.At(n.name, occurrence.OnEvent, at)
+	if def := n.runnable(); def.On != nil {
+		why = occurrence.Of(n.name, occurrence.OnEvent, event(at.Format(time.RFC3339Nano), def.On.Type, at))
+	}
+	must(w.t, w.a.graph.inside().Does(dueJob(w.a, why)))
 }
 
 func promptInAFolder(t *testing.T, a *App, name string) (folder string) {
@@ -68,8 +67,8 @@ func TestWhatCantRunSaysWhyAndIsWellAsSoonAsItCan(t *testing.T) {
 	} {
 		worked(t, c.goes())
 		w.checks(n)
-		if err := w.comesDue("brief", at); err == nil || !strings.Contains(err.Error(), says) || n.lastRun() != nil {
-			t.Fatalf("%s: %v, recorded as %+v", says, err, n.lastRun())
+		if err, last := w.comesDue("brief", at), n.lastRun(); err == nil || !strings.Contains(err.Error(), says) || last.Outcome != runstatus.OutcomeQueued || !strings.Contains(last.Reason, says) {
+			t.Fatalf("%s: %v, recorded as %+v", says, err, last)
 		}
 		if v := ok(asked(w.a).HookView("brief"))(t); entryOf(t, w.a, "brief").Health != red || v.NextRunAt != nil || len(v.Unmet) != 1 || !strings.Contains(v.Unmet[0].String(), says) {
 			t.Errorf("%s: it's %s, runs next at %v, and won't run for %v", says, entryOf(t, w.a, "brief").Health, v.NextRunAt, v.Unmet)
@@ -77,6 +76,11 @@ func TestWhatCantRunSaysWhyAndIsWellAsSoonAsItCan(t *testing.T) {
 		at = at.Add(time.Minute)
 		worked(t, c.comesBack())
 		n.triesFirst(t.Context())
+		must(t, decidedNow(w.a, n, n.holdsItsJobs))
+		w.a.graph.Going.Wait()
+		if last := n.lastRun(); last.Outcome != runstatus.OutcomeSuccess {
+			t.Errorf("it can run again, and what waited is recorded as %+v", last)
+		}
 		if err := n.canStart(); err != nil {
 			t.Errorf("it could run again, and doesn't: %v", err)
 		}
@@ -116,12 +120,12 @@ func TestWhatComesWhileSomethingIsRedNeitherHurriesAnActuatorNorPausesIt(t *test
 		came++
 		p.prints("cal", []occurrence.Observed{event(fmt.Sprint(came), "meeting.started", time.Now())})
 	}
-	letPass := func() bool { return !a.graph.runsOrWillRun("notes") && len(n.owes().events) == came }
+	letPass := func() bool { return !a.graph.runsOrWillRun("notes") && len(n.waits()) == came }
 	for range LoopFactor * 2 {
 		comes()
 		eventually(t, "it isn't left waiting", letPass)
 	}
-	if got := starts(log); got != 1 || n.lastRun() != nil {
+	if got := starts(log); got != 1 || !n.history().runs().Empty() {
 		t.Errorf("its app was started %d times within minutes, and it's recorded as %+v", got, n.lastRun())
 	}
 	touch(t, slow)
@@ -135,7 +139,7 @@ func TestWhatComesWhileSomethingIsRedNeitherHurriesAnActuatorNorPausesIt(t *test
 	if err := <-byHand; err == nil || starts(log) != 2 {
 		t.Errorf("run by hand: %v, and due meanwhile, its app was started %d times", err, starts(log))
 	}
-	if !n.enabled() || n.lastRun() != nil {
+	if !n.enabled() || !n.history().runs().Empty() {
 		t.Errorf("never run while its app was red, it's paused for being due too often: %+v", n.lastRun())
 	}
 }
@@ -160,54 +164,29 @@ func TestEverythingThatStopsARunIsToldEvenIfItsWellAgainAtOnce(t *testing.T) {
 	w.stopped("backup")
 }
 
-func TestWhatStopsARunThatWaitsDoesTheSameWheneverItsNoticed(t *testing.T) {
-	for what, c := range map[string]struct {
-		goes   func(t *testing.T, a *App)
-		record string
-		gaps   int
-	}{
-		"its stream was paused": {func(t *testing.T, a *App) { ok(asked(a).SetEnabled(Streams, "cal", false))(t) }, "", 0},
-		"it was paused":         {func(t *testing.T, a *App) { setEnabled(t, a, "acts", false) }, "not run: it was paused while it waited for its turn", 1},
-	} {
-		for _, noticed := range []string{"as its turn comes", "while it waits for an app"} {
-			t.Run(what+", "+noticed, func(t *testing.T) {
-				w := listening{t, testApp(t)}
-				photosApp(t, w.a)
-				addStream(t, w.a, "cal", "executable: ./watch\nmode: live\n", "sleep 100\n")
-				addOnEvents(t, w.a, "acts", "program.yaml", recordingHook+"needs: [photos]\neach-run: stands-alone\n", "true\n")
-				setEnabled(t, w.a, "acts", true)
-				g := w.a.graph
-				n := g.automation("acts")
-				if noticed == "as its turn comes" {
-					w.checks(g.externalApp("photos"))
-					due := w.due("acts", time.Now())
-					c.goes(t, w.a)
-					_ = due()
-				} else {
-					holds := &appsClaimed{by: newAutomation("backup"), hold: []*ExternalApp{g.externalApp("photos")}}
-					worked(t, g.apply(holds))
-					ran := make(chan error, 1)
-					due := w.due("acts", time.Now())
-					go func() { ran <- due() }()
-					waitUntil(t, "it waiting for its app", func() bool {
-						return has(n, runstatus.OutcomeQueued)
-					})
-					c.goes(t, w.a)
-					worked(t, g.apply(appsReleased{holds}))
-					if err := <-ran; err == nil {
-						t.Error("it ran")
-					}
-				}
-				hearsWhatRan(w.a, "acts")
-				recorded := ""
-				if r := n.lastRun(); r != nil {
-					recorded = r.Reason
-				}
-				if gaps := ok(asked(w.a).Gaps("acts", time.Now()))(t); recorded != c.record || len(gaps) != c.gaps {
-					t.Errorf("recorded %q, with the gaps %+v", recorded, gaps)
-				}
-			})
-		}
+func TestPausingLeavesWhatWaitsAndSomethingItNeedsGoingRedHoldsItUntilItsWell(t *testing.T) {
+	w := listening{t, testApp(t)}
+	photosApp(t, w.a)
+	addStream(t, w.a, "cal", "executable: ./watch\nmode: live\n", "sleep 100\n")
+	addOnEvents(t, w.a, "acts", "program.yaml", recordingHook+"needs: [photos]\n", "cat >> got.jsonl\n")
+	setEnabled(t, w.a, "acts", true)
+	listen(t, w.a)
+	g, n := w.a.graph, w.a.graph.automation("acts")
+	holds := &appsClaimed{by: newAutomation("backup"), hold: []*ExternalApp{g.externalApp("photos")}}
+	worked(t, g.apply(holds))
+	w.queuesWhatsDue(n, time.Now())
+	waitUntil(t, "it waiting for its app", func() bool { return has(n, runstatus.OutcomeQueued) })
+	ok(asked(w.a).SetEnabled(Streams, "cal", false))(t)
+	setEnabled(t, w.a, "acts", false)
+	worked(t, g.apply(appsReleased{holds}))
+	waitUntil(t, "it held", func() bool { jobs := n.jobs(); return len(jobs) == 1 && jobs[0].Standing == looper.IsHeld })
+	if got := gotEvents(w.a, "acts"); len(got) > 0 {
+		t.Fatalf("it ran for %q while its stream was paused", got)
+	}
+	ok(asked(w.a).SetEnabled(Streams, "cal", true))(t)
+	waitUntil(t, "its run", func() bool { return len(gotEvents(w.a, "acts")) == 1 })
+	if n.enabled() {
+		t.Fatal("it isn't paused, so this tests nothing")
 	}
 }
 
@@ -228,7 +207,7 @@ func TestWhatWaitsAsItsStreamIsPausedRunsOnceItsResumed(t *testing.T) {
 	waitUntil(t, "it no longer in line", func() bool { return !a.graph.runsOrWillRun("acts") })
 	tick(time.Now())
 	p.a.graph.Going.Wait()
-	if gaps := ok(asked(a).Gaps("acts", time.Now()))(t); len(gotEvents(a, "acts")) != 0 || n.lastRun() != nil || len(gaps) != 0 || len(n.waits()) != 1 {
+	if gaps := ok(asked(a).Gaps("acts", time.Now()))(t); len(gotEvents(a, "acts")) != 0 || n.lastRun().Outcome != runstatus.OutcomeQueued || len(gaps) != 0 || len(n.waits()) != 1 {
 		t.Fatalf("its stream paused, it ran for %v, with the gaps %v, and %v waits", gotEvents(a, "acts"), gaps, n.waits())
 	}
 	streamIs(true)
@@ -265,7 +244,7 @@ func TestARunWaitsForAConversionThatSetsFilesAsideFirstAndOneByHandHasItDone(t *
 	listen(t, a)
 	worked(t, ownOf(a).trustOne(Datasets, "days"))
 	w, before := listening{t, a}, lastRunOf(a, "diary").ID
-	if err := w.comesDue("diary", time.Now()); err == nil || lastRunOf(a, "diary").ID != before || len(notificationsOf(t, a)) != 0 {
+	if err := w.comesDue("diary", time.Now()); err == nil || lastRunOf(a, "diary").Outcome != runstatus.OutcomeQueued || len(notificationsOf(t, a)) != 0 {
 		t.Fatalf("it didn't wait: %v, and I'm told %+v", err, notificationsOf(t, a))
 	}
 	if err := w.runs("diary"); err != nil || lastRunOf(a, "diary").Outcome != runstatus.OutcomeSuccess || lastRunOf(a, "diary").ID == before {

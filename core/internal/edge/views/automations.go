@@ -92,8 +92,8 @@ func (w *atWork) automation(a engine.AutomationAtWork) *automationslayout.Automa
 	}
 	is.Hooks = []*automationslayout.Hook{
 		{Key: runsIt, Icon: edge.IconBolt, Does: "run it", Triggers: w.setsOff(a),
-			Returns: []string{"builds a job:", "· what it's for", "· how late it may start", "· what you asked for"},
-			Says: []string{"It pushes the job to the dispatcher, and that's all it does", "What you asked for: whether it's a dry run, and its extras",
+			Returns: []string{"builds a job:", "· what it's for", "· what you asked for"},
+			Says: []string{"It pushes the job to the dispatcher, unless it's too late or ran too often. Once it's in the queue, it runs", "What you asked for: whether it's a dry run, and its extras",
 				"Not in the job: its prompt or program, folder, time limit and plugins. They're read when it starts"}},
 		{Key: runsMissed, Icon: edge.IconHand, Does: a.RunMissed.Does, Folds: true, Triggers: changesHeard(a.RunMissed.Triggers),
 			Returns: []string{"a job if it missed one"},
@@ -179,9 +179,9 @@ func changesHeard(all []engine.TriggerFacts) (each []*automationslayout.Trigger)
 }
 
 func (w *atWork) job(j engine.JobFacts) *automationslayout.Job {
-	is := &automationslayout.Job{Key: j.Of + " " + changeKey(j.Taken), Of: j.Of, Why: w.why(j), Stands: j.Stands, Place: j.Place, Since: j.Came.Local().Format(clockAlone), Hook: runsIt, Trigger: itsEvent, Stream: engine.TheClock}
-	if w.now.Sub(j.Taken) < engine.JobsComeInWithin {
-		is.JustCame = j.Taken
+	is := &automationslayout.Job{Key: j.Of + " " + changeKey(j.Came), Of: j.Of, Why: w.why(j), Stands: j.Stands, Place: j.Place, Since: j.Came.Local().Format(clockAlone), Hook: runsIt, Trigger: itsEvent, Stream: engine.TheClock}
+	if w.now.Sub(j.Came) < engine.JobsComeInWithin {
+		is.JustCame = j.Came
 	}
 	switch j.SetOffBy {
 	case engine.SetOffByHand:
@@ -202,10 +202,6 @@ func (w *atWork) job(j engine.JobFacts) *automationslayout.Job {
 	if is.Trigger == "" {
 		is.Says = append(is.Says, "Which change set it off isn't known: the hook isn't told, and looks for itself")
 	}
-	startsBy := "Starts by: any time, it's never too late"
-	if !j.LateAfter.IsZero() {
-		startsBy = "Starts by: " + w.clock(j.LateAfter)
-	}
 	switch is.Stands {
 	case engine.Running:
 		is.Since, is.Knows = j.Runs.Since.Local().Format(clockAlone), w.knows(j)
@@ -214,15 +210,11 @@ func (w *atWork) job(j engine.JobFacts) *automationslayout.Job {
 		}
 	case engine.Starting:
 		is.Since, is.Knows = "", []automationslayout.Known{{What: "Now", Is: cmp.Or(j.WaitsFor, "reads its file")}}
-		is.Says = append(is.Says, "Now: "+is.Knows[0].Is, startsBy)
+		is.Says = append(is.Says, "Now: "+is.Knows[0].Is)
 	case engine.Held:
-		until := "the first job of " + j.Of + " ends, as it never runs twice at once"
-		if j.WaitsFor != "" {
-			until = "it can run (" + j.WaitsFor + ")"
-		}
-		is.Says = append(is.Says, "Held since: "+j.Came.Local().Format(clockWithSeconds), startsBy, "Held by the dispatcher: until "+until, "Then: it's the next of its jobs")
+		is.Says = append(is.Says, "In the queue since: "+j.Came.Local().Format(clockWithSeconds), "Held: "+j.WaitsFor, "Then: it gets its turn, however late")
 	case engine.Queued:
-		is.Says = append(is.Says, "In the queue since: "+j.Came.Local().Format(clockWithSeconds), startsBy, "Its place: "+placeRule(j))
+		is.Says = append(is.Says, "In the queue since: "+j.Came.Local().Format(clockWithSeconds), "Its place: "+placeRule(j))
 	}
 	return is
 }
@@ -231,8 +223,10 @@ func placeRule(j engine.JobFacts) string {
 	switch {
 	case j.SetOffBy == engine.SetOffByAGap:
 		return "gaps go last"
-	case j.LateAfter.IsZero():
+	case j.SetOffBy == engine.SetOffByHand:
 		return "after everything that's due"
+	case j.Place == 0:
+		return "after the one before it, as it never runs twice at once"
 	}
 	return "what would be too late soonest goes first"
 }

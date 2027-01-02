@@ -8,10 +8,22 @@ import (
 )
 
 type Dispatcher struct {
-	Going *going.Count
-	Under func() context.Context
-	Write func(by context.Context, write func(w state.Write) error) error
-	Moved func(jobsOf ...string)
+	Going  *going.Count
+	Under  func() context.Context
+	Write  func(by context.Context, write func(w state.Write) error) error
+	Moved  func(jobsOf string)
+	IsOver func(oneOf string)
+	Heard  func(turnsOf string) error
+
+	queues []interface{ stops() }
+}
+
+func (d *Dispatcher) stops() bool { return d.Under().Err() != nil }
+
+func (d *Dispatcher) Stops() {
+	for _, q := range d.queues {
+		q.stops()
+	}
 }
 
 type Job struct {

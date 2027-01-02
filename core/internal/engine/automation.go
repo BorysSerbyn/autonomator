@@ -231,7 +231,7 @@ func actions(d automations.Definition, v HookFacts, rd readiness) Offers {
 	}
 	selfTrusted := !rd.broken() && rd.shown.set.untrusted == nil
 	offerRuns(&as, d, selfTrusted, selfTrusted || !rd.broken() && !rd.Config.DryRunsNeedTrust)
-	going := v.Running || v.CatchingUp != nil || v.LastRun != nil && v.LastRun.Outcome == runstatus.OutcomeQueued
+	going := rd.shown.runs.busy || v.CatchingUp != nil
 	if going {
 		as.add("stop", "", name)
 	}

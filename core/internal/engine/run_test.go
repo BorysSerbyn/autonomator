@@ -206,39 +206,51 @@ func TestCatchingUpWarnsPastTheUsageLimit(t *testing.T) {
 	}
 }
 
-func TestStopEndsEveryRunThatBeganBeforeIt(t *testing.T) {
+func TestStopEndsOneRunTheFirstAndAllOfThemIfAsked(t *testing.T) {
 	gate := make(chan struct{})
 	defer close(gate)
 	a := enginetest.Fixture(t, map[string]string{"manual": "queue"}, map[string]chan struct{}{"manual": gate})
 	enginetest.Daemon(t, a.Layout.Config())
-	ended := make(chan error, 2)
+	ended := make(chan error, 3)
 	start := func() {
 		go func() {
 			_, err := a.RunByDaemon(context.Background(), engine.RunAsked{Name: "manual"}, io.Discard)
 			ended <- err
 		}()
 	}
-	start()
-	enginetest.WaitRun(t, a, "manual", "running at its backend", func(run runstatus.Run) bool {
-		return run.Outcome == runstatus.OutcomeRunning && run.Backend != ""
-	})
-	start()
-	time.Sleep(100 * time.Millisecond)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if out, err := a.Stop(ctx, "manual"); err != nil || out.Outcome != runstatus.OutcomeStopped {
-		t.Fatalf("stop: %+v %v", out, err)
+	runs := func() {
+		t.Helper()
+		enginetest.WaitRun(t, a, "manual", "running at its backend", func(run runstatus.Run) bool {
+			return run.Outcome == runstatus.OutcomeRunning && run.Backend != ""
+		})
 	}
-	for range 2 {
-		select {
-		case err := <-ended:
-			if err == nil || !strings.Contains(err.Error(), "stopped on request") {
-				t.Fatalf("a run ended with %v", err)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	stops := func(all bool, many int) {
+		t.Helper()
+		if out, err := a.Stop(ctx, "manual", all); err != nil || out.Outcome != runstatus.OutcomeStopped {
+			t.Fatalf("stop: %+v %v", out, err)
+		}
+		for range many {
+			select {
+			case err := <-ended:
+				if err == nil || !strings.Contains(err.Error(), "stopped on request") {
+					t.Fatalf("a run ended with %v", err)
+				}
+			case <-ctx.Done():
+				t.Fatal("a run that began before the stop ran on")
 			}
-		case <-ctx.Done():
-			t.Fatal("a run that began before the stop ran on")
 		}
 	}
+	start()
+	runs()
+	start()
+	time.Sleep(100 * time.Millisecond)
+	stops(false, 1)
+	runs()
+	start()
+	time.Sleep(100 * time.Millisecond)
+	stops(true, 2)
 	if run := enginetest.LastRun(a, "manual"); run.Outcome != runstatus.OutcomeStopped {
 		t.Fatalf("recorded %+v", run)
 	}

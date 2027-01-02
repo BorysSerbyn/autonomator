@@ -4,6 +4,7 @@ package engine
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -142,7 +143,7 @@ func TestAfterAFailureWhatReliesOnItWaitsUntilOneOfItsRunsSucceeds(t *testing.T)
 	}
 }
 
-func TestARunWaitingAsWhatItReliesOnTurnsRedLeavesNothing(t *testing.T) {
+func TestARunWaitsWhileWhatItReliesOnIsRed(t *testing.T) {
 	a := testApp(t)
 	trustedProgram(t, a, "analysis", "", "true\n")
 	trustedProgram(t, a, "sheet", "on: {stream: app-events}\nrelies-on: [analysis]\n", "true\n")
@@ -151,7 +152,7 @@ func TestARunWaitingAsWhatItReliesOnTurnsRedLeavesNothing(t *testing.T) {
 	recordRan(t, a, "analysis", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeFailed})
 	n := a.graph.automation("sheet")
 	isHeldUp(t, n, occurrence.Observed{ID: "1", At: time.Now(), Stream: "app-events"})
-	if last := n.lastRun(); last != nil || len(n.waits()) != 1 {
+	if last := n.lastRun(); last == nil || last.Outcome != runstatus.OutcomeQueued || !strings.Contains(last.Reason, "analysis") || len(n.waits()) != 1 {
 		t.Fatalf("its last run: %+v, and waiting: %+v", last, n.waits())
 	}
 }

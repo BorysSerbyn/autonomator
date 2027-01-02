@@ -112,7 +112,7 @@ func TestTheToDoListOfAnEarlierVersionIsWhereItAllCameFromWhereverItWasCutOff(t 
 		}
 		hourly := b.graph.automation("hourly")
 		hourly.isAsOf(b, hour.Add(time.Minute))
-		if owes := hourly.owes().times; len(owes) != 3 || !owes[0].Equal(ago(2)) || !owes[2].Equal(ago(0)) {
+		if owes := hourly.timesMissed(); len(owes) != 3 || !owes[0].Equal(ago(2)) || !owes[2].Equal(ago(0)) {
 			t.Errorf("its times that wait: %v", owes)
 		}
 		if gaps := ok(asked(b).Gaps("edited", time.Now()))(t); len(gaps) != 1 || !gaps[0].At.Equal(ago(1).Add(-time.Minute)) {

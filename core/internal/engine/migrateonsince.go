@@ -109,7 +109,7 @@ func (l Layout) timesLetGoOf(name string, place formerPlace) error {
 		if !at.After(ran) {
 			continue
 		}
-		if err := isNotRun(runs, stands, occurrence.At(name, occurrence.OnEvent, at), stoppedWaiting(nil, "not run: "+why+" while it waited for its turn")); err != nil {
+		if err := isNotRun(runs, stands, occurrence.At(name, occurrence.OnEvent, at), stoppedWaiting("not run: "+why+" while it waited for its turn")); err != nil {
 			return err
 		}
 	}

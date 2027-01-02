@@ -59,12 +59,12 @@ func TestARemoteRoutineOffersWhatItsActionsSay(t *testing.T) {
 			t.Errorf("%s is offered", off)
 		}
 	}
-	for _, gone := range []string{"Delete…", "Memories"} {
+	for _, gone := range []string{"Delete…", "Memories", "Pause"} {
 		if len(buttons(c, gone)) != 0 {
 			t.Errorf("%s is shown", gone)
 		}
 	}
-	for _, on := range []string{"Stop", "Pause", "Export Logs…"} {
+	for _, on := range []string{"Stop", "Export Logs…"} {
 		if button(t, c, on).Disabled() {
 			t.Errorf("%s isn't offered", on)
 		}

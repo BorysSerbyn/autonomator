@@ -146,12 +146,12 @@ func (w *whatWaited) stillWaits(i formerItem) error {
 		if !ranLater && w.place.stillOwes(w.name, *left.Time) {
 			return nil
 		}
-		return w.isNotRun(occurrence.At(w.name, occurrence.OnEvent, left.Time.Local()), droppedRun(nil, "not run"))
+		return w.isNotRun(occurrence.At(w.name, occurrence.OnEvent, left.Time.Local()), droppedRun("not run"))
 	}
 	for _, ev := range left.Events {
-		why, run := occurrence.Of(w.name, occurrence.OnEvent, ev), stoppedWaiting(nil, cutByTheStop)
+		why, run := occurrence.Of(w.name, occurrence.OnEvent, ev), stoppedWaiting(cutByTheStop)
 		if _, own := builtIn(ev.Stream); !own && !exists(Streams.file(w.Layout, ev.Stream)) {
-			run = droppedRun(nil, "not run: its stream "+ev.Stream+" isn't installed")
+			run = droppedRun("not run: its stream " + ev.Stream + " isn't installed")
 		}
 		if err := w.isNotRun(why, run); err != nil {
 			return err

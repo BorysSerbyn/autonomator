@@ -56,7 +56,7 @@ func TestProgramStopKillsTheGroup(t *testing.T) {
 			t.Fatal("it never started its child")
 		}
 	}
-	if _, err := a.Stop(context.Background(), "loop"); err != nil {
+	if _, err := a.Stop(context.Background(), "loop", false); err != nil {
 		t.Fatal(err)
 	}
 	select {

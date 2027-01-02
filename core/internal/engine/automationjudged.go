@@ -22,7 +22,7 @@ import (
 
 func (g *graph) judgesAutomation(n *automation) {
 	n.set = looper.Evaluator(n, HowItsSet, evaluating.Of5(&n.definition, &n.unloaded, evaluating.State(looper.PartOf(n.Key(), theJobs), n.goesWith), &n.trusted, &n.paused, n.howItsSet))
-	n.runsGo = looper.Evaluator(n, HowItsRunsGo, evaluating.Of4(n.set, n.runsRead(), &n.told, g.theTime(), n.howItsRunsGo))
+	n.runsGo = looper.Evaluator(n, HowItsRunsGo, evaluating.Of5(n.set, n.runsRead(), evaluating.State(looper.PartOf(n.Key(), theJobs), n.hasAJob), &n.told, g.theTime(), n.howItsRunsGo))
 	facts := looper.Evaluator(n, WhatElseItKnows, evaluating.Of6(n.set, &n.folderIs, &n.ping, &n.waiting.held, n.checker.StuckPast(), n.ItsLines(), n.whatElseItKnows))
 	g.judges(n, evaluating.Of6(n.set, n.runsGo, facts, n.ItsCircles(), &n.taken, g.hooksGoing(n), n.judged))
 	n.row = looper.Evaluator(n, ItsRow, evaluating.Of5(n.status, &n.unloaded, needsOfIts(n), g.theApp().listable, g.theApp().grey(), n.asRow))
@@ -97,10 +97,9 @@ type runsGo struct {
 	unwell   *problem.Problem
 }
 
-func (n *automation) howItsRunsGo(is automationSet, runs runsRead, told *toldOfGaps, now time.Time) runsGo {
+func (n *automation) howItsRunsGo(is automationSet, runs runsRead, hasAJob bool, told *toldOfGaps, now time.Time) runsGo {
 	def := is.runnable()
-	out := runsGo{running: runningNow(runs.last, now)}
-	out.busy = out.running || runs.last != nil && runs.last.Outcome == runstatus.OutcomeQueued
+	out := runsGo{running: runningNow(runs.last, now), busy: hasAJob}
 	if def != nil && def.Config.StandsAlone {
 		told := *cmp.Or(told, &toldOfGaps{})
 		open := told.open(runs.gaps, now.Add(-def.Config.CatchUpWindow))

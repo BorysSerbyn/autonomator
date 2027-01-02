@@ -91,7 +91,7 @@ func (a *App) forgets(o definedByFile, unsettled error) error {
 type forgotten struct{ of savedFromFile }
 
 type waitedOn interface {
-	turnsAwayEachWaitingOnIt(w looper.Write, g *graph) error
+	letsGoOfWhatWaitsOnIt(w looper.Write, g *graph)
 }
 
 func (c *forgotten) apply(w looper.Write, g *graph) error {
@@ -103,9 +103,7 @@ func (c *forgotten) apply(w looper.Write, g *graph) error {
 		return nil
 	}
 	if is, may := c.of.(waitedOn); may {
-		if err := is.turnsAwayEachWaitingOnIt(w, g); err != nil {
-			return err
-		}
+		is.letsGoOfWhatWaitsOnIt(w, g)
 	}
 	return errors.Join(holdNothing(w, c.of), g.notifyTool().drops(w, waited...))
 }

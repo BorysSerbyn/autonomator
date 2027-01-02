@@ -2,6 +2,7 @@ package engine
 
 import (
 	"cmp"
+	"errors"
 	"slices"
 	"time"
 
@@ -37,7 +38,7 @@ type runHistory struct {
 	costing  looper.Value[string]
 	gaps     looper.NamedValue[history.Gaps]
 	gapsFrom looper.Value[time.Time]
-	lined    looper.Value[map[string]bool]
+	toFile   looper.Value[pointers[*history.Entry]]
 	looker   *looper.Hook
 }
 
@@ -54,7 +55,6 @@ func (n *runHistory) runs() archive.ReadOnly[history.Entry] { return n.filed.Rea
 type whatRuns interface {
 	present() bool
 	itsJobs() pointers[*history.Entry]
-	itsJobsAreFor() []occurrence.Observed
 }
 
 func (n *runHistory) Name() string { return n.name }
@@ -67,32 +67,24 @@ func (n *runHistory) whose() whatRuns {
 	return of
 }
 
-func (n *runHistory) itsRuns() []*history.Entry {
+func (n *runHistory) itsRuns() (each []*history.Entry) {
 	if of := n.whose(); of != nil {
-		return of.itsJobs()
+		each = of.itsJobs()
 	}
-	return nil
+	return slices.Concat(each, n.toFile.Load().each())
 }
 
 func (n *runHistory) isHeld(id string) bool {
 	return slices.ContainsFunc(n.itsRuns(), func(r *history.Entry) bool { return r.ID == id })
 }
 
-func (n *runHistory) hasALineOf(ev occurrence.Observed) bool {
-	lined := n.lined.Load()
-	return lined != nil && (*lined)[ev.Key()]
-}
-
-func (n *runHistory) hasLinesOf(w looper.Write, these []occurrence.Observed) {
-	lined := map[string]bool{}
-	if of := n.whose(); of != nil {
-		for _, ev := range of.itsJobsAreFor() {
-			if slices.ContainsFunc(these, ev.Is) || n.hasALineOf(ev) {
-				lined[ev.Key()] = true
-			}
-		}
+func (n *runHistory) ranLately(ev occurrence.Observed) (ran bool) {
+	is := func(e *history.Entry) { ran = ran || e.IsFor(ev) }
+	for _, e := range n.toFile.Load().each() {
+		is(e)
 	}
-	n.lined.Store(w, &lined)
+	n.runs().EachKept(is)
+	return ran
 }
 
 func (n *runHistory) Implies() desired.Says {
@@ -165,12 +157,6 @@ func (n *runHistory) has(id string) (history.Entry, bool) {
 
 func (n *runHistory) cantBeSaved() bool { return !n.g.has(n.Key()) || n.unfiled.why.Load() != nil }
 
-func (n *runHistory) triesToSave(w looper.Write) error {
-	err := n.filed.Change(w, keptRuns.TriesToWrite)
-	n.unfiled.saved(w, n.name+"'s run history", err)
-	return err
-}
-
 func (n *runHistory) looksWhetherItCanBeSaved(on looper.Turn) (looper.Change[*runHistory], error) {
 	if n.unfiled.why.Load() == nil {
 		return nil, nil
@@ -225,15 +211,32 @@ func (n *runHistory) files(w looper.Write, e history.Entry) (history.Entry, erro
 	if n.unfiled.saved(w, n.name+"'s run history", err); err == nil && n.knowsItsGaps() {
 		n.gaps.Store(w, new(n.itsGaps().After(&e)))
 	}
-	if err == nil && e.Origin == occurrence.OnEvent {
-		n.hasLinesOf(w, e.Covers().Events)
-	}
 	return e, err
 }
 
 func (n *runHistory) filesAnEnd(w looper.Write, e history.Entry) error {
 	_, err := n.files(w, e)
 	return err
+}
+
+func (n *runHistory) filesOnceItCan(w looper.Write, e history.Entry) {
+	if e, err := n.files(w, e); err != nil {
+		n.toFile.Store(w, new(append(slices.Clone(pointers[*history.Entry](n.toFile.Load().each())), &e)))
+	}
+}
+
+func (n *runHistory) triesToSave(w looper.Write) error {
+	err := n.filed.Change(w, keptRuns.TriesToWrite)
+	if n.unfiled.saved(w, n.name+"'s run history", err); err != nil || n.toFile.Load() == nil {
+		return err
+	}
+	var errs []error
+	n.toFile.Store(w, new(slices.DeleteFunc(slices.Clone(*n.toFile.Load()), func(e *history.Entry) bool {
+		err := n.filesAnEnd(w, *e)
+		errs = append(errs, err)
+		return err == nil
+	})))
+	return errors.Join(errs...)
 }
 
 func (n *runHistory) drops(w looper.Write, ids ...string) error {

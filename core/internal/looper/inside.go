@@ -68,6 +68,11 @@ func (in Inside) Subscribed(h *Hook) bool {
 	return in.l.sequencer.HearsAlready(h.fires(), in.l.listOf(h).hears)
 }
 
+func (in Inside) HearsFromNow(h *Hook) error {
+	hears, _ := h.hears()
+	return in.l.sequencer.Subscribe(map[sequencer.Hook][]sequencer.Topic{h.fires(): hears})
+}
+
 func (in Inside) HearsNothing(h *Hook) error {
 	return in.l.sequencer.Subscribe(map[sequencer.Hook][]sequencer.Topic{h.fires(): nil})
 }

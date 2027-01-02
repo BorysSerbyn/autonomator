@@ -171,7 +171,7 @@ func TestEveryStreamAHookListensToIsTold(t *testing.T) {
 	g, told := a.graph, map[string]bool{}
 	for n := range all[thing](g) {
 		told[n.Key()] = true
-		for _, name := range []string{theRuns, theUnfiled, theGaps, theJobs, stillOwes, theTick, itWentBack, looper.TheLastChanges, theNotices, looper.WhatExists, "what should exist", "what's asked to exist", "whose lists moved", "a change is over", looper.WhoListensToIt, "who hears what", whatIsThere, "what runs cost"} {
+		for _, name := range []string{theRuns, theUnfiled, theGaps, theJobs, looper.TheirTurns, stillOwes, theTick, itWentBack, looper.TheLastChanges, theNotices, looper.WhatExists, "what should exist", "what's asked to exist", "whose lists moved", "a change is over", looper.WhoListensToIt, "who hears what", whatIsThere, "what runs cost"} {
 			told[looper.PartOf(n.Key(), name)] = true
 		}
 		eachStreamIn(reflect.ValueOf(n).Elem(), told)

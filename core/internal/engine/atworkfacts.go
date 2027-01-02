@@ -37,7 +37,7 @@ const (
 	Over     Standing = "over"
 )
 
-var standsAs = map[looper.Standing]Standing{looper.IsStarting: Starting, looper.IsRunning: Running, looper.IsQueued: Queued, looper.IsPending: Held, looper.IsHeldUp: Held, looper.IsOver: Over}
+var standsAs = map[looper.Standing]Standing{looper.IsStarting: Starting, looper.IsRunning: Running, looper.IsAboutToStart: Starting, looper.IsInLine: Queued, looper.IsPending: Queued, looper.IsHeld: Held, looper.IsOver: Over}
 
 type TriggerFacts struct {
 	Stream string `json:"stream"`
@@ -46,19 +46,17 @@ type TriggerFacts struct {
 }
 
 type JobFacts struct {
-	Of        string     `json:"of"`
-	Taken     time.Time  `json:"taken"`
-	SetOffBy  string     `json:"setOffBy"`
-	Stands    Standing   `json:"stands"`
-	Place     int        `json:"place,omitempty"`
-	For       time.Time  `json:"for"`
-	Events    []string   `json:"events,omitempty"`
-	Came      time.Time  `json:"came"`
-	LateAfter time.Time  `json:"lateAfter"`
-	DryRun    bool       `json:"dryRun,omitempty"`
-	Extra     bool       `json:"extra,omitempty"`
-	WaitsFor  string     `json:"waitsFor,omitempty"`
-	Runs      *RunsFacts `json:"runs,omitempty"`
+	Of       string     `json:"of"`
+	SetOffBy string     `json:"setOffBy"`
+	Stands   Standing   `json:"stands"`
+	Place    int        `json:"place,omitempty"`
+	For      time.Time  `json:"for"`
+	Events   []string   `json:"events,omitempty"`
+	Came     time.Time  `json:"came"`
+	DryRun   bool       `json:"dryRun,omitempty"`
+	Extra    bool       `json:"extra,omitempty"`
+	WaitsFor string     `json:"waitsFor,omitempty"`
+	Runs     *RunsFacts `json:"runs,omitempty"`
 }
 
 type RunsFacts struct {

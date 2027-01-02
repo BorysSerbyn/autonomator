@@ -173,7 +173,7 @@ var ScheduleFields = []Field{
 var EventFields = []Field{
 	{
 		Name: "staleness", Type: TypeDuration, Default: "10m",
-		Description: "How old an event may be when it would run (its at time); an older one is dropped, " +
+		Description: "How old an event may be when it comes (its at time); an older one is dropped, " +
 			"e.g. one that happened while the computer slept.",
 	},
 	{

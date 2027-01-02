@@ -270,6 +270,9 @@ commands:
     args:
       additionalProperties: false
       properties:
+        all:
+          description: stop the run going and every one that waits for its turn
+          type: boolean
         routine:
           description: argument <routine>
           type: string

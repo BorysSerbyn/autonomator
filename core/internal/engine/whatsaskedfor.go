@@ -57,72 +57,59 @@ type RunResult struct {
 }
 
 type runAsk struct {
-	occ                  occurrence.Actual
-	ctx                  context.Context
-	dryRun               bool
-	extra                string
-	log                  io.Writer
-	begun                chan struct{}
-	done                 chan struct{}
-	taken                bool
-	looks                context.Context
-	looked               context.CancelFunc
-	beginning, answering sync.Once
-	recorded             func(ctx context.Context) error
-	res                  *RunResult
-	err, neverBegan      error
+	occ       occurrence.Actual
+	ctx       context.Context
+	isOver    context.CancelFunc
+	dryRun    bool
+	extra     string
+	log       io.Writer
+	job       string
+	started   bool
+	begun     chan struct{}
+	done      chan struct{}
+	beginning sync.Once
+	answering sync.Once
+	res       *RunResult
+	err       error
 }
 
 func newRunAsk(ctx context.Context, occ occurrence.Actual, dryRun bool, extra string, log io.Writer) *runAsk {
-	return &runAsk{occ: occ, ctx: ctx, dryRun: dryRun, extra: extra, log: log, begun: make(chan struct{}), done: make(chan struct{})}
+	ask := &runAsk{occ: occ, dryRun: dryRun, extra: extra, log: log, begun: make(chan struct{}), done: make(chan struct{})}
+	ask.ctx, ask.isOver = context.WithCancel(ctx)
+	return ask
 }
 
 func (q *runAsk) asked() ask { return ask{what: aRun, run: q} }
 
-func (q *runAsk) begin() {
-	if q != nil {
-		q.beginning.Do(func() { close(q.begun) })
-	}
-}
-
-func (q *runAsk) onceLooked(ctx context.Context, waits func()) bool {
-	if q == nil || q.looks == nil || q.looks.Err() != nil {
-		return true
-	}
-	defer q.looked()
-	waits()
-	select {
-	case <-q.looks.Done():
-		return true
-	case <-ctx.Done():
-		return false
-	}
-}
+func (q *runAsk) begins() { q.beginning.Do(func() { close(q.begun) }) }
 
 func (q *runAsk) answer(res *RunResult, err error) {
-	if q == nil {
-		return
-	}
 	q.answering.Do(func() {
 		q.res, q.err = res, err
-		q.beginning.Do(func() {
-			q.neverBegan = err
-			close(q.begun)
-		})
 		close(q.done)
+		q.begins()
+		q.isOver()
 	})
 }
 
 func (q *runAsk) wait(ctx context.Context) (*RunResult, error) {
 	select {
 	case <-q.done:
-		if q.recorded != nil && !errors.Is(q.err, ErrStopped) {
-			_ = q.recorded(ctx)
-		}
 		return q.res, q.err
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
+}
+
+func (q *runAsk) neverBegan() error {
+	select {
+	case <-q.done:
+		if !q.started {
+			return q.err
+		}
+	default:
+	}
+	return nil
 }
 
 func (g *graph) says(ctx context.Context, evs []looper.Event) error {

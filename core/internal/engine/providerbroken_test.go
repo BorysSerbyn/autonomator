@@ -48,14 +48,14 @@ func TestARunOnAProviderThatIsBrokenDoesntStart(t *testing.T) {
 	}
 	down := llm.Served{Problem: "nothing answers at it", Unreachable: true}
 	read(down)
-	if run := comes("down"); len(m.jobs) != 0 || run != nil || len(a.graph.automation("triage").waits()) != 1 {
+	if run := comes("down"); len(m.jobs) != 0 || run == nil || run.Outcome != runstatus.OutcomeQueued || len(a.graph.automation("triage").waits()) != 1 {
 		t.Fatalf("nothing answers: %d runs started, and it's recorded as %+v", len(m.jobs), run)
 	}
 	has := func(name string, on int) llm.ServedModel {
 		return llm.ServedModel{ID: name, Released: time.Unix(int64(on), 0)}
 	}
 	is.Store(&llm.Served{Listed: true, Models: []llm.ServedModel{has("acme-small-2", 2), has("acme-small-3", 3), has("acme-large-4", 4)}})
-	if run := comes("back"); len(m.jobs) != 0 || run != nil {
+	if run := comes("back"); len(m.jobs) != 0 || run == nil || run.Outcome != runstatus.OutcomeQueued {
 		t.Fatalf("as it was last seen, nothing answers: %d runs started, and it's recorded as %+v", len(m.jobs), run)
 	}
 	read(*is.Load())
@@ -65,7 +65,7 @@ func TestARunOnAProviderThatIsBrokenDoesntStart(t *testing.T) {
 	}
 	lacks := map[string]llm.AskedByName{"small": {Lacks: true}}
 	read(llm.Served{Listed: true, Models: []llm.ServedModel{has("acme-large-4", 4)}, Named: lacks})
-	if run := comes("without"); len(m.jobs) != 2 || run.Outcome != runstatus.OutcomeSuccess {
+	if run := comes("without"); len(m.jobs) != 2 || run.Outcome != runstatus.OutcomeQueued {
 		t.Fatalf("it has no such model: %d runs started, and it's recorded as %+v", len(m.jobs), run)
 	}
 	shown := a.graph.shownAt(t, time.Now())

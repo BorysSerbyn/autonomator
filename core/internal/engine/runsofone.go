@@ -8,7 +8,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -24,21 +23,32 @@ func (n *automation) history() *runHistory {
 
 const theJobs = looper.TheJobs
 
-type (
-	itsJob  = looper.ListedJob[occurrence.Actual, history.Entry]
-	itsWork = looper.Work[occurrence.Actual]
-)
+type itsJob = looper.ListedJob[itsRun]
 
 func (n *automation) jobs() []itsJob { return n.g.queue.JobsOf(n.Key()) }
 
-func (n *automation) hasWaiting(what func(w itsWork) bool) bool {
-	return slices.ContainsFunc(n.jobs(), func(j itsJob) bool { return j.Waits() && what(j.Work) })
+func (n *automation) jobNamed(name string) (is itsJob, there bool) {
+	jobs := n.jobs()
+	at := slices.IndexFunc(jobs, func(j itsJob) bool { return j.Name == name || j.Is.line != nil && j.Is.line.ID == name })
+	if at < 0 {
+		return is, false
+	}
+	return jobs[at], true
+}
+
+func (n *automation) hasAJob() bool {
+	return slices.ContainsFunc(n.jobs(), func(j itsJob) bool { return !j.Is.ended })
+}
+
+func (n *automation) hasAJobNamed(name string) bool {
+	_, there := n.jobNamed(name)
+	return there
 }
 
 func (n *automation) itsJobs() (lines pointers[*history.Entry]) {
 	for _, j := range n.jobs() {
-		if j.Shown != nil {
-			lines = append(lines, j.Shown)
+		if j.Is.line != nil {
+			lines = append(lines, j.Is.line)
 		}
 	}
 	return lines
@@ -73,7 +83,10 @@ func (n *runHistory) read() runsRead {
 }
 
 func (n *runHistory) runsRead() evaluating.Input[runsRead] {
-	return evaluating.Of2(evaluating.State(looper.PartOf(n.Key(), theRuns), n.read), &n.gaps, func(is runsRead, gaps *history.Gaps) runsRead {
+	return evaluating.Of3(evaluating.State(looper.PartOf(n.Key(), theRuns), n.read), &n.toFile, &n.gaps, func(is runsRead, toFile *pointers[*history.Entry], gaps *history.Gaps) runsRead {
+		for _, e := range toFile.each() {
+			is = is.and(e)
+		}
 		if gaps != nil {
 			is.gaps = *gaps
 		}
@@ -89,19 +102,28 @@ func latestOf(now pointers[*history.Entry], recorded []runsRead) (is runsRead) {
 	for _, r := range recorded {
 		is = r
 	}
+	first := slices.IndexFunc(now, func(r *history.Entry) bool { return isALastRun(*r) })
 	for _, r := range now {
-		if isALastRun(*r) {
-			is.last = later(is.last, &r.Run)
-			if r.Ended() {
-				is.ended = later(is.ended, &r.Run)
-			}
+		is = is.and(r)
+	}
+	if first >= 0 {
+		is.last = &now[first].Run
+	}
+	return is
+}
+
+func (is runsRead) and(r *history.Entry) runsRead {
+	if isALastRun(*r) {
+		is.last = later(is.last, &r.Run)
+		if r.Ended() {
+			is.ended = later(is.ended, &r.Run)
 		}
-		if settlesHowItGoes(*r) {
-			is.settled = later(is.settled, &r.Run)
-		}
-		if r.Result != nil && !r.StartedAt.Before(is.priced.StartedAt) {
-			is.priced = *r
-		}
+	}
+	if settlesHowItGoes(*r) {
+		is.settled = later(is.settled, &r.Run)
+	}
+	if r.Result != nil && !r.StartedAt.Before(is.priced.StartedAt) {
+		is.priced = *r
 	}
 	return is
 }
@@ -114,7 +136,11 @@ func later(than, run *runstatus.Run) *runstatus.Run {
 }
 
 func (n *automation) lastRun() *runstatus.Run {
-	return latestOf(n.itsJobs(), []runsRead{n.history().read()}).last
+	return latestOf(n.itsJobs(), []runsRead{evaluating.Now(n.history().runsRead())}).last
+}
+
+func (n *automation) canReadItsRunsSince(at time.Time) error {
+	return n.ranSince(at, func(*history.Entry) {})
 }
 
 func (n *automation) ranSince(at time.Time, each func(*history.Entry)) error {

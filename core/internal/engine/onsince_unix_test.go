@@ -41,7 +41,7 @@ func TestAnEventFromBeforeItWasResumedIsntActedOn(t *testing.T) {
 	}
 }
 
-func TestATimeThatsHeldUpAsItsScheduleIsEditedIsPutOnRecordAndDoesntRun(t *testing.T) {
+func TestATimeThatsHeldUpAsItsScheduleIsEditedRunsOnceItCan(t *testing.T) {
 	a := testApp(t)
 	addOnEvents(t, a, "failed", "program.yaml", "executable: ./act\nwrites: false\n", "exit 1\n")
 	addOnEvents(t, a, "sheet", "program.yaml", "executable: ./act\nwrites: false\nrelies-on: [failed]\n"+hourly, "echo >> ran\n")
@@ -55,8 +55,10 @@ func TestATimeThatsHeldUpAsItsScheduleIsEditedIsPutOnRecordAndDoesntRun(t *testi
 		t.Fatalf("held up: %+v", waits)
 	}
 	_ = ok(asked(a).SetSetting("automations.sheet.schedule", "30 * * * *"))(t)
+	recordRun(a, occurrence.At("failed", occurrence.Manual, time.Now()), runstatus.Run{StartedAt: time.Now(), FinishedAt: new(time.Now()), Outcome: runstatus.OutcomeSuccess})
+	waitUntil(t, "its run", func() bool { return n.lastRun() != nil && n.lastRun().Outcome == runstatus.OutcomeSuccess })
 	runs := ok(history.List(a.Layout.History(), history.Filter{Hook: "sheet"}))(t)
-	if len(n.waits()) != 0 || len(runs) != 1 || runs[0].Occurrence != occurrence.Key(hoursAgo(3)) || !strings.Contains(runs[0].Reason, "its schedule was edited") {
+	if len(n.waits()) != 0 || len(runs) != 1 || runs[0].Occurrence != occurrence.Key(hoursAgo(3)) {
 		t.Fatalf("still waiting: %+v, on record: %+v", n.waits(), runs)
 	}
 }
@@ -231,7 +233,8 @@ func TestEachWindowNothingCameInRunsOnceWhatHeldItUpIsWellOrGetsItsLineAtAStop(t
 				t.Fatalf("waiting: %+v", waits)
 			}
 			if stops {
-				a.graph.saysWhatTheStopCut()
+				a.graph.RunsUnder(stopped(t))
+				p.stop()
 			} else {
 				ok(asked(a).SetEnabled(Streams, "cal", true))(t)
 				waitUntil(t, "its runs", func() bool { return len(gotEvents(a, "expects")) == 3 && !a.graph.runsOrWillRun("expects") })
