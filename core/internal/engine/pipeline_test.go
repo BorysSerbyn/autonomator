@@ -454,7 +454,9 @@ func TestWhatABatchTakesAlongHasNoJobOfItsOwn(t *testing.T) {
 	p.prints("inbox", []occurrence.Observed{second})
 	<-m.started
 	isFor(2)
-	must(t, a.graph.disp.Take(t.Context(), *a.graph.automation("triage").jobFor(occurrence.Of("triage", occurrence.OnEvent, from("inbox", []occurrence.Observed{second})...), nil)))
+	late := a.graph.automation("triage").jobFor(occurrence.Of("triage", occurrence.OnEvent, from("inbox", []occurrence.Observed{second})...), nil)
+	late.Work.(*automationRun).missed = true
+	must(t, a.graph.disp.Take(t.Context(), *late))
 	isFor(2)
 	close(m.gate)
 	p.sequencer.Going.Wait()

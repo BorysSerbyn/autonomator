@@ -423,7 +423,7 @@ func (r *automationRun) NothingLeft() bool {
 		_, is := r.n.stillToRun(*r.gap)
 		return !is
 	}
-	return r.isDue() && r.n.stillOwed(r.occ).Empty()
+	return r.isDue() && (r.n.stillOwed(r.occ).Empty() || r.missed && !r.n.isMadeUpFor(r.occ))
 }
 
 func (r *automationRun) stillWaits() bool {
