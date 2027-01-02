@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 func TestAProvidersClosedAppIsItsProblemWhileItsEnabled(t *testing.T) {
@@ -110,6 +111,10 @@ func TestAnAppThatDoesntStayOpenIsntLookedAtEachSecondForGood(t *testing.T) {
 	eventually(t, "it was never opened", func() bool { return a.graph.externalApp("server").goal.Load().isUnmet() && starts(looked) > 1 })
 	time.Sleep(200 * time.Millisecond)
 	was := starts(looked)
+	for range 5 {
+		piledUp := []occurrence.Observed{event("1", time.Second.String(), time.Now()), event("2", time.Second.String(), time.Now())}
+		must(t, a.graph.sequencer.Heard(t.Context(), false, from(eachSecond, piledUp)...)(t.Context()))
+	}
 	if time.Sleep(2500 * time.Millisecond); starts(looked) > was+1 {
 		t.Fatalf("looked at %d times in 2.5 s", starts(looked)-was)
 	}

@@ -72,7 +72,7 @@ func (n *automation) atWork(as HookFacts) AutomationAtWork {
 func (n *automation) hookAtWork(h *Actuator) HookAtWork {
 	is := HookAtWork{Does: h.does.short}
 	for _, t := range evaluating.Now(h.triggers) {
-		if t.inForce() {
+		if evaluating.Now(t.inForce()) {
 			for _, narrower := range t.covers {
 				is.Triggers = append(is.Triggers, TriggerFacts{Stream: stateChanges, Part: narrower.part})
 			}

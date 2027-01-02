@@ -19,6 +19,8 @@ type runAsk struct {
 	begun                chan struct{}
 	done                 chan struct{}
 	taken                bool
+	looks                context.Context
+	looked               context.CancelFunc
 	beginning, answering sync.Once
 	recorded             func(ctx context.Context) error
 	res                  *RunResult
@@ -32,6 +34,20 @@ func newRunAsk(ctx context.Context, occ occurrence.Actual, dryRun bool, extra st
 func (q *runAsk) begin() {
 	if q != nil {
 		q.beginning.Do(func() { close(q.begun) })
+	}
+}
+
+func (q *runAsk) onceLooked(ctx context.Context, waits func()) bool {
+	if q == nil || q.looks == nil || q.looks.Err() != nil {
+		return true
+	}
+	defer q.looked()
+	waits()
+	select {
+	case <-q.looks.Done():
+		return true
+	case <-ctx.Done():
+		return false
 	}
 }
 
@@ -63,9 +79,18 @@ func (q *runAsk) wait(ctx context.Context) (*RunResult, error) {
 
 func (g *graph) asks(ctx context.Context, ask *runAsk) {
 	now, name := time.Now(), ask.occ.Hook()
-	if _ = g.sequencer.OnceBuilt(ctx); g.automation(name) == nil {
+	_ = g.sequencer.OnceBuilt(ctx)
+	n := g.automation(name)
+	if n == nil {
 		ask.answer(nil, errNotInstalled(name))
 		return
+	}
+	if !n.isReady() {
+		ask.looks, ask.looked = context.WithCancel(ask.ctx)
+		g.sequencer.Going.Go(func() {
+			defer ask.looked()
+			n.triesFirst(ask.looks)
+		})
 	}
 	heard := g.sequencer.Heard(ctx, false, asking(aRun, now.Format(time.RFC3339Nano), now, ask.occ, ask))
 	if err := heard(ctx); ctx.Err() == nil && (err != nil || !ask.taken) {

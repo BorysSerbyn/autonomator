@@ -132,26 +132,7 @@ func (g *graph) listOf(h Hook) list {
 		}
 	}
 	hears, restsOn := h.itsList()
-	if s, is := h.(*Sensor); is {
-		can, restsToo := app.canLookWith(s)
-		if !can && !s.looksFirst {
-			hears = slices.DeleteFunc(hears, func(t sequencer.Topic) bool { return t.From == itsTime })
-		}
-		restsOn = append(restsOn, restsToo...)
-	}
 	return list{hears, restsOn}
-}
-
-func (n *appNode) canLookWith(s *Sensor) (can bool, restsOn []string) {
-	can, restsOn = n.runner.Load() != nil, []string{partOf(theAppsKey, whatRunsTheStreams)}
-	if s.needsNoPath {
-		can, restsOn = n.looks.Load() != nil, []string{n.looks.Triggers()[0].Name()}
-	}
-	if of, is := s.node.(definedByFile); is {
-		taken := &of.fromFile().taken
-		can, restsOn = can && taken.Load() != nil, append(restsOn, taken.Triggers()[0].Name())
-	}
-	return can, restsOn
 }
 
 func (g *graph) subscribes(each subscribing) error {

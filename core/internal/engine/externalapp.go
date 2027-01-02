@@ -269,10 +269,7 @@ func (e *ExternalApp) Implies() desired.Says { return itself(e, e.claimed()) }
 
 const answerStands = 2 * time.Minute
 
-func (e *ExternalApp) read(ctx context.Context, a *App, by sequencer.Fired) (ownChange[*ExternalApp], error) {
-	if len(by.Observed) == 1 && by.Observed[0].Stream == eachSecond && !a.graph.actedSince(time.Now().Add(-appWait), []thing{e}) {
-		return nil, nil
-	}
+func (e *ExternalApp) read(ctx context.Context, _ *App, _ sequencer.Fired) (ownChange[*ExternalApp], error) {
 	def, p := e.trustedDefinition()
 	if p != nil {
 		return found(nil), nil
@@ -300,6 +297,8 @@ func (e *ExternalApp) isToBeRead() bool {
 	_, p := e.trustedDefinition()
 	return p == nil && (e.running.Load() == nil || e.goal.Load().isUnmet())
 }
+
+func (e *ExternalApp) mayHaveJustMoved() bool { return time.Since(e.keeper.lastRan().ended) < appWait }
 
 func (is *appGoal) isUnmet() bool { return is != nil && is.matters && !is.seemsSo }
 

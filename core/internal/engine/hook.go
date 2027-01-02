@@ -31,23 +31,20 @@ type Hook interface {
 }
 
 type flow[In input, Out output] struct {
-	g           *graph
-	node        statustree.Node
-	failures    *whichFailed
-	needed      *value[time.Time]
-	kind        sequencer.Kind
-	does        deed
-	fix         said.Text
-	pace        pace
-	last        lastRun
-	triggers    evaluating.Input[[]In]
-	needsNoPath bool
-	isLocal     bool
-	looksFirst  bool
-	outdated    func() bool
-	act         action[Out]
-	feeds       string
-	lasts       func() time.Duration
+	g        *graph
+	node     statustree.Node
+	failures *whichFailed
+	needed   *value[time.Time]
+	kind     sequencer.Kind
+	does     deed
+	fix      said.Text
+	pace     pace
+	last     value[lastRun]
+	triggers evaluating.Input[[]In]
+	outdated func() bool
+	act      action[Out]
+	feeds    string
+	lasts    func() time.Duration
 }
 
 type lastRun struct {
@@ -79,10 +76,11 @@ func (f *flow[In, Out]) isOutdated() bool { return f.outdated != nil && f.outdat
 func (f *flow[In, Out]) itsList() (hears []sequencer.Topic, restsOn []string) {
 	rests := f.triggers.Triggers()
 	for _, t := range evaluating.Now(f.triggers) {
-		if t.inForce() {
+		in := t.inForce()
+		if evaluating.Now(in) {
 			hears = append(hears, t.topic())
 		}
-		rests = append(rests, t.only().Triggers()...)
+		rests = append(rests, in.Triggers()...)
 	}
 	for _, t := range rests {
 		restsOn = append(restsOn, t.Name())
@@ -106,13 +104,14 @@ func (f *flow[In, Out]) Wants(ev sequencer.Event, again bool) (as sequencer.Even
 }
 
 func (f *flow[In, Out]) Fire(ctx context.Context, by sequencer.Fired) error {
-	if left := f.pace.left(f.last); left > 0 && !f.isNeededSince(f.last.ended) {
+	last := f.lastRan()
+	if left := f.pace.left(last); left > 0 && !f.isNeededSince(last.ended) {
 		by.Again(left)
 		return nil
 	}
 	out, err := f.act(ctx, f.g.app, by)
 	asked := out.asked()
-	if asked != "" && f.last.asked == asked {
+	if asked != "" && last.asked == asked {
 		return nil
 	}
 	did, failed := out.putOut(ctx, f.g)
@@ -142,6 +141,7 @@ type deed struct {
 	atMost      time.Duration
 	inItsWords  bool
 	unwaited    bool
+	local       bool
 }
 
 func does(what string) deed { return deed{name: what, short: what, atMost: time.Minute} }
@@ -163,6 +163,11 @@ func (d deed) stuckInItsThingsWords() deed {
 
 func (d deed) unawaited() deed {
 	d.unwaited = true
+	return d
+}
+
+func (d deed) locally() deed {
+	d.local = true
 	return d
 }
 

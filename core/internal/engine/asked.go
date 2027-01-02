@@ -37,7 +37,6 @@ func (p *pipeline) runAsked(ctx context.Context, q RunAsked, log io.Writer) (*Ru
 	if err := n.canBeRecorded(); err != nil {
 		return nil, err
 	}
-	n.triesFirst(ctx)
 	if !q.Detach {
 		ask := newRunAsk(ctx, occ, q.DryRun, q.Extra, log)
 		a.graph.asks(ctx, ask)

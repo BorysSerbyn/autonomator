@@ -41,7 +41,7 @@ type tending struct {
 	controllers []Hook
 	actuators   []Hook
 	streams     []*heldStream
-	stuck       namedValue[[]string]
+	stuck       namedValue[stuckHooks]
 	failed      whichFailed
 	neededSince value[time.Time]
 	lines       value[pointers[line]]
@@ -120,16 +120,23 @@ func withAllBelow(n thing) iter.Seq[thing] {
 	return func(yield func(thing) bool) { visit(n, yield) }
 }
 
-func isAmong(hook string, these *[]string) bool { return these != nil && slices.Contains(*these, hook) }
+type stuckHooks map[string]time.Duration
+
+func (s *stuckHooks) past(hook string) (atMost time.Duration) {
+	if s == nil {
+		return 0
+	}
+	return (*s)[hook]
+}
 
 func (t *tending) seesWhatsStuck() {
-	var stuck []string
+	stuck := stuckHooks{}
 	for _, h := range t.hooks {
-		if t.g.sequencer.IsStuck(h.Name()) {
-			stuck = append(stuck, h.Name())
+		if atMost := t.g.sequencer.StuckPast(h.Name()); atMost > 0 {
+			stuck[h.Name()] = atMost
 		}
 	}
-	if stuck == nil {
+	if len(stuck) == 0 {
 		t.stuck.Store(nil)
 		return
 	}
@@ -183,13 +190,10 @@ type judged struct {
 	status      *evaluating.Output[*statustree.Status]
 }
 
-func (g *graph) actedSince(at time.Time, of []thing) (did bool) {
-	g.state.Between(func() {
-		did = slices.ContainsFunc(of, func(n thing) bool {
-			return slices.ContainsFunc(n.tendedBy().actuators, func(h Hook) bool { return h.(*Actuator).last.ended.After(at) })
-		})
+func actedSince(at time.Time, of []thing) bool {
+	return slices.ContainsFunc(of, func(n thing) bool {
+		return slices.ContainsFunc(n.tendedBy().actuators, func(h Hook) bool { return h.(*Actuator).lastRan().ended.After(at) })
 	})
-	return did
 }
 
 func (t *tending) anActuatorFailed() bool {

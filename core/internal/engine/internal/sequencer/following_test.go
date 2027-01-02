@@ -117,7 +117,7 @@ func TestAHookIsDoneOnceItHeardWhatCameBeforeTheQuestion(t *testing.T) {
 
 func TestAHookIsStuckPastItsOwnTimeAndWhoeverWaitsForItIsTold(t *testing.T) {
 	onAFakeClock(t, func(t *testing.T, r *recorder) {
-		r.StuckOrNot = func(hook string) { r.did(fmt.Sprintf("%s is stuck: %v", hook, r.IsStuck(hook))) }
+		r.StuckOrNot = func(hook string) { r.did(fmt.Sprintf("%s is stuck: %v", hook, r.StuckPast(hook) > 0)) }
 		h := r.hook("h", Sensor, 0, stateChanges)
 		h.atMost = 3 * time.Minute
 		h.runs = func(_ context.Context, by Fired) error {

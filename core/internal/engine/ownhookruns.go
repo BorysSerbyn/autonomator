@@ -62,9 +62,16 @@ type ranOwn[In input, Out output] struct {
 }
 
 func (c *ranOwn[In, Out]) apply(*graph) error {
-	c.hook.last = c.run
+	c.hook.last.Store(&c.run)
 	c.hook.failures.ran(c.hook.Name(), c.failed)
 	return nil
+}
+
+func (f *flow[In, Out]) lastRan() lastRun {
+	if last := f.last.Load(); last != nil {
+		return *last
+	}
+	return lastRun{}
 }
 
 func (f *flow[In, Out]) isNeededSince(at time.Time) bool {

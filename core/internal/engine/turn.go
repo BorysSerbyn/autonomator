@@ -72,39 +72,39 @@ func (n *automation) triesFirst(ctx context.Context) {
 	enough, done := aMinuteAtMost(ctx)
 	defer done()
 	below := slices.Collect(withAllBelow(n))
-	n.g.looksWhileItActs(enough, below, n.isReady, func() {
-		var tryAgain []Mutation
-		for _, of := range below {
-			if of.tendedBy().anActuatorFailed() {
-				tryAgain = append(tryAgain, &isNeededNow{of})
-			}
+	began := n.g.looksAt(enough, below...)
+	var tryAgain []Mutation
+	for _, of := range below {
+		if of.tendedBy().anActuatorFailed() {
+			tryAgain = append(tryAgain, &isNeededNow{of})
 		}
-		if len(tryAgain) > 0 {
-			_ = n.g.appliesAndSettles(enough, tryAgain...)
-		}
-	})
+	}
+	if len(tryAgain) > 0 {
+		_ = n.g.appliesAndSettles(enough, tryAgain...)
+	}
+	n.g.looksAgainWhileItActs(enough, began, n.isReady, below...)
 }
 
 func lookedAt(things []thing) []sequencer.Event {
 	return slices.Concat(aCheck.to(things...), theModels.to(things...), theUsage.to(things...))
 }
 
-func (g *graph) looksWhileItActs(ctx context.Context, at []thing, isSo func() bool, looked func()) {
+func (g *graph) looksAt(ctx context.Context, things ...thing) (began time.Time) {
+	began = time.Now()
+	_ = errors.Join(g.follows(ctx, lookedAt(things)), g.sequencer.OnceBuilt(ctx))
+	return began
+}
+
+func (g *graph) looksAgainWhileItActs(ctx context.Context, began time.Time, isSo func() bool, at ...thing) {
 	var actuators []Hook
 	for _, n := range at {
 		actuators = append(actuators, n.tendedBy().actuators...)
 	}
-	for {
-		began := time.Now()
-		_ = errors.Join(g.follows(ctx, lookedAt(at)), g.sequencer.OnceBuilt(ctx))
-		looked()
-		if isSo() {
+	for !isSo() {
+		if _ = g.onceDone(ctx, actuators...); ctx.Err() != nil || !actedSince(began, at) {
 			return
 		}
-		_ = g.onceDone(ctx, actuators...)
-		if looked = func() {}; ctx.Err() != nil || !g.actedSince(began, at) {
-			return
-		}
+		began = g.looksAt(ctx, at...)
 	}
 }
 

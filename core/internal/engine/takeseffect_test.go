@@ -332,7 +332,7 @@ func TestAFolderThatDoesntAnswerHoldsUpNothingAPersonWaitsFor(t *testing.T) {
 		}
 		time.Sleep(2 * time.Second)
 		synctest.Wait()
-		if n.folderUnchecked() || a.graph.sequencer.IsStuck(n.checker.Name()) {
+		if n.folderUnchecked() || a.graph.sequencer.StuckPast(n.checker.Name()) > 0 {
 			t.Fatalf("set to another folder: unchecked %t", n.folderUnchecked())
 		}
 	})
