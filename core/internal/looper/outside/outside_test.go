@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -14,8 +15,11 @@ import (
 
 func runs(t *testing.T, awake func(context.Context) bool, open func(nth int) (outside.Source, error), lasts time.Duration) (went []string) {
 	t.Helper()
+	var one sync.Mutex
 	synctest.Test(t, func(t *testing.T) {
 		r := &outside.Runner{Under: t.Context(), UntilAwake: awake, MinBackoff: time.Second, Log: func(string, ...any) {}, Went: func(_ string, how outside.Went) {
+			one.Lock()
+			defer one.Unlock()
 			switch {
 			case how.Failed != nil:
 				went = append(went, how.Failed.Error())
