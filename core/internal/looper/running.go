@@ -147,7 +147,7 @@ type Goal struct {
 	Decides Deed
 }
 
-var ErrGoalUnknown = errors.New("it couldn't be worked out, and the log says why")
+var errGoalUnknown = errors.New("it couldn't be worked out, and the log says why")
 
 func Decides[V any](of Thing, goal Goal, works evaluating.Function[V], is *state.NamedValue[V]) *Hook {
 	out := Evaluator(of, goal.What, works)
@@ -155,7 +155,7 @@ func Decides[V any](of Thing, goal Goal, works evaluating.Function[V], is *state
 		should, _, known := out.Last()
 		switch {
 		case !known:
-			return nil, ErrGoalUnknown
+			return nil, errGoalUnknown
 		case state.Same(is.Load(), &should):
 			return nil, nil
 		}

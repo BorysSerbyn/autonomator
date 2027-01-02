@@ -29,15 +29,15 @@ func (l *Loop) listOf(h *Hook) list {
 	a := l.app.app()
 	waitsFor := func(what string) list { return list{restsOn: []string{PartOf(l.app.Key(), what)}} }
 	switch h.Kind() {
-	case AnEvaluator:
+	case sequencer.Evaluator:
 		if a.started.Load() == nil {
-			return waitsFor(ThatItStarted)
+			return waitsFor(thatItStarted)
 		}
 		hears, restsOn := h.hears()
 		return list{append([]sequencer.Topic{}, hears...), restsOn}
 	case AController, AnActuator:
 		if h.kind != sequencer.Builder && a.began.Load() == nil {
-			return waitsFor(ThatItBegan)
+			return waitsFor(thatItBegan)
 		}
 	}
 	hears, restsOn := h.hears()
@@ -87,7 +87,7 @@ func (l *Loop) movesLists(of ...*Hook) {
 	for _, h := range of {
 		l.listsMoved[h] = true
 	}
-	l.Moved(PartOf(l.app.Key(), WhoseListsMoved))
+	l.Moved(PartOf(l.app.Key(), whoseListsMoved))
 }
 
 func (l *Loop) listens(each map[*Hook]list) error {

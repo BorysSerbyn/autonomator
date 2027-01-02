@@ -12,6 +12,7 @@ import (
 type Queue[Why For[Why], Shown any] struct {
 	dispatcher *Dispatcher
 	most       Most
+	whyDropped WhyDropped
 
 	mu      sync.Mutex
 	targets map[string]*target[Why, Shown]
@@ -23,8 +24,10 @@ type Queue[Why For[Why], Shown any] struct {
 
 type Most struct{ Pending, HeldUp int }
 
-func NewQueue[Why For[Why], Shown any](of *Dispatcher, most Most) *Queue[Why, Shown] {
-	return &Queue[Why, Shown]{dispatcher: of, most: most, targets: map[string]*target[Why, Shown]{}}
+type WhyDropped struct{ Full, GaveWay, TooManyHeldUp error }
+
+func NewQueue[Why For[Why], Shown any](of *Dispatcher, most Most, why WhyDropped) *Queue[Why, Shown] {
+	return &Queue[Why, Shown]{dispatcher: of, most: most, whyDropped: why, targets: map[string]*target[Why, Shown]{}}
 }
 
 type change[Why any] struct {
@@ -171,7 +174,7 @@ func (q *Queue[Why, Shown]) place(j *job[Why, Shown]) (is change[Why]) {
 	}
 	for _, waiting := range t.waits() {
 		if waiting.way.OnlyLatest && j.way.OnlyLatest {
-			is = change[Why]{dropped: []Work[Why]{waiting.work}, why: ErrGaveWay}
+			is = change[Why]{dropped: []Work[Why]{waiting.work}, why: q.whyDropped.GaveWay}
 			waiting.why, waiting.way, waiting.work, waiting.shown, waiting.taken = j.why, j.way, j.work, j.shown, j.taken
 			if waiting == t.queued {
 				is.waits, is.since = j.work, waiting.came
@@ -184,7 +187,7 @@ func (q *Queue[Why, Shown]) place(j *job[Why, Shown]) (is change[Why]) {
 		at = last
 	}
 	if at >= q.most.Pending && !j.way.OnlyLatest {
-		return change[Why]{dropped: []Work[Why]{j.work}, why: ErrFull}
+		return change[Why]{dropped: []Work[Why]{j.work}, why: q.whyDropped.Full}
 	}
 	t.pending = slices.Insert(t.pending, at, j)
 	return is
@@ -217,7 +220,7 @@ func (q *Queue[Why, Shown]) joins(t *target[Why, Shown], j *job[Why, Shown]) (w 
 	w.work.IsFor(latest)
 	if !older.Empty() {
 		j.work.IsFor(older)
-		is = change[Why]{dropped: []Work[Why]{j.work}, why: ErrTooManyHeldUp}
+		is = change[Why]{dropped: []Work[Why]{j.work}, why: q.whyDropped.TooManyHeldUp}
 	}
 	return w, is
 }
@@ -230,7 +233,7 @@ func (q *Queue[Why, Shown]) holdsUp(t *target[Why, Shown], j *job[Why, Shown]) (
 		for _, oldest := range t.heldUp[:tooMany] {
 			is.dropped = append(is.dropped, oldest.work)
 		}
-		t.heldUp, is.why = slices.Delete(t.heldUp, 0, tooMany), ErrTooManyHeldUp
+		t.heldUp, is.why = slices.Delete(t.heldUp, 0, tooMany), q.whyDropped.TooManyHeldUp
 	}
 	return is
 }

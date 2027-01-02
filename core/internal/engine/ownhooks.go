@@ -27,18 +27,23 @@ type thing interface {
 
 type tending struct {
 	looper.Node
-	g               *graph
-	checker         *looper.Hook
-	looks           []*look
-	streams         []*heldStream
-	fixes           map[*looper.Hook]said.Text
-	stuckInItsWords *looper.Hook
+	g       *graph
+	checker *looper.Hook
+	looks   []*look
+	streams []*heldStream
 	judged
 }
 
+type reach bool
+
+const (
+	here     reach = true
+	wherever reach = false
+)
+
 type look struct {
 	*looper.Hook
-	local    bool
+	at       reach
 	outdated func() bool
 }
 
@@ -54,17 +59,19 @@ func (*tending) seesToItsNeeds() bool { return false }
 
 func (t *tending) check() *looper.Hook { return t.checker }
 
-func (t *tending) fixedBy(fix said.Text, h *looper.Hook) *looper.Hook {
-	if t.fixes == nil {
-		t.fixes = map[*looper.Hook]said.Text{}
-	}
-	t.fixes[h] = fix
-	return h
+type ofAHook struct {
+	fix                  said.Text
+	itsThingSaysItsStuck bool
 }
 
-func (t *tending) whatsWrong(goes looper.Goes) *problem.Problem {
+func fixedBy(fix said.Text) ofAHook { return ofAHook{fix: fix} }
+
+var itsThingSaysItsStuck = ofAHook{itsThingSaysItsStuck: true}
+
+func whatsWrong(goes looper.Goes) *problem.Problem {
+	note, _ := goes.Note().(ofAHook)
 	switch {
-	case goes.StuckPast > 0 && goes.Hook == t.stuckInItsWords:
+	case goes.StuckPast > 0 && note.itsThingSaysItsStuck:
 		return nil
 	case goes.StuckPast > 0:
 		return &problem.Problem{What: said.T("it's stuck: it began to " + goes.Name() + " more than " + settings.DurationText(goes.StuckPast) + " ago and hasn't finished"),
@@ -74,7 +81,7 @@ func (t *tending) whatsWrong(goes looper.Goes) *problem.Problem {
 	}
 	is := &problem.Problem{What: said.T("can't " + goes.Name() + ": " + goes.Failed), Severity: problem.Attention, Quiet: true, PassesPause: true}
 	if goes.Kind() == looper.AnActuator {
-		is.Severity, is.Quiet, is.Fix = problem.Error, false, t.fixes[goes.Hook]
+		is.Severity, is.Quiet, is.Fix = problem.Error, false, note.fix
 	}
 	return is
 }

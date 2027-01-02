@@ -104,7 +104,7 @@ func newRecorder() *recorder {
 			oneAtATime.Lock()
 			defer oneAtATime.Unlock()
 			return write(state.Write{})
-		}}, Most{Pending: mostPending, HeldUp: mostHeldUp})
+		}}, Most{Pending: mostPending, HeldUp: mostHeldUp}, WhyDropped{})
 	r.does = r.run
 	return r
 }

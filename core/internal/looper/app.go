@@ -14,17 +14,17 @@ import (
 )
 
 const (
-	WhatShouldExist      = "what should exist"
-	KeepsWhatShouldExist = "keep " + WhatShouldExist
+	whatShouldExist      = "what should exist"
+	KeepsWhatShouldExist = "keep " + whatShouldExist
 	WhatExists           = "what exists"
-	WhatsAskedToExist    = "what's asked to exist"
-	WhoseListsMoved      = "whose lists moved"
-	WhoHearsWhat         = "who hears what"
-	ThatItBegan          = "that it began"
-	ThatItStarted        = "that it started"
+	whatsAskedToExist    = "what's asked to exist"
+	whoseListsMoved      = "whose lists moved"
+	whoHearsWhat         = "who hears what"
+	thatItBegan          = "that it began"
+	thatItStarted        = "that it started"
 	WhatRunsTheStreams   = "what runs the streams"
 	TheLastChanges       = "the last changes"
-	AChangeIsOver        = "a change is over"
+	aChangeIsOver        = "a change is over"
 )
 
 type AppThing interface {
@@ -54,9 +54,9 @@ type (
 	runner struct{ *outside.Runner }
 )
 
-func (*shouldExist) Called() string    { return WhatShouldExist }
-func (*began) Called() string          { return ThatItBegan }
-func (*started) Called() string        { return ThatItStarted }
+func (*shouldExist) Called() string    { return whatShouldExist }
+func (*began) Called() string          { return thatItBegan }
+func (*started) Called() string        { return thatItStarted }
 func (*runsTheStreams) Called() string { return WhatRunsTheStreams }
 func (*lastChanges) Called() string    { return TheLastChanges }
 
@@ -82,7 +82,7 @@ func (l *Loop) Holds(app AppThing) error {
 	l.app, l.exists = app, existing.Only[Thing](app)
 	app.app().loop = l
 	l.exists.Tells(func(moved []string) { l.Moved(append(moved, app.Key(), PartOf(app.Key(), WhatExists))...) })
-	l.sequencer.WhatsOver = Event{Stream: StateChanges, About: PartOf(app.Key(), AChangeIsOver)}
+	l.sequencer.WhatsOver = Event{Stream: StateChanges, About: PartOf(app.Key(), aChangeIsOver)}
 	return l.Write(context.Background(), func(w Write) error {
 		l.adds(w, app, "")
 		l.listensFromNow(l.All())
@@ -92,10 +92,10 @@ func (l *Loop) Holds(app AppThing) error {
 
 func (a *App) tends() {
 	l, app := a.loop, Thing(a.loop.app)
-	Builder(app, Does("keep the subscriptions"), l.keepsTheSubscriptions, ChangeToIts(app, WhoseListsMoved))
+	Builder(app, Does("keep the subscriptions"), l.keepsTheSubscriptions, ChangeToIts(app, whoseListsMoved))
 	Actuator(app, Does("stop the streams of what's gone"), Pace{}, a.stopsTheStreamsOfWhatsGone, ChangeTo(app))
-	Builder(app, Does(KeepsWhatShouldExist), l.keepsWhatShouldExist, ChangeToIts(app, WhatsAskedToExist))
-	Builder(app, Does("make "+WhatShouldExist), l.makesWhatShouldExist, ChangeToIts(app, WhatShouldExist))
+	Builder(app, Does(KeepsWhatShouldExist), l.keepsWhatShouldExist, ChangeToIts(app, whatsAskedToExist))
+	Builder(app, Does("make "+whatShouldExist), l.makesWhatShouldExist, ChangeToIts(app, whatShouldExist))
 }
 
 func (l *Loop) LooksAround(ctx context.Context) {
@@ -127,13 +127,13 @@ func (a *App) KeepsTheLastChanges(reaching func() (outputs []string)) {
 			}
 			return a.changes.Holds(w, a.LastChanges().Now(last))
 		}, nil
-	}, ChangeToIts(app, AChangeIsOver))
+	}, ChangeToIts(app, aChangeIsOver))
 }
 
 func (a *App) LastChanges() *passing.Kept { return a.changes.Load() }
 
 func (l *Loop) hearersMoved(of []string) {
-	l.Moved(PartOf(l.app.Key(), WhoHearsWhat))
+	l.Moved(PartOf(l.app.Key(), whoHearsWhat))
 	for _, stream := range of {
 		for _, r := range l.whatRuns(stream) {
 			l.Moved(PartOf(r.of.thing.Key(), WhoListensToIt), r.of.thing.Key())

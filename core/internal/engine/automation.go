@@ -11,7 +11,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/memory"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -296,15 +295,6 @@ func carryOut(ctx context.Context, a *App, rc runContext) error {
 		rc.produced(res)
 	}
 	return err
-}
-
-type RunResult struct {
-	ID      string
-	Inputs  map[string]any
-	Agent   *llm.Result
-	Program *programs.Execution
-	Note    string
-	Line    string
 }
 
 func (n *automation) checkListening() error {

@@ -18,7 +18,7 @@ const (
 	SetOffByMissing  = "it missed one"
 	SetOffByAGap     = "a gap"
 	StateChanges     = looper.StateChanges
-	WhatsAskedFor    = whatsAskedFor
+	WhatsAskedFor    = string(whatsAskedFor)
 	TheClock         = theClock
 	JobsComeInWithin = looper.JobsShowFor
 	ItStillOwes      = stillOwes
@@ -77,7 +77,7 @@ func (n *automation) hookAtWork(h *looper.Hook) HookAtWork {
 	return is
 }
 
-func isAlwaysThere(stream string) bool { return stream == theClock || stream == whatsAskedFor }
+func isAlwaysThere(stream string) bool { return stream == theClock || stream == string(whatsAskedFor) }
 
 func (g *graph) notListed(stream string) (is StreamFacts) {
 	is.Name = stream

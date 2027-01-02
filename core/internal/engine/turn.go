@@ -155,6 +155,4 @@ func claimFor(ns []need, by statustree.Node, holds bool) *appsClaimed {
 	return c
 }
 
-var ErrStopped = errors.New("stopped on request")
-
 var stoppedWhileWaiting = said.T("stopped on request (", said.Cmd("stop"), ") while waiting for its turn").String()

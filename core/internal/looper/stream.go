@@ -3,7 +3,6 @@ package looper
 import (
 	"context"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/internal/going"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/internal/outside"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/internal/sequencer"
 )
@@ -14,7 +13,6 @@ type (
 	Runner = outside.Runner
 	Run    = outside.Run
 	Went   = outside.Went
-	Going  = going.Count
 
 	Stream[E any]   string
 	Bringing[E any] func(ctx context.Context, tell func(E)) error
@@ -38,6 +36,12 @@ func (s Stream[E]) Saying(each ...E) []Event {
 		evs[i] = s.saying(e)
 	}
 	return evs
+}
+
+func (s Stream[E]) SayingOf(what Keyed, e E) Event {
+	ev := s.saying(e)
+	ev.About = what.Key()
+	return ev
 }
 
 func (s Stream[E]) In(by Fired) (each []E) {

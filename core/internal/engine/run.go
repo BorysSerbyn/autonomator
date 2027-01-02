@@ -363,18 +363,6 @@ var (
 	errTooManyHeldUp = fmt.Errorf("not run: %d events of it were waiting already", mostHeldUp)
 )
 
-func inItsWords(dropped error) error {
-	switch {
-	case errors.Is(dropped, looper.ErrFull):
-		return errFull
-	case errors.Is(dropped, looper.ErrGaveWay):
-		return errGaveWay
-	case errors.Is(dropped, looper.ErrTooManyHeldUp):
-		return errTooManyHeldUp
-	}
-	return dropped
-}
-
 func daemonStops(ctx context.Context) bool {
 	return ctx.Err() != nil && !errors.Is(context.Cause(ctx), ErrStopped)
 }
@@ -489,7 +477,6 @@ func (r *automationRun) showsItWaits(why string) {
 }
 
 func (r *automationRun) Dropped(w looper.Write, why error) {
-	why = inItsWords(why)
 	var err error
 	switch {
 	case !r.isDue() || r.occ.IsATime():

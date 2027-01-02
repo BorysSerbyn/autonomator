@@ -40,9 +40,8 @@ func (n *automation) Tend() {
 	n.makesUpForWhatItMissed()
 	n.catchesUpWhenAsked()
 	g.looksEvery(n, wherever, looper.Does("read the ping address of automation "+n.name).Shortly("read its ping address"), n.readPing, everyMinute.OnlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hearsPings))).outdatedWhile(n.awaitsPing)
-	checksFolder := g.checks(n, here, looper.Does("check the folder automation "+n.name+" runs in").Shortly("check its folder").Within(folderAnswersWithin), n.checkFolder, everyMinute.OnlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hasAFolder)))
+	checksFolder := g.checks(n, here, looper.Does("check the folder automation "+n.name+" runs in").Shortly("check its folder").Within(folderAnswersWithin).Noting(itsThingSaysItsStuck), n.checkFolder, everyMinute.OnlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hasAFolder)))
 	checksFolder.outdatedWhile(n.folderUnchecked)
-	n.stuckInItsWords = checksFolder.Hook
 	looper.Actuator(n, looper.Does("make the ping address of automation "+n.name).Shortly("make its ping address"), looper.Pace{RetryAfter: pingIDRetry}, n.makesItsPing, looper.ChangeTo(n).OnlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hearsPings)))
 	looper.Covers(n, howCatchUpsWent, looper.ChangeToWhatIts(n, &n.caughtUp))
 	g.judgesAutomation(n)
@@ -150,7 +149,7 @@ func (n *mcpEndpoint) Tend() {
 	g.stream(n, servingMCP, g.servesMCP()).fix = said.T("fix what it says: it's tried again every few minutes")
 	looper.Sensor(n, looper.Does("read where MCP is served"), readWhereMCPIsServed, servingMCP.Any())
 	g.checks(n, wherever, looper.Does("check the MCP connection"), n.readMCPEndpoint, everyTick)
-	n.fixedBy(said.T(said.Cmd("mcp", "connect")), looper.Actuator(n, looper.Does("connect the MCP server"), looper.Pace{RetryAfter: mcpEndpointEvery}, n.connect, looper.ChangeTo(n)))
+	looper.Actuator(n, looper.Does("connect the MCP server").Noting(fixedBy(said.T(said.Cmd("mcp", "connect")))), looper.Pace{RetryAfter: mcpEndpointEvery}, n.connect, looper.ChangeTo(n))
 	g.judges(n, evaluating.Of1(g.hooksGoing(n), judgesNothing))
 }
 
@@ -211,15 +210,15 @@ func (n *ExternalApp) Tend() {
 	g.judges(n, evaluating.Of5(n.readsItsFile(n), &n.running, &n.claims, &g.theApp().comesWith, g.hooksGoing(n), n.judged))
 	g.describes(n, evaluating.Of4(n.status, n.file, &n.running, &n.claims, n.described))
 	n.decider = looper.Decides(n, goal(n, "whether it should be open"), n.shouldBe(n.keptOpenByEach()), &n.goal)
-	n.keeper = n.fixedBy(said.T(said.Cmd("apps", "open", n.name)), looper.Actuator(n, looper.Does("keep "+n.name+" open").Shortly("keep it open").Within(broughtWithin), looper.Pace{RetryAfter: appRetry}, n.comesInLine, looper.ChangeToWhatIts(n, &n.goal)))
+	n.keeper = looper.Actuator(n, looper.Does("keep "+n.name+" open").Shortly("keep it open").Within(broughtWithin).Noting(fixedBy(said.T(said.Cmd("apps", "open", n.name)))), looper.Pace{RetryAfter: appRetry}, n.comesInLine, looper.ChangeToWhatIts(n, &n.goal))
 }
 
 func (n *Dataset) Tend() {
 	g := n.g
 	g.tendInstalled(n)
 	g.checks(n, wherever, looper.Does("check the dataset "+n.name).Shortly("check it").Within(looksWithin), n.checkFiles, everyMinute).outdatedWhile(n.isToBeLookedAt)
-	n.fixedBy(said.T("let the app write there, and it's tried again by itself"), looper.Actuator(n, looper.Does("tidy the dataset "+n.name).Shortly("tidy it").Within(looksWithin), looper.Pace{RetryAfter: tidiesAgain}, n.tidies, looper.ChangeTo(n)))
-	n.fixedBy(n.convertFix(), looper.Actuator(n, looper.Does("convert what's in the dataset "+n.name).Shortly("convert what's in it").Within(looksWithin+ConvertsWithin+time.Minute), looper.Pace{}, n.converts, looper.ChangeTo(n)))
+	looper.Actuator(n, looper.Does("tidy the dataset "+n.name).Shortly("tidy it").Within(looksWithin).Noting(fixedBy(said.T("let the app write there, and it's tried again by itself"))), looper.Pace{RetryAfter: tidiesAgain}, n.tidies, looper.ChangeTo(n))
+	looper.Actuator(n, looper.Does("convert what's in the dataset "+n.name).Shortly("convert what's in it").Within(looksWithin+ConvertsWithin+time.Minute).Noting(fixedBy(n.convertFix())), looper.Pace{}, n.converts, looper.ChangeTo(n))
 	g.judges(n, evaluating.Of3(n.readsItsFile(n), &n.files, g.hooksGoing(n), n.judged))
 	g.describes(n, evaluating.Of3(n.status, n.file, &n.files, n.described))
 }

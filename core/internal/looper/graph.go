@@ -13,13 +13,13 @@ type RightBelowTheApp interface{ BelowTheApp() Place }
 
 type Place int
 
-const NotRightBelow Place = 0
+const notRightBelow Place = 0
 
 func (at Place) OnlyIf(so bool) Place {
 	if so {
 		return at
 	}
-	return NotRightBelow
+	return notRightBelow
 }
 
 type DecidesForOthers interface{ DecidesWhatOthersSay() }
@@ -29,7 +29,7 @@ func saidBy(x Thing) (says desired.Says) {
 		says = of.Implies()
 	}
 	if of, may := x.(RightBelowTheApp); may {
-		if place := of.BelowTheApp(); place != NotRightBelow {
+		if place := of.BelowTheApp(); place != notRightBelow {
 			says = says.RightBelowTheApp(int(place), x.Key())
 		}
 	}
@@ -42,7 +42,7 @@ func (n *Node) asksToExist(once string) {
 	l, x := n.loop, n.thing
 	l.state.Listens(x, func() {
 		l.maySayOther[x] = true
-		l.Moved(PartOf(l.app.Key(), WhatsAskedToExist))
+		l.Moved(PartOf(l.app.Key(), whatsAskedToExist))
 	}, once)
 }
 

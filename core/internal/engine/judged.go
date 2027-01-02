@@ -28,18 +28,18 @@ func (g *graph) hooksGoing(of thing) *evaluating.Output[hooksGo] {
 		}
 		return each
 	})
-	return looper.Evaluator(of, HowItsHooksGo, evaluating.Of2(looper.HowItsHooksGo(of), streams, t.howHooksGo))
+	return looper.Evaluator(of, HowItsHooksGo, evaluating.Of2(looper.HowItsHooksGo(of), streams, howHooksGo))
 }
 
 var shownAs = map[looper.Kind]runstatus.ElementKind{looper.ASensor: runstatus.Sensor, looper.AController: runstatus.Controller, looper.AnActuator: runstatus.Actuator}
 
-func (t *tending) howHooksGo(hooks []looper.Goes, streams []*problem.Problem) hooksGo {
+func howHooksGo(hooks []looper.Goes, streams []*problem.Problem) hooksGo {
 	is := hooksGo{elements: []runstatus.Element{}}
 	for _, h := range hooks {
 		if kind, shows := shownAs[h.Kind()]; shows && h.InForce {
 			is.elements = append(is.elements, runstatus.Element{Kind: kind, Name: h.Name(), Short: h.Short(), WokenBy: wokenBy(h.WokenBy)})
 		}
-		if p := t.whatsWrong(h); p != nil {
+		if p := whatsWrong(h); p != nil {
 			is.problems = append(is.problems, *p)
 		}
 	}

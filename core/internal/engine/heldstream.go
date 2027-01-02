@@ -91,9 +91,9 @@ func unlessNone[Of comparable](of Of) any {
 	return of
 }
 
-func (from source[E]) opens(stream looper.Stream[E]) func(of any) func() (looper.Source, error) {
+func (s source[E]) opens(stream looper.Stream[E]) func(of any) func() (looper.Source, error) {
 	return func(of any) func() (looper.Source, error) {
-		return func() (looper.Source, error) { return stream.From(from.tells(of)), nil }
+		return func() (looper.Source, error) { return stream.From(s.tells(of)), nil }
 	}
 }
 

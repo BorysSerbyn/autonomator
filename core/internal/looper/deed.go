@@ -7,6 +7,7 @@ type Deed struct {
 	atMost      func() time.Duration
 	isntWaited  bool
 	pace        Pace
+	note        any
 }
 
 func Does(what string) Deed { return Deed{name: what, short: what}.Within(time.Minute) }
@@ -32,6 +33,11 @@ func (d Deed) InItsOwnTime() Deed {
 
 func (d Deed) Paced(p Pace) Deed {
 	d.pace = p
+	return d
+}
+
+func (d Deed) Noting(what any) Deed {
+	d.note = what
 	return d
 }
 

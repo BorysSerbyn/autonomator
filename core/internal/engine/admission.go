@@ -238,8 +238,7 @@ func stoppedWaiting(queuedAt *time.Time, reason string) runstatus.Run {
 	return runstatus.Run{StartedAt: now, FinishedAt: &now, QueuedAt: queuedAt, Outcome: runstatus.OutcomeStopped, Reason: reason}
 }
 
-func (n *automation) jobFor(why occurrence.Actual, asked any) looper.Job {
-	ask, _ := asked.(*runAsk)
+func (n *automation) jobFor(why occurrence.Actual, ask *runAsk) looper.Job {
 	return n.runFor(why, ask).asAJob()
 }
 

@@ -61,7 +61,7 @@ func TestTheAppBuildsTheRestFromItselfAlone(t *testing.T) {
 	var ran sync.Map
 	g.inside().BeforeEach(func(h *looper.Hook) {
 		ran.Store(h.Name(), true)
-		if h.Name() == "make "+looper.WhatShouldExist {
+		if h.Name() == "make what should exist" {
 			once()
 			<-held
 		}
@@ -121,7 +121,7 @@ func TestACommandReturnsOnceWhatFollowsFromItIsDone(t *testing.T) {
 	p := photosApp(t, a)
 	trustedProgram(t, a, "album", "needs: [photos]\n", "true\n")
 	setEnabled(t, a, "album", true)
-	slowed(t, a, 60*time.Millisecond, looper.KeepsWhatShouldExist, "make "+looper.WhatShouldExist, "forget what was last told", "delete the state files", "keep photos open")
+	slowed(t, a, 60*time.Millisecond, looper.KeepsWhatShouldExist, "make what should exist", "forget what was last told", "delete the state files", "keep photos open")
 	g := a.graph
 	from := filepath.Join(t.TempDir(), "routine.yaml")
 	writeExe(t, filepath.Dir(from), "prog", "true\n")
@@ -203,7 +203,7 @@ func TestWhatComesWhileTheGraphIsBehindWaitsForItAndRuns(t *testing.T) {
 	if err := a.change(&trusted{Approvals: map[string]trust.Approval{n.Key(): x.Approval}, At: time.Now()}); err != nil || !n.assess().isOn() {
 		t.Fatalf("it doesn't run without the app: %v", err)
 	}
-	p := slowed(t, a, 300*time.Millisecond, looper.KeepsWhatShouldExist, "make "+looper.WhatShouldExist)
+	p := slowed(t, a, 300*time.Millisecond, looper.KeepsWhatShouldExist, "make what should exist")
 	without := becomesThe{n, *n.runnable(), *n.trusted.Load()}
 	isBehind := func() {
 		t.Helper()
@@ -258,7 +258,7 @@ func TestNothingBeginsOnAThingThatsToGo(t *testing.T) {
 	defer letsGo()
 	var holds atomic.Bool
 	p.a.graph.inside().BeforeEach(func(h *looper.Hook) {
-		if h.Name() == "make "+looper.WhatShouldExist && !holds.Swap(true) {
+		if h.Name() == "make what should exist" && !holds.Swap(true) {
 			<-held
 		}
 	})

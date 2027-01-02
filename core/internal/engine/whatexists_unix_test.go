@@ -356,7 +356,7 @@ func TestWhatOnlyADeletedAutomationsRunNeededGoesAsTheRunEnds(t *testing.T) {
 	})
 	worked(t, run.ends())
 	g.Between(func() {
-		if !slices.Contains(heard, looper.PartOf(theAppsKey, looper.WhatsAskedToExist)) {
+		if !slices.Contains(heard, looper.PartOf(theAppsKey, "what's asked to exist")) {
 			t.Errorf("its end told %q", heard)
 		}
 	})

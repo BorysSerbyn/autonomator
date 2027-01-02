@@ -66,14 +66,14 @@ func TestAHooksJobsWaitTheirTurnShowAsStateAndStopWithTheLoop(t *testing.T) {
 				return looper.Do(func(context.Context) error { stood <- each; return nil })
 			}, looper.ChangeToIts(h, looper.TheJobs))
 		}})
-		jobs = looper.NewQueue[guests, string](l, looper.MostJobs{Pending: 5, HeldUp: 5})
+		jobs = looper.NewQueue[guests, string](l, looper.MostJobs{Pending: 5, HeldUp: 5}, looper.WhyDropped{})
 		ctx, stop := context.WithCancel(t.Context())
 		l.RunsUnder(ctx)
 		if _, err := l.Begins(ctx); err != nil {
 			t.Fatal(err)
 		}
 		for _, who := range []string{"ann", "bob", "cid", "bob"} {
-			_ = l.Heard(ctx, looper.Event{Stream: string(bell), Says: who})(ctx)
+			_ = l.Heard(ctx, bell.Saying(who)...)(ctx)
 			synctest.Wait()
 		}
 		var last []looper.Standing

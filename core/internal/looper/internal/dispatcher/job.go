@@ -3,17 +3,10 @@ package dispatcher
 import (
 	"cmp"
 	"context"
-	"errors"
 	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/internal/state"
-)
-
-var (
-	ErrFull          = errors.New("too many of its jobs wait already")
-	ErrGaveWay       = errors.New("a newer one goes in its place")
-	ErrTooManyHeldUp = errors.New("too much came while it was held up")
 )
 
 type For[Why any] interface {
