@@ -46,7 +46,7 @@ func lackingIn(offered []any) (each lacking) {
 }
 
 func (g *graph) lackingAProvider() lacking {
-	is, err := outputNow(g, g.theApp().status)
+	is, err := g.Now(g.theApp().status)
 	if err != nil || is == nil {
 		return nil
 	}

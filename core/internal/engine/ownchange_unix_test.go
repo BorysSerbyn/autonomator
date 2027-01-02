@@ -11,7 +11,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
@@ -45,7 +45,7 @@ func TestEveryHookChangesOnlyItsOwnThing(t *testing.T) {
 	moved := 0
 	for range 2 {
 		for n := range all[thing](g) {
-			for _, h := range n.tendedBy().hooks {
+			for h := range n.tendedBy().Hooks() {
 				e := elementNamed(n, h.Name())
 				if e == nil || e.Kind == runstatus.Actuator {
 					continue
@@ -54,7 +54,7 @@ func TestEveryHookChangesOnlyItsOwnThing(t *testing.T) {
 				if streams := g.withNothingFollowing(func() { err = ranByHand(a, h) }); len(streams) > 0 {
 					moved++
 				}
-				if errors.As(err, new(state.NotItsOwn)) {
+				if errors.As(err, new(looper.NotItsOwn)) {
 					t.Errorf("%s of %s: %v", h.Name(), n.Key(), err)
 				}
 			}
@@ -62,7 +62,7 @@ func TestEveryHookChangesOnlyItsOwnThing(t *testing.T) {
 		_ = errors.Join(g.appliesAndSettles(t.Context(), &everythingChanged{}), g.settle(t.Context()))
 		long := time.Now().AddDate(-1, 0, 0)
 		if left := g.automation("leaves"); left != nil {
-			_ = g.writer.apply(&changeOf[*automation]{left, func(w state.Write, n *automation) error { return n.fileGone.Holds(w, long) }})
+			_ = g.apply(&changeOf[*automation]{left, func(w looper.Write, n *automation) error { return n.fileGone.Holds(w, long) }})
 		}
 	}
 	if moved < 12 {

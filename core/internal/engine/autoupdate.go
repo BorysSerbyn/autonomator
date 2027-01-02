@@ -12,10 +12,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/outside"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -32,9 +30,9 @@ const (
 
 type releaseRead struct{ update.Reading }
 
-func (c *releaseRead) apply(w state.Write, g *graph) error { return c.taken(w, g.appUpdate()) }
+func (c *releaseRead) apply(w looper.Write, g *graph) error { return c.taken(w, g.appUpdate()) }
 
-func (c *releaseRead) taken(w state.Write, n *appUpdate) error {
+func (c *releaseRead) taken(w looper.Write, n *appUpdate) error {
 	is := c.Reading
 	if was := n.release.Load(); is.Error != "" && was != nil {
 		is.Latest, is.Downloadable = was.Latest, was.Downloadable
@@ -48,16 +46,16 @@ var readLatestRelease = func(ctx context.Context, a *App) (*releaseRead, error) 
 	return read, err
 }
 
-func readRelease(ctx context.Context, a *App, _ sequencer.Fired) (ownChange[*appUpdate], error) {
+func (n *appUpdate) readRelease(ctx context.Context, _ looper.Fired) (looper.Change[*appUpdate], error) {
 	if product.ReleaseRepo == "" {
 		return nil, nil
 	}
-	if r := a.graph.appUpdate().release.Load(); r != nil && time.Since(r.At) < releaseKept {
+	if r := n.release.Load(); r != nil && time.Since(r.At) < releaseKept {
 		return nil, r.Err()
 	}
 	ctx, cancel := context.WithTimeout(ctx, releaseReadTimeout)
 	defer cancel()
-	read, err := readLatestRelease(ctx, a)
+	read, err := readLatestRelease(ctx, n.g.app)
 	if read == nil {
 		return nil, err
 	}
@@ -66,13 +64,12 @@ func readRelease(ctx context.Context, a *App, _ sequencer.Fired) (ownChange[*app
 
 const startLapses = 5 * time.Minute
 
-func decideUpdate(_ context.Context, a *App, again tryAgain) (ownChange[*appUpdate], error) {
+func (n *appUpdate) decideUpdate(on looper.Turn) (looper.Change[*appUpdate], error) {
 	now := time.Now()
-	n := a.graph.appUpdate()
 	is := evaluating.Now(n.stands)
 	plan := is.plan
 	if plan.Waiting != "" {
-		again(updateWaitsEvery)
+		on.Again(updateWaitsEvery)
 	}
 	if plan.Install == "" || n.starting(now, is.tried) != nil {
 		return nil, nil
@@ -85,9 +82,9 @@ type updateStarting struct {
 	At  time.Time
 }
 
-func (c *updateStarting) apply(w state.Write, g *graph) error { return c.taken(w, g.appUpdate()) }
+func (c *updateStarting) apply(w looper.Write, g *graph) error { return c.taken(w, g.appUpdate()) }
 
-func (c *updateStarting) taken(w state.Write, n *appUpdate) error {
+func (c *updateStarting) taken(w looper.Write, n *appUpdate) error {
 	n.start.Store(w, c)
 	return nil
 }
@@ -104,16 +101,17 @@ func (c *updateStarting) recordedIn(a update.Attempt) bool {
 	return a.Recorded && !a.Progress.StartedAt.Before(c.At)
 }
 
-func (n *appUpdate) install(a *App) toOutside {
+func (n *appUpdate) install() looper.Job {
+	a := n.g.app
 	s := n.start.Load()
 	if s == nil || s.Tag == "" {
-		return toOutside{}
+		return looper.Job{}
 	}
 	asked := s.Tag + " at " + s.At.Format(time.RFC3339Nano)
 	if n.starting(time.Now(), n.attempt.Load()) != s {
-		return toOutside{request: asked}
+		return looper.Job{}.OnceFor(asked)
 	}
-	return doing(func(context.Context) error {
+	return looper.Do(func(context.Context) error {
 		logf("update: installing %s automatically (this is %s)", s.Tag, product.Version)
 		err := a.Layout.startUpdate(s.Tag, true)
 		if err == nil {
@@ -124,7 +122,7 @@ func (n *appUpdate) install(a *App) toOutside {
 			return nil
 		}
 		return err
-	}).onceFor(asked)
+	}).OnceFor(asked)
 }
 
 type updateAsked struct{}
@@ -132,7 +130,7 @@ type updateAsked struct{}
 func (c *Client) UpdateStatus() (UpdateFacts, error) { return answered[UpdateFacts](c, &updateAsked{}) }
 
 func (*updateAsked) answer(_ context.Context, g *graph) (any, error) {
-	return outputNow(g, g.appUpdate().stands)
+	return g.Now(g.appUpdate().stands)
 }
 
 var backAfterAnUpdate = time.Minute
@@ -178,10 +176,10 @@ const (
 type appUpdate struct {
 	leafOfTheApp
 	tending
-	start   state.Value[updateStarting]
-	release state.Value[update.Reading]
-	attempt state.Value[update.Attempt]
-	blocked state.Value[string]
+	start   looper.Value[updateStarting]
+	release looper.Value[update.Reading]
+	attempt looper.Value[update.Attempt]
+	blocked looper.Value[string]
 	stands  *evaluating.Output[*updatesStand]
 }
 
@@ -201,10 +199,10 @@ func appUpdateJudged(a *update.Attempt, now time.Time, hooks hooksGo) (v statust
 	return hooks.shownIn(v)
 }
 
-func readUpdate(_ context.Context, a *App, _ sequencer.Fired) (ownChange[*appUpdate], error) {
+func (n *appUpdate) readUpdate(_ context.Context, _ looper.Fired) (looper.Change[*appUpdate], error) {
 	blocked := autoBlocked()
-	attempt, err := a.Layout.updateAttempt()
-	return func(w state.Write, n *appUpdate) error {
+	attempt, err := n.g.app.Layout.updateAttempt()
+	return func(w looper.Write, n *appUpdate) error {
 		if err == nil {
 			_ = n.attempt.Holds(w, attempt)
 		}
@@ -212,22 +210,22 @@ func readUpdate(_ context.Context, a *App, _ sequencer.Fired) (ownChange[*appUpd
 	}, err
 }
 
-func fileUpdateNotice(_ context.Context, a *App, _ tryAgain) (ownChange[*notifyTool], error) {
-	attempt := a.graph.appUpdate().attempt.Load()
+func (n *notifyTool) fileUpdateNotice(looper.Turn) (looper.Change[*notifyTool], error) {
+	attempt := n.g.appUpdate().attempt.Load()
 	if attempt == nil {
 		return nil, nil
 	}
 	now := time.Now()
 	is, p := attempt.At(now)
-	if is != update.StateDone || !p.Detached || p.Tag != "v"+product.Version || now.Sub(*p.FinishedAt) > a.notificationRetention() {
+	if is != update.StateDone || !p.Detached || p.Tag != "v"+product.Version || now.Sub(*p.FinishedAt) > n.g.app.notificationRetention() {
 		return nil, nil
 	}
 	news := updateNotice(p)
-	since, err := a.graph.notifyTool().notices().From(*p.FinishedAt)
+	since, err := n.notices().From(*p.FinishedAt)
 	if err != nil || slices.ContainsFunc(since, func(n reporters.Notice) bool { return n.Source == news.Source && n.Title == news.Title }) {
 		return nil, err
 	}
-	return func(w state.Write, n *notifyTool) error {
+	return func(w looper.Write, n *notifyTool) error {
 		_, err := n.file(w, news.notified().Notice)
 		return err
 	}, nil
@@ -242,7 +240,7 @@ func updateNotice(p update.Progress) Notification {
 		Body: body, Target: runstatus.Target{Action: "show-updates"}}}}
 }
 
-const watchingTheUpdate outside.Stream[watch.Changed] = "watch the update"
+const watchingTheUpdate looper.Stream[watch.Changed] = "watch the update"
 
 type updatesStand struct {
 	UpdateFacts
@@ -253,7 +251,7 @@ type updatesStand struct {
 func (n *appUpdate) saysWhereItStands(g *graph) {
 	automatic := evaluating.Of1(g.settings(), func(set settings.Values) bool { return set.Bool(AutoUpdateSetting) })
 	tried := evaluating.Of2(&n.attempt, evaluating.Fixed(&update.Attempt{Log: g.app.Layout.UpdateLog()}), func(read, none *update.Attempt) *update.Attempt { return cmp.Or(read, none) })
-	n.stands = g.evaluator(n, "where updates stand", evaluating.Of6(automatic, &n.blocked, &n.release, tried, g.whatRuns(), g.theTime(), whereUpdatesStand))
+	n.stands = looper.Evaluator(n, "where updates stand", evaluating.Of6(automatic, &n.blocked, &n.release, tried, g.whatRuns(), g.theTime(), whereUpdatesStand))
 	g.letsFollow(askUpdates, n, n.stands, func(is *updatesStand, _ struct{}) (*UpdateFacts, error) { return &is.UpdateFacts, nil })
 }
 
@@ -286,7 +284,7 @@ func (g *graph) whatRuns() evaluating.Input[string] {
 			return ""
 		})
 	})
-	return evaluating.Of2(running, evaluating.State(state.PartOf(theAppsKey, theJobs), g.whatWaitsToRun), func(running []string, waits string) string {
+	return evaluating.Of2(running, evaluating.State(looper.PartOf(theAppsKey, theJobs), g.whatWaitsToRun), func(running []string, waits string) string {
 		return cmp.Or(cmp.Or(running...), waits)
 	})
 }
@@ -296,7 +294,7 @@ func (g *graph) whatWaitsToRun() (waits string) {
 		if n.hasNow(func(e *history.Entry) bool { return e.Outcome == runstatus.OutcomeRunning }) {
 			return ""
 		}
-		if g.disp.Busy(n.name) {
+		if g.queue.Busy(n.Key()) {
 			waits = n.name + " waits for its turn to run"
 		}
 	}

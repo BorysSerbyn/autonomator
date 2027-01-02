@@ -9,14 +9,14 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/datasets"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 )
 
 type Dataset struct {
 	installedWith[datasetDefinition, *datasetDefinition]
-	files  state.Value[datasetFiles]
+	files  looper.Value[datasetFiles]
 	moving sync.Mutex
 }
 
@@ -28,10 +28,10 @@ func newDataset(name string) *Dataset {
 
 const datasetKey = "dataset:"
 
-func (n *Dataset) Key() string              { return datasetKey + n.name }
-func (*Dataset) called() string             { return "dataset" }
-func (n *Dataset) Implies() desired.Says    { return itself(n, false) }
-func (*Dataset) dropLogs(state.Write) error { return nil }
+func (n *Dataset) Key() string               { return datasetKey + n.name }
+func (*Dataset) called() string              { return "dataset" }
+func (n *Dataset) Implies() desired.Says     { return itself(n, false) }
+func (*Dataset) dropLogs(looper.Write) error { return nil }
 
 func (n *Dataset) folder() datasets.Folder { return n.g.app.Layout.DatasetFiles(n.name) }
 
@@ -106,7 +106,7 @@ func (n *Dataset) saved() any {
 	return nil
 }
 
-func (n *Dataset) restore(w state.Write, states atomicfile.States, key string) error {
+func (n *Dataset) restore(w looper.Write, states atomicfile.States, key string) error {
 	v, err := atomicfile.Load[savedInstallation](states, key)
 	n.keep(w, v)
 	return err

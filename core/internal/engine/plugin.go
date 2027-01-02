@@ -9,27 +9,25 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
-
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
+
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type Plugin struct {
 	installedWith[pluginDefinition, *pluginDefinition]
-	reach state.Value[pluginReach]
+	reach looper.Value[pluginReach]
 }
 
 func newPlugin(name string) *Plugin {
@@ -112,7 +110,7 @@ func reachKept(o *Plugin) bool {
 	return r != nil && r.unreachable == "" && (!r.signIn || !o.signedIn()) && time.Since(r.at) < reachedKept && r.builtAt == builtAt(r.ran) && evaluating.Same(r.ran, o.runs())
 }
 
-func (p *Plugin) tryReaching(ctx context.Context, a *App, by sequencer.Fired) (ownChange[*Plugin], error) {
+func (p *Plugin) tryReaching(ctx context.Context, by looper.Fired) (looper.Change[*Plugin], error) {
 	def := p.definition.Load()
 	if def == nil || p.unusable() != nil || mayKeepItsReading(p.checker, by) && reachKept(p) {
 		return nil, nil
@@ -121,13 +119,13 @@ func (p *Plugin) tryReaching(ctx context.Context, a *App, by sequencer.Fired) (o
 	defer cancel()
 	ran := p.runs()
 	var list *sdk.ListToolsResult
-	session, err := a.Plugins.Connect(ctx, p.name)
+	session, err := p.g.app.Plugins.Connect(ctx, p.name)
 	if err == nil {
 		list, err = session.ListTools(ctx, nil)
 		_ = session.Close()
 	}
 	r := pluginReach{of: def, ran: ran, builtAt: builtAt(ran), at: time.Now()}
-	read := func(w state.Write, p *Plugin) error { return p.reach.Holds(w, r) }
+	read := func(w looper.Write, p *Plugin) error { return p.reach.Holds(w, r) }
 	var reauth *mcp.NeedsReauthError
 	switch {
 	case ctx.Err() != nil:
@@ -147,12 +145,12 @@ func (p *Plugin) tryReaching(ctx context.Context, a *App, by sequencer.Fired) (o
 	return read, nil
 }
 
-func (p *Plugin) heedsSignIn(context.Context, *App, tryAgain) (ownChange[*Plugin], error) {
+func (p *Plugin) heedsSignIn(looper.Turn) (looper.Change[*Plugin], error) {
 	signedIn, r := p.signedIn(), p.reading()
 	if r == nil || !r.signIn || r.outdated == signedIn {
 		return nil, nil
 	}
-	return func(w state.Write, p *Plugin) error {
+	return func(w looper.Write, p *Plugin) error {
 		is := *p.reach.Load()
 		is.outdated = signedIn
 		return p.reach.Holds(w, is)
@@ -281,7 +279,7 @@ func (p *Plugin) saved() any {
 	return nil
 }
 
-func (p *Plugin) restore(w state.Write, states atomicfile.States, key string) error {
+func (p *Plugin) restore(w looper.Write, states atomicfile.States, key string) error {
 	v, err := atomicfile.Load[savedPlugin](states, key)
 	p.keep(w, v.savedInstallation)
 	return err

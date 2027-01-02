@@ -10,10 +10,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/outside"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
@@ -24,8 +22,8 @@ const ConnectMCPSetting = "mcp.connect"
 type mcpEndpoint struct {
 	leafOfTheApp
 	tending
-	servedAt state.Value[string]
-	missing  state.Value[stamped[string]]
+	servedAt looper.Value[string]
+	missing  looper.Value[stamped[string]]
 }
 
 func (g *graph) mcpEndpoint() *mcpEndpoint { return known(g, &mcpEndpoint{}) }
@@ -35,11 +33,11 @@ func (n *mcpEndpoint) Key() string { return n.Name() }
 
 type mcpServed struct{ at string }
 
-const servingMCP outside.Stream[mcpServed] = "serve MCP"
+const servingMCP looper.Stream[mcpServed] = "serve MCP"
 
 func (g *graph) servesMCP() source[mcpServed] {
-	served := evaluating.State(state.PartOf(theAppsKey, whatRunsTheStreams), func() bool { return g.mcp != nil })
-	return reads(served, func(bool) outside.Bringing[mcpServed] { return g.tellsWhereMCPIsServed })
+	served := evaluating.State(looper.PartOf(theAppsKey, looper.WhatRunsTheStreams), func() bool { return g.mcp != nil })
+	return reads(served, func(bool) looper.Bringing[mcpServed] { return g.tellsWhereMCPIsServed })
 }
 
 func (g *graph) tellsWhereMCPIsServed(ctx context.Context, tell func(mcpServed)) error {
@@ -47,27 +45,19 @@ func (g *graph) tellsWhereMCPIsServed(ctx context.Context, tell func(mcpServed))
 	return g.mcp(ctx, func(url string) { tell(mcpServed{url}) })
 }
 
-func (t *tending) runsItsStreams(r *outside.Runner) {
-	for _, s := range t.streams {
-		if of := evaluating.Now(s.from); of != nil {
-			r.Start(outside.Run{Stream: s.name, Key: of, Open: s.opens(of)})
-		}
-	}
-}
-
-func readWhereMCPIsServed(_ context.Context, _ *App, by sequencer.Fired) (ownChange[*mcpEndpoint], error) {
+func readWhereMCPIsServed(_ context.Context, by looper.Fired) (looper.Change[*mcpEndpoint], error) {
 	each := servingMCP.In(by)
 	if len(each) == 0 {
 		return nil, nil
 	}
-	return func(w state.Write, n *mcpEndpoint) error { return n.servedAt.Holds(w, each[len(each)-1].at) }, nil
+	return func(w looper.Write, n *mcpEndpoint) error { return n.servedAt.Holds(w, each[len(each)-1].at) }, nil
 }
 
 const mcpEndpointEvery = 5 * time.Minute
 
-func readMCPEndpoint(ctx context.Context, a *App, by sequencer.Fired) (ownChange[*mcpEndpoint], error) {
-	n, now := a.graph.mcpEndpoint(), time.Now()
-	check, readFor, err := n.itsCheck(a)
+func (n *mcpEndpoint) readMCPEndpoint(ctx context.Context, by looper.Fired) (looper.Change[*mcpEndpoint], error) {
+	now := time.Now()
+	check, readFor, err := n.itsCheck(n.g.app)
 	if err != nil || mayKeepItsReading(n.checker, by) && !n.missing.Load().due(now, mcpEndpointEvery, readFor) {
 		return nil, err
 	}
@@ -75,21 +65,21 @@ func readMCPEndpoint(ctx context.Context, a *App, by sequencer.Fired) (ownChange
 	if err != nil && why == "" {
 		return nil, err
 	}
-	return func(w state.Write, n *mcpEndpoint) error {
+	return func(w looper.Write, n *mcpEndpoint) error {
 		return n.missing.Holds(w, stamped[string]{why, readFor, now})
 	}, err
 }
 
-func (n *mcpEndpoint) connect(a *App) toOutside {
+func (n *mcpEndpoint) connect() looper.Job {
 	if why := n.missing.Load(); why == nil || why.Value == "" {
-		return toOutside{}
+		return looper.Job{}
 	}
-	return doing(func(ctx context.Context) error {
-		want, served, err := n.registration(a)
+	return looper.Do(func(ctx context.Context) error {
+		want, served, err := n.registration(n.g.app)
 		if err != nil || !served {
 			return err
 		}
-		_, err = registry.ConnectMCP(ctx, a.connectsItself(), want)
+		_, err = registry.ConnectMCP(ctx, n.g.app.connectsItself(), want)
 		return err
 	})
 }

@@ -21,9 +21,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -187,7 +186,7 @@ func TestAServerThatRejectedASignInIsAskedAgainOnlyOnceItHasANewOne(t *testing.T
 		t.Helper()
 		before := asked.Load()
 		ownOf(a).asksToCheck(Providers.node(testProvider), &SignIn{name: "cal"})
-		p.sequencer.Going.Wait()
+		p.a.graph.Going.Wait()
 		return asked.Load() - before
 	}
 	if err := a.graph.run(context.Background(), cal.checker); err != nil || !cal.needsSignIn() {
@@ -198,7 +197,7 @@ func TestAServerThatRejectedASignInIsAskedAgainOnlyOnceItHasANewOne(t *testing.T
 			t.Fatalf("a command that has nothing to do with it asked its server %d times", n)
 		}
 	}
-	if did, err := cal.tryReaching(context.Background(), a, sequencer.Fired{}); err != nil || did != nil {
+	if did, err := cal.tryReaching(context.Background(), looper.Fired{}); err != nil || did != nil {
 		t.Fatalf("the clock asked again at once: %v %v", did, err)
 	}
 	signIn("new")
@@ -234,7 +233,7 @@ func TestWhatOnlyAPausedAutomationNeedsIsntToldAsRed(t *testing.T) {
 	b := a.reloaded(t)
 	now := time.Now()
 	judgedOn(t, b, live, now)
-	sets(live, func(w state.Write) { live.automation("agenda").paused.Store(w, &pause{}) })
+	sets(live, func(w looper.Write) { live.automation("agenda").paused.Store(w, &pause{}) })
 	gather[*Plugin](live)
 	judgedOn(t, b, live, now)
 	s := live.shownAt(t, now)
@@ -268,7 +267,7 @@ func TestAPausedStreamIsRedAndSoIsWhatHearsIt(t *testing.T) {
 	addOnEvents(t, a, "digest", "hook.yaml", recordingHook, "true\n")
 	setEnabled(t, a, "brief", true)
 	setEnabled(t, a, "digest", true)
-	must(t, a.graph.writer.apply(&streamReading{Name: "cal", Read: streams.Read{At: time.Now(), Worked: true}}))
+	must(t, a.graph.apply(&streamReading{Name: "cal", Read: streams.Read{At: time.Now(), Worked: true}}))
 	var toldRed, told []string
 	pause := func(paused bool) *runstatus.Snapshot {
 		t.Helper()
@@ -384,8 +383,10 @@ func TestANeverStartedAutomationsRowAndTrustAreItsSetup(t *testing.T) {
 
 func gather[T thing](g *graph) {
 	for n := range all[T](g) {
-		for _, h := range n.tendedBy().sensors {
-			_ = g.run(context.Background(), h)
+		for h := range n.tendedBy().Hooks() {
+			if h.Kind() == looper.ASensor {
+				_ = g.run(context.Background(), h)
+			}
 		}
 	}
 }
@@ -397,7 +398,7 @@ func watchedAs(t *testing.T, a *App) (shows func(v StatusQuery) *runstatus.Statu
 	}
 	return func(v StatusQuery) *runstatus.Status {
 		t.Helper()
-		a.graph.sequencer.Going.Wait()
+		a.graph.Going.Wait()
 		is, _ := a.graph.watching.last()
 		part := ok(is.partFor(v))(t)
 		return decoded(t, part)
@@ -418,7 +419,7 @@ func TestOnlyATickMovesValidUntil(t *testing.T) {
 	shows := watchedAs(t, a)
 	first := shows(StatusQuery{Detail: runstatus.DetailAll})
 	tick := first.ValidUntil.Add(occurrence.TickEvery)
-	if err := a.graph.writer.apply(&changeOf[*clockStream]{a.graph.clock(), func(w state.Write, n *clockStream) error { return n.ticked.Holds(w, timeRead{at: tick}) }}); err != nil {
+	if err := a.graph.apply(&changeOf[*clockStream]{a.graph.clock(), func(w looper.Write, n *clockStream) error { return n.ticked.Holds(w, timeRead{at: tick}) }}); err != nil {
 		t.Fatal(err)
 	}
 	if s := shows(StatusQuery{Detail: runstatus.DetailAll}); !s.ValidUntil.Equal(tick.Add(HeartbeatTTL)) || !reflect.DeepEqual(s.Nodes, first.Nodes) {

@@ -8,53 +8,48 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 type thing interface {
+	looper.Thing
 	statustree.Node
 	joined(g *graph)
-	tend(g *graph)
 	tendedBy() *tending
 	seesToItsNeeds() bool
-	check() Hook
-	itsHooks(yield func(Hook) bool)
-}
-
-type appHook interface {
-	Hook
-	goes(of thing) evaluating.Input[hookGoes]
-}
-
-type hookGoes struct {
-	as    *runstatus.Element
-	wrong *problem.Problem
+	check() *looper.Hook
 }
 
 type tending struct {
-	g           *graph
-	hooks       []appHook
-	sensors     []Hook
-	checker     Hook
-	controllers []Hook
-	actuators   []Hook
-	streams     []*heldStream
-	stuck       state.NamedValue[stuckHooks]
-	failed      whichFailed
-	neededSince state.Value[time.Time]
-	lines       state.Value[pointers[line]]
-	circles     state.Value[[][]string]
-	evaluators
+	looper.Node
+	g       *graph
+	checker *looper.Hook
+	looks   []*look
+	streams []*heldStream
 	judged
 }
 
-type line struct {
-	to  statustree.Node
-	off bool
+type reach bool
+
+const (
+	here     reach = true
+	wherever reach = false
+)
+
+type look struct {
+	*looper.Hook
+	at       reach
+	outdated func() bool
 }
+
+func (l *look) outdatedWhile(so func() bool) { l.outdated = so }
+
+func (l *look) isOutdated() bool { return l.outdated != nil && l.outdated() }
 
 func (t *tending) joined(g *graph) { t.g = g }
 
@@ -62,32 +57,47 @@ func (t *tending) tendedBy() *tending { return t }
 
 func (*tending) seesToItsNeeds() bool { return false }
 
-func (t *tending) goTo(w state.Write, is []line) {
-	if !slices.Equal(t.goesTo(), is) {
-		t.lines.Store(w, new(pointers[line](is)))
-	}
+func (t *tending) check() *looper.Hook { return t.checker }
+
+type ofAHook struct {
+	fix                  said.Text
+	itsThingSaysItsStuck bool
 }
 
-func (t *tending) itsLines() *state.Value[pointers[line]] { return &t.lines }
+func fixedBy(fix said.Text) ofAHook { return ofAHook{fix: fix} }
 
-func (t *tending) goesTo() []line { return t.lines.Load().each() }
+var itsThingSaysItsStuck = ofAHook{itsThingSaysItsStuck: true}
 
-func (t *tending) goesInCircles(w state.Write, is [][]string) {
-	if !evaluating.Same(t.itsCircles(), is) {
-		t.circles.Store(w, &is)
+func whatsWrong(goes looper.Goes) *problem.Problem {
+	note, _ := goes.Note().(ofAHook)
+	switch {
+	case goes.StuckPast > 0 && note.itsThingSaysItsStuck:
+		return nil
+	case goes.StuckPast > 0:
+		return &problem.Problem{What: said.T("it's stuck: it began to " + goes.Name() + " more than " + settings.DurationText(goes.StuckPast) + " ago and hasn't finished"),
+			Fix: said.T("if the computer is asking you for something, such as to unlock the Keychain or keyring, answer it; if not, ", restartTheDaemon()), Severity: problem.Error, PassesPause: true}
+	case !goes.InForce || goes.Failed == "":
+		return nil
 	}
+	is := &problem.Problem{What: said.T("can't " + goes.Name() + ": " + goes.Failed), Severity: problem.Attention, Quiet: true, PassesPause: true}
+	if goes.Kind() == looper.AnActuator {
+		is.Severity, is.Quiet, is.Fix = problem.Error, false, note.fix
+	}
+	return is
 }
 
-func (t *tending) itsCircles() [][]string {
-	if is := t.circles.Load(); is != nil {
-		return *is
+func (t *tending) actuators() (each []*looper.Hook) {
+	for h := range t.Hooks() {
+		if h.Kind() == looper.AnActuator {
+			each = append(each, h)
+		}
 	}
-	return nil
+	return each
 }
 
 func lineTo[T statustree.Node](from thing) (to T) {
-	for _, l := range from.tendedBy().goesTo() {
-		if is, ok := l.to.(T); ok {
+	for _, l := range from.tendedBy().Lines() {
+		if is, ok := l.To.(T); ok {
 			return is
 		}
 	}
@@ -95,8 +105,8 @@ func lineTo[T statustree.Node](from thing) (to T) {
 }
 
 func nodesBelow(n statustree.Node) (below []statustree.Node) {
-	for _, l := range n.(thing).tendedBy().goesTo() {
-		below = append(below, l.to)
+	for _, l := range n.(thing).tendedBy().Lines() {
+		below = append(below, l.To.(thing))
 	}
 	return below
 }
@@ -111,8 +121,8 @@ func withAllBelow(n thing) iter.Seq[thing] {
 		if seen[n] = true; !yield(n) {
 			return false
 		}
-		for _, l := range n.tendedBy().goesTo() {
-			if below, tended := l.to.(thing); tended && !visit(below, yield) {
+		for _, l := range n.tendedBy().Lines() {
+			if !visit(l.To.(thing), yield) {
 				return false
 			}
 		}
@@ -121,54 +131,9 @@ func withAllBelow(n thing) iter.Seq[thing] {
 	return func(yield func(thing) bool) { visit(n, yield) }
 }
 
-type stuckHooks map[string]time.Duration
-
-func (s *stuckHooks) past(hook string) (atMost time.Duration) {
-	if s == nil {
-		return 0
-	}
-	return (*s)[hook]
-}
-
-func (t *tending) seesWhatsStuck(w state.Write) {
-	stuck := stuckHooks{}
-	for _, h := range t.hooks {
-		if atMost := t.g.sequencer.StuckPast(h.Name()); atMost > 0 {
-			stuck[h.Name()] = atMost
-		}
-	}
-	if len(stuck) == 0 {
-		t.stuck.Store(w, nil)
-		return
-	}
-	t.stuck.Store(w, &stuck)
-}
-
-func (t *tending) check() Hook { return t.checker }
-
-func (t *tending) itsHooks(yield func(Hook) bool) {
-	for _, h := range t.hooks {
-		if !yield(h) {
-			return
-		}
-	}
-}
-
 func restartTheDaemon() said.Text {
 	return said.T("restart the daemon: `", said.Cmd("login-items", "stop"), "`, then `", said.Cmd("login-items", "start"), "`")
 }
-
-type evaluates struct {
-	hook   *Evaluator
-	puts   evaluating.Heard
-	health func() runstatus.Health
-}
-
-type evaluators struct {
-	each []evaluates
-}
-
-func (es *evaluators) evaluates(is evaluates) { es.each = append(es.each, is) }
 
 type described struct {
 	of    statustree.Node
@@ -193,10 +158,24 @@ type judged struct {
 
 func actedSince(at time.Time, of []thing) bool {
 	return slices.ContainsFunc(of, func(n thing) bool {
-		return slices.ContainsFunc(n.tendedBy().actuators, func(h Hook) bool { return h.(*Actuator).lastRan().ended.After(at) })
+		return slices.ContainsFunc(n.tendedBy().actuators(), func(h *looper.Hook) bool { return h.LastRan().After(at) })
 	})
 }
 
 func (t *tending) anActuatorFailed() bool {
-	return slices.ContainsFunc(t.actuators, func(h Hook) bool { return h.(*Actuator).whyFailed() != "" })
+	return slices.ContainsFunc(t.actuators(), func(h *looper.Hook) bool { return h.Failed() != "" })
+}
+
+func taskOutcome(started, finished time.Time, err error) runstatus.Run {
+	run := runstatus.Run{StartedAt: started, FinishedAt: &finished, Outcome: runstatus.OutcomeSuccess}
+	if err != nil {
+		run.Outcome = runstatus.OutcomeFailed
+		run.Reason, run.ReasonSays = reasonOf(err)
+	}
+	return run
+}
+
+func reasonOf(err error) (reason string, says said.Text) {
+	reason, says = said.FromErr(err)
+	return words.Clip(reason, words.LineCap), says
 }

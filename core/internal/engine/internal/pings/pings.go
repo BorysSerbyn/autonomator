@@ -15,7 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/outside"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
@@ -47,7 +47,7 @@ func URL(port int, id string) string {
 func Serve(ctx context.Context, port int, route func(id string) (hook string, ok bool), tell func(occurrence.Observed), log func(format string, args ...any)) error {
 	l, err := (&net.ListenConfig{}).Listen(ctx, "tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
 	if err != nil {
-		return outside.NeverStarted(err)
+		return looper.NeverStarted(err)
 	}
 	started, n := time.Now().UnixNano(), atomic.Int64{}
 	unknown := &unknownIDs{}

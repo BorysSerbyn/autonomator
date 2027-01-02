@@ -9,7 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/outside"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
@@ -23,11 +23,11 @@ func servingMCP(root *cobra.Command, exe, configPath string) engine.ServeMCP {
 		saved, _ := mcp.ReadEndpoint(path)
 		l, err := mcp.Listen(saved.URL, map[string]*sdk.Server{"": s.build(false), mcp.ReadOnlyPath: s.build(true)})
 		if err != nil {
-			return outside.NeverStarted(err)
+			return looper.NeverStarted(err)
 		}
 		if err := l.Save(path); err != nil {
 			l.Close(0)
-			return outside.NeverStarted(err)
+			return looper.NeverStarted(err)
 		}
 		servesAt(l.URL)
 		select {

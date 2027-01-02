@@ -10,10 +10,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/memory"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -82,12 +81,6 @@ func (n *automation) whyOff(is automationSet) (why string, stays bool) {
 	return "", false
 }
 
-func (n *automation) itsHooks(yield func(Hook) bool) {
-	if yield(n.automator) {
-		n.tending.itsHooks(yield)
-	}
-}
-
 func (n *automation) listens() bool { return n.whileOn() != nil }
 
 func (g *graph) assess(name string) (readiness, error) {
@@ -105,9 +98,9 @@ func (n *automation) assess() readiness {
 	return rd
 }
 
-func (n *automation) present() bool { return hasFile(n) || n.gone() }
+func (n *automation) present() bool { return hasFile(n) || n.goesWith() != nil }
 
-func (n *automation) belowTheApp() placeBelowTheApp { return amongMyAutomations.onlyIf(n.present()) }
+func (n *automation) BelowTheApp() looper.Place { return amongMyAutomations.OnlyIf(n.present()) }
 
 type runningVersion struct {
 	run string
@@ -115,19 +108,19 @@ type runningVersion struct {
 }
 
 func (n *automation) goesWith() *runningVersion {
-	work, line := n.g.disp.GoesAs(n.name)
-	if r, does := work.(interface {
-		goesWith() *automationDefinition
-	}); does && line != nil && line.Outcome == runstatus.OutcomeRunning {
-		return &runningVersion{line.ID, r.goesWith()}
+	for _, j := range n.jobs() {
+		if r, is := j.Work.(interface {
+			goesWith() *automationDefinition
+		}); is && j.Goes() && j.Shown != nil && j.Shown.Outcome == runstatus.OutcomeRunning {
+			return &runningVersion{j.Shown.ID, r.goesWith()}
+		}
 	}
 	return nil
 }
 
-func (n *automation) gone() bool { return !hasFile(n) && n.goesWith() != nil }
-
 func (n *automation) shown() *automationDefinition {
-	return shownOf(n.definition.Load(), n.gone(), n.goesWith())
+	def, going := n.definition.Load(), n.goesWith()
+	return shownOf(def, def == nil && n.unloaded.Load() == nil && going != nil, going)
 }
 
 func shownOf(def *automationDefinition, gone bool, going *runningVersion) *automationDefinition {
@@ -137,7 +130,7 @@ func shownOf(def *automationDefinition, gone bool, going *runningVersion) *autom
 	return def
 }
 
-func (n *automation) take(w state.Write, x Definition, why *unloaded) {
+func (n *automation) take(w looper.Write, x Definition, why *unloaded) {
 	def, _ := x.(*automationDefinition)
 	if x != nil || why != nil {
 		n.startsPaused(w)
@@ -151,20 +144,20 @@ func (n *automation) take(w state.Write, x Definition, why *unloaded) {
 	n.installedWith.take(w, def, why)
 }
 
-func (n *automation) rewrote(w state.Write) {
+func (n *automation) rewrote(w looper.Write) {
 	if n.FromFile.rewrote(w); !hasFile(n) {
 		n.paused.Store(w, &pause{})
 	}
 }
 
-func (n *automation) startsPaused(w state.Write) {
+func (n *automation) startsPaused(w looper.Write) {
 	if n.saved() == nil {
 		n.paused.Store(w, &pause{})
 	}
 	n.here.Store(w, new(true))
 }
 
-func (n *automation) settle(w state.Write) {
+func (n *automation) settle(w looper.Write) {
 	if def := n.definition.Load(); def != nil {
 		n.take(w, def, nil)
 	}
@@ -199,7 +192,7 @@ func (n *automation) wrongAs(def *automationDefinition, why *unloaded, present b
 }
 
 func (n *automation) Implies() desired.Says {
-	says := itself(n, len(n.itsJobs()) > 0).Needing(n.saysItNeeds()...).Hearing(streamKey + whatsAskedFor).Needing(desired.Line{To: configKey})
+	says := itself(n, len(n.itsJobs()) > 0).Needing(n.saysItNeeds()...).Hearing(streamKey + string(whatsAskedFor)).Needing(desired.Line{To: configKey})
 	for _, part := range whatComesTo(automationKey) {
 		says = says.Needing(desired.Line{To: part + n.name})
 	}
@@ -224,7 +217,7 @@ func (n *automation) saysItNeeds() Dependencies {
 }
 
 func (n *automation) actionNeeds(def *automationDefinition) Dependencies {
-	return actionNeeds(def, itsProviderAmong(n.lines.Load()).provider)
+	return actionNeeds(def, itsProviderAmong(n.Lines()).provider)
 }
 
 func actionNeeds(def *automationDefinition, provider string) (needs Dependencies) {
@@ -237,36 +230,31 @@ func actionNeeds(def *automationDefinition, provider string) (needs Dependencies
 
 type automation struct {
 	installedWith[automationDefinition, *automationDefinition]
-	settings   state.Value[map[string]string]
-	memories   state.Value[memory.List]
-	paused     state.Value[pause]
-	automator  *Automator
-	runsMissed *Actuator
-	runsGaps   *Actuator
+	settings   looper.Value[map[string]string]
+	memories   looper.Value[memory.List]
+	paused     looper.Value[pause]
+	automator  *looper.Hook
+	runsMissed *looper.Hook
+	runsGaps   *looper.Hook
 	set        *evaluating.Output[automationSet]
 	runsGo     *evaluating.Output[runsGo]
 	row        *evaluating.Output[row[HookFacts]]
-	ping       state.Value[pingKept]
-	folderIs   state.Value[folderRead]
-	heardPings state.Value[bool]
-	here       state.Value[bool]
+	ping       looper.Value[pingKept]
+	folderIs   looper.Value[folderRead]
+	heardPings looper.Value[bool]
+	here       looper.Value[bool]
 	waiting    waitingNotices
-	onSince    state.Value[occurrence.OnSince]
+	onSince    looper.Value[occurrence.OnSince]
 	owedLast   owedLast
-	heldBack   state.Value[time.Time]
-	told       state.Value[toldOfGaps]
-	caughtUp   state.Value[caughtUp]
+	heldBack   looper.Value[time.Time]
+	told       looper.Value[toldOfGaps]
+	caughtUp   looper.Value[caughtUp]
 }
 
 func newAutomation(name string) *automation {
 	n := &automation{}
 	n.store, n.name = Hooks, name
 	return n
-}
-
-func (n *automation) joined(g *graph) {
-	n.FromFile.joined(g)
-	n.automator = &Automator{kind: sequencer.Automator, does: deed{name: n.name}}
 }
 
 func (a *App) runsOf(name string) (archive.ReadOnly[history.Entry], error) {
@@ -304,7 +292,7 @@ func (n *automation) runnable() *automationDefinition {
 
 func (x *automationDefinition) runs() bool { return x != nil && x.BadSetting == nil }
 
-func (n *automation) pausing() *state.Value[pause] { return &n.paused }
+func (n *automation) pausing() *looper.Value[pause] { return &n.paused }
 
 func (n *automation) enabled() bool { return hasFile(n) && n.paused.Load() == nil }
 
@@ -317,7 +305,7 @@ func (n *automation) pastRate() *said.Text {
 
 const stillOwes = "still owes"
 
-type owedLast struct{ state.NamedValue[time.Time] }
+type owedLast struct{ looper.NamedValue[time.Time] }
 
 func (*owedLast) Called() string { return stillOwes }
 
@@ -344,7 +332,7 @@ func (n *automation) saved() any {
 	return v
 }
 
-func (n *automation) restore(w state.Write, states atomicfile.States, key string) error {
+func (n *automation) restore(w looper.Write, states atomicfile.States, key string) error {
 	v, err := atomicfile.Load[savedAutomation](states, key)
 	n.keep(w, v.savedInstallation)
 	n.paused.Store(w, v.Paused)

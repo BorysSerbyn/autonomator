@@ -14,6 +14,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -31,7 +32,7 @@ func TestNoTwoHooksHaveOneName(t *testing.T) {
 		t.Fatalf("%d things called bridge", n)
 	}
 	seen := map[string]bool{}
-	for h := range g.hooks {
+	for h := range g.Hooks() {
 		if seen[h.Name()] {
 			t.Errorf("two hooks are called %q", h.Name())
 		}
@@ -125,7 +126,7 @@ func TestAThingHasRecoveredOnceNothingOnItIsRed(t *testing.T) {
 	a := testApp(t)
 	n := a.graph.dataFolder()
 	var broke error
-	keep := a.graph.actuator(n, does("try"), fixAndRestart(), pace{}, func(*App) toOutside { return doing(func(context.Context) error { return broke }) }, changeTo(n))
+	keep := looper.Actuator(n, looper.Does("try"), looper.Pace{}, func() looper.Job { return looper.Do(func(context.Context) error { return broke }) }, looper.ChangeTo(n))
 	watch := n.streams[0]
 	if err := fails(a, watch.name, "too many watches"); err != nil {
 		t.Fatal(err)
@@ -136,7 +137,7 @@ func TestAThingHasRecoveredOnceNothingOnItIsRed(t *testing.T) {
 		var got []string
 		for _, notice := range reporters.Told(judgedStatus(t, a, time.Now()), a.graph.notifyTool().told()) {
 			got = append(got, notice.Title)
-			if err := a.graph.writer.apply(Notification{Notice: notice}); err != nil {
+			if err := a.graph.apply(Notification{Notice: notice}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -150,7 +151,7 @@ func TestAThingHasRecoveredOnceNothingOnItIsRed(t *testing.T) {
 	told()
 	broke = nil
 	told()
-	if err := a.graph.writer.apply(&streamReading{Name: watch.name, Read: streams.Read{At: time.Now(), Worked: true}}); err != nil {
+	if err := a.graph.apply(&streamReading{Name: watch.name, Read: streams.Read{At: time.Now(), Worked: true}}); err != nil {
 		t.Fatal(err)
 	}
 	told("data folder recovered")
@@ -200,7 +201,7 @@ func TestAnUpgradeTellsNothingOfStateFilesThatCouldntBeWritten(t *testing.T) {
 		if err := redsOnTheirThings(a, nil); err != nil {
 			t.Fatal(err)
 		}
-		for _, h := range a.graph.automation("backup").hooks {
+		for h := range a.graph.automation("backup").Hooks() {
 			if strings.HasPrefix(h.Name(), "keep the state file") {
 				_ = ranByHand(a, h)
 			}

@@ -73,9 +73,9 @@ func (p *pipeline) stopAsked(ctx context.Context, name string) (Stopped, error) 
 	waiting, err := x.turnsAwayWhatWaits(stoppedWhileWaiting)
 	dropped := 0
 	if err == nil {
-		dropped = p.disp.Drop(ctx, name, errors.New(stoppedWhileWaiting))
+		dropped = p.a.graph.queue.Drop(ctx, x.Key(), errors.New(stoppedWhileWaiting))
 	}
-	running := p.disp.Stop(ctx, name, ErrStopped)
+	running := p.a.graph.queue.Stop(ctx, x.Key(), ErrStopped)
 	if err != nil {
 		return Stopped{}, err
 	}
@@ -179,7 +179,7 @@ func (c *Client) Stop(ctx context.Context, name string) (Stopped, error) {
 func (x *checkAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 	var things []thing
 	for _, key := range x.Things {
-		if n, made := d.live.exists.At(key).(thing); made {
+		if n := d.live.thingAt(key); n != nil {
 			things = append(things, n)
 		}
 	}

@@ -1,8 +1,11 @@
 package engine
 
 import (
+	"cmp"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -19,29 +22,25 @@ func (v hooksGo) shownIn(is statustree.Verdict) statustree.Verdict {
 
 func (g *graph) hooksGoing(of thing) *evaluating.Output[hooksGo] {
 	t := of.tendedBy()
-	hooks := evaluating.Each(evaluating.Fixed(t), func(t *tending) (each []evaluating.Input[hookGoes]) {
-		for _, h := range t.hooks {
-			each = append(each, h.goes(of))
-		}
-		return each
-	})
 	streams := evaluating.Each(evaluating.Fixed(t), func(t *tending) (each []evaluating.Input[*problem.Problem]) {
 		for _, s := range t.streams {
 			each = append(each, evaluating.Of1(s.failing(), s.cant))
 		}
 		return each
 	})
-	return g.evaluator(of, HowItsHooksGo, evaluating.Of2(hooks, streams, howHooksGo))
+	return looper.Evaluator(of, HowItsHooksGo, evaluating.Of2(looper.HowItsHooksGo(of), streams, howHooksGo))
 }
 
-func howHooksGo(hooks []hookGoes, streams []*problem.Problem) hooksGo {
+var shownAs = map[looper.Kind]runstatus.ElementKind{looper.ASensor: runstatus.Sensor, looper.AController: runstatus.Controller, looper.AnActuator: runstatus.Actuator}
+
+func howHooksGo(hooks []looper.Goes, streams []*problem.Problem) hooksGo {
 	is := hooksGo{elements: []runstatus.Element{}}
 	for _, h := range hooks {
-		if h.as != nil && h.as.Kind != "" {
-			is.elements = append(is.elements, *h.as)
+		if kind, shows := shownAs[h.Kind()]; shows && h.InForce {
+			is.elements = append(is.elements, runstatus.Element{Kind: kind, Name: h.Name(), Short: h.Short(), WokenBy: wokenBy(h.WokenBy)})
 		}
-		if h.wrong != nil {
-			is.problems = append(is.problems, *h.wrong)
+		if p := whatsWrong(h); p != nil {
+			is.problems = append(is.problems, *p)
 		}
 	}
 	for _, p := range streams {
@@ -52,10 +51,26 @@ func howHooksGo(hooks []hookGoes, streams []*problem.Problem) hooksGo {
 	return is
 }
 
-func (g *graph) judges(of thing, verdict evaluating.Function[statustree.Verdict], but ...func(line) bool) {
+func wokenBy(each []looper.Waker) (by runstatus.Waker) {
+	for _, w := range each {
+		switch w.Stream {
+		case "":
+			by.Thing = cmp.Or(w.Thing, by.Thing)
+		case theClock:
+			by.Schedule = w.Which
+		case string(looper.ItsTime), string(eachSecond):
+			by.Schedule = "@every " + w.Which
+		default:
+			by.Stream = w.Stream
+		}
+	}
+	return by
+}
+
+func (g *graph) judges(of thing, verdict evaluating.Function[statustree.Verdict], but ...func(looper.Line) bool) {
 	t := of.tendedBy()
-	t.verdict = g.evaluator(of, TheVerdict, verdict)
-	t.status = g.evaluator(of, TheStatus, evaluating.Of2(t.verdict, statusesAlong(&t.lines, but...), func(is statustree.Verdict, below []*statustree.Status) *statustree.Status {
+	t.verdict = looper.Evaluator(of, TheVerdict, verdict)
+	t.status = looper.Evaluator(of, TheStatus, evaluating.Of2(t.verdict, statusesAlong(t.ItsLines(), but...), func(is statustree.Verdict, below []*statustree.Status) *statustree.Status {
 		return statustree.StatusOf(of, is, below)
 	}))
 }
@@ -64,25 +79,24 @@ func judgesNothing(hooks hooksGo) statustree.Verdict {
 	return hooks.shownIn(statustree.Verdict{OnNothing: true})
 }
 
-func statusesAlong(lines evaluating.Input[*pointers[line]], but ...func(line) bool) evaluating.Input[[]*statustree.Status] {
-	return evaluating.Each(lines, func(along *pointers[line]) (each []evaluating.Input[*statustree.Status]) {
-		seen := map[statustree.Node]bool{}
-		for _, l := range along.each() {
-			of, tended := l.to.(thing)
-			if !tended || seen[l.to] || len(but) > 0 && !but[0](l) {
+func statusesAlong(lines evaluating.Input[looper.Lines], but ...func(looper.Line) bool) evaluating.Input[[]*statustree.Status] {
+	return evaluating.Each(lines, func(along looper.Lines) (each []evaluating.Input[*statustree.Status]) {
+		seen := map[looper.Thing]bool{}
+		for _, l := range along {
+			if seen[l.To] || len(but) > 0 && !but[0](l) {
 				continue
 			}
-			seen[l.to] = true
-			each = append(each, of.tendedBy().status)
+			seen[l.To] = true
+			each = append(each, l.To.(thing).tendedBy().status)
 		}
 		return each
 	})
 }
 
-func alongLines[N statustree.Node, V any](lines evaluating.Input[*pointers[line]], of func(N) evaluating.Input[V]) evaluating.Input[[]V] {
-	return evaluating.Each(lines, func(along *pointers[line]) (each []evaluating.Input[V]) {
-		for _, l := range along.each() {
-			if x, is := l.to.(N); is {
+func alongLines[N statustree.Node, V any](lines evaluating.Input[looper.Lines], of func(N) evaluating.Input[V]) evaluating.Input[[]V] {
+	return evaluating.Each(lines, func(along looper.Lines) (each []evaluating.Input[V]) {
+		for _, l := range along {
+			if x, is := l.To.(N); is {
 				each = append(each, of(x))
 			}
 		}
@@ -100,9 +114,9 @@ func statusNow(n statustree.Node) *statustree.Status {
 
 func statusesBelow(n statustree.Node) []*statustree.Status { return statusNow(n).Below }
 
-func howMany[N statustree.Node](lines *pointers[line]) (many int) {
-	for _, l := range lines.each() {
-		if _, is := l.to.(N); is {
+func howMany[N statustree.Node](lines looper.Lines) (many int) {
+	for _, l := range lines {
+		if _, is := l.To.(N); is {
 			many++
 		}
 	}

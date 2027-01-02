@@ -22,8 +22,7 @@ dependencies: dependency.go objects.go
 the app's own hooks: ownhooks.go
 the app's own streams: ownstreams.go pinging.go
 the app's announcements: announcements.go
-control loop elements: elements.go
-goals: goals.go
+a thing's own file: ownfile.go
 control loops: controlloops.go
 pruning: pruning.go
 what's long gone: longgone.go
@@ -38,9 +37,7 @@ the state files: statefile.go
 what can't be saved: unsaved.go
 dependents: dependents.go
 events: events.go
-hooks: hook.go hooktriggers.go ownhookruns.go
-subscribing: subscribing.go hooksnamed.go
-evaluators: evaluator.go
+triggers: hooktriggers.go
 what a thing judges: judged.go
 what a file says: filesays.go
 the whole status: wholestatus.go
@@ -54,7 +51,7 @@ remembering the last changes: lastchanges.go
 rows: rows.go
 the lists: lists.go
 automations: automation.go runsofone.go pingid.go hookstore.go runconfig.go trigger.go attached.go llm.go cantdo.go providersofaprompt.go program.go readiness.go lastrun.go automationjudged.go reliedon.go opengaps.go
-the app's node: appnode.go desiredgraph.go realgraph.go
+the app's node: appnode.go realgraph.go
 what follows a change: whatfollows.go statechanges.go
 the status: status.go
 streams: stream.go

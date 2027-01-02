@@ -4,9 +4,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -18,10 +17,10 @@ const (
 	SetOffByNone     = "no event came"
 	SetOffByMissing  = "it missed one"
 	SetOffByAGap     = "a gap"
-	StateChanges     = stateChanges
-	WhatsAskedFor    = whatsAskedFor
+	StateChanges     = looper.StateChanges
+	WhatsAskedFor    = string(whatsAskedFor)
 	TheClock         = theClock
-	JobsComeInWithin = dispatch.Lately
+	JobsComeInWithin = looper.JobsShowFor
 	ItStillOwes      = stillOwes
 	ItsJobs          = theJobs
 	ItsRuns          = theRuns
@@ -58,7 +57,7 @@ func (g *graph) automationsFacts() *AutomationsFacts {
 			}
 		}
 	}
-	for _, j := range g.disp.Jobs() {
+	for _, j := range g.queue.Jobs() {
 		is.Jobs = append(is.Jobs, jobFacts(j))
 	}
 	return is
@@ -68,19 +67,17 @@ func (n *automation) atWork(as HookFacts) AutomationAtWork {
 	return AutomationAtWork{HookFacts: as, RunIt: whatWakes(n.automator), RunMissed: n.hookAtWork(n.runsMissed), RunGaps: n.hookAtWork(n.runsGaps)}
 }
 
-func (n *automation) hookAtWork(h *Actuator) HookAtWork {
-	is := HookAtWork{Does: h.does.short}
-	for _, t := range evaluating.Now(h.triggers) {
-		if evaluating.Now(t.inForce()) {
-			for _, narrower := range t.covers {
-				is.Triggers = append(is.Triggers, TriggerFacts{Stream: stateChanges, Part: narrower.part})
-			}
+func (n *automation) hookAtWork(h *looper.Hook) HookAtWork {
+	is := HookAtWork{Does: h.Short()}
+	for _, by := range h.WokenBy() {
+		for _, piece := range by.Covers {
+			is.Triggers = append(is.Triggers, TriggerFacts{Stream: looper.StateChanges, Part: piece})
 		}
 	}
 	return is
 }
 
-func isAlwaysThere(stream string) bool { return stream == theClock || stream == whatsAskedFor }
+func isAlwaysThere(stream string) bool { return stream == theClock || stream == string(whatsAskedFor) }
 
 func (g *graph) notListed(stream string) (is StreamFacts) {
 	is.Name = stream
@@ -108,9 +105,9 @@ func (f *HookFacts) asDrawn() HookFacts {
 	return is
 }
 
-func whatWakes(h *Automator) (each []TriggerFacts) {
-	for _, t := range evaluating.Now(h.triggers) {
-		each = append(each, TriggerFacts{Stream: t.Stream, Event: t.Event})
+func whatWakes(h *looper.Hook) (each []TriggerFacts) {
+	for _, by := range h.WokenBy() {
+		each = append(each, TriggerFacts{Stream: by.Stream, Event: by.Which})
 	}
 	return each
 }
@@ -134,21 +131,20 @@ func ranToItsEnd(e history.Entry) bool {
 	return e.Ended() && e.Outcome.Started() && e.FinishedAt != nil && e.StartedAt.Before(*e.FinishedAt)
 }
 
-func jobFacts(j dispatch.Listed) JobFacts {
+func jobFacts(j itsJob) JobFacts {
 	r := j.Work.(*automationRun)
-	is := JobFacts{Of: r.n.name, Taken: j.Taken, SetOffBy: r.setOffBy(j.Why), Stands: j.Standing, Place: j.Place, For: j.Why.At(), Came: j.Came, LateAfter: j.LateAfter, DryRun: r.dryRun, Extra: r.extra != ""}
+	is := JobFacts{Of: r.n.name, Taken: j.Taken, SetOffBy: r.setOffBy(j.Why), Stands: standsAs[j.Standing], Place: j.Place, For: j.Why.At(), Came: j.Came, LateAfter: j.LateAfter, DryRun: r.dryRun, Extra: r.extra != ""}
 	for _, ev := range r.wholeBatch(j.Why).Observed() {
 		is.Events = append(is.Events, ev.Type)
 	}
-	switch {
-	case j.HeldUp:
+	switch j.Standing {
+	case looper.IsHeldUp:
 		is.WaitsFor = r.n.whatHoldsItUp()
-	case j.Standing != dispatch.Goes:
-	case !r.started.IsZero():
-		is.Stands, is.Runs = Running, r.runsAt()
-	default:
-		if is.Stands = Starting; j.Line != nil {
-			is.WaitsFor = j.Line.Reason
+	case looper.IsRunning:
+		is.Runs = r.runsAt()
+	case looper.IsStarting:
+		if j.Shown != nil {
+			is.WaitsFor = j.Shown.Reason
 		}
 	}
 	return is

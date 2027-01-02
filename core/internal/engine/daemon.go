@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
@@ -53,7 +53,7 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		logf("undoing a page that was being installed as the daemon stopped: %v", err)
 	}
 	d.pl = newPipeline(ctx, a)
-	live.mcpEndpoint().runsItsStreams(d.pl.runner)
+	live.mcpEndpoint().RunsItsStreams(d.pl.runner)
 	asked.daemon = d
 	toRead, stopReading := context.WithCancel(ctx)
 	var reading sync.WaitGroup
@@ -62,10 +62,10 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		reading.Wait()
 	}()
 
-	live.looksAround(ctx)
+	live.LooksAround(ctx)
 	settled := live.begins(ctx)
 	reading.Go(func() { d.hearsAll(toRead, settled) })
-	_ = live.onceLooked(ctx, func(s *Sensor) bool { return s.does.local })
+	_ = live.onceWhatsHereIsLookedAt(ctx)
 	asked.started()
 	select {
 	case <-ctx.Done():
@@ -105,17 +105,18 @@ func refusing(ctx context.Context, a *App) *daemon {
 	d := &daemon{live: g, runsNothing: true}
 	a.holding(g, whatRefuses)
 	d.pl = newPipeline(ctx, a)
-	_ = g.sequencer.OnceBuilt(ctx)
+	_ = g.OnceBuilt(ctx)
 	_ = g.runStreams(ctx, d.pl.runner)
-	g.clock().runsItsStreams(d.pl.runner)
-	_ = g.writer.apply(&changeOf[*appNode]{g.theApp(), func(w state.Write, n *appNode) error {
-		return errors.Join(n.started.Holds(w, true), n.heardAll.Holds(w, true))
+	g.clock().RunsItsStreams(d.pl.runner)
+	_ = g.apply(&changeOf[*appNode]{g.theApp(), func(w looper.Write, n *appNode) error {
+		g.StartsWithoutBeginning(w)
+		return n.heardAll.Holds(w, true)
 	}})
 	return d
 }
 
 func (d *daemon) keepRefusing(ctx context.Context) error {
-	if d.live.state.Until(ctx, func() bool { return errors.Is(d.refuses(), errNoLongerRefuses) }) != nil {
+	if d.live.Until(ctx, func() bool { return errors.Is(d.refuses(), errNoLongerRefuses) }) != nil {
 		return nil
 	}
 	return errNoLongerRefuses
@@ -130,7 +131,7 @@ func (d *daemon) hearsAll(ctx context.Context, settled func(context.Context) err
 	if err := d.live.runStreams(ctx, d.pl.runner); err != nil {
 		logf("starting the streams: %v", err)
 	}
-	_ = errors.Join(d.live.onceLooked(ctx, func(*Sensor) bool { return true }), settled(ctx), d.live.readsOpenedApps(ctx))
+	_ = errors.Join(d.live.onceEachSensorLooked(ctx), settled(ctx), d.live.readsOpenedApps(ctx))
 	if ctx.Err() == nil {
 		d.live.hasHeardAll()
 	}

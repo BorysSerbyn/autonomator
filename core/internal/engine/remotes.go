@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
@@ -63,7 +63,7 @@ func (c *Client) FollowedOne(name string) Followed {
 type remotesListed struct{}
 
 func (*remotesListed) answer(_ context.Context, g *graph) (any, error) {
-	is, err := outputNow(g, g.theApp().remotes)
+	is, err := g.Now(g.theApp().remotes)
 	if err != nil {
 		return nil, err
 	}
@@ -71,7 +71,7 @@ func (*remotesListed) answer(_ context.Context, g *graph) (any, error) {
 }
 
 func (n *appNode) listsRemotes(g *graph) {
-	n.remotes = g.evaluator(n, "the remotes", evaluating.Of2(alongLines(&n.lines, (*remoteNode).listed), n.today, asOf[[]runstatus.Remote]))
+	n.remotes = looper.Evaluator(n, "the remotes", evaluating.Of2(alongLines(n.ItsLines(), (*remoteNode).listed), n.today, asOf[[]runstatus.Remote]))
 	g.letsFollow(askRemotes, n, n.remotes, allOfIt)
 }
 
@@ -284,7 +284,7 @@ func (is *checkedRemote) answers(ctx context.Context, at remote.Address, otherAp
 }
 
 func (a *App) ChangeFollowed(f Followed, notes ...notifications.Standing) error {
-	return a.graph.writer.apply(&followedRead{Followed: f, Notes: notes})
+	return a.graph.apply(&followedRead{Followed: f, Notes: notes})
 }
 
 type followedRead struct {
@@ -292,7 +292,7 @@ type followedRead struct {
 	Notes    []notifications.Standing
 }
 
-func (c *followedRead) apply(w state.Write, g *graph) error {
+func (c *followedRead) apply(w looper.Write, g *graph) error {
 	n := g.remoteNode(c.Followed.Name)
 	if n == nil {
 		return Remotes.missing(g.app, c.Followed.Name, nil)

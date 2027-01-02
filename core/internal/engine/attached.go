@@ -44,8 +44,10 @@ func (n *automation) runsOn() (attachment, error) {
 func (g *graph) asksTheirProviders(ctx context.Context, automations []string) {
 	var theirs []*providerNode
 	for _, name := range automations {
-		if n := g.automation(name); n != nil && n.provider() != nil && !slices.Contains(theirs, n.provider()) {
-			theirs = append(theirs, n.provider())
+		if n := g.automation(name); n != nil {
+			if on := n.provider(); on != nil && !slices.Contains(theirs, on) {
+				theirs = append(theirs, on)
+			}
 		}
 	}
 	_ = g.says(ctx, theModels.to(theirs...))

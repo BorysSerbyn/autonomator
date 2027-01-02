@@ -18,11 +18,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/outside"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -32,19 +30,19 @@ import (
 
 const readAgain = time.Minute
 
-const watchingMyFiles outside.Stream[watch.Changed] = "watch the installations"
+const watchingMyFiles looper.Stream[watch.Changed] = "watch the installations"
 
 type dataFolder struct {
 	leafOfTheApp
 	tending
-	reading   state.Value[folderReading]
+	reading   looper.Value[folderReading]
 	files     filesThere
 	untaken   untakenStates
-	partsLeft state.Value[[]string]
-	newer     state.Value[error]
-	converted state.Value[conversion]
-	canGoOn   state.Value[bool]
-	looker    *Sensor
+	partsLeft looper.Value[[]string]
+	newer     looper.Value[error]
+	converted looper.Value[conversion]
+	canGoOn   looper.Value[bool]
+	looker    *looper.Hook
 }
 
 type filesOnDisk struct {
@@ -56,7 +54,6 @@ type filesOnDisk struct {
 func (n *dataFolder) joined(g *graph) {
 	n.tending.joined(g)
 	n.untaken = g.untaken
-	g.state.Keeps(n.untaken, n.Key(), "untaken")
 	var parts []string
 	for _, k := range kindsOfThings {
 		if k.folder == nil {
@@ -76,14 +73,14 @@ func (n *dataFolder) joined(g *graph) {
 
 func (is filesOnDisk) whole() bool { return is.things != nil && len(is.unread) == 0 }
 
-func lookAtFiles(_ context.Context, a *App, by sequencer.Fired) (ownChange[*dataFolder], error) {
-	was := a.graph.dataFolder().onDisk()
-	is, err := a.Layout.look(was, a.graph.untaken.all())
+func (n *dataFolder) lookAtFiles(_ context.Context, by looper.Fired) (looper.Change[*dataFolder], error) {
+	was := n.onDisk()
+	is, err := n.g.app.Layout.look(was, n.g.untaken.all())
 	if err != nil {
 		by.Again(readAgain)
 	}
-	if held := a.graph.dataFolder().converted.Load(); held != nil && held.waitsToSee() && len(is.unread) == 0 {
-		return func(w state.Write, n *dataFolder) error { return n.canGoOn.Holds(w, true) }, nil
+	if held := n.converted.Load(); held != nil && held.waitsToSee() && len(is.unread) == 0 {
+		return func(w looper.Write, n *dataFolder) error { return n.canGoOn.Holds(w, true) }, nil
 	}
 	if evaluating.Same(was, is) {
 		return nil, err
@@ -91,8 +88,8 @@ func lookAtFiles(_ context.Context, a *App, by sequencer.Fired) (ownChange[*data
 	return nowThere(is), err
 }
 
-func nowThere(is filesOnDisk) ownChange[*dataFolder] {
-	return func(w state.Write, n *dataFolder) error {
+func nowThere(is filesOnDisk) looper.Change[*dataFolder] {
+	return func(w looper.Write, n *dataFolder) error {
 		if is.whole() {
 			_ = n.untaken.Holds(w, n.stillUntaken())
 			n.partsLeft.Store(w, nil)
@@ -108,7 +105,7 @@ const (
 	whichAreUnread = "which files are unread"
 )
 
-type filesThere struct{ state.Value[filesOnDisk] }
+type filesThere struct{ looper.Value[filesOnDisk] }
 
 func (is filesOnDisk) PartsSince(was filesOnDisk) (parts []string) {
 	if is.config != was.config {
@@ -136,7 +133,7 @@ func (f *filesThere) now() filesOnDisk {
 func (n *dataFolder) stillUntaken() atomicfile.States {
 	left := maps.Clone(n.untaken.all())
 	maps.DeleteFunc(left, func(key string, _ json.RawMessage) bool {
-		_, taken := n.g.exists.At(key).(savedThing)
+		_, taken := n.g.thingAt(key).(savedThing)
 		return taken
 	})
 	return left
@@ -260,9 +257,9 @@ type notSeen struct{ error }
 func (c *conversion) waitsToSee() bool { return errors.As(c.failed, new(notSeen)) }
 
 func (g *graph) startsFrom(ctx context.Context, is conversion) {
-	_ = g.sequencer.OnceBuilt(context.Background())
-	_ = g.writer.apply(&changeOf[*dataFolder]{g.dataFolder(), func(w state.Write, n *dataFolder) error { return n.converted.Holds(w, is) }})
-	_ = errors.Join(g.sequencer.OnceBuilt(ctx), g.onceDone(ctx, g.dataFolder().looker))
+	_ = g.OnceBuilt(context.Background())
+	_ = g.apply(&changeOf[*dataFolder]{g.dataFolder(), func(w looper.Write, n *dataFolder) error { return n.converted.Holds(w, is) }})
+	_ = errors.Join(g.OnceBuilt(ctx), g.onceDone(ctx, g.dataFolder().looker))
 }
 
 func (c *conversion) problems() (out []problem.Problem) {

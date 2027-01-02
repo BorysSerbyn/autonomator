@@ -4,13 +4,12 @@ import (
 	"context"
 	"errors"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 )
 
-func readConvertedBy(_ context.Context, a *App, _ sequencer.Fired) (ownChange[*dataFolder], error) {
-	newer := a.Layout.migratedByNewer()
-	return func(w state.Write, n *dataFolder) error {
+func (n *dataFolder) readConvertedBy(_ context.Context, _ looper.Fired) (looper.Change[*dataFolder], error) {
+	newer := n.g.app.Layout.migratedByNewer()
+	return func(w looper.Write, n *dataFolder) error {
 		if newer == nil {
 			n.newer.Store(w, nil)
 			return nil
@@ -21,7 +20,7 @@ func readConvertedBy(_ context.Context, a *App, _ sequencer.Fired) (ownChange[*d
 
 var errConvertsNow = errors.New("what an earlier version left can be converted now")
 
-func (n *dataFolder) stopToStartAgain(a *App) toOutside {
+func (n *dataFolder) stopToStartAgain() looper.Job {
 	var why error
 	if newer := n.newer.Load(); newer != nil {
 		why = *newer
@@ -29,7 +28,7 @@ func (n *dataFolder) stopToStartAgain(a *App) toOutside {
 		why = errConvertsNow
 	}
 	if why == nil {
-		return toOutside{}
+		return looper.Job{}
 	}
-	return doing(func(context.Context) error { a.graph.stopsFor(why); return nil })
+	return looper.Do(func(context.Context) error { n.g.stopsFor(why); return nil })
 }

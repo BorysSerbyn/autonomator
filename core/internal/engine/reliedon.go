@@ -25,11 +25,11 @@ func whatItReliesOn(d automations.Definition) (on Dependencies) {
 	return on
 }
 
-func inACircle(name string, circles *[][]string) *problem.Problem {
-	if circles == nil || len(*circles) == 0 {
+func inACircle(name string, circles [][]string) *problem.Problem {
+	if len(circles) == 0 {
 		return nil
 	}
-	first := (*circles)[0]
+	first := circles[0]
 	through := first[:len(first)-1]
 	what := name + " relies on itself"
 	if len(through) > 0 {
@@ -41,8 +41,8 @@ func inACircle(name string, circles *[][]string) *problem.Problem {
 func (a *App) checkCircle(d automations.Definition) error {
 	of := automationKey + d.Name()
 	for _, on := range whatItReliesOn(d) {
-		if back := a.graph.theApp().desired.Load().Way(on.To, of); back != nil {
-			return inACircle(d.Name(), &[][]string{back}).Err()
+		if back := a.graph.theApp().ShouldExist().Way(on.To, of); back != nil {
+			return inACircle(d.Name(), [][]string{back}).Err()
 		}
 	}
 	return nil
@@ -87,7 +87,7 @@ func (s *hookStore) inUse(g *graph, name string) error {
 }
 
 func (n *automation) needs() Dependencies {
-	return slices.DeleteFunc(n.saysItNeeds(), func(l desired.Line) bool { return desired.IsInACircle(l, n.itsCircles()) })
+	return slices.DeleteFunc(n.saysItNeeds(), func(l desired.Line) bool { return desired.IsInACircle(l, n.Circles()) })
 }
 
 func (n *automation) describedAbove(is *statustree.Status, its row[HookFacts]) *described {

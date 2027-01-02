@@ -2,7 +2,6 @@ package engine
 
 import (
 	"cmp"
-	"context"
 	"slices"
 	"time"
 
@@ -10,7 +9,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
@@ -24,7 +23,7 @@ type spending struct {
 type keptSpend = *archive.Archive[spend]
 
 type whatWasSpent struct {
-	state.NamedStored[archive.ReadOnly[spend], keptSpend]
+	looper.NamedStored[archive.ReadOnly[spend], keptSpend]
 }
 
 func (*whatWasSpent) Called() string { return "what runs cost" }
@@ -68,7 +67,7 @@ func (n *spending) joined(g *graph) {
 
 func (n *spending) spends() archive.ReadOnly[spend] { return n.spent.Read() }
 
-func (n *spending) adds(w state.Write, s spend) error {
+func (n *spending) adds(w looper.Write, s spend) error {
 	return n.spent.Change(w, func(spent keptSpend) error { _, err := spent.Append(s); return err })
 }
 
@@ -99,13 +98,13 @@ func (s spend) isFor(as spend) bool {
 	return s.StartedAt.Equal(as.StartedAt) && s.CostUSD == as.CostUSD
 }
 
-var whatRunsCost = changeAcrossThings("what runs cost")
+var whatRunsCost = looper.ChangeOf(looper.PartOf(theAppsKey, "what runs cost"))
 
-func (n *spending) countsWhatRunsCost(context.Context, *App, tryAgain) (ownChange[*spending], error) {
+func (n *spending) countsWhatRunsCost(looper.Turn) (looper.Change[*spending], error) {
 	if len(n.uncounted()) == 0 {
 		return nil, nil
 	}
-	return func(w state.Write, n *spending) error {
+	return func(w looper.Write, n *spending) error {
 		for _, s := range n.uncounted() {
 			err := n.adds(w, s)
 			n.unspent.saved(w, "what a run cost", err)

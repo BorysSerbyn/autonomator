@@ -3,44 +3,44 @@ package engine
 import (
 	"context"
 	"errors"
+	"iter"
 	"slices"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
 )
 
-func (f *flow[In, Out]) alsoHears(each ...In) *flow[In, Out] {
-	f.triggers = evaluating.Fixed(append(evaluating.Now(f.triggers), each...))
-	return f
-}
-
-func (g *graph) looksEvery[T thing](of T, d deed, read changing[T], beat fromOutside, more ...fromOutside) *Sensor {
-	on, canLook := append([]fromOutside{beat}, more...), g.canLook(of, d)
+func (g *graph) looksEvery[T thing](of T, at reach, d looper.Deed, read looper.Reading[T], beat looper.FromOutside, more ...looper.FromOutside) *look {
+	l, on, canLook := &look{at: at}, append([]looper.FromOutside{beat}, more...), g.canLook(of, at)
 	for i, t := range on {
-		if t.Stream == itsTime && t.from == nil {
-			on[i] = t.notBefore(canLook)
+		if t.Waker().Stream == string(looper.ItsTime) && !t.SaysFromWhen() {
+			on[i] = t.NotBefore(canLook)
 		}
 	}
-	if d.local {
-		on = append(on, whatsLeftToSetUp.about(theAppsKey).onlyWhile(beat.while))
+	asked := []looper.FromOutside{aCheck.about(g.theApp()), whatIsOutdated.about(of).OnlyIf(l.isOutdated)}
+	if l.at == here {
+		asked = append(asked, whatsLeftToSetUp.about(g.theApp()))
 	}
-	s := g.sensor(of, d, read, append(on, aCheck.about(theAppsKey).onlyWhile(beat.while))...)
-	return s.alsoHears(whatIsOutdated.about(of.Key()).onlyWhile(beat.while).heardOnlyIf(s.isOutdated))
+	for _, t := range asked {
+		on = append(on, t.OnlyWhile(beat.While()))
+	}
+	l.Hook = looper.Sensor(of, d, read, on...)
+	of.tendedBy().looks = append(of.tendedBy().looks, l)
+	return l
 }
 
-func (g *graph) check[T thing](of T, d deed, read changing[T], beat fromOutside, more ...fromOutside) *Sensor {
-	s := g.looksEvery(of, d, read, beat, append(more, aCheck.about(of.Key()))...).outdatedWhile(func() bool { return !isChecked(of) })
-	of.tendedBy().checker = s
-	return s
+func (g *graph) checks[T thing](of T, at reach, d looper.Deed, read looper.Reading[T], beat looper.FromOutside, more ...looper.FromOutside) *look {
+	l := g.looksEvery(of, at, d, read, beat, append(more, aCheck.about(of))...)
+	l.outdatedWhile(func() bool { return !isChecked(of) })
+	of.tendedBy().checker = l.Hook
+	return l
 }
 
-func (g *graph) looks() evaluating.Input[bool] { return evaluating.Of1(&g.theApp().looks, isKept) }
-
-func (g *graph) canLook(of thing, d deed) evaluating.Input[bool] {
-	var can evaluating.Input[bool] = evaluating.Of1(&g.theApp().runner, isKept)
-	if d.local {
-		can = g.looks()
+func (g *graph) canLook(of thing, at reach) evaluating.Input[bool] {
+	can := g.theApp().RunsStreams()
+	if at == here {
+		can = g.theApp().MayLook()
 	}
 	if by, is := of.(definedByFile); is {
 		return evaluating.Of2(can, &by.fromFile().taken, func(can bool, taken *fileTaken) bool { return can && taken != nil })
@@ -48,29 +48,38 @@ func (g *graph) canLook(of thing, d deed) evaluating.Input[bool] {
 	return can
 }
 
-func (g *graph) onceLooked(ctx context.Context, which func(*Sensor) bool) error {
-	var hooks []*Sensor
+func (g *graph) onceEachSensorLooked(ctx context.Context) error {
+	return g.OnceDone(ctx, slices.Collect(g.hooksThat(func(h *looper.Hook) bool { return h.Kind() == looper.ASensor }))...)
+}
+
+func (g *graph) onceWhatsHereIsLookedAt(ctx context.Context) error {
+	var hooks []*looper.Hook
 	for n := range all[thing](g) {
-		for _, h := range n.tendedBy().sensors {
-			if s := h.(*Sensor); which(s) {
-				hooks = append(hooks, s)
+		for _, l := range n.tendedBy().looks {
+			if l.at == here {
+				hooks = append(hooks, l.Hook)
 			}
 		}
 	}
-	return g.sequencer.OnceDone(ctx, hooks...)
+	return g.OnceDone(ctx, hooks...)
 }
 
-func readsAfresh(by sequencer.Fired) bool {
-	return slices.ContainsFunc(by.Events, func(ev sequencer.Event) bool { return ev.Stream != itsTime })
+func (g *graph) hooksThat(are func(*looper.Hook) bool) iter.Seq[*looper.Hook] {
+	return func(yield func(*looper.Hook) bool) {
+		for h := range g.Hooks() {
+			if are(h) && !yield(h) {
+				return
+			}
+		}
+	}
 }
 
-func mayKeepItsReading(h Hook, by sequencer.Fired) bool {
-	return !readsAfresh(by) && h.whyFailed() == ""
+func readsAfresh(by looper.Fired) bool {
+	return slices.ContainsFunc(by.Events, func(ev looper.Event) bool { return ev.Stream != string(looper.ItsTime) })
 }
 
-func (f *flow[In, Out]) outdatedWhile(so func() bool) *flow[In, Out] {
-	f.outdated = so
-	return f
+func mayKeepItsReading(h *looper.Hook, by looper.Fired) bool {
+	return !readsAfresh(by) && h.Failed() == ""
 }
 
 func (g *graph) readsWhatsOutdated(ctx context.Context) error {
@@ -86,13 +95,13 @@ func (g *graph) readsWhatsOutdated(ctx context.Context) error {
 
 func (g *graph) whatsOutdated() (outdated []thing) {
 	for n := range all[thing](g) {
-		if slices.ContainsFunc(n.tendedBy().sensors, func(h Hook) bool { return h.(*Sensor).isOutdated() }) {
+		if slices.ContainsFunc(n.tendedBy().looks, (*look).isOutdated) {
 			outdated = append(outdated, n)
 		}
 	}
 	return outdated
 }
 
-func (g *graph) onceDone(ctx context.Context, hooks ...Hook) error {
-	return errors.Join(g.sequencer.OnceDone(ctx, hooks...), g.sequencer.OnceBuilt(ctx))
+func (g *graph) onceDone(ctx context.Context, hooks ...*looper.Hook) error {
+	return errors.Join(g.OnceDone(ctx, hooks...), g.OnceBuilt(ctx))
 }

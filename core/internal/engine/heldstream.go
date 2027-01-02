@@ -2,16 +2,15 @@ package engine
 
 import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/outside"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 type stateAndLog struct {
-	read   state.Value[streams.StreamState]
-	logged state.Stored[streams.ReadOnlyLog, streams.Log]
+	read   looper.Value[streams.StreamState]
+	logged looper.Stored[streams.ReadOnlyLog, streams.Log]
 }
 
 func (n *stateAndLog) state() streams.StreamState {
@@ -50,48 +49,39 @@ func (n *stateAndLog) failing() evaluating.Input[*streams.Failure] {
 	})
 }
 
-func (n *stateAndLog) isUp(w state.Write) {
+func (n *stateAndLog) isUp(w looper.Write) {
 	if is := n.state(); !is.IsRead || is.Failing != nil {
 		is.IsRead, is.Failing = true, nil
 		n.read.Store(w, &is)
 	}
 }
 
-func (n *stateAndLog) ended(w state.Write) {
+func (n *stateAndLog) ended(w looper.Write) {
 	is := n.state()
 	n.read.Store(w, &streams.StreamState{Cursor: is.Cursor, IsRead: is.IsRead})
 }
 
-type toRun struct {
-	of, key any
-	polled  bool
-	by      *outside.Runner
-}
-
-func (r toRun) Same(as toRun) bool { return r.key == as.key && r.by == as.by }
-
-func (r *toRun) isPolled() bool { return r != nil && r.by != nil && r.polled }
-
-func (r *toRun) isLive() bool { return r.of != nil && !r.polled }
-
-type streamGoal struct {
-	state.NamedValue[toRun]
-	stream string
-}
-
-func (s *streamGoal) Called() string { return "whether " + s.stream + " should run" }
-
 type source[E any] struct {
 	of    evaluating.Input[any]
-	tells func(of any) outside.Bringing[E]
+	tells func(of any) looper.Bringing[E]
 }
 
-func reads[Of comparable, E any](of evaluating.Input[Of], tells func(Of) outside.Bringing[E]) source[E] {
-	return source[E]{evaluating.Of1(of, unlessNone[Of]), func(of any) outside.Bringing[E] { return tells(of.(Of)) }}
+func reads[Of comparable, E any](of evaluating.Input[Of], tells func(Of) looper.Bringing[E]) source[E] {
+	return source[E]{evaluating.Of1(of, unlessNone[Of]), func(of any) looper.Bringing[E] { return tells(of.(Of)) }}
 }
 
-func always[E any](tells outside.Bringing[E]) source[E] {
-	return reads(evaluating.Fixed(true), func(bool) outside.Bringing[E] { return tells })
+func always[E any](tells looper.Bringing[E]) source[E] {
+	return reads(evaluating.Fixed(true), func(bool) looper.Bringing[E] { return tells })
+}
+
+func (s source[E]) givesWay(once evaluating.Input[bool]) source[E] {
+	s.of = evaluating.Of2(s.of, once, func(of any, gone bool) any {
+		if gone {
+			return nil
+		}
+		return of
+	})
+	return s
 }
 
 func unlessNone[Of comparable](of Of) any {
@@ -101,20 +91,15 @@ func unlessNone[Of comparable](of Of) any {
 	return of
 }
 
-type opening func(of any) func() (outside.Source, error)
-
-func (from source[E]) opens(stream outside.Stream[E]) opening {
-	return func(of any) func() (outside.Source, error) {
-		return func() (outside.Source, error) { return stream.From(from.tells(of)), nil }
+func (s source[E]) opens(stream looper.Stream[E]) func(of any) func() (looper.Source, error) {
+	return func(of any) func() (looper.Source, error) {
+		return func() (looper.Source, error) { return stream.From(s.tells(of)), nil }
 	}
 }
 
 type heldStream struct {
 	stateAndLog
 	name, doing string
-	from        evaluating.Input[any]
-	opens       opening
-	goal        streamGoal
 	fix         said.Text
 }
 

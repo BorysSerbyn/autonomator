@@ -1,54 +1,35 @@
 package engine
 
 import (
-	"context"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/existing"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 )
-
-type checksFor struct{ time.Duration }
-
-func (checksFor) Name() string                                     { return "check" }
-func (checksFor) Kind() sequencer.Kind                             { return sequencer.Controller }
-func (checksFor) Feeds() string                                    { return "" }
-func (checksFor) IsAwaited() bool                                  { return true }
-func (checksFor) AtMost() time.Duration                            { return 3 * time.Minute }
-func (checksFor) Wants(ev sequencer.Event) (sequencer.Event, bool) { return ev, true }
-func (checksFor) of() statustree.Node                              { return nil }
-func (c checksFor) Fire(context.Context, sequencer.Fired) error {
-	time.Sleep(c.Duration)
-	return nil
-}
-
-type aThingChanges struct{}
-
-func (aThingChanges) apply(_ state.Write, g *graph) error {
-	g.state.Moved("a thing")
-	return nil
-}
 
 func TestACommandWaitsAMinuteForWhatItSetsOffAndACheckThatsAskedForUntilItsDone(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		g, app, h := newGraph(), &appNode{}, checksFor{90 * time.Second}
-		app.exists = existing.Only[statustree.Node](app)
-		g.exists = app.exists
-		if err := g.sequencer.Subscribe(map[sequencer.Hook][]sequencer.Topic{h: {{From: stateChanges, What: "a thing"}}}); err != nil {
-			t.Fatal(err)
-		}
+		a := testApp(t)
+		var takes atomic.Int64
+		n := needed(a, &slow{hooks: func(_ *graph, n *slow) {
+			looper.Controller(n, looper.Does("check").Within(3*time.Minute), func(looper.Turn) (looper.Change[*slow], error) {
+				time.Sleep(time.Duration(takes.Load()))
+				return nil, nil
+			}, looper.ChangeToIts(n, "nothing"))
+		}})
+		g, nothing := a.graph, looper.PartOf(n.Key(), "nothing")
+		must(t, g.begins(t.Context())(t.Context()))
+		g.Going.Wait()
+		takes.Store(int64(90 * time.Second))
 		began := time.Now()
-		heeded, _ := g.applies(t.Context(), aThingChanges{})
-		if err := heeded(t.Context()); err != nil || time.Since(began) != time.Minute {
+		if err := g.appliesAndSettles(t.Context(), &changeOf[*slow]{n, func(looper.Write, *slow) error { g.Moved(nothing); return nil }}); err != nil || time.Since(began) != time.Minute {
 			t.Errorf("a command waited %s: %v", time.Since(began), err)
 		}
-		g.sequencer.Going.Wait()
+		g.Going.Wait()
 		began = time.Now()
-		if err := g.sequencer.Heard(t.Context(), signalOf("a thing"))(t.Context()); err != nil || time.Since(began) != 90*time.Second {
+		if err := g.Heard(t.Context(), looper.Event{Stream: looper.StateChanges, About: nothing})(t.Context()); err != nil || time.Since(began) != 90*time.Second {
 			t.Errorf("whoever asked for the check waited %s: %v", time.Since(began), err)
 		}
 	})

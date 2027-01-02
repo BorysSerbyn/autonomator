@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -41,7 +41,7 @@ func (g *graph) listeningSince(raw json.RawMessage) error {
 		if r := n.lastRun(); r != nil && (r.FinishedAt == nil || !r.FinishedAt.Before(since)) {
 			since = occurrence.Earlier(since, *cmp.Or(r.For, &r.StartedAt))
 		}
-		if err := g.writer.apply(migrated(func(w state.Write) error {
+		if err := g.apply(migrated(func(w looper.Write) error {
 			return n.onSince.Holds(w, occurrence.OnSince{ListensTo: def.listensTo(), Since: since})
 		})); err != nil {
 			return err
@@ -70,7 +70,7 @@ func (g *graph) alreadyTold(keys []string) error {
 		if !slices.Contains(known, key) {
 			known = append(known, key)
 			told := reporters.Notice{Notification: notifications.Notification{At: time.Now()}, About: key, Red: true}
-			errs = append(errs, g.writer.apply(migrated(func(w state.Write) error {
+			errs = append(errs, g.apply(migrated(func(w looper.Write) error {
 				return tool.sent.Change(w, func(sent sentNotices) error { _, err := sent.Append(told); return err })
 			})))
 		}

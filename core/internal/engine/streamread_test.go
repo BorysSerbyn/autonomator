@@ -20,7 +20,7 @@ func TestAStreamThatFailsShowsOnWhatHoldsItAndIsntTold(t *testing.T) {
 	} {
 		a := testApp(t)
 		failed := &streamReading{Name: stream, Read: streams.Read{At: time.Now(), Failed: said.T("no space left")}}
-		if err := a.graph.writer.apply(failed); err != nil {
+		if err := a.graph.apply(failed); err != nil {
 			t.Fatal(err)
 		}
 		s := judgedStatus(t, a, time.Now())
@@ -36,7 +36,7 @@ func TestAStreamThatFailsShowsOnWhatHoldsItAndIsntTold(t *testing.T) {
 func TestAnEditToAFileOfMineLeavesWhatTheAppsOwnStreamsAreFailingOf(t *testing.T) {
 	a := testApp(t)
 	failed := &streamReading{Name: string(watchingForWakes), Read: streams.Read{At: time.Now(), Failed: said.T("it stopped")}}
-	if err := a.graph.writer.apply(failed); err != nil {
+	if err := a.graph.apply(failed); err != nil {
 		t.Fatal(err)
 	}
 	writePrompt(t, a, "sheet", "autonomator.schedule: \"0 9 * * *\"\n")

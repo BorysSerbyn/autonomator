@@ -58,7 +58,7 @@ An axiom says what something is: take one away, and it's a different app. Each b
 
 What must hold for the axioms to stay true.
 
-**1. Every hook is a flow.** The sequencer hands its triggers an event, and if one wants it, runs its action. **The action returns a mutation, a job or events, and nothing else**: the writer applies the mutation, the dispatcher queues and runs the job, and the events go out on the pipe the hook feeds. Each type has its own kind of thing that sets it off (a controller and an evaluator have two) and one it returns, a line of one table in the code (`hook.go`):
+**1. Every hook is a flow.** The sequencer hands its triggers an event, and if one wants it, runs its action. **The action returns a mutation, a job or events, and nothing else**: the writer applies the mutation, the dispatcher queues and runs the job, and the events go out on the pipe the hook feeds. Each type has its own kind of thing that sets it off (a controller and an evaluator have two) and one it returns, which is all its constructor in looper takes:
 
 | Hook | From | To | Triggered by | Its action returns | What it does |
 |---|---|---|---|---|---|
@@ -139,9 +139,9 @@ A reading that neither an actuator nor a verdict uses is an open loop, and it go
 
 **8. A hook changes the state of its own thing only. The app's controllers may change any thing's.** So a failure names the thing it's about. What one thing does to another is a trigger: a change to one triggers a hook of the other, which reads the first and changes its own thing. So every relation between things is declared, and drawn in the loop view.
 
-- **A thing has one check:** the sensor that reads it, on its schedule and whenever it's asked for (`g.check`). A command that changed something outside only names the things to check.
+- **A thing has one check:** the sensor that reads it, on its schedule and whenever it's asked for (`g.checks`). A command that changed something outside only names the things to check.
 - **A sensor never reads something only the app writes,** and the app's own write to a file doesn't come back as a change.
-- **An actuator declares its `pace`:** how long after a failure it's tried again, if at all, and how often at most it acts.
+- **An actuator declares its pace (`looper.Pace`):** how long after a failure it's tried again, if at all, and how often at most it acts.
 - **Nothing records its own deeds in the state.** What looks like one is either a decision made before the act, a controller's, or the result in the world, which a sensor reads. A request to act is a change to the state, and it's acted on once, worked or not.
 
 **9. Bad news belongs to the thing it describes.** The status shows it there, and I'm told only what shouldn't wait until I look: something turning red, and its recovery. Nothing a reporter does changes what the status shows.
@@ -164,9 +164,9 @@ A reading that neither an actuator nor a verdict uses is an open loop, and it go
 
 **What checks these rules:**
 
-- **The compiler:** what each type of hook hears and returns, that an evaluator's function takes what its triggers name, that a controller or a sensor changes only its own kind of thing, but for the app's controllers, that nothing changes a value or what's kept on disk without a write, which only the writer hands out, and that only the dispatcher runs a job.
-- **The app as it runs:** that a hook changes only its own thing, but for the app's controllers, at every write. One that's refused shows as failed.
-- **`make writes`:** that every hook is a line of the table, a value on a node says itself that it changed, an action changes nothing itself, an evaluator's function uses nothing but its inputs, only the sequencer starts a hook, only one controller subscribes the evaluators, and nothing is remembered beside the graph. `judgements.txt` and `besidethegraph.txt` name the exceptions, and why.
+- **The compiler:** what each type of hook hears and returns, that an evaluator's function takes what its triggers name, that only the sequencer starts a hook, that only one controller makes what should exist and one subscribes the evaluators, that a controller or a sensor changes only its own kind of thing, but for the app's controllers, that nothing changes a value or what's kept on disk without a write, which only the writer hands out, and that only the dispatcher runs a job.
+- **The app as it runs:** that a hook changes only its own thing, but for the app's controllers, at every write. One that's refused changes nothing in memory, and shows as failed.
+- **`make writes`:** that a value on a node says itself that it changed, an action changes nothing itself, an evaluator's function uses nothing but its inputs, and nothing is remembered beside the graph. `judgements.txt` and `besidethegraph.txt` name the exceptions, and why.
 - **Review:** what an action reads.
 
 ## Boundaries
@@ -193,6 +193,6 @@ Where things live, and what the parts may know of each other. These come from th
 
 **20. What I add is a file or a folder of its own, and the code defines none of it.** That's any automation, stream, app, plugin or remote I add: dropping one in the data folder adds it, and taking it out removes it. The config file holds only preferences. The core names nothing I add, and the app's own features never go through one.
 
-**21. Only `core/autonomator`, `core/serve` and what an app draws its own pages with (`appwindow`, and `AutonomatorApp` in Swift) are public.** Keep them small and change them deliberately; `core/serve` imports only the standard library. What runs the main loop is `core/internal/looper`, which knows nothing of autonomator and imports only the standard library; the linter holds that. A package only one other uses goes in that one's `internal/`, and `internal/mcp` knows nothing of plugins, secrets, the engine or the CLI. Nothing app-specific is a literal: names come from `autonomator.App`.
+**21. Only `core/autonomator`, `core/serve` and what an app draws its own pages with (`appwindow`, and `AutonomatorApp` in Swift) are public.** Keep them small and change them deliberately; `core/serve` imports only the standard library. What runs the main loop is `core/internal/looper`, which knows nothing of autonomator and imports only the standard library; the linter holds that. Its insides are in its `internal/`, and only a test opens a loop up (`loopertest`). A package only one other uses goes in that one's `internal/`, and `internal/mcp` knows nothing of plugins, secrets, the engine or the CLI. Nothing app-specific is a literal: names come from `autonomator.App`.
 
 **22. Events and occurrences live in one package, `internal/occurrence`,** with all schedule arithmetic. An occurrence is one time an automation is due. The clock knows nothing of who hears it.

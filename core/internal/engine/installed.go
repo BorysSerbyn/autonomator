@@ -7,9 +7,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
@@ -21,13 +21,13 @@ type definedByFile interface {
 	present() bool
 	fromFile() *FromFile
 	says() Definition
-	take(w state.Write, x Definition, why *unloaded)
+	take(w looper.Write, x Definition, why *unloaded)
 }
 
 type savedFromFile interface {
 	definedByFile
 	savedThing
-	dropLogs(state.Write) error
+	dropLogs(looper.Write) error
 }
 
 type needsTrust interface {
@@ -42,7 +42,7 @@ type FromFile struct {
 	ownFile
 	store    fileStore
 	name     string
-	unloaded state.Value[unloaded]
+	unloaded looper.Value[unloaded]
 }
 
 type fromFileWith[D any, P interface {
@@ -50,7 +50,7 @@ type fromFileWith[D any, P interface {
 	Definition
 }] struct {
 	FromFile
-	definition state.Value[D]
+	definition looper.Value[D]
 }
 
 type unloaded struct {
@@ -60,10 +60,10 @@ type unloaded struct {
 	contents string
 }
 
-func (f *FromFile) Name() string             { return f.name }
-func (f *FromFile) fromFile() *FromFile      { return f }
-func (*FromFile) DefinedByAFile()            {}
-func (*FromFile) dropLogs(state.Write) error { return nil }
+func (f *FromFile) Name() string              { return f.name }
+func (f *FromFile) fromFile() *FromFile       { return f }
+func (*FromFile) DefinedByAFile()             {}
+func (*FromFile) dropLogs(looper.Write) error { return nil }
 
 func (f *FromFile) notLoading(defined bool) *problem.Problem {
 	return f.notLoadingAs(f.unloaded.Load(), defined)
@@ -88,7 +88,7 @@ func (f *fromFileWith[D, P]) says() Definition {
 
 func (f *fromFileWith[D, P]) present() bool { return f.says() != nil || f.unloaded.Load() != nil }
 
-func (f *fromFileWith[D, P]) take(w state.Write, x Definition, why *unloaded) {
+func (f *fromFileWith[D, P]) take(w looper.Write, x Definition, why *unloaded) {
 	d, _ := x.(P)
 	if evaluating.Same(f.definition.Load(), (*D)(d)) && evaluating.Same(f.unloaded.Load(), why) {
 		return
@@ -105,9 +105,9 @@ func (f *fromFileWith[D, P]) take(w state.Write, x Definition, why *unloaded) {
 func hasFile(o definedByFile) bool { return o.says() != nil || o.fromFile().unloaded.Load() != nil }
 
 type Installed struct {
-	trusted  state.Value[trust.Record]
-	template state.Value[installs.Record]
-	fileGone state.Value[time.Time]
+	trusted  looper.Value[trust.Record]
+	template looper.Value[installs.Record]
+	fileGone looper.Value[time.Time]
 }
 
 type installedWith[D any, P interface {
@@ -139,7 +139,7 @@ func (in *installedWith[D, P]) defined() Installation {
 	return nil
 }
 
-func (in *installedWith[D, P]) take(w state.Write, x Definition, why *unloaded) {
+func (in *installedWith[D, P]) take(w looper.Write, x Definition, why *unloaded) {
 	d, _ := x.(P)
 	if in.fileGone.Load() != nil && (d != nil || why != nil) {
 		in.cameBackAs(w, d)
@@ -160,7 +160,7 @@ func (in *Installed) kept() savedInstallation {
 	return savedInstallation{Trust: in.trusted.Load(), Template: in.template.Load(), FileGone: in.fileGone.Load()}
 }
 
-func (in *Installed) keep(w state.Write, v savedInstallation) {
+func (in *Installed) keep(w looper.Write, v savedInstallation) {
 	in.trusted.Store(w, v.Trust)
 	in.template.Store(w, v.Template)
 	in.fileGone.Store(w, v.FileGone)
@@ -171,7 +171,7 @@ func (in *Installed) goneBefore(t time.Time) bool {
 	return at != nil && at.Before(t)
 }
 
-func (in *Installed) fileThere(w state.Write, there bool) {
+func (in *Installed) fileThere(w looper.Write, there bool) {
 	switch {
 	case there:
 		in.fileGone.Store(w, nil)
@@ -187,7 +187,7 @@ func (in *Installed) addedByPage() string {
 	return ""
 }
 
-func (in *installedWith[D, P]) cameBackAs(w state.Write, d P) {
+func (in *installedWith[D, P]) cameBackAs(w looper.Write, d P) {
 	if in.addedByPage() == "" || d != nil && in.template.Load().Installed == contentsOf(d) {
 		return
 	}
@@ -204,7 +204,7 @@ func itself(o savedThing, going bool) desired.Says {
 }
 
 func (g *graph) keptIn(s fileStore, name string) definedByFile {
-	o, _ := g.exists.At(s.key(name)).(definedByFile)
+	o, _ := g.thingAt(s.key(name)).(definedByFile)
 	return o
 }
 

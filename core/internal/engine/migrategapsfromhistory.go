@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -94,7 +94,7 @@ func (a *App) weekOfSpendFromHistory(g *graph, now time.Time) error {
 			if s == nil || slices.ContainsFunc(had, s.isFor) {
 				continue
 			}
-			errs = append(errs, g.writer.apply(migrated(func(w state.Write) error { return n.adds(w, *s) })))
+			errs = append(errs, g.apply(migrated(func(w looper.Write) error { return n.adds(w, *s) })))
 		}
 	}
 	return errors.Join(errs...)
@@ -119,14 +119,14 @@ func (a *App) gapsFromHistory(g *graph, n *automation, on formerListening, ticke
 		for at := range c.Schedule.Back(occurrence.Later(on.Since, from), ticked) {
 			if !on.off(at) && !slices.ContainsFunc(ran, func(r history.Entry) bool { return r.Occurrence == occurrence.Key(at) }) {
 				passedOver := wasPassedOver(occurrence.At(n.name, occurrence.OnEvent, at)).asALine()
-				errs = append(errs, g.writer.apply(migrated(func(w state.Write) error {
+				errs = append(errs, g.apply(migrated(func(w looper.Write) error {
 					return n.history().filed.Change(w, func(runs keptRuns) error { _, err := runs.Append(passedOver); return err })
 				})))
 			}
 		}
 	}
 	told := n.toldOfGaps().backfilling(slices.DeleteFunc(marks.Backfilled, func(at time.Time) bool { return !marks.Dismissed[occurrence.Key(at)].IsZero() }), now)
-	errs = append(errs, g.writer.apply(migrated(func(w state.Write) error {
+	errs = append(errs, g.apply(migrated(func(w looper.Write) error {
 		return n.told.Holds(w, told.with(toldOfGaps{Dismissed: slices.Collect(maps.Keys(marks.Dismissed))}))
 	})))
 	return errors.Join(errs...)
@@ -139,7 +139,7 @@ func (n *automation) linesStandAlone(from time.Time) error {
 	for _, e := range ran {
 		if e.Ended() && e.IsDue() && e.Outcome != runstatus.OutcomeSuccess && !e.StandsAlone {
 			e.StandsAlone = true
-			errs = append(errs, n.g.writer.apply(migrated(func(w state.Write) error {
+			errs = append(errs, n.g.apply(migrated(func(w looper.Write) error {
 				return of.filed.Change(w, func(runs keptRuns) error { return runs.Change(e) })
 			})))
 		}

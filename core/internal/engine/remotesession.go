@@ -4,18 +4,16 @@ import (
 	"context"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/outside"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
-func (n *remoteNode) following() outside.Stream[remoteHeard] {
-	return outside.Stream[remoteHeard]("follow " + n.name)
+func (n *remoteNode) following() looper.Stream[remoteHeard] {
+	return looper.Stream[remoteHeard]("follow " + n.name)
 }
 
 type session struct {
@@ -29,7 +27,7 @@ func (n *remoteNode) follows(set evaluating.Input[settings.Values]) source[remot
 			is = session{def.Address, set.Bool(OtherAppsSetting)}
 		}
 		return is
-	}), func(is session) outside.Bringing[remoteHeard] {
+	}), func(is session) looper.Bringing[remoteHeard] {
 		return func(ctx context.Context, tell func(remoteHeard)) error {
 			remote.Follow(ctx, RemoteTransport(is.at, true), is.otherApps, func(h remote.Heard) { tell(remoteHeard{h, time.Now()}) })
 			return nil
@@ -37,12 +35,12 @@ func (n *remoteNode) follows(set evaluating.Input[settings.Values]) source[remot
 	})
 }
 
-func (n *remoteNode) hear(_ context.Context, a *App, by sequencer.Fired) (ownChange[*remoteNode], error) {
-	heard, keep := n.following().In(by), a.notificationRetention()
+func (n *remoteNode) hear(_ context.Context, by looper.Fired) (looper.Change[*remoteNode], error) {
+	heard, keep := n.following().In(by), n.g.app.notificationRetention()
 	if len(heard) == 0 {
 		return nil, nil
 	}
-	return func(w state.Write, n *remoteNode) error {
+	return func(w looper.Write, n *remoteNode) error {
 		for _, h := range heard {
 			h.on(w, n, keep)
 		}
@@ -55,7 +53,7 @@ type remoteHeard struct {
 	at time.Time
 }
 
-func (heard remoteHeard) on(w state.Write, n *remoteNode, keep time.Duration) {
+func (heard remoteHeard) on(w looper.Write, n *remoteNode, keep time.Duration) {
 	at := heard.at
 	n.change(w, func(st *remoteState) {
 		f := &st.followed

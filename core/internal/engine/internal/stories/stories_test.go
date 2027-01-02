@@ -18,7 +18,7 @@ func change(after int, piece string, ran ...passing.Ran) passing.Change {
 }
 
 func ran(evaluator string, after int, was, is runstatus.Health) passing.Ran {
-	return passing.Ran{Evaluator: evaluator, At: began.Add(time.Duration(after) * time.Millisecond), Moved: true, TurnedRed: was != runstatus.HealthError && is == runstatus.HealthError, Health: string(is)}
+	return passing.Ran{Evaluator: evaluator, At: began.Add(time.Duration(after) * time.Millisecond), Moved: true, Was: string(was), Is: string(is)}
 }
 
 func TestAStoryNamesWhatTurnedItRedAndNothingElse(t *testing.T) {

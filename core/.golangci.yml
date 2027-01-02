@@ -16,6 +16,14 @@ linters:
           allow:
             - $gostd
             - github.com/BorysSerbyn/autonomator/core/internal/looper
+        insideALoop:
+          files:
+            - $all
+            - "!$test"
+          list-mode: lax
+          deny:
+            - pkg: github.com/BorysSerbyn/autonomator/core/internal/looper/loopertest
+              desc: it opens a loop up, which only a test may do
         reporters:
           files:
             - "**/internal/engine/internal/reporters/*.go"

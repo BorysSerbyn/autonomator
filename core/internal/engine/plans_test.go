@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -133,7 +133,7 @@ func TestRecordsFromBeforeOriginsStillMatch(t *testing.T) {
 	writeFile(t, a.Layout.in("scheduler-state.json"), fmt.Sprintf(`{"version": 2, "ticked": %q, "on": {"sheet": {"schedule": "0 * * * *", "since": %q}}}`,
 		at(13).Add(30*time.Minute).Format(time.RFC3339), at(9).Add(-time.Minute).Format(time.RFC3339)))
 	n := loaded(a)
-	sets(n, func(w state.Write) { n.automation("sheet").history().gapsFrom.Store(w, nil) })
+	sets(n, func(w looper.Write) { n.automation("sheet").history().gapsFrom.Store(w, nil) })
 	if err := gapsAndSpendFromHistory(a, nil); err != nil {
 		t.Fatal(err)
 	}

@@ -17,8 +17,8 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -234,14 +234,14 @@ func TestAClosedAppIsReopenedOnceNoHoldRemains(t *testing.T) {
 	p := photosApp(t, a)
 	keepAppOpen(a, "photos")
 	held := &appsClaimed{by: newAutomation("live"), hold: []*ExternalApp{a.graph.externalApp("photos")}}
-	if err := a.graph.writer.apply(held); err != nil {
+	if err := a.graph.apply(held); err != nil {
 		t.Fatal(err)
 	}
 	keepAppOpen(a, "photos")
 	if starts(p.stops) != 1 || starts(p.starts) != 0 {
 		t.Fatalf("not quit once for the hold: %d stops, %d starts", starts(p.stops), starts(p.starts))
 	}
-	if err := a.graph.writer.apply(appsReleased{held}); err != nil {
+	if err := a.graph.apply(appsReleased{held}); err != nil {
 		t.Fatal(err)
 	}
 	keepAppOpen(a, "photos")
@@ -297,11 +297,11 @@ func TestAFailedReopenStaysAProblemUntilTheAppRuns(t *testing.T) {
 	touch(t, p.broken)
 	keepAppOpen(a, "photos")
 	held := &appsClaimed{by: newAutomation("backup"), hold: []*ExternalApp{a.graph.externalApp("photos")}}
-	if err := a.graph.writer.apply(held); err != nil {
+	if err := a.graph.apply(held); err != nil {
 		t.Fatal(err)
 	}
 	keepAppOpen(a, "photos")
-	if err := a.graph.writer.apply(appsReleased{held}); err != nil {
+	if err := a.graph.apply(appsReleased{held}); err != nil {
 		t.Fatal(err)
 	}
 	keepAppOpen(a, "photos")
@@ -392,7 +392,7 @@ func TestAStreamIsJudgedWithTheAppsItNeedsByTheWalk(t *testing.T) {
 	if err := fails(a, "cal", "the calendar went away"); err != nil {
 		t.Fatal(err)
 	}
-	sets(a.graph, func(is state.Write) { app.running.Store(is, &runningRead{}) })
+	sets(a.graph, func(is looper.Write) { app.running.Store(is, &runningRead{}) })
 	judged := func() []string {
 		var out []string
 		for _, p := range statusNow(s).Combined {
@@ -412,7 +412,7 @@ func TestAStreamIsJudgedWithTheAppsItNeedsByTheWalk(t *testing.T) {
 	if _, err := asked(a).SetEnabled(Streams, w.Name(), true); err != nil {
 		t.Fatal(err)
 	}
-	sets(a.graph, func(is state.Write) {
+	sets(a.graph, func(is looper.Write) {
 		app.claims.Store(is, &pointers[appClaim]{{&appsClaimed{by: newAutomation("backup")}, true}})
 	})
 	if got := judged(); got != nil {
@@ -441,12 +441,12 @@ func TestAnAppIsOpenedThoughWhatKeepsAnotherOpenIsUnknown(t *testing.T) {
 	setEnabled(t, a, "uses", true)
 	worked(t, g.says(t.Context(), aCheck.to(g.externalApp("another"))))
 	waitUntil(t, "the app it needs opened", func() bool { _, err := os.Stat(another); return err == nil })
-	g.sequencer.Going.Wait()
-	if differ := listsDiffer(g); len(differ) > 0 {
+	g.Going.Wait()
+	if differ := g.inside().Differ(); len(differ) > 0 {
 		t.Errorf("lists that don't match the triggers: %q", differ)
 	}
 	must(t, errors.Join(os.Remove(p.marker), os.Remove(another)))
-	worked(t, g.appliesAndSettles(t.Context(), &changeOf[*automation]{g.automation("uses"), func(_ state.Write, n *automation) error {
+	worked(t, g.appliesAndSettles(t.Context(), &changeOf[*automation]{g.automation("uses"), func(_ looper.Write, n *automation) error {
 		n.status = evaluating.NewOutput("broken", evaluating.Of1(evaluating.Fixed(0), func(int) *statustree.Status { panic("broken") }))
 		return nil
 	}}))

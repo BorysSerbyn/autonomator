@@ -8,7 +8,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/providers"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
@@ -16,7 +16,7 @@ import (
 type configurable interface {
 	needsTrust
 	chosen() map[string]string
-	choose(w state.Write, change func(chosen map[string]string))
+	choose(w looper.Write, change func(chosen map[string]string))
 	values() (settings.Values, error)
 	valuesOf(x Installation) (settings.Values, error)
 }
@@ -158,7 +158,7 @@ type listOfAnAutomation struct {
 	done settings.State
 }
 
-func (c *listOfAnAutomation) apply(w state.Write, g *graph) error {
+func (c *listOfAnAutomation) apply(w looper.Write, g *graph) error {
 	n, err := g.configurable(c.Automation)
 	if err != nil {
 		return err
@@ -213,7 +213,7 @@ type settingOfAnAutomation struct {
 	done settings.State
 }
 
-func (c *settingOfAnAutomation) apply(w state.Write, g *graph) error {
+func (c *settingOfAnAutomation) apply(w looper.Write, g *graph) error {
 	name, field, _ := automations.KeyOf(c.Key)
 	n, err := g.configurable(name)
 	if err != nil {

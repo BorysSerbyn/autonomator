@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
@@ -190,7 +190,7 @@ type dismissedGaps struct {
 
 func (c *dismissedGaps) savedIn() string { return automationKey + c.Name }
 
-func (c *dismissedGaps) apply(w state.Write, g *graph) error {
+func (c *dismissedGaps) apply(w looper.Write, g *graph) error {
 	n, err := g.automationNamed(c.Name)
 	if err != nil {
 		return err

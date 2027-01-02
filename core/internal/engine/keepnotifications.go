@@ -10,8 +10,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/desired"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -28,7 +28,7 @@ type notifyTool struct {
 type sentNotices = *archive.Archive[reporters.Notice]
 
 type noticesSent struct {
-	state.Stored[archive.ReadOnly[reporters.Notice], sentNotices]
+	looper.Stored[archive.ReadOnly[reporters.Notice], sentNotices]
 }
 
 func (*noticesSent) Called() string { return theNotices }
@@ -61,11 +61,11 @@ func (*notifyTool) needs() Dependencies { return permissionsNeeded([]string{noti
 
 func (n *notifyTool) notices() archive.ReadOnly[reporters.Notice] { return n.sent.Read() }
 
-func (n *notifyTool) changes(w state.Write, s reporters.Notice) error {
+func (n *notifyTool) changes(w looper.Write, s reporters.Notice) error {
 	return n.sent.Change(w, func(sent sentNotices) error { return sent.Change(s) })
 }
 
-func (n *notifyTool) drops(w state.Write, ids ...string) error {
+func (n *notifyTool) drops(w looper.Write, ids ...string) error {
 	return n.sent.Change(w, func(sent sentNotices) error { return sent.Drop(ids...) })
 }
 
@@ -83,7 +83,7 @@ func (n *notifyTool) toldRed() []string {
 	return keys
 }
 
-func (n *notifyTool) notRedAnymore(w state.Write, keys ...string) error {
+func (n *notifyTool) notRedAnymore(w looper.Write, keys ...string) error {
 	var errs []error
 	for _, s := range n.notices().Kept() {
 		if s.Red && slices.Contains(keys, s.About) {
@@ -126,7 +126,7 @@ func (q *notificationAsked) answer(_ context.Context, g *graph) (any, error) {
 	return n.Notification, err
 }
 
-func (n Notification) apply(w state.Write, g *graph) error { return n.notified().apply(w, g) }
+func (n Notification) apply(w looper.Write, g *graph) error { return n.notified().apply(w, g) }
 
 func (n Notification) notified() *notified {
 	n.Notification = notifications.New(n.Notification, time.Now())
@@ -147,7 +147,7 @@ func (c *notified) asker(g *graph) (keepsWaitingNotices, error) {
 	return nil, fmt.Errorf("%s can't ask for a notification to wait for me", c.Hook)
 }
 
-func (n *notifyTool) files(w state.Write, notices []reporters.Notice) error {
+func (n *notifyTool) files(w looper.Write, notices []reporters.Notice) error {
 	var errs []error
 	for _, notice := range notices {
 		_, err := n.file(w, notice)
@@ -156,7 +156,7 @@ func (n *notifyTool) files(w state.Write, notices []reporters.Notice) error {
 	return errors.Join(errs...)
 }
 
-func (n *notifyTool) file(w state.Write, notice reporters.Notice) (reporters.Notice, error) {
+func (n *notifyTool) file(w looper.Write, notice reporters.Notice) (reporters.Notice, error) {
 	if err := notifications.Admits(announced(n.notices().Kept()), notice.Notification); err != nil {
 		return notice, err
 	}
@@ -169,7 +169,7 @@ func (n *notifyTool) file(w state.Write, notice reporters.Notice) (reporters.Not
 	return filed, nil
 }
 
-func (c *notified) apply(w state.Write, g *graph) error {
+func (c *notified) apply(w looper.Write, g *graph) error {
 	tool := g.notifyTool()
 	asker, err := c.asker(g)
 	if err != nil {
@@ -203,7 +203,7 @@ func (g *graph) acknowledge(ids []string, all bool) ([]notifications.Notificatio
 		return nil, errors.Join(unknown...)
 	}
 	c := &acknowledged{IDs: ids, All: all}
-	err := g.writer.apply(c)
+	err := g.apply(c)
 	return c.done, err
 }
 
@@ -213,7 +213,7 @@ type acknowledged struct {
 	done []notifications.Notification
 }
 
-func (c *acknowledged) apply(w state.Write, g *graph) error {
+func (c *acknowledged) apply(w looper.Write, g *graph) error {
 	sent := g.notifyTool().notices()
 	c.done = []notifications.Notification{}
 	var errs []error
@@ -240,7 +240,7 @@ type delivered struct {
 	Marked []string
 }
 
-func (c *delivered) apply(w state.Write, g *graph) error {
+func (c *delivered) apply(w looper.Write, g *graph) error {
 	if c.Remote != "" {
 		n := g.remoteNode(c.Remote)
 		if n == nil {

@@ -12,9 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -419,7 +418,7 @@ func TestACatchUpWhoseEndWasToldBeforeTheDaemonDiedIsToldOnce(t *testing.T) {
 	addOnEvents(t, a, "sheet", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\neach-run: stands-alone\n", "exit 0\n")
 	occ := hourlyGaps(t, a, "sheet", 3)
 	for round := range 2 {
-		must(t, a.change(&changeOf[*automation]{a.graph.automation("sheet"), func(w state.Write, n *automation) error { return n.told.Holds(w, toldOfGaps{}) }}))
+		must(t, a.change(&changeOf[*automation]{a.graph.automation("sheet"), func(w looper.Write, n *automation) error { return n.told.Holds(w, toldOfGaps{}) }}))
 		must(t, a.change(&catchUpRequested{Name: "sheet", At: time.Now()}))
 		a.graph.savedAtStop()
 		for died := range 2 {
@@ -428,7 +427,7 @@ func TestACatchUpWhoseEndWasToldBeforeTheDaemonDiedIsToldOnce(t *testing.T) {
 			looksBack(n.history())
 			must(t, b.change(&dismissedGaps{Name: "sheet", Occurrences: occ}))
 			must(t, decidedNow(b, n, n.settlesItsGaps))
-			must(t, decidedNow(b, b.graph.notifyTool(), saysHowCatchUpsWent))
+			must(t, decidedNow(b, b.graph.notifyTool(), b.graph.notifyTool().saysHowCatchUpsWent))
 			if told := len(notificationsOf(t, b)); n.catchesUp() || told != round+1 {
 				t.Fatalf("catch-up %d, after %d crashes: it still catches up: %v, told %d times", round, died, n.catchesUp(), told)
 			}
@@ -447,7 +446,7 @@ func TestACatchUpAskedForBeforeTheClockWasSetBackIsToldOnce(t *testing.T) {
 	must(t, a.change(&dismissedGaps{Name: "sheet", Occurrences: occ}))
 	must(t, decidedNow(a, n, n.settlesItsGaps))
 	for range 3 {
-		must(t, decidedNow(a, a.graph.notifyTool(), saysHowCatchUpsWent))
+		must(t, decidedNow(a, a.graph.notifyTool(), a.graph.notifyTool().saysHowCatchUpsWent))
 	}
 	if told := len(notificationsOf(t, a)); n.catchesUp() || told != 1 {
 		t.Fatalf("it still catches up: %v, told %d times", n.catchesUp(), told)
@@ -476,13 +475,13 @@ func TestACatchUpIsOverWithItsLastGapWhateverElseRuns(t *testing.T) {
 
 type holdsItsTurn chan struct{}
 
-func (h holdsItsTurn) Does(context.Context) dispatch.Went { <-h; return dispatch.Went{} }
-func (holdsItsTurn) NothingLeft() bool                    { return false }
-func (holdsItsTurn) MayBegin() bool                       { return true }
-func (holdsItsTurn) IsFor(occurrence.Actual)              {}
-func (h holdsItsTurn) HeldUp() dispatch.Work              { return h }
-func (holdsItsTurn) Queued(time.Time)                     {}
-func (holdsItsTurn) Dropped(state.Write, error)           {}
+func (h holdsItsTurn) Does(context.Context, looper.Starts) looper.Left { <-h; return looper.Left{} }
+func (holdsItsTurn) NothingLeft() bool                                 { return false }
+func (holdsItsTurn) MayBegin() bool                                    { return true }
+func (holdsItsTurn) IsFor(occurrence.Actual)                           {}
+func (h holdsItsTurn) HeldUp() looper.Work[occurrence.Actual]          { return h }
+func (holdsItsTurn) Queued(looper.Write, time.Time)                    {}
+func (holdsItsTurn) Dropped(looper.Write, error)                       {}
 
 func TestACatchUpDoesntAskTwiceForAGapWhoseRunShowsNoLineYet(t *testing.T) {
 	a := testApp(t)
@@ -491,20 +490,17 @@ func TestACatchUpDoesntAskTwiceForAGapWhoseRunShowsNoLineYet(t *testing.T) {
 	occ := hourlyGaps(t, a, "sheet", 3)
 	must(t, a.requestCatchUp(t.Context(), "sheet", nil))
 	n := a.graph.automation("sheet")
-	asksFor := func() *dispatch.Job {
-		t.Helper()
-		job := n.catchesUpOnItsGaps(a).job
-		if job == nil {
-			t.Fatal("it asks for nothing")
-		}
-		return job
+	held := make(holdsItsTurn)
+	first := n.toCatchUpOn()[0].occurrence(n.name)
+	must(t, a.graph.inside().Does(a.graph.queue.Job(n.Key(), first, n.way(first), held)))
+	must(t, a.graph.inside().Does(n.catchesUpOnItsGaps()))
+	var asked []string
+	for _, j := range n.jobs() {
+		asked = append(asked, j.Why.Key())
 	}
-	first, held := *asksFor(), make(holdsItsTurn)
-	first.Work = held
-	must(t, a.graph.disp.Take(t.Context(), first))
-	if next := asksFor().Why.Key(); first.Why.Key() != occ[0] || next != occ[1] {
-		t.Errorf("it asks for %s, then %s, of %v", first.Why.Key(), next, occ)
+	if !slices.Equal(asked, occ[:2]) {
+		t.Errorf("it asked for %s, of %v", asked, occ)
 	}
 	close(held)
-	a.graph.disp.Going.Wait()
+	a.graph.Going.Wait()
 }

@@ -6,8 +6,9 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
 	"github.com/BorysSerbyn/autonomator/core/internal/looper/evaluating"
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/state"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -21,19 +22,30 @@ func (n *automation) history() *runHistory {
 	return none
 }
 
-const theJobs = "jobs"
+const theJobs = looper.TheJobs
 
-func (n *automation) itsJobs() pointers[*history.Entry] { return n.g.disp.Shown(n.name) }
+type (
+	itsJob  = looper.ListedJob[occurrence.Actual, history.Entry]
+	itsWork = looper.Work[occurrence.Actual]
+)
 
-func (n *automation) jobsRead() evaluating.Input[pointers[*history.Entry]] {
-	return evaluating.State(state.PartOf(n.Key(), theJobs), n.itsJobs)
+func (n *automation) jobs() []itsJob { return n.g.queue.JobsOf(n.Key()) }
+
+func (n *automation) hasWaiting(what func(w itsWork) bool) bool {
+	return slices.ContainsFunc(n.jobs(), func(j itsJob) bool { return j.Waits() && what(j.Work) })
 }
 
-func (g *graph) jobsMoved(shownOf ...string) {
-	g.state.Moved(state.PartOf(theAppsKey, theJobs))
-	for _, name := range shownOf {
-		g.state.Moved(state.PartOf(automationKey+name, theJobs))
+func (n *automation) itsJobs() (lines pointers[*history.Entry]) {
+	for _, j := range n.jobs() {
+		if j.Shown != nil {
+			lines = append(lines, j.Shown)
+		}
 	}
+	return lines
+}
+
+func (n *automation) jobsRead() evaluating.Input[pointers[*history.Entry]] {
+	return evaluating.State(looper.PartOf(n.Key(), theJobs), n.itsJobs)
 }
 
 func (n *automation) hasNow(is func(e *history.Entry) bool) bool {
@@ -61,7 +73,7 @@ func (n *runHistory) read() runsRead {
 }
 
 func (n *runHistory) runsRead() evaluating.Input[runsRead] {
-	return evaluating.Of2(evaluating.State(state.PartOf(n.Key(), theRuns), n.read), &n.gaps, func(is runsRead, gaps *history.Gaps) runsRead {
+	return evaluating.Of2(evaluating.State(looper.PartOf(n.Key(), theRuns), n.read), &n.gaps, func(is runsRead, gaps *history.Gaps) runsRead {
 		if gaps != nil {
 			is.gaps = *gaps
 		}
@@ -70,7 +82,7 @@ func (n *runHistory) runsRead() evaluating.Input[runsRead] {
 }
 
 func (n *automation) runsRead() evaluating.Input[runsRead] {
-	return evaluating.Of2(n.jobsRead(), alongLines(&n.lines, (*runHistory).runsRead), latestOf)
+	return evaluating.Of2(n.jobsRead(), alongLines(n.ItsLines(), (*runHistory).runsRead), latestOf)
 }
 
 func latestOf(now pointers[*history.Entry], recorded []runsRead) (is runsRead) {

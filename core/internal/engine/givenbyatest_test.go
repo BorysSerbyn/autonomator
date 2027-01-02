@@ -4,40 +4,18 @@ import (
 	"context"
 	"errors"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/looper/sequencer"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper"
+	"github.com/BorysSerbyn/autonomator/core/internal/looper/loopertest"
 )
 
 const aTest = "a test"
 
-type givenByATest struct {
-	Hook
-	evs []sequencer.Event
-	by  *sequencer.Sequencer
-}
+func (g *graph) inside() looper.Inside { return loopertest.Inside(g.Loop) }
 
-func (h *givenByATest) Wants(ev sequencer.Event) (sequencer.Event, bool) {
-	return ev, ev.Stream == aTest
-}
-
-func (h *givenByATest) Fire(ctx context.Context, by sequencer.Fired) error {
-	_ = h.by.Subscribe(map[sequencer.Hook][]sequencer.Topic{h: nil})
-	by.Events = h.evs
-	return h.Hook.Fire(ctx, by)
-}
-
-func gives(ctx context.Context, s *sequencer.Sequencer, h Hook, evs ...sequencer.Event) (ended func(ctx context.Context) error) {
-	_ = s.OnceBuilt(ctx)
-	is := &givenByATest{h, evs, s}
-	if err := s.Subscribe(map[sequencer.Hook][]sequencer.Topic{is: {{From: aTest, What: h.Name()}}}); err != nil {
-		panic(err)
-	}
-	return s.Heard(ctx, sequencer.Event{Stream: aTest, About: h.Name()})
-}
-
-func (g *graph) asksFor(ctx context.Context, hooks ...Hook) (ran func(ctx context.Context) error) {
+func (g *graph) asksFor(ctx context.Context, hooks ...*looper.Hook) (ran func(ctx context.Context) error) {
 	each := make([]func(context.Context) error, len(hooks))
 	for i, h := range hooks {
-		each[i] = gives(ctx, g.sequencer, h, sequencer.Event{Stream: aTest})
+		each[i] = g.inside().Fires(ctx, h, looper.Event{Stream: aTest})
 	}
 	return func(ctx context.Context) error {
 		var errs []error
@@ -48,4 +26,15 @@ func (g *graph) asksFor(ctx context.Context, hooks ...Hook) (ran func(ctx contex
 	}
 }
 
-func (g *graph) run(ctx context.Context, hooks ...Hook) error { return g.asksFor(ctx, hooks...)(ctx) }
+func (g *graph) run(ctx context.Context, hooks ...*looper.Hook) error {
+	return g.asksFor(ctx, hooks...)(ctx)
+}
+
+func firstSensor(of thing) *looper.Hook {
+	for h := range of.tendedBy().Hooks() {
+		if h.Kind() == looper.ASensor {
+			return h
+		}
+	}
+	return nil
+}
