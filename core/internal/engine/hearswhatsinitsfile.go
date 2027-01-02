@@ -6,7 +6,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/sequencer"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/state"
-	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
@@ -87,15 +86,8 @@ func (n *automation) takes(ev occurrence.Observed) bool {
 		logf("%s: %s", n.name, log)
 		return false
 	}
-	return !ev.At.Before(n.g.streamLog(ev.Stream).Since()) || !n.ranBeforeItsStreamWasRead(ev)
-}
-
-func (n *automation) ranBeforeItsStreamWasRead(ev occurrence.Observed) (ran bool) {
-	if err := n.ranSince(ev.At, func(e *history.Entry) { ran = ran || e.IsFor(ev) }); err != nil {
-		logf("%s: doesn't run for %s, as it may have already, and the run history since then can't be read: %v", n.name, ev.Key(), err)
-		return true
-	}
-	return ran
+	ran, _ := n.ranBeforeItsStreamWasRead(ev)
+	return !ran
 }
 
 func (g *graph) lacksAutomations() bool {

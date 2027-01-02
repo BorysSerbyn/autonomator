@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"time"
@@ -52,7 +53,7 @@ func (n *automation) owes() (is owed) {
 func (n *appNode) saysWhoStillOwes(context.Context, *App, tryAgain) (ownChange[*appNode], error) {
 	var owe []*automation
 	for of := range all[*automation](n.g) {
-		if of.catchesUp() || !of.owes().nothing() {
+		if of.stillOwesSome() {
 			owe = append(owe, of)
 		}
 	}
@@ -66,6 +67,8 @@ func (n *appNode) saysWhoStillOwes(context.Context, *App, tryAgain) (ownChange[*
 		return nil
 	}, nil
 }
+
+func (n *automation) stillOwesSome() bool { return n.catchesUp() || !n.owes().nothing() }
 
 func (n *automation) asksToRun() (whys []occurrence.Actual) {
 	for _, why := range n.g.disp.Whys(n.name) {
@@ -135,7 +138,18 @@ func (n *automation) whatItsLinesLeave(due occurrence.Actual) (occurrence.Actual
 		return due, n.ranSince(due.At(), func(*history.Entry) {})
 	}
 	left, unread := n.withoutALine(due.Observed())
+	for _, ev := range left {
+		_, cant := n.ranBeforeItsStreamWasRead(ev)
+		unread = cmp.Or(unread, cant)
+	}
 	return occurrence.Of(n.name, occurrence.OnEvent, left...), unread
+}
+
+func (n *automation) ranBeforeItsStreamWasRead(ev occurrence.Observed) (ran bool, unread error) {
+	if ev.At.Before(n.g.streamLog(ev.Stream).Since()) {
+		unread = n.ranSince(ev.At, func(e *history.Entry) { ran = ran || e.IsFor(ev) })
+	}
+	return ran, unread
 }
 
 func (n *automation) withoutALine(evs []occurrence.Observed) (left []occurrence.Observed, unread error) {

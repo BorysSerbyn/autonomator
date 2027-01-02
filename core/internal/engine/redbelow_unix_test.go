@@ -231,13 +231,9 @@ func TestWhatWaitsAsItsStreamIsPausedRunsOnceItsResumed(t *testing.T) {
 		t.Fatalf("its stream paused, it ran for %v, with the gaps %v, and %v waits", gotEvents(a, "acts"), gaps, n.waits())
 	}
 	streamIs(true)
-	for range 2 {
-		tick(time.Now())
-		p.sequencer.Going.Wait()
-	}
-	if got := gotEvents(a, "acts"); !slices.Equal(got, []string{"1"}) || !n.waitsForNothing() {
-		t.Fatalf("its stream resumed, it ran for %v", got)
-	}
+	waitUntil(t, "its run as its stream is resumed, before the clock ticks again", func() bool {
+		return slices.Equal(gotEvents(a, "acts"), []string{"1"}) && n.waitsForNothing()
+	})
 }
 
 func TestARunWaitsForAConversionThatSetsFilesAsideFirstAndOneByHandHasItDone(t *testing.T) {

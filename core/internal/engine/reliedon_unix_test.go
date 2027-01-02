@@ -74,13 +74,8 @@ func TestAnEventThatComesWhileItsHeldBackRunsOnceOnceItCan(t *testing.T) {
 		}
 	}
 	recordRan(t, a, "analysis", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess})
-	tick := ticksOn(t, p)
-	for range 2 {
-		tick(time.Now())
-		p.sequencer.Going.Wait()
-	}
-	waitUntil(t, "report ran too", func() bool { return a.graph.automation("report").waitsForNothing() && !a.graph.runsOrWillRun("report") })
 	for _, name := range []string{"sheet", "report"} {
+		waitUntil(t, name+"'s run, before the clock ticks again", func() bool { return a.graph.automation(name).waitsForNothing() && !a.graph.runsOrWillRun(name) })
 		if got := gotEvents(a, name); !slices.Equal(got, []string{"m1"}) {
 			t.Fatalf("%s ran for %v", name, got)
 		}

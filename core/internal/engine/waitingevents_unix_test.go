@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
@@ -565,6 +566,22 @@ func TestOnlyWhoListensAsAnEventComesRunsForIt(t *testing.T) {
 	hear(p, "cal", event("1", "meeting.started", time.Now()), event("2", "meeting.started", time.Now()))
 	if first, paused := gotEvents(a, "at-once"), gotEvents(a, "paused"); !slices.Equal(first, []string{"1", "2"}) || !slices.Equal(paused, []string{"2"}) {
 		t.Fatalf("one ran for %v, the one that was paused for %v", first, paused)
+	}
+}
+
+func TestAnEventThatMayHaveRunAlreadyIsAGapWhileItsRunsCantBeRead(t *testing.T) {
+	a := testApp(t)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "exec sleep 100\n")
+	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook+"staleness: 2h\neach-run: stands-alone\n", "cat >> got.jsonl\n")
+	p := listen(t, a)
+	hear(p, "cal", event("first", "meeting.started", time.Now()))
+	writeFile(t, filepath.Join(a.Layout.History(), "open-meet", archive.Stamp(time.Now().Add(-30*time.Minute))+".json"), "{")
+	a.graph.savedAtStop()
+	b := a.reloaded(t)
+	hear(listen(t, b), "cal", event("of an hour ago", "meeting.started", time.Now().Add(-time.Hour)), event("now", "meeting.started", time.Now()))
+	gaps := ok(asked(b).Gaps("open-meet", time.Now()))(t)
+	if ran := gotEvents(b, "open-meet"); !slices.Equal(ran, []string{"first", "now"}) || len(gaps) != 1 || !strings.Contains(gaps[0].Reason, "may have run already") {
+		t.Fatalf("it ran for %v, with the gaps %+v", ran, gaps)
 	}
 }
 
